@@ -13,17 +13,22 @@
  * - Content is drawn in the default card order (`detailCardOrder`); pass cards directly, not in a wrapper. A page
  *   with attachments passes `pictures` so its Markdown fields offer a Picture button.
  * - It renders its own `.container` unless `contained` is false.
+ * - A page passes `record`, and the cards modules add to every record detail page (`ModuleRecordCard`) are placed
+ *   among its own by their rank.
  */
 import { PanelRightClose, PanelRightOpen } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { useNarrowViewport } from "../hooks/useNarrowViewport";
+import { useProjectEnabledModules } from "../hooks/useProjectEnabledModules";
 import { useUiPreference } from "../hooks/useUiPreference";
 import { useStrings } from "../context/TerminologyContext";
+import { installedModules } from "../modules/registry";
 import { DetailAsideProvider } from "./detailAsideContext";
 import { orderDetailChildren } from "./detailCardOrder";
 import { MarkdownImageSourceProvider } from "./MarkdownImageSource";
 import type { MarkdownImageSource } from "./markdownImageSourceContext";
+import { ModuleRecordCard, type DetailRecord } from "./ModuleRecordCards";
 import { Tabs, tabPanelProps } from "./Tabs";
 
 type AsideTab = string;
@@ -54,6 +59,7 @@ export const DETAIL_ASIDE_BREAKPOINT_PX = 1279;
  * @param contained Wrap in `.container` (default); false for a page already inside a wrapper.
  * @param pictures The record's attachments and upload, for the Picture button of the page's Markdown fields; omitted for a
  *   record with no attachments.
+ * @param record The page's record, to show the cards modules add; omitted for a page that is not about one record.
  */
 export function DetailLayout({
   children,
@@ -64,6 +70,7 @@ export function DetailLayout({
   orderCards = true,
   contained = true,
   pictures,
+  record,
 }: {
   children: ReactNode;
   aside?: ReactNode;
@@ -73,6 +80,7 @@ export function DetailLayout({
   orderCards?: boolean;
   contained?: boolean;
   pictures?: MarkdownImageSource;
+  record?: DetailRecord;
 }) {
   const strings = useStrings();
   const narrow = useNarrowViewport(DETAIL_ASIDE_BREAKPOINT_PX);
@@ -82,7 +90,15 @@ export function DetailLayout({
   const offered = [...(activity ? ["activity"] : []), ...extraTabs.map((extra) => extra.key)];
   const tab: AsideTab = offered.includes(storedTab) ? storedTab : "links";
   const tabbed = activity || extraTabs.length > 0;
-  const ordered = orderCards ? orderDetailChildren(children) : children;
+  const { modules } = useProjectEnabledModules(record?.projectId ?? null);
+  const enabled = new Set(modules.map((module) => module.module_key));
+  const added = record
+    ? installedModules.filter((module) => enabled.has(module.key)).flatMap((module) => (module.recordDetailCards ?? []).map((card) => (
+        <ModuleRecordCard key={`${module.key}:${card.key}:${record.artefactId}`} card={card} record={record} rank={card.rank} />
+      )))
+    : [];
+  const all = added.length > 0 ? <>{children}{added}</> : children;
+  const ordered = orderCards ? orderDetailChildren(all) : all;
   const content = pictures ? <MarkdownImageSourceProvider files={pictures.files} upload={pictures.upload}>{ordered}</MarkdownImageSourceProvider> : ordered;
 
   if (aside === undefined || aside === null) {

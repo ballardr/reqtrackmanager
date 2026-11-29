@@ -106,7 +106,7 @@ export function ProjectGuidingPrinciplesPage() {
     { key: "version", label: "Version", sortable: true, optional: true, defaultHidden: true, render: (g) => `v${g.version_number}` },
   ];
 
-  const shown = useOptionalColumns("context_guiding_principles", columns);
+  const shown = useOptionalColumns("context_guiding_principles", columns, { projectId, artefactType: "guiding_principle", rows: guidingPrinciples, rowId: (g) => g.id });
 
   if (!projectId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;
@@ -150,7 +150,7 @@ export function ProjectGuidingPrinciplesPage() {
               options={labelOptions(GUIDING_PRINCIPLE_PRIORITY_LABEL)}
             />
             <ProjectScopeFilter scope={projectScope} />
-            {projectId && <TagFilterField projectId={projectId} filter={tagFilter} />}
+            {projectId && <TagFilterField projectId={projectId} artefactType="guiding_principle" filter={tagFilter} />}
             <SortField list={listSort} columns={columns} codeKey="code" titleKey="name" />
             <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
           </FilterPanel>

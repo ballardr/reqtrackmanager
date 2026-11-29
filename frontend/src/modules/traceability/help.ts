@@ -90,7 +90,76 @@ export const EXCEPTION_HELP = {
   ].join("\n"),
   expiresOn: "The last day the exception covers. Without a date it covers until revoked.",
   reviewDate: "When the exception is next to be reviewed. It sends a reminder and does not end the cover.",
-  requester: "The user or group asking for the exception. A requester never approves it.",
+  requester: [
+    "The user or group asking for the exception.",
+    "A requester does not approve it, except an organisation administrator where a separate approver is not required.",
+  ].join("\n"),
   approver: "A nominated approver, told of the request. Nomination gives no right to approve.",
   openOnly: "Only exceptions awaiting a decision or approved and not expired.",
+  recordType: "The type of the record to except. Only types that a rule judges are listed.",
+  recordChoice: "The record to except. Records that do not meet a rule are listed first.",
+  ruleChoice: "The rule the record is to be excepted from, with how the record stands against it.",
+  title: "Empty for a title naming the rule.",
+  reason: "Why the record cannot meet the rule. The approver decides on this.",
+  nextReview: "When the exception is next to be reviewed. Empty for no further review.",
+};
+
+/** Help text for the traceability rule and matrix editors. */
+export const RULE_HELP = {
+  level: [
+    "How firmly the rule is expected to hold.",
+    "Informational: records that do not meet it are reported.",
+    "Warning: they are highlighted.",
+    "Required: a baseline or approval can be refused, where the baseline policy runs the traceability check. The rule itself never blocks.",
+  ].join("\n"),
+  enabled: "A rule that is switched off is kept and not evaluated.",
+  sourceType: "The records the rule judges.",
+  sourceSubtype: "Limits the rule to one sub-type of the records, such as one requirement type.",
+  preset: [
+    "A ready-made requirement to start from; it can be changed afterwards.",
+    "No linking required: no rule is needed, since a record type with no rule requires no link.",
+    "Type linking required: a link to a record of one type.",
+    "Either of two types linking required: a link to a record of either type.",
+    "Build manually: start with an empty requirement.",
+  ].join("\n"),
+  appliesWhen: "Which of those records the rule judges. With no condition it judges all of them.",
+  requires: "The links a record must have to meet the rule.",
+  match: ["How the parts of the group combine.", "All of: every part must hold.", "Any of: at least one part must hold."].join("\n"),
+  targets: "The record types at the other end of the link, counted together.",
+  direction: [
+    "Which record authored the link.",
+    "From the record: the judged record links to the other.",
+    "To the record: the other record links to it, as an action links to the requirement it verifies.",
+  ].join("\n"),
+  linkTypes: ["Which links count.", "Any link: every link, typed or not.", "Untyped links only: links with no relationship chosen.", "Chosen link types: only the link types listed."].join("\n"),
+  chosenLinkTypes: "The relationships that count, each shown as its two phrases.",
+  minimum: "The fewest different records that must be linked.",
+  maximum: "The most linked records allowed. Empty for no limit.",
+  linkProjects: [
+    "Where the record at the other end may be. Nothing chosen is no limit.",
+    "This project: the same project as the judged record.",
+    "Parent project: a project above it.",
+    "Child project: a project below it.",
+    "Links into other projects count only while cross-project traceability is on.",
+  ].join("\n"),
+  leafLabel: "A name for this requirement on a record's status, in place of the generated description.",
+  conditionField: "The property of the record the condition tests.",
+  conditionValues: "The accepted values, separated by commas.",
+  negate: "The condition holds when the comparison does not.",
+};
+
+/** Help text for the traceability matrix screens. */
+export const MATRIX_HELP = {
+  rowType: "The records of the first column.",
+  rowSubtype: "Limits the first column to one sub-type.",
+  rowCondition: "Limits the first column to the records matching these conditions.",
+  columnLabel: "The column's heading. Empty for a generated one.",
+  columnDirection: [
+    "Which links reach the column's records.",
+    "From the record: links authored by the record of the column before.",
+    "To the record: links authored by the record reached.",
+    "Either direction: both.",
+  ].join("\n"),
+  layout: ["How the matrix is drawn.", "Chain table: one row for each path through the columns.", "Grid: first-column records against second-column records, for a matrix with two columns."].join("\n"),
+  gapsOnly: "Only the rows with a record that is missing a link.",
 };

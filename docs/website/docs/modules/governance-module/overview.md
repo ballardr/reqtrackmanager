@@ -55,7 +55,7 @@ The module has nine independently switchable parts, called [sub-components](../o
 | Baseline policies | Checks that run before a baseline |
 | Governance health | The Governance health page and its settings |
 
-The other four parts (Traceability rules, exceptions, matrices and cross-project traceability) belong to the Traceability half, which has few screens; see [Known limitations](./known-limitations.md). A part switched off hides its screens and tools and keeps its data.
+The other four parts (Traceability rules, exceptions, matrices and cross-project traceability) belong to the Traceability half: its **Traceability** page, rules under Project Administration, an **Exceptions** list, and the Traceability column and cards on records. A part switched off hides its screens and tools and keeps its data.
 
 ## Cross-project traceability
 
@@ -76,9 +76,11 @@ With the **Traceability matrices** part on, the product reports what is linked t
 
 **On every record list.** An export, a record list report and the [requirements report](../../core-features/reports-and-export.md) gain one column for each link direction the listed records use, such as *Derives from* and *Is the source of*, naming the linked records by code. A linked record the person may not open is counted as *not shown* and never named. These columns are for reading: importing the file again writes nothing from them.
 
-**Orphans.** An orphan is a record with no link to any record that exists and is not archived. The lists and exports accept an **Orphans only** filter through the API.
+On screen, each list's column chooser offers the same link columns, hidden until chosen.
 
-**Matrices and coverage** are available through the API and the [MCP tools](./mcp-integration.md):
+**Orphans.** An orphan is a record with no link to any record that exists and is not archived. Every record list and export has an **Orphans only** filter, and an orphan's page shows an **Orphan** badge.
+
+**Matrices and coverage** are on the project's **Traceability** page, and available through the [MCP tools](./mcp-integration.md):
 
 | Part | What it gives |
 | --- | --- |
@@ -102,7 +104,7 @@ The module contributes four roles and five permissions, in addition to the core 
 | --- | --- | --- |
 | **Organisation Governance Manager** | Organisation | Manage organisation governance (profiles and organisation-level policy), and manage project governance in every project |
 | **Governance Manager** | Project | Manage project governance (a project's approval, review and baseline policy, its profile choices and its health settings) |
-| **Organisation Traceability Manager** | Organisation | Chooses what status screens count across projects; manages profile traceability rules and matrices through the API |
+| **Organisation Traceability Manager** | Organisation | Chooses what status screens count across projects; manages profile traceability rules and matrices |
 | **Traceability Manager** | Project | Manages the project's traceability rules and matrices |
 
 Organisation administrators hold the organisation permission, and project administrators and managers hold the project permission within their project. Any project member can read a project's governance policy and health. Roles are described in [Roles, groups and access control](../../concepts/roles-groups-and-access-control.md) and [Role management](../../core-features/role-management.md).

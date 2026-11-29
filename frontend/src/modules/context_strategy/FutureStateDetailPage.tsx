@@ -220,6 +220,7 @@ export function FutureStateDetailPage() {
 
   return (
     <DetailLayout
+      record={projectId ? { projectId, artefactType: "future_state", artefactId: futureState.id } : undefined}
       pictures={{ files, upload: futureState.is_locked ? undefined : uploadAttachment }}
       activity={projectId ? <RecordActivity projectId={projectId} artefactType="future_state" artefactId={futureState.id} refreshToken={recordActivityKey(futureState)} /> : undefined}
       aside={

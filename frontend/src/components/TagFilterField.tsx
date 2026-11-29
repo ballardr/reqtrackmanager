@@ -5,13 +5,15 @@
  * ticked, whether a record needs any or all of them. The list page owns the state (`useTagFilter`) and sends it to the
  * server. It also gives every list its component filter (`ComponentFilterField`) and external reference filter
  * (`ReferenceFilterField`), since all three narrow the same rows through one server filter; a page with its own
- * component filter (the requirements list) passes `components={false}`.
+ * component filter (the requirements list) passes `components={false}`. The named filters modules offer every list
+ * (`RecordFilterFields`, "Orphans only") follow them, for the list's record type.
  *
  * It lists the vocabulary the project offers; a tag still used by records but absent from the list is found by typing it
- * on the record. The tag filter renders nothing while the project has no tags (the other two are still offered).
+ * on the record. The tag filter renders nothing while the project has no tags (the others are still offered).
  */
 import { useEffect, useState } from "react";
 
+import type { RecordExtensionsApi } from "../api/recordExtensions";
 import { recordTagsApi, type RecordTagsApi, type TagChipData } from "../api/tags";
 import type { TagFilterState } from "../hooks/useTagFilter";
 import { useStrings } from "../context/TerminologyContext";
@@ -19,17 +21,27 @@ import { ComponentFilterField } from "./ComponentFilterField";
 import { FilterField } from "./FilterPanel";
 import { FilterSelect } from "./FilterSelect";
 import { MultiSelectDropdown } from "./MultiSelectDropdown";
+import { RecordFilterFields } from "./RecordFilterFields";
 import { ReferenceFilterField } from "./ReferenceFilterField";
 
 /**
  * @param projectId The project whose tags are offered.
+ * @param artefactType The listed record type, or every type of a list that shows several: names the module filters offered.
  * @param filter The list's tag filter state (`useTagFilter`).
  * @param api Injectable calls (stories pass a fake).
  * @param components Whether to offer the component filter too (default true).
+ * @param extensionsApi Injectable calls of the module filters.
  */
 export function TagFilterField({
-  projectId, filter, api = recordTagsApi, components = true,
-}: { projectId: string; filter: TagFilterState; api?: RecordTagsApi; components?: boolean }) {
+  projectId, artefactType, filter, api = recordTagsApi, components = true, extensionsApi,
+}: {
+  projectId: string;
+  artefactType: string | string[];
+  filter: TagFilterState;
+  api?: RecordTagsApi;
+  components?: boolean;
+  extensionsApi?: RecordExtensionsApi;
+}) {
   const strings = useStrings();
   const [tags, setTags] = useState<TagChipData[]>([]);
 
@@ -47,6 +59,7 @@ export function TagFilterField({
     <>
       {components && <ComponentFilterField projectId={projectId} filter={filter} />}
       <ReferenceFilterField projectId={projectId} filter={filter} />
+      <RecordFilterFields projectId={projectId} artefactType={artefactType} filter={filter} api={extensionsApi} />
     </>
   );
   if (tags.length === 0) return componentFilter;

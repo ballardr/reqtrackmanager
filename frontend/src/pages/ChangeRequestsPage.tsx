@@ -238,7 +238,7 @@ export function ChangeRequestsPage() {
     { key: "level", label: "Level", sortable: true, optional: true, render: (cr) => <span className="text-muted">{crLevelLabel(cr)}</span> },
     { key: "created", label: "Created", sortable: true, optional: true, render: (cr) => new Date(cr.created_at).toLocaleString() },
   ];
-  const shown = useOptionalColumns("change_requests", columns);
+  const shown = useOptionalColumns("change_requests", columns, { projectId, artefactType: "change_request", rows: crs, rowId: (cr) => cr.id });
 
   return (
     <div className="stack">
@@ -276,7 +276,7 @@ export function ChangeRequestsPage() {
               options={stages.map((s) => ({ value: s.id, label: s.name }))}
             />
             <ProjectScopeFilter scope={projectScope} />
-            {projectId && <TagFilterField projectId={projectId} filter={tagFilter} />}
+            {projectId && <TagFilterField projectId={projectId} artefactType="change_request" filter={tagFilter} />}
             <SortField list={listSort} columns={sortColumns} codeKey="unique_code" titleKey="proposed_name" />
           </FilterPanel>
         }

@@ -36,6 +36,9 @@ UNSORTABLE: dict[tuple[str, str], str] = {
     ("hooks/useActivityColumns.tsx", "event"): _HISTORY + " (the event wording is composed in the browser)",
     ("hooks/useActivityColumns.tsx", "record"): _HISTORY + " (the record label is resolved after the read)",
     ("hooks/useActivityColumns.tsx", "person"): _HISTORY,
+    ("modules/traceability/MatrixResult.tsx", "record"): (
+        "a generated matrix grid: its rows are the first column's records in the matrix's own order, a page at a time"
+    ),
 }
 SORTABLE = re.compile(r"\bsortable\b(?!\s*:\s*false)")
 

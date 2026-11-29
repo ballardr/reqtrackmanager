@@ -1,0 +1,145 @@
+/**
+ * Module: modules/traceability/RulesTable
+ *
+ * The one table of traceability rules, drawn for a project's rules in effect and for a governance profile's rules: each
+ * rule with its record type, level, what it requires and its state, a row menu for what the person may do and, for a
+ * project, where the rule comes from and where it is enforced.
+ *
+ * Responsibilities:
+ * - Order the rows from a header click (the sort in the address) and offer the column chooser.
+ * - Show a rule's problems and whether it is switched off or hidden.
+ *
+ * Design decisions: the caller supplies the row menu, so the table owns no dialog and no right.
+ *
+ * Dependencies: `DirectoryTable`, `ActionMenu`, `ruleTree.describeNode`.
+ */
+import { ActionMenu, type ActionMenuItem } from "../../components/ActionMenu";
+import { Badge } from "../../components/Badge";
+import { CellText } from "../../components/CellText";
+import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import { cycleSort } from "../../components/sortState";
+import { useOptionalColumns } from "../../hooks/useOptionalColumns";
+import { useUrlSort } from "../../hooks/useUrlFilter";
+import { sortRows, type SortValue } from "../../utils/sortRows";
+import { describeNode } from "./ruleTree";
+import {
+  ENFORCEMENT_POINT_LABEL,
+  NOT_ENFORCED_LABEL,
+  RULE_LEVEL_LABEL,
+  RULE_LEVEL_TONE,
+  sourceText,
+  type EditorOptions,
+  type EffectiveRule,
+  type Rule,
+} from "./ruleTypes";
+
+type Row = Rule & Partial<EffectiveRule>;
+
+const SORT_KEYS = ["name", "record_type", "level", "requires", "source", "enforcement", "state"] as const;
+
+/** Where a Required rule refuses something, or why it does not; empty for a lower level. */
+function enforcementText(rule: Row): string {
+  if (rule.level !== "required") return "";
+  if (rule.enforced_at && rule.enforced_at.length > 0) return rule.enforced_at.map((point) => ENFORCEMENT_POINT_LABEL[point]).join(", ");
+  return rule.not_enforced_reason ? `Not enforced: ${NOT_ENFORCED_LABEL[rule.not_enforced_reason]}` : "";
+}
+
+function stateText(rule: Row): string {
+  if (rule.hidden) return "Hidden";
+  if (rule.problems.length > 0) return "Not evaluated";
+  return rule.enabled ? "On" : "Off";
+}
+
+const recordTypeText = (rule: Row) => (rule.source_subtype ? `${rule.source_type_label} (${rule.source_subtype})` : rule.source_type_label);
+
+/**
+ * @param rules The rules, in the order the API returned them.
+ * @param options What a rule's parts are named from; `null` where they cannot be read, which leaves out the requirement column.
+ * @param project Whether the rules are a project's rules in effect: adds the source and enforcement columns.
+ * @param rowMenu The row's menu items, empty for a row with none.
+ * @param ariaLabel The table's accessible name.
+ * @param emptyText The empty state.
+ */
+export function RulesTable({
+  rules, options, project = false, rowMenu, ariaLabel, emptyText,
+}: {
+  rules: Row[];
+  options: EditorOptions | null;
+  project?: boolean;
+  rowMenu: (rule: Row) => ActionMenuItem[];
+  ariaLabel: string;
+  emptyText: string;
+}) {
+  const [sort, setSort] = useUrlSort(SORT_KEYS);
+  const requires = (rule: Row) => (options ? describeNode(rule.requires, options) : "");
+  const values: Record<string, (rule: Row) => SortValue> = {
+    name: (rule) => rule.name,
+    record_type: recordTypeText,
+    level: (rule) => RULE_LEVEL_LABEL[rule.level],
+    requires,
+    source: (rule) => (rule.source ? sourceText(rule.source, rule.source_name ?? null) : null),
+    enforcement: (rule) => enforcementText(rule) || null,
+    state: stateText,
+  };
+  const hasMenu = rules.some((rule) => rowMenu(rule).length > 0);
+
+  const columns: DirectoryColumn<Row>[] = [
+    { key: "name", label: "Rule", sortable: true, minWidth: "10rem", render: (rule) => <CellText lines={2}>{rule.name}</CellText> },
+    {
+      key: "record_type", label: "Record type", sortable: true, optional: true,
+      render: (rule) => <CellText lines={2} style={{ minWidth: "7rem" }}>{recordTypeText(rule)}</CellText>,
+    },
+    {
+      key: "level", label: "Level", sortable: true,
+      render: (rule) => <Badge tone={RULE_LEVEL_TONE[rule.level]}>{RULE_LEVEL_LABEL[rule.level]}</Badge>,
+    },
+    ...(options
+      ? [{ key: "requires", label: "Requires", sortable: true, optional: true, render: (rule: Row) => <CellText lines={3}>{requires(rule)}</CellText> }]
+      : []),
+    ...(project
+      ? [
+          {
+            key: "source", label: "Source", sortable: true, optional: true,
+            render: (rule: Row) => <CellText lines={2}>{rule.source ? sourceText(rule.source, rule.source_name ?? null) : ""}</CellText>,
+          },
+          {
+            key: "enforcement", label: "Enforced at", sortable: true, optional: true,
+            render: (rule: Row) => <CellText lines={3}>{enforcementText(rule) || "—"}</CellText>,
+          },
+        ]
+      : []),
+    {
+      key: "state", label: "State", sortable: true,
+      render: (rule) => (
+        <span className="stack" style={{ gap: "var(--space-1)" }}>
+          <span className="row" style={{ gap: "var(--space-1)" }}>
+            <Badge tone={rule.problems.length > 0 ? "warning" : rule.enabled && !rule.hidden ? "accent" : "muted"}>{stateText(rule)}</Badge>
+            {rule.enforced && <Badge tone="info">Enforced profile</Badge>}
+          </span>
+          {rule.problems.length > 0 && <CellText lines={3} className="text-muted">{rule.problems.join(" ")}</CellText>}
+        </span>
+      ),
+    },
+    ...(hasMenu
+      ? [{
+          key: "actions", label: <span className="sr-only">Actions</span>,
+          render: (rule: Row) => {
+            const items = rowMenu(rule);
+            return items.length > 0 ? <ActionMenu triggerLabel={`Actions for ${rule.name}`} items={items} /> : null;
+          },
+        }]
+      : []),
+  ];
+  const shown = useOptionalColumns(project ? "traceability_project_rules" : "traceability_profile_rules", columns);
+
+  return (
+    <div className="stack">
+      {shown.chooser && <div className="row" style={{ justifyContent: "flex-end" }}>{shown.chooser}</div>}
+      <DirectoryTable
+        ariaLabel={ariaLabel} columns={shown.columns} rows={sortRows(rules, sort, values)} rowKey={(rule) => rule.id}
+        sort={sort} onSort={(key) => setSort(cycleSort(sort, key as (typeof SORT_KEYS)[number]))}
+        emptyState={<p className="text-muted">{emptyText}</p>}
+      />
+    </div>
+  );
+}

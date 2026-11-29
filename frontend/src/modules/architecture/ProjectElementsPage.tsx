@@ -146,7 +146,7 @@ export function ProjectElementsPage({ chrome }: { chrome?: ArchitectureListChrom
     },
   ];
 
-  const shown = useOptionalColumns("architecture_elements", columns);
+  const shown = useOptionalColumns("architecture_elements", columns, { projectId, artefactType: "architecture_element", rows: rows, rowId: (e) => e.id });
 
   if (!projectId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;
@@ -202,7 +202,7 @@ export function ProjectElementsPage({ chrome }: { chrome?: ArchitectureListChrom
             <FilterCheckbox label="Open only" checked={openOnly} onChange={setOpenOnly} />
             {folders.panel}
             <ProjectScopeFilter scope={projectScope} />
-            <TagFilterField projectId={projectId} filter={tagFilter} />
+            <TagFilterField projectId={projectId} artefactType="architecture_element" filter={tagFilter} />
             <SortField list={listSort} columns={columns} />
             <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
           </FilterPanel>

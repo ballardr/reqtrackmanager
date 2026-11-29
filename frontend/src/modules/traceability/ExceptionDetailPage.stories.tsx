@@ -1,16 +1,16 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, spyOn, waitFor, within } from "storybook/test";
+import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../../api/client";
 import { buildApprovalStatus } from "../../testing/approvalSeparationFixtures";
 import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { ExceptionDetailPage } from "./ExceptionDetailPage";
 import { buildException, EXCEPTION_PROJECT_ID } from "./exceptionFixtures";
-import type { TraceabilityException } from "./types";
+import type { ExceptionDetail } from "./types";
 
 const BASE = `/api/v1/projects/${EXCEPTION_PROJECT_ID}/modules/traceability/exceptions/tex-1`;
 
-function mockApis(current: TraceabilityException, selfApproved = false) {
+function mockApis(current: ExceptionDetail, selfApproved = false) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
     if (path === BASE) return current;
     if (path.includes("/approval-separation/status/traceability_exception/")) {
@@ -38,7 +38,7 @@ export default meta;
 
 type Story = StoryObj<typeof ExceptionDetailPage>;
 
-/** The record, rule, reason, cover, people, dates and decision, with no control that changes the exception. */
+/** The record, rule, reason, cover, people, dates and decision, with no control for a person who may not act. */
 export const ShowsAnApprovedException: Story = {
   beforeEach: () => { mockApis(buildException()); },
   play: async ({ canvasElement }) => {
@@ -89,5 +89,31 @@ export const NotFound: Story = {
   },
   play: async ({ canvasElement }) => {
     await expect(await within(canvasElement).findByText("Traceability exception not found.")).toBeInTheDocument();
+  },
+};
+
+
+/** An approver promotes a request through the approval dialog, and rejects it only with a comment. */
+export const ApprovesAndRejectsARequest: Story = {
+  beforeEach: () => {
+    mockApis(buildException({
+      status: "requested", covers: false, no_cover_reason: "not_approved", decided_at: null, decided_by_name: null,
+      actions: ["edit", "approve", "reject", "withdraw", "review"],
+    }));
+    spyOn(api, "post").mockResolvedValue(buildException({ actions: ["revoke"] }));
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Traceability exception actions" }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Reject" }));
+    const reject = within(await within(document.body).findByRole("dialog", { name: "Reject this exception?" }));
+    await expect(reject.getByRole("button", { name: "Reject" })).toBeDisabled();
+    await userEvent.click(reject.getByRole("button", { name: /Close/ }));
+    await userEvent.click(canvas.getByRole("button", { name: "Traceability exception actions" }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Promote to Approved" }));
+    const approve = within(await within(document.body).findByRole("dialog", { name: "Approve this exception?" }));
+    await userEvent.click(approve.getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${BASE}/approve`, { comment: "" }));
+    await expect(await canvas.findByText("Covering", { selector: ".badge" })).toBeInTheDocument();
   },
 };

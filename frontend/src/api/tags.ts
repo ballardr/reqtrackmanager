@@ -203,17 +203,21 @@ export function tagQuery(tags: string[], mode: "any" | "all"): string {
 }
 
 /** What a list's filters carry for tags, placements and external references: the chosen names, whether a record needs any
- * or all, the components and categories it must sit in, and the external systems and key it must be referenced by. The
- * server reads them as one shared filter. */
+ * or all, the components and categories it must sit in, and the external systems and key it must be referenced by, and the
+ * named module filters in force. The server reads them as one shared filter. */
 export interface TagListFilters extends PlacementListFilters, ReferenceListFilters {
   tags?: string[];
   tag_mode?: "any" | "all";
+  /** Named filters modules offer every list (`orphans`). */
+  record_filters?: string[];
 }
 
-/** Adds the `tag`, `tag_mode`, `component_id`, `category_id`, `external_system` and `external_key` parameters of `filters` to a list read. */
+/** Adds the `tag`, `tag_mode`, `component_id`, `category_id`, `external_system`, `external_key` and `record_filter`
+ * parameters of `filters` to a list read. */
 export function appendTagParams(params: URLSearchParams, filters: TagListFilters): void {
   appendPlacementParams(params, filters);
   appendReferenceParams(params, filters);
+  for (const key of filters.record_filters ?? []) params.append("record_filter", key);
   if (!filters.tags || filters.tags.length === 0) return;
   for (const tag of filters.tags) params.append("tag", tag);
   params.set("tag_mode", filters.tag_mode ?? "any");

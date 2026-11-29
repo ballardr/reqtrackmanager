@@ -7,6 +7,7 @@ import { buildRecordReferences, buildReference, buildReferencesApi, REFERENCES_P
 import {
   buildChip, buildRecordTags, buildRecordTagsApi, chooseAddition, openRecordTagBox, TAGS_PROJECT_ID,
 } from "../testing/tagsFixtures";
+import { buildRecordExtensions, buildRecordExtensionsApi } from "../testing/recordExtensionsFixtures";
 import { withToast } from "../testing/storybook-helpers";
 import { RecordTags } from "./RecordTags";
 
@@ -22,6 +23,7 @@ const meta: Meta<typeof RecordTags> = {
   args: {
     projectId: TAGS_PROJECT_ID, artefactType: "requirement", artefactId: "req-1",
     api: buildRecordTagsApi(), placementsApi: buildPlacementsApi(), referencesApi: buildReferencesApi(),
+    extensionsApi: buildRecordExtensionsApi(buildRecordExtensions({ rows: {} })),
   },
 };
 export default meta;
@@ -452,5 +454,13 @@ export const KeepsItsHeightWhileLoading: Story = {
     const height = (id: string) => canvas.getByTestId(id).getBoundingClientRect().height;
     await expect(height("loading")).toBeGreaterThan(0);
     await expect(Math.abs(height("loading") - height("loaded"))).toBeLessThanOrEqual(1);
+  },
+};
+
+/** A record matching a named list filter shows its badge before the labels. */
+export const MarksAnOrphan: Story = {
+  args: { artefactId: "req-2", extensionsApi: buildRecordExtensionsApi() },
+  play: async ({ canvasElement }) => {
+    await expect(await within(canvasElement).findByText("Orphan")).toHaveClass("badge--warning");
   },
 };

@@ -12,12 +12,12 @@ moved here from Module 5 Phase 1, and the requests in
 [issue #41](https://github.com/ballardr/reqtrackmanager/issues/41) (Q18). This plan replaces the former separate Module 7
 and Module 8 plans; Module 8 is no longer a separate number.
 
-**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28; Phase 15 done 2026-11-29. **Decision tags:** every
+**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28; Phases 15 and 16 done 2026-11-29. **Decision tags:** every
 decision says `Decided by: User` or `Decided by: Agent`.
 
 ## Status / Resume Here
 
-18 / 23 phases complete. Phase 16 is next.
+19 / 23 phases complete. Phase 17 is next.
 
 | # | Phase | Half | Status |
 |---|-------|------|--------|
@@ -39,9 +39,9 @@ decision says `Decided by: User` or `Decided by: Agent`.
 | 13 | Traceability exceptions | Traceability | [x] Done 2026-11-28 |
 | 14 | Cross-project traceability | Traceability | [x] Done 2026-11-28 |
 | 15 | Matrices, coverage + Traceability MCP tools | Traceability | [x] Done 2026-11-29 |
-| 16 | Traceability frontend UI | Traceability | [ ] Not started |
-| 17 | Traceability docs website coverage | Traceability | [ ] Not started — depends on Phase 16 |
-| 18 | Performance testing, review and fixes (both halves) | both | [ ] Not started — depends on Phase 16 |
+| 16 | Traceability frontend UI | Traceability | [x] Done 2026-11-29 |
+| 17 | Performance testing, review and fixes (both halves) | both | [ ] Not started |
+| 18 | Traceability docs website coverage | Traceability | [ ] Not started |
 | 19 | Security review | both | [ ] Not started |
 | 20 | Local CI test review (last; before the pull request) | both | [ ] Not started |
 
@@ -822,7 +822,7 @@ Tracked as its own phase (**Decided by: User**, 2026-09-21; scope **Decided by: 
 
 - A nested category "Traceability & Governance module" under Modules (`docs/website/docs/modules/governance-module/`): Overview, Profiles, Lifecycle and approval policies, Review policies, Baseline policies, Governance health, AI assistant (MCP) integration, Known limitations; seven Mermaid diagrams, all parsed with `scripts/mermaid_parse.mjs`. The Modules overview, Roadmap, Glossary, Lifecycles, Stages and baselining and the MCP overview point at it.
 - Screenshots `governance-profile.png`, `governance-baseline-policy.png` and `governance-health.png` (1440×900, demo dataset).
-- **Deviations from this phase's wording (Decided by: Agent):** one page became a category; the rule-satisfaction diagram shows the check-provider registry because Traceability rules are not built (Phase 17 updates it); Known limitations says the Traceability sub-components do nothing yet.
+- **Deviations from this phase's wording (Decided by: Agent):** one page became a category; the rule-satisfaction diagram shows the check-provider registry because Traceability rules are not built (Phase 18 updates it); Known limitations says the Traceability sub-components do nothing yet.
 - **UI review (Decided by: User, mid-phase):** Governance sections are headed cards and the health page's sections are cards, so tables no longer sit as white squares on the page background; the style guide's "Pattern: policy table" states the rule.
 - Tests: `tests/playwright/tests/modules/traceability/governance.spec.ts` asserts the card headings; `npm run build` in `docs/website` and `scripts/check_doc_links.py` pass.
 
@@ -881,7 +881,7 @@ conditional on a sub-type of a record in an ancestor project.
 - `modules/traceability/`: `rule_tree.py` (the tree, its limits, parsing, canonical JSON, evaluation of scope and requirement trees; no database), `rule_fields.py` (the built-in condition fields), `rule_evaluation.py` (the evaluator), `rules.py` (writes with audit, `effective_rules`, hide and restore, the derived hierarchy, bundles), `rule_presets.py`, `rule_schemas.py`, `rules_router.py` (a profile's rules under `manage_org_traceability`, a project's under `manage_project_traceability`); table `governance_traceability_rules` in unreleased migration `0210` (edited in place: a local database that already ran it needs the table); `traceability_rules` registered as a profile contributor; the project bundle carries the project's own rules and the profile rules it hides (template configuration).
 - **Generic extension points:** `ModuleDefinition.rule_condition_fields` (`RuleConditionField`); core `services/record_summaries.py` (list and read summaries for any record type; `link_graph.core_summaries` made public) and `requirement_types.requirement_ranks`.
 - **Deviations from this plan's wording (Decided by: Agent):** conditions test component, category and tag by name and a status through the record's summary; a link type is stored by id and travels by name; rules of a profile name only organisation-wide link types; a rule of an Enforced profile cannot be hidden; evaluation counts links into other projects only when asked (Phase 14 gates it); the enforcement level is stored and returned and gets its behaviour in Phase 12; an evaluation route returns counts only (the per-record status is Phase 12).
-- Not built here, by design: the screens and the hierarchy view (Phase 16), MCP tools (Phase 15), status and the baseline check (Phase 12), the docs website page (Phase 17), the scaling probe and perf scenario for evaluation (Phase 18).
+- Not built here, by design: the screens and the hierarchy view (Phase 16), MCP tools (Phase 15), status and the baseline check (Phase 12), the docs website page (Phase 18), the scaling probe and perf scenario for evaluation (Phase 17).
 - Tests: `tests/test_traceability_rule_tree.py`, `tests/test_traceability_rules.py` (module test directory); the template-keys test is extended.
 
 ## Phase 12 — Enforcement levels, status and baseline hand-off (done 2026-11-28)
@@ -916,8 +916,8 @@ requirement-specific case.
   Actions card (`link_id`, `link_note` on the requirement's action list).
 - **Health.** Readiness runs the approval checks; an on-change snapshot is stale after a link or rule change.
 - Not built here, by design: the status and rule screens (Phase 16), MCP rule and status tools (Phase 15), exceptions
-  (Phase 13, which adds an `excepted` state), the docs website rule pages (Phase 17), the scaling probe and perf scenarios
-  (Phase 18).
+  (Phase 13, which adds an `excepted` state), the docs website rule pages (Phase 18), the scaling probe and perf scenarios
+  (Phase 17).
 - Tests: `modules/traceability/tests/test_traceability_status.py`; stories for the policy fields, Links panel and
   activity; Playwright `traceability-enforcement.spec.ts`.
 
@@ -947,7 +947,7 @@ rule" from "has an approved exception".
   dates; an edited rule keeps its exceptions, flagged; an organisation administrator may approve their own, with a comment,
   unless a separate approver is required.
 - Not built here, by design: MCP tools (Phase 15), request, edit and approval screens and the excepted state on status views
-  (Phase 16), docs website pages (Phase 17), perf scenarios (Phase 18).
+  (Phase 16), docs website pages (Phase 18), perf scenarios (Phase 17).
 
 ## Phase 14 — Cross-project traceability (`cross_project_traceability`) (done 2026-11-28)
 
@@ -970,7 +970,7 @@ requirement traces to the parent's business requirement.
 - Core: `link_nesting.can_open_along_chain`. `NotEnforcedReason.cross_project_off`. Health staleness across projects.
 - **Screens (Decided by: Agent).** Organisation Administration → Cross-project traceability only.
 - Not built here, by design: MCP tools (Phase 15), the per-line project limit in a rule editor and the counting notice on
-  status views (Phase 16), docs website pages beyond the overview section (Phase 17), perf scenarios (Phase 18).
+  status views (Phase 16), docs website pages beyond the overview section (Phase 18), perf scenarios (Phase 17).
 - Tests: `modules/traceability/tests/test_traceability_cross_project.py`; stories `OrgCrossProjectPanel`; Playwright
   `traceability-cross-project.spec.ts`.
 
@@ -1021,11 +1021,11 @@ the decision). Approving an exception is excluded (`APPROVAL_ACTION_ROUTE_EXTRA`
   column; verification is measured by a project's matrices and rules; the requirements report adds link columns by itself.
 - 18 further MCP tools (rules, status, matrices, coverage, exception request; none decides or deletes).
 - "Verification inherited" is read from the generic link note in matrices, coverage and rule status.
-- Not built here, by design: the screens (Phase 16), docs website pages beyond the overview section (Phase 17), perf
-  scenarios and scaling probe for matrices and coverage (Phase 18).
+- Not built here, by design: the screens (Phase 16), docs website pages beyond the overview section (Phase 18), perf
+  scenarios and scaling probe for matrices and coverage (Phase 17).
 - Tests: `test_traceability_matrices.py`, `test_traceability_record_lists.py` (module test directory).
 
-## Phase 16 — Traceability frontend UI
+## Phase 16 — Traceability frontend UI (done 2026-11-29)
 
 **Left by Phase 13:** the exception list and record page read only. Add the request form (reachable from the excepted
 record's page, through the Exceptions card below; exceptions take no links, so never through the Links panel), edit,
@@ -1051,26 +1051,31 @@ exception request and approval flow, and the issue #41 surfaces: an "Orphans onl
 on record lists (state kept in the URL via `useUrlFlag`), "Derived from" / "Source of"
 columns in the list column chooser, and an orphan badge on the record header. Playwright e2e and Storybook coverage; label maps.
 
-## Phase 17 — Traceability docs website coverage
+**Built (account in `docs/decisions.md`, "Module 7 Phase 16"; contract in `docs/modules.md` §4l17):**
 
-Tracked as its own phase (**Decided by: User**, 2026-09-21; scope **Decided by: Agent**).
+- **Answers (Decided by: User):** one Traceability navigation entry with Coverage, Matrices and Hierarchy tabs; rules set up in
+  Project Administration, organisation rules on a profile tab; a Traceability column shown by default on record lists;
+  exceptions requested from the record's card and from the exception list.
+- **Module screens** (`frontend/src/modules/traceability/`): `TraceabilityPage` with `CoverageTab` (types, rules, record
+  status, matrices), `MatricesTab`/`MatrixViewer`, `HierarchyTab`; rule editor (`RuleFormModal`, `RuleTreeEditor`) for
+  projects and profiles; profile matrices; exception request, edit, approval moves and review; the Traceability and
+  Exceptions record cards.
+- **Generic extension points:** `TierAModuleDefinition.recordListColumns` and `recordDetailCards`,
+  `useOptionalColumns(..., records)`, `DetailLayout record`, module filters in `useTagFilter`/`TagFilterField`, the orphan
+  badge in `RecordTags`, `api/recordChanges`.
+- **Backend additions:** `code` and `title` on status rows, organisation matrix options, the Traceability navigation entry.
+- **Fixed on the way:** the Actions list was a hand-written table; the engagement list serialised every filter key; a long
+  principal name widened any table showing it.
+- **Left for Phase 18:** the docs website pages and screenshots (only statements made false were corrected).
+- **Left for Phase 17:** each record list now reads the record extensions and, where rules apply, the status of its rows;
+  both belong in the scenarios. The status column reads `status/{type}?record_id=` in batches of 500.
+- Tests: Storybook stories per component, `tests/playwright/tests/modules/traceability/traceability-screens.spec.ts`,
+  backend tests for the additions.
 
-- Pages beside the Governance ones: the rules-only hierarchy (requirement types are documented with core Requirements management); rules and
-  the guarantee that disabling Traceability never disables ordinary relationships; the three
-  enforcement levels, and that Traceability only computes status while the baseline policy
-  blocks; presets versus the full editor; exceptions rendered distinctly from satisfaction;
-  matrices and coverage as live views; cross-project behaviour and permissions.
-- The Module 0 / rules / baseline-policy boundary diagram.
-- Cross-links from the Governance pages and from Requirements documentation.
-- Screenshots (standard as in Phase 9): rule configuration with presets, the per-record
-  status indicator, the matrix and coverage dashboard.
-
-**Status:** not started; depends on Phase 16 and on Phase 9 for the cross-link.
-
-## Phase 18 — Performance testing, review and fixes (both halves)
+## Phase 17 — Performance testing, review and fixes (both halves)
 
 **Scope:** measure the finished module at scale, review what the numbers show and fix every finding, before the docs
-website phases quote any figure. It runs after Phase 16 (and so after the docs phases, whose pages quote no figure from it) so that rule evaluation, status in lists, matrices, coverage,
+website phase (Phase 18) is written. It runs after Phase 16 so that rule evaluation, status in lists, matrices, coverage,
 exceptions and cross-project reach are all in place, and the Governance engine seams are on the types Phase 7 moved. The
 tooling and its rules are `perf/README.md` and `docs/performance.md`; this phase applies them and does not change them.
 
@@ -1109,6 +1114,23 @@ fixing in the same phase means the module ships with numbers that are true and n
 **Exit criteria:** every new scenario passes its budget at T2 and T3 or its finding is fixed; `test_scaling_shapes.py`,
 `test_perf_dataset.py` and `test_perf_runner.py` pass with `KNOWN_GROWING` empty; the guidance threshold is set from a
 measurement; the performance docs are current.
+
+## Phase 18 — Traceability docs website coverage
+
+Tracked as its own phase (**Decided by: User**, 2026-09-21; scope **Decided by: Agent**).
+
+- Pages beside the Governance ones: the rules-only hierarchy (requirement types are documented with core Requirements management); rules and
+  the guarantee that disabling Traceability never disables ordinary relationships; the three
+  enforcement levels, and that Traceability only computes status while the baseline policy
+  blocks; presets versus the full editor; exceptions rendered distinctly from satisfaction;
+  matrices and coverage as live views; cross-project behaviour and permissions.
+- The Module 0 / rules / baseline-policy boundary diagram.
+- Cross-links from the Governance pages and from Requirements documentation.
+- Screenshots (standard as in Phase 9): rule configuration with presets, the per-record
+  status indicator, the matrix and coverage dashboard.
+
+**Status:** not started; depends on Phase 16, on Phase 9 for the cross-link, and runs after Phase 17 so that the pages and
+screenshots show the behaviour left by its fixes.
 
 ## Phase 19 — Security review
 

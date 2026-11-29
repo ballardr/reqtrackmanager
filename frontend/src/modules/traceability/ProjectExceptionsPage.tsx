@@ -3,11 +3,12 @@
  *
  * A project's traceability exceptions (`/projects/:projectId/modules/traceability/exceptions`): each with its record,
  * the rule it excepts, its approval state and whether it covers the record today. A row links to
- * `ExceptionDetailPage` in the row's own project. The list reads only; it exports and imports through the shared list
- * actions, and has no creation control.
+ * `ExceptionDetailPage` in the row's own project. The list exports and imports through the shared list actions, and
+ * "New exception" requests one for a record chosen in the dialog (`ExceptionRequestModal`).
  */
+import { Plus } from "lucide-react";
 import { useState } from "react";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 
 import { rowProjectId } from "../../api/projectScope";
 import { Badge } from "../../components/Badge";
@@ -35,6 +36,7 @@ import { labelOptions } from "../../utils/labelOptions";
 import { addSharedListFilters } from "../../utils/listFilterParams";
 import { sortRows, TIME_SORT_VALUES } from "../../utils/sortRows";
 import { exceptionApi } from "./exceptionApi";
+import { ExceptionRequestModal } from "./ExceptionFormModal";
 import { EXCEPTION_HELP } from "./help";
 import { exceptionCoverLabel, EXCEPTION_STATUS_LABEL, EXCEPTION_STATUS_TONE } from "./types";
 import type { ExceptionStatus, TraceabilityException } from "./types";
@@ -47,6 +49,8 @@ const SORT_KEYS = [
 export function ProjectExceptionsPage() {
   const strings = useStrings();
   const { projectId } = useParams<{ projectId: string }>();
+  const navigate = useNavigate();
+  const [requesting, setRequesting] = useState(false);
   const [exceptions, setExceptions] = useState<TraceabilityException[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -140,6 +144,11 @@ export function ProjectExceptionsPage() {
       <ListPageLayout
         title="Traceability Exceptions"
         columnChooser={shown.chooser}
+        actions={
+          <button type="button" className="btn btn-primary" onClick={() => setRequesting(true)}>
+            <Plus size={16} aria-hidden="true" /> New exception
+          </button>
+        }
         records={{ projectId, recordType: "traceability_exception", filters: filterParams().toString(), onImported: reload }}
         filter={
           <FilterPanel
@@ -155,7 +164,7 @@ export function ProjectExceptionsPage() {
             />
             <FilterCheckbox label="Open only" help={EXCEPTION_HELP.openOnly} checked={openOnly} onChange={setOpenOnly} />
             <ProjectScopeFilter scope={projectScope} />
-            <TagFilterField projectId={projectId} filter={tagFilter} />
+            <TagFilterField projectId={projectId} artefactType="traceability_exception" filter={tagFilter} />
             <SortField list={listSort} columns={columns} codeKey="unique_code" />
             <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
           </FilterPanel>
@@ -179,6 +188,12 @@ export function ProjectExceptionsPage() {
           }
         />
       </ListPageLayout>
+      {requesting && (
+        <ExceptionRequestModal
+          projectId={projectId} onClose={() => setRequesting(false)}
+          onCreated={(created) => navigate(`/projects/${projectId}/modules/traceability/exceptions/${created.id}`)}
+        />
+      )}
     </div>
   );
 }

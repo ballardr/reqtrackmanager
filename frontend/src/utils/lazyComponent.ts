@@ -10,8 +10,8 @@
  * Design decisions:
  * - A component that can draw nothing (an overview widget, a section of a record) passes `loading: () => null`, so the
  *   page does not move when it turns out to have nothing to show.
- * - Pages, module panels and dialogs go through here; a static import of one adds it to the first page load, which
- *   `scripts/check_bundle_size.py` limits.
+ * - Pages, module panels and dialogs go through here; a static import of one adds it to the first page load, whose
+ *   chunks the build limits (`vite-plugins/bundleBudget`).
  * - A failed fetch is resolved, not thrown: the usual cause is a release that replaced the hashed files an open tab
  *   names, and only reloading the page fetches the new names.
  *

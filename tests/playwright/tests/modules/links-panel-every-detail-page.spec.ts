@@ -90,17 +90,23 @@ async function addLink(page: import("@playwright/test").Page, relationship: stri
 }
 
 test.describe("Links panel on every artefact detail page", () => {
-  test("every artefact type's detail page shows the Links panel with an add control", async ({ page }) => {
-    const { pages } = await setUpRecords(page);
-    for (const [type, path] of Object.entries(pages)) {
-      await test.step(`${type} page`, async () => {
-        await page.goto(path);
-        await expect(links(page)).toBeVisible();
-        await expect(links(page).getByRole("button", { name: "Add link" })).toBeVisible();
-        await expect(links(page).getByText("No links yet.")).toBeVisible();
-      });
-    }
-  });
+  // The pages are visited in two halves, so each test keeps well inside its time budget.
+  for (const [half, types] of [
+    ["core and strategy", ["Requirement", "Action", "Pain point", "Strategy", "Future state", "Guiding principle"]],
+    ["decision and stakeholder", ["Open question", "Decision", "Persona", "Stakeholder", "Stakeholder need", "Engagement"]],
+  ] as const) {
+    test(`every ${half} detail page shows the Links panel with an add control`, async ({ page }) => {
+      const { pages } = await setUpRecords(page);
+      for (const type of types) {
+        await test.step(`${type} page`, async () => {
+          await page.goto(pages[type]);
+          await expect(links(page)).toBeVisible();
+          await expect(links(page).getByRole("button", { name: "Add link" })).toBeVisible();
+          await expect(links(page).getByText("No links yet.")).toBeVisible();
+        });
+      }
+    });
+  }
 
   test("a Pain Point is addressed by a Decision that implements a Requirement, readable from all three pages", async ({ page }) => {
     await showLinkRelationships(page);

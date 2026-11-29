@@ -9,7 +9,8 @@ installCleanupHook();
 /**
  * Job to be done: a person sees which records are excepted from a traceability rule, why, and whether each exception
  * still covers its record. The list is reached from the navigation rail; each row opens the exception's own page, which
- * links to the excepted record and offers no control that changes the exception.
+ * links to the excepted record and offers an approver the next step. Requesting and approving are covered by
+ * `traceability-screens.spec.ts`.
  *
  * Each test builds its own disposable org (see `../stakeholders/helpers.ts`), so none depends on seeded state or on
  * another test having run. The exceptions are raised through the API.
@@ -53,7 +54,7 @@ test.describe("Traceability exceptions", () => {
       const row = page.getByRole("row", { name: /Verification deferred/ });
       await expect(row.getByText("Requested")).toBeVisible();
       await expect(row.getByText("Not approved")).toBeVisible();
-      await expect(page.getByRole("button", { name: /^New/ })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "New exception" })).toBeVisible();
     });
 
     await test.step("the exception's page names its rule, reason and expiry, and links to the record", async () => {
@@ -61,7 +62,7 @@ test.describe("Traceability exceptions", () => {
       await expect(page.getByRole("heading", { name: "Verification deferred" })).toBeVisible();
       await expect(page.getByText("Deferred to the flight test.")).toBeVisible();
       await expect(page.getByText("2099-12-31")).toBeVisible();
-      await expect(page.getByRole("button", { name: /Approve|Reject|Revoke/ })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Next step: Approved" })).toBeVisible();
       // An exception takes no links: it names its record itself.
       await expect(page.getByRole("region", { name: "Links" })).toHaveCount(0);
       await page.getByRole("link", { name: /Respond within one second/ }).first().click();

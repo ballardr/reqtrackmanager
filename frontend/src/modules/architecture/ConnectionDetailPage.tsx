@@ -151,6 +151,7 @@ export function ConnectionDetailPage() {
 
   return (
     <DetailLayout
+      record={{ projectId, artefactType: "architecture_connection", artefactId: connection.id }}
       activity={<RecordActivity projectId={projectId} artefactType="architecture_connection" artefactId={connection.id} refreshToken={recordActivityKey(connection)} />}
       aside={<ArtefactLinksPanel projectId={projectId} artefactType="architecture_connection" artefactId={connection.id} onChanged={reload} />}
     >

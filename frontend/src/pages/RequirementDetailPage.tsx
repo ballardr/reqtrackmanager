@@ -585,6 +585,7 @@ export function RequirementDetailPage() {
 
   return (
     <DetailLayout
+      record={projectId && requirementId ? { projectId, artefactType: "requirement", artefactId: requirementId } : undefined}
       pictures={{ files, upload: requirement.is_locked ? undefined : attachPicture }}
       activity={projectId && requirementId ? <RecordActivity projectId={projectId} artefactType="requirement" artefactId={requirementId} refreshToken={linksRefreshToken} /> : undefined}
       extraTabs={watchingTab ? [watchingTab] : []}

@@ -14,6 +14,9 @@ import type { Persona, Stakeholder, StakeholderGroup } from "./types";
 
 export type PeopleKind = "persona" | "stakeholder" | "group";
 
+/** The record type of each kind, for what modules add to a list per record type. */
+export const PEOPLE_ARTEFACT_TYPE: Record<PeopleKind, string> = { persona: "persona", stakeholder: "stakeholder", group: "stakeholder_group" };
+
 /** Display order of the kinds, in the filter chips and the New menu. */
 export const PEOPLE_KINDS: PeopleKind[] = ["persona", "stakeholder", "group"];
 

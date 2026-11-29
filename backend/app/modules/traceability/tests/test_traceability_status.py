@@ -139,6 +139,9 @@ def test_a_record_shows_each_rule_with_a_result_per_requirement(client, admin_to
         headers=auth_headers(scenario.world.token),
     ).json()
     assert [r["record_id"] for r in named["records"]] == [str(lonely)]
+    # Each row is named, so a status view needs no second read of the records.
+    assert named["records"][0]["code"] and named["records"][0]["title"] == "P2"
+    assert not named["records"][0]["title"].startswith(named["records"][0]["code"])
 
 
 def test_a_status_needs_the_view_permission_and_a_record_of_the_project(client, admin_token, monkeypatch):

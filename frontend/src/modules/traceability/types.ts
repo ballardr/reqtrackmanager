@@ -613,6 +613,14 @@ export interface TraceabilityException extends ProjectScopedRow {
   updated_at: string;
 }
 
+/** What a person may do to an exception now. */
+export type ExceptionPermittedAction =
+  | "edit" | "approve" | "reject" | "revoke" | "withdraw" | "resubmit" | "review" | "archive" | "unarchive";
+
+export interface ExceptionDetail extends TraceabilityException {
+  actions: ExceptionPermittedAction[];
+}
+
 export interface ExceptionComment {
   id: string;
   exception_id: string;

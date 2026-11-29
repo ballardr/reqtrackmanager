@@ -2,10 +2,10 @@
  * Module: utils/listFilterParams
  *
  * The two filters every project record list shares, as the query parameters the
- * list's request and its Export (`ListActions`) both take: the tag, component
- * and external reference filter (`tag`, `tag_mode`, `component_id`,
- * `category_id`, `external_system`, `external_key`) and the nested-project scope
- * (`project_scope`). `filterString` writes a simple list's whole filter set.
+ * list's request and its Export (`ListActions`) both take: the tag, component,
+ * external reference and module filters (`tag`, `tag_mode`, `component_id`,
+ * `category_id`, `external_system`, `external_key`, `record_filter`) and the
+ * nested-project scope (`project_scope`). `filterString` writes a simple list's whole filter set.
  */
 import { appendReferenceParams } from "../api/externalReferences";
 import { appendPlacementParams } from "../api/placements";
@@ -27,6 +27,7 @@ export function addSharedListFilters(params: URLSearchParams, tagFilter?: TagFil
   appendReferenceParams(params, { external_systems: tagFilter?.referenceSystems, external_key: tagFilter?.referenceKey });
   for (const tag of tagFilter?.tags ?? []) params.append("tag", tag);
   if (tagFilter && tagFilter.tags.length > 0) params.set("tag_mode", tagFilter.mode);
+  for (const key of tagFilter?.recordFilters ?? []) params.append("record_filter", key);
   if (projectScope?.widened) params.set("project_scope", projectScope.scope);
   return params;
 }

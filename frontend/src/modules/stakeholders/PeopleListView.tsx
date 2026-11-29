@@ -11,7 +11,7 @@
 import { CellText } from "../../components/CellText";
 import { Badge } from "../../components/Badge";
 import { PeopleKindIcon } from "./PeopleKindIcon";
-import { PEOPLE_KIND_LABEL, type PeopleRow } from "./peopleRows";
+import { PEOPLE_ARTEFACT_TYPE, PEOPLE_KIND_LABEL, type PeopleRow } from "./peopleRows";
 import type { TagFilterState } from "../../hooks/useTagFilter";
 import type { ProjectScopeState } from "../../hooks/useProjectScope";
 import { RecordListView, type ExportRecords, type RecordListPage } from "./RecordListView";
@@ -76,6 +76,7 @@ export function PeopleListView({
       onShowHidden={onShowHidden}
       onOpen={onOpen}
       tagFilter={tagFilter}
+      mixedRecordTypes={{ types: Object.values(PEOPLE_ARTEFACT_TYPE), of: (r) => PEOPLE_ARTEFACT_TYPE[r.kind] }}
       projectScope={projectScope}
       page={page}
       exportRecords={exportRecords}

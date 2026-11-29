@@ -105,6 +105,18 @@ def _csv(content: bytes) -> list[list[str]]:
 # --- gating, permissions and definitions -----------------------------------------------------------
 
 
+def test_a_profile_matrix_editor_is_offered_the_organisations_types_without_the_rules_part(client, admin_token):
+    matrix = Matrix(client, admin_token, "Matrix Org Options Org")
+    url = f"/api/v1/orgs/{matrix.world.org['id']}/modules/traceability/matrices/options"
+    found = client.get(url, headers=auth_headers(matrix.world.token))
+    assert found.status_code == 200, found.text
+    body = found.json()
+    assert {"requirement", "requirement_action"} <= {t["artefact_type"] for t in body["types"]}
+    assert body["max_levels"] == 5 and body["directions"] == ["outgoing", "incoming", "either"]
+    member = _member(client, matrix.world.token, matrix.world.org["id"], matrix.project["id"], "stakeholder")
+    assert client.get(url, headers=auth_headers(member)).status_code == 403
+
+
 def test_the_routes_need_the_matrices_part_and_not_the_rules_part(client, admin_token):
     matrix = Matrix(client, admin_token, "Matrix Gate Org")
     matrix.part("traceability_rules", False)

@@ -2752,6 +2752,13 @@ td:has(> .disclosure-toggle) {
 .directory-table-floor {
   overflow-wrap: anywhere;
 }
+/* A table column is sized from its content, so a one-line name is capped there or it widens the whole table. */
+td .principal-badge .cell-text {
+  max-width: 14rem;
+}
+.directory-table--top td {
+  vertical-align: top;
+}
 td.directory-table-floor,
 th.directory-table-floor {
   position: sticky;

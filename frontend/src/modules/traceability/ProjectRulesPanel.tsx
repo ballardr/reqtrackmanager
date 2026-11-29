@@ -1,0 +1,142 @@
+/**
+ * Module: modules/traceability/ProjectRulesPanel
+ *
+ * The "Rules" section of Project Administration's Traceability group: every rule in effect for the project, from its
+ * governance profiles, its own or its nearest ancestor's, with what each finds.
+ *
+ * Responsibilities:
+ * - Create, edit and delete the project's own rules; hide a rule of an optional profile and show hidden ones again.
+ * - Open a rule's results (`RuleCountsDialog`).
+ * - Show a person who cannot manage rules a read-only table.
+ *
+ * Design decisions: the rule editor's choices need the management right, so a reader's rules are worded from the matrix
+ * choices every member may read; with matrices off the reader's table leaves the wording out.
+ *
+ * Dependencies: `ruleApi`, `matrixApi`, `RulesTable`, `RuleFormModal`.
+ */
+import { Plus } from "lucide-react";
+import { useCallback, useState } from "react";
+
+import type { ActionMenuItem } from "../../components/ActionMenu";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { LoadFailed } from "../../components/LoadFailed";
+import { RestoreOrgDefaultsButton } from "../../components/RestoreOrgDefaultsButton";
+import { Spinner } from "../../components/Spinner";
+import { toErrorMessage, useToast } from "../../context/ToastContext";
+import { useLoadOnChange } from "../../hooks/useLoadOnChange";
+import { useMutation } from "../../hooks/useMutation";
+import { RuleCountsDialog } from "./RuleCountsDialog";
+import { RuleFormModal } from "./RuleFormModal";
+import { RulesTable } from "./RulesTable";
+import type { EditorOptions, EffectiveRule, ProjectRules, Rule, RuleOptions, RuleValues } from "./ruleTypes";
+import { matrixApi, ruleApi } from "./traceabilityApi";
+
+type Dialog =
+  | { kind: "create" }
+  | { kind: "edit"; rule: Rule }
+  | { kind: "delete"; rule: Rule }
+  | { kind: "hide"; rule: Rule }
+  | { kind: "results"; rule: Rule };
+
+/** @param projectId The project whose rules are shown. */
+export function ProjectRulesPanel({ projectId }: { projectId: string }) {
+  const run = useMutation();
+  const { showToast } = useToast();
+  const [data, setData] = useState<ProjectRules | null>(null);
+  const [options, setOptions] = useState<RuleOptions | null>(null);
+  const [readerOptions, setReaderOptions] = useState<EditorOptions | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const loaded = await ruleApi.list(projectId);
+      setData(loaded);
+      setFailure(null);
+      if (loaded.can_manage) setOptions(await ruleApi.options(projectId));
+      else setReaderOptions(await matrixApi.options(projectId).catch(() => null));
+    } catch (err) {
+      setFailure(toErrorMessage(err, "The traceability rules could not be loaded."));
+    }
+  }, [projectId]);
+  useLoadOnChange(load, [projectId]);
+
+  async function save(values: RuleValues) {
+    if (dialog?.kind === "edit") await ruleApi.update(projectId, dialog.rule.id, values);
+    else await ruleApi.create(projectId, values);
+    showToast(dialog?.kind === "edit" ? "Rule saved." : "Rule created.");
+    await load();
+  }
+
+  async function remove(rule: Rule, hide: boolean) {
+    setDialog(null);
+    const ok = await run(
+      () => (hide ? ruleApi.hide(projectId, rule.id) : ruleApi.remove(projectId, rule.id)),
+      hide
+        ? { success: "Rule hidden in this project.", failure: "Could not hide the rule." }
+        : { success: "Rule deleted.", failure: "Could not delete the rule." },
+    );
+    if (ok) await load();
+  }
+
+  if (failure && !data) return <LoadFailed message={failure} onRetry={() => void load()} />;
+  if (!data) return <Spinner />;
+
+  const rowMenu = (row: Rule): ActionMenuItem[] => {
+    const rule = row as EffectiveRule;
+    return [
+      ...(rule.hidden ? [] : [{ label: "Show results", onSelect: () => setDialog({ kind: "results", rule }) }]),
+      ...(rule.can_edit ? [{ label: "Edit rule", onSelect: () => setDialog({ kind: "edit", rule }) }] : []),
+      ...(rule.can_edit ? [{ label: "Delete rule", danger: true, onSelect: () => setDialog({ kind: "delete", rule }) }] : []),
+      ...(rule.can_hide && !rule.hidden ? [{ label: "Hide in this project", onSelect: () => setDialog({ kind: "hide", rule }) }] : []),
+    ];
+  };
+
+  return (
+    <div className="stack">
+      {data.can_manage && (
+        <div className="row" style={{ justifyContent: "flex-end" }}>
+          <RestoreOrgDefaultsButton
+            noun="rules"
+            hidden={data.rules.filter((rule) => rule.hidden).map((rule) => ({ id: rule.id, name: rule.name }))}
+            onRestore={async (ids) => {
+              await ruleApi.restore(projectId, ids);
+              showToast("Rules shown again.");
+              await load();
+            }}
+          />
+          <button type="button" className="btn btn-primary" disabled={!options} onClick={() => setDialog({ kind: "create" })}>
+            <Plus size={16} aria-hidden="true" /> New rule
+          </button>
+        </div>
+      )}
+      <RulesTable
+        project ariaLabel="Traceability rules" rules={data.rules} options={options ?? readerOptions} rowMenu={rowMenu}
+        emptyText="No traceability rule applies to this project. With no rule, no record is required to link to anything."
+      />
+      {options && (dialog?.kind === "create" || dialog?.kind === "edit") && (
+        <RuleFormModal
+          options={options} initial={dialog.kind === "edit" ? dialog.rule : undefined}
+          onPreset={(key, values) => ruleApi.preset(projectId, key, values)} onSave={save} onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === "delete" && (
+        <ConfirmDialog
+          title={`Delete "${dialog.rule.name}"?`}
+          message="The rule is removed and no record is judged by it. Exceptions raised against it stop covering. Links are not changed."
+          confirmLabel="Delete" onConfirm={() => void remove(dialog.rule, false)} onCancel={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === "hide" && (
+        <ConfirmDialog
+          title={`Hide "${dialog.rule.name}" in this project?`}
+          message="Records of this project are no longer judged by the rule. Other projects are unaffected, and it can be shown again."
+          confirmLabel="Hide" onConfirm={() => void remove(dialog.rule, true)} onCancel={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === "results" && (
+        <RuleCountsDialog projectId={projectId} ruleId={dialog.rule.id} ruleName={dialog.rule.name} onClose={() => setDialog(null)} />
+      )}
+    </div>
+  );
+}

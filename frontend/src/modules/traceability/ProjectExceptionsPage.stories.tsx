@@ -41,7 +41,7 @@ export default meta;
 
 type Story = StoryObj<typeof ProjectExceptionsPage>;
 
-/** Each row shows its state apart from whether it covers the record, links to its page and offers no creation control. */
+/** Each row shows its state apart from whether it covers the record and links to its page; a request starts here too. */
 export const ListsExceptionsWithTheirCover: Story = {
   beforeEach: () => { mockApis(); },
   play: async ({ canvasElement }) => {
@@ -57,7 +57,8 @@ export const ListsExceptionsWithTheirCover: Story = {
     await expect(within(table).getByRole("link", { name: "TEX-001" })).toHaveAttribute(
       "href", `/projects/${EXCEPTION_PROJECT_ID}/modules/traceability/exceptions/tex-1`,
     );
-    await expect(canvas.queryByRole("button", { name: /^New/ })).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "New exception" }));
+    await expect(await within(document.body).findByRole("dialog", { name: "Request an exception" })).toBeInTheDocument();
   },
 };
 

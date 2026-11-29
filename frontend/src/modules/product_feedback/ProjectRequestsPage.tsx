@@ -37,6 +37,7 @@ import { SortField } from "../../components/SortField";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useCommitQuickLinks } from "../../hooks/useCommitQuickLinks";
 import { useCommitTags } from "../../hooks/useCommitTags";
+import { useContributedColumns } from "../../hooks/useContributedColumns";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useProjectScope } from "../../hooks/useProjectScope";
 import { useTagFilter } from "../../hooks/useTagFilter";
@@ -74,6 +75,9 @@ export function ProjectRequestsPage() {
 
   const painPointsAvailable = usePainPointsAvailable(projectId);
   const filters = useRequestListFilters(scheme, "project", true, painPointsAvailable);
+  const contributed = useContributedColumns<EnhancementRequest>("product_feedback_requests", {
+    projectId, artefactType: "enhancement_request", rows: requests, rowId: (r) => r.id,
+  });
 
   useEffect(() => {
     if (!projectId) return;
@@ -148,14 +152,14 @@ export function ProjectRequestsPage() {
           >
             <RequestFilterFields filters={filters} scheme={scheme} requests={requests} />
             <ProjectScopeFilter scope={projectScope} />
-            <TagFilterField projectId={projectId} filter={tagFilter} />
+            <TagFilterField projectId={projectId} artefactType="enhancement_request" filter={tagFilter} />
             <SortField list={filters.listSort} columns={columns} titleKey="title" />
           </FilterPanel>
         }
       >
         <div className="row" style={{ justifyContent: "flex-end", alignItems: "center" }}>
           <div ref={setToolbarHost} className="row" style={{ alignItems: "center" }} />
-          {!(access?.can_triage && viewMode === "grid") && <RequestColumnChooser filters={filters} scheme={scheme} />}
+          {!(access?.can_triage && viewMode === "grid") && <RequestColumnChooser filters={filters} scheme={scheme} contributed={contributed} />}
           {access?.can_triage && <ViewToggle mode={viewMode} onChange={setViewMode} showTilesOption={false} showGridOption />}
         </div>
         {access?.can_triage && viewMode === "grid" ? (
@@ -168,7 +172,7 @@ export function ProjectRequestsPage() {
         ) : (
           <DirectoryTable
             ariaLabel="Enhancement requests"
-            columns={columns}
+            columns={[...columns, ...contributed.columns]}
             rows={rows}
             sort={filters.listSort.sort}
             onSort={filters.listSort.onHeaderSort}

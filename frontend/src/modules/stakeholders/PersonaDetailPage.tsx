@@ -212,6 +212,7 @@ export function PersonaDetailPage() {
 
   return (
     <DetailLayout
+      record={projectId ? { projectId, artefactType: "persona", artefactId: persona.id } : undefined}
       activity={projectId ? <RecordActivity projectId={projectId} artefactType="persona" artefactId={persona.id} refreshToken={recordActivityKey(persona)} /> : undefined}
       aside={
         <ArtefactLinksPanel

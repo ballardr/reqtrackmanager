@@ -42,7 +42,7 @@ export function PrincipalBadge({ principal, placeholder = "Unassigned" }: { prin
         : strings.deletedGroupDetail(kind);
   const icon = <Icon size={14} aria-hidden="true" style={{ flex: "none" }} />;
   return (
-    <span className="row" style={{ gap: "var(--space-2)", alignItems: "center", flexWrap: "nowrap", minWidth: 0 }}>
+    <span className="row principal-badge" style={{ gap: "var(--space-2)", alignItems: "center", flexWrap: "nowrap", minWidth: 0 }}>
       {detail ? <Tooltip label={detail} style={{ flex: "none" }}>{icon}</Tooltip> : icon}
       {detail && <span className="sr-only">{detail}</span>}
       <CellText detail={detail}>{principal.label}</CellText>

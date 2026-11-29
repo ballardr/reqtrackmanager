@@ -105,6 +105,10 @@ def test_project_nav_entry_leads_to_governance_health_and_names_its_part(client,
     assert manifest["nav_path"] == f"/projects/{project['id']}/modules/{TRACEABILITY_MODULE_KEY}/health"
     assert manifest["nav_label"] == "Governance Health"
     assert manifest["nav_sub_component"] == "governance_health"
+    entries = {e["nav_label"]: e for e in manifest["additional_nav_entries"]}
+    # One Traceability page serves two parts, so its entry is hidden only while both are off.
+    assert entries["Traceability"]["nav_path"].endswith("/modules/traceability/overview")
+    assert entries["Traceability"]["sub_components_any"] == ["traceability_rules", "traceability_matrices"]
     assert manifest["tier"] == "installed"
 
 

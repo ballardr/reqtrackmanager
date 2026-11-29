@@ -4,6 +4,7 @@ import type { ProjectScope } from "../api/projectScope";
 import type { ReportCatalogueEntry, ReportResult, ReportRunValues } from "../api/reports";
 import type { ReportFigureActionResolver } from "../components/ReportViewer";
 import type { Notification } from "../api/types";
+import type { DetailRank } from "../components/detailCardOrder";
 
 /**
  * One route a Tier A ("installed") module contributes: a plain React Router route spliced into `App.tsx`'s `<Routes>`
@@ -205,6 +206,31 @@ export interface LinkedRecordCreator {
 }
 
 /**
+ * A column a module adds to every record list of a project (`hooks/useContributedColumns`): core draws it, offers it in
+ * the list's column chooser and never learns what it shows. It is shown by default, and offered only where it has a value
+ * for a row.
+ */
+export interface RecordListColumnDef {
+  /** Unique within the module; the column is `<module key>:<key>`. */
+  key: string;
+  label: string;
+  /** Reads the cells of one project's records of one type: `{record id: content}`, holding only records with something to
+   * show, and an empty object where the column does not apply (the type, or the part being off). A rejection shows
+   * nothing. */
+  load: (projectId: string, artefactType: string, recordIds: string[]) => Promise<Record<string, ReactNode>>;
+}
+
+/** A card a module adds to every record detail page (`components/ModuleRecordCards`), placed by `rank` in the default
+ * card order. `render` decides what it shows, including nothing, so a card for a type or project it does not apply to
+ * returns `null`. */
+export interface RecordDetailCardDef {
+  /** Unique within the module. */
+  key: string;
+  rank: DetailRank;
+  render: (props: { projectId: string; artefactType: string; artefactId: string }) => ReactNode;
+}
+
+/**
  * A first-party (or npm-installed third-party) Tier A module's frontend registration: it ships its route components and
  * registers them here, as `App.tsx` declares the core pages, with no dynamic or remote loading (that is Tier B,
  * `<ModuleFrame>`). See `registry.ts`.
@@ -261,6 +287,11 @@ export interface TierAModuleDefinition {
   /** This module's extra sections on `pages/RequirementDetailPage.tsx`'s Links card, gated on the project's
    * `enabled-modules` list as `overviewWidgets` are. Omitted for a module with no requirement-detail contribution. */
   requirementDetailSections?: RequirementDetailSectionDef[];
+  /** Columns this module adds to every record list of a project, whatever the record type (a traceability status).
+   * Omitted for a module with none. */
+  recordListColumns?: RecordListColumnDef[];
+  /** Cards this module adds to every record detail page, whatever the record type. Omitted for a module with none. */
+  recordDetailCards?: RecordDetailCardDef[];
   /** This module's accent colour for `.entity-accent-card` / `.entity-accent-row` styling (`styles/theme.css`): the
    * left-border stripe of a list row showing this module's entity kind among others (see
    * `modules/entityAccentColor.ts`). One literal hex pair per module, never a CSS variable in `theme.css`: a core file

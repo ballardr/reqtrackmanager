@@ -4,6 +4,8 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 import { api } from "../api/client";
 import type { ActionTypeDefinition, OrgUser, RequirementAction } from "../api/types";
 import { buildRecordColumns } from "../testing/recordTablesFixtures";
+import { expectStressStable, stressText } from "../testing/stressFixtures";
+import { TextStress } from "../testing/TextStress";
 import { buildActionType, buildRequirementAction, buildUser, withRouter, withStatefulAuth, withToast } from "../testing/storybook-helpers";
 import { ProjectActionsPage } from "./ProjectActionsPage";
 import { openListMenu, chooseExport } from "../testing/listActionsMenu";
@@ -214,3 +216,29 @@ export const EmptyState: Story = {
 
 export const LightTheme: Story = { ...ListWithFilters, globals: { theme: "light" } };
 export const DarkTheme: Story = { ...ListWithFilters, globals: { theme: "dark" } };
+
+/** Long titles, type names and assignees leave the table's shape unchanged. */
+export const LongText: Story = {
+  beforeEach: () => {
+    let reads = 0;
+    spyOn(api, "get").mockImplementation(async (path: string) => {
+      if (path.endsWith("/records/requirement_action/columns")) return buildRecordColumns({ label: "Actions" });
+      if (path.includes("/action-types")) return actionTypes.map((type) => ({ ...type }));
+      if (path.split("?")[0].endsWith("/actions")) {
+        const long = reads++ > 0;
+        return actions.map((action) => ({
+          ...action, title: stressText(long, action.title),
+          assignee: action.assignee ? { ...action.assignee, label: stressText(long, action.assignee.label, "word") } : null,
+        }));
+      }
+      if (path.endsWith(`/projects/${PROJECT_ID}`)) return { organization_id: "org-1" };
+      if (path.endsWith("/users") || path.endsWith("/groups")) return [] as never;
+      throw new Error(`unmocked path: ${path}`);
+    });
+  },
+  render: () => <TextStress width={1100} render={() => <ProjectActionsPage />} />,
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(within(canvasElement).getAllByRole("table", { name: "Actions" })).toHaveLength(2));
+    await expectStressStable(canvasElement);
+  },
+};

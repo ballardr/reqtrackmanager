@@ -93,7 +93,7 @@ A stage that the review-deadline sweep cannot approve because a check fails stay
 
 ## Required traceability rules
 
-A traceability rule states the links a record is expected to carry, at one of three levels. Only **Required** rules can refuse anything, and only where the policy enables the **Traceability rules** check; elsewhere a Required rule is reported as not enforced, with the reason. Rules are currently defined and read through the API.
+A traceability rule states the links a record is expected to carry, at one of three levels. Only **Required** rules can refuse anything, and only where the policy enables the **Traceability rules** check; elsewhere a Required rule is reported as not enforced, with the reason. Rules are set up under **Project Administration → Traceability rules**, or on the **Rules** tab of a [profile](./profiles.md).
 
 A rule met only by [carried-over links](../../core-features/links-and-traceability.md#carried-over-links) is *inherited*: it fails the check until each link is confirmed or replaced.
 

@@ -1723,7 +1723,7 @@ stateDiagram-v2
   - **Cover.** Computed on read: approved, not archived, not past its expiry date on the caller's day, the rule in effect and, for an enforced rule, approved at organisation level. An edit to the rule's logic keeps the cover and reports `rule_changed`; deleting the rule ends it. A covered rule reads `excepted`, never `met`, on record statuses, rule evaluation counts and baseline checks.
   - **Locks.** An approved exception changes only its nominated approver and review date; its evidence cannot be removed; one in force cannot be archived.
   - **Import and bundles.** An import raises requests and never approves. The project bundle carries exceptions (`traceability_exceptions`, template records); the record is matched by type, code and title and the rule by profile and name. The organisation-level approval mark is kept only when the importing person holds that right.
-  - **API.** `/api/v1/projects/{id}/modules/traceability/exceptions` (`GET`, `POST`), `/{id}` (`GET`, `PATCH`), `/{id}/{approve|reject|revoke|withdraw|resubmit|reviews|archive|unarchive}`, `/{id}/comments` and `/{id}/files`. The screens are a read-only list and record page.
+  - **API.** `/api/v1/projects/{id}/modules/traceability/exceptions` (`GET`, `POST`), `/{id}` (`GET`, `PATCH`), `/{id}/{approve|reject|revoke|withdraw|resubmit|reviews|archive|unarchive}`, `/{id}/comments` and `/{id}/files`. `GET /{id}` returns `actions`, which is what the record page offers.
   - **Audit and bundles.** One `governance_traceability_rule` event per change (`created`, `updated`, `deleted`, `hidden`, `restored`) with the name, type, level and changed field names. The project bundle carries the project's own rules and the profile rules it hides (`governance_traceability_rules`, `governance_traceability_hidden_rules`; both template configuration) and a profile's rules travel as the `traceability_rules` contribution; a link type travels by name, and a rule naming one the target organisation lacks is reported and not imported (the organisation bundle carries only the default link types).
 - **Screens (`frontend/src/modules/traceability/`, registered in its `module.ts`).** The organisation's Governance group holds Profiles (a profile opens in place with Overview, Lifecycle, Approval, Review and Baseline tabs; a tab for a part that is off is left out) and Health (the default mode). A project's Governance group holds Profiles (the choice per Opt-in or Default profile), Approval policy, Review policy, Baseline policy (with a preview of the checks) and Health (mode, interval, check runner); each policy section shows only while its part is in effect. Governance Health is a project page and navigation entry (`ModuleFrontendManifest`, tied to `governance_health`). A per-record-type policy is one `PolicyTable` (docs/ux-style-guide.md, "Pattern: policy table"); a project's lifecycle policy stays in the core Lifecycles group, which names the profiles that require a state.
 
@@ -1748,6 +1748,19 @@ flowchart LR
     PH -->|"mode"| PG
 ```
 
+- **Traceability screens.** All in `frontend/src/modules/traceability/`, registered in `module.ts`.
+
+```mermaid
+flowchart LR
+    NAV["Project: Traceability"] --> COV["Coverage tab<br/>types, rules, record status, matrices"]
+    NAV --> MAT["Matrices tab<br/>saved, unsaved, chain or grid, files"]
+    NAV --> HIE["Hierarchy tab"]
+    ADM["Project Administration: Traceability rules"] --> RUL["rules in effect, editor, presets"]
+    PROF["Organisation profile tabs"] --> PR["Rules and Matrices"]
+    REC["every record page"] --> CARDS["Traceability and Exceptions cards"]
+    LIST["every record list"] --> COL["Traceability column, link columns, Orphans only"]
+```
+
 #### Traceability matrices, coverage and what they add to every list
 
 `modules/traceability/` part `traceability_matrices`, independent of rules. A matrix is a question about the links, generated on each read; only its definition is stored (`governance_traceability_matrices`).
@@ -1767,7 +1780,25 @@ flowchart LR
 - **API** (`/api/v1/projects/{id}/modules/traceability`): `matrices` (CRUD, `restore`, `{id}/hide`, `options`), `matrices/{id}/view` and `matrix-view` (ad hoc), `matrices/{id}/export` and `matrix-export` (`csv`, `pdf`, `docx`, `html`, `odt`, `xlsx`, `ods`; `layout=chain|grid`), `coverage`. Views and files take the list filter on the first column and `?project_scope=`. A profile's matrices are under `/api/v1/orgs/{id}/modules/traceability/profiles/{profile_id}/matrices`. Files drop a title the personal-data policy withholds and are audited as `traceability_matrix_exported` (counts and keys).
 - **Record list filters** (`RecordListFilter`, `ModuleDefinition.record_list_filters`): `?record_filter=<key>` on every list that takes `services.tags.TagFilter`, the requirements list, record exports, grid and record-list report, with no per-type code. A filter the request project's list does not offer is refused (422). `orphans` is the first: no link to a record that exists and is not archived.
 - **Record columns** (`RecordColumnContributor`, `ModuleDefinition.record_column_contributors`): export-only columns on every record table, the record-list report and the requirements report, added when a listed record uses them (`services/record_extensions.py`). An import recognises them and writes nothing; the bulk edit grid omits them. The link columns are one per link phrase (`links_derives_from`).
-- **For screens:** `GET /api/v1/projects/{id}/records/{type}/extensions?record_id=…` returns the filters the list offers, the contributed columns with their cells, and which filters each record matches.
+- **For screens:** `GET /api/v1/projects/{id}/records/{type}/extensions?record_id=…` returns the filters the list offers, the contributed columns with their cells, and which filters each record matches. Core reads it for every list, filter panel and record header, so a module needs no frontend code for a filter or a link column.
+
+#### What a module adds to every record list and page (frontend)
+
+| Field of `TierAModuleDefinition` | What it does | Drawn by |
+|---|---|---|
+| `recordListColumns` | `load(projectId, type, ids) -> {id: content}`: a column shown by default where a row has a value | `useOptionalColumns(key, columns, records)`, `useContributedColumns` |
+| `recordDetailCards` | `render({projectId, artefactType, artefactId})` at a card `rank`; the card returns nothing where it does not apply | `DetailLayout record={…}` |
+
+```mermaid
+flowchart LR
+    M["module.ts"] -->|recordListColumns| H["useContributedColumns"]
+    M -->|recordDetailCards| D["DetailLayout"]
+    E["records/{type}/extensions"] --> H
+    E --> F["RecordFilterFields<br/>(in TagFilterField)"]
+    E --> B["RecordTags badge"]
+```
+
+A record list passes `records` to `useOptionalColumns` and `artefactType` to `TagFilterField`; a record page passes `record` to `DetailLayout`. A view computed from links or approvals reads again when `api/recordChanges` signals.
 
 ### 4l13. External references on every record
 

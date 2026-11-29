@@ -99,10 +99,12 @@ class RecordStatus:
     Attributes:
         record_id: The record.
         rules: The rules that apply, in the order the project holds them.
+        summary: The record's code and title, as its type summarises it.
     """
 
     record_id: uuid.UUID
     rules: tuple[RuleStatus, ...] = ()
+    summary: registry.ArtefactSummary | None = None
 
     @property
     def status(self) -> RecordTraceabilityStatus:
@@ -163,7 +165,8 @@ def record_statuses(
         record_summaries.list_summaries(db, project.id, artefact_type) if record_ids is None
         else list(record_summaries.read_summaries(db, project.id, artefact_type, sorted(record_ids)).values())
     )
-    ids = sorted(s.id for s in summaries if not s.is_archived)
+    live = {s.id: s for s in summaries if not s.is_archived}
+    ids = sorted(live)
     found: dict[uuid.UUID, list[RuleStatus]] = {i: [] for i in ids}
     unevaluated: list[str] = []
     if ids:
@@ -183,7 +186,7 @@ def record_statuses(
                 cover = None if record.state == TraceabilityState.MET else covers.get((record.record_id, rule_id))
                 state = record.state if cover is None else TraceabilityState.EXCEPTED
                 found[record.record_id].append(RuleStatus(entry, state, record.leaves, cover))
-    return TypeStatus({i: RecordStatus(i, tuple(v)) for i, v in found.items()}, tuple(unevaluated))
+    return TypeStatus({i: RecordStatus(i, tuple(v), live[i]) for i, v in found.items()}, tuple(unevaluated))
 
 
 @dataclass(frozen=True)

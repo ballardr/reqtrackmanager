@@ -207,6 +207,12 @@ MODULE_DEFINITION = ModuleDefinition(
         nav_sub_component=GOVERNANCE_HEALTH,
         additional_nav_entries=(
             ModuleNavEntry(
+                nav_label="Traceability",
+                nav_path=f"/projects/{{project_id}}/modules/{TRACEABILITY_MODULE_KEY}/overview",
+                nav_icon="waypoints",
+                sub_components_any=(TRACEABILITY_RULES, TRACEABILITY_MATRICES),
+            ),
+            ModuleNavEntry(
                 nav_label="Traceability Exceptions",
                 nav_path=f"/projects/{{project_id}}/modules/{TRACEABILITY_MODULE_KEY}/exceptions",
                 nav_icon="shield-check",

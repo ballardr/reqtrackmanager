@@ -466,7 +466,7 @@ export function RequirementsPage() {
       ),
     },
   ];
-  const shown = useOptionalColumns("requirements", columns);
+  const shown = useOptionalColumns("requirements", columns, { projectId, artefactType: "requirement", rows: requirements, rowId: (r) => r.id });
 
   return (
     <div className="stack">
@@ -531,7 +531,7 @@ export function RequirementsPage() {
                 status value — a separate checkbox alongside the Status
                 select above rather than one of its options. */}
             <ProjectScopeFilter scope={projectScope} />
-            {projectId && <TagFilterField projectId={projectId} filter={tagFilter} />}
+            {projectId && <TagFilterField projectId={projectId} artefactType="requirement" filter={tagFilter} />}
             <SortField
               list={listSort} columns={sortColumns} codeKey="unique_code" titleKey="name" fixedOrder={[COMPONENT_ORDER]}
               describe={{ [COMPONENT_ORDER]: strings.requirements.sortComponentOrderHelp }}

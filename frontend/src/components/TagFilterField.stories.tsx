@@ -10,7 +10,7 @@ function Harness({ api }: { api: React.ComponentProps<typeof TagFilterField>["ap
   const filter = useTagFilter();
   return (
     <div className="stack" style={{ maxWidth: 260 }}>
-      <TagFilterField projectId={TAGS_PROJECT_ID} filter={filter} api={api} />
+      <TagFilterField projectId={TAGS_PROJECT_ID} artefactType="requirement" filter={filter} api={api} />
       <output aria-label="Query">{filter.query}</output>
     </div>
   );

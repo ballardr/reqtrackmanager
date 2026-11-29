@@ -1025,6 +1025,19 @@ flowchart TD
 - **Card order:** the cards below the Details card follow "Pattern: detail page card order".
 - **Status:** every `RecordHeader` page uses this pattern (Requirement, Change Request, Action, the Stakeholders, Context & Strategy, Decisions and Risk records, and the Compliance standard and assignment overviews). A new detail page follows it from the start.
 
+## Pattern: what modules add to lists and record pages
+
+A record list and a record page leave room for modules, so every record type gains a module's column, filter, badge or card at once.
+
+| Surface | A page passes | It then shows |
+|---|---|---|
+| Record list columns | `useOptionalColumns(key, columns, { projectId, artefactType, rows, rowId })` | contributed columns, chosen in the same column chooser; not sortable |
+| Record list filters | `TagFilterField` with `artefactType` | module filters ("Orphans only"), kept in the URL |
+| Record header | `RecordTags` | a badge for each filter the record matches ("Orphan") |
+| Record detail | `DetailLayout record={…}` | module cards, placed by rank |
+
+Core names no module in any of them (see [modules.md](modules.md) §4l17).
+
 ## Pattern: detail page card order
 
 A record detail page lists its cards from what the record is to what is least often needed, and the comments come last, because a thread grows long and must not have to be scrolled past to reach other information. `DetailLayout` applies the order itself (`components/detailCardOrder.ts`), so a card added later lands in its place whichever line a page writes it on:

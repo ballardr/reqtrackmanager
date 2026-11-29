@@ -335,6 +335,7 @@ export function ChangeRequestDetailPage() {
 
   return (
     <DetailLayout
+      record={projectId ? { projectId, artefactType: "change_request", artefactId: cr.id } : undefined}
       contained={false}
       extraTabs={watchingTab ? [watchingTab] : []}
       activity={projectId ? <RecordActivity projectId={projectId} artefactType="change_request" artefactId={cr.id} refreshToken={refreshToken} /> : undefined}

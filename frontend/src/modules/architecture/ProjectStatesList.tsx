@@ -79,7 +79,7 @@ export function ProjectStatesList({ chrome, viewTabs }: { chrome?: ArchitectureL
     { key: "element", label: "Element", sortable: true, optional: true, render: (s) => `${s.element_code ?? ""} ${s.element_name ?? ""}`.trim() || "—" },
   ];
 
-  const shown = useOptionalColumns("architecture_states", columns);
+  const shown = useOptionalColumns("architecture_states", columns, { projectId, artefactType: "architecture_state", rows: states, rowId: (s) => s.id });
 
   if (!projectId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;
@@ -110,7 +110,7 @@ export function ProjectStatesList({ chrome, viewTabs }: { chrome?: ArchitectureL
               options={labelOptions(STATE_KIND_LABEL)}
             />
             <ProjectScopeFilter scope={projectScope} />
-            <TagFilterField projectId={projectId} filter={tagFilter} components={false} />
+            <TagFilterField projectId={projectId} artefactType="architecture_state" filter={tagFilter} components={false} />
             <SortField list={listSort} columns={columns} />
           </FilterPanel>
         }

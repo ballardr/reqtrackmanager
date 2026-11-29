@@ -345,10 +345,13 @@ class RecordStatusOut(BaseModel):
 
 
 class RecordStatusSummaryOut(ProjectScopedRow):
-    """One record's standing in a list: its status, the highest level it fails and how many rules it does not meet,
-    meets only through carried-over links, or is excepted from."""
+    """One record's standing in a list: its code and title, its status, the highest level it fails and how many rules it
+    does not meet, meets only through carried-over links, or is excepted from. `code` is empty for a type with no code,
+    whose name is then `title`."""
 
     record_id: UUID
+    code: str
+    title: str
     status: RecordTraceabilityStatus
     highest_level: RuleLevel | None
     applicable: int

@@ -234,6 +234,7 @@ export function ActionDetailPage() {
 
   return (
     <DetailLayout
+      record={projectId && actionId ? { projectId, artefactType: "requirement_action", artefactId: actionId } : undefined}
       pictures={{ files, upload: attachPicture }}
       activity={projectId && actionId ? <RecordActivity projectId={projectId} artefactType="requirement_action" artefactId={actionId} refreshToken={recordActivityKey(action)} /> : undefined}
       contained={false}

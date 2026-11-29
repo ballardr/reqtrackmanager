@@ -262,7 +262,10 @@ test.describe("Report layout designer", () => {
       await page.reload();
       await openDesignerTextView(page);
       await expect(panel.getByRole("tab", { name: "Widgets" })).toHaveAttribute("aria-selected", "true");
+      // The choice is saved in the background, so a reload before the save has landed would lose it.
+      const saved = page.waitForResponse((r) => r.url().endsWith("/auth/me/preferences") && r.request().method() === "PATCH");
       await page.getByRole("button", { name: "Hide designer panel" }).click();
+      expect((await saved).ok()).toBeTruthy();
       await page.reload();
       await expect(page.getByRole("button", { name: "Show designer panel" })).toBeVisible();
       await expect(panel.getByRole("tab")).toHaveCount(0);

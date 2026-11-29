@@ -38,7 +38,10 @@ test.describe("Reports dialog", () => {
   test("a link with the reports parameter opens the dialog on that report", async ({ page }) => {
     const project = await createDisposableProject(page.request, PERSONAS.orgAdminAlphaBeta.email, "E2E Reports Link");
     await loginAs(page, PERSONAS.orgAdminAlphaBeta.email);
+    // The dialog draws its report once the catalogue has answered.
+    const catalogue = page.waitForResponse((r) => r.url().includes("/report-catalogue") && r.request().method() === "GET");
     await page.goto(`/projects/${project.projectId}?reports=choose&report=record-list`);
+    await catalogue;
     await expect(page.getByRole("dialog", { name: "Reports" }).getByLabel("Record type")).toBeVisible();
   });
 

@@ -2010,6 +2010,10 @@ const en = {
     alwaysOn: "This column is always shown",
     reset: "Show the default columns",
   },
+  recordLinks: {
+    records: "records",
+    notShown: (count: number) => `+${count} not shown`,
+  },
   folderTreeList: {
     nameHeader: "Name",
     actionsHeader: "Actions",

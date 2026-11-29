@@ -1,0 +1,75 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expectStressStable, stressText } from "../../testing/stressFixtures";
+import { TextStress } from "../../testing/TextStress";
+import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
+
+import { api } from "../../api/client";
+import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
+import { MatricesTab } from "./MatricesTab";
+import { buildChain, buildMatrix, buildMatrixOptions, RULE_PROJECT_ID } from "./ruleFixtures";
+
+function mockApis(canManage = true) {
+  spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path.endsWith("/matrices/options")) return buildMatrixOptions();
+    if (path.endsWith("/matrices")) {
+      return { can_manage: canManage, matrices: [buildMatrix(), buildMatrix({ id: "matrix-2", name: "Own matrix", source: "project", can_edit: canManage, can_hide: false })] };
+    }
+    if (path.includes("/view?")) return buildChain();
+    throw new Error(`Unmocked GET: ${path}`);
+  });
+  spyOn(api, "getForBlob").mockResolvedValue(new Blob(["a"]));
+}
+
+const meta: Meta<typeof MatricesTab> = {
+  title: "Modules/Traceability/MatricesTab",
+  component: MatricesTab,
+  args: { projectId: RULE_PROJECT_ID },
+  decorators: [withStatefulAuth(buildUser({ ui_preferences: {} })), withRouter("/"), withToast()],
+};
+export default meta;
+
+type Story = StoryObj<typeof MatricesTab>;
+
+/** Choosing a matrix generates it, and its files are offered from one menu. */
+export const OpensAndDownloadsAMatrix: Story = {
+  beforeEach: () => { mockApis(); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Requirements to actions" }));
+    await expect(await canvas.findByRole("table", { name: "Traceability matrix" })).toBeInTheDocument();
+    await expect(canvas.getByText("3 first-column records, 3 rows, 1 with a gap.")).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Matrix actions" }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "PDF" }));
+    await waitFor(() => expect(api.getForBlob).toHaveBeenCalledWith(expect.stringContaining("/matrices/matrix-1/export?layout=chain&format=pdf")));
+  },
+};
+
+/** A person who may not manage matrices can still generate one, saved or not. */
+export const ReadOnly: Story = {
+  beforeEach: () => { mockApis(false); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("table", { name: "Traceability matrices" });
+    await expect(canvas.queryByRole("button", { name: "New matrix" })).not.toBeInTheDocument();
+  },
+};
+
+/** Long and unbroken names leave the table's shape unchanged. */
+export const LongText: Story = {
+  beforeEach: () => {
+    let reads = 0;
+    spyOn(api, "get").mockImplementation(async (path: string) => {
+      if (path.endsWith("/matrices/options")) return buildMatrixOptions();
+      if (path.endsWith("/matrices")) {
+        const long = reads++ > 0;
+        return { can_manage: true, matrices: [buildMatrix({ name: stressText(long, "Matrix"), description: stressText(long, "Description", "word"), source: "profile", source_name: stressText(long, "Safety") })] };
+      }
+      throw new Error(`Unmocked GET: ${path}`);
+    });
+  },
+  render: (args) => <TextStress width={900} render={() => <MatricesTab {...args} />} />,
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(within(canvasElement).getAllByRole("table", { name: "Traceability matrices" })).toHaveLength(2));
+    await expectStressStable(canvasElement);
+  },
+};

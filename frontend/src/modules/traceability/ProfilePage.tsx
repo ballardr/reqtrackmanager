@@ -3,7 +3,7 @@
  *
  * One governance profile inside the organisation's Profiles section: the record header (name with a switcher to the
  * organisation's other profiles, mode, a Profiles back control) over a tab for the profile's Overview (details, reach, exemptions, effect on projects) and one tab per policy
- * part (Lifecycle, Approval, Review, Baseline).
+ * part (Lifecycle, Approval, Review, Baseline, Rules, Matrices).
  *
  * Responsibilities:
  * - Load the profile with its effect on projects; show a not-found message when it does not exist, never a spinner.
@@ -13,7 +13,7 @@
  * Design decisions: the tab bodies are separate components that own their data, so a tab loads only when opened. The
  * header refreshes from the Overview tab's `onChange`, so a rename or mode change shows at once.
  *
- * Dependencies: `profileApi`, `RecordHeader`, `Tabs`, the four policy tab components.
+ * Dependencies: `profileApi`, `RecordHeader`, `Tabs`, the tab components.
  */
 import { useCallback, useId, useState } from "react";
 
@@ -32,13 +32,15 @@ import { profileApi } from "./api";
 import { ProfileApprovalTab } from "./ProfileApprovalTab";
 import { ProfileBaselineTab } from "./ProfileBaselineTab";
 import { ProfileLifecycleTab } from "./ProfileLifecycleTab";
+import { ProfileMatricesTab } from "./ProfileMatricesTab";
 import { ProfileOverviewTab } from "./ProfileOverviewTab";
 import { ProfileReviewTab } from "./ProfileReviewTab";
+import { ProfileRulesTab } from "./ProfileRulesTab";
 import { PROFILE_MODE_LABEL, PROFILE_MODE_TONE, type ProfileDetail } from "./types";
 
-type TabKey = "overview" | "lifecycle" | "approval" | "review" | "baseline";
+type TabKey = "overview" | "lifecycle" | "approval" | "review" | "baseline" | "rules" | "matrices";
 
-const TAB_KEYS: readonly TabKey[] = ["overview", "lifecycle", "approval", "review", "baseline"];
+const TAB_KEYS: readonly TabKey[] = ["overview", "lifecycle", "approval", "review", "baseline", "rules", "matrices"];
 
 /** Every tab with its label and the sub-component that has to be on for it (none for Overview). */
 const TABS: { key: TabKey; label: string; subComponent: string | null }[] = [
@@ -47,6 +49,8 @@ const TABS: { key: TabKey; label: string; subComponent: string | null }[] = [
   { key: "approval", label: "Approval", subComponent: "approval_policies" },
   { key: "review", label: "Review", subComponent: "review_policies" },
   { key: "baseline", label: "Baseline", subComponent: "baseline_policies" },
+  { key: "rules", label: "Rules", subComponent: "traceability_rules" },
+  { key: "matrices", label: "Matrices", subComponent: "traceability_matrices" },
 ];
 
 /**
@@ -112,6 +116,8 @@ export function ProfilePage({ orgId, profileId, onBack }: { orgId: string; profi
         {active === "approval" && <ProfileApprovalTab orgId={orgId} profileId={profileId} />}
         {active === "review" && <ProfileReviewTab orgId={orgId} profileId={profileId} />}
         {active === "baseline" && <ProfileBaselineTab orgId={orgId} profileId={profileId} />}
+        {active === "rules" && <ProfileRulesTab orgId={orgId} profileId={profileId} />}
+        {active === "matrices" && <ProfileMatricesTab orgId={orgId} profileId={profileId} />}
       </div>
     </div>
   );

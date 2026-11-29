@@ -47,6 +47,7 @@ from app.modules import registry
 from app.modules.traceability import (
     cross_project,
     exception_cover,
+    exception_views,
     rule_evaluation,
     rule_fields,
     rule_presets,
@@ -583,15 +584,17 @@ def get_type_traceability_status(
             db, project_or_404(db, pid), artefact_type, record_id, viewer_id=current_user.id,
         )
         unevaluated.update(dict.fromkeys(found.unevaluated))
-        return [
-            RecordStatusSummaryOut(
-                record_id=r.record_id, status=r.status, highest_level=r.highest_level, applicable=len(r.rules),
+        out = []
+        for _, r in sorted(found.records.items(), key=lambda item: str(item[0])):
+            code, title = exception_views.record_code_and_title(r.summary)
+            out.append(RecordStatusSummaryOut(
+                record_id=r.record_id, code=code, title=title, status=r.status, highest_level=r.highest_level,
+                applicable=len(r.rules),
                 unmet=sum(1 for x in r.rules if x.state == TraceabilityState.UNMET),
                 inherited=sum(1 for x in r.rules if x.state == TraceabilityState.INHERITED),
                 excepted=sum(1 for x in r.rules if x.state == TraceabilityState.EXCEPTED),
-            )
-            for _, r in sorted(found.records.items(), key=lambda item: str(item[0]))
-        ]
+            ))
+        return out
 
     records = project_scope.collect(
         db, project, current_user.id, artefact_type, rows_for,

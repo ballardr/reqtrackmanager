@@ -153,6 +153,16 @@ def _profile_outs(db: Session, rows: list[GovernanceTraceabilityMatrix], organiz
 # --- organisation: a profile's matrices ------------------------------------------------------------
 
 
+@org_routes.get("/matrices/options", response_model=MatrixOptionsOut, dependencies=_org_guards)
+def get_org_matrix_options(
+    organization_id: UUID, current_user: User = Depends(_org_manage), db: Session = Depends(get_db),
+) -> MatrixOptionsOut:
+    """What a profile's matrix may name: record types with the organisation's sub-types, condition fields and
+    organisation-wide link types."""
+    _org_or_404(db, organization_id)
+    return _matrix_options(db, organization_id, None)
+
+
 @org_routes.get("/profiles/{profile_id}/matrices", response_model=list[MatrixOut], dependencies=_org_guards)
 def list_profile_matrices(
     organization_id: UUID, profile_id: UUID, current_user: User = Depends(_org_manage), db: Session = Depends(get_db),
@@ -248,7 +258,12 @@ def get_project_matrix_options(
     """What a matrix may name: record types with the project's sub-types, condition fields and usable link types. Open to
     every member, since anyone may generate an ad hoc matrix."""
     project = project_or_404(db, project_id)
-    offered = options_for(db, project.organization_id, project)
+    return _matrix_options(db, project.organization_id, project)
+
+
+def _matrix_options(db: Session, organization_id: UUID, project: Project | None) -> MatrixOptionsOut:
+    """What a matrix of this owner may name."""
+    offered = options_for(db, organization_id, project)
     return MatrixOptionsOut(
         types=offered.types, fields=offered.fields, link_types=offered.link_types,
         directions=list(matrix_definition.DIRECTIONS), max_levels=matrix_definition.MAX_LEVELS,

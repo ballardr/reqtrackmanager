@@ -9,13 +9,18 @@
  * The chooser changes the screen only: the list keeps the full column set for its Sort by field, Export and Import,
  * so a hidden column can still be sorted by and is still in a file.
  *
- * Dependencies: `ColumnChooser`, `useColumnChoice`, `DirectoryTable` (the column type).
+ * A list of records passes `records`, and the hook adds the columns modules contribute to those records
+ * (`useContributedColumns`): they follow the list's own data columns, ahead of any row-controls column, and are chosen
+ * in the same chooser.
+ *
+ * Dependencies: `ColumnChooser`, `useColumnChoice`, `useContributedColumns`, `DirectoryTable` (the column type).
  */
 import type { ReactNode } from "react";
 
 import { ColumnChooser } from "../components/ColumnChooser";
 import type { DirectoryColumn } from "../components/DirectoryTable";
 import { useColumnChoice } from "./useColumnChoice";
+import { useContributedColumns, type ListRecords } from "./useContributedColumns";
 
 /** Columns that hold row controls, not data: they are never listed as a shown column. */
 const CONTROL_COLUMNS: ReadonlySet<string> = new Set(["actions", "preview", "select"]);
@@ -28,12 +33,14 @@ function chooserName<Row>(column: DirectoryColumn<Row>): string {
 /**
  * @param key Names the list; each list remembers its own choice (`column_choice_<key>`).
  * @param columns Every column the list can draw, in order. Mark the ones a person may hide `optional`.
+ * @param records The list's records, to add the columns modules contribute; omit for a list that holds none.
  * @returns `columns`, the ones to draw now, and `chooser`, the control to place in the list's actions (null when the
  *   list offers nothing to choose: fewer than two optional columns and none hidden by default).
  */
 export function useOptionalColumns<Row>(
   key: string,
   columns: DirectoryColumn<Row>[],
+  records?: ListRecords<Row>,
 ): { columns: DirectoryColumn<Row>[]; chooser: ReactNode } {
   const optional = columns.filter((c) => c.optional);
   const idsKey = optional.map((c) => c.key).join("\n");
@@ -43,13 +50,21 @@ export function useOptionalColumns<Row>(
   const defaultIds = defaultsKey ? defaultsKey.split("\n") : [];
   const choice = useColumnChoice(key, allIds, defaultIds);
 
-  const drawn = columns.filter((c) => !c.optional || choice.visible.includes(c.key));
+  const contributed = useContributedColumns(key, records);
+
+  const own = columns.filter((c) => !c.optional || choice.visible.includes(c.key));
+  const controls = own.findIndex((c) => c.key === "actions" || c.key === "preview");
+  const at = controls === -1 ? own.length : controls;
+  const drawn = [...own.slice(0, at), ...contributed.columns, ...own.slice(at)];
   // A column that is off by default needs the chooser to be reachable, even when it is the list's only optional one.
-  const offered = optional.length >= 2 || optional.some((c) => c.defaultHidden);
+  const offered = optional.length >= 2 || optional.some((c) => c.defaultHidden) || contributed.all.length > 0;
   const chooser = offered ? (
     <ColumnChooser
-      columns={optional.map((c) => ({ id: c.key, label: chooserName(c) }))}
-      visible={choice.visible} onToggle={choice.toggle} onReset={choice.reset} isDefault={choice.isDefault}
+      columns={[...optional.map((c) => ({ id: c.key, label: chooserName(c) })), ...contributed.all.map(({ id, label }) => ({ id, label }))]}
+      visible={[...choice.visible, ...contributed.visible]}
+      onToggle={(id, shown) => (allIds.includes(id) ? choice.toggle(id, shown) : contributed.toggle(id, shown))}
+      onReset={() => { choice.reset(); contributed.reset(); }}
+      isDefault={choice.isDefault && contributed.isDefault}
       alwaysOn={columns.filter((c) => !c.optional && !CONTROL_COLUMNS.has(c.key)).map(chooserName)}
     />
   ) : null;
