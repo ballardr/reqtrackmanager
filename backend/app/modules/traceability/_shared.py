@@ -52,3 +52,6 @@ TRACEABILITY_ORG_MANAGER_ROLE = "traceability_org_manager"
 #: The registered record type of a traceability exception and the prefix of its codes (`TEX-001`).
 EXCEPTION_ARTEFACT_TYPE = "traceability_exception"
 EXCEPTION_CODE_PREFIX = "TEX"
+
+#: The audit entity type of the organisation's cross-project counting setting.
+CROSS_PROJECT_SETTING_ENTITY_TYPE = "governance_cross_project_setting"

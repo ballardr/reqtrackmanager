@@ -88,7 +88,7 @@ Because pytest never touches `reqtrack_test`, running it doesn't disturb the dev
 
 **Linting** (N-E-04): `ruff` is configured in `backend/pyproject.toml` — `ruff check app` (or `tests`) from `backend/`. `B008` (function calls in argument defaults) is deliberately disabled since FastAPI's `Depends(...)` dependency-injection idiom is exactly that pattern.
 
-**Type checking**: `mypy` (configured in `backend/pyproject.toml`; the stub packages for boto3, passlib, psycopg2, qrcode, reportlab, openpyxl and lxml are pinned in `backend/requirements.txt`) is run with `python scripts/check_mypy.py` from `backend/` (a few seconds on a warm cache). There is no baseline, so the check fails on any error: fix it in the code (narrow the `Optional`, correct the annotation) and do not add `# type: ignore`, a `cast` to silence it, or a looser setting in `pyproject.toml`. Shared helpers keep the fixes short: `services.lookups` (`get_or_404`, `project_or_404`, `present`) in the application and `tests/db_helpers.py` (`must_get`, `must_scalar`, `audit_detail`, `registered_module`) in tests. Run it with the project virtualenv (`.venv/bin` first on `PATH`), not a global mypy, which lacks the dependencies.
+**Type checking**: `mypy` (configured in `backend/pyproject.toml`; the stub packages for boto3, psycopg2, qrcode, reportlab, openpyxl and lxml are pinned in `backend/requirements.txt`) is run with `python scripts/check_mypy.py` from `backend/` (a few seconds on a warm cache). There is no baseline, so the check fails on any error: fix it in the code (narrow the `Optional`, correct the annotation) and do not add `# type: ignore`, a `cast` to silence it, or a looser setting in `pyproject.toml`. Shared helpers keep the fixes short: `services.lookups` (`get_or_404`, `project_or_404`, `present`) in the application and `tests/db_helpers.py` (`must_get`, `must_scalar`, `audit_detail`, `registered_module`) in tests. Run it with the project virtualenv (`.venv/bin` first on `PATH`), not a global mypy, which lacks the dependencies.
 
 ## Frontend
 
@@ -96,7 +96,7 @@ Because pytest never touches `reqtrack_test`, running it doesn't disturb the dev
 cd frontend
 npm install
 npm run dev      # http://localhost:3000, proxies to VITE_API_BASE_URL (default http://localhost:8000)
-npm run build    # type-checks with tsc, then builds
+npm run build    # type-checks with tsc, then builds; fails on a chunk size breach (vite-plugins/bundleBudget.ts)
 npm run lint     # ESLint (N-E-07): TypeScript + React Hooks + Fast Refresh rules
 npm run storybook       # component explorer at http://localhost:6006, with a light/dark theme toggle
 npm run build-storybook # static Storybook build

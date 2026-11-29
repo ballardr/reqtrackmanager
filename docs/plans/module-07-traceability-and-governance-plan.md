@@ -12,12 +12,12 @@ moved here from Module 5 Phase 1, and the requests in
 [issue #41](https://github.com/ballardr/reqtrackmanager/issues/41) (Q18). This plan replaces the former separate Module 7
 and Module 8 plans; Module 8 is no longer a separate number.
 
-**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12 and 13 done 2026-11-28. **Decision tags:** every
+**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28. **Decision tags:** every
 decision says `Decided by: User` or `Decided by: Agent`.
 
 ## Status / Resume Here
 
-16 / 23 phases complete. Phase 14 is next.
+17 / 23 phases complete. Phase 15 is next.
 
 | # | Phase | Half | Status |
 |---|-------|------|--------|
@@ -37,7 +37,7 @@ decision says `Decided by: User` or `Decided by: Agent`.
 | 11 | Traceability rule configuration, including the requirement hierarchy | Traceability | [x] Done 2026-11-26 |
 | 12 | Enforcement levels, status and baseline hand-off | Traceability | [x] Done 2026-11-28 |
 | 13 | Traceability exceptions | Traceability | [x] Done 2026-11-28 |
-| 14 | Cross-project traceability | Traceability | [ ] Not started |
+| 14 | Cross-project traceability | Traceability | [x] Done 2026-11-28 |
 | 15 | Matrices, coverage + Traceability MCP tools | Traceability | [ ] Not started |
 | 16 | Traceability frontend UI | Traceability | [ ] Not started |
 | 17 | Traceability docs website coverage | Traceability | [ ] Not started — depends on Phase 16 |
@@ -949,7 +949,7 @@ rule" from "has an approved exception".
 - Not built here, by design: MCP tools (Phase 15), request, edit and approval screens and the excepted state on status views
   (Phase 16), docs website pages (Phase 17), perf scenarios (Phase 18).
 
-## Phase 14 — Cross-project traceability (`cross_project_traceability`)
+## Phase 14 — Cross-project traceability (`cross_project_traceability`) (done 2026-11-28)
 
 **Scope** (§24): links and rules between nested projects, each user seeing and creating
 only links to records they may access. Any read of a related project goes through
@@ -957,6 +957,22 @@ only links to records they may access. Any read of a related project goes throug
 
 **Why:** without it the shipped parent/child structure cannot answer whether a child's
 requirement traces to the parent's business requirement.
+
+**Built (account in `docs/decisions.md`, "Module 7 Phase 14"; contract in `docs/modules.md` §4l17):**
+
+- `modules/traceability/cross_project.py` (the part, the counting setting, `CrossProjectView`), `cross_project_router.py`;
+  `rule_tree` leaf `projects` and `needs_cross_project`; one table in unreleased migration `0210` (edited in place).
+- **Counting (Decided by: User).** Screens count what the viewer can open, checks count every link; an organisation may make
+  screens count everything. This replaces the scope's "any read goes through `can_open_project`" for checks and for that
+  setting; no far record is ever named.
+- **Reach and parent view (Decided by: User).** All parent and child links count, limitable per requirement line;
+  `?project_scope=` on status and rule counts.
+- Core: `link_nesting.can_open_along_chain`. `NotEnforcedReason.cross_project_off`. Health staleness across projects.
+- **Screens (Decided by: Agent).** Organisation Administration → Cross-project traceability only.
+- Not built here, by design: MCP tools (Phase 15), the per-line project limit in a rule editor and the counting notice on
+  status views (Phase 16), docs website pages beyond the overview section (Phase 17), perf scenarios (Phase 18).
+- Tests: `modules/traceability/tests/test_traceability_cross_project.py`; stories `OrgCrossProjectPanel`; Playwright
+  `traceability-cross-project.spec.ts`.
 
 ## Phase 15 — Matrices, coverage and Traceability MCP tools (`traceability_matrices`)
 
@@ -1003,6 +1019,10 @@ move, and the `excepted` state wherever a status is shown.
 **Exceptions on the record (Decided by: User, 2026-11-28):** a record's page shows an Exceptions card listing the exceptions
 raised against it and whether each covers. The exception names its record through its own field, not a link, so without the
 card the record's page shows nothing of it (the list endpoint already filters by `record_id`).
+
+**Left by Phase 14:** the rule editor offers each requirement line's project limit (`projects`; this, parent or child
+project, with a label map), a status view with `cross_project_counting: viewer` says that checks count every link, and
+widened status and count views label other projects' rows.
 
 Rule configuration (the three §19 presets as a quick-setup path
 over the full editor), the hierarchy tree derived from rules, per-record status with

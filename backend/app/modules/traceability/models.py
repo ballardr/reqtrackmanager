@@ -50,6 +50,8 @@ Design decisions:
   `org_approved` says whether the person who approved held the organisation-level right a rule of an Enforced profile
   needs. `expires_on` and `review_date` are calendar dates: the first ends the cover, the second only schedules a
   reminder.
+- The cross-project counting choice is one row per organisation (`governance_cross_project_settings`): whose access
+  decides which links into parent and child projects a status screen counts. No row is the viewer's access.
 - Choices do not fall back to an ancestor project: reach down the project tree is the organisation's decision
   (`include_children` on a target), and a manager of a parent project must not decide for children they may not manage.
 """
@@ -448,6 +450,26 @@ class GovernanceHealthDefault(UUIDPKMixin, TimestampMixin, Base):
     )
     mode: Mapped[str] = mapped_column(String(24))
     interval_hours: Mapped[int] = mapped_column(Integer, default=24)
+
+
+class GovernanceCrossProjectSetting(UUIDPKMixin, TimestampMixin, Base):
+    """The organisation's choice of whose access decides which links into related projects status screens count.
+
+    Attributes:
+        organization_id: The organisation (one row at most).
+        counting: A `CrossProjectCounting` value.
+    """
+
+    __tablename__ = "governance_cross_project_settings"
+    __table_args__ = (
+        UniqueConstraint("organization_id", name="uq_governance_cross_project_settings_org"),
+        CheckConstraint("counting IN ('viewer', 'everyone')", name="ck_governance_cross_project_settings_counting"),
+    )
+
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), index=True
+    )
+    counting: Mapped[str] = mapped_column(String(16))
 
 
 class GovernanceHealthSettings(UUIDPKMixin, TimestampMixin, Base):

@@ -8,7 +8,8 @@ A rule holds two trees:
 - `applies_when`: when a source record is in scope. Nodes are `all` (AND), `any` (OR), `not` and the leaf `condition`
   (a registered record property, an operator and a value).
 - `requires`: what an in-scope record must have. Nodes are `all` and `any` and the leaf `link` (a set of link types, a
-  direction, a set of target record types counted together, and a minimum and maximum count).
+  direction, a set of target record types counted together, a minimum and maximum count, and optionally which projects
+  the record at the other end may be in: this project, a parent project or a child project).
 
 Responsibilities:
 - Parse a stored or submitted JSON document into frozen node dataclasses, rejecting a malformed one with the path of the
@@ -23,6 +24,9 @@ Design decisions:
   structure serves every case; the three preset rules are ready-made trees (`rule_presets`).
 - The limits (depth 4, 25 nodes) keep an evaluation's statement count bounded by the leaves, which is what the scaling
   probe measures, and keep a rule readable in the editor. Depth counts nested `all`, `any` and `not` levels.
+- A link leaf that names no project limit counts the record at the other end wherever the evaluation may count it; the
+  limit is stored only when it is narrower than that. A tree that cannot be satisfied without links into another project
+  (`needs_cross_project`) cannot be evaluated while cross-project traceability is off.
 - `not` appears only in `applies_when`: negating a requirement would turn "must have a link" into "must not have one",
   which is a maximum of zero and is written as such (`max`).
 - A condition on a text field compares ignoring case; a number field compares whole numbers.
@@ -60,6 +64,13 @@ NUMBER_OPERATORS = (
 VALUELESS_OPERATORS = ("is_set", "is_not_set")
 DIRECTIONS = ("outgoing", "incoming")
 LINK_TYPE_MODES = ("any", "untyped", "types")
+#: Where the record at the other end of a link may be, relative to the record being judged. A parent project is any
+#: project above it in the nesting chain and a child project any project below it.
+LinkProject = Literal["this_project", "parent_project", "child_project"]
+THIS_PROJECT: LinkProject = "this_project"
+PARENT_PROJECT: LinkProject = "parent_project"
+CHILD_PROJECT: LinkProject = "child_project"
+LINK_PROJECTS: tuple[LinkProject, ...] = (THIS_PROJECT, PARENT_PROJECT, CHILD_PROJECT)
 
 Value = str | int | tuple[str, ...] | tuple[int, ...] | None
 
@@ -112,6 +123,7 @@ class LinkLeaf:
         minimum: The fewest distinct records at the other end that satisfy the leaf.
         maximum: The most that satisfy it, or `None` for no upper bound.
         label: A name for the leaf in a status view; empty to use a generated one.
+        projects: The entries of `LINK_PROJECTS` the record at the other end may be in; empty for no limit.
     """
 
     link_types: LinkTypes
@@ -120,6 +132,7 @@ class LinkLeaf:
     minimum: int = 1
     maximum: int | None = None
     label: str = ""
+    projects: tuple[LinkProject, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -272,6 +285,16 @@ def _parse_targets(raw: Any, path: str, vocab: Vocabulary | None) -> tuple[Targe
     return tuple(targets)
 
 
+def _parse_projects(raw: Any, path: str) -> tuple[LinkProject, ...]:
+    """The project limit of a link leaf in `LINK_PROJECTS` order; empty when absent or naming every one."""
+    if raw is None:
+        return ()
+    if not isinstance(raw, list | tuple) or not raw or any(entry not in LINK_PROJECTS for entry in raw):
+        raise RuleTreeError("The projects must be this project, a parent project or a child project.", path)
+    named = tuple(entry for entry in LINK_PROJECTS if entry in raw)
+    return () if named == LINK_PROJECTS else named
+
+
 def _parse_link(raw: Mapping[str, Any], path: str, vocab: Vocabulary | None) -> LinkLeaf:
     direction = raw.get("direction", "outgoing")
     if direction not in DIRECTIONS:
@@ -288,6 +311,7 @@ def _parse_link(raw: Mapping[str, Any], path: str, vocab: Vocabulary | None) -> 
     return LinkLeaf(
         link_types=_parse_link_types(raw.get("link_types"), path, vocab), direction=direction,
         targets=_parse_targets(raw.get("targets"), path, vocab), minimum=minimum, maximum=maximum, label=label,
+        projects=_parse_projects(raw.get("projects"), path),
     )
 
 
@@ -359,11 +383,14 @@ def to_json(node: Node) -> dict[str, Any]:
     link_types: dict[str, Any] = {"mode": node.link_types.mode}
     if node.link_types.mode == "types":
         link_types["ids"] = [str(i) for i in node.link_types.ids]
-    return {
+    document: dict[str, Any] = {
         "op": "link", "link_types": link_types, "direction": node.direction,
         "targets": [{"artefact_type": t.artefact_type, "subtype": t.subtype} for t in node.targets],
         "min": node.minimum, "max": node.maximum, "label": node.label,
     }
+    if node.projects:
+        document["projects"] = list(node.projects)
+    return document
 
 
 def node_count(node: Node | None) -> int:
@@ -482,3 +509,12 @@ def satisfied(node: Node, counts: Mapping[str, int], path: str = "") -> bool:
         results = (satisfied(c, counts, _path(path, i)) for i, c in enumerate(node.children))
         return all(results) if node.op == "all" else any(results)
     return False
+
+
+def needs_cross_project(node: Node) -> bool:
+    """Whether a `requires` tree can only be satisfied by links into a parent or child project: with every leaf that may
+    count this project at its minimum and every other leaf at zero, the tree still does not hold."""
+    best = {
+        path: 0 if leaf.projects and THIS_PROJECT not in leaf.projects else leaf.minimum for path, leaf in leaves(node)
+    }
+    return not satisfied(node, best)

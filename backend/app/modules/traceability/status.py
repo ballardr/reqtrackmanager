@@ -20,10 +20,12 @@ Design decisions:
   `not_applicable`. The highest level among the rules that are neither met nor excepted lets a view highlight a warning or
   required rule apart from an informational one.
 - A rule that cannot be evaluated is reported by name and counts neither way.
+- A status shown to a person and a check may differ across projects: a check counts every live link, while a screen
+  counts what `cross_project.view_for` allows the viewer.
 - The statements grow with the rules and their leaves, never with the records (`rule_evaluation`).
 
-Dependencies: `rules`, `rule_evaluation`, `exception_cover`, `services.baseline` (which checks run), `services.approval_separation` (which
-types have an approval), `services.record_summaries`.
+Dependencies: `rules`, `rule_evaluation`, `exception_cover`, `cross_project`, `services.baseline` (which checks run),
+`services.approval_separation` (which types have an approval), `services.record_summaries`.
 """
 
 from __future__ import annotations
@@ -36,7 +38,7 @@ from sqlalchemy.orm import Session
 
 from app.models.project import Project
 from app.modules import registry
-from app.modules.traceability import exception_cover, rule_evaluation, rules
+from app.modules.traceability import cross_project, exception_cover, rule_evaluation, rules
 from app.modules.traceability._shared import BASELINE_POLICIES, TRACEABILITY_MODULE_KEY
 from app.modules.traceability.enums import (
     EnforcementPoint,
@@ -138,7 +140,7 @@ class TypeStatus:
 
 def record_statuses(
     db: Session, project: Project, artefact_type: str, record_ids: Collection[uuid.UUID] | None = None, *,
-    levels: Collection[RuleLevel] | None = None,
+    viewer_id: uuid.UUID | None, levels: Collection[RuleLevel] | None = None,
 ) -> TypeStatus:
     """The traceability status of a project's records of one type.
 
@@ -148,6 +150,8 @@ def record_statuses(
         artefact_type: The record type.
         record_ids: The records to report, `None` for every live record of the type. An id the project does not hold, or
             an archived record, is absent from the result.
+        viewer_id: The person the result is shown to, or `None` for a check; it decides which links into parent and child
+            projects are counted (`cross_project.view_for`).
         levels: Evaluate only rules of these levels; `None` for all.
 
     Returns:
@@ -169,8 +173,9 @@ def record_statuses(
             and (levels is None or RuleLevel(entry.rule.level) in levels)
         }
         covers = exception_cover.covers_for(db, project.id, artefact_type, ids, applying)
+        view = cross_project.view_for(db, project, viewer_id) if applying else None
         for rule_id, entry in applying.items():
-            result = rules.evaluate(db, project, entry.rule, record_ids=ids)
+            result = rules.evaluate(db, project, entry.rule, view=view, record_ids=ids)
             if result.problems:
                 unevaluated.append(entry.rule.name)
                 continue
@@ -190,12 +195,14 @@ class EnforcementContext:
         running: The baselines and approvals whose enabled checks include the traceability check.
         baseline_types: The record types a baseline of the project holds.
         approval_types: The record types with an approval.
+        cross_project_on: The cross-project traceability part is in effect.
     """
 
     baseline_policies_on: bool
     running: frozenset[EnforcementPoint]
     baseline_types: frozenset[str]
     approval_types: frozenset[str]
+    cross_project_on: bool
 
     def for_rule(self, entry: rules.EffectiveRule) -> Enforcement | None:
         """Where the rule is enforced; `None` for a rule below the Required level, which refuses nothing anywhere."""
@@ -203,6 +210,8 @@ class EnforcementContext:
             return None
         if not entry.active:
             return Enforcement(reason=NotEnforcedReason.RULE_NOT_ACTIVE)
+        if not self.cross_project_on and rules.needs_cross_project(entry.rule):
+            return Enforcement(reason=NotEnforcedReason.CROSS_PROJECT_OFF)
         if not self.baseline_policies_on:
             return Enforcement(reason=NotEnforcedReason.BASELINE_POLICIES_OFF)
         if not self.running:
@@ -238,4 +247,5 @@ def enforcement_for(db: Session, project: Project) -> EnforcementContext:
         running=running,
         baseline_types=frozenset({core_baseline.REQUIREMENT_ITEM_TYPE, *core_baseline.enabled_snapshot_providers(db, project)}),
         approval_types=frozenset(approval_separation.approval_gates()),
+        cross_project_on=cross_project.part_in_effect(db, project.id),
     )

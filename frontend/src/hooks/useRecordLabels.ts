@@ -9,6 +9,7 @@
  * - Load each set (and what its editor needs: the tag vocabulary, the project's tree, the systems) when the record changes.
  * - Save every tag or place change at once (the whole set), showing it straight away and putting it back with an error
  *   toast if the server refuses; add, change and remove one reference, each ending in a toast.
+ * - Say whether a read is still `pending`, so the row can keep its place until it knows what it holds.
  * - Show nothing for a failed read: a label is secondary to the record, so an error is not shown in its header.
  *
  * Design decisions: `enabled` turns a read off (a type with no component tree, a page that keeps its own references)
@@ -40,12 +41,13 @@ export interface RecordRef {
  * @param record The record.
  * @param onChanged Called after a change was saved.
  * @param api The tag calls (the live ones by default).
- * @returns `data` (null until read, or when the read failed) and `change(names)`, which saves the whole set.
+ * @returns `data` (null until read, or when the read failed), `pending` and `change(names)`, which saves the whole set.
  */
 export function useRecordTagSet(record: RecordRef, onChanged?: () => void, api: RecordTagsApi = recordTagsApi) {
   const strings = useStrings();
   const { showToast } = useToast();
   const [data, setData] = useState<TagsData | null>(null);
+  const [pending, setPending] = useState(true);
   const saving = useRef(0);
   const { projectId, artefactType, artefactId } = record;
 
@@ -53,7 +55,8 @@ export function useRecordTagSet(record: RecordRef, onChanged?: () => void, api: 
     let active = true;
     api.get(projectId, artefactType, artefactId)
       .then((result) => active && setData(result))
-      .catch(() => active && setData(null));
+      .catch(() => active && setData(null))
+      .finally(() => active && setPending(false));
     return () => {
       active = false;
     };
@@ -80,7 +83,7 @@ export function useRecordTagSet(record: RecordRef, onChanged?: () => void, api: 
     }
   }, [api, artefactId, artefactType, data, onChanged, projectId, showToast, strings]);
 
-  return { data, change };
+  return { data, pending, change };
 }
 
 /**
@@ -90,7 +93,7 @@ export function useRecordTagSet(record: RecordRef, onChanged?: () => void, api: 
  * @param enabled False skips the read (a type that cannot be placed).
  * @param onChanged Called after a change was saved.
  * @param api The calls (the live ones by default).
- * @returns `data`, the project's `tree` (only for someone who may place the record) and `change(pairs)`.
+ * @returns `data`, `pending`, the project's `tree` (only for someone who may place the record) and `change(pairs)`.
  */
 export function useRecordPlaceSet(
   record: RecordRef, enabled: boolean, onChanged?: () => void, api: RecordPlacementsApi = recordPlacementsApi,
@@ -98,6 +101,7 @@ export function useRecordPlaceSet(
   const strings = useStrings();
   const { showToast } = useToast();
   const [data, setData] = useState<PlacementsData | null>(null);
+  const [answered, setAnswered] = useState(false);
   const [tree, setTree] = useState<PlacementTree | null>(null);
   const saving = useRef(0);
   const { projectId, artefactType, artefactId } = record;
@@ -113,7 +117,8 @@ export function useRecordPlaceSet(
           setTree(loaded);
         }
       })
-      .catch(() => active && setData(null));
+      .catch(() => active && setData(null))
+      .finally(() => active && setAnswered(true));
     return () => {
       active = false;
     };
@@ -144,7 +149,7 @@ export function useRecordPlaceSet(
     }
   }, [api, artefactId, artefactType, data, onChanged, projectId, showToast, strings, tree]);
 
-  return { data: enabled ? data : null, tree: enabled ? tree : null, change };
+  return { data: enabled ? data : null, tree: enabled ? tree : null, pending: enabled && !answered, change };
 }
 
 /**
@@ -154,7 +159,7 @@ export function useRecordPlaceSet(
  * @param enabled False skips the read (a page that keeps its own references).
  * @param onChanged Called after a change was saved.
  * @param api The calls (the live ones by default).
- * @returns `data`, `save(existing, draft)` (adds when `existing` is null; throws the server's error so the dialog can show
+ * @returns `data`, `pending`, `save(existing, draft)` (adds when `existing` is null; throws the server's error so the dialog can show
  *   it) and `remove(reference)` (ends in a toast either way).
  */
 export function useRecordReferenceSet(
@@ -163,6 +168,7 @@ export function useRecordReferenceSet(
   const strings = useStrings();
   const { showToast } = useToast();
   const [data, setData] = useState<ReferencesData | null>(null);
+  const [answered, setAnswered] = useState(false);
   const { projectId, artefactType, artefactId } = record;
 
   useEffect(() => {
@@ -170,7 +176,8 @@ export function useRecordReferenceSet(
     let active = true;
     api.get(projectId, artefactType, artefactId)
       .then((result) => active && setData(result))
-      .catch(() => active && setData(null));
+      .catch(() => active && setData(null))
+      .finally(() => active && setAnswered(true));
     return () => {
       active = false;
     };
@@ -196,5 +203,5 @@ export function useRecordReferenceSet(
     }
   }, [api, artefactId, artefactType, onChanged, projectId, showToast, strings]);
 
-  return { data: enabled ? data : null, save, remove };
+  return { data: enabled ? data : null, pending: enabled && !answered, save, remove };
 }

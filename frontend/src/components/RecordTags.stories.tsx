@@ -430,3 +430,27 @@ export const LongText: Story = {
     }
   },
 };
+
+/** While the three reads are out the row is empty and as tall as it is once loaded, so the page below does not move. */
+export const KeepsItsHeightWhileLoading: Story = {
+  args: { api: { ...buildRecordTagsApi(), get: () => new Promise<never>(() => {}) } },
+  render: (args) => (
+    <>
+      <div data-testid="loading">
+        <RecordTags {...args} placementsApi={{ ...buildPlacementsApi(), get: () => new Promise<never>(() => {}) }} referencesApi={{ ...buildReferencesApi(), get: () => new Promise<never>(() => {}) }} />
+      </div>
+      <div data-testid="loaded">
+        <RecordTags {...args} api={buildRecordTagsApi()} />
+      </div>
+    </>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const loaded = within(canvas.getByTestId("loaded"));
+    await loaded.findByRole("button", { name: ADD });
+    await loaded.findByText(/Jira:/);
+    const height = (id: string) => canvas.getByTestId(id).getBoundingClientRect().height;
+    await expect(height("loading")).toBeGreaterThan(0);
+    await expect(Math.abs(height("loading") - height("loaded"))).toBeLessThanOrEqual(1);
+  },
+};

@@ -53,6 +53,7 @@ from app.models.project import Project
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.modules import registry
 from app.modules.traceability import rule_evaluation, rule_tree
+from app.modules.traceability.cross_project import CrossProjectView
 from app.modules.traceability.enums import ProfileMode, RuleLevel
 from app.modules.traceability.models import (
     RULE_DESCRIPTION_MAX_LENGTH,
@@ -62,7 +63,7 @@ from app.modules.traceability.models import (
     TraceabilityException,
 )
 from app.modules.traceability.profile_resolution import applicable_profiles
-from app.modules.traceability.rule_tree import Node, RuleTreeError
+from app.modules.traceability.rule_tree import LinkProject, Node, RuleTreeError
 from app.services import definition_suppression, record_summaries, requirement_types
 from app.services.audit import log_event
 from app.services.link_type_scope import usable_type_ids
@@ -485,18 +486,25 @@ def problems_for_rules(
     return found
 
 
+def needs_cross_project(rule: GovernanceTraceabilityRule) -> bool:
+    """Whether a stored rule can only be satisfied by links into a parent or child project."""
+    trees = parsed(rule)
+    return trees is not None and rule_tree.needs_cross_project(trees[1])
+
+
 def evaluate(
-    db: Session, project: Project, rule: GovernanceTraceabilityRule, *, record_ids: Collection[uuid.UUID] | None = None,
+    db: Session, project: Project, rule: GovernanceTraceabilityRule, *, view: CrossProjectView | None,
+    record_ids: Collection[uuid.UUID] | None = None,
 ) -> rule_evaluation.RuleEvaluation:
-    """Evaluates one rule for the project's records, or only `record_ids` (`rule_evaluation.evaluate_rule`); a stored rule
-    that no longer parses is reported as a problem."""
+    """Evaluates one rule for the project's records, or only `record_ids` (`rule_evaluation.evaluate_rule`), counting links
+    into other projects through `view`; a stored rule that no longer parses is reported as a problem."""
     trees = parsed(rule)
     if trees is None:
         return rule_evaluation.RuleEvaluation(source_total=0, problems=("The rule's definition can no longer be read.",))
     scope, requirement = trees
     return rule_evaluation.evaluate_rule(
         db, project.id, source_type=rule.source_type, source_subtype=rule.source_subtype, applies_when=scope,
-        requires=requirement, record_ids=record_ids,
+        requires=requirement, record_ids=record_ids, cross_project=view,
     )
 
 
@@ -564,6 +572,7 @@ class HierarchyEdge:
         rule_name: The rule's name.
         level: The rule's enforcement level.
         minimum: The leaf's minimum.
+        projects: Where the linked record may be (`rule_tree.LINK_PROJECTS`); empty for no limit.
         optional: The leaf sits in an `any` group, so it is one of several ways to satisfy the rule.
         rank_conflict: Both ends are ranked requirement types and the child outranks its parent.
     """
@@ -576,6 +585,7 @@ class HierarchyEdge:
     minimum: int
     optional: bool
     rank_conflict: bool
+    projects: tuple[LinkProject, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -607,7 +617,9 @@ def _leaf_edges(
         other = HierarchyNode(target.artefact_type, target.subtype, _rank(ranks, target.artefact_type, target.subtype))
         child, parent = (source, other) if node.direction == "outgoing" else (other, source)
         conflict = child.rank is not None and parent.rank is not None and child.rank < parent.rank
-        edges.append(HierarchyEdge(child, parent, rule.id, rule.name, rule.level, node.minimum, optional, conflict))
+        edges.append(HierarchyEdge(
+            child, parent, rule.id, rule.name, rule.level, node.minimum, optional, conflict, node.projects,
+        ))
     return edges
 
 

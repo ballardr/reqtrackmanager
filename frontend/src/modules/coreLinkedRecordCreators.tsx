@@ -5,22 +5,19 @@
  * `modules/linkedRecordCreators` merges them with the modules' own (`TierAModuleDefinition.linkedRecordCreators`).
  * Each dialog loads on first use, so the shared Links panel does not pull three large forms into every page.
  */
-import { createElement, lazy, Suspense } from "react";
+import { createElement } from "react";
 
-import type { LinkedRecordCreator, LinkedRecordCreatorProps } from "./types";
+import { lazyComponent } from "../utils/lazyComponent";
+import type { LinkedRecordCreator } from "./types";
 
-const CreateRequirementDialog = lazy(() => import("../components/CreateRequirementDialog").then((m) => ({ default: m.CreateRequirementDialog })));
-const CreateActionDialog = lazy(() => import("../components/CreateActionDialog").then((m) => ({ default: m.CreateActionDialog })));
-const CreateChangeRequestDialog = lazy(() => import("../components/CreateChangeRequestDialog").then((m) => ({ default: m.CreateChangeRequestDialog })));
-
-/** Renders a lazily loaded dialog; nothing shows while it loads. */
-function loaded(Dialog: React.ComponentType<LinkedRecordCreatorProps>, props: LinkedRecordCreatorProps) {
-  return createElement(Suspense, { fallback: null }, createElement(Dialog, props));
-}
+const silently = { loading: () => null };
+const CreateRequirementDialog = lazyComponent(() => import("../components/CreateRequirementDialog"), "CreateRequirementDialog", silently);
+const CreateActionDialog = lazyComponent(() => import("../components/CreateActionDialog"), "CreateActionDialog", silently);
+const CreateChangeRequestDialog = lazyComponent(() => import("../components/CreateChangeRequestDialog"), "CreateChangeRequestDialog", silently);
 
 /** The core record types' creators, keyed by registered artefact type. */
 export const CORE_LINKED_RECORD_CREATORS: Record<string, LinkedRecordCreator> = {
-  requirement: { label: "Requirement", render: (props) => loaded(CreateRequirementDialog, props) },
-  requirement_action: { label: "Action", render: (props) => loaded(CreateActionDialog, props) },
-  change_request: { label: "Change Request", render: (props) => loaded(CreateChangeRequestDialog, props) },
+  requirement: { label: "Requirement", render: (props) => createElement(CreateRequirementDialog, props) },
+  requirement_action: { label: "Action", render: (props) => createElement(CreateActionDialog, props) },
+  change_request: { label: "Change Request", render: (props) => createElement(CreateChangeRequestDialog, props) },
 };

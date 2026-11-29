@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from app.modules.traceability.enums import (
     DEFAULT_HEALTH_INTERVAL_HOURS,
     ApprovalCheckMode,
+    CrossProjectCounting,
     HealthMode,
     ProfileMode,
     ProfileOutcome,
@@ -749,6 +750,20 @@ class HealthSettingsIn(BaseModel):
     mode: HealthMode | None = None
     interval_hours: int | None = None
     checks_runner_id: UUID | None = None
+
+
+class CrossProjectSettingsIn(BaseModel):
+    """Whose access decides which links into parent and child projects status screens count.
+
+    Attributes:
+        counting: `viewer` (only projects the person looking can open) or `everyone` (every linked project).
+    """
+
+    counting: CrossProjectCounting
+
+
+class CrossProjectSettingsOut(CrossProjectSettingsIn):
+    """The organisation's cross-project counting choice."""
 
 
 class HealthDefaultIn(BaseModel):

@@ -58,15 +58,19 @@ PRESETS: tuple[Preset, ...] = (
 
 
 def _leaf(
-    artefact_type: str, subtype: str | None, link_type_ids: Sequence[uuid.UUID], minimum: int,
+    artefact_type: str, subtype: str | None, link_type_ids: Sequence[uuid.UUID], minimum: int, projects: Sequence[str],
 ) -> LinkLeaf:
     link_types = LinkTypes("types", tuple(link_type_ids)) if link_type_ids else LinkTypes("any")
-    return LinkLeaf(link_types=link_types, direction="outgoing", targets=(Target(artefact_type, subtype),), minimum=minimum)
+    named = tuple(p for p in rule_tree.LINK_PROJECTS if p in projects)
+    return LinkLeaf(
+        link_types=link_types, direction="outgoing", targets=(Target(artefact_type, subtype),), minimum=minimum,
+        projects=() if named == rule_tree.LINK_PROJECTS else named,
+    )
 
 
 def build_preset(
     key: str, *, target_type: str | None, target_subtype: str | None, alternative_type: str | None,
-    alternative_subtype: str | None, link_type_ids: Sequence[uuid.UUID], minimum: int,
+    alternative_subtype: str | None, link_type_ids: Sequence[uuid.UUID], minimum: int, projects: Sequence[str] = (),
 ) -> dict[str, Any] | None:
     """The `requires` tree of a preset.
 
@@ -78,6 +82,7 @@ def build_preset(
         alternative_subtype: Its sub-type, or `None`.
         link_type_ids: The link types that count, or empty for any link.
         minimum: The fewest links required.
+        projects: Where the linked record may be (`rule_tree.LINK_PROJECTS`), or empty for no limit.
 
     Returns:
         The tree as canonical JSON, or `None` for `none`.
@@ -91,9 +96,9 @@ def build_preset(
         raise ValueError(f"{key!r} is not a preset.")
     if not target_type:
         raise ValueError("This preset needs a target record type.")
-    node: Node = _leaf(target_type, target_subtype, link_type_ids, minimum)
+    node: Node = _leaf(target_type, target_subtype, link_type_ids, minimum, projects)
     if key == "type_or_alternative":
         if not alternative_type:
             raise ValueError("This preset needs an alternative record type.")
-        node = rule_tree.Group("any", (node, _leaf(alternative_type, alternative_subtype, link_type_ids, minimum)))
+        node = rule_tree.Group("any", (node, _leaf(alternative_type, alternative_subtype, link_type_ids, minimum, projects)))
     return rule_tree.to_json(node)

@@ -7,14 +7,16 @@ Responsibilities: create or reuse a stand-in `User` per organisation and person 
 HMAC of the normalised email so the address is never stored and a later import reuses the row; read the people
 a bundle names (`bundle_emails`) and write the display names that travel with it (`people_section`); classify
 people for the import preview (`classify_people`, `PeopleChoices`); list and remove unused stand-ins
-(`unused_stand_ins`, `anonymise`).
+(`unused_stand_ins`, `anonymise`); dispose of an organisation's stand-ins when it is deleted (`release_stand_ins`,
+`dispose_of_released`).
 
 Design decisions:
 - A stand-in is a user row because about 25 authorship and owner columns are non-null FKs to `users`. It is
   inactive and archived, with no password, an `imported` backend and a non-routable address, so the existing
   checks that refuse a deactivated account (sign-in, grants, invitations, notifications, pickers) refuse it
-  without per-route rules; `User.imported_organization_id` marks it for display. It holds no role, so it is
-  absent from member lists and counts.
+  without per-route rules; the `imported` backend marks it. It holds no role, so it is
+  absent from member lists and counts. `User.imported_organization_id` names the organisation it belongs to, and is
+  empty only once that organisation has been deleted.
 - The bundle's email is not stored on the stand-in; whether it is kept in replayed history detail is the
   importer's choice (`PeopleChoices.keep_original_email`).
 - A stand-in is never merged into a real account, since re-pointing authorship would rewrite history.
@@ -34,7 +36,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -95,8 +97,8 @@ def person_key(organization_id: uuid.UUID, email: str) -> str:
 
 
 def is_imported_person(user: User | None) -> bool:
-    """Whether the account is an imported person (a stand-in)."""
-    return user is not None and user.imported_organization_id is not None
+    """Whether the account is an imported person (a stand-in), including one whose organisation has been deleted."""
+    return user is not None and user.auth_backend == IMPORTED_BACKEND
 
 
 def assert_not_imported_person(user: User) -> None:
@@ -386,3 +388,37 @@ def anonymise(db: Session, user: User) -> None:
         raise ValueError("Only an imported person can be anonymised.")
     user.display_name = "Former person"
     db.flush()
+
+
+def release_stand_ins(db: Session, organization_id: uuid.UUID) -> list[uuid.UUID]:
+    """Detaches the organisation's stand-ins, which its foreign key would otherwise keep from being deleted.
+
+    Args:
+        db: Active session (updated, not committed).
+        organization_id: The organisation about to be deleted.
+
+    Returns:
+        The ids of the detached stand-ins, for `dispose_of_released` once the organisation's rows are gone.
+    """
+    ids = list(db.scalars(select(User.id).where(User.imported_organization_id == organization_id)))
+    db.execute(update(User).where(User.id.in_(ids)).values(imported_organization_id=None, imported_key=None))
+    return ids
+
+
+def dispose_of_released(db: Session, user_ids: list[uuid.UUID]) -> tuple[int, int]:
+    """Deletes the detached stand-ins nothing refers to and anonymises the rest, so no name outlives its organisation
+    on an account. Call after the organisation row is deleted, so rows that went with it no longer count.
+
+    Args:
+        db: Active session with the organisation's deletion flushed (not committed).
+        user_ids: The result of `release_stand_ins`.
+
+    Returns:
+        `(deleted, anonymised)` counts. An anonymised stand-in is one that retained records, such as the audit trail,
+        still name by id.
+    """
+    kept = referenced_ids(db, user_ids)
+    unused = set(user_ids) - kept
+    db.execute(delete(User).where(User.id.in_(unused)))
+    db.execute(update(User).where(User.id.in_(kept)).values(display_name="Former person"))
+    return len(unused), len(kept)

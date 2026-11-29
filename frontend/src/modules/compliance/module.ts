@@ -6,17 +6,9 @@ import {
   COMPLIANCE_ACTION_ASSESSMENT_STATUS_LABEL, COMPLIANCE_STANDARD_VERSION_STATUS_LABEL, COMPLIANCE_STATUS_LABEL,
 } from "./types";
 import { ComplianceGlobalNavLink } from "./ComplianceGlobalNavLink";
-import { ComplianceStatusPage } from "./ComplianceStatusPage";
-import { ComplianceProjectOverviewTiles } from "./ComplianceProjectOverviewTiles";
-import { ComplianceSettingsPage } from "./ComplianceSettingsPage";
-import { CreateEvidenceDialog } from "./CreateEvidenceDialog";
-import { EvidenceDetailPage } from "./EvidenceDetailPage";
 import { evidencePath, projectCompliancePath, STANDARD_WORKSPACE_PATH } from "./paths";
-import { OrgComplianceAttentionWidget, OrgComplianceSummaryWidget } from "./OrgComplianceWidgets";
-import { ProjectCompliancePage } from "./ProjectCompliancePage";
-import { StandardListPage } from "./StandardListPage";
 import { StandardNavSection } from "./StandardNavSection";
-import { StandardWorkspacePage } from "./StandardWorkspacePage";
+import { lazyComponent } from "../../utils/lazyComponent";
 
 /**
  * Module: modules/compliance/module
@@ -47,6 +39,20 @@ import { StandardWorkspacePage } from "./StandardWorkspacePage";
  *   shared Links panel, so no requirement-page section exists; a clause belongs to an organisation-level standard, so its path
  *   is the Standards page.
  */
+
+const ComplianceStatusPage = lazyComponent(() => import("./ComplianceStatusPage"), "ComplianceStatusPage");
+// Draws nothing while loading, as the component does when it has nothing to show: a spinner would hold, then drop, a row.
+const ComplianceProjectOverviewTiles = lazyComponent(() => import("./ComplianceProjectOverviewTiles"), "ComplianceProjectOverviewTiles", {
+  loading: () => null,
+});
+const ComplianceSettingsPage = lazyComponent(() => import("./ComplianceSettingsPage"), "ComplianceSettingsPage");
+const CreateEvidenceDialog = lazyComponent(() => import("./CreateEvidenceDialog"), "CreateEvidenceDialog", { loading: () => null });
+const EvidenceDetailPage = lazyComponent(() => import("./EvidenceDetailPage"), "EvidenceDetailPage");
+const OrgComplianceAttentionWidget = lazyComponent(() => import("./OrgComplianceWidgets"), "OrgComplianceAttentionWidget");
+const OrgComplianceSummaryWidget = lazyComponent(() => import("./OrgComplianceWidgets"), "OrgComplianceSummaryWidget");
+const ProjectCompliancePage = lazyComponent(() => import("./ProjectCompliancePage"), "ProjectCompliancePage");
+const StandardListPage = lazyComponent(() => import("./StandardListPage"), "StandardListPage");
+const StandardWorkspacePage = lazyComponent(() => import("./StandardWorkspacePage"), "StandardWorkspacePage");
 
 export const moduleDefinition: TierAModuleDefinition = {
   key: "compliance",

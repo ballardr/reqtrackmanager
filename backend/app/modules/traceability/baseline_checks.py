@@ -24,7 +24,8 @@ Design decisions:
   type that gains both needs its own entry here (`backend/tests/test_governance_baseline_checks.py` fails until it has).
 - "Required approvals" does not judge a person's approval of a record: it is the approval being asked for.
 - A rule met only by carried-over links fails like an unmet one (`rule_evaluation`); a rule that cannot be evaluated fails
-  nothing, and the status view reports it. A rule an approved exception covers fails nothing. A failure names the rule and
+  nothing, and the status view reports it. A check names no viewer, so it counts every live link into a parent or child
+  project when cross-project traceability is on. A rule an approved exception covers fails nothing. A failure names the rule and
   what is missing, never another record.
 - A check only reads and never commits.
 
@@ -197,7 +198,7 @@ def check_traceability_rules(
         return []
     failures: list[BaselineCheckFailure] = []
     for artefact_type, ids in sorted(record_ids.items()):
-        found = record_statuses(db, project, artefact_type, ids, levels=(RuleLevel.REQUIRED,))
+        found = record_statuses(db, project, artefact_type, ids, viewer_id=None, levels=(RuleLevel.REQUIRED,))
         failing = [
             (record_id, rule)
             for record_id, status in sorted(found.records.items())

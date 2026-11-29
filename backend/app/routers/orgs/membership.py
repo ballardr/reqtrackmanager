@@ -56,14 +56,17 @@ from app.services.org_membership import (
     assert_may_add_account,
     belongs_elsewhere,
     remove_member_from_organization,
+    sole_managed_projects,
 )
 from app.services.rbac import (
     can_manage_project_settings,
     get_effective_org_roles,
     get_effective_project_managers,
     get_effective_project_roles,
+    lock_projects_for_update,
     memoize_user_lookups,
     prefetch_project_roles,
+    projects_where_manager,
     require_org_admin_or_grant_roles,
     require_org_admin_or_server_admin,
     require_org_role,
@@ -899,12 +902,12 @@ def leave_organization(
     direct and nested-group-derived manager status are checked, so a user cannot leave while retaining project
     access through a still-active session.
 
-    Locks the organisation row (`lock_organization_for_update`) first and each project row
-    (`lock_project_for_update`) before checking its manager count: otherwise two concurrent leavers (an org's
+    Locks the organisation row (`lock_organization_for_update`) first and the project rows
+    (`sole_managed_projects`) before checking their managers: otherwise two concurrent leavers (an org's
     last two admins, or a project's last two managers) could each see the other as remaining backup and both
     proceed.
     """
-    from app.services.rbac import lock_organization_for_update, lock_project_for_update
+    from app.services.rbac import lock_organization_for_update
 
     lock_organization_for_update(db, organization_id)
 
@@ -926,23 +929,10 @@ def leave_organization(
                 "You are this organisation's only admin. Assign another admin before leaving.",
             )
 
-    from app.models.enums import ProjectRole  # local import matching this module's existing convention
     from app.models.project import Project, ProjectGroup  # local import to avoid cycle at module load
-    from app.services.rbac import get_effective_project_roles
 
     projects = db.scalars(select(Project).where(Project.organization_id == organization_id)).all()
-    blocking_projects = []
-    for p in projects:
-        lock_project_for_update(db, p.id)
-        concrete_managers = get_effective_project_managers(db, p.id)
-        # Include nested-org-group-derived manager status: `get_effective_project_managers` resolves only direct
-        # assignments and direct group membership, so a role held solely via a nested org group would be
-        # invisible, and removing this user's nested-group access below would leave the project with nobody.
-        i_am_manager = current_user.id in concrete_managers or ProjectRole.PROJECT_MANAGER in get_effective_project_roles(
-            db, current_user.id, p.id
-        )
-        if i_am_manager and not (concrete_managers - {current_user.id}):
-            blocking_projects.append(p.name)
+    blocking_projects = sole_managed_projects(db, current_user.id, projects)
     if blocking_projects:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
@@ -1060,8 +1050,8 @@ def deactivate_org_user(
     while the person is the sole manager of a project).
 
     Applies the C-U-09 fallback: for any project left with no manager by this removal, the acting admin is
-    assigned as manager so it is never left without one (C-U-08). Each project is row-locked
-    (`lock_project_for_update`) before its manager count is checked, so this cannot race a concurrent removal
+    assigned as manager so it is never left without one (C-U-08). The projects are row-locked
+    (`lock_projects_for_update`) before their managers are checked, so this cannot race a concurrent removal
     on the same project.
 
     The target must be a member of `organization_id`: an org admin's authority is scoped to their own
@@ -1073,8 +1063,6 @@ def deactivate_org_user(
     Deactivation sets `is_active=False` on the whole account, locking the caller out of every organisation;
     an org-scoped admin action must not do that to oneself without a confirmation step.
     """
-    from app.services.rbac import lock_project_for_update
-
     if user_id == current_user.id:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Use the leave-organisation action to remove your own membership.")
 
@@ -1093,27 +1081,23 @@ def deactivate_org_user(
     from app.models.project import Project  # local import to avoid cycle at module load
 
     projects = db.scalars(select(Project).where(Project.organization_id == organization_id)).all()
-    for project in projects:
-        lock_project_for_update(db, project.id)
+    project_ids = [project.id for project in projects]
+    lock_projects_for_update(db, project_ids)
 
     # A project's effective manager set can be inherited from a different project in this org (hierarchical
     # projects, docs/decisions.md), so per-project deletes cannot be interleaved with this loop's C-U-08
     # checks: a project whose only manager was inherited from a not-yet-processed sibling would pass its check
     # and lose its manager later without the fallback triggering. All of this user's direct and group roles
     # across the org's projects are therefore deleted first, in one pass, so every fallback check sees final state.
-    managers_before_by_project = {
-        project.id: user_id in get_effective_project_managers(db, project.id) for project in projects
+    managed_before = {
+        pid for pid in projects_where_manager(db, user_id, project_ids)
+        if user_id in get_effective_project_managers(db, pid)
     }
-    for project in projects:
-        db.execute(
-            delete(UserProjectRole).where(
-                UserProjectRole.user_id == user_id, UserProjectRole.project_id == project.id
-            )
-        )
+    db.execute(delete(UserProjectRole).where(UserProjectRole.user_id == user_id, UserProjectRole.project_id.in_(project_ids)))
     db.execute(delete(ProjectGroupMember).where(ProjectGroupMember.user_id == user_id))
 
     for project in projects:
-        if not managers_before_by_project[project.id]:
+        if project.id not in managed_before:
             continue
         if project.is_archived:
             # An archived project is dormant: making the acting admin its manager would hand them a role

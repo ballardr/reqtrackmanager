@@ -19,12 +19,13 @@
  *   pictures (`MarkdownImageSourceProvider`) and is not `simple`; it writes `![alt](attachment:<file id>)`.
  */
 import { Bold, Code, Eye, FileCode, Heading2, Italic, Link2, List, ListOrdered, Quote, Table, Type, Workflow } from "lucide-react";
-import { lazy, memo, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type TextareaHTMLAttributes } from "react";
+import { memo, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type TextareaHTMLAttributes } from "react";
 
 import { useStrings } from "../context/TerminologyContext";
 import { useMarkdownEditorView } from "../hooks/useMarkdownEditorView";
 import { applyMarkdownFormat, insertMarkdownMath, insertMarkdownPicture, type MarkdownFormat } from "../utils/markdownEdit";
 import type { VisualBlocker } from "../utils/visualMarkdown";
+import { lazyComponent } from "../utils/lazyComponent";
 import { ActiveFieldFrame, ActiveFieldToolbar } from "./ActiveFieldFrame";
 import { AutoGrowTextarea } from "./AutoGrowTextarea";
 import { MarkdownView } from "./MarkdownView";
@@ -34,7 +35,14 @@ import { ToolbarButton } from "./ToolbarButton";
 import { ViewSwitch, type ViewSwitchOption } from "./ViewSwitch";
 
 // The visual editor (and TipTap with it) is downloaded when a Visual view is first shown, not with every form.
-const VisualMarkdownEditor = lazy(() => import("./VisualMarkdownEditor").then((module) => ({ default: module.VisualMarkdownEditor })));
+/** Shown while the visual editor's code is fetched. */
+function VisualEditorLoading() {
+  return <p className="text-muted" role="status">{useStrings().markdown.visualLoading}</p>;
+}
+
+const VisualMarkdownEditor = lazyComponent(() => import("./VisualMarkdownEditor"), "VisualMarkdownEditor", {
+  loading: () => <VisualEditorLoading />,
+});
 
 type View = "visual" | "write" | "preview";
 
@@ -216,12 +224,10 @@ export function MarkdownEditor({ value, onChange, rows = 2, ariaLabel, disabled,
         </p>
       )}
       {view === "visual" ? (
-        <Suspense fallback={<p className="text-muted" role="status">{text.visualLoading}</p>}>
-          <VisualMarkdownEditor
-            value={value} onChange={onChange} onBlocked={onBlocked} rows={rows} ariaLabel={ariaLabel} disabled={disabled}
-            textareaProps={textareaProps} math={math} toolbarTrailing={trailing}
-          />
-        </Suspense>
+        <VisualMarkdownEditor
+          value={value} onChange={onChange} onBlocked={onBlocked} rows={rows} ariaLabel={ariaLabel} disabled={disabled}
+          textareaProps={textareaProps} math={math} toolbarTrailing={trailing}
+        />
       ) : view === "write" ? (
         <AutoGrowTextarea
           {...textareaProps} className="input md-box" style={style} textareaRef={area} rows={rows} value={value} onChange={onChange}

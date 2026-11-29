@@ -15,6 +15,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from app.modules.traceability.enums import (
+    CrossProjectCounting,
     EnforcementPoint,
     NotEnforcedReason,
     RecordTraceabilityStatus,
@@ -22,6 +23,8 @@ from app.modules.traceability.enums import (
     TraceabilityState,
 )
 from app.modules.traceability.models import RULE_DESCRIPTION_MAX_LENGTH, RULE_NAME_MAX_LENGTH
+from app.modules.traceability.rule_tree import LinkProject
+from app.schemas.project_scope import ProjectScopedRow
 
 
 class RuleLinkTypesModel(BaseModel):
@@ -40,8 +43,9 @@ class RuleTargetModel(BaseModel):
 
 class RuleNodeModel(BaseModel):
     """One part of a rule tree. `all` and `any` use `children`, `not` uses `child`, `condition` uses `field`, `operator` and
-    `value`, and `link` uses `link_types`, `direction`, `targets`, `min`, `max` and `label`. The service validates which
-    parts each kind may carry, against what the owner may name."""
+    `value`, and `link` uses `link_types`, `direction`, `targets`, `min`, `max`, `label` and `projects` (where the record
+    at the other end may be; omitted for no limit). The service validates which parts each kind may carry, against what
+    the owner may name."""
 
     op: Literal["all", "any", "not", "condition", "link"]
     children: list[RuleNodeModel] | None = None
@@ -55,6 +59,7 @@ class RuleNodeModel(BaseModel):
     min: int | None = None
     max: int | None = None
     label: str | None = None
+    projects: list[LinkProject] | None = None
 
     def document(self) -> dict[str, Any]:
         """The node as the plain document `rule_tree` parses."""
@@ -196,7 +201,7 @@ class RuleOptionsOut(BaseModel):
 
 
 class PresetBuildIn(BaseModel):
-    """The choices a preset is built from."""
+    """The choices a preset is built from. `projects` limits where the linked record may be; empty for no limit."""
 
     target_type: str | None = None
     target_subtype: str | None = None
@@ -204,6 +209,7 @@ class PresetBuildIn(BaseModel):
     alternative_subtype: str | None = None
     link_type_ids: list[UUID] = Field(default_factory=list)
     minimum: int = Field(default=1, ge=1, le=1000)
+    projects: list[LinkProject] = Field(default_factory=list)
 
 
 class PresetBuiltOut(BaseModel):
@@ -222,8 +228,8 @@ class RuleLeafCountOut(BaseModel):
     unmet: int
 
 
-class RuleEvaluationOut(BaseModel):
-    """What a rule finds in the project: counts only, never record codes or titles.
+class RuleCountsOut(BaseModel):
+    """Counts of what a rule finds: never record codes or titles.
 
     Attributes:
         source_total: Records of the source type (and sub-type) the project holds.
@@ -244,6 +250,25 @@ class RuleEvaluationOut(BaseModel):
     unsatisfied: int
     leaves: list[RuleLeafCountOut]
     problems: list[str]
+
+
+class RuleProjectCountsOut(RuleCountsOut, ProjectScopedRow):
+    """One project's counts; `from_project_*` name a project other than the one asked."""
+
+    project_id: UUID
+
+
+class RuleEvaluationOut(RuleCountsOut):
+    """What a rule finds in the project, or in the projects of the requested scope that hold it.
+
+    Attributes:
+        cross_project_counting: Which links into parent and child projects these counts include; null when cross-project
+            traceability is off for the project.
+        projects: The counts of each project the totals add up, the project asked first.
+    """
+
+    cross_project_counting: CrossProjectCounting | None = None
+    projects: list[RuleProjectCountsOut]
 
 
 class LeafStatusOut(BaseModel):
@@ -306,6 +331,9 @@ class RecordStatusOut(BaseModel):
         status: `complete`, `excepted`, `inherited`, `incomplete` or `not_applicable` (no rule applies).
         highest_level: The highest level among the rules neither met nor excepted; null when there is none.
         unevaluated_rules: Names of rules for the record's type that cannot be evaluated.
+        cross_project_counting: Which links into parent and child projects this status includes; null when cross-project
+            traceability is off. `viewer` counts only projects the caller can open, while baseline and approval checks
+            count every link.
     """
 
     record_id: UUID
@@ -313,9 +341,10 @@ class RecordStatusOut(BaseModel):
     highest_level: RuleLevel | None
     rules: list[RuleStatusOut]
     unevaluated_rules: list[str]
+    cross_project_counting: CrossProjectCounting | None = None
 
 
-class RecordStatusSummaryOut(BaseModel):
+class RecordStatusSummaryOut(ProjectScopedRow):
     """One record's standing in a list: its status, the highest level it fails and how many rules it does not meet,
     meets only through carried-over links, or is excepted from."""
 
@@ -329,11 +358,12 @@ class RecordStatusSummaryOut(BaseModel):
 
 
 class TypeStatusOut(BaseModel):
-    """The traceability status of a project's records of one type."""
+    """The traceability status of the records of one type, in a project or the projects of the requested scope."""
 
     artefact_type: str
     records: list[RecordStatusSummaryOut]
     unevaluated_rules: list[str]
+    cross_project_counting: CrossProjectCounting | None = None
 
 
 class HierarchyNodeOut(BaseModel):
@@ -356,6 +386,7 @@ class HierarchyEdgeOut(BaseModel):
     minimum: int
     optional: bool
     rank_conflict: bool
+    projects: list[LinkProject]
 
 
 class HierarchyOut(BaseModel):

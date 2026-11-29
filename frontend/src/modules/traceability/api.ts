@@ -15,6 +15,8 @@ import type {
   BaselineSettings,
   ExemptionValues,
   Health,
+  CrossProjectCounting,
+  CrossProjectSettings,
   HealthDefault,
   HealthMode,
   HealthSettings,
@@ -87,6 +89,13 @@ export const profileApi = {
     api.put<ProfileBaseline>(`${profileUrl(organizationId, profileId)}/baseline`, settings),
   baselineFields: (organizationId: string, profileId: string, projectId: string) =>
     api.get<BaselineFields>(`${profileUrl(organizationId, profileId)}/baseline/fields?project_id=${projectId}`),
+};
+
+/** The organisation's choice of which links into parent and child projects status screens count. */
+export const crossProjectApi = {
+  get: (organizationId: string) => api.get<CrossProjectSettings>(`${orgBase(organizationId)}/cross-project-settings`),
+  set: (organizationId: string, counting: CrossProjectCounting) =>
+    api.put<CrossProjectSettings>(`${orgBase(organizationId)}/cross-project-settings`, { counting }),
 };
 
 /** The organisation's default way of keeping governance health. */

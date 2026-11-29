@@ -35,6 +35,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.models.organization import Organization
 from app.models.project import Project
 from app.models.requirement_link_type import (
     ArtefactTypeLinkRule,
@@ -113,6 +114,12 @@ def ensure_org_link_type(
     existing = get_org_link_type(db, organization_id, forward_name)
     if existing is not None:
         return existing
+    # One transaction at a time creates an organisation's link types, until it ends: two that insert the same names in
+    # different orders deadlock on the unique index.
+    db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(f"link-types:{organization_id}", 0))))
+    existing = get_org_link_type(db, organization_id, forward_name)
+    if existing is not None:
+        return existing
     seed = get_all_link_type_seeds().get(forward_name)
     count = db.scalar(
         select(func.count()).select_from(RequirementLinkTypeDefinition)
@@ -137,7 +144,7 @@ def ensure_org_link_type(
             db.add(link_type)
             db.flush()
     except IntegrityError:
-        # A concurrent request created the same type first; use theirs.
+        # A writer that takes no lock (an administrator's own create) added the same name; use theirs.
         existing = get_org_link_type(db, organization_id, forward_name)
         if existing is None:
             raise
@@ -160,6 +167,7 @@ def ensure_org_seeds(db: Session, organization_id: uuid.UUID) -> None:
             RequirementLinkTypeDefinition.project_id.is_(None),
         )
     ))
+    wanted: list[str] = []
     for forward_name, owners in get_link_type_seed_owners().items():
         if forward_name in present:
             continue  # one statement for the whole set, not one per seed
@@ -167,7 +175,18 @@ def ensure_org_seeds(db: Session, organization_id: uuid.UUID) -> None:
             if key not in enabled:
                 enabled[key] = is_module_enabled(db, organization_id, key)
         if any(enabled[key] for key in owners):
-            ensure_org_link_type(db, organization_id, forward_name)
+            wanted.append(forward_name)
+    if not wanted:
+        return
+    # Holds the organisation against deletion until the commit (the lock the inserts' foreign key takes anyway), so a
+    # request that outlives its organisation seeds nothing.
+    held = db.scalar(
+        select(Organization.id).where(Organization.id == organization_id).with_for_update(read=True, key_share=True)
+    )
+    if held is None:
+        return
+    for forward_name in wanted:
+        ensure_org_link_type(db, organization_id, forward_name)
 
 
 def list_org_artefact_types(db: Session, organization_id: uuid.UUID) -> list[str]:

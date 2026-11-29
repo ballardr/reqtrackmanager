@@ -3,8 +3,8 @@ Module: modules.traceability.enums
 
 Closed vocabularies of the module: how a governance profile binds a project, which projects it reaches, what it does for
 one project, how a profile's stage workflow binds a project, how firmly a traceability rule is expected to hold, which
-approvals baseline checks run before, a record's traceability state, the states of a traceability exception, where a
-Required rule is enforced, and how a project's governance health is kept.
+approvals baseline checks run before, whose access counts links into other projects, a record's traceability state, the
+states of a traceability exception, where a Required rule is enforced, and how a project's governance health is kept.
 
 Responsibilities:
 - Name each value once; the model stores the value as a plain string and the services validate against these.
@@ -161,6 +161,18 @@ class EnforcementPoint(str, Enum):
     AUTOMATED_APPROVAL = "automated_approval"
 
 
+class CrossProjectCounting(str, Enum):
+    """Whose access decides which links into parent and child projects a traceability status screen counts. Baseline and
+    approval checks count every such link in either case.
+
+    `VIEWER` counts only links into projects the person looking can open; `EVERYONE` counts every link, so all people see
+    one result.
+    """
+
+    VIEWER = "viewer"
+    EVERYONE = "everyone"
+
+
 class NotEnforcedReason(str, Enum):
     """Why a Required rule refuses nothing in a project."""
 
@@ -168,6 +180,7 @@ class NotEnforcedReason(str, Enum):
     CHECK_NOT_ENABLED = "check_not_enabled"
     TYPE_NOT_COVERED = "type_not_covered"
     RULE_NOT_ACTIVE = "rule_not_active"
+    CROSS_PROJECT_OFF = "cross_project_off"
 
 
 #: The refresh cadences a project may choose for interval snapshots, in hours: hourly, a few times a day, then whole days

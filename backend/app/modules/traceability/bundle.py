@@ -17,7 +17,8 @@ Responsibilities:
   baseline policy (check keys and required field keys) and its governance health settings (mode and interval, and the
   baseline check runner by email), and its traceability exceptions with their comments and evidence
   (`exception_bundle`; imported last, once every module's records exist).
-- Organisation export and import also carry the organisation's default health mode and interval.
+- Organisation export and import also carry the organisation's default health mode and interval and its cross-project
+  counting choice.
 - Template copy: the choices and approval, review, baseline and health settings rows are project configuration, copied
   unchanged to a project made from a template. The check runner is a named person and is not copied: it is excluded from
   a template and the project that is made from it names its own.
@@ -32,7 +33,8 @@ Design decisions:
 - Policy rows travel with their contributor; one it does not know (a module not installed here) is reported and skipped.
 - A health check runner is applied only to a person who is a member of the organisation (never an imported stand-in) and holds
   a role in the project; anyone else is reported and skipped, so an import never nominates an identity to run checks as.
-- A merge keeps the organisation's own health default and adds one only where it has none.
+- A merge keeps the organisation's own health default and adds one only where it has none; the cross-project counting
+  choice likewise, with a warning when the one added counts every link for everyone.
 
 Dependencies: `modules.traceability.profiles` (writes, audit), `modules.registry` (contributors), `services.bundle_common`.
 """
@@ -54,13 +56,20 @@ from app.modules import registry
 from app.modules.traceability import (
     approval_policy,
     baseline_policy,
+    cross_project,
     exception_bundle,
     health,
     profiles,
     review_policy,
     rules,
 )
-from app.modules.traceability.enums import HEALTH_INTERVAL_HOURS, HealthMode, ProfileMode, ProfileTargetKind
+from app.modules.traceability.enums import (
+    HEALTH_INTERVAL_HOURS,
+    CrossProjectCounting,
+    HealthMode,
+    ProfileMode,
+    ProfileTargetKind,
+)
 from app.modules.traceability.models import (
     GovernanceProfile,
     GovernanceProfileChoice,
@@ -81,6 +90,7 @@ HIDDEN_RULES_KEY = rules.HIDDEN_KEY
 HEALTH_SETTINGS_KEY = "governance_health_settings"
 HEALTH_RUNNER_KEY = "governance_health_runner"
 HEALTH_DEFAULT_KEY = "governance_health_default"
+CROSS_PROJECT_KEY = "governance_cross_project_setting"
 EXCEPTIONS_KEY = exception_bundle.KEY
 _IMPORTED_INFO_KEY = "governance_profiles_imported"
 
@@ -109,7 +119,9 @@ def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
         entries.append(entry)
     mode, interval = health.organization_default(db, org.id)
     has_default = health.org_default_row(db, org.id) is not None
+    counting = cross_project.setting_row(db, org.id)
     return {
+        CROSS_PROJECT_KEY: None if counting is None else {"counting": counting.counting},
         PROFILES_KEY: entries,
         HEALTH_DEFAULT_KEY: {"mode": mode.value, "interval_hours": interval} if has_default else None,
     }
@@ -143,6 +155,7 @@ def import_org_data(
     already has is kept as it is (only a merge can meet one)."""
     contributors = {f"{module_key}:{c.key}": c for module_key, c in registry.get_profile_contributors()}
     _import_health_default(db, org, data.get(HEALTH_DEFAULT_KEY), users, warnings)
+    _import_cross_project_setting(db, org, data.get(CROSS_PROJECT_KEY), users, warnings)
     imported: dict[str, uuid.UUID] = db.info.setdefault(_IMPORTED_INFO_KEY, {})
     imported.clear()
     for entry in data.get(PROFILES_KEY) or []:
@@ -185,6 +198,22 @@ def _import_health_default(
         )
     except (ValueError, HTTPException):
         warnings.add("The organisation's governance health default in the bundle was not imported: it is not valid here.")
+
+
+def _import_cross_project_setting(
+    db: Session, org: Organization, entry: Any, users: UserResolver, warnings: BundleImportWarnings,
+) -> None:
+    """Applies the bundle's counting choice when the organisation has made none; its own choice is kept."""
+    if not isinstance(entry, Mapping) or cross_project.setting_row(db, org.id) is not None:
+        return
+    try:
+        counting = CrossProjectCounting(str(entry.get("counting", "")))
+    except ValueError:
+        warnings.add("The cross-project counting setting in the bundle was not imported: it is not valid here.")
+        return
+    cross_project.set_counting_mode(db, organization=org, counting=counting, actor_id=users.importing_user_id)
+    if counting == CrossProjectCounting.EVERYONE:
+        warnings.add("Traceability status screens now count links into every parent and child project for everyone.")
 
 
 def import_org_project_data(

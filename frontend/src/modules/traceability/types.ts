@@ -401,6 +401,18 @@ export interface BaselinePreview {
 
 // --- Health -----------------------------------------------------------------------------------------------------
 
+/** Whose access decides which links into parent and child projects traceability status screens count. */
+export type CrossProjectCounting = "viewer" | "everyone";
+
+export const CROSS_PROJECT_COUNTING_LABEL: Record<CrossProjectCounting, string> = {
+  viewer: "Projects the person can open",
+  everyone: "Every parent and child project",
+};
+
+export interface CrossProjectSettings {
+  counting: CrossProjectCounting;
+}
+
 /** How a project's governance health is produced. */
 export type HealthMode = "on_demand" | "snapshot_interval" | "snapshot_on_change";
 

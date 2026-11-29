@@ -37,7 +37,7 @@
  * is the baseline for "unsaved"; a text view that is opened and not typed in is never written back, so merely
  * looking at a layout cannot create a draft.
  */
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { ApiError } from "../api/client";
@@ -88,6 +88,7 @@ import { RecordHeader } from "./RecordHeader";
 import { SaveVersionButton } from "./SaveVersionButton";
 import { Spinner } from "./Spinner";
 import { Tabs, tabPanelProps, type TabDef } from "./Tabs";
+import { lazyComponent } from "../utils/lazyComponent";
 
 /** How long typing must pause before the text is checked. */
 export const TEXT_CHECK_DELAY_MS = 400;
@@ -96,7 +97,7 @@ const EDITOR_MAX_LINES = 40;
 
 type MainTab = "design" | "history";
 /** Blockly is large, so the block editor is fetched only when the author opens the Blocks view. */
-const ReportLayoutBlocks = lazy(() => import("./ReportLayoutBlocks").then((m) => ({ default: m.ReportLayoutBlocks })));
+const ReportLayoutBlocks = lazyComponent(() => import("./ReportLayoutBlocks"), "ReportLayoutBlocks");
 
 type EditView = "blocks" | "text" | "json";
 /** The view that edits the tree through the block editor. */
@@ -910,23 +911,21 @@ export function ReportLayoutDesigner({
               <div {...tabPanelProps("layout-view", view)} className="stack">
                 {blockTree && blockTypes && catalogue && widgets ? (
                   <>
-                    <Suspense fallback={<Spinner />}>
-                      <ReportLayoutBlocks
-                        tree={blockTree} onChange={setBlockTree} family={detail.family} blocks={blockTypes} catalogue={catalogue}
-                        widgets={widgets} problems={blockProblems} readOnly={!editable}
-                        inspectorHost={inspectorHost} onInspect={() => setBlocksTab("block")}
-                        images={{ library: api.images, scope: api.scope.kind }} colours={colours} fonts={fonts}
-                        newLayout={detail.current_version <= 1}
-                        snippets={{
-                          api,
-                          onInserted: (notice) => snippetToast.announce(notice),
-                          onSave: (selection, label) => {
-                            setToSave({ tree: blockTree, selection, label });
-                            setDialog("save-snippet");
-                          },
-                        }}
-                      />
-                    </Suspense>
+                    <ReportLayoutBlocks
+                      tree={blockTree} onChange={setBlockTree} family={detail.family} blocks={blockTypes} catalogue={catalogue}
+                      widgets={widgets} problems={blockProblems} readOnly={!editable}
+                      inspectorHost={inspectorHost} onInspect={() => setBlocksTab("block")}
+                      images={{ library: api.images, scope: api.scope.kind }} colours={colours} fonts={fonts}
+                      newLayout={detail.current_version <= 1}
+                      snippets={{
+                        api,
+                        onInserted: (notice) => snippetToast.announce(notice),
+                        onSave: (selection, label) => {
+                          setToSave({ tree: blockTree, selection, label });
+                          setDialog("save-snippet");
+                        },
+                      }}
+                    />
                     <div aria-live="polite">
                       {blockCurrent === null && <span className="text-muted">{outline.outlineChecking}</span>}
                       {blockCurrent && blockCurrent.result === null && <span role="alert" style={{ color: "var(--color-danger)" }}>{strings.common.error}</span>}

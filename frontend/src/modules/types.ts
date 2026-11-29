@@ -208,6 +208,9 @@ export interface LinkedRecordCreator {
  * A first-party (or npm-installed third-party) Tier A module's frontend registration: it ships its route components and
  * registers them here, as `App.tsx` declares the core pages, with no dynamic or remote loading (that is Tier B,
  * `<ModuleFrame>`). See `registry.ts`.
+ *
+ * `module.ts` is part of the first page load, so every page, panel and dialog it names is wrapped in
+ * `utils/lazyComponent` rather than imported.
  */
 export interface TierAModuleDefinition {
   /** Must match the `module_key` the backend `ModuleDefinition` registers (`backend/app/modules/registry.py`), so

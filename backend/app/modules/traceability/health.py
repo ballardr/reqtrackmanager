@@ -26,7 +26,8 @@ Design decisions:
   runner, only when a person presses Refresh now; any other refresh carries the last results forward and labels them with
   who ran them and when. A runner who has left the project or been deactivated is not used, and the results say so.
 - Staleness is read from the audit trail: a snapshot is stale once the project has an audit event of a governed type (or a
-  governance policy change) after the instant the snapshot began reading. That needs no hook in any record's write path, and
+  governance policy change, and with cross-project traceability on a change in a project linked across) after the
+  instant the snapshot began reading. That needs no hook in any record's write path, and
   the instant is taken before reading so a change made while it was computing is never missed.
 - Reviews due are compared with the UTC date when a snapshot is stored (no caller supplies a day) and with the caller's day
   when computed live.
@@ -36,7 +37,8 @@ Design decisions:
   setting do.
 
 Dependencies: `modules.seams`/`modules.registry` (providers), `services.baseline` (checks), `services.review_engine` (due
-reviews), `services.record_counts` (the viewer's rights), `services.governance_seams`, `services.audit`.
+reviews), `cross_project` (whether other projects' changes count), `services.record_counts` (the viewer's rights),
+`services.governance_seams`, `services.audit`.
 """
 
 from __future__ import annotations
@@ -48,15 +50,17 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 
 from fastapi import HTTPException, status
-from sqlalchemy import and_, exists, func, or_, select
+from sqlalchemy import ColumnElement, and_, exists, func, or_, select, union
 from sqlalchemy.orm import Session
 
 from app.models.audit import AuditEvent
 from app.models.organization import Organization
 from app.models.project import Project
+from app.models.relationship import ArtefactLink
 from app.models.user import User
 from app.modules import registry
 from app.modules.seams import HealthMeasure
+from app.modules.traceability import cross_project
 from app.modules.traceability._shared import GOVERNANCE_HEALTH, TRACEABILITY_MODULE_KEY
 from app.modules.traceability.enums import DEFAULT_HEALTH_INTERVAL_HOURS, HEALTH_INTERVAL_HOURS, HealthMode
 from app.modules.traceability.models import GovernanceHealthDefault, GovernanceHealthSettings, GovernanceHealthSnapshot
@@ -84,7 +88,11 @@ _POLICY_EVENT_TYPES = (
     "governance_profile", "governance_approval_policy", "governance_review_policy", "governance_baseline_policy",
 )
 #: Events that change what a baseline check finds without changing a governed record: links and traceability rules.
-_CHECK_INPUT_EVENT_TYPES = ("artefact_link", "requirement_link", "requirement_action_link", "governance_traceability_rule")
+_CHECK_INPUT_EVENT_TYPES = (
+    "artefact_link", "requirement_link", "requirement_action_link", "governance_traceability_rule", "project_module_subcomponent",
+)
+#: Project events that move a project in the nesting chain, which changes which cross-project links are live.
+_REPARENT_ACTIONS = ("parented", "detached_by_parent")
 _LOCK_NAMESPACE = 7304
 #: The hourly sweep runs a few minutes past the hour, so a snapshot refreshed on the previous sweep is due again.
 _SWEEP_TOLERANCE = timedelta(minutes=10)
@@ -519,8 +527,9 @@ def is_stale(db: Session, project: Project, snapshot: GovernanceHealthSnapshot) 
         snapshot: Its stored snapshot.
 
     Returns:
-        `True` when an audit event of a governed type, a link or a traceability rule in the project, or a governance profile
-        or profile rule event of its organisation, is newer than `snapshot.computed_at`.
+        `True` when an audit event of a governed type, a link, a traceability rule or a part switch in the project, or a
+        governance profile or profile rule event of its organisation, is newer than `snapshot.computed_at`; with
+        cross-project traceability on, also a governed change in a project linked across, or a project moved in the chain.
     """
     in_project = exists().where(
         AuditEvent.project_id == project.id, AuditEvent.entity_type.in_(_governed_event_types()),
@@ -533,7 +542,28 @@ def is_stale(db: Session, project: Project, snapshot: GovernanceHealthSnapshot) 
         ),
         AuditEvent.organization_id == project.organization_id, AuditEvent.created_at > snapshot.computed_at,
     )
-    return bool(db.scalar(select(in_project | in_organization)))
+    changed = in_project | in_organization
+    if cross_project.part_in_effect(db, project.id):
+        changed = changed | _changed_across_projects(project, snapshot.computed_at)
+    return bool(db.scalar(select(changed)))
+
+
+def _changed_across_projects(project: Project, since: datetime) -> ColumnElement[bool]:
+    """Whether, after `since`, a record of a project this one has a cross-project link into changed, or a project of the
+    organisation was moved in the nesting chain."""
+    far_projects = union(
+        select(ArtefactLink.target_project_id).where(ArtefactLink.source_project_id == project.id),
+        select(ArtefactLink.source_project_id).where(ArtefactLink.target_project_id == project.id),
+    )
+    in_far_project = exists().where(
+        AuditEvent.project_id.in_(far_projects), AuditEvent.entity_type.in_(_governed_event_types()),
+        AuditEvent.created_at > since,
+    )
+    reparented = exists().where(
+        AuditEvent.organization_id == project.organization_id, AuditEvent.entity_type == "project",
+        AuditEvent.action.in_(_REPARENT_ACTIONS), AuditEvent.created_at > since,
+    )
+    return in_far_project | reparented
 
 
 def refresh_lock_key(project_id: uuid.UUID) -> tuple[int, int]:

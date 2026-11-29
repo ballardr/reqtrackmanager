@@ -1,14 +1,8 @@
 import { createElement } from "react";
 
-import { ProjectScoringSettings } from "../../components/ProjectScoringSettings";
-import { ScoringSchemeEditor } from "../../components/ScoringSchemeEditor";
 import type { TierAModuleDefinition } from "../types";
-import { CreateRiskDialog } from "./CreateRiskDialog";
-import { OrgRiskTypesPanel } from "./OrgRiskTypesPanel";
-import { ProjectRiskTypesPanel } from "./ProjectRiskTypesPanel";
-import { ProjectRisksPage } from "./ProjectRisksPage";
-import { RiskDetailPage } from "./RiskDetailPage";
 import { RISK_SCORING_SCHEME, RISK_STATUS_LABEL } from "./types";
+import { lazyComponent } from "../../utils/lazyComponent";
 
 /**
  * Module: modules/risk_management/module
@@ -29,6 +23,14 @@ import { RISK_SCORING_SCHEME, RISK_STATUS_LABEL } from "./types";
  * `entityAccentColor` is not set: no mixed cross-module list shows a risk row (its links are shown by the shared
  * Links panel).
  */
+
+const ProjectScoringSettings = lazyComponent(() => import("../../components/ProjectScoringSettings"), "ProjectScoringSettings");
+const ScoringSchemeEditor = lazyComponent(() => import("../../components/ScoringSchemeEditor"), "ScoringSchemeEditor");
+const CreateRiskDialog = lazyComponent(() => import("./CreateRiskDialog"), "CreateRiskDialog", { loading: () => null });
+const OrgRiskTypesPanel = lazyComponent(() => import("./OrgRiskTypesPanel"), "OrgRiskTypesPanel");
+const ProjectRiskTypesPanel = lazyComponent(() => import("./ProjectRiskTypesPanel"), "ProjectRiskTypesPanel");
+const ProjectRisksPage = lazyComponent(() => import("./ProjectRisksPage"), "ProjectRisksPage");
+const RiskDetailPage = lazyComponent(() => import("./RiskDetailPage"), "RiskDetailPage");
 
 /** The Risk settings share one expandable entry in the project and organisation admin menus. */
 const RISK_ADMIN_GROUP = { key: "risk-management", label: "Risk Management" };

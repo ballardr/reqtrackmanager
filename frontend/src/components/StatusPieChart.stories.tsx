@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fireEvent, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { StatusPieChart } from "./StatusPieChart";
 
@@ -167,6 +167,11 @@ export const HoverBoxGoesAwayWithThePointer: Story = {
     await userEvent.pointer({ target: ring, coords: pointOver(canvasElement, [10, 5], 0) });
     await waitFor(() => expect(tooltips()).toHaveLength(1));
     await userEvent.unhover(ring);
+    await waitFor(() => expect(tooltips()).toHaveLength(0));
+    // The chart moves from under the pointer without a leave event: the next move elsewhere clears the box.
+    await userEvent.pointer({ target: ring, coords: pointOver(canvasElement, [10, 5], 0) });
+    await waitFor(() => expect(tooltips()).toHaveLength(1));
+    fireEvent.pointerMove(document.body);
     await waitFor(() => expect(tooltips()).toHaveLength(0));
   },
 };

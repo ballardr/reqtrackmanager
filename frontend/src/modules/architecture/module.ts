@@ -1,23 +1,9 @@
 import { createElement } from "react";
 
 import type { TierAModuleDefinition } from "../types";
-import { AllocationPanel } from "./AllocationPanel";
-import { AllocationCoverageTiles } from "./AllocationCoverageTiles";
-import { ArchitectureTypesPanel } from "./ArchitectureTypesPanel";
-import { ConnectionDetailPage } from "./ConnectionDetailPage";
-import { BaselineDetailPage } from "./BaselineDetailPage";
-import { CreateDiagramDialog } from "./CreateDiagramDialog";
-import { CreateElementDialog } from "./CreateElementDialog";
-import { DiagramEditorPage } from "./DiagramEditorPage";
-import { ElementDetailPage } from "./ElementDetailPage";
-import { OrgElementsPanel } from "./OrgElementsPanel";
-import { StateMachineEditorPage } from "./StateMachineEditorPage";
-import { StateRedirect } from "./StateRedirect";
-import { ProjectSharingPage } from "./ProjectSharingPage";
-import { SymbolLibraryPanel } from "./SymbolLibraryPanel";
-import { ArchitectureListRedirect, SystemArchitecturePage } from "./SystemArchitecturePage";
 import { architectureTabPath } from "./architectureTabs";
 import { ARCHITECTURE_INACTIVE_STATUSES, ARCHITECTURE_STATUS_LABEL } from "./types";
+import { lazyComponent } from "../../utils/lazyComponent";
 
 /**
  * Module: modules/architecture/module
@@ -34,6 +20,24 @@ import { ARCHITECTURE_INACTIVE_STATUSES, ARCHITECTURE_STATUS_LABEL } from "./typ
  * - `projectAdminSections` / `orgAdminSections`: types, domains and the project's symbol library under one "System
  *   Architecture" group. `orgResourceSections`: the organisation's elements, collections and symbol library on Org Resources.
  */
+
+// Draws nothing while loading, as these do when they have nothing to show: a spinner would hold, then drop, a row.
+const AllocationPanel = lazyComponent(() => import("./AllocationPanel"), "AllocationPanel", { loading: () => null });
+const AllocationCoverageTiles = lazyComponent(() => import("./AllocationCoverageTiles"), "AllocationCoverageTiles", { loading: () => null });
+const ArchitectureTypesPanel = lazyComponent(() => import("./ArchitectureTypesPanel"), "ArchitectureTypesPanel");
+const ConnectionDetailPage = lazyComponent(() => import("./ConnectionDetailPage"), "ConnectionDetailPage");
+const BaselineDetailPage = lazyComponent(() => import("./BaselineDetailPage"), "BaselineDetailPage");
+const CreateDiagramDialog = lazyComponent(() => import("./CreateDiagramDialog"), "CreateDiagramDialog", { loading: () => null });
+const CreateElementDialog = lazyComponent(() => import("./CreateElementDialog"), "CreateElementDialog", { loading: () => null });
+const DiagramEditorPage = lazyComponent(() => import("./DiagramEditorPage"), "DiagramEditorPage");
+const ElementDetailPage = lazyComponent(() => import("./ElementDetailPage"), "ElementDetailPage");
+const OrgElementsPanel = lazyComponent(() => import("./OrgElementsPanel"), "OrgElementsPanel");
+const StateMachineEditorPage = lazyComponent(() => import("./StateMachineEditorPage"), "StateMachineEditorPage");
+const StateRedirect = lazyComponent(() => import("./StateRedirect"), "StateRedirect");
+const ProjectSharingPage = lazyComponent(() => import("./ProjectSharingPage"), "ProjectSharingPage");
+const SymbolLibraryPanel = lazyComponent(() => import("./SymbolLibraryPanel"), "SymbolLibraryPanel");
+const ArchitectureListRedirect = lazyComponent(() => import("./SystemArchitecturePage"), "ArchitectureListRedirect");
+const SystemArchitecturePage = lazyComponent(() => import("./SystemArchitecturePage"), "SystemArchitecturePage");
 
 /** The architecture settings share one expandable entry in the project and organisation admin menus. */
 const ARCHITECTURE_ADMIN_GROUP = { key: "architecture", label: "System Architecture" };

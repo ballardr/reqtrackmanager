@@ -186,6 +186,13 @@ What is already in place: a single bucket-scoped identity, no published ports, a
 7. **Transport and rest.** Traffic between `backend` and `storage` is plain HTTP on the Compose network; if they are ever on different hosts, put TLS in front or use an external provider. Encrypt the `reqtrack_storage_data` volume at the host or disk level.
 8. **Do not publish storage ports** or remove the loopback flags (`-ip.bind=127.0.0.1`) from the `storage` command; the filer and master have no authentication.
 
+## Upgrading while people are signed in
+
+The web application fetches each page's code when the page is first opened, and a new release renames those files.
+A browser tab left open across an upgrade can therefore show **This part of the application could not be loaded** in
+place of a page it has not opened before. Selecting **Reload** fetches the new release; no data on the server is
+affected. Anything typed but not saved in that tab is lost on reload.
+
 ## Upgrading: the stack moved to `deployments/full`
 
 The compose file, its `.env` and every `docker compose` command moved from the repository root to `deployments/full/`. Move an existing installation as follows:

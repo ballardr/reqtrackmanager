@@ -124,14 +124,21 @@ export function StatusPieChart({
   const [hover, setHover] = useState<{ index: number; x: number; y: number } | null>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
   const hovering = hover !== null;
+  const chartRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!hovering) return undefined;
     const clear = () => setHover(null);
+    // Content that moves under a still pointer (a banner closing, data arriving) sends the chart no leave event.
+    const clearOutside = (e: PointerEvent) => {
+      if (!chartRef.current?.contains(e.target as Node)) clear();
+    };
     window.addEventListener("scroll", clear, true);
     window.addEventListener("blur", clear);
+    window.addEventListener("pointermove", clearOutside, true);
     return () => {
       window.removeEventListener("scroll", clear, true);
       window.removeEventListener("blur", clear);
+      window.removeEventListener("pointermove", clearOutside, true);
     };
   }, [hovering]);
   const colorOf = (index: number) => colors[index % colors.length];
@@ -178,6 +185,7 @@ export function StatusPieChart({
     <div className="card stack" style={{ alignItems: "center" }}>
       <div className="text-muted">{title}</div>
       <div
+        ref={chartRef}
         style={{ width: 120, height: 120, position: "relative" }}
         // Which slice is under the pointer comes from geometry (`sliceAtPoint`), and the box is cleared when the pointer is
         // off the ring or the chart, so it can never outlive the pointer.

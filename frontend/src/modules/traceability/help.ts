@@ -60,6 +60,12 @@ export const GOVERNANCE_HELP = {
   baselineFieldKey: "The field the record must have filled. Custom fields appear for the project chosen above.",
   baselineFieldsProject: "The project whose fields are offered. A profile's fields are not checked against a project, because custom fields differ between projects.",
 
+  crossProjectCounting: [
+    "Which links into parent and child projects traceability status screens count. Baseline and approval checks always count every link.",
+    "Projects the person can open: a person sees only the links into projects they have access to, so two people can see different results.",
+    "Every parent and child project: everyone sees the same result, and learns that a qualifying link exists in a project they cannot open, never which record it reaches.",
+  ].join("\n"),
+
   healthMode: [
     "How governance health is produced.",
     "On demand: computed for each viewer when they open it; nothing is stored.",

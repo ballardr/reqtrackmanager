@@ -395,6 +395,34 @@ export const TheToolbarAppearsAfterThePointerIsReleased: Story = {
   },
 };
 
+/**
+ * A press outside the field takes the focus before the click is complete, so the toolbar stays until the release:
+ * removed at once, it moved the pressed button from under the pointer and the click was lost.
+ */
+export const TheToolbarStaysWhileAButtonBelowIsPressed: Story = {
+  render: () => (
+    <>
+      <MarkdownEditor value="text" onChange={() => {}} ariaLabel="Notes" />
+      <button type="button">Save</button>
+    </>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("textbox", { name: "Notes" }));
+    await canvas.findByRole("toolbar", { name: "Formatting" });
+    const save = canvas.getByRole("button", { name: "Save" });
+    const top = save.getBoundingClientRect().top;
+    const user = userEvent.setup();
+    await user.pointer({ keys: "[MouseLeft>]", target: save });
+    // Longer than a person holds a click, and far longer than the pause after which focus counts as having left.
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    await expect(canvas.getByRole("toolbar", { name: "Formatting" })).toBeInTheDocument();
+    await expect(save.getBoundingClientRect().top).toBe(top);
+    await user.pointer({ keys: "[/MouseLeft]", target: save });
+    await waitFor(() => expect(canvas.queryByRole("toolbar")).toBeNull());
+  },
+};
+
 /** The box of an empty field is the same height in Visual, Write and Preview, and stays equal after typing and clearing. */
 export const EmptyFieldIsOneHeightInEveryView: Story = {
   beforeEach: () => { localStorage.setItem(VIEW_KEY, "visual"); },

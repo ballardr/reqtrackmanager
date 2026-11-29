@@ -12,14 +12,14 @@ const API_BASE_URL = "http://localhost:8000";
 
 /**
  * Job to be done: e2e coverage of skipping steps on one record. Skipping is off until a project administrator allows
- * it; a person then moves a Pain Point from Submitted to Addressed with a reason, and the history names the skipped
- * steps; the organisation forbids skipping, which locks the project's switch and refuses the move, and an exemption
+ * it; a person then moves a Pain Point from Submitted to Accepted with a reason, and the history names the skipped
+ * step; no skip passes Accepted, which is an approval step; the organisation forbids skipping, which locks the project's switch and refuses the move, and an exemption
  * lifts the ban again.
  *
  * Uses a disposable org, admin and project created through the API, with Context & Strategy enabled.
  */
 test.describe("Lifecycles: skipping steps on one record", () => {
-  test("a project allows skipping, a record skips two steps, and the organisation can forbid it", async ({ page }) => {
+  test("a project allows skipping, a record skips a step, and the organisation can forbid it", async ({ page }) => {
     const suffix = Date.now();
     const adminEmail = `e2e-skip-admin-${suffix}@example.com`;
     const projectName = `E2E Skip Project ${suffix}`;
@@ -71,19 +71,22 @@ test.describe("Lifecycles: skipping steps on one record", () => {
       await expect(allow).toBeChecked();
     });
 
-    await test.step("a record skips Triaged and Accepted with a reason, and the history names them", async () => {
+    await test.step("a record skips Triaged with a reason, and the history names it", async () => {
       await page.goto(`/projects/${project.id}/modules/context_strategy/pain-points/${first.id}`);
       await chooseRecordMenuAction(page, "Skip steps…");
       const dialog = page.getByRole("dialog", { name: "Skip steps of this Pain Point" });
-      await dialog.getByRole("combobox", { name: /Move to/ }).selectOption({ label: "Addressed (skips Triaged, Accepted)" });
+      const target = dialog.getByRole("combobox", { name: /Move to/ });
+      // Nothing beyond Accepted is offered: it needs an approval.
+      await expect(target.getByRole("option")).toHaveText(["Accepted (skips Triaged)"]);
+      await target.selectOption({ label: "Accepted (skips Triaged)" });
       const save = dialog.getByRole("button", { name: "Skip steps" });
       await expect(save).toBeDisabled();
       await dialog.getByLabel(/Reason/).fill("Fixed in the hot patch");
       await save.click();
-      await expectCurrentStep(page, "Addressed");
+      await expectCurrentStep(page, "Accepted");
 
       await page.goto(`/projects/${project.id}/history`);
-      await expect(page.getByText("skipped the steps Triaged, Accepted").first()).toBeVisible();
+      await expect(page.getByText("Skipped the step Triaged").first()).toBeVisible();
       await expect(page.getByText("Fixed in the hot patch").first()).toBeVisible();
     });
 

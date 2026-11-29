@@ -6,7 +6,7 @@ Create Date: 2026-11-26
 
 Organisation policy sets with their targets, exemptions and per-project choices, the policy tables a profile or a
 project owns (including the stage workflow a profile requires), and governance health's defaults, settings and
-snapshots, the traceability rules a profile or a project owns, and a project's traceability exceptions with their
+snapshots, the cross-project counting choice, the traceability rules a profile or a project owns, and a project's traceability exceptions with their
 comments and evidence files. Nothing is seeded: with no profile every project's
 governance is unchanged. Guarded so a database built from
 the current models passes.
@@ -411,9 +411,28 @@ def upgrade() -> None:
     op.execute(
         "CREATE INDEX IF NOT EXISTS ix_traceability_exception_files_exception_id ON traceability_exception_files (exception_id)"
     )
+    op.execute(
+        """
+        CREATE TABLE IF NOT EXISTS governance_cross_project_settings (
+            id UUID PRIMARY KEY,
+            organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+            counting VARCHAR(16) NOT NULL,
+            created_at TIMESTAMPTZ NOT NULL,
+            updated_at TIMESTAMPTZ NOT NULL,
+            CONSTRAINT uq_governance_cross_project_settings_org UNIQUE (organization_id),
+            CONSTRAINT ck_governance_cross_project_settings_counting CHECK (counting IN ('viewer', 'everyone'))
+        )
+        """
+    )
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_governance_cross_project_settings_organization_id "
+        "ON governance_cross_project_settings (organization_id)"
+    )
+
 
 
 def downgrade() -> None:
+    op.execute("DROP TABLE IF EXISTS governance_cross_project_settings")
     op.execute("DROP TABLE IF EXISTS traceability_exception_files")
     op.execute("DROP TABLE IF EXISTS traceability_exception_comment_files")
     op.execute("DROP TABLE IF EXISTS traceability_exception_comments")

@@ -807,6 +807,10 @@ _REVIEWED_LINK_READERS = {
         "deliberately refuses to move a request into a project while it has any link, cross-level included"
     ),
     "modules/stakeholders/demand.py": "same-project engagement links only (source_project_id is null)",
+    "modules/traceability/health.py": (
+        "reads only the other project's id of cross-level links, to see whether a change there made a stored snapshot stale; "
+        "no record is shown"
+    ),
     "modules/stakeholders/engagements.py": (
         "same-project participant/covers/outcome links only (source_project_id is null); erasure deliberately removes "
         "every link, cross-level included"

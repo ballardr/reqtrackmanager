@@ -24586,13 +24586,13 @@
    "ecosystem": "python",
    "licence": "Apache-2.0",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/bcrypt/4.0.1/",
+   "link": "https://pypi.org/project/bcrypt/5.0.0/",
    "name": "bcrypt",
    "review": "none",
    "texts": [
     "8173d5c29b4f"
    ],
-   "version": "4.0.1"
+   "version": "5.0.0"
   },
   {
    "components": [
@@ -24668,13 +24668,13 @@
    "ecosystem": "python",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/cachetools/8.0.2/",
+   "link": "https://pypi.org/project/cachetools/8.0.3/",
    "name": "cachetools",
    "review": "none",
    "texts": [
     "28c000b52b0e"
    ],
-   "version": "8.0.2"
+   "version": "8.0.3"
   },
   {
    "components": [
@@ -25660,22 +25660,6 @@
   },
   {
    "components": [
-    "backend"
-   ],
-   "direct": true,
-   "ecosystem": "python",
-   "licence": "BSD-3-Clause",
-   "licence_source": "override",
-   "link": "https://pypi.org/project/passlib/1.7.4/",
-   "name": "passlib",
-   "review": "none",
-   "texts": [
-    "a95ba8f1af88"
-   ],
-   "version": "1.7.4"
-  },
-  {
-   "components": [
     "mcp-server"
    ],
    "direct": false,
@@ -25730,13 +25714,13 @@
    "ecosystem": "python",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/platformdirs/4.14.8/",
+   "link": "https://pypi.org/project/platformdirs/4.14.9/",
    "name": "platformdirs",
    "review": "none",
    "texts": [
     "29e0fd62e929"
    ],
-   "version": "4.14.8"
+   "version": "4.14.9"
   },
   {
    "components": [
@@ -26610,22 +26594,6 @@
    "ecosystem": "python",
    "licence": "Apache-2.0",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/types-passlib/1.7.7.20260211/",
-   "name": "types-passlib",
-   "review": "none",
-   "texts": [
-    "295f8538c94a"
-   ],
-   "version": "1.7.7.20260211"
-  },
-  {
-   "components": [
-    "backend"
-   ],
-   "direct": true,
-   "ecosystem": "python",
-   "licence": "Apache-2.0",
-   "licence_source": "metadata",
    "link": "https://pypi.org/project/types-psycopg2/2.9.21.20261030/",
    "name": "types-psycopg2",
    "review": "none",
@@ -26820,13 +26788,13 @@
    "ecosystem": "python",
    "licence": "BSD-3-Clause",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/uvicorn/0.54.0/",
+   "link": "https://pypi.org/project/uvicorn/0.55.0/",
    "name": "uvicorn",
    "review": "none",
    "texts": [
     "efe1acf3e62f"
    ],
-   "version": "0.54.0"
+   "version": "0.55.0"
   },
   {
    "components": [

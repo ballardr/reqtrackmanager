@@ -22,6 +22,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.orm.exc import ObjectDeletedError, StaleDataError
 
 from app import profiling
 from app.body_limit import BodySizeLimitMiddleware
@@ -258,6 +259,37 @@ async def redact_sensitive_validation_errors(request: Request, exc: RequestValid
             error["input"] = str(error["input"])
         errors.append(error)
     return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, content={"detail": jsonable_encoder(errors)})
+
+
+@app.exception_handler(ObjectDeletedError)
+async def record_deleted_during_request(request: Request, exc: ObjectDeletedError) -> JSONResponse:
+    """Answers a request whose record another request deleted while it ran.
+
+    Args:
+        request: The request that lost the record.
+        exc: The failed reload of the deleted row.
+
+    Returns:
+        A 404 response. The occurrence is logged, as the same error from one request's own deletion is a defect.
+    """
+    logger.warning("Record deleted during a request: %s %s: %s", request.method, request.scope["route"].path, exc)
+    return JSONResponse(status_code=status.HTTP_404_NOT_FOUND, content={"detail": "The record no longer exists."})
+
+
+@app.exception_handler(StaleDataError)
+async def record_changed_during_request(request: Request, exc: StaleDataError) -> JSONResponse:
+    """Answers a write to a row another request changed or deleted while this one ran.
+
+    Args:
+        request: The request whose write matched no row.
+        exc: The failed update or delete.
+
+    Returns:
+        A 409 response; nothing of the request is stored.
+    """
+    logger.warning("Stale write: %s %s: %s", request.method, request.scope["route"].path, exc)
+    detail = "The record was changed or removed by another request. Reload and try again."
+    return JSONResponse(status_code=status.HTTP_409_CONFLICT, content={"detail": detail})
 
 
 @app.exception_handler(InvalidTokenError)

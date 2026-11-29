@@ -7,7 +7,8 @@ import { ensureExpanded, loginAs, ORG_NAMES, PERSONAS, selectOrgAdminGroup, sele
  * them (`OrgAdminPage`'s Users table Roles column and `ProjectMembersTable`'s Role column).
  *
  * Compliance's `compliance_manager` (organisation-scoped) and `compliance_officer` (project-scoped) are the real
- * module roles asserted (see `org-admin-modules.spec.ts` for the stale-container caveat).
+ * module roles asserted (see `org-admin-modules.spec.ts` for the stale-container caveat). The options are asserted by
+ * name, never counted: which other modules the shared organisation has enabled adds their roles to the same lists.
  */
 test.describe("module-contributed roles: Compliance's real org/project roles", () => {
   test("org admin Users table Roles dropdown includes Compliance Manager and still grants/revokes core roles", async ({ page }) => {
@@ -22,9 +23,8 @@ test.describe("module-contributed roles: Compliance's real org/project roles", (
     await rolesButton.click();
     const rolesGroup = page.getByRole("group", { name: `${PERSONAS.memberAlphaBeta.name}'s roles` });
 
-    // The three fixed OrgRole options plus Compliance's organisation-scoped module role, shown as
+    // The three fixed OrgRole options and Compliance's organisation-scoped module role, shown as
     // "Compliance Manager (Compliance)": the role name plus its owning module's display name.
-    await expect(rolesGroup.getByRole("checkbox")).toHaveCount(4);
     await expect(rolesGroup.getByText("Member", { exact: true })).toBeVisible();
     await expect(rolesGroup.getByText("Project creator", { exact: true })).toBeVisible();
     await expect(rolesGroup.getByText("Org admin", { exact: true })).toBeVisible();
@@ -73,10 +73,11 @@ test.describe("module-contributed roles: Compliance's real org/project roles", (
     await rolesButton.click();
     const rolesGroup = page.getByRole("group", { name: `${PERSONAS.orgAdminAlphaBeta.name}'s roles` });
 
-    // The four fixed ProjectRole options plus Compliance's project-scoped module role; `ProjectMembersTable.tsx`
+    // The four fixed ProjectRole options and Compliance's project-scoped module role; `ProjectMembersTable.tsx`
     // renders a module role's `name` with no owning-module suffix, unlike the organisation surface above.
-    await expect(rolesGroup.getByRole("checkbox")).toHaveCount(5);
-    await expect(rolesGroup.getByText("Compliance Officer", { exact: true })).toBeVisible();
+    for (const role of ["Project manager", "Project administrator", "Stakeholder", "Member", "Compliance Officer"]) {
+      await expect(rolesGroup.getByRole("checkbox", { name: new RegExp(`(Grant|Revoke) ${role} (to|from) `) })).toBeVisible();
+    }
     await page.keyboard.press("Escape");
   });
 });

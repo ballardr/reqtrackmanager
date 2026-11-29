@@ -1654,7 +1654,7 @@ flowchart TD
   - **Modes.** `governance_health_defaults` (organisation) and `governance_health_settings` (project; a null mode or interval follows the organisation) hold the choice; `governance_health_snapshots` holds one row per project. `snapshot_on_change` finds a change from the audit trail (an event of a provider's type or a governance policy change newer than `computed_at`, which is taken before reading) and recomputes lazily on the next read; `snapshot_interval` is refreshed by the hourly `health_snapshots` job when `interval_hours` (1, 6, 12, 24, 48, 72, 120, 168, 240 or 336) has elapsed. A refresh takes `pg_try_advisory_xact_lock` for the project, and a reader that cannot take it serves the stored snapshot flagged `stale`. The system's own refresh writes no audit event (derived data); a person's Refresh now and every settings change do.
   - **API** (module on, `governance_health` on): organisation `GET`/`PUT /health-defaults` (`manage_org_governance`); project `GET /health` (any member), `POST /health/refresh` (`manage_project_governance`; 409 on demand or while another refresh runs), `GET`/`PUT /health/settings` (`PUT` replaces every field; `manage_project_governance`). The settings read carries `on_demand_record_limit` (300) and `checks_enabled`: with baseline checks enabled, on demand leaves the 1 s list budget at about 300 records (the checks capture every baseline record, about 3 ms each: 8 s at 2,500 records, 40 s at 12,000, 150 s at 50,000), while the figures alone stay under 0.5 s at 50,000 records, so a snapshot mode is advised for a larger project with checks (`health.ON_DEMAND_GUIDANCE_RECORDS`; the `governance_health` perf scenario re-measures it). Project bundle keys `governance_health_settings` (template configuration) and `governance_health_runner` (the person's email; excluded from templates; applied on import only to a member of the project), organisation bundle key `governance_health_default` (a merge keeps the organisation's own).
   - **MCP.** `modules/traceability/mcp_tools.py` declares 29 tools (health, project policy, the organisation's profiles and policy) with `mcp_guidance.md`. Deleting a profile and adding or removing an exemption have no tool (they lift an enforced control and stay a person's act); no tool approves or finalises a baseline.
-- **Traceability rules (Phase 11).** A rule says which links a record of one type must carry (`modules/traceability/rules.py`, `rule_tree.py`, `rule_evaluation.py`, `rules_router.py`; the `traceability_rules` part). It has a source (record type and optional sub-type), an `applies_when` tree, a `requires` tree and one enforcement level (`informational`, `warning`, `required`). Both trees are Boolean expressions stored as validated JSON on `governance_traceability_rules` (owned by a profile or a project, never both): `applies_when` nests `all`, `any` and `not` over conditions (a `RuleConditionField`, an operator, a value); `requires` nests `all` and `any` over link leaves (a link type set, a direction, a set of target types counted together, and a minimum and maximum). The limits are depth 4 and 25 parts. A rule that names something no longer available is kept and shown with a problem; it is never evaluated.
+- **Traceability rules (Phase 11).** A rule says which links a record of one type must carry (`modules/traceability/rules.py`, `rule_tree.py`, `rule_evaluation.py`, `rules_router.py`; the `traceability_rules` part). It has a source (record type and optional sub-type), an `applies_when` tree, a `requires` tree and one enforcement level (`informational`, `warning`, `required`). Both trees are Boolean expressions stored as validated JSON on `governance_traceability_rules` (owned by a profile or a project, never both): `applies_when` nests `all`, `any` and `not` over conditions (a `RuleConditionField`, an operator, a value); `requires` nests `all` and `any` over link leaves (a link type set, a direction, a set of target types counted together, and a minimum and maximum). A link leaf may also limit where the other record is (`projects`: `this_project`, `parent_project`, `child_project`; omitted for no limit). The limits are depth 4 and 25 parts. A rule that names something no longer available is kept and shown with a problem; it is never evaluated.
 
 ```mermaid
 flowchart TD
@@ -1667,7 +1667,7 @@ flowchart TD
 ```
 
   - **What applies to a project** (`effective_rules`): the rules of the profiles that apply (Enforced, Default not opted out, Opt-in chosen), then the project's own rules or, when it has none, the nearest ancestor's (the nested fallback). Rules accumulate and each is evaluated alone. A project hides a rule of a Default or Opt-in profile (`ProjectDefinitionSuppression`, kind `traceability_rule`) and restores it; a rule of an Enforced profile cannot be hidden. A profile's rule names only organisation-wide link types.
-  - **Evaluation** counts distinct records at the other end of each leaf's links, reading the links once per leaf and the far records once per type and project, so the statement count follows the rule and not the records (`test_traceability_rules.py` pins it). An archived or invisible record is not counted. Links into an ancestor or descendant project are counted only when `include_cross_project` is set (Phase 14 turns it on for the part that allows it). The API returns counts only and needs `view` on the source type.
+  - **Evaluation** counts distinct records at the other end of each leaf's links, reading the links once per leaf and the far records once per type and project, so the statement count follows the rule and not the records (`test_traceability_rules.py` pins it). An archived or invisible record is not counted. Links into a parent or child project are counted through a `CrossProjectView` (see **Cross-project traceability** below). The API returns counts only and needs `view` on the source type.
   - **Hierarchy** (`GET /rules/hierarchy`): derived from the active rules, never stored. An edge runs from the record that links (the child, the link's source) to the record linked to (the parent), so an incoming leaf reverses it; a node carries the rank of a requirement type of that name, and an edge is flagged when the child outranks its parent.
   - **API.** Project, `/api/v1/projects/{id}/modules/traceability/rules` (`GET` any member; `POST`, `PATCH`/`DELETE /{id}`, `POST /{id}/hide`, `POST /restore`, `GET /options`, `POST /presets/{key}`: `manage_project_traceability`; `GET /{id}/evaluation`, `GET /hierarchy`); organisation, `.../orgs/{id}/modules/traceability/profiles/{profile}/rules` (and `/rules/options`, `/rules/presets/{key}`): `manage_org_traceability`. No server-administrator bypass. The presets are no linking, a link to a type, and a link to either of two types.
 - **Traceability status and enforcement.** Computed by `modules/traceability/status.py`, never stored. A record is `incomplete` when an applying rule is unmet, `inherited` when one is met only through carried-over links (any link with a `note`), `excepted` when one is covered only by an approved exception, else `complete`, or `not_applicable` with no rule. `GET .../status/{type}[?record_id=]` and `.../status/{type}/{id}` need `view` on the type. The `traceability:traceability_rules` baseline check (part `traceability_rules`) fails a record for each Required rule it does not meet, inherited included and excepted not, wherever the project's baseline policy enables it; a Required rule reports `enforced_at` or `not_enforced_reason`. A person clears a carried-over mark with the core **Confirm link** route (`link_authoring.confirm_link_for_artefact`).
@@ -1682,6 +1682,27 @@ flowchart LR
     I & U -->|"approved exception"| E["excepted"]
     I & U -->|"Required, check enabled"| X["baseline or approval refused"]
 ```
+- **Cross-project traceability** (part `cross_project_traceability`, which requires `traceability_rules`; `modules/traceability/cross_project.py`). Links between a project and its parents or children are core and exist whether or not the part is on; the part only decides whether rules count them. A link counts while its two projects are still in one nesting chain. Siblings are never linked.
+
+```mermaid
+flowchart TD
+    L["link into another project"] --> P{"part on for the<br/>evaluated project?"}
+    P -->|no| N["not counted"]
+    P -->|yes| C{"projects still in<br/>one nesting chain?"}
+    C -->|no| N
+    C -->|yes| W{"baseline or approval check,<br/>or organisation counts everyone?"}
+    W -->|yes| R{"leaf allows a parent<br/>or child project?"}
+    W -->|no| O{"viewer can open the project<br/>and view the record type?"}
+    O -->|no| N
+    O -->|yes| R
+    R -->|no| N
+    R -->|yes| Y["counted"]
+```
+
+  - **Who sees what.** A check names no viewer and counts every live link, so a baseline or an approval, an automatic one included, has one answer. A status screen counts what the viewer can open; `governance_cross_project_settings` (`GET`/`PUT /orgs/{id}/modules/traceability/cross-project-settings`, `manage_org_traceability`) may switch an organisation to counting everyone. The two can therefore differ under the default: a record can read `incomplete` to a person and still pass a check, or read `complete` and fail one with a `maximum`. Responses carry `cross_project_counting` (`viewer`, `everyone` or null with the part off); no response names a far record.
+  - **A rule that needs another project** (`rule_tree.needs_cross_project`: no branch holds without a link outside the project) cannot be evaluated while the part is off. It is reported in `problems` and `unevaluated_rules`, fails nothing, and a Required rule reports `not_enforced_reason: cross_project_off`.
+  - **Parent's view.** `GET .../status/{type}` and `GET .../rules/{id}/evaluation` take `?project_scope=` (`services.project_scope`): another project is included only if the caller can open it, its rules part is on and they may view the record type there. Each project is judged by its own rules; status rows carry `from_project_*`, and the counts add a `projects` breakdown over the projects that hold the rule.
+  - **Health.** With the part on, a snapshot is also stale after a governed change in a project linked across, or a project moved in the chain.
 - **Traceability exceptions** (part `traceability_exceptions`, which requires `traceability_rules`). A `traceability_exception` (`TEX-nnn`) excepts one record from one rule: reason, requester (user or group), a nominated approver (told, no right), expiry date, review date, evidence and comments (`modules/traceability/exceptions.py`, `exception_cover.py`). It is a registered record type (search, export and import, tags, placements, bundles, report fields, review reminders, a health figure) that takes no links (`not_linkable`): its record and rule are its own fields.
 
 ```mermaid
@@ -3159,7 +3180,7 @@ reportViews: {
 
 ### Tier A — installed (the primary path)
 
-A first-party module ships default-exported route components and registers
+A first-party module ships its route components and registers
 them in its own `frontend/src/modules/<key>/module.ts` — **not** a hand-edit
 to a shared registry file. `frontend/src/modules/registry.ts` auto-discovers
 every such file at build time (`import.meta.glob('./*/module.ts', { eager:
@@ -3174,8 +3195,16 @@ modules physically under `frontend/src/modules/*` — a third-party
 own registration mechanism, not built yet (no third-party Tier A module
 exists).
 
+A `module.ts` is part of the first page load, so it loads each page, panel and
+dialog with `lazyComponent` (`frontend/src/utils/lazyComponent.ts`) and never
+imports one statically. Only what is on screen before any page is, such as a
+nav rail entry, is imported directly.
+
 ```ts
 // frontend/src/modules/compliance/module.ts
+const ComplianceHomePage = lazyComponent(() => import("./ComplianceHomePage"), "ComplianceHomePage");
+const ComplianceAdminPanel = lazyComponent(() => import("./ComplianceAdminPanel"), "ComplianceAdminPanel");
+
 export const moduleDefinition: TierAModuleDefinition = {
   key: "compliance",             // must match the backend ModuleDefinition.key
   routes: [

@@ -293,6 +293,39 @@ def test_a_stand_in_that_a_record_refers_to_is_not_offered_and_anonymise_keeps_t
     assert rows
 
 
+def test_deleting_an_organisation_removes_its_imported_people_and_anonymises_those_history_names(client, admin_token, org_id):
+    bundle = _bundle(client, admin_token, org_id)
+    org, admin = create_org_admin_in(client, admin_token, "Closing Down")
+    assert _import(client, admin, org["id"], bundle).status_code == 201
+    with SessionLocal() as db:
+        unused = ip.stand_in_for(db, org["id"], "unused@elsewhere.example", "Never Referenced").id
+        db.commit()
+    referenced = [u.id for u in _stand_ins(org["id"]) if u.id != unused]
+    with SessionLocal() as db:
+        assert ip.referenced_ids(db, referenced), "the import's history must name a stand-in"
+
+    response = client.request(
+        "DELETE", f"/api/v1/orgs/{org['id']}", json={"confirm_name": "Closing Down"}, headers=auth_headers(admin_token),
+    )
+
+    assert response.status_code == 204, response.text
+    with SessionLocal() as db:
+        assert db.get(User, unused) is None
+        kept = [u for u in (db.get(User, user_id) for user_id in referenced) if u is not None]
+        assert kept, "a person the retained audit history names keeps an account row"
+        for person in kept:
+            assert (person.display_name, person.imported_organization_id, person.imported_key) == ("Former person", None, None)
+            assert not person.is_active and person.is_archived and ip.is_imported_person(person)
+        event = db.scalars(
+            select(AuditEvent).where(AuditEvent.action == "deleted", AuditEvent.entity_id == org["id"])
+        ).one()
+        assert event.detail["imported_people_removed"] >= 1 and event.detail["imported_people_anonymised"] == len(kept)
+    refused = client.post(
+        f"/api/v1/system/users/{kept[0].id}/action", json={"action": "reactivate"}, headers=auth_headers(admin_token),
+    )
+    assert refused.status_code in (404, 405, 409), refused.text
+
+
 def test_names_from_a_bundle_are_cleaned_and_derived_from_the_address_when_absent():
     assert ip.clean_name("  Alex\x00 Morgan ", "a@b.c") == "Alex Morgan"
     assert ip.clean_name(None, "alex.morgan@example.com") == "Alex Morgan"

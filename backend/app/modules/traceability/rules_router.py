@@ -13,7 +13,12 @@ Design decisions:
 - Hiding and restoring a profile's rule is a project decision (`manage_project_traceability`); an Enforced profile's rule is
   refused (409).
 - An evaluation returns counts only and needs the `view` permission on the rule's source type, so a number never reveals
-  records the caller cannot open. It evaluates the project's own links.
+  records the caller cannot open.
+- Links into parent and child projects are counted when `cross_project_traceability` is in effect, as the viewer's access
+  and the organisation's counting choice allow (`cross_project.view_for`); the response names the choice that applied.
+- Status and evaluation take `?project_scope=` (`services.project_scope`): another project is included only if the caller
+  can open it, the rules part is in effect there and they may read the record type there, and each project is judged by
+  its own rules.
 - A rule or record covered by an approved exception is counted and shown as `excepted`, never as met; the exception is
   named only to a caller who may read exceptions.
 - A record's status needs the `view` permission on its type and the record to be one the project holds; the list of a
@@ -39,7 +44,15 @@ from app.models.project import Project
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.models.user import User
 from app.modules import registry
-from app.modules.traceability import exception_cover, rule_fields, rule_presets, rule_tree, rules
+from app.modules.traceability import (
+    cross_project,
+    exception_cover,
+    rule_evaluation,
+    rule_fields,
+    rule_presets,
+    rule_tree,
+    rules,
+)
 from app.modules.traceability import status as traceability_status
 from app.modules.traceability._shared import (
     EXCEPTION_ARTEFACT_TYPE,
@@ -70,6 +83,7 @@ from app.modules.traceability.rule_schemas import (
     RuleLinkTypeOptionOut,
     RuleOptionsOut,
     RuleOut,
+    RuleProjectCountsOut,
     RuleRestoreSet,
     RuleStatusOut,
     RuleTypeOptionOut,
@@ -79,6 +93,7 @@ from app.modules.traceability.rule_schemas import (
 from app.services import record_summaries
 from app.services.lookups import project_or_404
 from app.services.permissions import encode_permission
+from app.services.project_scope import ProjectScope
 from app.services.rbac import (
     get_effective_permissions,
     permission_satisfied,
@@ -146,6 +161,10 @@ def _project_rules_out(db: Session, project: Project, user: User) -> ProjectRule
     if from_profiles:
         problems.update(rules.problems_for_rules(db, from_profiles, project.organization_id, None))
     context = traceability_status.enforcement_for(db, project)
+    if not context.cross_project_on:
+        for e in entries:
+            if rules.needs_cross_project(e.rule):
+                problems.setdefault(e.rule.id, []).append(rule_evaluation.CROSS_PROJECT_OFF_PROBLEM)
     outs = []
     for e in entries:
         enforcement = context.for_rule(e) or traceability_status.Enforcement()
@@ -210,7 +229,7 @@ def _build_preset(db: Session, organization_id: UUID, project: Project | None, k
         tree = rule_presets.build_preset(
             key, target_type=payload.target_type, target_subtype=payload.target_subtype,
             alternative_type=payload.alternative_type, alternative_subtype=payload.alternative_subtype,
-            link_type_ids=payload.link_type_ids, minimum=payload.minimum,
+            link_type_ids=payload.link_type_ids, minimum=payload.minimum, projects=payload.projects,
         )
     except ValueError as error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from None
@@ -361,7 +380,7 @@ def get_project_rule_hierarchy(project_id: UUID, current_user: User = Depends(_p
         edges=[
             HierarchyEdgeOut(
                 child=node(e.child), parent=node(e.parent), rule_id=e.rule_id, rule_name=e.rule_name, level=RuleLevel(e.level),
-                minimum=e.minimum, optional=e.optional, rank_conflict=e.rank_conflict,
+                minimum=e.minimum, optional=e.optional, rank_conflict=e.rank_conflict, projects=list(e.projects),
             )
             for e in found.edges
         ],
@@ -442,24 +461,9 @@ def hide_project_rule(
     return _one(db, project, current_user, rule_id)
 
 
-@project_routes.get("/rules/{rule_id}/evaluation", response_model=RuleEvaluationOut, dependencies=[Depends(_project_part)])
-def get_project_rule_evaluation(
-    project_id: UUID, rule_id: UUID, current_user: User = Depends(_project_view), db: Session = Depends(get_db),
-) -> RuleEvaluationOut:
-    """What a rule finds in the project: how many records it applies to, how many meet it and, per requirement, how many are met.
-
-    Raises:
-        HTTPException: 404 for a rule not in effect; 403 when the caller may not read records of the rule's source type.
-    """
-    project = project_or_404(db, project_id)
-    entry = rules.get_rule_in_project(db, project, rule_id)
-    if entry is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Rule not found.")
-    held = get_effective_permissions(db, current_user.id, project_id=project.id)
-    registered = entry.rule.source_type in registry.get_all_registered_artefact_types()
-    if registered and not permission_satisfied(held, encode_permission(entry.rule.source_type, "view")):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "You may not read records of this type.")
-    result = rules.evaluate(db, project, entry.rule)
+def _rule_counts(db: Session, project: Project, entry: rules.EffectiveRule, user: User) -> RuleProjectCountsOut:
+    """What one rule finds in one project, counted as the caller may see it."""
+    result = rules.evaluate(db, project, entry.rule, view=cross_project.view_for(db, project, user.id))
     leaves: dict[str, dict[TraceabilityState, int]] = {}
     labels: dict[str, str] = {}
     for record in result.in_scope:
@@ -475,10 +479,10 @@ def get_project_rule_evaluation(
         if r.state != TraceabilityState.MET and (r.record_id, entry.rule.id) in covers else r.state
         for r in result.in_scope
     ]
-    return RuleEvaluationOut(
-        source_total=result.source_total, in_scope=len(result.in_scope), satisfied=states.count(TraceabilityState.MET),
-        inherited=states.count(TraceabilityState.INHERITED), excepted=states.count(TraceabilityState.EXCEPTED),
-        unsatisfied=states.count(TraceabilityState.UNMET),
+    return RuleProjectCountsOut(
+        project_id=project.id, source_total=result.source_total, in_scope=len(result.in_scope),
+        satisfied=states.count(TraceabilityState.MET), inherited=states.count(TraceabilityState.INHERITED),
+        excepted=states.count(TraceabilityState.EXCEPTED), unsatisfied=states.count(TraceabilityState.UNMET),
         leaves=[
             RuleLeafCountOut(
                 path=path, label=labels[path], met=c[TraceabilityState.MET], inherited=c[TraceabilityState.INHERITED],
@@ -487,6 +491,61 @@ def get_project_rule_evaluation(
             for path, c in sorted(leaves.items())
         ],
         problems=list(result.problems),
+    )
+
+
+def _summed_leaves(rows: list[RuleProjectCountsOut]) -> list[RuleLeafCountOut]:
+    """The per-requirement counts of every project added up, in tree order."""
+    totals: dict[str, RuleLeafCountOut] = {}
+    for leaf in (leaf for row in rows for leaf in row.leaves):
+        held = totals.get(leaf.path)
+        totals[leaf.path] = leaf.model_copy() if held is None else RuleLeafCountOut(
+            path=leaf.path, label=held.label, met=held.met + leaf.met, inherited=held.inherited + leaf.inherited,
+            unmet=held.unmet + leaf.unmet,
+        )
+    return [totals[path] for path in sorted(totals)]
+
+
+@project_routes.get("/rules/{rule_id}/evaluation", response_model=RuleEvaluationOut, dependencies=[Depends(_project_part)])
+def get_project_rule_evaluation(
+    project_id: UUID, rule_id: UUID, project_scope: ProjectScope = Depends(),
+    current_user: User = Depends(_project_view), db: Session = Depends(get_db),
+) -> RuleEvaluationOut:
+    """What a rule finds in the project: how many records it applies to, how many meet it and, per requirement, how many are
+    met. `project_scope` adds the parent or child projects that hold the rule too, each counted separately and in the totals.
+
+    Raises:
+        HTTPException: 404 for a rule not in effect; 403 when the caller may not read records of the rule's source type.
+    """
+    project = project_or_404(db, project_id)
+    entry = rules.get_rule_in_project(db, project, rule_id)
+    if entry is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Rule not found.")
+    held = get_effective_permissions(db, current_user.id, project_id=project.id)
+    registered = entry.rule.source_type in registry.get_all_registered_artefact_types()
+    if registered and not permission_satisfied(held, encode_permission(entry.rule.source_type, "view")):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You may not read records of this type.")
+
+    def rows_for(pid: UUID) -> list[RuleProjectCountsOut]:
+        """The counts of one project of the scope; a project that does not hold the rule has none."""
+        if pid == project.id:
+            return [_rule_counts(db, project, entry, current_user)]
+        other = project_or_404(db, pid)
+        theirs = rules.get_rule_in_project(db, other, rule_id)
+        if theirs is None or not theirs.active:
+            return []
+        return [_rule_counts(db, other, theirs, current_user)]
+
+    rows = project_scope.collect(
+        db, project, current_user.id, entry.rule.source_type, rows_for,
+        gate=(TRACEABILITY_MODULE_KEY, TRACEABILITY_RULES), id_of=lambda row: row.project_id,
+    )
+    return RuleEvaluationOut(
+        source_total=sum(r.source_total for r in rows), in_scope=sum(r.in_scope for r in rows),
+        satisfied=sum(r.satisfied for r in rows), inherited=sum(r.inherited for r in rows),
+        excepted=sum(r.excepted for r in rows), unsatisfied=sum(r.unsatisfied for r in rows),
+        leaves=_summed_leaves(rows), problems=sorted({p for r in rows for p in r.problems}),
+        cross_project_counting=cross_project.screen_counting(db, project), projects=rows,
     )
 
 
@@ -505,19 +564,26 @@ def _require_type_view(db: Session, user: User, project: Project, artefact_type:
 @project_routes.get("/status/{artefact_type}", response_model=TypeStatusOut, dependencies=[Depends(_project_part)])
 def get_type_traceability_status(
     project_id: UUID, artefact_type: str, record_id: list[UUID] | None = Query(None, max_length=500),
-    current_user: User = Depends(_project_view), db: Session = Depends(get_db),
+    project_scope: ProjectScope = Depends(), current_user: User = Depends(_project_view), db: Session = Depends(get_db),
 ) -> TypeStatusOut:
     """The traceability status of the project's records of one type, or of the records named by `record_id`.
+    `project_scope` adds the records of parent or child projects, each judged by its own project's rules and labelled
+    with that project.
 
     Raises:
         HTTPException: 404 for a type that is not registered; 403 when the caller may not read records of it.
     """
     project = project_or_404(db, project_id)
     _require_type_view(db, current_user, project, artefact_type)
-    found = traceability_status.record_statuses(db, project, artefact_type, record_id)
-    return TypeStatusOut(
-        artefact_type=artefact_type,
-        records=[
+    unevaluated: dict[str, None] = {}
+
+    def rows_for(pid: UUID) -> list[RecordStatusSummaryOut]:
+        """The statuses of one project of the scope."""
+        found = traceability_status.record_statuses(
+            db, project_or_404(db, pid), artefact_type, record_id, viewer_id=current_user.id,
+        )
+        unevaluated.update(dict.fromkeys(found.unevaluated))
+        return [
             RecordStatusSummaryOut(
                 record_id=r.record_id, status=r.status, highest_level=r.highest_level, applicable=len(r.rules),
                 unmet=sum(1 for x in r.rules if x.state == TraceabilityState.UNMET),
@@ -525,8 +591,15 @@ def get_type_traceability_status(
                 excepted=sum(1 for x in r.rules if x.state == TraceabilityState.EXCEPTED),
             )
             for _, r in sorted(found.records.items(), key=lambda item: str(item[0]))
-        ],
-        unevaluated_rules=list(found.unevaluated),
+        ]
+
+    records = project_scope.collect(
+        db, project, current_user.id, artefact_type, rows_for,
+        gate=(TRACEABILITY_MODULE_KEY, TRACEABILITY_RULES), id_of=lambda row: row.record_id,
+    )
+    return TypeStatusOut(
+        artefact_type=artefact_type, records=records, unevaluated_rules=list(unevaluated),
+        cross_project_counting=cross_project.screen_counting(db, project),
     )
 
 
@@ -543,7 +616,7 @@ def get_record_traceability_status(
     """
     project = project_or_404(db, project_id)
     _require_type_view(db, current_user, project, artefact_type)
-    found = traceability_status.record_statuses(db, project, artefact_type, [record_id])
+    found = traceability_status.record_statuses(db, project, artefact_type, [record_id], viewer_id=current_user.id)
     record = found.records.get(record_id)
     if record is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Record not found.")
@@ -571,5 +644,5 @@ def get_record_traceability_status(
         ))
     return RecordStatusOut(
         record_id=record_id, status=record.status, highest_level=record.highest_level, rules=outs,
-        unevaluated_rules=list(found.unevaluated),
+        unevaluated_rules=list(found.unevaluated), cross_project_counting=cross_project.screen_counting(db, project),
     )

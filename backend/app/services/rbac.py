@@ -1613,6 +1613,32 @@ def lock_project_for_update(db: Session, project_id: UUID) -> None:
     db.execute(select(Project.id).where(Project.id == project_id).with_for_update(key_share=True))
 
 
+def lock_projects_for_update(db: Session, project_ids: Collection[UUID]) -> None:
+    """`lock_project_for_update` for several projects in one statement, taken in id order so two bulk callers cannot
+    deadlock each other."""
+    db.execute(select(Project.id).where(Project.id.in_(project_ids)).order_by(Project.id).with_for_update(key_share=True))
+
+
+def projects_where_manager(db: Session, user_id: UUID, project_ids: Collection[UUID]) -> set[UUID]:
+    """The projects among `project_ids` on which the user effectively holds `PROJECT_MANAGER`, by any source.
+
+    Resolved from bulk reads, so the statements do not grow with the number of projects. Every manager
+    `get_effective_project_managers` counts for a project holds the role here too, so a project outside this set
+    cannot lose a manager when the user leaves.
+
+    Args:
+        db: Database session.
+        user_id: The user.
+        project_ids: The projects to resolve.
+
+    Returns:
+        The subset of `project_ids` the user manages.
+    """
+    with memoize_user_lookups():
+        prefetch_project_roles(db, user_id, project_ids)
+        return {pid for pid in project_ids if ProjectRole.PROJECT_MANAGER in get_effective_project_roles(db, user_id, pid)}
+
+
 def lock_organization_for_update(db: Session, organization_id: UUID) -> None:
     """Acquires a Postgres row lock on the organisation for the rest of the
     current transaction, serializing concurrent org-membership-count-

@@ -2,17 +2,8 @@ import { createElement, type ReactNode } from "react";
 
 import { CollapsibleSection } from "../../components/CollapsibleSection";
 import type { TierAModuleDefinition } from "../types";
-import { ExceptionDetailPage } from "./ExceptionDetailPage";
-import { GovernanceHealthPage } from "./GovernanceHealthPage";
-import { OrgHealthDefaultsPanel } from "./OrgHealthDefaultsPanel";
-import { OrgProfilesPanel } from "./OrgProfilesPanel";
-import { ProjectApprovalPanel } from "./ProjectApprovalPanel";
-import { ProjectBaselinePanel } from "./ProjectBaselinePanel";
-import { ProjectExceptionsPage } from "./ProjectExceptionsPage";
-import { ProjectHealthSettingsPanel } from "./ProjectHealthSettingsPanel";
-import { ProjectProfilesPanel } from "./ProjectProfilesPanel";
-import { ProjectReviewPanel } from "./ProjectReviewPanel";
 import { EXCEPTION_STATUS_LABEL } from "./types";
+import { lazyComponent } from "../../utils/lazyComponent";
 
 /**
  * Module: modules/traceability/module
@@ -27,7 +18,8 @@ import { EXCEPTION_STATUS_LABEL } from "./types";
  * - `artefactPaths`, `artefactListPaths`, `artefactStatusLabels`, `artefactInactiveStatuses`: where a link, search result
  *   or notification about a `traceability_exception` opens and how its status reads.
  * - `orgAdminSections`: the organisation's governance profiles (with each profile's lifecycle, approval, review and
- *   baseline policy) and its default way of keeping governance health.
+ *   baseline policy), its default way of keeping governance health and, in the Traceability group, which links into
+ *   parent and child projects status screens count.
  * - `projectAdminSections`: the profiles that reach the project with its choices, the project's approval, review and
  *   baseline policy, and its health settings. Each policy section appears only while its sub-component is in effect.
  *
@@ -35,8 +27,23 @@ import { EXCEPTION_STATUS_LABEL } from "./types";
  * The sub-components of the Traceability half add their own sections to this definition.
  */
 
+const ExceptionDetailPage = lazyComponent(() => import("./ExceptionDetailPage"), "ExceptionDetailPage");
+const GovernanceHealthPage = lazyComponent(() => import("./GovernanceHealthPage"), "GovernanceHealthPage");
+const OrgCrossProjectPanel = lazyComponent(() => import("./OrgCrossProjectPanel"), "OrgCrossProjectPanel");
+const OrgHealthDefaultsPanel = lazyComponent(() => import("./OrgHealthDefaultsPanel"), "OrgHealthDefaultsPanel");
+const OrgProfilesPanel = lazyComponent(() => import("./OrgProfilesPanel"), "OrgProfilesPanel");
+const ProjectApprovalPanel = lazyComponent(() => import("./ProjectApprovalPanel"), "ProjectApprovalPanel");
+const ProjectBaselinePanel = lazyComponent(() => import("./ProjectBaselinePanel"), "ProjectBaselinePanel");
+const ProjectExceptionsPage = lazyComponent(() => import("./ProjectExceptionsPage"), "ProjectExceptionsPage");
+const ProjectHealthSettingsPanel = lazyComponent(() => import("./ProjectHealthSettingsPanel"), "ProjectHealthSettingsPanel");
+const ProjectProfilesPanel = lazyComponent(() => import("./ProjectProfilesPanel"), "ProjectProfilesPanel");
+const ProjectReviewPanel = lazyComponent(() => import("./ProjectReviewPanel"), "ProjectReviewPanel");
+
 /** The Governance settings share one expandable entry in the project and organisation admin menus. */
 const GOVERNANCE_ADMIN_GROUP = { key: "governance", label: "Governance" };
+
+/** The Traceability settings of the organisation administration menu. */
+const TRACEABILITY_ADMIN_GROUP = { key: "traceability", label: "Traceability" };
 
 /**
  * Draws a Governance settings panel as a headed card, like every core administration section, so its tables and forms
@@ -79,6 +86,14 @@ export const moduleDefinition: TierAModuleDefinition = {
       subComponent: "governance_health",
       group: GOVERNANCE_ADMIN_GROUP,
       render: ({ orgId }) => inCard("governance-health", "Health", createElement(OrgHealthDefaultsPanel, { orgId })),
+    },
+    {
+      key: "traceability-cross-project",
+      label: "Cross-project traceability",
+      subComponent: "cross_project_traceability",
+      group: TRACEABILITY_ADMIN_GROUP,
+      render: ({ orgId }) =>
+        inCard("traceability-cross-project", "Cross-project traceability", createElement(OrgCrossProjectPanel, { orgId })),
     },
   ],
   projectAdminSections: [

@@ -55,7 +55,20 @@ The module has nine independently switchable parts, called [sub-components](../o
 | Baseline policies | Checks that run before a baseline |
 | Governance health | The Governance health page and its settings |
 
-The other four parts belong to the Traceability half, which has no screens yet; see [Known limitations](./known-limitations.md). A part switched off hides its screens and tools and keeps its data.
+The other four parts belong to the Traceability half, which has few screens; see [Known limitations](./known-limitations.md). A part switched off hides its screens and tools and keeps its data.
+
+## Cross-project traceability
+
+With this part on, traceability rules count the [links](../../core-features/links-and-traceability.md) between a project and its parent or child projects, so a requirement of a subsystem can be shown to derive from a requirement of its programme. A rule can require the other record to be in this project, a parent project or a child project. Switching the part off never removes or blocks a link.
+
+Baseline and approval checks count every such link. An organisation administrator or Organisation Traceability Manager chooses what status screens count, under **Organisation Administration → Cross-project traceability**:
+
+| Links counted on status screens | A person sees |
+| --- | --- |
+| **Projects the person can open** (default) | Only links into projects they have access to. A record can read as not meeting a rule for one person and meeting it for another, and a baseline can pass although their screen shows a gap. |
+| **Every parent and child project** | The same result as everyone else. They learn that a qualifying link exists in a project they cannot open, never which record it reaches. |
+
+A rule that can only be met by a link into another project is not evaluated while the part is off, and refuses nothing.
 
 ## Enabling the module
 
@@ -69,7 +82,7 @@ The module contributes four roles and five permissions, in addition to the core 
 | --- | --- | --- |
 | **Organisation Governance Manager** | Organisation | Manage organisation governance (profiles and organisation-level policy), and manage project governance in every project |
 | **Governance Manager** | Project | Manage project governance (a project's approval, review and baseline policy, its profile choices and its health settings) |
-| **Organisation Traceability Manager** | Organisation | Reserved for the Traceability half |
+| **Organisation Traceability Manager** | Organisation | Chooses what status screens count across projects; manages profile traceability rules through the API |
 | **Traceability Manager** | Project | Reserved for the Traceability half |
 
 Organisation administrators hold the organisation permission, and project administrators and managers hold the project permission within their project. Any project member can read a project's governance policy and health. Roles are described in [Roles, groups and access control](../../concepts/roles-groups-and-access-control.md) and [Role management](../../core-features/role-management.md).

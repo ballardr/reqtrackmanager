@@ -21,11 +21,13 @@ from app.models.project import Project
 from app.modules import registry
 from app.modules.seams import RuleConditionField
 from app.modules.traceability import bundle, rule_evaluation, rule_tree, rules
+from app.modules.traceability.cross_project import CrossProjectView
 from app.modules.traceability.enums import TraceabilityState
 from app.modules.traceability.models import GovernanceProfile, GovernanceTraceabilityRule
 from app.modules.traceability.tests.test_governance_profiles import _choose, _create, _enable, _exempt, _fake_definition
 from app.services import definition_suppression
 from tests.conftest import auth_headers, create_org_user, login
+from tests.db_helpers import must_get
 from tests.link_world import ACTION, REQ, World
 
 ORG = "/api/v1/orgs/{org}/modules/traceability"
@@ -482,7 +484,10 @@ def test_a_rule_counts_the_records_it_applies_to_and_those_that_meet_it(client, 
     any_link = _add_rule(client, token, pid, _body(
         "Any link", subtype="Project Requirement", requires=_leaf(subtype="Stakeholder Requirement"),
     ))
-    assert scenario.evaluation(any_link) == {
+    counted = scenario.evaluation(any_link)
+    assert [p["project_id"] for p in counted.pop("projects")] == [pid]
+    assert counted.pop("cross_project_counting") == "viewer"
+    assert counted == {
         "source_total": 3, "in_scope": 3, "satisfied": 2, "inherited": 0, "excepted": 0, "unsatisfied": 1, "problems": [],
         "leaves": [{"path": "", "label": "Links to Requirement (Stakeholder Requirement)", "met": 2, "inherited": 0, "unmet": 1}],
     }
@@ -593,7 +598,10 @@ def test_an_evaluation_is_counts_only(client, admin_token):
     token, pid = scenario.world.token, scenario.project["id"]
     rule = _add_rule(client, token, pid)
     result = scenario.evaluation(rule)
-    assert set(result) == {"source_total", "in_scope", "satisfied", "inherited", "excepted", "unsatisfied", "leaves", "problems"}
+    counts = {"source_total", "in_scope", "satisfied", "inherited", "excepted", "unsatisfied", "leaves", "problems"}
+    assert set(result) == counts | {"cross_project_counting", "projects"}
+    labels = {"project_id", "from_project_id", "from_project_name", "from_project_code"}
+    assert [set(p) for p in result["projects"]] == [counts | labels]
     assert "P1" not in json.dumps(result)
     member = _member(client, token, scenario.world.org["id"], pid, "stakeholder")
     assert client.get(_project_url(pid, f"/{rule['id']}/evaluation"), headers=auth_headers(member)).status_code == 200
@@ -627,7 +635,8 @@ def test_a_condition_may_test_a_record_in_an_ancestor_project_through_a_cross_pr
         def evaluate(cross: bool):
             return rule_evaluation.evaluate_rule(
                 db, uuid.UUID(child["id"]), source_type=REQ, source_subtype="Stakeholder Requirement", applies_when=None,
-                requires=requires, include_cross_project=cross,
+                requires=requires,
+                cross_project=CrossProjectView(db, must_get(db, Project, uuid.UUID(child["id"])), None) if cross else None,
             )
 
         assert evaluate(False).count(TraceabilityState.MET) == 0
@@ -658,7 +667,7 @@ def test_the_statements_of_an_evaluation_depend_on_the_rule_and_not_on_the_recor
             row = db.get(GovernanceTraceabilityRule, uuid.UUID(rule["id"]))
             project = db.get(Project, uuid.UUID(pid))
             assert row is not None and project is not None
-            result = rules.evaluate(db, project, row)
+            result = rules.evaluate(db, project, row, view=None)
             return len(seen) if result.source_total >= 0 else -1
         finally:
             event.remove(engine, "before_cursor_execute", listener)

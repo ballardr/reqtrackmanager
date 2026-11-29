@@ -1888,6 +1888,21 @@ def seed_governance_profiles(headers: dict, org_id: str, exempt_project_id: str,
     ).raise_for_status()
 
 
+def seed_cross_project_rule(headers: dict, child_project_id: str) -> None:
+    """Adds a rule to a sub-project that only its parent can satisfy: each of its Decisions addresses a Pain Point of a
+    parent project, which the seeded cross-project link from the sub-project's Decision meets."""
+    httpx.post(
+        f"{BASE}/projects/{child_project_id}/modules/traceability/rules",
+        json={
+            "name": "Subsystem decisions address a programme pain point",
+            "description": "A decision taken in the subsystem names the problem of the parent project it answers.",
+            "source_type": "decision", "level": "warning",
+            "requires": {"op": "link", "targets": [{"artefact_type": "pain_point"}], "projects": ["parent_project"]},
+        },
+        headers=headers, timeout=30,
+    ).raise_for_status()
+
+
 def seed_traceability_exceptions(
     requester: dict, approver: dict, project_id: str, approved_requirement_id: str, waiting_requirement_id: str,
 ) -> None:
@@ -4233,6 +4248,7 @@ def main() -> None:
         h_pm, avionics["id"], "decision", avionics_decision["id"], link_type_id=chain_link_types["Addresses"]["id"],
         other_type="pain_point", other_id=pp_accepted["id"], other_project_id=drone["id"],
     )
+    seed_cross_project_rule(h_pm, avionics["id"])
 
     print("Seeding a project-level link type on Falcon-3: \"Is verified by\" (a requirement is verified by"
           " another), inherited by the Avionics sub-project, and Falcon-3 hides the organisation's"

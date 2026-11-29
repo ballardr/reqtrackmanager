@@ -1,33 +1,12 @@
 import { createElement } from "react";
 
-import { ProjectScoringSettings } from "../../components/ProjectScoringSettings";
-import { ScoringSchemeEditor } from "../../components/ScoringSchemeEditor";
 import type { TierAModuleDefinition } from "../types";
 import {
   FUTURE_STATE_STATUS_LABEL, GUIDING_PRINCIPLE_STATUS_LABEL, OPEN_QUESTION_STATUS_LABEL, PAIN_POINT_STATUS_LABEL,
   STRATEGY_STATUS_LABEL,
 } from "./types";
-import { CreateFutureStateDialog, CreateGuidingPrincipleDialog, CreateOpenQuestionDialog, CreateStrategyDialog } from "./CreateLinkedRecordDialogs";
-import { CreatePainPointDialog } from "./CreatePainPointDialog";
-import { FutureStateDetailPage } from "./FutureStateDetailPage";
-import { GuidingPrincipleDetailPage } from "./GuidingPrincipleDetailPage";
-import { OpenQuestionDetailPage } from "./OpenQuestionDetailPage";
-import { OpenQuestionRegisterReportView } from "./OpenQuestionRegisterReportView";
-import { OrgFutureStatesPanel } from "./OrgFutureStatesPanel";
-import { OrgGuidingPrinciplesPanel } from "./OrgGuidingPrinciplesPanel";
-import { OrgPainPointTypesPanel } from "./OrgPainPointTypesPanel";
-import { OrgPainPointSubmissionPanel, ProjectPainPointSubmissionPanel } from "./PainPointSubmissionPanel";
-import { OrgStrategiesPanel } from "./OrgStrategiesPanel";
-import { PainPointDetailPage } from "./PainPointDetailPage";
-import { PainPointPrioritisationReportView } from "./PainPointPrioritisationReportView";
-import { ProjectFutureStatesPage } from "./ProjectFutureStatesPage";
-import { ProjectGuidingPrinciplesPage } from "./ProjectGuidingPrinciplesPage";
-import { ProjectOpenQuestionsPage } from "./ProjectOpenQuestionsPage";
-import { ProjectPainPointsPage } from "./ProjectPainPointsPage";
 import { ORG_FUTURE_STATES_SECTION_KEY, ORG_GUIDING_PRINCIPLES_SECTION_KEY, ORG_STRATEGIES_SECTION_KEY } from "./orgResourceKeys";
-import { ProjectPainPointTypesPanel } from "./ProjectPainPointTypesPanel";
-import { ProjectStrategiesPage } from "./ProjectStrategiesPage";
-import { StrategyDetailPage } from "./StrategyDetailPage";
+import { lazyComponent } from "../../utils/lazyComponent";
 
 /**
  * Module: modules/context_strategy/module
@@ -66,6 +45,33 @@ import { StrategyDetailPage } from "./StrategyDetailPage";
  * `ScoringSchemeEditor` (organisation) and `ProjectScoringSettings` (project) under a "Pain Point Scoring" admin
  * section beside Pain Point Types: scoring configuration sits with the feature it scores and core stays generic.
  */
+
+const ProjectScoringSettings = lazyComponent(() => import("../../components/ProjectScoringSettings"), "ProjectScoringSettings");
+const ScoringSchemeEditor = lazyComponent(() => import("../../components/ScoringSchemeEditor"), "ScoringSchemeEditor");
+const CreateFutureStateDialog = lazyComponent(() => import("./CreateLinkedRecordDialogs"), "CreateFutureStateDialog", { loading: () => null });
+const CreateGuidingPrincipleDialog = lazyComponent(() => import("./CreateLinkedRecordDialogs"), "CreateGuidingPrincipleDialog", { loading: () => null });
+const CreateOpenQuestionDialog = lazyComponent(() => import("./CreateLinkedRecordDialogs"), "CreateOpenQuestionDialog", { loading: () => null });
+const CreateStrategyDialog = lazyComponent(() => import("./CreateLinkedRecordDialogs"), "CreateStrategyDialog", { loading: () => null });
+const CreatePainPointDialog = lazyComponent(() => import("./CreatePainPointDialog"), "CreatePainPointDialog", { loading: () => null });
+const FutureStateDetailPage = lazyComponent(() => import("./FutureStateDetailPage"), "FutureStateDetailPage");
+const GuidingPrincipleDetailPage = lazyComponent(() => import("./GuidingPrincipleDetailPage"), "GuidingPrincipleDetailPage");
+const OpenQuestionDetailPage = lazyComponent(() => import("./OpenQuestionDetailPage"), "OpenQuestionDetailPage");
+const OpenQuestionRegisterReportView = lazyComponent(() => import("./OpenQuestionRegisterReportView"), "OpenQuestionRegisterReportView");
+const OrgFutureStatesPanel = lazyComponent(() => import("./OrgFutureStatesPanel"), "OrgFutureStatesPanel");
+const OrgGuidingPrinciplesPanel = lazyComponent(() => import("./OrgGuidingPrinciplesPanel"), "OrgGuidingPrinciplesPanel");
+const OrgPainPointTypesPanel = lazyComponent(() => import("./OrgPainPointTypesPanel"), "OrgPainPointTypesPanel");
+const OrgPainPointSubmissionPanel = lazyComponent(() => import("./PainPointSubmissionPanel"), "OrgPainPointSubmissionPanel");
+const ProjectPainPointSubmissionPanel = lazyComponent(() => import("./PainPointSubmissionPanel"), "ProjectPainPointSubmissionPanel");
+const OrgStrategiesPanel = lazyComponent(() => import("./OrgStrategiesPanel"), "OrgStrategiesPanel");
+const PainPointDetailPage = lazyComponent(() => import("./PainPointDetailPage"), "PainPointDetailPage");
+const PainPointPrioritisationReportView = lazyComponent(() => import("./PainPointPrioritisationReportView"), "PainPointPrioritisationReportView");
+const ProjectFutureStatesPage = lazyComponent(() => import("./ProjectFutureStatesPage"), "ProjectFutureStatesPage");
+const ProjectGuidingPrinciplesPage = lazyComponent(() => import("./ProjectGuidingPrinciplesPage"), "ProjectGuidingPrinciplesPage");
+const ProjectOpenQuestionsPage = lazyComponent(() => import("./ProjectOpenQuestionsPage"), "ProjectOpenQuestionsPage");
+const ProjectPainPointsPage = lazyComponent(() => import("./ProjectPainPointsPage"), "ProjectPainPointsPage");
+const ProjectPainPointTypesPanel = lazyComponent(() => import("./ProjectPainPointTypesPanel"), "ProjectPainPointTypesPanel");
+const ProjectStrategiesPage = lazyComponent(() => import("./ProjectStrategiesPage"), "ProjectStrategiesPage");
+const StrategyDetailPage = lazyComponent(() => import("./StrategyDetailPage"), "StrategyDetailPage");
 /** Backend scoring-scheme key registered by `modules/context_strategy/scoring.py`. */
 const PAIN_POINT_SCORING_SCHEME = "pain_point";
 

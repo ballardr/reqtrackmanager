@@ -5210,6 +5210,10 @@ const en = {
     organisationOverview: "The organisation overview",
     complianceStatus: "The compliance status",
   },
+  loadFailure: {
+    message: "This part of the application could not be loaded. A new version may have been released.",
+    reload: "Reload",
+  },
   common: {
     requiredLegend: "* required",
     clear: "Clear",

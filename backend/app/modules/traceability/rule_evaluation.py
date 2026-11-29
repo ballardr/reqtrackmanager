@@ -15,15 +15,19 @@ Design decisions:
 - A leaf counts distinct records at the other end, so two links of different types to one record count once.
 - A record at the other end that the project cannot see, or that is archived, is not counted (`get_artefact_summaries_in_project`),
   so a link to a removed record never satisfies a rule.
-- Links that cross into an ancestor or descendant project are counted only when `include_cross_project` is set; the default is
-  the project's own links, so a rule's result never depends on records the viewer may not open.
+- Links that cross into a parent or child project are counted only through a `CrossProjectView`, which is absent while
+  cross-project traceability is off. The view drops a link whose two projects are no longer in one nesting chain and,
+  for a person's screen, a link into a project they cannot open. A leaf may further limit where the other record is.
+- A rule that can only be satisfied by links into another project is reported as a problem without a view, so switching
+  the part off never fails a record for links that were not looked at.
 - A link carrying a `note` was not authored directly (a link a requirement copied when made independent), so a leaf or
   rule met only by counting such links is `inherited`, not met, until a person confirms or replaces them. Each leaf counts
   both ways from one read of the links, and the status comes from the generic link field, never from a record type.
 - Evaluation only computes. It never changes a record, never blocks a transition and reports what it cannot evaluate (a record
   type or field that is no longer registered) as `problems` instead of guessing.
 
-Dependencies: `modules.registry`, `services.record_summaries`, `services.relationships`, `modules.traceability.rule_tree`.
+Dependencies: `modules.registry`, `services.record_summaries`, `services.relationships`, `modules.traceability.rule_tree`,
+`cross_project`.
 """
 
 from __future__ import annotations
@@ -37,6 +41,7 @@ from sqlalchemy.orm import Session
 
 from app.modules import registry
 from app.modules.traceability import rule_tree
+from app.modules.traceability.cross_project import CrossProjectView
 from app.modules.traceability.enums import TraceabilityState
 from app.modules.traceability.rule_tree import LinkLeaf, Node
 from app.services import record_summaries, relationships
@@ -93,7 +98,8 @@ class RuleEvaluation:
     Attributes:
         source_total: The project's records of the source type (after the sub-type narrowing) before `applies_when`.
         in_scope: A result for each record the rule applies to, ordered by record id.
-        problems: Why the rule could not be evaluated (a type or field that is not registered); `in_scope` is empty then.
+        problems: Why the rule could not be evaluated (a type or field that is not registered, or a requirement of another
+            project while cross-project traceability is off); `in_scope` is empty then.
     """
 
     source_total: int
@@ -105,6 +111,14 @@ class RuleEvaluation:
         return sum(1 for r in self.in_scope if r.state == state)
 
 
+_PROJECT_PHRASES = {
+    rule_tree.THIS_PROJECT: "this project",
+    rule_tree.PARENT_PROJECT: "a parent project",
+    rule_tree.CHILD_PROJECT: "a child project",
+}
+CROSS_PROJECT_OFF_PROBLEM = "The rule needs links to a parent or child project, and cross-project traceability is off."
+
+
 def leaf_label(leaf: LinkLeaf) -> str:
     """The leaf's own label, or a generated one: `Links to Requirement (Stakeholder Requirement)`."""
     if leaf.label:
@@ -114,7 +128,8 @@ def leaf_label(leaf: LinkLeaf) -> str:
         label = registry.get_artefact_type_label(target.artefact_type)
         named.append(f"{label} ({target.subtype})" if target.subtype else label)
     verb = "Links to" if leaf.direction == "outgoing" else "Linked from"
-    return f"{verb} {' or '.join(named)}"
+    where = f" in {' or '.join(_PROJECT_PHRASES[p] for p in leaf.projects)}" if leaf.projects else ""
+    return f"{verb} {' or '.join(named)}{where}"
 
 
 class _OtherEnds:
@@ -145,14 +160,15 @@ class _OtherEnds:
 
 def _leaf_counts(
     db: Session, project_id: uuid.UUID, source_type: str, source_ids: Sequence[uuid.UUID], leaf: LinkLeaf, ends: _OtherEnds,
-    *, include_cross_project: bool,
+    *, cross_project: CrossProjectView | None,
 ) -> dict[uuid.UUID, tuple[int, int]]:
     """For each source record and one leaf: the distinct matching records at the other end of its links, and how many of
     them a link without a `note` reaches."""
+    crossing = cross_project is not None
     if leaf.direction == "outgoing":
-        rows = relationships.get_links_from_many(db, source_type, source_ids, include_cross_project=include_cross_project)
+        rows = relationships.get_links_from_many(db, source_type, source_ids, include_cross_project=crossing)
     else:
-        rows = relationships.get_links_to_many(db, source_type, source_ids, include_cross_project=include_cross_project)
+        rows = relationships.get_links_to_many(db, source_type, source_ids, include_cross_project=crossing)
     wanted_types = {t.artefact_type for t in leaf.targets}
     candidates: list[tuple[uuid.UUID, str, uuid.UUID, uuid.UUID, bool]] = []
     for link in rows:
@@ -164,8 +180,16 @@ def _leaf_counts(
             own, other_type, other_id, other_project = link.source_id, link.target_type, link.target_id, link.target_project_id
         else:
             own, other_type, other_id, other_project = link.target_id, link.source_type, link.source_id, link.source_project_id
-        if other_type in wanted_types:
-            candidates.append((own, other_type, other_id, other_project or project_id, link.note is None))
+        if other_type not in wanted_types:
+            continue
+        where: str | None = rule_tree.THIS_PROJECT
+        if other_project is not None:
+            where = None if cross_project is None else cross_project.relation(other_project)
+            if where is None or cross_project is None or not cross_project.counts(other_project, other_type):
+                continue
+        if leaf.projects and where not in leaf.projects:
+            continue
+        candidates.append((own, other_type, other_id, other_project or project_id, link.note is None))
     grouped: dict[tuple[str, uuid.UUID], set[uuid.UUID]] = defaultdict(set)
     for _own, other_type, other_id, other_project, _authored in candidates:
         grouped[(other_type, other_project)].add(other_id)
@@ -198,8 +222,10 @@ def _state(holds_with_all: bool, holds_confirmed: bool) -> TraceabilityState:
 
 def _problems(
     source_type: str, applies_when: Node | None, requires: Node, fields: Mapping[str, registry.RuleConditionField],
+    *, crossing: bool,
 ) -> list[str]:
-    """What stops the rule being evaluated: a record type or condition field that is not registered."""
+    """What stops the rule being evaluated: a record type or condition field that is not registered, or a requirement of
+    another project when links into other projects are not counted."""
     problems: list[str] = []
     registered = registry.get_linkable_artefact_types()
     if source_type not in registered:
@@ -211,12 +237,14 @@ def _problems(
     for condition in rule_tree.conditions(applies_when):
         if condition.field not in fields:
             problems.append(f"The condition field {condition.field!r} is not available.")
+    if not crossing and rule_tree.needs_cross_project(requires):
+        problems.append(CROSS_PROJECT_OFF_PROBLEM)
     return sorted(set(problems))
 
 
 def evaluate_rule(
     db: Session, project_id: uuid.UUID, *, source_type: str, source_subtype: str | None, applies_when: Node | None, requires: Node,
-    include_cross_project: bool = False, record_ids: Collection[uuid.UUID] | None = None,
+    cross_project: CrossProjectView | None = None, record_ids: Collection[uuid.UUID] | None = None,
 ) -> RuleEvaluation:
     """Evaluates a rule for the records of a project.
 
@@ -227,7 +255,7 @@ def evaluate_rule(
         source_subtype: A sub-type to limit the rule to, or `None`.
         applies_when: The scope tree, or `None` for every record.
         requires: The requirement tree.
-        include_cross_project: Count links that cross into an ancestor or descendant project.
+        cross_project: Which links into parent and child projects are counted; `None` counts the project's own links only.
         record_ids: Evaluate only these records (and read only these); `None` for every record of the type.
 
     Returns:
@@ -235,7 +263,7 @@ def evaluate_rule(
         registered.
     """
     fields = {key: f for key, (_module, f) in registry.get_rule_condition_fields().items()}
-    problems = _problems(source_type, applies_when, requires, fields)
+    problems = _problems(source_type, applies_when, requires, fields, crossing=cross_project is not None)
     if problems:
         return RuleEvaluation(source_total=0, problems=tuple(problems))
     summaries = (
@@ -260,7 +288,7 @@ def evaluate_rule(
     ends = _OtherEnds(db)
     leaves = rule_tree.leaves(requires)
     per_leaf = {
-        path: _leaf_counts(db, project_id, source_type, in_scope, leaf, ends, include_cross_project=include_cross_project)
+        path: _leaf_counts(db, project_id, source_type, in_scope, leaf, ends, cross_project=cross_project)
         for path, leaf in leaves
     }
     results = []
