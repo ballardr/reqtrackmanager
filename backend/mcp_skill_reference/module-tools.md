@@ -2311,7 +2311,7 @@ Governance: lifecycle, approval, review and baseline policy per record type, set
 
 ### How to use these tools
 
-Configure a project's governance and read how healthy it is.
+Configure a project's governance and read how healthy it is; configure traceability and read where it is missing.
 
 Model: an organisation sets policy for its projects as **profiles** (named policy sets). A profile is **Enforced** (binds every project it reaches; only a named exemption lifts it), **Default** (applies unless a project opts out) or **Opt-in** (applies only where a project chooses it). A policy has four kinds: **lifecycle** (states a profile requires, no skipping steps, and the organisation stage workflow it requires), **approval** (roles that may also approve a record type), **review** (interval, reminder lead, default owner) and **baseline** (checks that run before a baseline, and optionally before approvals, and fields a record must have filled). A project's effective policy is the profiles that apply plus its own settings, and every read names where each value comes from. A policy only adds: it never removes a default approver, and no source relaxes another.
 
@@ -2335,6 +2335,14 @@ Rules and gotchas:
 - A `roles: null`, `settings: null` or `mode: null` follows the default or the nearest ancestor project; an empty list or settings with nothing set is a choice of none and stops the ancestor applying.
 - `set_governance_health_settings` replaces every field: send the ones you want to keep. A check runner must be an active user holding a role in the project.
 - A sub-component that is switched off answers 404 for its tools.
+
+Traceability:
+- A **rule** says which links a record type is expected to carry; **status** and **coverage** report where they are missing. A **matrix** is a view generated from the links (nothing is stored in it) and works without rules.
+- Read: `traceability_list_traceability_rules`, `traceability_get_traceability_status`, `traceability_get_traceability_coverage` (the starting point for "what is missing"), `traceability_list_traceability_matrices`, `traceability_get_traceability_matrix` for a saved matrix, `traceability_generate_traceability_matrix` for an ad hoc one (it stores nothing, but is a `POST`, so it needs write mode), `traceability_list_traceability_exceptions`.
+- Write: read `traceability_get_traceability_rule_options` or `traceability_get_traceability_matrix_options` first and use only the ids and keys they list, then `traceability_create_traceability_rule`, `traceability_create_traceability_matrix` or, for the organisation, `traceability_create_profile_traceability_rule` and `traceability_create_profile_traceability_matrix` (read what a profile already holds with `traceability_list_profile_traceability_rules` and `traceability_list_profile_traceability_matrices`).
+- Orphan means no link at all; a missing required link is a rule status. An excepted record is not complete: report the two apart.
+- A matrix cell with `not_shown` links to records you may not open: do not report it as a gap.
+- `traceability_request_traceability_exception` only asks. There is no tool to approve, reject or revoke an exception, or to change or delete a rule or matrix: a person does that in the application. Do not create a Required rule without confirming with the user, because it can refuse baselines and approvals.
 
 ### Tool list
 
@@ -2523,3 +2531,99 @@ Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
 Sets the baseline policy a profile gives its projects.
 
 Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `applies_to_stage` (boolean, in body), `applies_to_manual` (boolean, in body), `approval_checks` (string, in body), `notify_managers` (boolean, in body), `checks` (array, in body), `required_fields` (array, in body)
+
+#### `traceability_list_traceability_rules` (read)
+
+The traceability rules in effect for a project with where each comes from, its level, where a Required rule is enforced or why it is not, and any problem that stops it being evaluated.
+
+Parameters: `project_id*` (uuid, in path)
+
+#### `traceability_get_traceability_rule_options` (read)
+
+What a rule may name: record types and sub-types, condition fields, link types, levels and presets.
+
+Parameters: `project_id*` (uuid, in path)
+
+#### `traceability_create_traceability_rule` (write)
+
+Creates a rule the project owns. A project with a rule of its own stops following its ancestor's rules. A Required rule can refuse baselines and approvals.
+
+Parameters: `project_id*` (uuid, in path), `name*` (string, in body), `source_type*` (string, in body), `requires*` (object, in body), `source_subtype` (string, in body), `level` (string, in body), `applies_when` (object, in body), `description` (string, in body), `enabled` (boolean, in body)
+
+#### `traceability_get_traceability_status` (read)
+
+Each record of one type against the rules: `complete`, `inherited` (only carried-over links), `excepted` (an approved exception), `incomplete` or `not_applicable`, with counts.
+
+Parameters: `project_id*` (uuid, in path), `artefact_type*` (string, in path)
+
+#### `traceability_list_traceability_matrices` (read)
+
+The matrices in effect for a project (built-in, profile, own or inherited) with their definitions.
+
+Parameters: `project_id*` (uuid, in path)
+
+#### `traceability_get_traceability_matrix_options` (read)
+
+What a matrix may name: record types and sub-types, condition fields and link types.
+
+Parameters: `project_id*` (uuid, in path)
+
+#### `traceability_get_traceability_matrix` (read)
+
+Generates a saved matrix from the links as they are now. A cell with `not_shown` links to records you may not open, which is not a missing link.
+
+Parameters: `project_id*` (uuid, in path), `matrix_id*` (uuid, in path), `layout` (string, in query), `offset` (integer, in query), `limit` (integer, in query), `gaps_only` (boolean, in query), `record_filter` (array, in query), `project_scope` (string, in query)
+
+#### `traceability_generate_traceability_matrix` (write)
+
+Generates a matrix from a definition without saving it; stores nothing.
+
+Parameters: `project_id*` (uuid, in path), `definition*` (object, in body), `layout` (string, in query), `offset` (integer, in query), `limit` (integer, in query), `gaps_only` (boolean, in query), `record_filter` (array, in query), `project_scope` (string, in query)
+
+#### `traceability_create_traceability_matrix` (write)
+
+Saves a matrix the project owns.
+
+Parameters: `project_id*` (uuid, in path), `name*` (string, in body), `definition*` (object, in body), `description` (string, in body)
+
+#### `traceability_get_traceability_coverage` (read)
+
+Coverage of the project: per record type its orphans (no link at all) and standing against the rules (excepted counted apart from complete), and per matrix how many first-column records reach each column.
+
+Parameters: `project_id*` (uuid, in path), `record_type` (array, in query), `matrix_id` (array, in query)
+
+#### `traceability_list_traceability_exceptions` (read)
+
+The project's traceability exceptions with their record, rule, state and whether each covers.
+
+Parameters: `project_id*` (uuid, in path), `record_id` (uuid, in query), `rule_id` (uuid, in query), `open_only` (boolean, in query)
+
+#### `traceability_request_traceability_exception` (write)
+
+Requests an exception from one rule for one record. This asks only: a person with the approval right decides in the application.
+
+Parameters: `project_id*` (uuid, in path), `artefact_type*` (string, in body), `artefact_id*` (uuid, in body), `rule_id*` (uuid, in body), `reason*` (string, in body), `title` (string, in body), `expires_on` (string, in body), `review_date` (string, in body)
+
+#### `traceability_list_profile_traceability_rules` (read)
+
+The traceability rules a governance profile gives its projects.
+
+Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
+
+#### `traceability_create_profile_traceability_rule` (write)
+
+Creates a rule a profile gives every project it applies to; only organisation-wide link types may be named.
+
+Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `name*` (string, in body), `source_type*` (string, in body), `requires*` (object, in body), `source_subtype` (string, in body), `level` (string, in body), `applies_when` (object, in body), `description` (string, in body), `enabled` (boolean, in body)
+
+#### `traceability_list_profile_traceability_matrices` (read)
+
+The matrices a governance profile gives its projects.
+
+Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
+
+#### `traceability_create_profile_traceability_matrix` (write)
+
+Creates a matrix a profile gives every project it applies to.
+
+Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `name*` (string, in body), `definition*` (object, in body), `description` (string, in body)

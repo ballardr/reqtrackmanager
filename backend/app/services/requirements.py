@@ -36,9 +36,9 @@ from app.models.requirement import Requirement, RequirementVersion
 from app.models.requirement_alias import RequirementAlias
 from app.models.requirement_type import ProjectRequirementType, RequirementTypeDefinition
 from app.models.user import User
-from app.modules.registry import ArtefactChange
+from app.modules.registry import ArtefactChange, get_record_list_filters
 from app.schemas.principal import PrincipalOut, PrincipalRef
-from app.services import component_stages, engagement
+from app.services import component_stages, engagement, record_extensions
 from app.services import tags as tag_service
 from app.services.artefact_changes import notify_artefact_changed, requirement_content_changed
 from app.services.custom_fields import validate_custom_field_values
@@ -540,6 +540,7 @@ class RequirementFilters:
     has_comments: bool | None = None
     only_watched: bool | None = None
     phase: str | None = None
+    record_filters: tuple[str, ...] = ()
 
 
 @dataclass
@@ -793,6 +794,13 @@ def filter_requirement_rows(
         conditions.append(RequirementVersion.target_stage_id.in_(stage_range))
     if filters.phase and filters.phase.strip():
         conditions.append(component_stages.requirement_phase_clause(db, project_or_404(db, project_id), filters.phase))
+    if filters.record_filters:
+        offered = get_record_list_filters()
+        named = [offered[k][1] for k in dict.fromkeys(filters.record_filters) if k in offered]
+        candidates = list(db.scalars(select(Requirement.id).where(Requirement.project_id == project_id)))
+        conditions.append(Requirement.id.in_(
+            record_extensions.matching_ids(db, project_id, "requirement", named, candidates)
+        ))
     if filters.status:
         conditions.append(RequirementVersion.status == filters.status)
     if filters.search:

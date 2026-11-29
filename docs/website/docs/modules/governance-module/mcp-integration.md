@@ -4,11 +4,13 @@ sidebar_position: 56
 
 # AI assistant (MCP) integration
 
-Traceability & Governance contributes 29 tools to ReqTrackManager's [MCP server](../../api-integrations/ai-assistants-mcp/overview.md), the same mechanism an AI assistant like Claude Code uses to read and update the other modules. They register automatically when the module is enabled for an organisation. Tool names start with `traceability_`. Tools for a [sub-component](./overview.md#parts-of-the-module) that is switched off answer *not found*.
+Traceability & Governance contributes 47 tools to ReqTrackManager's [MCP server](../../api-integrations/ai-assistants-mcp/overview.md), the same mechanism an AI assistant like Claude Code uses to read and update the other modules. They register automatically when the module is enabled for an organisation. Tool names start with `traceability_`. Tools for a [sub-component](./overview.md#parts-of-the-module) that is switched off answer *not found*.
 
-Writes follow the usual MCP write mode: the server must have writes enabled, and the signed-in account's own permission decides what it may change. A project tool needs **Manage project governance** and an organisation tool needs **Manage organisation governance**.
+Writes follow the usual MCP write mode: the server must have writes enabled, and the signed-in account's own permission decides what it may change. A governance tool needs **Manage project governance** or **Manage organisation governance**; creating a traceability rule or matrix needs **Manage project traceability** or **Manage organisation traceability**. Requesting an exception needs only the right to read the record.
 
-**No tool approves a record or finalises a baseline.** Deleting a profile, and adding or removing an exemption, also have no tool, because each lifts a control the organisation enforces and stays a person's act in the application.
+Generating a matrix without saving it stores nothing, but it sends the definition, so it needs write mode too.
+
+**No tool approves a record or an exception, or finalises a baseline.** Deleting a profile, adding or removing an exemption, and changing or deleting a rule or matrix also have no tool, because each can lift a control and stays a person's act in the application.
 
 ## What's covered
 
@@ -18,6 +20,8 @@ Writes follow the usual MCP write mode: the server must have writes enabled, and
 | Write a project | `set_governance_health_settings`, `refresh_governance_health`, `set_project_governance_profile_choice`, `set_project_approval_policy`, `set_project_review_policy`, `set_project_baseline_policy` |
 | Read the organisation | `list_governance_profiles`, `get_governance_profile`, `get_governance_health_defaults`, `get_profile_lifecycle_policy`, `get_profile_stage_workflow_policy`, `get_profile_approval_policy`, `get_profile_review_policy`, `get_profile_baseline_policy` |
 | Write the organisation | `create_governance_profile`, `update_governance_profile`, `set_governance_profile_targets`, `set_governance_health_defaults`, `set_profile_lifecycle_required`, `set_profile_lifecycle_skip`, `set_profile_stage_workflow_policy`, `set_profile_approval_policy`, `set_profile_review_policy`, `set_profile_baseline_policy` |
+| Read traceability | `list_traceability_rules`, `get_traceability_rule_options`, `get_traceability_status`, `list_traceability_matrices`, `get_traceability_matrix_options`, `get_traceability_matrix`, `generate_traceability_matrix`, `get_traceability_coverage`, `list_traceability_exceptions`, `list_profile_traceability_rules`, `list_profile_traceability_matrices` |
+| Write traceability | `create_traceability_rule`, `create_traceability_matrix`, `request_traceability_exception`, `create_profile_traceability_rule`, `create_profile_traceability_matrix` |
 
 ## What you can ask for
 
@@ -29,6 +33,8 @@ Writes follow the usual MCP write mode: the server must have writes enabled, and
 | "Would a stage baseline pass right now?" | `preview_baseline_checks` |
 | "Require a description on every Requirement before a stage baseline." | `set_project_baseline_policy` |
 | "Create an Opt-in profile for safety-critical projects." | `create_governance_profile` |
+| "Which requirements have no links, and which fail a rule?" | `get_traceability_coverage` |
+| "Show business requirements against the project requirements derived from them." | `generate_traceability_matrix` |
 
 ## Cautions
 

@@ -245,7 +245,7 @@ def _parse_condition(raw: Mapping[str, Any], path: str, vocab: Vocabulary | None
     return Condition(field_key, operator, _text(value, path, "A value", high=MAX_TEXT_VALUE))
 
 
-def _parse_link_types(raw: Any, path: str, vocab: Vocabulary | None) -> LinkTypes:
+def parse_link_types(raw: Any, path: str, vocab: Vocabulary | None) -> LinkTypes:
     entry = _as_mapping(raw if raw is not None else {"mode": "any"}, path)
     mode = entry.get("mode")
     if mode not in LINK_TYPE_MODES:
@@ -268,7 +268,7 @@ def _parse_link_types(raw: Any, path: str, vocab: Vocabulary | None) -> LinkType
     return LinkTypes("types", tuple(ids))
 
 
-def _parse_targets(raw: Any, path: str, vocab: Vocabulary | None) -> tuple[Target, ...]:
+def parse_targets(raw: Any, path: str, vocab: Vocabulary | None) -> tuple[Target, ...]:
     if not isinstance(raw, list | tuple) or not 1 <= len(raw) <= MAX_TARGETS:
         raise RuleTreeError(f"Choose 1 to {MAX_TARGETS} target record types.", path)
     targets: list[Target] = []
@@ -285,7 +285,7 @@ def _parse_targets(raw: Any, path: str, vocab: Vocabulary | None) -> tuple[Targe
     return tuple(targets)
 
 
-def _parse_projects(raw: Any, path: str) -> tuple[LinkProject, ...]:
+def parse_projects(raw: Any, path: str) -> tuple[LinkProject, ...]:
     """The project limit of a link leaf in `LINK_PROJECTS` order; empty when absent or naming every one."""
     if raw is None:
         return ()
@@ -309,9 +309,9 @@ def _parse_link(raw: Mapping[str, Any], path: str, vocab: Vocabulary | None) -> 
     label_raw = raw.get("label")
     label = "" if label_raw in (None, "") else _text(label_raw, path, "A label", high=MAX_LABEL)
     return LinkLeaf(
-        link_types=_parse_link_types(raw.get("link_types"), path, vocab), direction=direction,
-        targets=_parse_targets(raw.get("targets"), path, vocab), minimum=minimum, maximum=maximum, label=label,
-        projects=_parse_projects(raw.get("projects"), path),
+        link_types=parse_link_types(raw.get("link_types"), path, vocab), direction=direction,
+        targets=parse_targets(raw.get("targets"), path, vocab), minimum=minimum, maximum=maximum, label=label,
+        projects=parse_projects(raw.get("projects"), path),
     )
 
 

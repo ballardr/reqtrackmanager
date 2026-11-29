@@ -16,6 +16,10 @@ Registered contributions:
   review schedule and health figure (`exception_governance`), its dataset generator (`exception_perf`), its requester and
   approver as principal references, its notification types and its bundle entries (`exception_bundle`). It takes no links
   (`not_linkable`).
+- Traceability matrices (`matrices`, `matrix_view`, `matrix_router`), in the `traceability_matrices` part and
+  independent of rules: saved and ad hoc matrices generated from the links, with files, coverage (`coverage`), and on
+  every record type's lists the link columns and the **Orphans only** filter (`record_lists`:
+  `record_column_contributors`, `record_list_filters`).
 - Sub-components: Governance (`lifecycle_policies`, `approval_policies`, `review_policies`, `baseline_policies`,
   `governance_health`) and Traceability (`traceability_rules`, `traceability_exceptions`,
   `traceability_matrices`, `cross_project_traceability`). An exception and cross-project traceability `require`
@@ -86,6 +90,8 @@ from app.modules.traceability import (
     exceptions,
     health,
     lifecycle_policy,
+    matrices,
+    record_lists,
     review_policy,
     rule_fields,
     rules,
@@ -183,7 +189,8 @@ MODULE_DEFINITION = ModuleDefinition(
         template_record_keys=frozenset({bundle.EXCEPTIONS_KEY}), template_reset=bundle.reset_for_template,
         template_configuration_keys=frozenset({
             bundle.CHOICES_KEY, bundle.APPROVAL_POLICIES_KEY, bundle.REVIEW_POLICIES_KEY, bundle.BASELINE_POLICY_KEY,
-            bundle.HEALTH_SETTINGS_KEY, bundle.RULES_KEY, bundle.HIDDEN_RULES_KEY,
+            bundle.HEALTH_SETTINGS_KEY, bundle.RULES_KEY, bundle.HIDDEN_RULES_KEY, bundle.MATRICES_KEY,
+            bundle.HIDDEN_MATRICES_KEY,
         }),
         template_excluded={
             bundle.HEALTH_RUNNER_KEY: (
@@ -280,6 +287,10 @@ MODULE_DEFINITION = ModuleDefinition(
             export_rows=rules.export_rows, import_rows=rules.import_rows, sub_component=TRACEABILITY_RULES,
         ),
         ProfileContributor(
+            key="traceability_matrices", name="Traceability matrices", count_rows=matrices.count_rows,
+            export_rows=matrices.export_rows, import_rows=matrices.import_rows, sub_component=TRACEABILITY_MATRICES,
+        ),
+        ProfileContributor(
             key="baseline", name="Baseline policy", count_rows=baseline_policy.count_rows,
             export_rows=baseline_policy.export_rows, import_rows=baseline_policy.import_rows, sub_component=BASELINE_POLICIES,
         ),
@@ -329,8 +340,10 @@ MODULE_DEFINITION = ModuleDefinition(
         "governance_profile": "structure", "governance_approval_policy": "structure", "governance_review_policy": "structure",
         "governance_baseline_policy": "structure", "governance_traceability_rule": "structure", "governance_health_settings": "structure",
         "governance_health_default": "structure", "governance_health": "structure",
-        CROSS_PROJECT_SETTING_ENTITY_TYPE: "structure",
+        CROSS_PROJECT_SETTING_ENTITY_TYPE: "structure", matrices.MATRIX_AUDIT_ENTITY_TYPE: "structure",
     },
+    record_list_filters=(record_lists.ORPHAN_FILTER,),
+    record_column_contributors=(record_lists.LINK_COLUMNS,),
     scheduled_jobs=(ModuleScheduledJob(job_id="health_snapshots", hour=None, minute=7, run=health.run_scheduled_refresh),),
     mcp_tools=build_mcp_tools(),
     mcp_guidance=_MCP_GUIDANCE,

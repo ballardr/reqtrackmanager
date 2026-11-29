@@ -59,6 +59,7 @@ from app.modules.traceability import (
     cross_project,
     exception_bundle,
     health,
+    matrices,
     profiles,
     review_policy,
     rules,
@@ -85,6 +86,8 @@ CHOICES_KEY = "governance_profile_choices"
 APPROVAL_POLICIES_KEY = approval_policy.PROJECT_ROWS_KEY
 REVIEW_POLICIES_KEY = review_policy.PROJECT_ROWS_KEY
 BASELINE_POLICY_KEY = baseline_policy.PROJECT_ROW_KEY
+MATRICES_KEY = matrices.PROJECT_ROWS_KEY
+HIDDEN_MATRICES_KEY = matrices.HIDDEN_KEY
 RULES_KEY = rules.PROJECT_ROWS_KEY
 HIDDEN_RULES_KEY = rules.HIDDEN_KEY
 HEALTH_SETTINGS_KEY = "governance_health_settings"
@@ -253,7 +256,7 @@ def import_org_project_data(
 
 
 def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], dict[uuid.UUID, Any]]:
-    """`ModuleProjectBundleHooks.export`: the project's choices, policies, rules, settings and exceptions."""
+    """`ModuleProjectBundleHooks.export`: the project's choices, policies, rules, matrices, settings and exceptions."""
     rows = db.execute(
         select(GovernanceProfile.name, GovernanceProfileChoice.opted_in)
         .join(GovernanceProfileChoice, GovernanceProfileChoice.profile_id == GovernanceProfile.id)
@@ -269,6 +272,8 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
         BASELINE_POLICY_KEY: baseline_policy.export_project_row(db, project),
         RULES_KEY: rules.export_project_rows(db, project),
         HIDDEN_RULES_KEY: rules.export_hidden(db, project),
+        MATRICES_KEY: matrices.export_project_rows(db, project),
+        HIDDEN_MATRICES_KEY: matrices.export_hidden(db, project),
         **_export_health_settings(db, project),
     }, files
 
@@ -328,12 +333,15 @@ def import_project_data(
     and skipped, so an import never relaxes what the organisation enforces. The project's own approval policy rows are
     written as exported; they only add approvers, so no organisation policy is relaxed. The review policy rows likewise only
     tighten (the shortest interval and longest lead apply). The baseline policy only adds checks and required fields. A project's
-    own rules add expectations and a hidden rule is skipped for an Enforced profile, so neither relaxes what is enforced."""
+    own rules add expectations and a hidden rule is skipped for an Enforced profile, so neither relaxes what is enforced.
+    Matrices only describe what to show and enforce nothing."""
     approval_policy.import_project_rows(db, project, data.get(APPROVAL_POLICIES_KEY) or [], warnings.add)
     review_policy.import_project_rows(db, project, data.get(REVIEW_POLICIES_KEY) or [], warnings.add)
     baseline_policy.import_project_row(db, project, data.get(BASELINE_POLICY_KEY), warnings.add)
     rules.import_project_rows(db, project, data.get(RULES_KEY) or [], warnings.add)
     rules.import_hidden(db, project, data.get(HIDDEN_RULES_KEY) or [], warnings.add)
+    matrices.import_project_rows(db, project, data.get(MATRICES_KEY) or [], warnings.add)
+    matrices.import_hidden(db, project, data.get(HIDDEN_MATRICES_KEY) or [], warnings.add)
     _import_health_settings(db, project, data, current_user, warnings)
     for entry in data.get(CHOICES_KEY) or []:
         name = str(entry.get("profile", ""))

@@ -9,7 +9,7 @@ can own.
 Responsibilities:
 - Define the frozen dataclasses `ModuleDefinition` carries (`administrative_permissions`, `record_subtypes`,
   `review_adapters`, `baseline_check_providers`, `policy_resolvers`, `profile_contributors`, `health_providers`,
-  `rule_condition_fields`);
+  `rule_condition_fields`, `record_list_filters`, `record_column_contributors`);
   `registry.py` merges them
   and `services.governance_seams` resolves them for a project.
 
@@ -551,3 +551,94 @@ class RuleConditionField:
 RecordSubtypeResolver = Callable[[Session, uuid.UUID, Sequence[uuid.UUID]], dict[uuid.UUID, str]]
 """`resolver(db, project_id, record_ids)` returns each record's sub-type key (a Decision Type name, an action type name),
 for the records that have one. A record without a sub-type is absent. It reads in bulk, never per record."""
+
+
+@dataclass(frozen=True)
+class RecordListFilter:
+    """A named filter every record list can offer, over any record type (`?record_filter=<key>`), resolved by
+    `services.record_extensions` and applied by the shared list filter, so no list carries code of its own.
+
+    Attributes:
+        key: Stable identifier a request names; unique across modules.
+        label: Formal name of the filter in a list's filter panel.
+        badge: Formal name of what a matching record is, for a badge on the record.
+        description: One sentence saying which records match.
+        matching: `matching(db, project_id, artefact_type, record_ids)` returns the ids that match. The ids are records
+            the project's list shows; it reads in bulk, so its statements do not grow with the number of records.
+        applies_to: `applies_to(artefact_type)` says whether the filter is meaningful for the type.
+        sub_component: The registering module's sub-component the filter belongs to; offered in a project only while it
+            is in effect.
+    """
+
+    key: str
+    label: str
+    badge: str
+    description: str
+    matching: Callable[[Session, uuid.UUID, str, Sequence[uuid.UUID]], set[uuid.UUID]]
+    applies_to: Callable[[str], bool]
+    sub_component: str | None = None
+
+
+@dataclass(frozen=True)
+class ContributedColumn:
+    """One column a module adds to the lists of other record types.
+
+    Attributes:
+        key: Stable column key (the CSV header); unique among the contributor's columns.
+        label: The name a person sees.
+    """
+
+    key: str
+    label: str
+
+
+@dataclass(frozen=True)
+class ContributedReference:
+    """A record a contributed cell names.
+
+    Attributes:
+        artefact_type: The named record's type.
+        record_id: The named record.
+        text: What the cell shows: the record's code as this project shows it, or its name for a type with no code.
+        project_id: The project the record is in, `None` for an organisation-owned record.
+    """
+
+    artefact_type: str
+    record_id: uuid.UUID
+    text: str
+    project_id: uuid.UUID | None
+
+
+@dataclass(frozen=True)
+class ContributedCell:
+    """One record's value in one contributed column.
+
+    Attributes:
+        references: The records the viewer may be shown, in display order.
+        hidden: How many further records the viewer may not be shown.
+    """
+
+    references: tuple[ContributedReference, ...] = ()
+    hidden: int = 0
+
+
+@dataclass(frozen=True)
+class RecordColumnContributor:
+    """Read-only columns a module adds to every record type's list, export and record-list report.
+
+    Attributes:
+        key: Stable identifier, unique within its module.
+        columns: `columns(db, project)` returns every column the contributor could show in the project. An import uses
+            it to recognise an exported column it must not write.
+        values: `values(db, project, artefact_type, record_ids, user_id)` returns `{record_id: {column key: cell}}` for
+            the records with a value, showing only what the user may see. It reads in bulk.
+        applies_to: `applies_to(artefact_type)` says whether the type takes these columns.
+        sub_component: The registering module's sub-component the columns belong to; offered in a project only while it
+            is in effect.
+    """
+
+    key: str
+    columns: Callable[[Session, Any], Sequence[ContributedColumn]]
+    values: Callable[[Session, Any, str, Sequence[uuid.UUID], uuid.UUID], dict[uuid.UUID, dict[str, ContributedCell]]]
+    applies_to: Callable[[str], bool]
+    sub_component: str | None = None

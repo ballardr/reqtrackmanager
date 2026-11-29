@@ -12,12 +12,12 @@ moved here from Module 5 Phase 1, and the requests in
 [issue #41](https://github.com/ballardr/reqtrackmanager/issues/41) (Q18). This plan replaces the former separate Module 7
 and Module 8 plans; Module 8 is no longer a separate number.
 
-**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28. **Decision tags:** every
+**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28; Phase 15 done 2026-11-29. **Decision tags:** every
 decision says `Decided by: User` or `Decided by: Agent`.
 
 ## Status / Resume Here
 
-17 / 23 phases complete. Phase 15 is next.
+18 / 23 phases complete. Phase 16 is next.
 
 | # | Phase | Half | Status |
 |---|-------|------|--------|
@@ -38,7 +38,7 @@ decision says `Decided by: User` or `Decided by: Agent`.
 | 12 | Enforcement levels, status and baseline hand-off | Traceability | [x] Done 2026-11-28 |
 | 13 | Traceability exceptions | Traceability | [x] Done 2026-11-28 |
 | 14 | Cross-project traceability | Traceability | [x] Done 2026-11-28 |
-| 15 | Matrices, coverage + Traceability MCP tools | Traceability | [ ] Not started |
+| 15 | Matrices, coverage + Traceability MCP tools | Traceability | [x] Done 2026-11-29 |
 | 16 | Traceability frontend UI | Traceability | [ ] Not started |
 | 17 | Traceability docs website coverage | Traceability | [ ] Not started — depends on Phase 16 |
 | 18 | Performance testing, review and fixes (both halves) | both | [ ] Not started — depends on Phase 16 |
@@ -974,7 +974,7 @@ requirement traces to the parent's business requirement.
 - Tests: `modules/traceability/tests/test_traceability_cross_project.py`; stories `OrgCrossProjectPanel`; Playwright
   `traceability-cross-project.spec.ts`.
 
-## Phase 15 — Matrices, coverage and Traceability MCP tools (`traceability_matrices`)
+## Phase 15 — Matrices, coverage and Traceability MCP tools (`traceability_matrices`) (done 2026-11-29)
 
 **Scope** (§25–27): matrices as **generated views over the relationship graph**, never a
 separately maintained structure; saved definitions and ad hoc views (Q12); coverage metrics
@@ -1009,6 +1009,22 @@ rules, get matrix, get coverage report, request traceability exception (the requ
 the decision). Approving an exception is excluded (`APPROVAL_ACTION_ROUTE_EXTRA`). Update
 `mcp_guidance.md` and regenerate the module tools reference.
 
+**Built (account in `docs/decisions.md`, "Module 7 Phase 15"; contract in `docs/modules.md` §4l17):**
+
+- `modules/traceability/`: `matrix_definition.py`, `matrices.py` (built-in, profile and project definitions),
+  `matrix_view.py`, `matrix_output.py` (pages and files), `matrix_router.py`, `matrix_schemas.py`, `coverage.py`,
+  `record_lists.py` (link columns, orphan filter); table `governance_traceability_matrices` in unreleased migration `0210`
+  (edited in place: a local database that already ran it needs the table).
+- Generic: `ModuleDefinition.record_list_filters` and `record_column_contributors`, `services/record_extensions.py`,
+  `services/link_ends.py`, `ProjectScope.readable_projects`, `GET .../records/{type}/extensions`.
+- **Answers (Decided by: User):** a definition gives a chain table and, with two columns, a grid; every link type is a
+  column; verification is measured by a project's matrices and rules; the requirements report adds link columns by itself.
+- 18 further MCP tools (rules, status, matrices, coverage, exception request; none decides or deletes).
+- "Verification inherited" is read from the generic link note in matrices, coverage and rule status.
+- Not built here, by design: the screens (Phase 16), docs website pages beyond the overview section (Phase 17), perf
+  scenarios and scaling probe for matrices and coverage (Phase 18).
+- Tests: `test_traceability_matrices.py`, `test_traceability_record_lists.py` (module test directory).
+
 ## Phase 16 — Traceability frontend UI
 
 **Left by Phase 13:** the exception list and record page read only. Add the request form (reachable from the excepted
@@ -1019,6 +1035,10 @@ move, and the `excepted` state wherever a status is shown.
 **Exceptions on the record (Decided by: User, 2026-11-28):** a record's page shows an Exceptions card listing the exceptions
 raised against it and whether each covers. The exception names its record through its own field, not a link, so without the
 card the record's page shows nothing of it (the list endpoint already filters by `record_id`).
+
+**Left by Phase 15:** the matrix screens (saved, ad hoc, chain and grid, export), the coverage dashboard, and the issue #41
+surfaces over `GET .../records/{type}/extensions` and `?record_filter=orphans`: lists reach them through a generic frontend
+extension point, and a contributed column on screen is sortable or recorded in the sortable-column check with its reason.
 
 **Left by Phase 14:** the rule editor offers each requirement line's project limit (`projects`; this, parent or child
 project, with a label map), a status view with `cross_project_counting: viewer` says that checks count every link, and
@@ -1054,6 +1074,10 @@ website phases quote any figure. It runs after Phase 16 (and so after the docs p
 exceptions and cross-project reach are all in place, and the Governance engine seams are on the types Phase 7 moved. The
 tooling and its rules are `perf/README.md` and `docs/performance.md`; this phase applies them and does not change them.
 
+- **From Phase 15:** a chain matrix at depth and breadth (paths multiply: the page is built without enumerating them, an
+  export is not), a grid with many columns, coverage over every record type and matrix, the orphan filter on a large list
+  (it reads every candidate's links), and a record export with link columns (one links read and one record read per linked
+  type).
 - **Scenarios** (`perf/loadgen/scenarios.py`, `perf/lib/catalog.py`, a rule in `perf/budgets.yaml` for each): the Governance
   scenario from Phase 6 (`governance_health`, on demand and snapshot read) plus, as each exists, a requirement list that
   carries traceability status and the orphan filter, the per-record status and its leaf results, a matrix and the coverage

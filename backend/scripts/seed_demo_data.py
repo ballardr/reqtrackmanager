@@ -1903,6 +1903,26 @@ def seed_cross_project_rule(headers: dict, child_project_id: str) -> None:
     ).raise_for_status()
 
 
+def seed_traceability_matrix(headers: dict, project_id: str) -> None:
+    """Saves a project's own traceability matrix: each Business Requirement, the Stakeholder Requirements linked to it and
+    the Project Requirements linked to those."""
+    httpx.post(
+        f"{BASE}/projects/{project_id}/modules/traceability/matrices",
+        json={
+            "name": "Business to project requirements",
+            "description": "How each business requirement is carried down to project requirements.",
+            "definition": {
+                "rows": {"artefact_type": "requirement", "subtype": "Business Requirement"},
+                "levels": [
+                    {"targets": [{"artefact_type": "requirement", "subtype": "Stakeholder Requirement"}], "direction": "either"},
+                    {"targets": [{"artefact_type": "requirement", "subtype": "Project Requirement"}], "direction": "either"},
+                ],
+            },
+        },
+        headers=headers, timeout=30,
+    ).raise_for_status()
+
+
 def seed_traceability_exceptions(
     requester: dict, approver: dict, project_id: str, approved_requirement_id: str, waiting_requirement_id: str,
 ) -> None:
@@ -3946,6 +3966,8 @@ def main() -> None:
     seed_traceability_exceptions(
         h(login("demo.engineer@example.com", PASSWORD)), h_pm, drone["id"], flight_time_req["id"], remote_id_req["id"],
     )
+    print("Saving a traceability matrix on the Drone project...")
+    seed_traceability_matrix(h_pm, drone["id"])
     # The Decision register is only a known report once the module is on for the organisation.
     print("Arranging the Reports list: the organisation files the Decision register under Governance/Decisions...")
     r = httpx.put(

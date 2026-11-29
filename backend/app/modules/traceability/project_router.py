@@ -6,8 +6,8 @@ profiles reach the project and what each does for it, the project's opt-out of a
 Opt-in profile, the project's approval policy (the roles that may also approve a record type, with where each comes from) and its
 review policy (the interval, reminder lead and default owner of a record type, with where each comes from) and its
 baseline policy (the checks that run before a baseline, with where each comes from) with a preview of what they say now,
-and the project's governance health with its settings (`health_router`), its traceability rules (`rules_router`) and its
-traceability exceptions (`exception_router`).
+and the project's governance health with its settings (`health_router`), its traceability rules (`rules_router`), its
+traceability exceptions (`exception_router`) and its traceability matrices and coverage (`matrix_router`).
 
 Design decisions:
 - Reading is open to every member of a project the module is on for, because a person asking why a policy applies needs
@@ -40,6 +40,7 @@ from app.modules.traceability import (
     baseline_policy,
     exception_router,
     health_router,
+    matrix_router,
     profile_resolution,
     profiles,
     review_policy,
@@ -101,6 +102,7 @@ router = APIRouter(prefix=f"/api/v1/projects/{{project_id}}/modules/{TRACEABILIT
 router.include_router(health_router.project_routes)
 router.include_router(rules_router.project_routes)
 router.include_router(exception_router.project_routes)
+router.include_router(matrix_router.project_routes)
 
 _view = require_project_module_enabled(TRACEABILITY_MODULE_KEY)
 _manage = require_permission(MANAGE_PROJECT_GOVERNANCE, server_admin_bypass=False)

@@ -1,12 +1,14 @@
 """
 Module: schemas.record_tables
 
-Response models for the record table routes (`routers.record_tables`): a record type's columns and the
-preview or result of an import. Requests are a query string (export) and an uploaded CSV (import), so there
+Response models for the record table routes (`routers.record_tables`): a record type's columns, the filters and
+columns modules add to its list, and the preview or result of an import. Requests are a query string (export) and an uploaded CSV (import), so there
 are no request bodies.
 """
 
 from __future__ import annotations
+
+import uuid
 
 from pydantic import BaseModel
 
@@ -189,3 +191,51 @@ class GridRowUpdate(BaseModel):
 
     cells: dict[str, str]
     expected: dict[str, str] = {}
+
+
+class RecordFilterOut(BaseModel):
+    """A named filter the list offers (`?record_filter=<key>`)."""
+
+    key: str
+    label: str
+    badge: str
+    description: str
+
+
+class ContributedColumnOut(BaseModel):
+    """A read-only column a module adds to the list."""
+
+    key: str
+    label: str
+
+
+class ContributedReferenceOut(BaseModel):
+    """A record a contributed cell names."""
+
+    artefact_type: str
+    record_id: uuid.UUID
+    text: str
+    project_id: uuid.UUID | None
+
+
+class ContributedCellOut(BaseModel):
+    """One record's value in a contributed column; `hidden` counts the records the caller may not be shown."""
+
+    references: list[ContributedReferenceOut]
+    hidden: int
+
+
+class ExtensionRowOut(BaseModel):
+    """One record's contributed values and the named filters it matches."""
+
+    cells: dict[str, ContributedCellOut]
+    flags: list[str]
+
+
+class RecordExtensionsOut(BaseModel):
+    """What modules add to a record type's list: its named filters, the contributed columns the asked records use and,
+    per asked record the project holds, its values and the filters it matches."""
+
+    filters: list[RecordFilterOut]
+    columns: list[ContributedColumnOut]
+    rows: dict[uuid.UUID, ExtensionRowOut]

@@ -136,6 +136,24 @@ class ProjectScope:
                 rows.append(row)
         return rows
 
+    def readable_projects(
+        self, db: Session, project: Project, user_id: uuid.UUID, artefact_type: str, *,
+        gate: tuple[str, str | None] | None = None,
+    ) -> list[Project]:
+        """The request project and every other project in scope the caller can read `artefact_type` in, with the same
+        visibility rules as `collect`, for a view that is generated per project rather than collected as rows.
+
+        Args:
+            db: Active session (read only).
+            project: The request project (the caller's access to it is already checked).
+            user_id: The caller.
+            artefact_type: The record type, for the `view` check.
+            gate: The module gate of the view, as for `collect`.
+        """
+        if not self.widened:
+            return [project]
+        return [project, *self._other_projects(db, project, user_id, artefact_type, gate)]
+
     def total(
         self,
         db: Session,

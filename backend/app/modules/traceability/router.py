@@ -4,7 +4,7 @@ Module: modules.traceability.router
 Organisation-scoped API of governance profiles, mounted at `/api/v1/orgs/{organization_id}/modules/traceability`:
 create, read, rename and delete a profile, set the projects it reaches, add and remove exemptions from an Enforced
 profile, see which projects a profile binds, offers or has been opted out of, and set a profile's lifecycle, approval,
-review and baseline policy and its traceability rules (`rules_router`), the organisation's default way of keeping
+review and baseline policy and its traceability rules (`rules_router`) and matrices (`matrix_router`), the organisation's default way of keeping
 governance health (`health_router`) and its cross-project counting setting (`cross_project_router`).
 
 Design decisions:
@@ -37,6 +37,7 @@ from app.modules.traceability import (
     cross_project_router,
     health_router,
     lifecycle_policy,
+    matrix_router,
     profile_resolution,
     profiles,
     review_policy,
@@ -100,6 +101,7 @@ router = APIRouter(prefix=f"/api/v1/orgs/{{organization_id}}/modules/{TRACEABILI
 
 router.include_router(health_router.org_routes)
 router.include_router(rules_router.org_routes)
+router.include_router(matrix_router.org_routes)
 router.include_router(cross_project_router.org_routes)
 
 _module_on = require_org_module_enabled(TRACEABILITY_MODULE_KEY)

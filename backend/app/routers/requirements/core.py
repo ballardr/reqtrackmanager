@@ -47,7 +47,14 @@ from app.schemas.requirement import (
     RequirementUpdate,
     RequirementVersionOut,
 )
-from app.services import approval_policy, approval_separation, component_stages, engagement, pubsub
+from app.services import (
+    approval_policy,
+    approval_separation,
+    component_stages,
+    engagement,
+    pubsub,
+    record_extensions,
+)
 from app.services import requirement_aliases as alias_service
 from app.services.audit import log_event
 from app.services.baseline import check_record_approval
@@ -279,6 +286,7 @@ def list_requirements(
     only_watched: bool | None = None,
     phase: str | None = Query(None, description="Only requirements whose governing phase (their component's track, else the stage's) has this name."),
     include_archived: bool = False,
+    record_filter: list[str] = Query([], description="Only requirements matching these named list filters (for example `orphans`)."),
     sort: str | None = Query(
         None, pattern="^(unique_code|code|name|title|status|created_at|created|updated_at|modified|target|placement|type|references)$",
     ),
@@ -328,7 +336,10 @@ def list_requirements(
         type_names=tuple(t.strip() for t in type_name if t.strip()),
         target_stage_id=target_stage_id, target_stage_from_id=target_stage_from_id, target_stage_to_id=target_stage_to_id,
         has_comments=has_comments, only_watched=only_watched, phase=phase,
+        record_filters=tuple(k for k in record_filter if k.strip()),
     )
+    # Refused for the request project's list; related projects of a widened scope are filtered by the same definition.
+    record_extensions.require_filters(db, project_id, "requirement", filters.record_filters)
 
     # One project, or a scope widened over related projects. With one project the database sorts and pages,
     # so only the returned page is read; a widened scope needs every project's rows to order and page them

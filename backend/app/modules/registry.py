@@ -40,6 +40,8 @@ from app.modules.seams import (
     ModuleAdministrativePermission,
     PolicyResolver,
     ProfileContributor,
+    RecordColumnContributor,
+    RecordListFilter,
     RecordSubtypeResolver,
     ReviewAdapter,
     RuleConditionField,
@@ -2611,6 +2613,10 @@ class ModuleDefinition:
         rule_condition_fields: `RuleConditionField`s: record properties a traceability rule's "applies when" condition may
             test (`get_rule_condition_fields`); a module adds its own (a status, a classification) with no edit to the
             rule code.
+        record_list_filters: `RecordListFilter`s: named filters every record list offers over any record type
+            (`get_record_list_filters`, applied by `services.record_extensions`).
+        record_column_contributors: `RecordColumnContributor`s: read-only columns added to every record type's list,
+            export and record-list report (`get_record_column_contributors`).
         stage_workflow_references: `references(db, workflow_id)` returns the names of what refers to an organisation stage
             workflow (a governance profile that requires it), so the workflow cannot be deleted while it is referenced
             (`get_stage_workflow_references`). `None` for a module that refers to none.
@@ -2708,6 +2714,8 @@ class ModuleDefinition:
     profile_contributors: tuple[ProfileContributor, ...] = field(default=())
     health_providers: tuple[HealthProvider, ...] = field(default=())
     rule_condition_fields: tuple[RuleConditionField, ...] = field(default=())
+    record_list_filters: tuple[RecordListFilter, ...] = field(default=())
+    record_column_contributors: tuple[RecordColumnContributor, ...] = field(default=())
     stage_workflow_references: Callable[[Session, uuid.UUID], list[str]] | None = None
 
     def __post_init__(self) -> None:
@@ -4939,6 +4947,24 @@ def get_rule_condition_fields() -> dict[str, tuple[str, RuleConditionField]]:
                 continue
             merged[condition_field.key] = (key, condition_field)
     return merged
+
+
+def get_record_list_filters() -> dict[str, tuple[str, RecordListFilter]]:
+    """`{filter key: (module key, filter)}` for every `RecordListFilter` a module registers; a key claimed twice keeps
+    the first registration."""
+    merged: dict[str, tuple[str, RecordListFilter]] = {}
+    for key, definition in get_module_registry().items():
+        for record_filter in definition.record_list_filters:
+            if record_filter.key in merged:
+                logger.warning("Module %r record list filter %r is already claimed; skipped", key, record_filter.key)
+                continue
+            merged[record_filter.key] = (key, record_filter)
+    return merged
+
+
+def get_record_column_contributors() -> list[tuple[str, RecordColumnContributor]]:
+    """Every module's `record_column_contributors` as `(module_key, contributor)` in registry order."""
+    return [(key, c) for key, definition in get_module_registry().items() for c in definition.record_column_contributors]
 
 
 def get_profile_contributors() -> list[tuple[str, ProfileContributor]]:

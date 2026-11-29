@@ -1,14 +1,18 @@
 """
 Module: modules.traceability.mcp_tools
 
-MCP tool declarations of the Governance half (`docs/modules.md` section 6); each proxies a route of the module's organisation
+MCP tool declarations of the module (`docs/modules.md` section 6); each proxies a route of the module's organisation
 or project router, so its permission check, sub-component gate and audit event apply. `build_mcp_tools` declares read tools
-and write tools for governance health, the project's profile choices and approval, review and baseline policy, and the
-organisation's profiles with their policy and health default.
+and write tools for governance health, the project's profile choices and approval, review and baseline policy, the
+organisation's profiles with their policy and health default, and traceability: rules, record status, matrices, coverage
+and exception requests.
 
 Design decisions:
 - Writes need `MCP_WRITES_ENABLED` and the caller's own right (`manage_project_governance` or `manage_org_governance`).
 - No tool can approve, reject or finalise a blocked transition or baseline: none of this module's routes does either.
+  Approving, rejecting and revoking an exception are marked as human decisions on their routes; a tool only requests one.
+- Rules and matrices can be listed and created, not changed or deleted: each change to an existing rule can lift what it
+  enforces, so it stays a person's act in the application.
 - Deleting a profile and adding or removing an exemption are not tools. Each lifts a control an organisation enforces, so
   they stay a person's act in the application (a stated integrity reason, as an approval is a person's act).
 
@@ -77,7 +81,12 @@ _BASELINE_SETTINGS = [
 
 
 def build_mcp_tools() -> tuple[McpToolDefinition, ...]:
-    """The module's MCP tools: project health and policy first, then the organisation's profiles and policy."""
+    """The module's MCP tools: project health and policy, the organisation's profiles and policy, then traceability."""
+    return (*_governance_tools(), *_traceability_tools())
+
+
+def _governance_tools() -> tuple[McpToolDefinition, ...]:
+    """Governance health, policy and profile tools."""
     return (
         McpToolDefinition(
             name="get_governance_health",
@@ -336,5 +345,175 @@ def build_mcp_tools() -> tuple[McpToolDefinition, ...]:
             description="Sets the baseline policy a profile gives its projects.",
             method="PUT", path_template=f"{_ORG}/profiles/{{profile_id}}/baseline",
             params=[_ORG_ID, _PROFILE_ID, *_BASELINE_SETTINGS],
+        ),
+    )
+
+
+_RULE_BODY = [
+    _body("name", "string", "Unique among the owner's rules.", required=True),
+    _body("source_type", "string", "The record type the rule applies to (`get_traceability_rule_options`).", required=True),
+    _body(
+        "requires", "object",
+        'What an in-scope record must have: a tree of `{"op": "all"|"any", "children": [...]}` and link leaves '
+        '`{"op": "link", "targets": [{"artefact_type": ..., "subtype": ...}], "direction": "outgoing"|"incoming", '
+        '"link_types": {"mode": "any"|"untyped"|"types", "ids": [...]}, "min": 1, "max": null}`.',
+        required=True,
+    ),
+    _body("source_subtype", "string", "Limit the rule to one sub-type of the source type."),
+    _body("level", "string", "`informational` (default), `warning` or `required`."),
+    _body(
+        "applies_when", "object",
+        'Which records are in scope: `all`, `any`, `not` and `{"op": "condition", "field": ..., "operator": ..., "value": ...}`.',
+    ),
+    _body("description", "string", "A short summary."),
+    _body("enabled", "boolean", "Whether the rule is evaluated (default true)."),
+]
+_MATRIX_DEFINITION = _body(
+    "definition", "object",
+    'The matrix: `{"rows": {"artefact_type": ..., "subtype": null}, "levels": [{"targets": [{"artefact_type": ..., '
+    '"subtype": null}], "link_types": {"mode": "any"|"untyped"|"types", "ids": [...]}, "direction": '
+    '"either"|"outgoing"|"incoming", "label": ""}]}`; one to five levels, each reached from the column before it.',
+    required=True,
+)
+_MATRIX_BODY = [
+    _body("name", "string", "Unique among the owner's matrices.", required=True), _MATRIX_DEFINITION,
+    _body("description", "string", "A short summary."),
+]
+_VIEW_PARAMS = [
+    _query("layout", "string", "`chain` (default, one row per path) or `grid` (two-column matrices only)."),
+    _query("offset", "integer", "Rows to skip."),
+    _query("limit", "integer", "Rows to return, at most 500 (default 100)."),
+    _query("gaps_only", "boolean", "Only the rows with a missing link."),
+    _query("record_filter", "array", 'Named filters on the first column, for example `["orphans"]`.'),
+    _query("project_scope", "string", "`this` (default), `parents`, `children` or `both`: related projects' first-column records."),
+]
+
+
+def _traceability_tools() -> tuple[McpToolDefinition, ...]:
+    """Rule, status, matrix, coverage and exception tools."""
+    matrix_id = _path("matrix_id", "uuid", "The matrix (`list_traceability_matrices`).")
+    return (
+        McpToolDefinition(
+            name="list_traceability_rules",
+            description=(
+                "The traceability rules in effect for a project with where each comes from, its level, where a Required "
+                "rule is enforced or why it is not, and any problem that stops it being evaluated."
+            ),
+            method="GET", path_template=f"{_PROJECT}/rules", params=[_PROJECT_ID],
+        ),
+        McpToolDefinition(
+            name="get_traceability_rule_options",
+            description="What a rule may name: record types and sub-types, condition fields, link types, levels and presets.",
+            method="GET", path_template=f"{_PROJECT}/rules/options", params=[_PROJECT_ID],
+        ),
+        McpToolDefinition(
+            name="create_traceability_rule",
+            description=(
+                "Creates a rule the project owns. A project with a rule of its own stops following its ancestor's rules. "
+                "A Required rule can refuse baselines and approvals."
+            ),
+            method="POST", path_template=f"{_PROJECT}/rules", params=[_PROJECT_ID, *_RULE_BODY],
+        ),
+        McpToolDefinition(
+            name="get_traceability_status",
+            description=(
+                "Each record of one type against the rules: `complete`, `inherited` (only carried-over links), `excepted` "
+                "(an approved exception), `incomplete` or `not_applicable`, with counts."
+            ),
+            method="GET", path_template=f"{_PROJECT}/status/{{artefact_type}}", params=[_PROJECT_ID, _TYPE],
+        ),
+        McpToolDefinition(
+            name="list_traceability_matrices",
+            description="The matrices in effect for a project (built-in, profile, own or inherited) with their definitions.",
+            method="GET", path_template=f"{_PROJECT}/matrices", params=[_PROJECT_ID],
+        ),
+        McpToolDefinition(
+            name="get_traceability_matrix_options",
+            description="What a matrix may name: record types and sub-types, condition fields and link types.",
+            method="GET", path_template=f"{_PROJECT}/matrices/options", params=[_PROJECT_ID],
+        ),
+        McpToolDefinition(
+            name="get_traceability_matrix",
+            description=(
+                "Generates a saved matrix from the links as they are now. A cell with `not_shown` links to records you may "
+                "not open, which is not a missing link."
+            ),
+            method="GET", path_template=f"{_PROJECT}/matrices/{{matrix_id}}/view",
+            params=[_PROJECT_ID, matrix_id, *_VIEW_PARAMS],
+        ),
+        McpToolDefinition(
+            name="generate_traceability_matrix",
+            description="Generates a matrix from a definition without saving it; stores nothing.",
+            method="POST", path_template=f"{_PROJECT}/matrix-view",
+            params=[_PROJECT_ID, _MATRIX_DEFINITION, *_VIEW_PARAMS],
+        ),
+        McpToolDefinition(
+            name="create_traceability_matrix",
+            description="Saves a matrix the project owns.",
+            method="POST", path_template=f"{_PROJECT}/matrices", params=[_PROJECT_ID, *_MATRIX_BODY],
+        ),
+        McpToolDefinition(
+            name="get_traceability_coverage",
+            description=(
+                "Coverage of the project: per record type its orphans (no link at all) and standing against the rules "
+                "(excepted counted apart from complete), and per matrix how many first-column records reach each column."
+            ),
+            method="GET", path_template=f"{_PROJECT}/coverage",
+            params=[
+                _PROJECT_ID, _query("record_type", "array", "Only these record types."),
+                _query("matrix_id", "array", "Only these matrices."),
+            ],
+        ),
+        McpToolDefinition(
+            name="list_traceability_exceptions",
+            description="The project's traceability exceptions with their record, rule, state and whether each covers.",
+            method="GET", path_template=f"{_PROJECT}/exceptions",
+            params=[
+                _PROJECT_ID, _query("record_id", "uuid", "Only exceptions for this record."),
+                _query("rule_id", "uuid", "Only exceptions to this rule."),
+                _query("open_only", "boolean", "Only those awaiting a decision or in force."),
+            ],
+        ),
+        McpToolDefinition(
+            name="request_traceability_exception",
+            description=(
+                "Requests an exception from one rule for one record. This asks only: a person with the approval right "
+                "decides in the application."
+            ),
+            method="POST", path_template=f"{_PROJECT}/exceptions",
+            params=[
+                _PROJECT_ID,
+                _body("artefact_type", "string", "The record's type.", required=True),
+                _body("artefact_id", "uuid", "The record.", required=True),
+                _body("rule_id", "uuid", "A rule in effect for the project that applies to the record.", required=True),
+                _body("reason", "string", "Why the rule should not apply.", required=True),
+                _body("title", "string", "Defaults to the rule's name."),
+                _body("expires_on", "string", "Last day covered, `YYYY-MM-DD`."),
+                _body("review_date", "string", "When to review it, `YYYY-MM-DD`."),
+            ],
+        ),
+        McpToolDefinition(
+            name="list_profile_traceability_rules",
+            description="The traceability rules a governance profile gives its projects.",
+            method="GET", path_template=f"{_ORG}/profiles/{{profile_id}}/rules", params=[_ORG_ID, _PROFILE_ID],
+        ),
+        McpToolDefinition(
+            name="create_profile_traceability_rule",
+            description=(
+                "Creates a rule a profile gives every project it applies to; only organisation-wide link types may be named."
+            ),
+            method="POST", path_template=f"{_ORG}/profiles/{{profile_id}}/rules",
+            params=[_ORG_ID, _PROFILE_ID, *_RULE_BODY],
+        ),
+        McpToolDefinition(
+            name="list_profile_traceability_matrices",
+            description="The matrices a governance profile gives its projects.",
+            method="GET", path_template=f"{_ORG}/profiles/{{profile_id}}/matrices", params=[_ORG_ID, _PROFILE_ID],
+        ),
+        McpToolDefinition(
+            name="create_profile_traceability_matrix",
+            description="Creates a matrix a profile gives every project it applies to.",
+            method="POST", path_template=f"{_ORG}/profiles/{{profile_id}}/matrices",
+            params=[_ORG_ID, _PROFILE_ID, *_MATRIX_BODY],
         ),
     )

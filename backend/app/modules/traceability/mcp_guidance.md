@@ -1,4 +1,4 @@
-Configure a project's governance and read how healthy it is.
+Configure a project's governance and read how healthy it is; configure traceability and read where it is missing.
 
 Model: an organisation sets policy for its projects as **profiles** (named policy sets). A profile is **Enforced** (binds every project it reaches; only a named exemption lifts it), **Default** (applies unless a project opts out) or **Opt-in** (applies only where a project chooses it). A policy has four kinds: **lifecycle** (states a profile requires, no skipping steps, and the organisation stage workflow it requires), **approval** (roles that may also approve a record type), **review** (interval, reminder lead, default owner) and **baseline** (checks that run before a baseline, and optionally before approvals, and fields a record must have filled). A project's effective policy is the profiles that apply plus its own settings, and every read names where each value comes from. A policy only adds: it never removes a default approver, and no source relaxes another.
 
@@ -22,3 +22,12 @@ Rules and gotchas:
 - A `roles: null`, `settings: null` or `mode: null` follows the default or the nearest ancestor project; an empty list or settings with nothing set is a choice of none and stops the ancestor applying.
 - `set_governance_health_settings` replaces every field: send the ones you want to keep. A check runner must be an active user holding a role in the project.
 - A sub-component that is switched off answers 404 for its tools.
+
+Traceability:
+- A **rule** says which links a record type is expected to carry; **status** and **coverage** report where they are missing. A **matrix** is a view generated from the links (nothing is stored in it) and works without rules.
+- Read: `traceability_list_traceability_rules`, `traceability_get_traceability_status`, `traceability_get_traceability_coverage` (the starting point for "what is missing"), `traceability_list_traceability_matrices`, `traceability_get_traceability_matrix` for a saved matrix, `traceability_generate_traceability_matrix` for an ad hoc one (it stores nothing, but is a `POST`, so it needs write mode), `traceability_list_traceability_exceptions`.
+- Write: read `traceability_get_traceability_rule_options` or `traceability_get_traceability_matrix_options` first and use only the ids and keys they list, then `traceability_create_traceability_rule`, `traceability_create_traceability_matrix` or, for the organisation, `traceability_create_profile_traceability_rule` and `traceability_create_profile_traceability_matrix` (read what a profile already holds with `traceability_list_profile_traceability_rules` and `traceability_list_profile_traceability_matrices`).
+- Orphan means no link at all; a missing required link is a rule status. An excepted record is not complete: report the two apart.
+- A matrix cell with `not_shown` links to records you may not open: do not report it as a gap.
+- `traceability_request_traceability_exception` only asks. There is no tool to approve, reject or revoke an exception, or to change or delete a rule or matrix: a person does that in the application. Do not create a Required rule without confirming with the user, because it can refuse baselines and approvals.
+

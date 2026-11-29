@@ -76,6 +76,8 @@ PROFILE_DESCRIPTION_MAX_LENGTH = 500
 EXEMPTION_REASON_MAX_LENGTH = 500
 RULE_NAME_MAX_LENGTH = 200
 RULE_DESCRIPTION_MAX_LENGTH = 500
+MATRIX_NAME_MAX_LENGTH = 200
+MATRIX_DESCRIPTION_MAX_LENGTH = 500
 EXCEPTION_TITLE_MAX_LENGTH = 300
 
 
@@ -430,6 +432,39 @@ class GovernanceTraceabilityRule(UUIDPKMixin, TimestampMixin, Base):
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     applies_when: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     requires: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    schema_version: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class GovernanceTraceabilityMatrix(UUIDPKMixin, TimestampMixin, Base):
+    """A saved traceability matrix definition, set by a profile or by a project.
+
+    Attributes:
+        profile_id: The owning profile, or `None` for a project's own matrix.
+        project_id: The owning project, or `None` for a profile's matrix.
+        name: Unique among the owner's matrices, ignoring case.
+        description: A short summary of what the matrix shows.
+        definition: The columns and the links between them (`matrix_definition`).
+        sort_order: Position among the owner's matrices (display order).
+        schema_version: The version of the definition document format (`matrix_definition.SCHEMA_VERSION`).
+    """
+
+    __tablename__ = "governance_traceability_matrices"
+    __table_args__ = (
+        CheckConstraint("(profile_id IS NULL) <> (project_id IS NULL)", name="ck_governance_traceability_matrices_one_owner"),
+        UniqueConstraint("profile_id", "name", name="uq_governance_traceability_matrices_profile"),
+        UniqueConstraint("project_id", "name", name="uq_governance_traceability_matrices_project"),
+    )
+
+    profile_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("governance_profiles.id", ondelete="CASCADE"), index=True, nullable=True
+    )
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), index=True, nullable=True
+    )
+    name: Mapped[str] = mapped_column(String(MATRIX_NAME_MAX_LENGTH))
+    description: Mapped[str] = mapped_column(String(MATRIX_DESCRIPTION_MAX_LENGTH), default="")
+    definition: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
     schema_version: Mapped[int] = mapped_column(Integer, default=1)
 
 

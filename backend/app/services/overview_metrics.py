@@ -393,7 +393,7 @@ def build_record_filters(
             component_ids = [_NO_MATCH]
         return TagFilter(
             tag=list(tags), tag_mode="all" if mode == "all" else "any", component_id=component_ids, category_id=category_ids,
-            external_system=[], external_key=None,
+            external_system=[], external_key=None, record_filter=[],
         )
 
     return own, for_project

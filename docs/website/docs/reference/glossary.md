@@ -258,6 +258,10 @@ A name a project or organisation gives an entry of the project navigation (for e
 
 Text placed on one diagram only, with a tone, an optional **Title** (drawn in bold above the text), an **Alignment** (Left, Centre or Right), a **Size** (Automatic: as large as its text needs; Manual: the size set by dragging) and any number of leaders. The line breaks typed in its text are kept. It is not a display note, which belongs to an element. A state machine diagram has notes too. See [Block diagram editor](../modules/system-architecture-module/block-diagram-editor.md), [State machine diagrams](../modules/system-architecture-module/state-machine-diagrams.md#notes) and [Leader](#leader).
 
+#### Orphan
+
+A record with no [link](#link) to any record that exists and is not archived, whatever the link type. Record lists and exports can be narrowed to orphans. See [Traceability matrices](../modules/governance-module/overview.md#traceability-matrices-coverage-and-link-columns).
+
 #### Organisation
 
 The top-level container, owning users, groups, branding, SSO configuration, and every project underneath it. See [Organisations and projects](../concepts/organisations-and-projects.md).
@@ -425,6 +429,14 @@ The window opened from a record's Links panel that follows its links to any dept
 #### Symbol label
 
 Text drawn with an initial state, final state or choice of a state machine diagram, up to 256 characters, so a branch can say what it decides (for example "Battery low?"). It breaks between words, never inside one. Its **Label position** is inside the symbol (which then grows to hold it), left, right, above or below it (which keeps the symbol's plain size). See [State machine diagrams](../modules/system-architecture-module/state-machine-diagrams.md).
+
+#### Traceability coverage
+
+The figures that say how complete a project's links are: orphans per record type, how many records meet the traceability rules (excepted counted apart), and how many first-column records of each matrix reach each further column. See [Traceability matrices](../modules/governance-module/overview.md#traceability-matrices-coverage-and-link-columns).
+
+#### Traceability matrix
+
+A view generated from the links: a first column of records and further columns, each reached from the one before. Shown as a chain table, or as a grid of rows against columns when there are two. See [Traceability matrices](../modules/governance-module/overview.md#traceability-matrices-coverage-and-link-columns).
 
 #### Transition
 

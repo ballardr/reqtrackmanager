@@ -395,6 +395,8 @@ class ModuleDefinition:
     policy_resolvers: tuple[PolicyResolver, ...] = ()  # which policy applies at each core engine seam (§4l16)
     profile_contributors: tuple[ProfileContributor, ...] = ()  # policy tables a governance profile can own (§4l17)
     health_providers: tuple[HealthProvider, ...] = ()  # how your record types report progress to governance health (§4l17)
+    record_list_filters: tuple[RecordListFilter, ...] = ()  # named filters every record list offers (§4l17)
+    record_column_contributors: tuple[RecordColumnContributor, ...] = ()  # read-only columns on every record list, export and report (§4l17)
     stage_workflow_references: Callable[[Session, uuid.UUID], list[str]] | None = None  # names of what refers to an organisation stage workflow, so it cannot be deleted while referenced (§4l17)
     scoring_schemes: tuple[ScoringSchemeDefinition, ...] = ()  # configurable scoring matrices (§4d)
     scoring_target_providers: dict[str, Callable[[Session, UUID], list[ScoringTarget]]] = {}  # records others score against (§4e)
@@ -1745,6 +1747,27 @@ flowchart LR
     OH -->|"default for"| PH
     PH -->|"mode"| PG
 ```
+
+#### Traceability matrices, coverage and what they add to every list
+
+`modules/traceability/` part `traceability_matrices`, independent of rules. A matrix is a question about the links, generated on each read; only its definition is stored (`governance_traceability_matrices`).
+
+```mermaid
+flowchart LR
+    DEF["Definition<br/>built-in, profile or project"] --> ROWS["First column<br/>project's records, list filter, project scope"]
+    ROWS --> WALK["Walk: one links read<br/>per column and record type"]
+    WALK -->|"naming scope: viewer may open"| VIEW["Chain table or grid<br/>and files"]
+    WALK -->|"counting scope: as rule status counts"| COV["Coverage"]
+    ORPH["Orphans"] --> COV
+    RULES["Rule status<br/>(rules part)"] --> COV
+```
+
+- **Definition** (`matrix_definition.py`): `rows` (record type, sub-type, a rule's `applies_when` tree) and one to five `levels`, each a target set, a link-type set, a direction (`outgoing`, `incoming`, `either`) and an optional project limit. Ownership follows the rules: profiles accumulate (contribution `traceability_matrices`), a project's own replace the nearest ancestor's, hide and restore (`traceability_matrix` tombstones), never an Enforced profile's. The built-in **Requirements to actions** has a fixed id and can be hidden.
+- **Two scopes.** Naming (`NamingScope`) is the Links panel's rule: only records the viewer may open are named, others are counted per cell. Counting (`CountingScope`) is rule status's rule: same-project links all count, links into related projects follow `cross_project.view_for`. Related projects are reached only while `cross_project_traceability` is on.
+- **API** (`/api/v1/projects/{id}/modules/traceability`): `matrices` (CRUD, `restore`, `{id}/hide`, `options`), `matrices/{id}/view` and `matrix-view` (ad hoc), `matrices/{id}/export` and `matrix-export` (`csv`, `pdf`, `docx`, `html`, `odt`, `xlsx`, `ods`; `layout=chain|grid`), `coverage`. Views and files take the list filter on the first column and `?project_scope=`. A profile's matrices are under `/api/v1/orgs/{id}/modules/traceability/profiles/{profile_id}/matrices`. Files drop a title the personal-data policy withholds and are audited as `traceability_matrix_exported` (counts and keys).
+- **Record list filters** (`RecordListFilter`, `ModuleDefinition.record_list_filters`): `?record_filter=<key>` on every list that takes `services.tags.TagFilter`, the requirements list, record exports, grid and record-list report, with no per-type code. A filter the request project's list does not offer is refused (422). `orphans` is the first: no link to a record that exists and is not archived.
+- **Record columns** (`RecordColumnContributor`, `ModuleDefinition.record_column_contributors`): export-only columns on every record table, the record-list report and the requirements report, added when a listed record uses them (`services/record_extensions.py`). An import recognises them and writes nothing; the bulk edit grid omits them. The link columns are one per link phrase (`links_derives_from`).
+- **For screens:** `GET /api/v1/projects/{id}/records/{type}/extensions?record_id=…` returns the filters the list offers, the contributed columns with their cells, and which filters each record matches.
 
 ### 4l13. External references on every record
 

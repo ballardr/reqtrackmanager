@@ -6,8 +6,8 @@ Create Date: 2026-11-26
 
 Organisation policy sets with their targets, exemptions and per-project choices, the policy tables a profile or a
 project owns (including the stage workflow a profile requires), and governance health's defaults, settings and
-snapshots, the cross-project counting choice, the traceability rules a profile or a project owns, and a project's traceability exceptions with their
-comments and evidence files. Nothing is seeded: with no profile every project's
+snapshots, the cross-project counting choice, the traceability rules and matrices a profile or a project owns, and a
+project's traceability exceptions with their comments and evidence files. Nothing is seeded: with no profile every project's
 governance is unchanged. Guarded so a database built from
 the current models passes.
 """
@@ -268,6 +268,31 @@ def upgrade() -> None:
     op.execute("CREATE INDEX IF NOT EXISTS ix_governance_traceability_rules_project_id ON governance_traceability_rules (project_id)")
     op.execute(
         """
+        CREATE TABLE IF NOT EXISTS governance_traceability_matrices (
+            id UUID PRIMARY KEY,
+            profile_id UUID REFERENCES governance_profiles(id) ON DELETE CASCADE,
+            project_id UUID REFERENCES projects(id) ON DELETE CASCADE,
+            name VARCHAR(200) NOT NULL,
+            description VARCHAR(500) NOT NULL DEFAULT '',
+            definition JSONB NOT NULL,
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            schema_version INTEGER NOT NULL DEFAULT 1,
+            created_at TIMESTAMPTZ NOT NULL,
+            updated_at TIMESTAMPTZ NOT NULL,
+            CONSTRAINT ck_governance_traceability_matrices_one_owner CHECK ((profile_id IS NULL) <> (project_id IS NULL)),
+            CONSTRAINT uq_governance_traceability_matrices_profile UNIQUE (profile_id, name),
+            CONSTRAINT uq_governance_traceability_matrices_project UNIQUE (project_id, name)
+        )
+        """
+    )
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_governance_traceability_matrices_profile_id ON governance_traceability_matrices (profile_id)"
+    )
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_governance_traceability_matrices_project_id ON governance_traceability_matrices (project_id)"
+    )
+    op.execute(
+        """
         CREATE TABLE IF NOT EXISTS governance_health_defaults (
             id UUID PRIMARY KEY,
             organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
@@ -437,6 +462,7 @@ def downgrade() -> None:
     op.execute("DROP TABLE IF EXISTS traceability_exception_comment_files")
     op.execute("DROP TABLE IF EXISTS traceability_exception_comments")
     op.execute("DROP TABLE IF EXISTS traceability_exceptions")
+    op.execute("DROP TABLE IF EXISTS governance_traceability_matrices")
     op.execute("DROP TABLE IF EXISTS governance_traceability_rules")
     op.execute("DROP TABLE IF EXISTS governance_health_snapshots")
     op.execute("DROP TABLE IF EXISTS governance_health_settings")

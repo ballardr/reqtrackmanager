@@ -38,7 +38,7 @@ from app.models.organization import Organization
 from app.models.project import Project
 from app.modules import registry
 from app.modules.seams import ProfileContributor
-from app.modules.traceability import rules
+from app.modules.traceability import matrices, rules
 from app.modules.traceability.enums import ProfileMode, ProfileOutcome, ProfileTargetKind
 from app.modules.traceability.models import (
     EXEMPTION_REASON_MAX_LENGTH,
@@ -262,6 +262,7 @@ def delete_profile(db: Session, *, profile: GovernanceProfile, actor_id: uuid.UU
         organization_id=profile.organization_id, detail={"name": profile.name, "mode": profile.mode},
     )
     rules.forget_profile_rules(db, profile.id)
+    matrices.forget_profile_matrices(db, profile.id)
     db.delete(profile)
     db.flush()
 

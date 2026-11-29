@@ -180,7 +180,7 @@ def _project_rules_out(db: Session, project: Project, user: User) -> ProjectRule
 # --- options and presets ---------------------------------------------------------------------------
 
 
-def _options(db: Session, organization_id: UUID, project: Project | None) -> RuleOptionsOut:
+def options_for(db: Session, organization_id: UUID, project: Project | None) -> RuleOptionsOut:
     """What the editor may offer a rule of this owner."""
     registered = registry.get_linkable_artefact_types()
     project_id = None if project is None else project.id
@@ -265,7 +265,7 @@ def _profile_rule_or_404(db: Session, profile: GovernanceProfile, rule_id: UUID)
 @org_routes.get("/rules/options", response_model=RuleOptionsOut, dependencies=_org_guards)
 def get_org_rule_options(organization_id: UUID, current_user: User = Depends(_org_manage), db: Session = Depends(get_db)) -> RuleOptionsOut:
     """What the editor may offer a profile's rule: record types, condition fields, the organisation-wide link types, levels and presets."""
-    return _options(db, _org_or_404(db, organization_id).id, None)
+    return options_for(db, _org_or_404(db, organization_id).id, None)
 
 
 @org_routes.post("/rules/presets/{key}", response_model=PresetBuiltOut, dependencies=_org_guards)
@@ -352,7 +352,7 @@ def get_project_rule_options(project_id: UUID, current_user: User = Depends(_pro
     """What the editor may offer a rule of the project: record types with the project's sub-types, condition fields, the usable
     link types, levels and presets."""
     project = project_or_404(db, project_id)
-    return _options(db, project.organization_id, project)
+    return options_for(db, project.organization_id, project)
 
 
 @project_routes.post("/rules/presets/{key}", response_model=PresetBuiltOut, dependencies=[Depends(_project_part)])
