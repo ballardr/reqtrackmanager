@@ -4,12 +4,12 @@ sidebar_position: 51
 
 # Profiles
 
-A **profile** is a named set of policy that an organisation applies to projects. It holds the lifecycle, approval, review and baseline policy of the [policies](./lifecycle-and-approval-policies.md) pages, together with a **mode** and a **target**. The profile screens are under **Organisation administration, Governance, Profiles**; a project reads its profiles under **Project administration, Governance, Profiles**.
+A **profile** is a named set of policy that an organisation applies to projects. It holds the lifecycle, approval, review and baseline policy of the [policies](./lifecycle-and-approval-policies.md) pages, and [traceability rules](./traceability-rules.md) and [matrices](./matrices-and-coverage.md), together with a **mode** and a **target**. The profile screens are under **Organisation administration, Governance, Profiles**; a project reads its profiles under **Project administration, Governance, Profiles**.
 
 | Organisation admin: a profile |
 | --- |
-| The Regulated programmes profile, Enforced and reaching all projects, with the tabs for each kind of policy |
-| ![Profile page of the Enforced profile Regulated programmes with its name, description, Mode and Reaches fields and the Overview, Lifecycle, Approval, Review and Baseline tabs](../../../static/img/screenshots/governance-profile.png) |
+| The Regulated programmes profile, Enforced and reaching all projects, with a tab for each kind of policy, rules and matrices |
+| ![Profile page of the Enforced profile Regulated programmes with its name, description, Mode and Reaches fields and the Overview, Lifecycle, Approval, Review, Baseline, Rules and Matrices tabs](../../../static/img/screenshots/governance-profile.png) |
 
 ## Modes
 
@@ -64,7 +64,7 @@ A project's effective policy is built in this order, for each kind of policy:
 3. The project's **own** settings, or those of its nearest ancestor project when it has none.
 4. The built-in default of the record type.
 
-Policy only adds. Required states unite across every source, the shortest review interval and the longest reminder lead win, approver roles unite, and baseline checks unite. A project's own setting never relaxes a profile, and every page names the source of each value, as a profile name, *This project* or *Parent project*.
+Policy only adds. Required states unite across every source, the shortest review interval and the longest reminder lead win, approver roles unite, baseline checks unite, and traceability rules and matrices accumulate. A project's own setting never relaxes a profile, and every page names the source of each value, as a profile name, *This project* or *Parent project*.
 
 ## Changing and removing a profile
 

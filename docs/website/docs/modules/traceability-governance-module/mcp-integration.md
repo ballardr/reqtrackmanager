@@ -1,5 +1,5 @@
 ---
-sidebar_position: 56
+sidebar_position: 62
 ---
 
 # AI assistant (MCP) integration

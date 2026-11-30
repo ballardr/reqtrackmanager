@@ -30,6 +30,7 @@ import { addSortParams, TIME_SORT_KEYS, useListSort } from "../../hooks/useListS
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
 import { useProjectScope } from "../../hooks/useProjectScope";
+import { useRecordCode } from "../../hooks/useRecordCode";
 import { useTagFilter } from "../../hooks/useTagFilter";
 import { useUrlChoice, useUrlFlag, useUrlText } from "../../hooks/useUrlFilter";
 import { labelOptions } from "../../utils/labelOptions";
@@ -60,6 +61,7 @@ export function ProjectExceptionsPage() {
   const [openOnly, setOpenOnly] = useUrlFlag("open");
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
   const listSort = useListSort("traceability_exceptions", SORT_KEYS, "unique_code");
+  const recordCode = useRecordCode();
   const tagFilter = useTagFilter();
   const projectScope = useProjectScope(projectId);
 
@@ -93,12 +95,14 @@ export function ProjectExceptionsPage() {
     return params;
   }
 
+  const recordName = (e: TraceabilityException) => recordCode.label(`${e.record.code} ${e.record.label}`, e.from_project_code);
+
   const columns: DirectoryColumn<TraceabilityException>[] = [
     { key: "unique_code", label: "Code", sortable: true, render: (e) => <RecordCode code={e.unique_code} ownerProjectCode={e.from_project_code} /> },
     { key: "title", label: "Title", sortable: true, render: (e) => <><CellText lines={2}>{e.title}</CellText><ProjectScopeLabel row={e} /></> },
     {
       key: "record", label: "Record", sortable: true,
-      render: (e) => (e.record.code ? <CellText lines={2}>{`${e.record.code} ${e.record.label}`}</CellText> : "Removed"),
+      render: (e) => (e.record.code ? <CellText lines={2}>{recordName(e)}</CellText> : "Removed"),
     },
     { key: "record_type", label: "Record type", sortable: true, optional: true, defaultHidden: true, render: (e) => e.record.artefact_type_label },
     { key: "rule", label: "Rule", sortable: true, optional: true, render: (e) => <CellText lines={2}>{e.rule_name}</CellText> },
@@ -123,7 +127,7 @@ export function ProjectExceptionsPage() {
 
   const needle = search.trim().toLowerCase();
   const rows = needle
-    ? exceptions.filter((e) => `${e.unique_code} ${e.title} ${e.rule_name} ${e.record.code} ${e.record.label} ${e.reason}`.toLowerCase().includes(needle))
+    ? exceptions.filter((e) => `${e.unique_code} ${e.title} ${e.rule_name} ${recordName(e)} ${e.reason}`.toLowerCase().includes(needle))
     : exceptions;
   const sorted = sortRows(rows, listSort.sort, {
     ...TIME_SORT_VALUES,

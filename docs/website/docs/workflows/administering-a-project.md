@@ -45,6 +45,10 @@ sidebar_position: 12
 
 **Project Admin → Fields & actions → Link types** lists the organisation's link types (and any a parent project defined) with a **Hide** toggle each, and lets the project add link types of its own. The organisation can switch this off, which shows the list read-only. See [Links and traceability → Link types for one project](../core-features/links-and-traceability.md#link-types-for-one-project).
 
+## Traceability rules and governance policy
+
+With the [Traceability & Governance module](../modules/traceability-governance-module/overview.md) on, **Project Admin → Traceability → Traceability rules** sets the links the project's records are expected to have ([Traceability rules](../modules/traceability-governance-module/traceability-rules.md)), and **Project Admin → Governance** holds the project's [profile choices](../modules/traceability-governance-module/profiles.md#what-a-project-sees) and its approval, review, baseline and health settings.
+
 ## Tags
 
 **Project Admin → Tags** sets whether anyone who can tag a record may coin a new tag or only the listed ones, and lets you add, rename, colour, merge, reclassify and delete the project's tags, and shows where each tag is used by kind of record. A child project follows its parent's list until it adds a tag of its own. See [Tags](../core-features/tags.md#keeping-the-list-tidy-project-admin--tags).

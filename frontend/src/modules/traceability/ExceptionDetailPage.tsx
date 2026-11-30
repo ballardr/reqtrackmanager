@@ -33,6 +33,7 @@ import { useAuth } from "../../context/AuthContext";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useApprovalStatus } from "../../hooks/useApprovalStatus";
 import { useMutation } from "../../hooks/useMutation";
+import { useRecordCode } from "../../hooks/useRecordCode";
 import { getArtefactPath } from "../artefactPaths";
 import { CommentConfirmDialog } from "../../components/CommentConfirmDialog";
 import type { LifecyclePromote } from "../../components/LifecycleTrack";
@@ -70,6 +71,7 @@ export function ExceptionDetailPage() {
   const [dialog, setDialog] = useState<"edit" | "review" | null>(null);
   const run = useMutation();
   const { showToast } = useToast();
+  const recordCode = useRecordCode();
   const [loadError, setLoadError] = useState<string | null>(null);
   const approval = useApprovalStatus(projectId ? { projectId } : null, "traceability_exception", exception?.id, exception?.status);
 
@@ -89,7 +91,7 @@ export function ExceptionDetailPage() {
   if (exception === null) return <Spinner />;
 
   const recordPath = exception.record.removed ? null : getArtefactPath(exception.record.artefact_type, projectId, exception.record.id);
-  const recordName = exception.record.code ? `${exception.record.code} ${exception.record.label}` : "Removed record";
+  const recordName = exception.record.code ? recordCode.label(`${exception.record.code} ${exception.record.label}`) : "Removed record";
   const approved = exception.status === "approved";
   const may = new Set(exception.actions);
 

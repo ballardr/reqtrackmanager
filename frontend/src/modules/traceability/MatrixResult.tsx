@@ -14,19 +14,34 @@
  * Dependencies: `DirectoryTable`, `modules/artefactPaths`.
  */
 import { Check } from "lucide-react";
+import { useContext } from "react";
 import { Link } from "react-router-dom";
 
 import { Badge } from "../../components/Badge";
 import { CellText } from "../../components/CellText";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
 import { Tooltip } from "../../components/Tooltip";
+import { ProjectContext } from "../../context/ProjectContextValue";
+import { useRecordCode } from "../../hooks/useRecordCode";
 import { getArtefactPath } from "../artefactPaths";
 import type { ChainCell, ChainView, GridView, MatrixRecord } from "./ruleTypes";
+
+/**
+ * The code of a matrix record as the viewer sees it. The server qualifies the code of a record of another project or of
+ * the organisation, and every code where the organisation enforces it, so only a record of this project otherwise takes
+ * the viewer's preference. A record of a type with no code carries its name there and no title, and is left as it is.
+ */
+function useMatrixCode(projectId: string): (record: MatrixRecord) => string {
+  const { enforceCodeEverywhere } = useContext(ProjectContext);
+  const { code } = useRecordCode();
+  return (record) => (record.project_id === projectId && record.title && !enforceCodeEverywhere ? code(record.code) : record.code);
+}
 
 /** A record's code and title as a link to its page. */
 function MatrixRecordName({ record, projectId }: { record: MatrixRecord; projectId: string }) {
   const path = getArtefactPath(record.artefact_type, record.project_id ?? projectId, record.record_id);
-  const text = record.title && record.title !== record.code ? `${record.code} ${record.title}` : record.code;
+  const code = useMatrixCode(projectId)(record);
+  const text = record.title && record.title !== record.code ? `${code} ${record.title}` : code;
   const content = <CellText lines={3}>{text}</CellText>;
   return path ? <Link to={path}>{content}</Link> : content;
 }
@@ -74,6 +89,7 @@ export function ChainTable({ view, projectId }: { view: ChainView; projectId: st
  * @param projectId The project the matrix was generated in.
  */
 export function GridTable({ view, projectId }: { view: GridView; projectId: string }) {
+  const matrixCode = useMatrixCode(projectId);
   const linked = new Map(view.cells.map((cell) => [`${cell.row}:${cell.column}`, cell]));
   const rows = view.rows.map((record, index) => ({ record, index }));
   const columns: DirectoryColumn<(typeof rows)[number]>[] = [
@@ -93,7 +109,7 @@ export function GridTable({ view, projectId }: { view: GridView; projectId: stri
       key: `column-${record.record_id}`,
       label: (
         <Tooltip label={record.title}>
-          <span>{record.code}</span>
+          <span>{matrixCode(record)}</span>
         </Tooltip>
       ),
       render: ({ index }) => {

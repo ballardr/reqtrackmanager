@@ -32,7 +32,7 @@ A short plain-text message written by a server administrator (for the whole plat
 
 #### Approval policy
 
-A governance setting that names roles which may also approve a record type. It only adds approvers and never removes a default one. See [Lifecycle and approval policies](../modules/governance-module/lifecycle-and-approval-policies.md#approval-policy).
+A governance setting that names roles which may also approve a record type. It only adds approvers and never removes a default one. See [Lifecycle and approval policies](../modules/traceability-governance-module/lifecycle-and-approval-policies.md#approval-policy).
 
 #### Attach point
 
@@ -48,7 +48,7 @@ A permanent snapshot of every requirement that was in draft or reviewed status a
 
 #### Baseline check
 
-A test that must pass before a baseline is taken and, if the project's baseline policy chooses, before a record is approved. A failing check refuses the whole baseline or the approval and lists what failed. See [Baseline policies](../modules/governance-module/baseline-policies.md).
+A test that must pass before a baseline is taken and, if the project's baseline policy chooses, before a record is approved. A failing check refuses the whole baseline or the approval and lists what failed. See [Baseline policies](../modules/traceability-governance-module/baseline-policies.md).
 
 #### Boundary box
 
@@ -72,7 +72,7 @@ The only way to modify a locked (Approved or Completed) requirement: a proposal 
 
 #### Check runner
 
-The person a project's baseline checks run as when [Governance health](#governance-health) is kept as a snapshot. See [Governance health](../modules/governance-module/governance-health.md#baseline-checks-and-who-runs-them).
+The person a project's baseline checks run as when [Governance health](#governance-health) is kept as a snapshot. See [Governance health](../modules/traceability-governance-module/governance-health.md#baseline-checks-and-who-runs-them).
 
 #### Choice
 
@@ -114,6 +114,10 @@ A Pain Point scoring model that adds User/business value, Time criticality and R
 
 The agreement a contributor signs before a contribution is accepted. It lets the licensor offer the contribution under both the AGPL and the commercial licence. See [Licensing](licensing.md) and [Contributing](contributing.md).
 
+#### Cross-project counting
+
+The organisation's choice of which links into parent and child projects a status screen counts: those into projects the person can open, or all of them. Baseline and approval checks always count all. See [Cross-project traceability](../modules/traceability-governance-module/cross-project-traceability.md#who-sees-what).
+
 #### Custom field
 
 A project-defined attribute (short text, long text, checkbox, or option list) attached to requirements or change requests, versioned alongside every built-in field. See [Custom fields, terminology, and templates](../concepts/custom-fields-terminology-and-templates.md).
@@ -141,6 +145,10 @@ A part of the product: a service, a board, a datastore. It has a code (`ELM-001`
 #### Enablement
 
 The org-tier switch turning a [module](#module) on for one specific organisation, among whichever modules it's entitled to. See [Modules → Overview](../modules/overview.md).
+
+#### Enforcement level
+
+How firmly a [traceability rule](#traceability-rule) is expected to hold: Informational, Warning or Required. Only a Required rule can refuse, and only through a baseline policy. See [Status and enforcement](../modules/traceability-governance-module/status-and-enforcement.md#enforcement-levels).
 
 #### Enhancement request
 
@@ -180,11 +188,11 @@ The part of a Pain Point's scores that applies to the whole Pain Point: every cr
 
 #### Governance health
 
-What a project has achieved against its governance: progress per record type, reviews due and baseline check results, computed on demand or kept as a snapshot. See [Governance health](../modules/governance-module/governance-health.md).
+What a project has achieved against its governance: progress per record type, reviews due and baseline check results, computed on demand or kept as a snapshot. See [Governance health](../modules/traceability-governance-module/governance-health.md).
 
 #### Governance profile
 
-A named set of lifecycle, approval, review and baseline policy that an organisation applies to projects. Its mode is Enforced, Default or Opt-in. See [Profiles](../modules/governance-module/profiles.md).
+A named set of lifecycle, approval, review and baseline policy that an organisation applies to projects. Its mode is Enforced, Default or Opt-in. See [Profiles](../modules/traceability-governance-module/profiles.md).
 
 #### Guard
 
@@ -260,7 +268,7 @@ Text placed on one diagram only, with a tone, an optional **Title** (drawn in bo
 
 #### Orphan
 
-A record with no [link](#link) to any record that exists and is not archived, whatever the link type. Record lists and exports can be narrowed to orphans. See [Traceability matrices](../modules/governance-module/overview.md#traceability-matrices-coverage-and-link-columns).
+A record with no [link](#link) to any record that exists and is not archived, whatever the link type. Record lists and exports can be narrowed to orphans. See [Traceability matrices](../modules/traceability-governance-module/matrices-and-coverage.md).
 
 #### Organisation
 
@@ -345,6 +353,10 @@ The short name of a record, such as `REQ-001` (requirement), `PP-001` (pain poin
 #### Record code prefix
 
 The letters new records of a type are numbered with, such as `ADR` in `ADR-006`. An organisation or a project can choose it for each record type; records already issued keep their codes. See [Record code prefixes](../workflows/administering-an-organisation.md#record-code-prefixes).
+
+#### Requirement hierarchy
+
+The levels of requirement types that traceability rules describe, derived from the rules and never configured separately. See [Requirement hierarchy](../modules/traceability-governance-module/requirement-hierarchy.md).
 
 #### Requirement type
 
@@ -432,11 +444,23 @@ Text drawn with an initial state, final state or choice of a state machine diagr
 
 #### Traceability coverage
 
-The figures that say how complete a project's links are: orphans per record type, how many records meet the traceability rules (excepted counted apart), and how many first-column records of each matrix reach each further column. See [Traceability matrices](../modules/governance-module/overview.md#traceability-matrices-coverage-and-link-columns).
+The figures that say how complete a project's links are: orphans per record type, how many records meet the traceability rules (excepted counted apart), and how many first-column records of each matrix reach each further column. See [Traceability matrices](../modules/traceability-governance-module/matrices-and-coverage.md).
+
+#### Traceability exception
+
+An approved departure of one record from one traceability rule, coded `TEX-001`. The record reads Excepted, never as meeting the rule. See [Traceability exceptions](../modules/traceability-governance-module/exceptions.md).
 
 #### Traceability matrix
 
-A view generated from the links: a first column of records and further columns, each reached from the one before. Shown as a chain table, or as a grid of rows against columns when there are two. See [Traceability matrices](../modules/governance-module/overview.md#traceability-matrices-coverage-and-link-columns).
+A view generated from the links: a first column of records and further columns, each reached from the one before. Shown as a chain table, or as a grid of rows against columns when there are two. See [Traceability matrices](../modules/traceability-governance-module/matrices-and-coverage.md).
+
+#### Traceability rule
+
+A statement of the links a record of one type is expected to have. Rules judge links and never create or refuse one. See [Traceability rules](../modules/traceability-governance-module/traceability-rules.md).
+
+#### Traceability status
+
+How a record stands against the rules that apply to it: Complete, Excepted, Inherited, Incomplete or Not applicable. See [Status and enforcement](../modules/traceability-governance-module/status-and-enforcement.md#record-status).
 
 #### Transition
 

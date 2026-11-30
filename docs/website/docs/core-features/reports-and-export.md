@@ -86,7 +86,7 @@ A report lists records by their **code**, ascending (digits by value, `REQ-2` be
 
 ## Link columns
 
-Where the [Traceability matrices](../modules/governance-module/overview.md#traceability-matrices-coverage-and-link-columns) part of the Traceability & Governance module is on, the requirements report, the Record list report and list exports add one column for each link direction the listed records use (such as *Derives from* and *Is the source of*), naming linked records by code. In a PDF or Word requirements report they appear as lines under each requirement's name. A linked record the person may not open is counted as *not shown*.
+Where the [Traceability matrices](../modules/traceability-governance-module/matrices-and-coverage.md) part of the Traceability & Governance module is on, the requirements report, the Record list report and list exports add one column for each link direction the listed records use (such as *Derives from* and *Is the source of*), naming linked records by code. In a PDF or Word requirements report they appear as lines under each requirement's name. A linked record the person may not open is counted as *not shown*.
 
 ## Record list report
 

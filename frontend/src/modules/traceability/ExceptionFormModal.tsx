@@ -31,6 +31,8 @@ import { useAuth } from "../../context/AuthContext";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useCommitTags } from "../../hooks/useCommitTags";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
+import { useCreatedToast } from "../../hooks/useCreatedToast";
+import { useRecordCode } from "../../hooks/useRecordCode";
 import { exceptionApi, type ExceptionValues } from "./exceptionApi";
 import { ExceptionFields, type ExceptionPeople } from "./ExceptionFields";
 import { EXCEPTION_HELP } from "./help";
@@ -62,6 +64,7 @@ function RecordChoice({
 }: { projectId: string; artefactType: string; recordId: string; onChange: (artefactType: string, recordId: string) => void }) {
   const [rules, setRules] = useState<EffectiveRule[] | null>(null);
   const [records, setRecords] = useState<{ type: string; rows: RecordStatusSummary[] } | null>(null);
+  const recordCode = useRecordCode();
   useLoadOnChange(async () => {
     setRules((await ruleApi.list(projectId).catch(() => ({ rules: [] as EffectiveRule[] }))).rules);
   }, [projectId]);
@@ -84,7 +87,7 @@ function RecordChoice({
       <LabeledSelect
         required label="Record" help={EXCEPTION_HELP.recordChoice} value={recordId} disabled={!rows}
         options={(rows ?? []).map((row) => ({
-          value: row.record_id, label: `${row.code} ${row.title} (${RECORD_STATUS_LABEL[row.status]})`.trim(),
+          value: row.record_id, label: `${recordCode.code(row.code)} ${row.title} (${RECORD_STATUS_LABEL[row.status]})`.trim(),
         }))}
         onChange={(next) => onChange(artefactType, next)}
       />
@@ -111,7 +114,7 @@ export function ExceptionRequestModal({
   onClose: () => void;
 }) {
   const { user } = useAuth();
-  const { showToast } = useToast();
+  const showCreated = useCreatedToast(projectId, "traceability_exception");
   const people = useExceptionPeople(projectId);
   const commitTags = useCommitTags(projectId, "traceability_exception");
   const [artefactType, setArtefactType] = useState(record?.artefactType ?? "");
@@ -143,8 +146,8 @@ export function ExceptionRequestModal({
       const created = await exceptionApi.create(projectId, {
         ...values, title: values.title.trim() || null, artefact_type: artefactType, artefact_id: artefactId, rule_id: rule,
       });
-      showToast(`Exception ${created.unique_code} requested.`);
       await commitTags(created.id, tags);
+      showCreated("Exception", created, "requested");
       onCreated(created);
     } catch (err) {
       setError(toErrorMessage(err, "The exception could not be requested."));
@@ -204,6 +207,7 @@ export function ExceptionEditModal({
   projectId, exception, onSaved, onClose,
 }: { projectId: string; exception: ExceptionDetail; onSaved: (exception: ExceptionDetail) => void; onClose: () => void }) {
   const { showToast } = useToast();
+  const recordCode = useRecordCode();
   const people = useExceptionPeople(projectId);
   const [original] = useState(() => valuesOf(exception));
   const [values, setValues] = useState(original);
@@ -231,7 +235,7 @@ export function ExceptionEditModal({
   }
 
   return (
-    <Modal title={`Edit ${exception.unique_code}`} onClose={onClose} size="lg">
+    <Modal title={`Edit ${recordCode.code(exception.unique_code)}`} onClose={onClose} size="lg">
       <div className="stack">
         {!people ? <Spinner /> : (
           <FormGrid minColumn="18rem">

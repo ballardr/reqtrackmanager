@@ -247,6 +247,10 @@ An org admin can list every project belonging to the organisation — including 
 
 The **Organisation overview** dashboards (project/requirement/member counts, storage used) are visible to any member, not just admins, so it's covered under [Organisations and projects → Organisation overview](./organisations-and-projects.md#organisation-overview) instead of here.
 
+## Governance and traceability
+
+With the [Traceability & Governance module](../modules/traceability-governance-module/overview.md) on, **Organisation Admin → Governance → Profiles** applies policy, [traceability rules](../modules/traceability-governance-module/traceability-rules.md) and [matrices](../modules/traceability-governance-module/matrices-and-coverage.md) to projects, and **Organisation Admin → Traceability → Cross-project traceability** chooses what status screens [count across projects](../modules/traceability-governance-module/cross-project-traceability.md#who-sees-what).
+
 ## Where this fits
 
 See [Organisations and projects](../concepts/organisations-and-projects.md) for the containment model this page administers, and [Administering a project](./administering-a-project.md) for the project-level counterpart to everything here.

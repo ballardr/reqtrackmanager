@@ -1,0 +1,76 @@
+---
+sidebar_position: 60
+---
+
+# Matrices and coverage
+
+With the **Traceability matrices** part on, the product reports what is linked to what. It needs no traceability rules, and it stores no copy of the links: every matrix, coverage figure and column is generated from the current links when it is asked for. Only a matrix's definition is saved.
+
+## Matrices
+
+A matrix is a first column of records and one to five further columns, each reached from the column before by links. It is on the **Matrices** tab of the project's **Traceability** page.
+
+```mermaid
+flowchart LR
+    C1["First column<br/>Business Requirement"] -->|"links"| C2["Column 2<br/>Stakeholder Requirement"] -->|"links"| C3["Column 3<br/>Project Requirement"]
+```
+
+Each column chooses its record types, link types, direction and, optionally, projects. The first column can be limited by sub-type and by conditions.
+
+| Layout | What it shows |
+| --- | --- |
+| **Chain table** | One row for each path through the columns, with the gaps. |
+| **Grid** | First-column records against second-column records, for a matrix with two columns. |
+
+| A matrix |
+| --- |
+| A saved matrix from Business Requirements to the Stakeholder and Project Requirements linked to them |
+| ![The Matrices tab of the Falcon-3 Inspection Drone project with the list of matrices and the chain table of Business to project requirements below it](../../../static/img/screenshots/traceability-matrix.png) |
+
+- **Gaps only** keeps the rows with a missing link. Tag, component and project filters narrow the first column.
+- **Generate an unsaved matrix**, in the actions menu, answers a question without saving it; **Save as a matrix** keeps it.
+- A matrix downloads as CSV, PDF, Word, HTML, OpenDocument or Excel.
+- A record you may not open is never named: it is counted as *not shown*, and is not a gap.
+
+### Where saved matrices come from
+
+A project is offered its own matrices (or its parent's, when it has none), those of the [profiles](./profiles.md) that apply, and the built-in **Requirements to actions**. It can hide a built-in or optional profile matrix and show it again, but not one of an Enforced profile.
+
+## Coverage
+
+The **Coverage** tab says how complete the project's links are. It loads record types and matrices separately, since each is computed from every link and a large project takes a while.
+
+| Section | What it gives |
+| --- | --- |
+| **Record types** | For each type: records, **orphans**, the share linked and, with rules on, the share meeting the rules and how many are excepted or incomplete. |
+| **Rules** | The rules in effect, each with its results and record status. |
+| **Matrices** | For each matrix, how many first-column records reach each further column. |
+
+| Coverage |
+| --- |
+| Record types with their orphans and rule standing, the rules in effect and the reach of each matrix |
+| ![The Coverage tab of the Falcon-3 Inspection Drone project with the Record types, Rules and Matrices tables](../../../static/img/screenshots/traceability-coverage.png) |
+
+What *verified* means is for the project to say: a matrix from requirements to their verifying records, or a rule that requires such a link, measures it. A link carried over from another record counts as *inherited*, not as reached, until a person confirms it. An excepted record is counted apart, never as complete.
+
+## Orphans and link columns on every list
+
+These need only the **Traceability matrices** part, on every record list, export and record list report.
+
+- An **orphan** is a record with no link to any record that exists and is not archived. Filter a list or export with **Orphans only**; an orphan's page shows an **Orphan** badge.
+- **Link columns**: one for each link direction the listed records use, such as *Derives from* and *Is the source of*, naming the linked records by code. On screen they are in the column chooser, hidden until chosen. In an export, report and the [requirements report](../../core-features/reports-and-export.md) they are added automatically. A linked record you may not open is counted as *not shown*. Importing the file again writes nothing from them.
+
+A title that your organisation's [personal data policy](../../core-features/reports-and-export.md) leaves out of record exports is left out of a matrix file too, and the record is named by its code.
+
+## Limits
+
+| Output | Limit |
+| --- | --- |
+| Screen | 500 rows; download a file for more |
+| PDF and Word | 5,000 rows and 40 columns |
+| Other files | 50,000 rows and 250,000 cells |
+| Saved matrices | 100 for each project or profile |
+
+## Permissions
+
+Any project member can generate a matrix, saved or not, and sees the records they may view. Saving, changing, hiding and restoring a project's matrices needs **Manage project traceability**; a profile's needs **Manage organisation traceability**.

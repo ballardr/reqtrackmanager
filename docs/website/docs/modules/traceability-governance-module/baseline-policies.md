@@ -65,7 +65,7 @@ flowchart TD
 | --- | --- |
 | **Required fields** | Every record of a chosen type has each chosen field filled. A field is any column of the type's list, so a project's custom fields are included. |
 | **Required approvals** | A stage baseline: the person taking it may approve Requirements, and approval separation lets them approve each draft they created, because the stage baseline is itself the approval. A manual baseline: the Requirements are already approved. It does not judge the approval being made. |
-| **Traceability rules** | Every record meets every **Required** [traceability rule](#required-traceability-rules) that applies to it, using links a person added or confirmed. |
+| **Traceability rules** | Every record meets every **Required** [traceability rule](./traceability-rules.md) that applies to it, using links a person added or confirmed. |
 
 A module can register further checks, which then appear in the same list with no change to Governance. A check that names record types applies only to them.
 
@@ -93,9 +93,9 @@ A stage that the review-deadline sweep cannot approve because a check fails stay
 
 ## Required traceability rules
 
-A traceability rule states the links a record is expected to carry, at one of three levels. Only **Required** rules can refuse anything, and only where the policy enables the **Traceability rules** check; elsewhere a Required rule is reported as not enforced, with the reason. Rules are set up under **Project Administration → Traceability rules**, or on the **Rules** tab of a [profile](./profiles.md).
+A [traceability rule](./traceability-rules.md) states the links a record is expected to have, at one of three levels. Only **Required** rules can refuse anything, and only where the policy enables the **Traceability rules** check; elsewhere a Required rule is reported as [not enforced, with the reason](./status-and-enforcement.md#from-status-to-refusal). Rules are set up under **Project Administration → Traceability rules**, or on the **Rules** tab of a [profile](./profiles.md).
 
-A rule met only by [carried-over links](../../core-features/links-and-traceability.md#carried-over-links) is *inherited*: it fails the check until each link is confirmed or replaced.
+A rule met only by [carried-over links](../../core-features/links-and-traceability.md#carried-over-links) is *inherited*: it fails the check until each link is confirmed or replaced. A record an approved [exception](./exceptions.md) covers passes it.
 
 ## Preview a baseline
 

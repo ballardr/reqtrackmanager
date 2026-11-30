@@ -20,6 +20,7 @@ import { api } from "../../api/client";
 import type { ProjectStage } from "../../api/types";
 import { Badge } from "../../components/Badge";
 import { CellText } from "../../components/CellText";
+import { RecordCode } from "../../components/RecordCode";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
 import { InlineMessage } from "../../components/InlineMessage";
 import { LabeledSelect } from "../../components/LabeledSelect";
@@ -264,7 +265,7 @@ function PreviewResult({ result }: { result: BaselinePreview }) {
   const columns: DirectoryColumn<BaselinePreview["failures"][number]>[] = [
     {
       key: "failure_record", label: "Record", sortable: true, minWidth: "8rem",
-      render: (row) => (row.code ? <span className="text-muted">{row.code}</span> : <span className="text-muted">No code</span>),
+      render: (row) => <span className="text-muted">{row.code ? <RecordCode code={row.code} /> : "No code"}</span>,
     },
     { key: "failure_check", label: "Check", sortable: true, render: (row) => <CellText lines={2}>{row.check_name}</CellText> },
     { key: "failure_message", label: "Message", sortable: true, width: "50%", render: (row) => <CellText lines={3}>{row.message}</CellText> },

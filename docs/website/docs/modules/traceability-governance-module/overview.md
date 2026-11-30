@@ -1,0 +1,125 @@
+---
+sidebar_position: 50
+---
+
+# Overview
+
+The Traceability & Governance module has two halves that share one set of settings:
+
+- **Governance** sets policy for lifecycles, approvals, reviews and baselines, once for the organisation as **profiles**, and shows how a project stands against it in **Governance health**.
+- **Traceability** states which links records are expected to have, shows where they are missing, handles approved exceptions, and produces matrices and coverage.
+
+Each half works without the other. The one dependency is that a missing link refuses a baseline or an approval only through the [baseline policy](./baseline-policies.md).
+
+For example, an organisation requires that every project passes a requirement through *Reviewed*, that Stakeholders may also decide change requests, that requirements are reviewed at least every 90 days, and that a stage baseline is refused when a requirement has no description. It writes this once as an Enforced profile; every project follows it, and one named project is exempt.
+
+| Project admin: Baseline policy |
+| --- |
+| The checks in force for a project and the profile each comes from |
+| ![Baseline policy page of the Falcon-3 Inspection Drone project listing the Required approvals and Required fields checks and the required Description field, each with the source Regulated programmes](../../../static/img/screenshots/governance-baseline-policy.png) |
+
+## What Governance is, and is not
+
+- **It sets and enforces policy.** A policy states who may approve, which states a record must pass through, how often it is reviewed and what must be true before a baseline.
+- **It adds to the product's own rules and never removes one.** Without Governance, every record type behaves as it always has; a policy can only add approvers, require states, shorten a review interval or add a baseline check.
+- **It is not a second workflow engine.** Each record type keeps its own states, locks and permissions. Governance supplies the policy that the one shared engine applies, so a record type behaves identically whichever module owns it.
+- **It does not approve anything.** No policy, tool or setting approves a record on a person's behalf.
+
+```mermaid
+flowchart LR
+    ORG["Organisation<br/>profiles"] --> POL["Effective policy<br/>of a project"]
+    OWN["Project's own settings"] --> POL
+    DEF["Built-in default<br/>of the record type"] --> POL
+    POL --> ENG["Shared engine<br/>lifecycle · approval · review · baseline"]
+    ENG --> REC["Requirements, Change requests,<br/>Decisions, Risks and the other governed types"]
+    REC --> HLT["Governance health"]
+```
+
+## Governed record types
+
+A record type is governed when it uses the shared engine. The built-in default of each type is its behaviour before Governance existed, so a project that configures nothing sees no change.
+
+| Policy | Record types |
+| --- | --- |
+| Lifecycle | Requirement, Change request, Traceability exception, Decision, Strategy, Future State, Guiding Principle, Pain Point, Open Question, Risk, Enhancement request, Persona, Stakeholder, Stakeholder need, Element, Connection, Diagram, State machine diagram, Compliance requirement assessment, Project stage, Component stage |
+| Approval | Requirement, Change request, Traceability exception, Decision, Strategy, Future State, Guiding Principle, Pain Point, Risk, Compliance requirement assessment |
+| Review | Requirement, Risk, Compliance review, Stage phase, Stage review, Traceability exception |
+| Baseline | Every record type a baseline holds: Requirements and the records of each module that supports baselines |
+
+A module that is not enabled for a project contributes no types to it. A module installed later adds its own types with no change to Governance.
+
+## What Traceability is, and is not
+
+- **It reads the links; it does not own them.** Linking records is a [core feature](../../core-features/links-and-traceability.md). Switching Traceability off removes no link and stops no link being made.
+- **It computes status and blocks nothing.** Only the baseline policy refuses a baseline or an approval.
+- **It stores no copy of the links.** Statuses, matrices and coverage are generated when they are asked for.
+
+```mermaid
+flowchart LR
+    LINKS["Links (core)"] --> RULES["Traceability rules"]
+    RULES --> STATUS["Record status<br/>and coverage"]
+    EXC["Approved exceptions"] --> STATUS
+    LINKS --> MATRIX["Matrices, orphans,<br/>link columns"]
+    STATUS --> BASE["Baseline policy<br/>(Governance)"]
+```
+
+## Parts of the module
+
+The module has nine independently switchable parts, called [sub-components](../overview.md#sub-component-enablement-finer-grained-than-a-whole-module). When the module is enabled, all its parts are on; an administrator switches off those not wanted. A part switched off hides its screens and tools and keeps its data.
+
+| Half | Sub-component | What it provides | Needs |
+| --- | --- | --- | --- |
+| Governance | Lifecycle policies | Required states, a ban on skipping steps and a required stage workflow, in [profiles](./profiles.md) | |
+| Governance | Approval policies | Roles that may also approve a record type | |
+| Governance | Review policies | Review interval, reminder lead and default owner | |
+| Governance | Baseline policies | Checks that run before a baseline | |
+| Governance | Governance health | The Governance health page and its settings | |
+| Traceability | Traceability rules | [Rules](./traceability-rules.md), the [requirement hierarchy](./requirement-hierarchy.md) and [record status](./status-and-enforcement.md) | |
+| Traceability | Traceability exceptions | [Approved departures](./exceptions.md) from a rule | Traceability rules |
+| Traceability | Traceability matrices | [Matrices, coverage, orphans and link columns](./matrices-and-coverage.md) | |
+| Traceability | Cross-project traceability | Rules that count [links to parent and child projects](./cross-project-traceability.md) | Traceability rules |
+
+## Enabling the module
+
+Traceability & Governance is **not** enabled by default. A server administrator makes it available to an organisation, and an organisation administrator turns it on, in the same way as every module (see [Modules → Overview](../overview.md#gating-entitlement--enablement--overrides)). Disabling the module hides its screens and ends the enforcement of its policy, and deletes no data.
+
+## Roles and permissions
+
+The module contributes four roles and five permissions, in addition to the core roles. The fifth permission, **Approve traceability exceptions**, is held by organisation administrators and project managers; no module role grants it.
+
+| Role | Scope | Permission granted |
+| --- | --- | --- |
+| **Organisation Governance Manager** | Organisation | Manage organisation governance (profiles and organisation-level policy), and manage project governance in every project |
+| **Governance Manager** | Project | Manage project governance (a project's approval, review and baseline policy, its profile choices and its health settings) |
+| **Organisation Traceability Manager** | Organisation | Manage organisation traceability (profile rules and matrices, what status screens count across projects), and manage project traceability in every project |
+| **Traceability Manager** | Project | Manages the project's traceability rules and matrices |
+
+Organisation administrators hold the organisation permissions, and project administrators and managers hold the two project management permissions within their project. Any project member can read a project's governance policy, health and traceability rules. Roles are described in [Roles, groups and access control](../../concepts/roles-groups-and-access-control.md) and [Role management](../../core-features/role-management.md).
+
+## In this section
+
+Governance:
+
+- [Profiles](./profiles.md): Enforced, Default and Opt-in, targets and exemptions.
+- [Lifecycle and approval policies](./lifecycle-and-approval-policies.md): required states, skipping, stage workflows and approver roles.
+- [Review policies](./review-policies.md): interval, reminder lead and default owner.
+- [Baseline policies](./baseline-policies.md): the checks that run before a baseline.
+- [Governance health](./governance-health.md): progress per record type, reviews due and check results, in three modes.
+
+Traceability:
+
+- [Traceability rules](./traceability-rules.md): which links are expected, presets and the full editor.
+- [Requirement hierarchy](./requirement-hierarchy.md): requirement types, one rule per level and rank.
+- [Status and enforcement](./status-and-enforcement.md): record status, the three levels and what refuses.
+- [Traceability exceptions](./exceptions.md): approved departures, shown apart from met rules.
+- [Matrices and coverage](./matrices-and-coverage.md): live views, orphans and link columns.
+- [Cross-project traceability](./cross-project-traceability.md): parent and child projects, and what each person sees.
+
+Both:
+
+- [AI assistant (MCP) integration](./mcp-integration.md): the tools an AI assistant can call.
+- [Known limitations](./known-limitations.md): what the module does not do yet.
+
+## Where this fits
+
+See [Modules → Overview](../overview.md) for the module system, [Lifecycles](../../core-features/lifecycles.md) for the project-level and organisation-level lifecycle settings that profiles extend, [Stages and baselining](../../core-features/stages-and-baselining.md) for the baseline that the checks protect, and [Requirements management](../../core-features/requirements-management.md#requirement-types) for the requirement types that rules use.

@@ -19,7 +19,7 @@ sidebar_position: 55
 | **Reviews due** | The number of records past their review date, for each type with a [review schedule](./review-policies.md). |
 | **Baseline checks** | For each enabled [baseline check](./baseline-policies.md) and record type, the records checked, how many fail and the share passing. |
 
-A module that is on for the project adds its own record types with no change to Governance.
+A module that is on for the project adds its own record types with no change to Governance. With [traceability exceptions](./exceptions.md) on, a category shows how many of the requested and approved exceptions are in force, so what is excepted can be read beside the check results, which pass for excepted records.
 
 ## Only what you may read
 

@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 
+import { ProjectContext } from "../../context/ProjectContextValue";
 import { expectStressStable, stressText } from "../../testing/stressFixtures";
 import { withRouter } from "../../testing/storybook-helpers";
 import { TextStress } from "../../testing/TextStress";
@@ -59,5 +60,27 @@ export const GridLongText: Story = {
   ),
   play: async ({ canvasElement }) => {
     await expectStressStable(canvasElement);
+  },
+};
+
+/**
+ * A record of this project takes the project code the viewer sees elsewhere; one of another project keeps the code the
+ * server qualified for it.
+ */
+export const CodesFollowTheViewersRule: Story = {
+  render: () => {
+    const view = buildChain();
+    const other = view.rows[1][0].record!;
+    view.rows[1][0] = { ...view.rows[1][0], record: { ...other, project_id: "p-other", code: "CHILD-REQ-002" } };
+    return (
+      <ProjectContext.Provider value={{ terminology: {}, projectCode: "ACME" }}>
+        <ChainTable view={view} projectId={RULE_PROJECT_ID} />
+      </ProjectContext.Provider>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("link", { name: /^ACME-REQ-001 / })).toBeInTheDocument();
+    await expect(canvas.getByRole("link", { name: /^CHILD-REQ-002 / })).toBeInTheDocument();
   },
 };

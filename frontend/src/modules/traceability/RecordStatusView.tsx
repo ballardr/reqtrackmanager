@@ -27,6 +27,7 @@ import { FilterPanel } from "../../components/FilterPanel";
 import { FilterSelect } from "../../components/FilterSelect";
 import { ProjectScopeFilter } from "../../components/ProjectScopeFilter";
 import { ProjectScopeLabel } from "../../components/ProjectScopeLabel";
+import { RecordCode } from "../../components/RecordCode";
 import { cycleSort } from "../../components/sortState";
 import { LoadMoreButton } from "../../components/LoadMoreButton";
 import { Spinner } from "../../components/Spinner";
@@ -98,7 +99,7 @@ export function RecordStatusView({ projectId, artefactType, label }: { projectId
   useLoadOnChange(() => read(0), [projectId, artefactType, scope.scope, statusFilter, sort?.key, sort?.direction]);
 
   const columns: DirectoryColumn<RecordStatusSummary>[] = [
-    { key: "record_code", label: "Code", sortable: true, render: (row) => row.code || "—" },
+    { key: "record_code", label: "Code", sortable: true, render: (row) => (row.code ? <RecordCode code={row.code} ownerProjectCode={row.from_project_code} /> : "—") },
     {
       key: "record_title", label: "Record", sortable: true, minWidth: "12rem",
       render: (row) => {

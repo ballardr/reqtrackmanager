@@ -12,12 +12,12 @@ moved here from Module 5 Phase 1, and the requests in
 [issue #41](https://github.com/ballardr/reqtrackmanager/issues/41) (Q18). This plan replaces the former separate Module 7
 and Module 8 plans; Module 8 is no longer a separate number.
 
-**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28; Phases 15 and 16 done 2026-11-29; Phase 17 done 2026-11-30. **Decision tags:** every
+**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28; Phases 15 and 16 done 2026-11-29; Phases 17 and 18 done 2026-11-30. **Decision tags:** every
 decision says `Decided by: User` or `Decided by: Agent`.
 
 ## Status / Resume Here
 
-20 / 23 phases complete. Phase 18 is next.
+21 / 23 phases complete. Phase 19 is next.
 
 | # | Phase | Half | Status |
 |---|-------|------|--------|
@@ -41,7 +41,7 @@ decision says `Decided by: User` or `Decided by: Agent`.
 | 15 | Matrices, coverage + Traceability MCP tools | Traceability | [x] Done 2026-11-29 |
 | 16 | Traceability frontend UI | Traceability | [x] Done 2026-11-29 |
 | 17 | Performance testing, review and fixes (both halves) | both | [x] Done 2026-11-30 |
-| 18 | Traceability docs website coverage | Traceability | [ ] Not started |
+| 18 | Traceability docs website coverage | Traceability | [x] Done 2026-11-30 |
 | 19 | Security review | both | [ ] Not started |
 | 20 | Local CI test review (last; before the pull request) | both | [ ] Not started |
 
@@ -820,7 +820,7 @@ Tracked as its own phase (**Decided by: User**, 2026-09-21; scope **Decided by: 
 
 **Built (2026-11-26; account in `docs/decisions.md`, "Module 7 Phase 9"):**
 
-- A nested category "Traceability & Governance module" under Modules (`docs/website/docs/modules/governance-module/`): Overview, Profiles, Lifecycle and approval policies, Review policies, Baseline policies, Governance health, AI assistant (MCP) integration, Known limitations; seven Mermaid diagrams, all parsed with `scripts/mermaid_parse.mjs`. The Modules overview, Roadmap, Glossary, Lifecycles, Stages and baselining and the MCP overview point at it.
+- A nested category "Traceability & Governance module" under Modules (`docs/website/docs/modules/traceability-governance-module/`): Overview, Profiles, Lifecycle and approval policies, Review policies, Baseline policies, Governance health, AI assistant (MCP) integration, Known limitations; seven Mermaid diagrams, all parsed with `scripts/mermaid_parse.mjs`. The Modules overview, Roadmap, Glossary, Lifecycles, Stages and baselining and the MCP overview point at it.
 - Screenshots `governance-profile.png`, `governance-baseline-policy.png` and `governance-health.png` (1440×900, demo dataset).
 - **Deviations from this phase's wording (Decided by: Agent):** one page became a category; the rule-satisfaction diagram shows the check-provider registry because Traceability rules are not built (Phase 18 updates it); Known limitations says the Traceability sub-components do nothing yet.
 - **UI review (Decided by: User, mid-phase):** Governance sections are headed cards and the health page's sections are cards, so tables no longer sit as white squares on the page background; the style guide's "Pattern: policy table" states the rule.
@@ -1135,7 +1135,7 @@ Measured on Docker Desktop on a developer Mac (**Decided by: User**), one repeat
 - **Regression pass.** The existing list, link, search and edit scenarios at T2 are within the spread of two identical runs
   of the previous commit, with the same statement counts.
 
-## Phase 18 — Traceability docs website coverage
+## Phase 18 — Traceability docs website coverage (done 2026-11-30)
 
 Tracked as its own phase (**Decided by: User**, 2026-09-21; scope **Decided by: Agent**).
 
@@ -1149,8 +1149,13 @@ Tracked as its own phase (**Decided by: User**, 2026-09-21; scope **Decided by: 
 - Screenshots (standard as in Phase 9): rule configuration with presets, the per-record
   status indicator, the matrix and coverage dashboard.
 
-**Status:** not started; depends on Phase 16, on Phase 9 for the cross-link, and runs after Phase 17 so that the pages and
-screenshots show the behaviour left by its fixes.
+**Built (account in `docs/decisions.md`, "Module 7 Phase 18"):**
+
+- Six Traceability pages beside the Governance ones in `docs/website/docs/modules/traceability-governance-module/`, each
+  half a sidebar sub-category; the overview, known limitations, glossary and cross-links updated.
+- Ten new screenshots and three retaken, from a throwaway demonstration stack.
+- Fixed on the way: the demonstration's excepted record, record codes on the traceability screens, the position of module
+  columns in the requirements list and the article before a project's own term.
 
 ## Phase 19 — Security review
 

@@ -119,6 +119,8 @@ export const OffersCreateNewOnlyForACreatableType: Story = {
 /** The new record's own create dialog opens; once it reports the id the outcome is recorded in the same flow. */
 export const CreatesARecordAndRecordsTheOutcome: Story = {
   args: { api: build() },
+  // The create dialog's code is fetched on first use, which can outlast a query's wait on a loaded machine.
+  loaders: [async () => ({ dialogs: await import("./CreateLinkedRecordDialogs") })],
   beforeEach: () => {
     spyOn(api, "get").mockImplementation(async (path: string) => {
       if (path.includes("/tags")) return { names: [], suggestions: [], restricted: false, can_edit: true } as never;

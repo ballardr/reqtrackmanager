@@ -32,7 +32,7 @@ flowchart LR
 - A project administrator adjusts the list under **Project Admin → Fields & actions → Requirement types**: rename or reorder an organisation type, disable it, add a type of its own, or hide an organisation type and restore it later. A sub-project with no changes of its own shows its parent project's list; its first change copies that list into the sub-project.
 - A disabled or hidden type stays on the requirements that already have it, and cannot be chosen again.
 
-The type is part of a requirement's content, so it appears in the version history. Changing the type of an approved requirement goes through a [change request](./change-requests.md): choose **Type** among the fields to change. Each type also has a **Rank**, its priority: a lower number is higher priority (1 is the top), types with the same rank are peers, and a type with no rank sorts last. The rank, not the order of the list, decides **Sort by Type**, and report layouts can sort by it. In a project, leave the rank empty to use the organisation's. Which type must link to which is the job of traceability rules, which can use the rank.
+The type is part of a requirement's content, so it appears in the version history. Changing the type of an approved requirement goes through a [change request](./change-requests.md): choose **Type** among the fields to change. Each type also has a **Rank**, its priority: a lower number is higher priority (1 is the top), types with the same rank are peers, and a type with no rank sorts last. The rank, not the order of the list, decides **Sort by Type**, and report layouts can sort by it. In a project, leave the rank empty to use the organisation's. Which type must link to which is the job of [traceability rules](../modules/traceability-governance-module/traceability-rules.md), which can use the rank and together form the [requirement hierarchy](../modules/traceability-governance-module/requirement-hierarchy.md).
 
 ## The requirement detail page
 
@@ -54,6 +54,8 @@ A requirement's **keywords** are its [tags](tags.md): add them from the **Tags**
 ## Traceability links
 
 Links are shown and edited in the **Links** panel beside a requirement's page (see [Links and traceability](links-and-traceability.md#the-links-panel)). Requirements can be linked to each other with a typed, bidirectional relationship — e.g. "Derives from" / "Is the source of" — for real traceability between requirements, beyond the 12 seeded default link types (an organisation can define more from its admin page). A link between two approved requirements can itself be made to require a change request to add or remove, via a per-project setting, for teams that want link changes reviewed the same way content changes are.
+
+To require that links exist, and to see which requirements lack them, use [traceability rules](../modules/traceability-governance-module/traceability-rules.md) and [matrices and coverage](../modules/traceability-governance-module/matrices-and-coverage.md).
 
 Beyond requirements, any two records of a project can be linked, and an organisation can limit which kinds of record each link type may join and which link types each kind of record may use — see [Links and traceability](links-and-traceability.md).
 

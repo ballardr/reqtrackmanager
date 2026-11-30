@@ -79,7 +79,8 @@ export function RecordExceptionsCard({ projectId, artefactType, artefactId }: { 
             <Link to={`/projects/${projectId}/modules/traceability/exceptions/${exception.id}`}>
               <CellText lines={2}>{exception.title}</CellText>
             </Link>
-            {" "}<RecordCode code={exception.unique_code} />
+            {" "}
+            <span className="text-muted" style={{ fontSize: "0.8rem" }}><RecordCode code={exception.unique_code} /></span>
           </ItemRow>
         ))
       )}

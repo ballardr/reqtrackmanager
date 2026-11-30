@@ -23,7 +23,9 @@ import { useColumnChoice } from "./useColumnChoice";
 import { useContributedColumns, type ListRecords } from "./useContributedColumns";
 
 /** Columns that hold row controls, not data: they are never listed as a shown column. */
-const CONTROL_COLUMNS: ReadonlySet<string> = new Set(["actions", "preview", "select"]);
+/** The row controls that follow the data; a module's column is drawn before the first of them. */
+const TRAILING_CONTROL_COLUMNS: ReadonlySet<string> = new Set(["actions", "preview", "order"]);
+const CONTROL_COLUMNS: ReadonlySet<string> = new Set([...TRAILING_CONTROL_COLUMNS, "select"]);
 
 /** A column's name for the chooser: its `chooserLabel`, its text label, or its key. */
 function chooserName<Row>(column: DirectoryColumn<Row>): string {
@@ -53,7 +55,7 @@ export function useOptionalColumns<Row>(
   const contributed = useContributedColumns(key, records);
 
   const own = columns.filter((c) => !c.optional || choice.visible.includes(c.key));
-  const controls = own.findIndex((c) => c.key === "actions" || c.key === "preview");
+  const controls = own.findIndex((c) => TRAILING_CONTROL_COLUMNS.has(c.key));
   const at = controls === -1 ? own.length : controls;
   const drawn = [...own.slice(0, at), ...contributed.columns, ...own.slice(at)];
   // A column that is off by default needs the chooser to be reachable, even when it is the list's only optional one.

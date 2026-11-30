@@ -1,0 +1,84 @@
+---
+sidebar_position: 58
+---
+
+# Status and enforcement
+
+Every record that a [traceability rule](./traceability-rules.md) applies to has a status. It is computed from the current links each time it is read, so it needs no refresh and cannot be set by hand.
+
+## Record status
+
+| Status | Meaning |
+| --- | --- |
+| **Complete** | Every rule that applies is met. |
+| **Excepted** | A rule is not met and an approved [exception](./exceptions.md) covers it. It is not coverage, and is never shown as met. |
+| **Inherited** | A rule is met only through links carried over from another record, which no person has confirmed. |
+| **Incomplete** | A rule is not met. |
+| **Not applicable** | No rule applies. |
+
+Where rules differ, the record shows the most serious: Incomplete, then Inherited, then Excepted, then Complete.
+
+```mermaid
+flowchart LR
+    R["A rule and the record's links"] --> S{"Does it hold?"}
+    S -->|"yes, with confirmed links"| M["Met"]
+    S -->|"yes, only with carried-over links"| I["Inherited"]
+    S -->|"no"| U["Not met"]
+    I -->|"Confirm link"| M
+    I --> E["Excepted<br/>(approved exception)"]
+    U --> E
+```
+
+A link carried over, for example when a requirement's alias is made independent, has a note saying where it came from. [Confirm link](../../core-features/links-and-traceability.md#carried-over-links) removes the note.
+
+## Where status is shown
+
+| Place | What it shows |
+| --- | --- |
+| **Traceability** column on record lists | Each record's status. Shown by default where a rule applies; it can be hidden in the column chooser. |
+| **Traceability** card on a record | Every rule that applies, each link requirement with how many records are linked, and where a Required rule is enforced. |
+| **Traceability → Coverage** | Figures per record type and per rule, and the status of every record of a type with **Show record status**, which filters by status and by project. |
+
+| A record's status |
+| --- |
+| The Traceability card of an excepted requirement, naming the exception that covers it, with the Exceptions card beneath |
+| ![A requirement page of the Falcon-3 Inspection Drone project with a Traceability card marked Excepted, listing each rule with its level and link counts, and an Exceptions card with a covering exception](../../../static/img/screenshots/traceability-record-status.png) |
+
+| Status on a record list |
+| --- |
+| The Traceability column of the requirements list, with an excepted record shown apart from complete ones |
+| ![The requirements list of the Falcon-3 Inspection Drone project with a Traceability column showing Complete, Incomplete and Excepted](../../../static/img/screenshots/traceability-list-column.png) |
+
+## Enforcement levels
+
+| Level | Effect |
+| --- | --- |
+| **Informational** | Records that do not meet the rule are reported. |
+| **Warning** | They are highlighted. |
+| **Required** | A baseline or an approval can be refused, where the baseline policy runs the traceability check. |
+
+No level stops a record being created, edited or linked.
+
+## From status to refusal
+
+A Required rule refuses something only when a [baseline policy](./baseline-policies.md) in force runs the **Traceability rules** check. The rules table and each record say which it is:
+
+| Shown | Meaning |
+| --- | --- |
+| **Enforced at** | Where the rule refuses: stage baselines, manual baselines, manual approvals, automated approvals. |
+| **Not enforced: Baseline policies are off** | The Baseline policies part is disabled. |
+| **Not enforced: The baseline policy does not run the traceability check** | No policy in force enables it. |
+| **Not enforced: No enabled check covers this record type** | The record type is in none of the baselines or approvals the check runs for. |
+| **Not enforced: The rule is switched off or hidden** | The rule is not in effect. |
+| **Not enforced: The rule needs cross-project traceability, which is off** | The rule can be met only by a link into another project. |
+
+```mermaid
+flowchart TD
+    A["A stage or manual baseline, or an approval"] --> C{"Does the baseline policy run<br/>the traceability check here?"}
+    C -->|no| OK["Proceeds"]
+    C -->|yes| R{"Every Required rule met<br/>or excepted, for every record covered?"}
+    R -->|yes| OK
+    R -->|no| NO["Refused, naming each record and rule<br/>Nothing is approved or stored"]
+```
+
+Informational and Warning rules never refuse. An **Inherited** record fails the check; an **Excepted** one passes it.

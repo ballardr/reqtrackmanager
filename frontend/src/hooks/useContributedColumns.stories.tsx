@@ -9,7 +9,10 @@ import { useOptionalColumns } from "./useOptionalColumns";
 
 interface Row { id: string; name: string; from_project_id?: string }
 const ROWS: Row[] = [{ id: "req-1", name: "Respond quickly" }, { id: "req-2", name: "Encrypt at rest" }];
-const COLUMNS: DirectoryColumn<Row>[] = [{ key: "name", label: "Name", render: (row) => row.name }];
+const COLUMNS: DirectoryColumn<Row>[] = [
+  { key: "name", label: "Name", render: (row) => row.name },
+  { key: "order", label: "Reorder", render: () => null },
+];
 
 /** A record list whose columns include the ones modules add for its records. */
 function Host() {
@@ -55,6 +58,8 @@ export const ModuleColumnShownLinkColumnOffered: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole("columnheader", { name: "Traceability" })).toBeInTheDocument();
     await expect(canvas.getByText("Excepted")).toBeInTheDocument();
+    // A module's column is data, so it comes before the row's controls.
+    await expect(canvas.getAllByRole("columnheader").map((header) => header.textContent)).toEqual(["Name", "Traceability", "Reorder"]);
     await expect(canvas.queryByRole("columnheader", { name: "Derives from" })).not.toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "Choose columns" }));
     const dialog = await screen.findByRole("dialog", { name: "Columns" });
