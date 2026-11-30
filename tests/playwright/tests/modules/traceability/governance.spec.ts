@@ -326,3 +326,82 @@ test.describe("Governance", () => {
     await expect(page.getByRole("link", { name: "Project status", exact: true })).toHaveCount(0);
   });
 });
+
+test.describe("Required groups", () => {
+  test("a profile puts an organisation group and a group of its own into a project, which cannot change their roles", async ({ page }) => {
+    test.setTimeout(90_000);
+    const { suffix, org, project, adminHeaders } = await setUpOrg(page, "GovGroups", false, MODULE_NAME);
+    const orgGroupName = `Safety ${suffix}`;
+    const profileName = `Assured delivery ${suffix}`;
+    const group = await page.request.post(`${API_BASE_URL}/api/v1/orgs/${org.id}/groups`, {
+      headers: adminHeaders, data: { name: orgGroupName },
+    });
+    expect(group.ok(), await group.text()).toBeTruthy();
+
+    const accessDialog = page.getByRole("dialog", { name: "Project access changes" });
+    const requiredGroups = page.getByRole("table", { name: "Required groups" });
+
+    await test.step("require a group the profile defines, seeing the access it gives before it is saved", async () => {
+      await page.goto(orgAdminUrl(org.id));
+      await selectOrgAdminGroup(page, "Profiles", "Governance");
+      await createProfile(page, profileName, "Enforced");
+      await page.getByRole("tab", { name: "Required groups" }).click();
+      await page.getByRole("button", { name: "Add required group" }).click();
+      const dialog = page.getByRole("dialog", { name: "Add required group" });
+      await dialog.getByLabel("Group type").selectOption({ label: "New project group" });
+      await dialog.getByLabel("Group name").fill("Safety team");
+      await dialog.getByRole("button", { name: "Roles", exact: true }).click();
+      await page.getByRole("checkbox", { name: "Roles: Member", exact: true }).check();
+      await page.keyboard.press("Escape");
+      await dialog.getByRole("button", { name: "Save" }).click();
+      await expect(accessDialog.getByText("New project group: Safety team")).toBeVisible();
+      await accessDialog.getByRole("button", { name: "Apply change" }).click();
+      await expect(requiredGroups.getByText("Safety team")).toBeVisible();
+    });
+
+    await test.step("require an existing organisation group", async () => {
+      await page.getByRole("button", { name: "Add required group" }).click();
+      const dialog = page.getByRole("dialog", { name: "Add required group" });
+      await dialog.getByRole("combobox", { name: "Organisation group" }).fill(orgGroupName);
+      await page.getByRole("option", { name: new RegExp(orgGroupName) }).click();
+      await dialog.getByRole("button", { name: "Roles", exact: true }).click();
+      await page.getByRole("checkbox", { name: "Roles: Stakeholder", exact: true }).check();
+      await page.keyboard.press("Escape");
+      await dialog.getByRole("button", { name: "Save" }).click();
+      await expect(accessDialog.getByText(`${orgGroupName} gains Stakeholder`)).toBeVisible();
+      await accessDialog.getByRole("button", { name: "Apply change" }).click();
+      await expect(requiredGroups.getByText(orgGroupName)).toBeVisible();
+    });
+
+    await test.step("the project holds both groups, marked as required, and cannot delete or change them", async () => {
+      await page.goto(`${projectAdminUrl(project.id)}/groups`);
+      const row = page.getByRole("row", { name: /Safety team/ });
+      await expect(row.getByText("Required")).toBeVisible();
+      await expect(row.getByRole("button", { name: "Safety team's roles" })).toHaveCount(0);
+      await row.getByText("Safety team").click();
+      const panel = page.getByRole("dialog", { name: /Safety team/ });
+      await expect(panel.getByRole("button", { name: /Delete group/ })).toHaveCount(0);
+      await page.goto(`${projectAdminUrl(project.id)}/members`);
+      const member = page.getByRole("row", { name: new RegExp(orgGroupName) });
+      await expect(member.getByText("Required")).toBeVisible();
+      await expect(member.getByRole("button", { name: `Actions for ${orgGroupName}` })).toHaveCount(0);
+    });
+
+    await test.step("removing a requirement withdraws its role and leaves the defined group to the project", async () => {
+      await page.goto(orgAdminUrl(org.id));
+      await selectOrgAdminGroup(page, "Profiles", "Governance");
+      await page.getByRole("row", { name: new RegExp(profileName) }).getByText(profileName).click();
+      await page.getByRole("tab", { name: "Required groups" }).click();
+      await page.getByRole("button", { name: "Actions for Safety team" }).click();
+      await page.getByRole("menuitem", { name: "Remove requirement" }).click();
+      await page.getByRole("dialog", { name: "Remove requirement" }).getByRole("button", { name: "Remove requirement" }).click();
+      await expect(accessDialog.getByText("Safety team loses Member")).toBeVisible();
+      await accessDialog.getByRole("button", { name: "Apply change" }).click();
+      await expect(requiredGroups.getByText("Safety team")).toHaveCount(0);
+      await page.goto(`${projectAdminUrl(project.id)}/groups`);
+      const row = page.getByRole("row", { name: /Safety team/ });
+      await expect(row).toBeVisible();
+      await expect(row.getByText("Required")).toHaveCount(0);
+    });
+  });
+});

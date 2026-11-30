@@ -20,7 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.deps import get_current_user
+from app.deps import get_current_user, used_personal_access_token
 from app.models.enums import ModuleEntitlementPolicy, ServerRole
 from app.models.module import OrganizationModuleEntitlement
 from app.models.organization import Organization
@@ -32,6 +32,7 @@ from app.modules.registry import (
     is_module_entitled,
     resolve_default_project_enabled,
 )
+from app.services import managed_grants
 from app.services.audit import log_event
 from app.services.branding import get_server_settings
 from app.services.module_defaults import (
@@ -192,6 +193,7 @@ def get_module_entitlement_policy(
 def update_module_entitlement_policy(
     payload: ModuleEntitlementPolicyUpdate,
     current_user: User = Depends(require_server_role(ServerRole.MODULE_ADMINISTRATOR)),
+    by_token: bool = Depends(used_personal_access_token),
     db: Session = Depends(get_db),
 ):
     """Sets the deployment-wide default module entitlement policy.
@@ -204,6 +206,7 @@ def update_module_entitlement_policy(
         db, entity_type="system", entity_id="platform", action="module_entitlement_policy_updated",
         actor_id=current_user.id, detail={"default_module_entitlement_policy": payload.default_module_entitlement_policy.value},
     )
+    managed_grants.sync_every_organization(db, actor=current_user, by_token=by_token)
     db.commit()
     db.refresh(server_settings)
     return server_settings
@@ -263,6 +266,7 @@ def list_org_module_entitlements(
 def update_org_module_entitlement(
     organization_id: UUID, module_key: str, payload: OrgModuleEntitlementUpdate,
     current_user: User = Depends(require_server_role(*_ENTITLEMENT_ROLES)),
+    by_token: bool = Depends(used_personal_access_token),
     db: Session = Depends(get_db),
 ):
     """Sets an explicit server-tier entitlement override for one organisation/module pair.
@@ -297,6 +301,7 @@ def update_org_module_entitlement(
             "role_used": server_role_used(db, current_user, *_ENTITLEMENT_ROLES),
         },
     )
+    managed_grants.sync_organization(db, organization_id, actor=current_user, by_token=by_token)
     db.commit()
     db.refresh(row)
     return _org_entitlement_out(db, organization_id, definition, True)
@@ -329,6 +334,7 @@ def list_server_module_default_states(
 def update_server_module_default(
     module_key: str, payload: ServerModuleDefaultUpdate,
     current_user: User = Depends(require_server_role(ServerRole.MODULE_ADMINISTRATOR)),
+    by_token: bool = Depends(used_personal_access_token),
     db: Session = Depends(get_db),
 ):
     """Sets the server-wide default for one module. Organisations with their own choice keep it;
@@ -348,6 +354,7 @@ def update_server_module_default(
             "project_default_enabled": payload.project_default_enabled,
         },
     )
+    managed_grants.sync_every_organization(db, actor=current_user, by_token=by_token)
     db.commit()
     return ServerModuleDefaultOut(
         module_key=module_key, name=definition.name, description=definition.description,
@@ -359,6 +366,7 @@ def update_server_module_default(
 def apply_server_module_defaults(
     payload: ApplyServerModuleDefaultsRequest,
     current_user: User = Depends(require_server_role(ServerRole.MODULE_ADMINISTRATOR)),
+    by_token: bool = Depends(used_personal_access_token),
     db: Session = Depends(get_db),
 ):
     """Writes the server-wide defaults into every existing organisation, replacing each
@@ -373,6 +381,7 @@ def apply_server_module_defaults(
         actor_id=current_user.id,
         detail={"module_key": payload.module_key, "organizations_changed": changed, "rows_written": written},
     )
+    managed_grants.sync_every_organization(db, actor=current_user, by_token=by_token)
     db.commit()
     return ApplyServerModuleDefaultsOut(organizations_changed=changed, rows_written=written)
 

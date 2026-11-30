@@ -37,6 +37,7 @@ from app.modules.seams import (
     BaselineCheckProvider,
     GovernanceSeam,
     HealthProvider,
+    ManagedGroupProvider,
     ModuleAdministrativePermission,
     PolicyResolver,
     ProfileContributor,
@@ -2629,6 +2630,8 @@ class ModuleDefinition:
         stage_workflow_references: `references(db, workflow_id)` returns the names of what refers to an organisation stage
             workflow (a governance profile that requires it), so the workflow cannot be deleted while it is referenced
             (`get_stage_workflow_references`). `None` for a module that refers to none.
+        managed_group_providers: `ManagedGroupProvider`s: groups the module requires projects to hold, with their roles
+            (`get_managed_group_providers`; granted and locked by `services.managed_grants`).
     """
 
     key: str
@@ -2726,6 +2729,7 @@ class ModuleDefinition:
     record_list_filters: tuple[RecordListFilter, ...] = field(default=())
     record_column_contributors: tuple[RecordColumnContributor, ...] = field(default=())
     stage_workflow_references: Callable[[Session, uuid.UUID], list[str]] | None = None
+    managed_group_providers: tuple[ManagedGroupProvider, ...] = field(default=())
 
     def __post_init__(self) -> None:
         """Rejects a sub-component `requires` list that names an unknown key, the sub-component itself or forms a cycle,
@@ -5133,3 +5137,12 @@ def list_enabled_module_roles(
             if role.scope == scope:
                 result.append((definition.key, role))
     return result
+
+
+def get_managed_group_providers() -> list[tuple[str, ManagedGroupProvider]]:
+    """Every module's `managed_group_providers` as `("<module_key>:<key>", provider)` in registry order."""
+    return [
+        (f"{key}:{provider.key}", provider)
+        for key, definition in get_module_registry().items()
+        for provider in definition.managed_group_providers
+    ]

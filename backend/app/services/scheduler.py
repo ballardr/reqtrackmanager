@@ -2,8 +2,9 @@
 Module: services.scheduler
 
 APScheduler wiring for the date-driven background checks: the review reminder sweep (C-R-08; requirement reviews and, through
-the review engine, every other type's reviews and the phase schedules of stages and component tracks) and the project-stage
-review-deadline auto-approval sweep (C-R-05).
+the review engine, every other type's reviews and the phase schedules of stages and component tracks), the project-stage
+review-deadline auto-approval sweep (C-R-05), the reset-token purge and the hourly reconciliation of required groups
+(`services.managed_grants`), which converges access after a change that no route reconciled.
 
 Design decisions:
 - Runs in-process in the single backend uvicorn process through `AsyncIOScheduler`, sharing the app's event loop; there is
@@ -21,6 +22,7 @@ from apscheduler.triggers.cron import CronTrigger
 from app.database import SessionLocal
 from app.modules.registry import ModuleScheduledJob, get_all_module_scheduled_jobs
 from app.services.credential_reset import purge_spent_tokens
+from app.services.managed_grants import reconcile_all
 from app.services.reviews import send_due_review_reminders
 from app.services.stages import auto_approve_overdue_stage_reviews
 
@@ -54,6 +56,15 @@ def _run_credential_token_purge() -> None:
         db.close()
 
 
+def _run_managed_grants() -> None:
+    """Opens a DB session and reconciles every organisation's required groups (`services.managed_grants.reconcile_all`)."""
+    db = SessionLocal()
+    try:
+        reconcile_all(db)
+    finally:
+        db.close()
+
+
 def _run_module_job(job: ModuleScheduledJob) -> None:
     """Opens a DB session and runs one module-contributed sweep
  — the generic counterpart of
@@ -67,8 +78,8 @@ def _run_module_job(job: ModuleScheduledJob) -> None:
 
 
 def start_scheduler() -> None:
-    """Starts the daily review-reminder, stage-deadline and reset-token purge sweeps, plus
-    every registered module's own declared scheduled jobs.
+    """Starts the daily review-reminder, stage-deadline and reset-token purge sweeps, the hourly required-group
+    reconciliation, plus every registered module's own declared scheduled jobs.
 
     Called once from `main.py`'s lifespan startup.
     """
@@ -77,6 +88,7 @@ def start_scheduler() -> None:
     _scheduler.add_job(_run_review_reminders, CronTrigger(hour=1, minute=0), id="review_reminders")
     _scheduler.add_job(_run_stage_auto_approval, CronTrigger(hour=1, minute=15), id="stage_auto_approval")
     _scheduler.add_job(_run_credential_token_purge, CronTrigger(hour=1, minute=30), id="credential_token_purge")
+    _scheduler.add_job(_run_managed_grants, CronTrigger(minute=37), id="managed_grants")
     for module_key, job in get_all_module_scheduled_jobs():
         _scheduler.add_job(
             _run_module_job, CronTrigger(hour="*" if job.hour is None else job.hour, minute=job.minute),

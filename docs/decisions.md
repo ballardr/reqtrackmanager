@@ -20984,3 +20984,72 @@ Asked at the start of the phase:
 
 **Tests.** `test_traceability_rules.py` (availability for project and organisation); stories `TemplateChooserModal` (what each template builds, preselection and unavailable types), `RuleFormModal`, `MatrixFormModal`, `MatricesTab`, `ProjectRulesPanel`, `ProfileRulesTab`, `ProfileMatricesTab`; `traceability-screens.spec.ts`. Every template was also saved once against the demonstration data.
 
+
+## Module 7: policy control and policy files added to the plan (2026-12-01)
+
+- **Decided by: User.** The organisation controls, per policy kind with project exemptions, whether projects define their own policies; policies of a disallowed kind are kept but not in effect.
+- **Decided by: User.** Projects can own named governance profiles and apply them to child projects, where the organisation allows it.
+- **Decided by: User.** Policies export and import as files at organisation and project level; a full module setup file carries all configuration, including related core settings, and no records.
+- **Decided by: Agent.** These are four unstarted phases (26 to 29) after the group phases, so the file formats cover them. Open choices are listed in each phase and settled at its start.
+
+## Module 7 (Traceability & Governance) Phase 24: required groups (2026-12-01)
+
+A governance profile lists groups that every project it applies to must hold, each with project, module or custom roles:
+an existing organisation group, or a project group the profile defines and project managers populate. Contract:
+`docs/modules.md` §4l17 and §4l18.
+
+**Decided by: User** (asked before building):
+
+| Question | Answer |
+|---|---|
+| A profile stops applying (exemption, opt-out, retargeting, requirement removed, profile deleted) | The roles are withdrawn. A defined project group stays, with its members and without those roles, and is the project's to edit until the requirement returns. A role granted before the requirement named it stays |
+| A defined group's name is already taken in a project | A second group is created with a suffix, `Name (Profile)`. The existing group is never taken over |
+| Withdrawal would leave a project without a project manager | That one role stays as an ordinary grant and is audited. No change is ever refused for this |
+| An organisation group or custom role that a profile requires is deleted | Refused, naming the profiles (SCIM deletion included) |
+| A project manager switches the module, or the Required groups part, off for the project | The required groups are withdrawn, as every other governance policy stops applying |
+| Project groups could not hold module or custom roles | Core is extended so they can, with manual controls on every project group (users and groups parity) |
+| Access tokens | Read only. Setting or removing a required group, and any change (profile or module switch) that would grant or withdraw access, needs a signed-in person |
+
+**Decided by: Agent:**
+
+- Grants are ordinary rows of the role tables, written by core `services/managed_grants.py`, so permission resolution is
+  unchanged. `managed_grants` records who owns each row; `managed_project_groups` remembers each defined group. The
+  module only states what is required (`ModuleDefinition.managed_group_providers`).
+- A new sub-component, `required_groups`, switches the part on and off like every other policy.
+- Two profiles that define a group of the same name get two groups: sharing one would give one profile's members the
+  other's roles.
+- Reconciliation runs in the transaction of every change that can move access (profile changes, project choices,
+  project creation, import, move, every module switch), and hourly as a safety net.
+- The profile screens preview a change by making it in a savepoint that is rolled back, so the preview is the change.
+- A project's managers are told when someone who is not one of them changes the project's access this way.
+- Project bundles carry a defined group, which requirement it belongs to and its own roles, never a role a requirement
+  granted. Membership is exported as a reference only and is not replayed on import, the existing rule for every
+  project group (an email match must not grant access). Template copies keep members, as they do for every group.
+- A new organisation's bundle import did not carry custom role definitions, so a policy naming one lost the role. The
+  organisation bundle now carries the definitions (never the grants); a merge keeps the organisation's own.
+- Found and fixed on the way: SCIM group deletion skipped the module deletion guards; Risk alerts and the compliance
+  officer notification missed people holding the role through a group.
+
+**Security review (identify, verify, remediate).** Access control, tenant isolation, audit, bundle import, tokens.
+
+| Identified | Verified and remedied |
+|---|---|
+| A governance manager who cannot assign roles can require a group, or add themselves to a required organisation group's roles, and so gain project access | Accepted (**Decided by: User**, 2026-11-30); access-control policy, Known Gap 14 |
+| A project manager can lift an Enforced required group by switching the module off in the project | Accepted (**Decided by: User**); Known Gap 15. The switch and every withdrawal are audited |
+| A project manager controls who is in a defined group, and so who holds its roles | By design; the same right adds any member to any project group. Phase 25 states it where groups approve |
+| A group or role of another organisation | Refused when stored (422) and re-checked when granted |
+| A token changing access | Refused: required-group writes refuse tokens; other changes are rolled back with 403 when they would alter access |
+| Locked grants altered through another route | The project group role, delete, org group role and custom role grant routes check the lock; tests cover each |
+| An imported bundle granting access | An import grants nothing by email; requirement-owned roles are not carried; an Enforced profile is never relaxed |
+| A module role of a switched-off module, or an organisation-scoped role | Not offered, not granted |
+
+Tests: `modules/traceability/tests/test_governance_required_groups.py`, the stories of the new and changed screens and
+`governance.spec.ts` ("Required groups").
+
+## Module 7: an Enforced profile keeps the module on (2026-12-01)
+
+- **Decided by: User.** While an Enforced profile applies to a project, the module cannot be switched off there until the
+  profile no longer applies, and the organisation module settings warn before switching off. This replaces the Phase 24
+  answer that the project switch withdraws required groups. Not yet built.
+- **Decided by: Agent.** A sub-phase before group approvers, because it affects every Enforced policy and an "only these
+  may approve" restriction would otherwise be liftable the same way. Open choices are settled at its start.

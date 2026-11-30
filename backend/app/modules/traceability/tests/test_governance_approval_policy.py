@@ -15,6 +15,7 @@ from sqlalchemy import select
 
 from app.database import SessionLocal
 from app.models.audit import AuditEvent
+from app.models.custom_role import CustomRoleDefinition
 from app.modules import registry
 from app.modules.traceability import bundle
 from app.modules.traceability.models import GovernanceApprovalPolicy, GovernanceApprovalPolicyRole, GovernanceProfile
@@ -775,8 +776,12 @@ def test_a_profiles_rows_travel_in_the_organisation_bundle(client, admin_token):
         policy = db.scalars(select(GovernanceApprovalPolicy).where(GovernanceApprovalPolicy.profile_id == new_profile.id)).one()
         roles = db.scalars(select(GovernanceApprovalPolicyRole).where(GovernanceApprovalPolicyRole.policy_id == policy.id)).all()
         assert policy.artefact_type == "requirement"
-        # The custom role belongs to the source organisation and is not recreated, so only the project role came across.
-        assert sorted((r.role_kind, r.role_key) for r in roles) == [("project", "stakeholder")]
+        # The custom role travels with the organisation, so the policy names the new organisation's copy of it.
+        assert sorted(r.role_kind for r in roles) == ["custom", "project"]
+        copied = next(r.role_key for r in roles if r.role_kind == "custom")
+        assert copied != custom
+        role = db.get(CustomRoleDefinition, uuid.UUID(copied))
+        assert role is not None and role.organization_id == uuid.UUID(new_org)
     finally:
         db.close()
 

@@ -1166,26 +1166,15 @@ def complete_review(
 
 def get_effective_compliance_officers(db: Session, project_id: uuid.UUID) -> set[uuid.UUID]:
     """Users who should be notified as a project's compliance officers
-    (§18) — this project's effective project managers (who already hold
-    every Compliance Officer capability via `require_module_role`'s own
-    composition) union anyone holding a direct `compliance_officer`
-    `UserModuleRole` grant on this project. Not an authorization check —
-    see this module's own docstring for why "misses an edge case" here is
-    only a missed notification, not a security gap."""
-    from app.models.module_role import UserModuleRole
-    from app.services.rbac import get_effective_project_managers
+    (§18): this project's effective project managers (who hold every
+    Compliance Officer capability through `require_module_role`'s own
+    composition) and everyone holding the `compliance_officer` role on this
+    project, directly or through a group. Not an authorization check."""
+    from app.services.rbac import get_effective_project_managers, module_role_holder_ids
 
-    ids = get_effective_project_managers(db, project_id)
-    ids.update(
-        db.scalars(
-            select(UserModuleRole.user_id).where(
-                UserModuleRole.project_id == project_id,
-                UserModuleRole.module_key == "compliance",
-                UserModuleRole.role_key == "compliance_officer",
-            )
-        ).all()
+    return get_effective_project_managers(db, project_id) | module_role_holder_ids(
+        db, project_id, "compliance", "compliance_officer"
     )
-    return ids
 
 
 def get_effective_compliance_managers(db: Session, organization_id: uuid.UUID) -> set[uuid.UUID]:

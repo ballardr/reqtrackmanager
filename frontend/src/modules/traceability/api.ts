@@ -8,6 +8,7 @@
  */
 import { api } from "../../api/client";
 import type {
+  AccessPreview,
   ApproverRole,
   BaselineFields,
   BaselineKind,
@@ -24,9 +25,11 @@ import type {
   Profile,
   ProfileApproval,
   ProfileBaseline,
+  ProfileChange,
   ProfileCreateValues,
   ProfileDetail,
   ProfileLifecycle,
+  ProfileRequiredGroups,
   ProfileReview,
   ProfileStageWorkflow,
   ProfileTarget,
@@ -36,6 +39,7 @@ import type {
   ProjectBaseline,
   ProjectProfiles,
   ProjectReview,
+  RequiredGroupValues,
   ReviewSettingsValues,
   StageWorkflowMode,
 } from "./types";
@@ -59,6 +63,18 @@ export const profileApi = {
     api.post<ProfileDetail>(`${profileUrl(organizationId, profileId)}/exemptions`, values),
   removeExemption: (organizationId: string, profileId: string, projectId: string) =>
     api.delete<ProfileDetail>(`${profileUrl(organizationId, profileId)}/exemptions/${projectId}`),
+  /** Which projects' access a change would alter, without making it. */
+  previewAccess: (organizationId: string, profileId: string, change: ProfileChange) =>
+    api.post<AccessPreview>(`${profileUrl(organizationId, profileId)}/access-preview`, change),
+
+  requiredGroups: (organizationId: string, profileId: string) =>
+    api.get<ProfileRequiredGroups>(`${profileUrl(organizationId, profileId)}/required-groups`),
+  addRequiredGroup: (organizationId: string, profileId: string, values: RequiredGroupValues) =>
+    api.post<ProfileRequiredGroups>(`${profileUrl(organizationId, profileId)}/required-groups`, values),
+  updateRequiredGroup: (organizationId: string, profileId: string, id: string, values: RequiredGroupValues) =>
+    api.put<ProfileRequiredGroups>(`${profileUrl(organizationId, profileId)}/required-groups/${id}`, values),
+  removeRequiredGroup: (organizationId: string, profileId: string, id: string) =>
+    api.delete<ProfileRequiredGroups>(`${profileUrl(organizationId, profileId)}/required-groups/${id}`),
 
   lifecycle: (organizationId: string, profileId: string) =>
     api.get<ProfileLifecycle>(`${profileUrl(organizationId, profileId)}/lifecycle`),
@@ -111,6 +127,9 @@ export const projectGovernanceApi = {
   /** Opts out of a Default profile (`false`), in to an Opt-in profile (`true`) or clears the choice (`null`). */
   setChoice: (projectId: string, profileId: string, optedIn: boolean | null) =>
     api.put<ProjectProfiles>(`${projectBase(projectId)}/profiles/${profileId}/choice`, { opted_in: optedIn }),
+  /** What a choice would do to the project's access, without making it. */
+  previewChoice: (projectId: string, profileId: string, optedIn: boolean | null) =>
+    api.post<AccessPreview>(`${projectBase(projectId)}/profiles/${profileId}/access-preview`, { opted_in: optedIn }),
 
   approval: (projectId: string) => api.get<ProjectApproval>(`${projectBase(projectId)}/approval-policies`),
   /** Sets the project's own roles for a type; `null` follows the nearest ancestor project. */

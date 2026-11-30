@@ -394,6 +394,7 @@ class ModuleDefinition:
     baseline_check_providers: tuple[BaselineCheckProvider, ...] = ()  # checks run before a baseline (§4l16)
     policy_resolvers: tuple[PolicyResolver, ...] = ()  # which policy applies at each core engine seam (§4l16)
     profile_contributors: tuple[ProfileContributor, ...] = ()  # policy tables a governance profile can own (§4l17)
+    managed_group_providers: tuple[ManagedGroupProvider, ...] = ()  # groups your module requires projects to hold (§4l18)
     health_providers: tuple[HealthProvider, ...] = ()  # how your record types report progress to governance health (§4l17)
     record_list_filters: tuple[RecordListFilter, ...] = ()  # named filters every record list offers (§4l17)
     record_column_contributors: tuple[RecordColumnContributor, ...] = ()  # read-only columns on every record list, export and report (§4l17)
@@ -1833,6 +1834,42 @@ flowchart LR
 ```
 
 A record list passes `records` to `useOptionalColumns` and `artefactType` to `TagFilterField`; a record page passes `record` to `DetailLayout`. A view computed from links or approvals reads again when `api/recordChanges` signals.
+
+### 4l18. Groups a module requires of projects
+
+A module that requires projects to hold groups registers a `ManagedGroupProvider` (`ModuleDefinition.managed_group_providers`,
+`modules/seams.py`); core `services/managed_grants.py` does the rest and imports no module. Traceability & Governance's
+required groups (`modules/traceability/required_groups.py`, sub-component `required_groups`) are the one user.
+
+```mermaid
+flowchart LR
+    P["Provider: required_groups(project)"] --> R["services/managed_grants<br/>reconcile"]
+    R --> G["Defined project group<br/>(created, renamed)"]
+    R --> W["Role tables<br/>project, module, custom"]
+    R --> M["managed_grants<br/>who owns each row"]
+    W --> B["services/rbac<br/>unchanged resolution"]
+    M --> L["Locks on group and role routes"]
+```
+
+| Provider member | Answers |
+|---|---|
+| `required_groups(db, project)` | The organisation groups and defined project groups the project must hold now, with their roles; empty while the part is off |
+| `has_requirements(db, organization_id)` | Whether reconciliation has anything to do |
+| `portable_ref` / `resolve_ref` | The requirement behind a defined group, in project bundles |
+| `names_requiring_org_group` / `_custom_role` | What blocks deleting an organisation group or custom role |
+
+- **A module reconciles after its own changes.** Call `sync_organization` or `sync_project` before committing, passing
+  whether a personal access token made the request: a token's change is refused when it would alter access. `preview`
+  runs a change in a rolled-back savepoint and returns what it would do. Core reconciles on project creation, import and
+  move, on every module and sub-component switch, and hourly.
+- **Locks.** A defined group cannot be deleted or have its roles changed; a required organisation group cannot lose a
+  required role. Members of a defined group stay the project's.
+- **Withdrawal** keeps a role granted before the requirement, keeps a defined group and its members, and never leaves a
+  project without a project manager.
+- **Project groups hold module and custom roles** (`project_group_module_roles`, `project_group_custom_role_grants`),
+  resolved by `services/rbac.py`. To list the holders of a project-scoped module role (a notification's recipients), use
+  `rbac.module_role_holder_ids`, which includes both kinds of group; reading `UserModuleRole` alone misses them.
+- **Bundles and template copies** carry a defined group with its requirement and its own roles, never a granted one.
 
 ### 4l13. External references on every record
 

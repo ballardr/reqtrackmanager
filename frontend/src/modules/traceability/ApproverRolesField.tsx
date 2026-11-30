@@ -1,7 +1,8 @@
 /**
  * Module: modules/traceability/ApproverRolesField
  *
- * The roles an approval policy names, as a labelled multi-select, and the chips that show a chosen set in a table cell.
+ * The roles an approval policy names or a required group holds, as a labelled multi-select, and the chips that show a
+ * chosen set in a table cell.
  *
  * Responsibilities:
  * - `ApproverRolesField`: list the roles the organisation offers under their kind (project, module, custom), with
@@ -31,9 +32,10 @@ const NO_LONGER_OFFERED = "No longer offered";
  * @param value The chosen roles.
  * @param onChange Called with the new chosen set after a role is ticked or cleared.
  * @param disabled Makes every role unavailable (a read-only view).
+ * @param required Marks the field required.
  */
 export function ApproverRolesField({
-  label, help, options, value, onChange, disabled,
+  label, help, options, value, onChange, disabled, required,
 }: {
   label: string;
   help: string;
@@ -41,6 +43,7 @@ export function ApproverRolesField({
   value: ApproverRole[];
   onChange: (next: ApproverRole[]) => void;
   disabled?: boolean;
+  required?: boolean;
 }) {
   const controlId = useId();
   const chosen = new Set(value.map(roleId));
@@ -69,7 +72,7 @@ export function ApproverRolesField({
   });
 
   return (
-    <FieldShell label={label} controlId={controlId} help={help}>
+    <FieldShell label={label} controlId={controlId} help={help} required={required}>
       <MultiSelectDropdown id={controlId} triggerLabel={label} options={rows} emptyLabel="None" filterable={rows.length > 8} summaryMaxLength={60} summaryCount={(n) => `${n} roles`} />
     </FieldShell>
   );

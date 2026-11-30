@@ -2313,7 +2313,7 @@ Governance: lifecycle, approval, review and baseline policy per record type, set
 
 Configure a project's governance and read how healthy it is; configure traceability and read where it is missing.
 
-Model: an organisation sets policy for its projects as **profiles** (named policy sets). A profile is **Enforced** (binds every project it reaches; only a named exemption lifts it), **Default** (applies unless a project opts out) or **Opt-in** (applies only where a project chooses it). A policy has four kinds: **lifecycle** (states a profile requires, no skipping steps, and the organisation stage workflow it requires), **approval** (roles that may also approve a record type), **review** (interval, reminder lead, default owner) and **baseline** (checks that run before a baseline, and optionally before approvals, and fields a record must have filled). A project's effective policy is the profiles that apply plus its own settings, and every read names where each value comes from. A policy only adds: it never removes a default approver, and no source relaxes another.
+Model: an organisation sets policy for its projects as **profiles** (named policy sets). A profile is **Enforced** (binds every project it reaches; only a named exemption lifts it), **Default** (applies unless a project opts out) or **Opt-in** (applies only where a project chooses it). A profile can also require **groups** in the projects it applies to, with the roles they hold there. A policy has four kinds: **lifecycle** (states a profile requires, no skipping steps, and the organisation stage workflow it requires), **approval** (roles that may also approve a record type), **review** (interval, reminder lead, default owner) and **baseline** (checks that run before a baseline, and optionally before approvals, and fields a record must have filled). A project's effective policy is the profiles that apply plus its own settings, and every read names where each value comes from. A policy only adds: it never removes a default approver, and no source relaxes another.
 
 Read workflow:
 1. `traceability_list_project_governance_profiles` for the profiles reaching a project; `traceability_get_project_approval_policies`, `traceability_get_project_review_policies` and `traceability_get_project_baseline_policy` for the effective policy and its sources.
@@ -2327,6 +2327,7 @@ Write workflow (needs write mode and the caller's own governance right):
 - Organisation: `traceability_create_governance_profile`, `traceability_update_governance_profile`, `traceability_set_governance_profile_targets`, `traceability_set_profile_lifecycle_required`, `traceability_set_profile_lifecycle_skip`, `traceability_set_profile_stage_workflow_policy`, `traceability_set_profile_approval_policy`, `traceability_set_profile_review_policy`, `traceability_set_profile_baseline_policy` and `traceability_set_governance_health_defaults`.
 
 Rules and gotchas:
+- `traceability_list_profile_required_groups` shows the groups a profile requires. No tool changes them, and a profile change (targets, mode, a project's choice) that would grant or withdraw access through them is refused with 403: a person makes it in the application.
 - Changing an **Enforced** profile (creating one, editing its policy or targets, or setting its mode to Enforced) changes the rules for every project it reaches. Confirm with the user before doing it.
 - There is no tool to delete a profile or to add or remove an exemption: those lift a control an organisation enforces and stay a person's act in the application. There is no tool to approve, reject or finalise a baseline.
 - A required stage workflow changes which workflow new stages start in and, in `restrict` mode, which workflows a project may use; existing stages are never moved. Removing the requirement is a person's act in the application.
@@ -2531,6 +2532,12 @@ Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
 Sets the baseline policy a profile gives its projects.
 
 Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `applies_to_stage` (boolean, in body), `applies_to_manual` (boolean, in body), `approval_checks` (string, in body), `notify_managers` (boolean, in body), `checks` (array, in body), `required_fields` (array, in body)
+
+#### `traceability_list_profile_required_groups` (read)
+
+The groups a profile requires its projects to hold (an organisation group, or a project group the profile defines), with the roles each holds there. Read only: changing them grants project access, so a person does that in the application.
+
+Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
 
 #### `traceability_list_traceability_rules` (read)
 

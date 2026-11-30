@@ -17,3 +17,11 @@ export const PROFILE_MODE_OPTIONS = (Object.keys(PROFILE_MODE_LABEL) as ProfileM
 export const PROFILE_TARGET_KIND_OPTIONS = (Object.keys(PROFILE_TARGET_KIND_LABEL) as ProfileTargetKind[]).map((value) => ({
   value, label: PROFILE_TARGET_KIND_LABEL[value],
 }));
+
+/**
+ * @param profile A profile with its counts of policy rows.
+ * @returns Whether the profile requires any group, so a change to it can alter project access.
+ */
+export function requiresGroups(profile: { contributions: { key: string; count: number }[] }): boolean {
+  return profile.contributions.some((c) => c.key === "traceability:required_groups" && c.count > 0);
+}

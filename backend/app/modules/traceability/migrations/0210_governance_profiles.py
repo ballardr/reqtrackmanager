@@ -7,7 +7,8 @@ Create Date: 2026-11-26
 Organisation policy sets with their targets, exemptions and per-project choices, the policy tables a profile or a
 project owns (including the stage workflow a profile requires), and governance health's defaults, settings and
 snapshots, the cross-project counting choice, the traceability rules and matrices a profile or a project owns, and a
-project's traceability exceptions with their comments and evidence files. Nothing is seeded: with no profile every project's
+project's traceability exceptions with their comments and evidence files, and the groups a profile requires projects to
+hold. Nothing is seeded: with no profile every project's
 governance is unchanged. Guarded so a database built from
 the current models passes.
 """
@@ -453,10 +454,47 @@ def upgrade() -> None:
         "CREATE INDEX IF NOT EXISTS ix_governance_cross_project_settings_organization_id "
         "ON governance_cross_project_settings (organization_id)"
     )
-
+    op.execute(
+        """
+        CREATE TABLE IF NOT EXISTS governance_required_groups (
+            id UUID PRIMARY KEY,
+            profile_id UUID NOT NULL REFERENCES governance_profiles(id) ON DELETE CASCADE,
+            org_group_id UUID REFERENCES org_groups(id) ON DELETE CASCADE,
+            group_name VARCHAR(200),
+            created_at TIMESTAMPTZ NOT NULL,
+            updated_at TIMESTAMPTZ NOT NULL,
+            CONSTRAINT ck_governance_required_groups_one_kind CHECK ((org_group_id IS NULL) <> (group_name IS NULL)),
+            CONSTRAINT uq_governance_required_groups_org_group UNIQUE (profile_id, org_group_id),
+            CONSTRAINT uq_governance_required_groups_name UNIQUE (profile_id, group_name)
+        )
+        """
+    )
+    op.execute("CREATE INDEX IF NOT EXISTS ix_governance_required_groups_profile_id ON governance_required_groups (profile_id)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_governance_required_groups_org_group_id ON governance_required_groups (org_group_id)")
+    op.execute(
+        """
+        CREATE TABLE IF NOT EXISTS governance_required_group_roles (
+            id UUID PRIMARY KEY,
+            required_group_id UUID NOT NULL REFERENCES governance_required_groups(id) ON DELETE CASCADE,
+            role_kind VARCHAR(16) NOT NULL,
+            role_key VARCHAR(200) NOT NULL,
+            custom_role_id UUID REFERENCES custom_role_definitions(id) ON DELETE CASCADE,
+            created_at TIMESTAMPTZ NOT NULL,
+            updated_at TIMESTAMPTZ NOT NULL,
+            CONSTRAINT uq_governance_required_group_roles UNIQUE (required_group_id, role_kind, role_key)
+        )
+        """
+    )
+    for column in ("required_group_id", "custom_role_id"):
+        op.execute(
+            f"CREATE INDEX IF NOT EXISTS ix_governance_required_group_roles_{column} "
+            f"ON governance_required_group_roles ({column})"
+        )
 
 
 def downgrade() -> None:
+    op.execute("DROP TABLE IF EXISTS governance_required_group_roles")
+    op.execute("DROP TABLE IF EXISTS governance_required_groups")
     op.execute("DROP TABLE IF EXISTS governance_cross_project_settings")
     op.execute("DROP TABLE IF EXISTS traceability_exception_files")
     op.execute("DROP TABLE IF EXISTS traceability_exception_comment_files")

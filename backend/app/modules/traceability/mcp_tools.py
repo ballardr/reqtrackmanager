@@ -13,6 +13,9 @@ Design decisions:
   Approving, rejecting and revoking an exception are marked as human decisions on their routes; a tool only requests one.
 - Rules and matrices can be listed and created, not changed or deleted: each change to an existing rule can lift what it
   enforces, so it stays a person's act in the application.
+- Required groups are listed and never changed by a tool: requiring a group grants project access, which a personal
+  access token cannot do. For the same reason a profile tool that would grant or withdraw access through required groups
+  is refused (403).
 - Deleting a profile and adding or removing an exemption are not tools. Each lifts a control an organisation enforces, so
   they stay a person's act in the application (a stated integrity reason, as an approval is a person's act).
 
@@ -345,6 +348,15 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
             description="Sets the baseline policy a profile gives its projects.",
             method="PUT", path_template=f"{_ORG}/profiles/{{profile_id}}/baseline",
             params=[_ORG_ID, _PROFILE_ID, *_BASELINE_SETTINGS],
+        ),
+        McpToolDefinition(
+            name="list_profile_required_groups",
+            description=(
+                "The groups a profile requires its projects to hold (an organisation group, or a project group the profile "
+                "defines), with the roles each holds there. Read only: changing them grants project access, so a person does "
+                "that in the application."
+            ),
+            method="GET", path_template=f"{_ORG}/profiles/{{profile_id}}/required-groups", params=[_ORG_ID, _PROFILE_ID],
         ),
     )
 

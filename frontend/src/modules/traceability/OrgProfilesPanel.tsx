@@ -6,7 +6,8 @@
  *
  * Responsibilities:
  * - List each profile with its mode, the projects it reaches, its exemptions and a summary of the policy it holds.
- * - Create a profile through `ProfileFormModal` and open it; delete one after a confirmation that names what is removed.
+ * - Create a profile through `ProfileFormModal` and open it; delete one after a confirmation that names what is removed
+ *   and, where it requires groups, the projects whose access changes.
  * - Offer a column chooser for the Reaches, Exemptions and Policy columns (Exemptions off by default).
  * - Keep the opened profile in the address, so a profile page is bookmarkable and Back returns to the list.
  *
@@ -28,6 +29,7 @@ import { Spinner } from "../../components/Spinner";
 import { cycleSort } from "../../components/sortState";
 import { useStrings } from "../../context/TerminologyContext";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
+import { useToast } from "../../context/ToastContext";
 import { useMutation } from "../../hooks/useMutation";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
 import { useUrlSort, useUrlText } from "../../hooks/useUrlFilter";
@@ -35,6 +37,8 @@ import { sortRows, type SortValue } from "../../utils/sortRows";
 import { profileApi } from "./api";
 import { ProfileFormModal } from "./ProfileFormModal";
 import { ProfilePage } from "./ProfilePage";
+import { requiresGroups } from "./profileOptions";
+import { useAccessConfirm } from "./useAccessConfirm";
 import { PROFILE_MODE_LABEL, PROFILE_MODE_TONE, type Profile } from "./types";
 
 const SORT_KEYS = ["name", "mode", "reaches", "exemptions", "policy"] as const;
@@ -58,6 +62,8 @@ function policyText(profile: Profile): string {
 export function OrgProfilesPanel({ orgId }: { orgId: string }) {
   const strings = useStrings();
   const run = useMutation();
+  const { showToast } = useToast();
+  const { ask, dialog: accessDialog } = useAccessConfirm();
   const [profileId, setProfileId] = useUrlText("profile");
   const [sort, setSort] = useUrlSort(SORT_KEYS);
   const [profiles, setProfiles] = useState<Profile[] | null>(null);
@@ -140,10 +146,19 @@ export function OrgProfilesPanel({ orgId }: { orgId: string }) {
           onConfirm={() => {
             const target = deleting;
             setDeleting(null);
-            void run(() => profileApi.remove(orgId, target.id), { success: "Profile deleted.", failure: "Could not delete the profile." }).then((ok) => { if (ok) void load(); });
+            void run(
+              async () => {
+                if (requiresGroups(target) && !(await ask(() => profileApi.previewAccess(orgId, target.id, { delete: true })))) return;
+                await profileApi.remove(orgId, target.id);
+                showToast("Profile deleted.");
+                await load();
+              },
+              { failure: "Could not delete the profile." },
+            );
           }}
         />
       )}
+      {accessDialog}
     </div>
   );
 }

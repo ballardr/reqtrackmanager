@@ -30,6 +30,10 @@ The reasoning: organisation administration and project content are different tru
 
 Assigning someone a project role directly — one user, one role — is the default, simplest path, and is how a project's creator gets their own initial Project Manager grant. For onboarding more than a person at a time, a project can also define its own named **project groups** (any name, created as needed — not a fixed set seeded on every project) and grant a role to the group as a whole; organisation members, whole organisation-level groups one level deep, or even another project's own member roster can be added to a group, making onboarding and offboarding a matter of group membership rather than hunting down every individual grant.
 
+A project group can also hold the roles a module contributes and the project's custom roles, so a team has every right a person can be given. The roles are chosen in the group's panel under Project Administration, Groups. Granting a custom role needs an organisation administrator or the right to grant roles, as it does for a person.
+
+An organisation can require groups in projects through a [governance profile](../modules/traceability-governance-module/required-groups.md). A required group is marked **Required**: the project cannot delete it or change the roles it was given, and manages the members of a group the profile defines.
+
 ## Why the fixed roles remain the default
 
 The core role vocabulary above is fixed rather than freely definable, and stays the default and baseline for every organisation. A small, well-understood set of roles that combine predictably is easier to audit and reason about than an arbitrary permission-authoring system — which matters more for a tool whose whole purpose is an auditable trail of who could do what, and when.

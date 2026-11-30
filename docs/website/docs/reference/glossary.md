@@ -358,6 +358,10 @@ The short name of a record, such as `REQ-001` (requirement), `PP-001` (pain poin
 
 The letters new records of a type are numbered with, such as `ADR` in `ADR-006`. An organisation or a project can choose it for each record type; records already issued keep their codes. See [Record code prefixes](../workflows/administering-an-organisation.md#record-code-prefixes).
 
+#### Required group
+
+A group, with its roles, that a [governance profile](#governance-profile) requires of every project it applies to: an existing organisation group, or a project group the profile defines. See [Required groups](../modules/traceability-governance-module/required-groups.md).
+
 #### Requirement hierarchy
 
 The levels of requirement types that traceability rules describe, derived from the rules and never configured separately. See [Requirement hierarchy](../modules/traceability-governance-module/requirement-hierarchy.md).

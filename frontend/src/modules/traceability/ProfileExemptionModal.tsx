@@ -8,7 +8,8 @@
  * profile to the caller.
  *
  * Design decisions: an exemption lifts only this profile for the project; the project's own choices and the organisation's
- * other profiles still apply, which the project field's help says.
+ * other profiles still apply, which the project field's help says. Where the profile requires groups, the access the
+ * exemption withdraws is shown first (`useAccessConfirm`).
  */
 import { useState } from "react";
 
@@ -16,10 +17,12 @@ import { CheckboxField, TextAreaField } from "../../components/FormFields";
 import { FormActions } from "../../components/FormActions";
 import { LabeledSelect } from "../../components/LabeledSelect";
 import { Modal } from "../../components/Modal";
+import { useToast } from "../../context/ToastContext";
 import { useMutation } from "../../hooks/useMutation";
 import { profileApi } from "./api";
 import { GOVERNANCE_HELP } from "./help";
 import type { ProfileDetail } from "./types";
+import { useAccessConfirm } from "./useAccessConfirm";
 import { projectChoiceLabel, useOrgProjectChoices } from "./useOrgProjectChoices";
 
 /**
@@ -28,11 +31,17 @@ import { projectChoiceLabel, useOrgProjectChoices } from "./useOrgProjectChoices
  * @param taken Ids of the projects that are already exempt.
  * @param onAdded Called with the updated profile after the exemption is saved.
  * @param onClose Closes the dialog.
+ * @param requiresGroups Whether the profile requires groups, so the exemption can withdraw access.
  */
 export function ProfileExemptionModal({
-  orgId, profileId, taken, onAdded, onClose,
-}: { orgId: string; profileId: string; taken: ReadonlySet<string>; onAdded: (profile: ProfileDetail) => void; onClose: () => void }) {
+  orgId, profileId, taken, onAdded, onClose, requiresGroups = false,
+}: {
+  orgId: string; profileId: string; taken: ReadonlySet<string>; onAdded: (profile: ProfileDetail) => void; onClose: () => void;
+  requiresGroups?: boolean;
+}) {
   const run = useMutation();
+  const { showToast } = useToast();
+  const { ask, dialog: accessDialog } = useAccessConfirm();
   const { projects, failed } = useOrgProjectChoices(orgId);
   const [projectId, setProjectId] = useState("");
   const [includeChildren, setIncludeChildren] = useState(false);
@@ -47,9 +56,12 @@ export function ProfileExemptionModal({
     setBusy(true);
     const ok = await run(
       async () => {
-        updated = await profileApi.addExemption(orgId, profileId, { project_id: projectId, include_children: includeChildren, reason: reason.trim() });
+        const exemption = { project_id: projectId, include_children: includeChildren, reason: reason.trim() };
+        if (requiresGroups && !(await ask(() => profileApi.previewAccess(orgId, profileId, { exemption })))) return;
+        updated = await profileApi.addExemption(orgId, profileId, exemption);
+        showToast("Exemption added.");
       },
-      { success: "Exemption added.", failure: "Could not add the exemption." },
+      { failure: "Could not add the exemption." },
     );
     setBusy(false);
     if (ok && updated) onAdded(updated);
@@ -66,6 +78,7 @@ export function ProfileExemptionModal({
           onChange={setReason} inputProps={{ maxLength: 500 }}
         />
         <FormActions onCancel={onClose} onSave={() => void save()} saveLabel="Add exemption" saveDisabled={busy || projectId === ""} cancelDisabled={busy} />
+        {accessDialog}
       </div>
     </Modal>
   );

@@ -48,6 +48,7 @@ from app.models.change_request import (
     ReviewComment,
 )
 from app.models.custom_field import CustomFieldDefinition, CustomFieldEntityKind, CustomFieldType
+from app.models.custom_role import CustomRoleDefinition, ProjectGroupCustomRoleGrant
 from app.models.enums import (
     ArtefactType,
     BaselineKind,
@@ -61,6 +62,7 @@ from app.models.enums import (
     ReviewTargetType,
 )
 from app.models.file import CommentFile, FileAsset, RequirementFile
+from app.models.module_role import ProjectGroupModuleRole
 from app.models.organization import Organization
 from app.models.project import (
     Project,
@@ -83,8 +85,8 @@ from app.models.requirement import (
 from app.models.requirement_alias import RequirementAlias
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.models.user import User
-from app.modules.registry import get_all_module_project_bundle_hooks, get_all_registered_artefact_types
-from app.services import approval_separation, code_prefixes, lifecycles, nav_labels, overview_widgets
+from app.modules.registry import get_all_module_project_bundle_hooks, get_all_registered_artefact_types, get_module
+from app.services import approval_separation, code_prefixes, lifecycles, managed_grants, nav_labels, overview_widgets
 from app.services.audit import log_event
 from app.services.bundle_approval_state import count_approval_state, strip_approval_state
 from app.services.bundle_common import (
@@ -532,16 +534,39 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
         for rr in requirement_reviews if rr.requirement_id in req_code_by_id
     ]
 
+    # A role a requirement granted is not carried: the organisation the bundle arrives in applies its own requirements.
+    managed_rows = managed_grants.managed_role_rows(db, project.id)
+    requirement_refs = managed_grants.export_references(db, project.id)
     groups_json = []
     for group in groups:
         members = db.scalars(select(ProjectGroupMember).where(ProjectGroupMember.project_group_id == group.id)).all()
         group_roles = db.scalars(
             select(ProjectGroupRole.role).where(ProjectGroupRole.project_group_id == group.id)
         ).all()
-        groups_json.append({
-            "name": group.name, "roles": [r.value for r in group_roles],
+        module_roles = db.execute(
+            select(ProjectGroupModuleRole.module_key, ProjectGroupModuleRole.role_key)
+            .where(ProjectGroupModuleRole.project_group_id == group.id)
+            .order_by(ProjectGroupModuleRole.module_key, ProjectGroupModuleRole.role_key)
+        ).all()
+        custom_roles = db.execute(
+            select(CustomRoleDefinition.id, CustomRoleDefinition.name)
+            .join(ProjectGroupCustomRoleGrant, ProjectGroupCustomRoleGrant.custom_role_id == CustomRoleDefinition.id)
+            .where(ProjectGroupCustomRoleGrant.project_group_id == group.id)
+            .order_by(CustomRoleDefinition.name)
+        ).all()
+        entry: dict[str, Any] = {
+            "name": group.name,
+            "roles": [r.value for r in group_roles if (group.id, "project", r.value) not in managed_rows],
+            "module_roles": [
+                {"module_key": m, "role_key": r} for m, r in module_roles
+                if (group.id, "module", f"{m}:{r}") not in managed_rows
+            ],
+            "custom_roles": [name for role_id, name in custom_roles if (group.id, "custom", str(role_id)) not in managed_rows],
             "member_emails": [email(m.user_id) for m in members if m.user_id and email(m.user_id)],
-        })
+        }
+        if group.id in requirement_refs:
+            entry["required_by"] = requirement_refs[group.id]
+        groups_json.append(entry)
 
     module_bundle_json: dict[str, Any] = {
         **export_project_layouts(db, project, file_assets_by_id), **export_project_packs(db, project), **export_project_placements(db, project),
@@ -824,6 +849,12 @@ def _apply_project_data(
         roles = g["roles"] if "roles" in g else ([g["role"]] if "role" in g else [])
         for role_value in roles:
             db.add(ProjectGroupRole(project_group_id=new_group.id, role=ProjectRole(role_value)))
+        _import_group_roles(db, project, new_group, g, warnings)
+        if g.get("required_by") and not managed_grants.import_reference(db, project, new_group, g["required_by"]):
+            warnings.add(
+                f"The group {new_group.name!r} was required by a policy this organisation does not have; "
+                "it was imported without the roles that policy gave it."
+            )
 
     def import_file_ref(att: dict, uploaded_by_email_key: str) -> FileAsset | None:
         data_bytes = file_bytes_by_ref.get(att["file_ref"])
@@ -1180,6 +1211,29 @@ def preview_project_people(
     return classify_people(db, organization_id, data, choices)
 
 
+def _import_group_roles(
+    db: Session, project: Project, group: ProjectGroup, entry: dict[str, Any], warnings: BundleImportWarnings,
+) -> None:
+    """Grants an imported project group the module and custom roles its bundle entry lists, reporting one this
+    deployment or organisation does not offer."""
+    for role in entry.get("module_roles") or []:
+        module_key, role_key = str(role.get("module_key", "")), str(role.get("role_key", ""))
+        definition = get_module(module_key)
+        if definition is None or not any(r.role_key == role_key and r.scope == "project" for r in definition.roles):
+            warnings.add(f"The module role {role_key!r} of the group {group.name!r} was not imported: it is not available here.")
+            continue
+        db.add(ProjectGroupModuleRole(project_group_id=group.id, module_key=module_key, role_key=role_key))
+    for name in entry.get("custom_roles") or []:
+        custom = db.scalar(select(CustomRoleDefinition).where(
+            CustomRoleDefinition.organization_id == project.organization_id, CustomRoleDefinition.name == str(name),
+            CustomRoleDefinition.scope == "project",
+        ))
+        if custom is None:
+            warnings.add(f"The custom role {name!r} of the group {group.name!r} was not imported: it does not exist here.")
+            continue
+        db.add(ProjectGroupCustomRoleGrant(project_group_id=group.id, custom_role_id=custom.id))
+
+
 def import_project_bundle(
     db: Session, *, organization_id: UUID, name: str, summary: str | None, zip_bytes: bytes, current_user: User,
     skip_files: bool = False, choices: PeopleChoices | None = None,
@@ -1214,6 +1268,7 @@ def import_project_bundle(
     db.flush()
 
     apply_project_data(db, project, data, file_bytes_by_ref, current_user, users, warnings)
+    managed_grants.reconcile_project(db, project, actor=current_user)
 
     db.commit()
     db.refresh(project)

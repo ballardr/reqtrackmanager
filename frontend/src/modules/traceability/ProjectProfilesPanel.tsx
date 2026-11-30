@@ -10,11 +10,12 @@
  *   project opts out, an Opt-in profile applies once the project opts in. Clearing the choice is a switch back to the
  *   profile's own default.
  * - Draw an Enforced profile with its outcome only, since only the organisation lifts it.
+ * - List the groups each profile requires, and show what a choice would do to the project's access before saving it.
  *
  * Design decisions: the switch is unavailable (with its reason in a tooltip) for a person without the right to manage the
  * project's governance. What each mode means is in the column's `(?)` help and the tooltips, never in permanent text.
  *
- * Dependencies: `projectGovernanceApi`, `DirectoryTable`, `ToggleSwitch`, `Tooltip`.
+ * Dependencies: `projectGovernanceApi`, `DirectoryTable`, `ToggleSwitch`, `Tooltip`, `useAccessConfirm`.
  */
 import { useCallback, useState } from "react";
 
@@ -29,11 +30,14 @@ import { ToggleSwitch } from "../../components/ToggleSwitch";
 import { Tooltip } from "../../components/Tooltip";
 import { useStrings } from "../../context/TerminologyContext";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
+import { useToast } from "../../context/ToastContext";
 import { useMutation } from "../../hooks/useMutation";
+import { useOptionalColumns } from "../../hooks/useOptionalColumns";
 import { useUrlSort } from "../../hooks/useUrlFilter";
 import { sortRows, type SortValue } from "../../utils/sortRows";
 import { projectGovernanceApi } from "./api";
 import { GOVERNANCE_HELP } from "./help";
+import { useAccessConfirm } from "./useAccessConfirm";
 import {
   PROFILE_MODE_DESCRIPTION,
   PROFILE_MODE_LABEL,
@@ -44,7 +48,7 @@ import {
   type ProjectProfiles,
 } from "./types";
 
-const SORT_KEYS = ["name", "mode", "outcome", "choice"] as const;
+const SORT_KEYS = ["name", "mode", "outcome", "choice", "groups"] as const;
 
 /** The order of the modes in the table: Enforced, then Default, then Opt-in. */
 const MODE_ORDER: Record<ProjectProfile["mode"], number> = { enforced: 0, default: 1, opt_in: 2 };
@@ -54,7 +58,14 @@ const SORT_VALUES: Record<string, (row: ProjectProfile) => SortValue> = {
   mode: (row) => MODE_ORDER[row.mode],
   outcome: (row) => PROFILE_OUTCOME_LABEL[row.outcome],
   choice: (row) => (row.can_choose ? (row.applies ? 1 : 0) : null),
+  groups: (row) => groupsText(row),
 };
+
+/** @param profile A profile. @returns The groups it requires with their roles, one per line, or "None". */
+function groupsText(profile: ProjectProfile): string {
+  if (profile.required_groups.length === 0) return "None";
+  return profile.required_groups.map((g) => `${g.name} (${g.roles.join(", ")})`).join("\n");
+}
 
 /**
  * The choice to store when the switch is moved.
@@ -86,6 +97,8 @@ function unavailableReason(profile: ProjectProfile, canManage: boolean): string 
 export function ProjectProfilesPanel({ projectId }: { projectId: string }) {
   const strings = useStrings();
   const run = useMutation();
+  const { showToast } = useToast();
+  const { ask, dialog: accessDialog } = useAccessConfirm();
   const [data, setData] = useState<ProjectProfiles | null>(null);
   const [failed, setFailed] = useState(false);
   const [sort, setSort] = useUrlSort(SORT_KEYS);
@@ -102,17 +115,17 @@ export function ProjectProfilesPanel({ projectId }: { projectId: string }) {
 
   async function choose(profile: ProjectProfile, apply: boolean) {
     let saved: ProjectProfiles | null = null;
+    const choice = choiceFor(profile, apply);
     const ok = await run(
-      async () => { saved = await projectGovernanceApi.setChoice(projectId, profile.id, choiceFor(profile, apply)); },
-      { success: `The choice for ${profile.name} is saved.`, failure: `Could not save the choice for ${profile.name}.` },
+      async () => {
+        if (profile.required_groups.length > 0 && !(await ask(() => projectGovernanceApi.previewChoice(projectId, profile.id, choice)))) return;
+        saved = await projectGovernanceApi.setChoice(projectId, profile.id, choice);
+        showToast(`The choice for ${profile.name} is saved.`);
+      },
+      { failure: `Could not save the choice for ${profile.name}.` },
     );
     if (ok && saved) setData(saved);
   }
-
-  if (failed && !data) {
-    return <LoadFailed message={strings.requestFailure.loadFailed("The governance profiles")} onRetry={() => { setFailed(false); void load(); }} />;
-  }
-  if (!data) return <Spinner />;
 
   const columns: DirectoryColumn<ProjectProfile>[] = [
     {
@@ -120,13 +133,18 @@ export function ProjectProfilesPanel({ projectId }: { projectId: string }) {
       render: (row) => <CellText lines={2} detail={row.description}>{row.name}</CellText>,
     },
     {
-      key: "mode", label: "Mode", sortable: true,
+      key: "mode", label: "Mode", sortable: true, optional: true,
       headerAction: <FieldHelp label="Mode" help={GOVERNANCE_HELP.profileMode} />,
       render: (row) => (
         <Tooltip label={PROFILE_MODE_DESCRIPTION[row.mode]} wrap>
           <Badge tone={PROFILE_MODE_TONE[row.mode]}>{PROFILE_MODE_LABEL[row.mode]}</Badge>
         </Tooltip>
       ),
+    },
+    {
+      key: "groups", label: "Required groups", sortable: true, optional: true, minWidth: "12rem",
+      headerAction: <FieldHelp label="Required groups" help={GOVERNANCE_HELP.profileRequiredGroups} />,
+      render: (row) => <CellText lines={3}>{groupsText(row)}</CellText>,
     },
     {
       key: "outcome", label: "Effect on this project", sortable: true,
@@ -137,7 +155,7 @@ export function ProjectProfilesPanel({ projectId }: { projectId: string }) {
       headerAction: <FieldHelp label="Applies to this project" help={GOVERNANCE_HELP.profileChoice} />,
       render: (row) => {
         if (!row.can_choose) return <span className="text-muted">Not a choice</span>;
-        const reason = unavailableReason(row, data.can_manage);
+        const reason = unavailableReason(row, data?.can_manage === true);
         return (
           <Tooltip label={reason ?? ""} wrap disabled={reason === null}>
             <ToggleSwitch
@@ -151,17 +169,28 @@ export function ProjectProfilesPanel({ projectId }: { projectId: string }) {
       },
     },
   ];
+  const shown = useOptionalColumns("project_governance_profiles", columns);
+
+  if (failed && !data) {
+    return <LoadFailed message={strings.requestFailure.loadFailed("The governance profiles")} onRetry={() => { setFailed(false); void load(); }} />;
+  }
+  if (!data) return <Spinner />;
+
   const rows = sortRows(data.profiles, sort, SORT_VALUES);
 
   return (
-    <DirectoryTable
-      ariaLabel="Governance profiles that reach this project"
-      columns={columns}
-      rows={rows}
-      rowKey={(row) => row.id}
-      sort={sort}
-      onSort={(key) => setSort((current) => cycleSort(current, key as (typeof SORT_KEYS)[number]))}
-      emptyState={<p className="text-muted">No governance profile reaches this project.</p>}
-    />
+    <div className="stack">
+      {data.profiles.length > 0 && <div className="row" style={{ justifyContent: "flex-end" }}>{shown.chooser}</div>}
+      <DirectoryTable
+        ariaLabel="Governance profiles that reach this project"
+        columns={shown.columns}
+        rows={rows}
+        rowKey={(row) => row.id}
+        sort={sort}
+        onSort={(key) => setSort((current) => cycleSort(current, key as (typeof SORT_KEYS)[number]))}
+        emptyState={<p className="text-muted">No governance profile reaches this project.</p>}
+      />
+      {accessDialog}
+    </div>
   );
 }

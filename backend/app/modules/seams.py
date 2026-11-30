@@ -9,7 +9,7 @@ can own.
 Responsibilities:
 - Define the frozen dataclasses `ModuleDefinition` carries (`administrative_permissions`, `record_subtypes`,
   `review_adapters`, `baseline_check_providers`, `policy_resolvers`, `profile_contributors`, `health_providers`,
-  `rule_condition_fields`, `record_list_filters`, `record_column_contributors`);
+  `rule_condition_fields`, `record_list_filters`, `record_column_contributors`, `managed_group_providers`);
   `registry.py` merges them
   and `services.governance_seams` resolves them for a project.
 
@@ -118,7 +118,7 @@ class StageWorkflowPolicy:
 
 @dataclass(frozen=True)
 class ApproverRole:
-    """A role a policy names as one more way to satisfy a record type's approval check.
+    """A role named by policy: one more way to satisfy a record type's approval check, or a role a required group holds.
 
     Attributes:
         kind: `project` (a fixed project role such as `project_manager`), `module` (a role a module contributes, with the
@@ -128,6 +128,81 @@ class ApproverRole:
 
     kind: Literal["project", "module", "custom"]
     key: str
+
+
+@dataclass(frozen=True)
+class RequiredGroup:
+    """A group a module requires one project to hold, with the roles it holds there
+    (`services.managed_grants` grants them and locks them).
+
+    Exactly one of `org_group_id` and `group_name` is set.
+
+    Attributes:
+        requirement_id: The module's requirement, stable while the requirement exists.
+        source_id: What the requirement belongs to (for example a governance profile); a requirement removed and added
+            back under the same name within the same source finds its project group again.
+        source_name: The source's name, shown to people beside the locked group.
+        roles: The roles the group holds; each is granted only while it is available in the project.
+        org_group_id: An existing organisation group of the project's organisation.
+        group_name: The name of a project group the requirement defines; members are the project's to manage.
+
+    Raises:
+        ValueError: If not exactly one of `org_group_id` and `group_name` is set.
+    """
+
+    requirement_id: uuid.UUID
+    source_id: uuid.UUID
+    source_name: str
+    roles: tuple[ApproverRole, ...]
+    org_group_id: uuid.UUID | None = None
+    group_name: str | None = None
+
+    def __post_init__(self) -> None:
+        if (self.org_group_id is None) == (self.group_name is None):
+            raise ValueError("A required group names an organisation group or defines a project group, not both.")
+
+
+@dataclass(frozen=True)
+class ResolvedRequirement:
+    """A requirement found again from the portable reference a project bundle carries.
+
+    Attributes:
+        requirement_id: The requirement.
+        source_id: What it belongs to.
+        group_name: The project group name it asks for.
+    """
+
+    requirement_id: uuid.UUID
+    source_id: uuid.UUID
+    group_name: str
+
+
+@dataclass(frozen=True)
+class ManagedGroupProvider:
+    """Registers the groups a module requires projects to hold.
+
+    Attributes:
+        key: Stable identifier, unique within its module; the registry namespaces it as `<module_key>:<key>`.
+        required_groups: `required_groups(db, project)` returns what the project must hold now; empty when the module,
+            or the part that requires groups, is not in effect for the project.
+        has_requirements: `has_requirements(db, organization_id)` says whether the organisation has any requirement,
+            so reconciliation of an organisation with none costs one read.
+        portable_ref: `portable_ref(db, requirement_id)` returns the reference a project bundle carries, or `None`.
+        resolve_ref: `resolve_ref(db, project, reference)` finds the requirement a bundle reference names in the
+            project's organisation, or `None`.
+        names_requiring_org_group: `(db, org_group_id)` returns the names of the sources that require the organisation
+            group, which cannot be deleted while any does.
+        names_requiring_custom_role: `(db, custom_role_id)` returns the names of the sources whose required groups hold
+            the custom role, which cannot be deleted while any does.
+    """
+
+    key: str
+    required_groups: Callable[[Session, Any], Sequence[RequiredGroup]]
+    has_requirements: Callable[[Session, uuid.UUID], bool]
+    portable_ref: Callable[[Session, uuid.UUID], dict[str, str] | None]
+    resolve_ref: Callable[[Session, Any, Mapping[str, Any]], ResolvedRequirement | None]
+    names_requiring_org_group: Callable[[Session, uuid.UUID], list[str]]
+    names_requiring_custom_role: Callable[[Session, uuid.UUID], list[str]]
 
 
 @dataclass(frozen=True)

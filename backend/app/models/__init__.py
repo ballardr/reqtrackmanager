@@ -23,6 +23,7 @@ from app.models.custom_role import (
     CustomRoleDefinition,
     CustomRolePermission,
     GroupCustomRoleGrant,
+    ProjectGroupCustomRoleGrant,
     UserCustomRoleGrant,
 )
 from app.models.definition_suppression import ProjectDefinitionSuppression
@@ -39,8 +40,9 @@ from app.models.lifecycle import (
     OrganizationLifecycleRequirement,
     ProjectLifecycleSetting,
 )
+from app.models.managed_grant import ManagedGrant, ManagedProjectGroup
 from app.models.module import OrganizationModuleEnablement, OrganizationModuleEntitlement, ServerModuleDefault
-from app.models.module_role import GroupModuleRole, ModuleRoleDefinitionRow, UserModuleRole
+from app.models.module_role import GroupModuleRole, ModuleRoleDefinitionRow, ProjectGroupModuleRole, UserModuleRole
 from app.models.notification import Notification, NotificationPreference
 from app.models.org_dashboard import OrganizationDashboard, OrganizationDashboardViewer
 from app.models.organization import (
@@ -149,6 +151,7 @@ __all__ = [
     "CustomRoleDefinition",
     "CustomRolePermission",
     "GroupCustomRoleGrant",
+    "ProjectGroupCustomRoleGrant",
     "UserCustomRoleGrant",
     "CommentReaction",
     "Subscription",
@@ -228,6 +231,9 @@ __all__ = [
     "ServerModuleDefault",
     "ServerReportFont",
     "GroupModuleRole",
+    "ProjectGroupModuleRole",
+    "ManagedGrant",
+    "ManagedProjectGroup",
     "ModuleRoleDefinitionRow",
     "UserModuleRole",
     "User",

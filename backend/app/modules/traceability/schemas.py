@@ -11,7 +11,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.modules.traceability.enums import (
     DEFAULT_HEALTH_INTERVAL_HOURS,
@@ -26,6 +26,7 @@ from app.modules.traceability.models import (
     EXEMPTION_REASON_MAX_LENGTH,
     PROFILE_DESCRIPTION_MAX_LENGTH,
     PROFILE_NAME_MAX_LENGTH,
+    REQUIRED_GROUP_NAME_MAX_LENGTH,
 )
 from app.schemas.principal import PrincipalOut, PrincipalRef
 
@@ -168,6 +169,20 @@ class ChoiceSet(BaseModel):
     opted_in: bool | None
 
 
+class RequiredGroupSummaryOut(BaseModel):
+    """A group a profile requires, as a project sees it.
+
+    Attributes:
+        name: The organisation group's name, or the name the profile gives the project group it defines.
+        defined: Whether the profile defines a project group (its members are the project's to manage).
+        roles: The display names of the roles it holds.
+    """
+
+    name: str
+    defined: bool
+    roles: list[str]
+
+
 class ProjectProfileOut(BaseModel):
     """One profile as it concerns a project.
 
@@ -180,6 +195,7 @@ class ProjectProfileOut(BaseModel):
         applies: Whether its policy applies to the project.
         choice: The project's stored choice, or `None`.
         can_choose: Whether the project may record a choice (a Default or Opt-in profile that reaches it).
+        required_groups: The groups the profile requires of the projects it applies to (empty while that part is off).
     """
 
     id: UUID
@@ -190,6 +206,7 @@ class ProjectProfileOut(BaseModel):
     applies: bool
     choice: bool | None
     can_choose: bool
+    required_groups: list[RequiredGroupSummaryOut] = []
 
 
 class ProjectProfilesOut(BaseModel):
@@ -891,3 +908,99 @@ class HealthOut(BaseModel):
     categories: list[HealthCategoryOut]
     reviews: list[HealthReviewOut]
     checks: HealthChecksOut
+
+
+class RequiredGroupIn(BaseModel):
+    """A group a profile requires: an existing organisation group or a project group it defines, with its roles.
+
+    Attributes:
+        org_group_id: The organisation group, or `null` to define a project group.
+        group_name: The name of the project group to define, or `null` for an organisation group.
+        roles: The project, module and custom roles it holds in each project.
+    """
+
+    org_group_id: UUID | None = None
+    group_name: str | None = Field(default=None, max_length=REQUIRED_GROUP_NAME_MAX_LENGTH)
+    roles: list[ApproverRoleIn] = Field(default_factory=list, max_length=100)
+
+
+class RequiredGroupOut(BaseModel):
+    """One group a profile requires."""
+
+    id: UUID
+    org_group_id: UUID | None
+    org_group_name: str | None
+    group_name: str | None
+    roles: list[ApproverRoleOut]
+
+
+class ProfileRequiredGroupsOut(BaseModel):
+    """The groups a profile requires, with the roles and organisation groups it may name."""
+
+    groups: list[RequiredGroupOut]
+    role_options: list[ApproverRoleOptionOut]
+
+
+class RequiredGroupChange(BaseModel):
+    """A required group to add (`required_group_id` left out) or change."""
+
+    required_group_id: UUID | None = None
+    group: RequiredGroupIn
+
+
+class AccessPreviewIn(BaseModel):
+    """One change to a profile whose effect on project access is asked for. Exactly one field is given.
+
+    Attributes:
+        required_group: A required group added or changed.
+        remove_required_group_id: A required group removed.
+        mode: A new mode.
+        targets: New targets.
+        exemption: An exemption added.
+        remove_exemption_project_id: An exemption removed.
+        delete: The profile deleted.
+    """
+
+    required_group: RequiredGroupChange | None = None
+    remove_required_group_id: UUID | None = None
+    mode: ProfileMode | None = None
+    targets: ProfileTargetsSet | None = None
+    exemption: ExemptionSet | None = None
+    remove_exemption_project_id: UUID | None = None
+    delete: bool = False
+
+    @model_validator(mode="after")
+    def _one_change(self) -> AccessPreviewIn:
+        given = [
+            self.required_group is not None, self.remove_required_group_id is not None, self.mode is not None,
+            self.targets is not None, self.exemption is not None, self.remove_exemption_project_id is not None,
+            self.delete,
+        ]
+        if sum(given) != 1:
+            raise ValueError("Give exactly one change.")
+        return self
+
+
+class RoleChangeOut(BaseModel):
+    """One role a group gains, loses or keeps."""
+
+    group_name: str
+    role_label: str
+    source_name: str
+
+
+class ProjectAccessChangeOut(BaseModel):
+    """What a change does to one project's access."""
+
+    project_id: UUID
+    project_name: str
+    created_groups: list[str]
+    added: list[RoleChangeOut]
+    removed: list[RoleChangeOut]
+    kept: list[RoleChangeOut]
+
+
+class AccessPreviewOut(BaseModel):
+    """The projects whose access a change would alter, by project name."""
+
+    projects: list[ProjectAccessChangeOut]

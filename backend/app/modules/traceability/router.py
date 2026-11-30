@@ -4,13 +4,16 @@ Module: modules.traceability.router
 Organisation-scoped API of governance profiles, mounted at `/api/v1/orgs/{organization_id}/modules/traceability`:
 create, read, rename and delete a profile, set the projects it reaches, add and remove exemptions from an Enforced
 profile, see which projects a profile binds, offers or has been opted out of, and set a profile's lifecycle, approval,
-review and baseline policy and its traceability rules (`rules_router`) and matrices (`matrix_router`), the organisation's default way of keeping
+review and baseline policy, the groups it requires (with a preview of what a change does to project access), its
+traceability rules (`rules_router`) and matrices (`matrix_router`), the organisation's default way of keeping
 governance health (`health_router`) and its cross-project counting setting (`cross_project_router`).
 
 Design decisions:
 - A profile's lifecycle, approval, review and baseline policy routes also need their sub-component to be in effect for the organisation.
 - Every route needs the module to be on for the organisation (404 otherwise, as for any disabled module) and the
   `manage_org_governance` permission, with no server-administrator bypass: the policy belongs to the customer's process.
+- A change that grants or withdraws project access through required groups reconciles the organisation in the same
+  transaction; a personal access token may not make one (`services.managed_grants`).
 - A profile of another organisation is a 404, never a 403, so its existence is not disclosed.
 - Responses assemble targets, exemptions and policy-row counts in bulk, so the list costs a fixed number of statements
   however many profiles exist.
@@ -21,12 +24,14 @@ Dependencies: `modules.traceability.profiles` (changes), `profile_resolution` (e
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import asdict
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.deps import refuse_personal_access_token, used_personal_access_token
 from app.models.organization import Organization
 from app.models.project import Project
 from app.models.user import User
@@ -40,6 +45,7 @@ from app.modules.traceability import (
     matrix_router,
     profile_resolution,
     profiles,
+    required_groups,
     review_policy,
     rules_router,
     stage_workflow_policy,
@@ -49,6 +55,7 @@ from app.modules.traceability._shared import (
     BASELINE_POLICIES,
     LIFECYCLE_POLICIES,
     MANAGE_ORG_GOVERNANCE,
+    REQUIRED_GROUPS,
     REVIEW_POLICIES,
     TRACEABILITY_MODULE_KEY,
 )
@@ -56,6 +63,8 @@ from app.modules.traceability.enums import ProfileMode, ProfileOutcome, ProfileT
 from app.modules.traceability.models import GovernanceProfile
 from app.modules.traceability.profiles import TargetSpec
 from app.modules.traceability.schemas import (
+    AccessPreviewIn,
+    AccessPreviewOut,
     ApprovalRolesSet,
     ApproverRoleOptionOut,
     ApproverRoleOut,
@@ -80,6 +89,7 @@ from app.modules.traceability.schemas import (
     ProfileLifecycleOut,
     ProfileOut,
     ProfileProjectOut,
+    ProfileRequiredGroupsOut,
     ProfileReviewOut,
     ProfileReviewTypeOut,
     ProfileStageWorkflowOut,
@@ -87,13 +97,17 @@ from app.modules.traceability.schemas import (
     ProfileTargetOut,
     ProfileTargetsSet,
     ProfileUpdate,
+    ProjectAccessChangeOut,
     RequiredFieldIn,
+    RequiredGroupIn,
+    RequiredGroupOut,
     ReviewSettingsIn,
     ReviewSettingsOut,
     StageWorkflowOptionOut,
     StageWorkflowRequirementSet,
 )
 from app.services import approval_policy as core_approval
+from app.services import managed_grants
 from app.services.principals import principal_out
 from app.services.rbac import require_org_module_enabled, require_org_subcomponent_enabled, require_permission
 from app.services.request_memo import memoized_reads
@@ -115,6 +129,7 @@ _lifecycle_guards = [Depends(_module_on), Depends(require_org_subcomponent_enabl
 _approval_guards = [Depends(_module_on), Depends(require_org_subcomponent_enabled(TRACEABILITY_MODULE_KEY, APPROVAL_POLICIES))]
 _review_guards = [Depends(_module_on), Depends(require_org_subcomponent_enabled(TRACEABILITY_MODULE_KEY, REVIEW_POLICIES))]
 _baseline_guards = [Depends(_module_on), Depends(require_org_subcomponent_enabled(TRACEABILITY_MODULE_KEY, BASELINE_POLICIES))]
+_required_group_guards = [Depends(_module_on), Depends(require_org_subcomponent_enabled(TRACEABILITY_MODULE_KEY, REQUIRED_GROUPS))]
 
 
 def _org_or_404(db: Session, organization_id: UUID) -> Organization:
@@ -216,7 +231,8 @@ def get_profile(
 @router.patch("/profiles/{profile_id}", response_model=ProfileDetailOut, dependencies=_guards)
 def update_profile(
     organization_id: UUID, profile_id: UUID, payload: ProfileUpdate,
-    current_user: User = Depends(_manage), db: Session = Depends(get_db),
+    current_user: User = Depends(_manage), by_token: bool = Depends(used_personal_access_token),
+    db: Session = Depends(get_db),
 ) -> ProfileDetailOut:
     """Renames a profile or changes its description or mode."""
     profile = _profile_or_404(db, organization_id, profile_id)
@@ -224,24 +240,28 @@ def update_profile(
         db, profile=profile, name=payload.name, description=payload.description,
         mode=None if payload.mode is None else payload.mode.value, actor_id=current_user.id,
     )
+    managed_grants.sync_organization(db, organization_id, actor=current_user, by_token=by_token)
     db.commit()
     return _detail(db, profile)
 
 
 @router.delete("/profiles/{profile_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=_guards)
 def delete_profile(
-    organization_id: UUID, profile_id: UUID, current_user: User = Depends(_manage), db: Session = Depends(get_db),
+    organization_id: UUID, profile_id: UUID, current_user: User = Depends(_manage), by_token: bool = Depends(used_personal_access_token),
+    db: Session = Depends(get_db),
 ) -> None:
     """Deletes a profile with its targets, exemptions, choices and policy rows."""
     profile = _profile_or_404(db, organization_id, profile_id)
     profiles.delete_profile(db, profile=profile, actor_id=current_user.id)
+    managed_grants.sync_organization(db, organization_id, actor=current_user, by_token=by_token)
     db.commit()
 
 
 @router.put("/profiles/{profile_id}/targets", response_model=ProfileDetailOut, dependencies=_guards)
 def set_profile_targets(
     organization_id: UUID, profile_id: UUID, payload: ProfileTargetsSet,
-    current_user: User = Depends(_manage), db: Session = Depends(get_db),
+    current_user: User = Depends(_manage), by_token: bool = Depends(used_personal_access_token),
+    db: Session = Depends(get_db),
 ) -> ProfileDetailOut:
     """Replaces the projects a profile reaches."""
     profile = _profile_or_404(db, organization_id, profile_id)
@@ -249,6 +269,7 @@ def set_profile_targets(
         db, profile=profile, target_kind=payload.target_kind.value, targets=_specs(payload.targets),
         actor_id=current_user.id,
     )
+    managed_grants.sync_organization(db, organization_id, actor=current_user, by_token=by_token)
     db.commit()
     return _detail(db, profile)
 
@@ -256,7 +277,8 @@ def set_profile_targets(
 @router.post("/profiles/{profile_id}/exemptions", response_model=ProfileDetailOut, dependencies=_guards)
 def add_profile_exemption(
     organization_id: UUID, profile_id: UUID, payload: ExemptionSet,
-    current_user: User = Depends(_manage), db: Session = Depends(get_db),
+    current_user: User = Depends(_manage), by_token: bool = Depends(used_personal_access_token),
+    db: Session = Depends(get_db),
 ) -> ProfileDetailOut:
     """Exempts a project from an Enforced profile."""
     profile = _profile_or_404(db, organization_id, profile_id)
@@ -264,6 +286,7 @@ def add_profile_exemption(
         db, profile=profile, project_id=payload.project_id, include_children=payload.include_children,
         reason=payload.reason, actor_id=current_user.id,
     )
+    managed_grants.sync_organization(db, organization_id, actor=current_user, by_token=by_token)
     db.commit()
     return _detail(db, profile)
 
@@ -271,11 +294,13 @@ def add_profile_exemption(
 @router.delete("/profiles/{profile_id}/exemptions/{project_id}", response_model=ProfileDetailOut, dependencies=_guards)
 def remove_profile_exemption(
     organization_id: UUID, profile_id: UUID, project_id: UUID,
-    current_user: User = Depends(_manage), db: Session = Depends(get_db),
+    current_user: User = Depends(_manage), by_token: bool = Depends(used_personal_access_token),
+    db: Session = Depends(get_db),
 ) -> ProfileDetailOut:
     """Removes a project's exemption from a profile."""
     profile = _profile_or_404(db, organization_id, profile_id)
     profiles.remove_exemption(db, profile=profile, project_id=project_id, actor_id=current_user.id)
+    managed_grants.sync_organization(db, organization_id, actor=current_user, by_token=by_token)
     db.commit()
     return _detail(db, profile)
 
@@ -373,6 +398,134 @@ def clear_profile_stage_workflow(
     stage_workflow_policy.clear_requirement(db, profile=profile, actor_id=current_user.id)
     db.commit()
     return _stage_workflow_out(db, profile)
+
+
+def _required_groups_out(db: Session, profile: GovernanceProfile) -> ProfileRequiredGroupsOut:
+    """The groups a profile requires, with the roles it may name."""
+    options = required_groups.role_options(db, profile.organization_id)
+    labels: dict[tuple[str, str], str] = {(o.role.kind, o.role.key): o.label for o in options}
+    return ProfileRequiredGroupsOut(
+        groups=[
+            RequiredGroupOut(
+                id=item.row.id, org_group_id=item.row.org_group_id, org_group_name=item.org_group_name,
+                group_name=item.row.group_name, roles=approver_role_outs(item.roles, labels),
+            )
+            for item in required_groups.rows_of(db, [profile.id])
+        ],
+        role_options=[ApproverRoleOptionOut(kind=o.role.kind, key=o.role.key, label=o.label, scope=o.scope) for o in options],
+    )
+
+
+def _spec(group: RequiredGroupIn) -> required_groups.RequiredGroupSpec:
+    return required_groups.RequiredGroupSpec(
+        org_group_id=group.org_group_id, group_name=group.group_name,
+        roles=tuple(ApproverRole(kind=r.kind, key=r.key) for r in group.roles),
+    )
+
+
+@router.get("/profiles/{profile_id}/required-groups", response_model=ProfileRequiredGroupsOut, dependencies=_required_group_guards)
+def get_profile_required_groups(
+    organization_id: UUID, profile_id: UUID, current_user: User = Depends(_manage), db: Session = Depends(get_db),
+) -> ProfileRequiredGroupsOut:
+    """The groups a profile requires the projects it applies to to hold, and the roles a required group may be given."""
+    return _required_groups_out(db, _profile_or_404(db, organization_id, profile_id))
+
+
+@router.post(
+    "/profiles/{profile_id}/required-groups", response_model=ProfileRequiredGroupsOut, status_code=status.HTTP_201_CREATED,
+    dependencies=[*_required_group_guards, Depends(refuse_personal_access_token)],
+)
+def add_profile_required_group(
+    organization_id: UUID, profile_id: UUID, payload: RequiredGroupIn,
+    current_user: User = Depends(_manage), db: Session = Depends(get_db),
+) -> ProfileRequiredGroupsOut:
+    """Requires a group of every project the profile applies to, and grants it there at once. Needs a signed-in person:
+    it grants project access."""
+    profile = _profile_or_404(db, organization_id, profile_id)
+    required_groups.add(db, profile=profile, spec=_spec(payload), actor_id=current_user.id)
+    managed_grants.sync_organization(db, organization_id, actor=current_user)
+    db.commit()
+    return _required_groups_out(db, profile)
+
+
+@router.put(
+    "/profiles/{profile_id}/required-groups/{required_group_id}", response_model=ProfileRequiredGroupsOut,
+    dependencies=[*_required_group_guards, Depends(refuse_personal_access_token)],
+)
+def update_profile_required_group(
+    organization_id: UUID, profile_id: UUID, required_group_id: UUID, payload: RequiredGroupIn,
+    current_user: User = Depends(_manage), db: Session = Depends(get_db),
+) -> ProfileRequiredGroupsOut:
+    """Changes a required group's name or roles in every project the profile applies to."""
+    profile = _profile_or_404(db, organization_id, profile_id)
+    row = required_groups.get_or_404(db, profile, required_group_id)
+    required_groups.update(db, profile=profile, row=row, spec=_spec(payload), actor_id=current_user.id)
+    managed_grants.sync_organization(db, organization_id, actor=current_user)
+    db.commit()
+    return _required_groups_out(db, profile)
+
+
+@router.delete(
+    "/profiles/{profile_id}/required-groups/{required_group_id}", response_model=ProfileRequiredGroupsOut,
+    dependencies=[*_required_group_guards, Depends(refuse_personal_access_token)],
+)
+def remove_profile_required_group(
+    organization_id: UUID, profile_id: UUID, required_group_id: UUID,
+    current_user: User = Depends(_manage), db: Session = Depends(get_db),
+) -> ProfileRequiredGroupsOut:
+    """Stops requiring a group: the roles it gave are withdrawn and a project group the profile defined stays, without
+    them, for the project to manage."""
+    profile = _profile_or_404(db, organization_id, profile_id)
+    required_groups.remove(db, profile=profile, row=required_groups.get_or_404(db, profile, required_group_id), actor_id=current_user.id)
+    managed_grants.sync_organization(db, organization_id, actor=current_user)
+    db.commit()
+    return _required_groups_out(db, profile)
+
+
+def access_change_outs(changes: Sequence[managed_grants.ProjectAccessChange]) -> list[ProjectAccessChangeOut]:
+    """Access changes as the API shape."""
+    return [ProjectAccessChangeOut.model_validate(asdict(c)) for c in changes]
+
+
+def _apply_previewed(db: Session, profile: GovernanceProfile, payload: AccessPreviewIn, actor_id: UUID) -> None:
+    """Makes the one change of a preview, through the function the change's own route calls."""
+    if payload.required_group is not None:
+        spec = _spec(payload.required_group.group)
+        if payload.required_group.required_group_id is None:
+            required_groups.add(db, profile=profile, spec=spec, actor_id=actor_id)
+        else:
+            row = required_groups.get_or_404(db, profile, payload.required_group.required_group_id)
+            required_groups.update(db, profile=profile, row=row, spec=spec, actor_id=actor_id)
+    elif payload.remove_required_group_id is not None:
+        row = required_groups.get_or_404(db, profile, payload.remove_required_group_id)
+        required_groups.remove(db, profile=profile, row=row, actor_id=actor_id)
+    elif payload.mode is not None:
+        profiles.update_profile(db, profile=profile, name=None, description=None, mode=payload.mode.value, actor_id=actor_id)
+    elif payload.targets is not None:
+        profiles.set_targets(
+            db, profile=profile, target_kind=payload.targets.target_kind.value, targets=_specs(payload.targets.targets),
+            actor_id=actor_id,
+        )
+    elif payload.exemption is not None:
+        profiles.add_exemption(
+            db, profile=profile, project_id=payload.exemption.project_id,
+            include_children=payload.exemption.include_children, reason=payload.exemption.reason, actor_id=actor_id,
+        )
+    elif payload.remove_exemption_project_id is not None:
+        profiles.remove_exemption(db, profile=profile, project_id=payload.remove_exemption_project_id, actor_id=actor_id)
+    else:
+        profiles.delete_profile(db, profile=profile, actor_id=actor_id)
+
+
+@router.post("/profiles/{profile_id}/access-preview", response_model=AccessPreviewOut, dependencies=_guards)
+def preview_profile_access(
+    organization_id: UUID, profile_id: UUID, payload: AccessPreviewIn,
+    current_user: User = Depends(_manage), db: Session = Depends(get_db),
+) -> AccessPreviewOut:
+    """Which projects' access a change to the profile would alter, without making the change."""
+    profile = _profile_or_404(db, organization_id, profile_id)
+    changes = managed_grants.preview(db, organization_id, lambda: _apply_previewed(db, profile, payload, current_user.id))
+    return AccessPreviewOut(projects=access_change_outs(changes))
 
 
 def approver_role_outs(roles: Sequence[ApproverRole], labels: dict[tuple[str, str], str]) -> list[ApproverRoleOut]:

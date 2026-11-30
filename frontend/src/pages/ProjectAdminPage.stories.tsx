@@ -13,6 +13,7 @@ import type {
   OrgGroupProjectRoleSummary,
   Organization,
   PendingInvite,
+  GroupRoleOptions,
   ProjectGroup,
   ProjectLinkType,
   ProjectMemberSource,
@@ -39,6 +40,7 @@ import {
 import { requiredCaptions } from "../testing/requiredMarkers";
 import { buildLayoutSummary } from "../testing/reportLayoutFixtures";
 import { buildUsage, buildVocabulary } from "../testing/tagsFixtures";
+import { gridLayoutViolations } from "../testing/gridStability";
 import { ProjectAdminPage } from "./ProjectAdminPage";
 
 const PROJECT_ID = "project-1";
@@ -73,6 +75,7 @@ function mockProjectAdminApis(
     effectiveMembers?: EffectiveMember[];
     groupRoles?: OrgGroupProjectRoleSummary[];
     groups?: ProjectGroup[];
+    groupRoleOptions?: GroupRoleOptions;
     pendingInvites?: PendingInvite[];
     moduleRoles?: ModuleRoleDefinition[];
     // The Modules tab's bulk module list and, per module, its declared sub-components (keyed by
@@ -132,6 +135,7 @@ function mockProjectAdminApis(
     // Checked before the plain "/groups" check below — /orgs/{id}/groups
     // also contains that substring, and returns a differently-shaped
     // OrgGroup[] (project groups vs. org groups).
+    if (path.endsWith("/group-role-options")) return overrides.groupRoleOptions ?? { options: [], may_grant_custom_roles: false };
     if (path.includes("/orgs/") && path.includes("/groups")) return orgGroups;
     // Both the Groups section's paginated list and the Members section's `?openGroup=` lookup hit "/groups";
     // the fixed `groupsForThisStory` answers both, as an unpaginated `GET .../groups` would.
@@ -1877,5 +1881,54 @@ export const FieldsAndActionsShowsLinkTypes: Story = {
     const own = within(canvas.getByRole("region", { name: "Link types of this project" }));
     await expect(own.getByDisplayValue("Verifies")).toBeInTheDocument();
     await expect(own.getByRole("button", { name: "New link type" })).toBeInTheDocument();
+  },
+};
+
+/** A group something requires is marked, cannot be deleted and has fixed roles; its members stay the project's. A
+ * project group's module and custom roles are granted from its panel. */
+export const RequiredProjectGroup: Story = {
+  beforeEach: () => {
+    mockProjectAdminApis({
+      groups: [{
+        id: "g-required", name: "Safety team", roles: ["member"], member_user_ids: [], member_org_group_ids: [],
+        member_source_project_ids: [], module_roles: [], custom_roles: [], required_by: ["Safety critical"],
+      }],
+      groupRoleOptions: { may_grant_custom_roles: true, options: [{ kind: "custom", key: "role-1", label: "Link editor" }] },
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    await userEvent.click(await canvas.findByRole("link", { name: "Project groups" }));
+    const row = (await canvas.findByText("Safety team")).closest("tr")!;
+    await expect(within(row).getByText("Required")).toBeInTheDocument();
+    await expect(within(row).queryByRole("button", { name: "Safety team's roles" })).toBeNull();
+    await userEvent.click(within(row).getByText("Safety team"));
+    const panel = within(await body.findByRole("dialog", { name: /Safety team/ }));
+    await expect(panel.queryByRole("button", { name: /Delete group/ })).toBeNull();
+    await userEvent.click(panel.getByRole("button", { name: "Module and custom roles of Safety team" }));
+    await expect(await body.findByRole("checkbox", { name: "Grant Link editor to Safety team" })).toBeDisabled();
+  },
+};
+
+/** A required group with a long name keeps the Groups table's cells and controls in their columns. */
+export const RequiredProjectGroupLongName: Story = {
+  beforeEach: () => {
+    const name = `Safety and airworthiness review board ${"Unbrokenverylonggroupname".repeat(4)}`;
+    mockProjectAdminApis({
+      groups: [
+        {
+          id: "g-required", name, roles: ["member", "stakeholder", "project_administrator"], member_user_ids: [],
+          member_org_group_ids: [], member_source_project_ids: [], required_by: ["Safety critical"],
+        },
+        { id: "g-own", name: "Own team", roles: [], member_user_ids: [], member_org_group_ids: [], member_source_project_ids: [] },
+      ],
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("link", { name: "Project groups" }));
+    const table = (await canvas.findByText("Required")).closest("table")!;
+    await expect(gridLayoutViolations(table.parentElement!)).toEqual([]);
   },
 };

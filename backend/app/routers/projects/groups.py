@@ -1,9 +1,10 @@
 """
 Module: routers.projects.groups
 
-Project groups (C-U-10/C-U-11): bare-group creation, listing, per-group role grant/revoke, deletion and
-membership (user/org-group/source-project) add/remove. A `ProjectGroup` can hold zero, one or several
-`ProjectRole`s at once, each independently revocable (docs/decisions.md).
+Project groups (C-U-10/C-U-11): bare-group creation, listing, per-group role grant/revoke (project, module and
+custom roles), deletion and membership (user/org-group/source-project) add/remove. A `ProjectGroup` can hold zero,
+one or several roles at once, each independently revocable (docs/decisions.md). A group a requirement holds
+(`services.managed_grants`) cannot be deleted or have its roles changed here; its members can.
 """
 
 from __future__ import annotations
@@ -16,18 +17,31 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import get_current_user, refuse_personal_access_token
+from app.models.custom_role import CustomRoleDefinition, ProjectGroupCustomRoleGrant
 from app.models.enums import PrincipalType, ProjectRole
+from app.models.module_role import ProjectGroupModuleRole
 from app.models.notification import NotificationType
 from app.models.organization import OrgGroup, OrgGroupMember
 from app.models.project import Project, ProjectGroup, ProjectGroupMember, ProjectGroupRole
 from app.models.user import User
+from app.modules.registry import get_module, is_module_enabled_for_project, list_enabled_module_roles
 from app.routers.projects.core import _require_user_in_org
+from app.schemas.org import ModuleRoleAssign, ModuleRoleGrantOut
 from app.schemas.principal import PrincipalRef, PrincipalUsageOut
-from app.schemas.project import ProjectGroupCreate, ProjectGroupMemberAdd, ProjectGroupOut, ProjectGroupRoleAssign
+from app.schemas.project import (
+    GroupRoleOptionOut,
+    GroupRoleOptionsOut,
+    HeldCustomRoleOut,
+    ProjectGroupCreate,
+    ProjectGroupMemberAdd,
+    ProjectGroupOut,
+    ProjectGroupRoleAssign,
+)
 from app.services import engagement
 from app.services.audit import log_event
 from app.services.list_sort import natural_key, order_records
-from app.services.lookups import affected_rows, present
+from app.services.lookups import affected_rows, present, project_or_404
+from app.services.managed_grants import PROJECT_GROUP, locks_for, require_group_not_required, require_role_change_allowed
 from app.services.membership_notifications import (
     actor_bypasses_project_managers,
     notify_managers_of_member_change,
@@ -41,7 +55,9 @@ from app.services.rbac import (
     get_effective_project_roles,
     is_inherited_manager,
     lock_project_for_update,
+    may_grant_organization_roles,
     require_project_manage,
+    require_project_manage_or_grant_roles,
     require_project_view_or_manage,
 )
 
@@ -75,6 +91,28 @@ def create_project_group(
     db.refresh(group)
     return ProjectGroupOut(id=group.id, name=group.name, roles=[],
                             member_user_ids=[], member_org_group_ids=[], member_source_project_ids=[])
+
+
+def _held_roles(db: Session, group_ids: list[UUID]) -> tuple[dict[UUID, list[ModuleRoleGrantOut]], dict[UUID, list[HeldCustomRoleOut]]]:
+    """The module and custom roles of the groups, in one read each."""
+    modules: dict[UUID, list[ModuleRoleGrantOut]] = {}
+    customs: dict[UUID, list[HeldCustomRoleOut]] = {}
+    if not group_ids:
+        return modules, customs
+    for group_id, module_key, role_key in db.execute(
+        select(ProjectGroupModuleRole.project_group_id, ProjectGroupModuleRole.module_key, ProjectGroupModuleRole.role_key)
+        .where(ProjectGroupModuleRole.project_group_id.in_(group_ids))
+        .order_by(ProjectGroupModuleRole.module_key, ProjectGroupModuleRole.role_key)
+    ):
+        modules.setdefault(group_id, []).append(ModuleRoleGrantOut(module_key=module_key, role_key=role_key))
+    for group_id, role_id, name in db.execute(
+        select(ProjectGroupCustomRoleGrant.project_group_id, CustomRoleDefinition.id, CustomRoleDefinition.name)
+        .join(CustomRoleDefinition, CustomRoleDefinition.id == ProjectGroupCustomRoleGrant.custom_role_id)
+        .where(ProjectGroupCustomRoleGrant.project_group_id.in_(group_ids))
+        .order_by(CustomRoleDefinition.name)
+    ):
+        customs.setdefault(group_id, []).append(HeldCustomRoleOut(id=role_id, name=name))
+    return modules, customs
 
 
 @router.get("/{project_id}/groups", response_model=list[ProjectGroupOut])
@@ -128,6 +166,8 @@ def list_project_groups(
     if limit is not None:
         groups = groups[offset:offset + limit]
 
+    locks = locks_for(db, project_id)
+    module_roles, custom_roles = _held_roles(db, [g.id for g in groups])
     out = []
     for g in groups:
         members = db.scalars(select(ProjectGroupMember).where(ProjectGroupMember.project_group_id == g.id)).all()
@@ -137,6 +177,8 @@ def list_project_groups(
             member_user_ids=[m.user_id for m in members if m.user_id],
             member_org_group_ids=[m.org_group_id for m in members if m.org_group_id],
             member_source_project_ids=[m.source_project_id for m in members if m.source_project_id],
+            module_roles=module_roles.get(g.id, []), custom_roles=custom_roles.get(g.id, []),
+            required_by=list(locks.sources(PROJECT_GROUP, g.id)),
         ))
     return out
 
@@ -188,6 +230,7 @@ def assign_project_group_role(
     silent no-op with no audit event or commit.
     """
     group = _get_group_in_project(db, project.id, group_id)
+    require_role_change_allowed(db, project.id, PROJECT_GROUP, group_id, "project", payload.role.value)
     bypass = actor_bypasses_project_managers(db, current_user, project)
     existing = db.scalar(
         select(ProjectGroupRole).where(
@@ -227,6 +270,7 @@ def revoke_project_group_role(
     practice (see docs/decisions.md's identify/verify/remediate entry for this endpoint).
     """
     group = _get_group_in_project(db, project.id, group_id)
+    require_role_change_allowed(db, project.id, PROJECT_GROUP, group_id, "project", role.value)
     bypass = actor_bypasses_project_managers(db, current_user, project)
     if role == ProjectRole.PROJECT_MANAGER:
         lock_project_for_update(db, project.id)
@@ -263,6 +307,199 @@ def revoke_project_group_role(
         for affected_user_id in affected_user_ids:
             if not get_effective_project_roles(db, affected_user_id, project.id):
                 engagement.remove_subscriptions_and_favorites_for_projects(db, affected_user_id, [project.id])
+    db.commit()
+
+
+@router.get("/{project_id}/group-role-options", response_model=GroupRoleOptionsOut)
+def list_group_role_options(
+    project_id: UUID,
+    current_user: User = Depends(require_project_view_or_manage),
+    db: Session = Depends(get_db),
+):
+    """The module roles (of modules on for the project) and project-scoped custom roles a project group can be given,
+    and whether the caller may grant custom roles (an organisation administrator or a `grant_roles` holder)."""
+    project = project_or_404(db, project_id)
+    options = [
+        GroupRoleOptionOut(
+            kind="module", key=f"{module_key}:{role.role_key}",
+            label=f"{present_module_name(module_key)}: {role.name}",
+        )
+        for module_key, role in list_enabled_module_roles(db, project.organization_id, "project")
+        if is_module_enabled_for_project(db, project.id, module_key)
+    ]
+    options += [
+        GroupRoleOptionOut(kind="custom", key=str(role.id), label=role.name)
+        for role in db.scalars(
+            select(CustomRoleDefinition)
+            .where(CustomRoleDefinition.organization_id == project.organization_id, CustomRoleDefinition.scope == "project")
+            .order_by(CustomRoleDefinition.name)
+        )
+    ]
+    return GroupRoleOptionsOut(options=options, may_grant_custom_roles=may_grant_organization_roles(db, current_user, project.organization_id))
+
+
+def present_module_name(module_key: str) -> str:
+    """The display name of a registered module (its key when it is not registered)."""
+    definition = get_module(module_key)
+    return definition.name if definition is not None else module_key
+
+
+@router.post(
+    "/{project_id}/groups/{group_id}/module-roles", status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(refuse_personal_access_token)],
+)
+def assign_project_group_module_role(
+    project_id: UUID, group_id: UUID, payload: ModuleRoleAssign,
+    project: Project = Depends(require_project_manage_or_grant_roles),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Grants a project group a project-scoped module role: the group counterpart of `assign_project_module_role`.
+
+    400 if the role is unknown, not project-scoped or its module is off for the project; 409 if the group's roles are
+    set by a requirement. Safe to repeat."""
+    group = _get_group_in_project(db, project.id, group_id)
+    valid = any(
+        module_key == payload.module_key and role.role_key == payload.role_key
+        for module_key, role in list_enabled_module_roles(db, project.organization_id, "project")
+    )
+    if not valid or not is_module_enabled_for_project(db, project.id, payload.module_key):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "This module role does not exist, is not project-scoped, or its module is not enabled for this project.",
+        )
+    role_key = f"{payload.module_key}:{payload.role_key}"
+    require_role_change_allowed(db, project.id, PROJECT_GROUP, group.id, "module", role_key)
+    existing = db.scalar(select(ProjectGroupModuleRole.id).where(
+        ProjectGroupModuleRole.project_group_id == group.id, ProjectGroupModuleRole.module_key == payload.module_key,
+        ProjectGroupModuleRole.role_key == payload.role_key,
+    ))
+    if existing is not None:
+        return
+    bypass = actor_bypasses_project_managers(db, current_user, project)
+    db.add(ProjectGroupModuleRole(
+        project_group_id=group.id, module_key=payload.module_key, role_key=payload.role_key, granted_by=current_user.id,
+    ))
+    log_event(
+        db, entity_type="project_group", entity_id=group.id, action="module_role_granted", actor_id=current_user.id,
+        project_id=project.id, detail={"module_key": payload.module_key, "role_key": payload.role_key},
+    )
+    if bypass:
+        notify_managers_of_member_change(
+            db, project=project, actor=current_user, verb="Added", target=f"project group {group.name}",
+            detail=f"with the {payload.role_key} role",
+        )
+    db.commit()
+
+
+@router.delete(
+    "/{project_id}/groups/{group_id}/module-roles/{module_key}/{role_key}", status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(refuse_personal_access_token)],
+)
+def revoke_project_group_module_role(
+    project_id: UUID, group_id: UUID, module_key: str, role_key: str,
+    project: Project = Depends(require_project_manage_or_grant_roles),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Revokes a module role from a project group. No-op if it does not hold it; 409 if a requirement sets its roles."""
+    group = _get_group_in_project(db, project.id, group_id)
+    require_role_change_allowed(db, project.id, PROJECT_GROUP, group.id, "module", f"{module_key}:{role_key}")
+    bypass = actor_bypasses_project_managers(db, current_user, project)
+    removed = db.execute(delete(ProjectGroupModuleRole).where(
+        ProjectGroupModuleRole.project_group_id == group.id, ProjectGroupModuleRole.module_key == module_key,
+        ProjectGroupModuleRole.role_key == role_key,
+    ))
+    if affected_rows(removed):
+        log_event(
+            db, entity_type="project_group", entity_id=group.id, action="module_role_revoked", actor_id=current_user.id,
+            project_id=project.id, detail={"module_key": module_key, "role_key": role_key},
+        )
+        if bypass:
+            notify_managers_of_member_change(
+                db, project=project, actor=current_user, verb="Removed", target=f"project group {group.name}",
+                detail=f"from the {role_key} role",
+            )
+    db.commit()
+
+
+def _project_custom_role(db: Session, project: Project, role_id: UUID) -> CustomRoleDefinition:
+    """A project-scoped custom role of the project's organisation, or 404."""
+    role = db.get(CustomRoleDefinition, role_id)
+    if role is None or role.organization_id != project.organization_id or role.scope != "project":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Custom role not found.")
+    return role
+
+
+def _require_custom_role_grant(db: Session, user: User, project: Project) -> None:
+    if not may_grant_organization_roles(db, user, project.organization_id):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Insufficient organisation permissions.")
+
+
+@router.post(
+    "/{project_id}/groups/{group_id}/custom-roles/{role_id}", status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(refuse_personal_access_token)],
+)
+def assign_project_group_custom_role(
+    project_id: UUID, group_id: UUID, role_id: UUID,
+    project: Project = Depends(require_project_manage_or_grant_roles),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Grants a project group a project-scoped custom role. Needs the right a custom role grant to a person needs (an
+    organisation administrator or a `grant_roles` holder) as well as the project gate. Safe to repeat."""
+    _require_custom_role_grant(db, current_user, project)
+    group = _get_group_in_project(db, project.id, group_id)
+    role = _project_custom_role(db, project, role_id)
+    require_role_change_allowed(db, project.id, PROJECT_GROUP, group.id, "custom", str(role.id))
+    existing = db.scalar(select(ProjectGroupCustomRoleGrant.id).where(
+        ProjectGroupCustomRoleGrant.project_group_id == group.id, ProjectGroupCustomRoleGrant.custom_role_id == role.id,
+    ))
+    if existing is not None:
+        return
+    bypass = actor_bypasses_project_managers(db, current_user, project)
+    db.add(ProjectGroupCustomRoleGrant(project_group_id=group.id, custom_role_id=role.id, granted_by=current_user.id))
+    log_event(
+        db, entity_type="project_group", entity_id=group.id, action="custom_role_granted", actor_id=current_user.id,
+        project_id=project.id, detail={"custom_role_id": str(role.id), "custom_role_name": role.name},
+    )
+    if bypass:
+        notify_managers_of_member_change(
+            db, project=project, actor=current_user, verb="Added", target=f"project group {group.name}",
+            detail=f"with the {role.name} role",
+        )
+    db.commit()
+
+
+@router.delete(
+    "/{project_id}/groups/{group_id}/custom-roles/{role_id}", status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(refuse_personal_access_token)],
+)
+def revoke_project_group_custom_role(
+    project_id: UUID, group_id: UUID, role_id: UUID,
+    project: Project = Depends(require_project_manage_or_grant_roles),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Revokes a custom role from a project group, under the same gate as granting it. No-op if it does not hold it."""
+    _require_custom_role_grant(db, current_user, project)
+    group = _get_group_in_project(db, project.id, group_id)
+    role = _project_custom_role(db, project, role_id)
+    require_role_change_allowed(db, project.id, PROJECT_GROUP, group.id, "custom", str(role.id))
+    bypass = actor_bypasses_project_managers(db, current_user, project)
+    removed = db.execute(delete(ProjectGroupCustomRoleGrant).where(
+        ProjectGroupCustomRoleGrant.project_group_id == group.id, ProjectGroupCustomRoleGrant.custom_role_id == role.id,
+    ))
+    if affected_rows(removed):
+        log_event(
+            db, entity_type="project_group", entity_id=group.id, action="custom_role_revoked", actor_id=current_user.id,
+            project_id=project.id, detail={"custom_role_id": str(role.id), "custom_role_name": role.name},
+        )
+        if bypass:
+            notify_managers_of_member_change(
+                db, project=project, actor=current_user, verb="Removed", target=f"project group {group.name}",
+                detail=f"from the {role.name} role",
+            )
     db.commit()
 
 
@@ -308,6 +545,7 @@ def delete_project_group(
     replacement).
     """
     group = _get_group_in_project(db, project.id, group_id)
+    require_group_not_required(db, project.id, group.id)
     if (replacement_type is None) != (replacement_id is None):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "replacement_type and replacement_id go together.")
     handed_over = prepare_group_deletion(

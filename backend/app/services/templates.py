@@ -28,7 +28,9 @@ from sqlalchemy.orm import Session
 
 from app.models.action_type import ActionTypeDefinition
 from app.models.custom_field import CustomFieldDefinition
+from app.models.custom_role import ProjectGroupCustomRoleGrant
 from app.models.enums import ArtefactType, PrincipalType, RequirementStatus
+from app.models.module_role import ProjectGroupModuleRole
 from app.models.project import (
     Project,
     ProjectCategory,
@@ -45,7 +47,7 @@ from app.models.requirement_alias import RequirementAlias
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.models.stage_workflow import ComponentStageState, StageWorkflow
 from app.models.user import User
-from app.services import approval_separation, code_prefixes, lifecycles
+from app.services import approval_separation, code_prefixes, lifecycles, managed_grants
 from app.services.bundle_common import BundleImportWarnings
 from app.services.codes import generate_project_code
 from app.services.definitions import get_default_project_status_id
@@ -190,6 +192,8 @@ def clone_project(
     # Old project group id -> its copy in the new project, so a requirement owned by (or assigned for review
     # to) one of the template's project groups is owned by the copy, not by a group of another project.
     group_id_map: dict[UUID, UUID] = {}
+    # A role a requirement granted the template is not copied: the copy receives its own requirements' roles.
+    managed_rows = managed_grants.managed_role_rows(db, source.id)
     for group in db.scalars(select(ProjectGroup).where(ProjectGroup.project_id == source.id)).all():
         new_group = ProjectGroup(project_id=new_project.id, name=group.name)
         db.add(new_group)
@@ -199,7 +203,23 @@ def clone_project(
         for group_role in db.scalars(
             select(ProjectGroupRole).where(ProjectGroupRole.project_group_id == group.id)
         ).all():
-            db.add(ProjectGroupRole(project_group_id=new_group.id, role=group_role.role))
+            if (group.id, "project", group_role.role.value) not in managed_rows:
+                db.add(ProjectGroupRole(project_group_id=new_group.id, role=group_role.role))
+        for module_role in db.scalars(
+            select(ProjectGroupModuleRole).where(ProjectGroupModuleRole.project_group_id == group.id)
+        ).all():
+            if (group.id, "module", f"{module_role.module_key}:{module_role.role_key}") not in managed_rows:
+                db.add(ProjectGroupModuleRole(
+                    project_group_id=new_group.id, module_key=module_role.module_key, role_key=module_role.role_key,
+                    granted_by=creator.id,
+                ))
+        for custom in db.scalars(
+            select(ProjectGroupCustomRoleGrant).where(ProjectGroupCustomRoleGrant.project_group_id == group.id)
+        ).all():
+            if (group.id, "custom", str(custom.custom_role_id)) not in managed_rows:
+                db.add(ProjectGroupCustomRoleGrant(
+                    project_group_id=new_group.id, custom_role_id=custom.custom_role_id, granted_by=creator.id,
+                ))
         for member in db.scalars(select(ProjectGroupMember).where(ProjectGroupMember.project_group_id == group.id)).all():
             # All three member-target kinds are copied (`user_id`, `org_group_id` and `source_project_id`, "this
             # group's members = that project's direct members"). `source_project_id` keeps pointing at the original
@@ -210,6 +230,9 @@ def clone_project(
                     source_project_id=member.source_project_id,
                 )
             )
+
+    db.flush()
+    managed_grants.copy_group_records(db, source.id, new_project.id, group_id_map)
 
     # Direct role grants are copied verbatim, including any `PROJECT_MANAGER` grant;
     # `_ensure_project_has_a_manager` (`routers.projects.create_project`) adds a fallback only when none remain.

@@ -1267,6 +1267,11 @@ export interface OrgGroupProjectRoleSummary {
   org_group_id: string;
   org_group_name: string;
   roles: ProjectRole[];
+  /** What requires the group, the project roles it requires (which cannot be revoked) and the module and custom roles it gives. */
+  required_by?: string[];
+  locked_roles?: ProjectRole[];
+  module_roles?: ModuleRoleGrant[];
+  custom_roles?: HeldCustomRole[];
 }
 
 /** Org-definable project status (C-G-XX) — seeded with Proposed/Active/
@@ -1766,6 +1771,28 @@ export interface ProjectGroup {
   /** Members defined as "the direct members of that other project" — see
    * `models.project.ProjectGroupMember.source_project_id`'s docstring. */
   member_source_project_ids: string[];
+  /** The project-scoped module and custom roles the group holds, beside `roles`. */
+  module_roles?: ModuleRoleGrant[];
+  custom_roles?: HeldCustomRole[];
+  /** What requires the group (`services.managed_grants`); while non-empty it cannot be deleted and its roles are fixed. */
+  required_by?: string[];
+}
+
+export interface HeldCustomRole {
+  id: string;
+  name: string;
+}
+
+/** A module or custom role a project group can be given (`key` is `<module key>:<role key>` or the custom role's id). */
+export interface GroupRoleOption {
+  kind: "module" | "custom";
+  key: string;
+  label: string;
+}
+
+export interface GroupRoleOptions {
+  options: GroupRoleOption[];
+  may_grant_custom_roles: boolean;
 }
 
 export interface StageProgress {

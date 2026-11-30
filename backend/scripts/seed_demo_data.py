@@ -1772,6 +1772,9 @@ def seed_governance_profiles(
     verifying action, refused at approval and at a stage baseline only in a project that chooses the profile. The Enforced
     profile expects every Project Requirement to link to a Stakeholder Requirement (a warning) and the Default profile every
     Stakeholder Requirement to link to a Business Requirement (informational).
+    The Enforced profile requires the organisation group Safety Assurance (with `checks_runner_id` as its member) as a
+    member of every project it reaches, and the Default profile gives every project an Engineering review board group of
+    its own.
     The organisation keeps governance health as a snapshot refreshed every 12 hours, and the offered project keeps its own
     as a snapshot recomputed after a change, with `checks_runner_id` as the person its baseline checks run as, so their
     results show without anyone pressing Refresh now."""
@@ -1842,6 +1845,24 @@ def seed_governance_profiles(
         },
         headers=headers, timeout=30,
     ).raise_for_status()
+    assurance = httpx.post(
+        f"{BASE}/orgs/{org_id}/groups", json={"name": "Safety Assurance"}, headers=headers, timeout=30,
+    )
+    assurance.raise_for_status()
+    httpx.post(
+        f"{BASE}/orgs/{org_id}/groups/{assurance.json()['id']}/members", json={"user_id": checks_runner_id},
+        headers=headers, timeout=30,
+    ).raise_for_status()
+    httpx.post(
+        f"{base}/{enforced.json()['id']}/required-groups",
+        json={"org_group_id": assurance.json()["id"], "roles": [{"kind": "project", "key": "member"}]},
+        headers=headers, timeout=60,
+    ).raise_for_status()
+    httpx.post(
+        f"{base}/{engineering.json()['id']}/required-groups",
+        json={"group_name": "Engineering review board", "roles": [{"kind": "project", "key": "member"}]},
+        headers=headers, timeout=60,
+    ).raise_for_status()
     safety = httpx.post(
         base, json={
             "name": "Safety case", "description": "Extra policy a project may choose.", "mode": "opt_in",
@@ -1889,6 +1910,16 @@ def seed_governance_profiles(
         f"{BASE}/projects/{offered_project_id}/modules/traceability/health/settings",
         json={"mode": "snapshot_on_change", "interval_hours": None, "checks_runner_id": checks_runner_id},
         headers=headers, timeout=30,
+    ).raise_for_status()
+
+
+def add_required_group_member(headers: dict, project_id: str, group_name: str, user_id: str) -> None:
+    """Adds a person to a project group a governance profile defines in the project."""
+    groups = httpx.get(f"{BASE}/projects/{project_id}/groups", headers=headers, timeout=30)
+    groups.raise_for_status()
+    group = next(g for g in groups.json() if g["name"] == group_name)
+    httpx.post(
+        f"{BASE}/projects/{project_id}/groups/{group['id']}/members", json={"user_id": user_id}, headers=headers, timeout=30,
     ).raise_for_status()
 
 
@@ -4010,6 +4041,7 @@ def main() -> None:
         h_pm, org["id"], exempt_project_id=avionics["id"], offered_project_id=drone["id"],
         checks_runner_id=demo_admin["user_id"],
     )
+    add_required_group_member(h_pm, drone["id"], "Engineering review board", demo_engineer["user_id"])
     print("Setting Falcon-3's own baseline policy and taking the Preliminary Design baseline under it...")
     seed_project_baseline_policy(h_pm, drone["id"])
     # A baseline that fails a check is refused with a 409, so this stops the seed if the demonstration data does not pass.
@@ -5149,7 +5181,9 @@ def main() -> None:
     print(f"  Solstice Cloud Platform    ({len(cloud_reqs)} requirements, 1 approved + 1 pending change request, status: Proposed)")
     print("    - Its own 'Stakeholders' group is defined as Falcon-3's direct members"
           " (the project-referencing group mechanism, see docs/decisions.md)")
-    print("  Traceability & Governance (enabled org-wide): three governance profiles; Falcon-3 adds its own baseline policy"
+    print("  Traceability & Governance (enabled org-wide): three governance profiles. The Enforced one requires the"
+          " organisation group Safety Assurance and the Default one gives every project an Engineering review board group."
+          " Falcon-3 adds its own baseline policy"
           " to the Enforced profile's, has a Preliminary Design baseline that passed its checks, and one draft requirement"
           " with no description that now fails the Required fields check (the Governance health tab of Project status, and the baseline preview"
           " under Project administration)")

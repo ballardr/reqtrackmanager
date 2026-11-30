@@ -4,7 +4,7 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 import { api } from "../../api/client";
 import { expectStressStable, stressText } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
-import { withRouter, withToast } from "../../testing/storybook-helpers";
+import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { ProjectProfilesPanel } from "./ProjectProfilesPanel";
 import type { ProjectProfile, ProjectProfiles } from "./types";
 
@@ -14,14 +14,15 @@ const URL = `/api/v1/projects/${PROJECT_ID}/modules/traceability/profiles`;
 const ENFORCED: ProjectProfile = {
   id: "p-1", name: "Safety critical", description: "Every project that ships to customers.", mode: "enforced",
   outcome: "enforced", applies: true, choice: null, can_choose: false,
+  required_groups: [{ name: "Safety", defined: false, roles: ["Stakeholder"] }],
 };
 const DEFAULT: ProjectProfile = {
   id: "p-2", name: "Standard review", description: "Quarterly review of every record.", mode: "default",
-  outcome: "default", applies: true, choice: null, can_choose: true,
+  outcome: "default", applies: true, choice: null, can_choose: true, required_groups: [],
 };
 const OPT_IN: ProjectProfile = {
   id: "p-3", name: "Audit ready", description: "Adds baseline checks.", mode: "opt_in",
-  outcome: "available", applies: false, choice: null, can_choose: true,
+  outcome: "available", applies: false, choice: null, can_choose: true, required_groups: [],
 };
 
 const PROFILES: ProjectProfiles = { can_manage: true, profiles: [ENFORCED, DEFAULT, OPT_IN] };
@@ -30,7 +31,7 @@ const meta: Meta<typeof ProjectProfilesPanel> = {
   title: "Modules/Governance/ProjectProfilesPanel",
   component: ProjectProfilesPanel,
   args: { projectId: PROJECT_ID },
-  decorators: [withToast(), withRouter("/")],
+  decorators: [withStatefulAuth(buildUser({ ui_preferences: {} })), withToast(), withRouter("/")],
 };
 export default meta;
 
@@ -50,6 +51,34 @@ export const ListsProfiles: Story = {
     await expect(canvas.getByRole("switch", { name: "Standard review applies to this project" })).toHaveAttribute("aria-checked", "true");
     await expect(canvas.getByRole("switch", { name: "Audit ready applies to this project" })).toHaveAttribute("aria-checked", "false");
     await expect(canvas.queryByRole("switch", { name: "Safety critical applies to this project" })).toBeNull();
+    await expect(canvas.getByRole("button", { name: /columns/i })).toBeInTheDocument();
+  },
+};
+
+const OPT_IN_WITH_GROUP: ProjectProfile = { ...OPT_IN, required_groups: [{ name: "Assurance team", defined: true, roles: ["Member"] }] };
+
+/** A choice that requires a group shows what it does to access and saves only on confirmation. */
+export const ShowsTheAccessChangeBeforeOptingIn: Story = {
+  beforeEach: () => {
+    spyOn(api, "get").mockResolvedValue({ ...PROFILES, profiles: [ENFORCED, DEFAULT, OPT_IN_WITH_GROUP] });
+    spyOn(api, "post").mockResolvedValue({
+      projects: [{
+        project_id: PROJECT_ID, project_name: "Harbour crossing", created_groups: ["Assurance team"],
+        added: [{ group_name: "Assurance team", role_label: "Member", source_name: "Audit ready" }], removed: [], kept: [],
+      }],
+    });
+    spyOn(api, "put").mockResolvedValue(PROFILES);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    await expect(await canvas.findByText("Assurance team (Member)")).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("switch", { name: "Audit ready applies to this project" }));
+    const dialog = within(await body.findByRole("dialog", { name: "Project access changes" }));
+    await expect(dialog.getByText("Assurance team gains Member")).toBeInTheDocument();
+    await expect(api.put).not.toHaveBeenCalled();
+    await userEvent.click(dialog.getByRole("button", { name: "Apply change" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${URL}/p-3/choice`, { opted_in: true }));
   },
 };
 

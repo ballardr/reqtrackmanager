@@ -16,7 +16,7 @@ export const ORG_PROJECTS = [
 ];
 
 /** The sub-components of the module, all on for the organisation. */
-export const SUB_COMPONENTS = ["lifecycle_policies", "approval_policies", "review_policies", "baseline_policies", "governance_health"].map((key) => ({
+export const SUB_COMPONENTS = ["lifecycle_policies", "approval_policies", "review_policies", "baseline_policies", "governance_health", "required_groups"].map((key) => ({
   module_key: "traceability", subcomponent_key: key, name: key, default_enabled: true, enabled: true, default_project_enabled: true,
   has_org_override: false, blocked_by: [],
 }));

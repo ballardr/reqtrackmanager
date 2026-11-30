@@ -40,6 +40,7 @@ from app.schemas.org import (
 )
 from app.services.audit import log_event
 from app.services.custom_role_presets import PRESETS
+from app.services.managed_grants import ORG_GROUP, require_role_change_allowed, requirements_naming_custom_role
 from app.services.notifications import notify
 from app.services.permissions import get_all_permissions, validate_permission_key
 from app.services.rbac import require_org_admin_or_grant_roles, require_org_admin_or_server_admin, require_org_role
@@ -383,9 +384,18 @@ def delete_custom_role(
 ):
     """Deletes a custom role definition, `ORG_ADMIN`/server-admin only.
     Cascades to its `CustomRolePermission`/`UserCustomRoleGrant`/
-    `GroupCustomRoleGrant` rows via their `ondelete="CASCADE"` foreign
-    keys (`app.models.custom_role`) — no manual cleanup needed here."""
+    `GroupCustomRoleGrant`/`ProjectGroupCustomRoleGrant` rows via their
+    `ondelete="CASCADE"` foreign keys (`app.models.custom_role`) — no manual
+    cleanup needed here.
+
+    409 while a required group holds the role (`services.managed_grants`)."""
     role = _get_org_custom_role(db, organization_id, role_id)
+    required_by = requirements_naming_custom_role(db, role.id)
+    if required_by:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"This role is held by a required group of {', '.join(required_by)}. Remove it there first.",
+        )
     role_name = role.name
     db.delete(role)
     log_event(
@@ -615,6 +625,8 @@ def revoke_custom_role_from_group(
     `grant_custom_role_to_group`'s counterpart, same gate. No-op if absent."""
     role = _get_org_custom_role(db, organization_id, role_id)
     _validate_grant_target(db, role, organization_id, project_id, scope_entity_id)
+    if project_id is not None:
+        require_role_change_allowed(db, project_id, ORG_GROUP, org_group_id, "custom", str(role.id))
 
     existing = db.scalar(
         select(GroupCustomRoleGrant).where(

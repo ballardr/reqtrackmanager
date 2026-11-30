@@ -7,7 +7,8 @@ rows a profile owns (the states it requires and whether it forbids skipping step
 profile or a project owns (the roles that may also approve a record type) and the review policy rows a profile or a
 project owns (the review interval, reminder lead and default owner of a record type) and the baseline policy rows a
 profile or a project owns (which checks run before a baseline, and which fields a record must have filled), and the
-traceability exceptions a project records against a rule, with their comments and evidence files.
+traceability exceptions a project records against a rule, with their comments and evidence files, and the groups a
+profile requires projects to hold, with their roles.
 
 Design decisions:
 - A profile holds no policy itself. Each policy table carries a `profile_id` (a `modules.seams.ProfileContributor`),
@@ -52,6 +53,9 @@ Design decisions:
   reminder.
 - The cross-project counting choice is one row per organisation (`governance_cross_project_settings`): whose access
   decides which links into parent and child projects a status screen counts. No row is the viewer's access.
+- A required group is one row per profile and group, naming an existing organisation group or the name of a project
+  group the profile defines (exactly one), with child rows for its roles as an approval policy has. It is what is
+  required, not what a project holds: `services.managed_grants` grants it and records what it owns.
 - Choices do not fall back to an ancestor project: reach down the project tree is the organisation's decision
   (`include_children` on a target), and a manager of a parent project must not decide for children they may not manage.
 """
@@ -78,6 +82,7 @@ RULE_NAME_MAX_LENGTH = 200
 RULE_DESCRIPTION_MAX_LENGTH = 500
 MATRIX_NAME_MAX_LENGTH = 200
 MATRIX_DESCRIPTION_MAX_LENGTH = 500
+REQUIRED_GROUP_NAME_MAX_LENGTH = 200
 EXCEPTION_TITLE_MAX_LENGTH = 300
 
 
@@ -666,3 +671,53 @@ class TraceabilityExceptionFile(UUIDPKMixin, Base):
     file_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("file_assets.id", ondelete="CASCADE"))
     linked_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class GovernanceRequiredGroup(UUIDPKMixin, TimestampMixin, Base):
+    """A group a profile requires the projects it applies to hold.
+
+    Attributes:
+        profile_id: The profile.
+        org_group_id: An existing organisation group of the profile's organisation, or `None`.
+        group_name: The name of the project group the profile defines, or `None`; project managers add its members.
+    """
+
+    __tablename__ = "governance_required_groups"
+    __table_args__ = (
+        CheckConstraint("(org_group_id IS NULL) <> (group_name IS NULL)", name="ck_governance_required_groups_one_kind"),
+        UniqueConstraint("profile_id", "org_group_id", name="uq_governance_required_groups_org_group"),
+        UniqueConstraint("profile_id", "group_name", name="uq_governance_required_groups_name"),
+    )
+
+    profile_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("governance_profiles.id", ondelete="CASCADE"), index=True
+    )
+    org_group_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("org_groups.id", ondelete="CASCADE"), index=True, nullable=True
+    )
+    group_name: Mapped[str | None] = mapped_column(String(REQUIRED_GROUP_NAME_MAX_LENGTH), nullable=True)
+
+
+class GovernanceRequiredGroupRole(UUIDPKMixin, TimestampMixin, Base):
+    """One role a required group holds in each project.
+
+    Attributes:
+        required_group_id: The required group.
+        role_kind: `project`, `module` or `custom` (`modules.seams.ApproverRole.kind`).
+        role_key: The role within its kind: a project role value, `<module key>:<role key>`, or the custom role's id.
+        custom_role_id: Set for a `custom` role: a foreign key that removes the row with the custom role.
+    """
+
+    __tablename__ = "governance_required_group_roles"
+    __table_args__ = (
+        UniqueConstraint("required_group_id", "role_kind", "role_key", name="uq_governance_required_group_roles"),
+    )
+
+    required_group_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("governance_required_groups.id", ondelete="CASCADE"), index=True
+    )
+    role_kind: Mapped[str] = mapped_column(String(16))
+    role_key: Mapped[str] = mapped_column(String(200))
+    custom_role_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("custom_role_definitions.id", ondelete="CASCADE"), index=True, nullable=True
+    )

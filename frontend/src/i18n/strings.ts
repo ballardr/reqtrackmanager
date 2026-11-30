@@ -788,6 +788,15 @@ const en = {
     // SidePanel-specific additions.
     groupDetails: (name: string) => `${name} details`,
     groupRoleAtTop: "Group role",
+    requiredGroupBadge: "Required",
+    requiredGroupTooltip: (names: string) =>
+      `Required by ${names}. It cannot be deleted, and the roles it was given cannot be changed, in the {project}.`,
+    requiredGroupRolesLocked: "Set by what requires this group.",
+    customRoleGrantNotAllowed: "Granting a custom role needs an organisation administrator or the right to grant roles.",
+    moduleRolesSection: "Module roles",
+    customRolesSection: "Custom roles",
+    groupExtraRoles: "Module and custom roles",
+    groupExtraRolesFor: (name: string) => `Module and custom roles of ${name}`,
     deleteGroup: "Delete group",
     deleteGroupTitle: (name: string) => `Delete "${name}"?`,
     deleteGroupMessage: "This removes the group and every membership under it. Direct roles and other groups' memberships are unaffected. This cannot be undone.",
@@ -3883,6 +3892,8 @@ const en = {
     textWarning: "The name is hard to read in this colour on the band.",
   },
   help: {
+    projectGroupExtraRoles:
+      "Roles of switched-on modules and custom {project} roles that every member of the group holds, beside its project roles. A custom role needs the right to grant roles.",
     watchers: "User: notified of every new comment on this record.\nGroup: every member who can view this project is notified of every new comment.\nA person who chose Subscribe in the record menu is listed here too.",
     logoBand: "The colour of the band behind the logo.\nLogin page: the band across the top of the sign-in card, behind the logo and the name.\nEmail: the header of every outgoing email.\nReports: the logo is drawn on a plate of this colour. Reports are unchanged until a colour is chosen.\nWhen no colour is chosen the colour of the top bar is used.",
     serverFooterPosition: "Where the footer of the signed-out pages (sign in, sign up, password reset) sits.\nAfter the content: directly below the sign-in card.\nBottom of the page: at the bottom edge of the window. When the window is shorter than the page the footer follows the content.\nAn organisation may choose its own position for its sign-in page.",

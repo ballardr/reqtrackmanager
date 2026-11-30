@@ -65,7 +65,13 @@ from sqlalchemy.orm import DeclarativeBase, Session, aliased
 
 from app.database import get_db
 from app.deps import get_current_user, get_current_user_or_module_frame
-from app.models.custom_role import CustomRoleDefinition, CustomRolePermission, GroupCustomRoleGrant, UserCustomRoleGrant
+from app.models.custom_role import (
+    CustomRoleDefinition,
+    CustomRolePermission,
+    GroupCustomRoleGrant,
+    ProjectGroupCustomRoleGrant,
+    UserCustomRoleGrant,
+)
 from app.models.enums import (
     OrgRole,
     PermissionLevel,
@@ -74,7 +80,7 @@ from app.models.enums import (
     ProjectVisibility,
     ServerRole,
 )
-from app.models.module_role import GroupModuleRole, UserModuleRole
+from app.models.module_role import GroupModuleRole, ProjectGroupModuleRole, UserModuleRole
 from app.models.organization import Organization, OrgGroup, OrgGroupMember, UserOrgRole
 from app.models.project import (
     OrgGroupProjectRole,
@@ -2598,6 +2604,76 @@ def require_project_module_enabled_dynamic(
     return current_user
 
 
+def _project_group_module_roles(db: Session, user_id: UUID, project_id: UUID) -> set[tuple[str, str]]:
+    """Every `(module_key, role_key)` a person holds through the project's groups (`ProjectGroupModuleRole`).
+
+    Membership is worked out only when some group of the project holds a module role, so a project without one costs a
+    single read.
+    """
+    rows = db.execute(
+        select(ProjectGroupModuleRole.project_group_id, ProjectGroupModuleRole.module_key, ProjectGroupModuleRole.role_key)
+        .join(ProjectGroup, ProjectGroup.id == ProjectGroupModuleRole.project_group_id)
+        .where(ProjectGroup.project_id == project_id)
+    ).all()
+    if not rows:
+        return set()
+    mine = project_group_ids_for_user(db, user_id, project_id)
+    return {(module_key, role_key) for group_id, module_key, role_key in rows if group_id in mine}
+
+
+def _project_group_custom_role_ids(db: Session, user_id: UUID, project_id: UUID) -> set[UUID]:
+    """The custom roles a person holds through the project's groups (`ProjectGroupCustomRoleGrant`), restricted to
+    project-scoped roles of the project's own organisation."""
+    rows = db.execute(
+        select(ProjectGroupCustomRoleGrant.project_group_id, ProjectGroupCustomRoleGrant.custom_role_id)
+        .join(ProjectGroup, ProjectGroup.id == ProjectGroupCustomRoleGrant.project_group_id)
+        .join(Project, Project.id == ProjectGroup.project_id)
+        .join(CustomRoleDefinition, CustomRoleDefinition.id == ProjectGroupCustomRoleGrant.custom_role_id)
+        .where(
+            ProjectGroup.project_id == project_id, CustomRoleDefinition.scope == "project",
+            CustomRoleDefinition.organization_id == Project.organization_id,
+        )
+    ).all()
+    if not rows:
+        return set()
+    mine = project_group_ids_for_user(db, user_id, project_id)
+    return {role_id for group_id, role_id in rows if group_id in mine}
+
+
+def module_role_holder_ids(db: Session, project_id: UUID, module_key: str, role_key: str) -> set[UUID]:
+    """Every user who holds the project-scoped module role in the project: directly, through an organisation group or
+    through a project group.
+
+    Args:
+        db: Active session (read only).
+        project_id: The project.
+        module_key: The module that contributes the role.
+        role_key: The role.
+
+    Returns:
+        The user ids.
+    """
+    holders = set(db.scalars(select(UserModuleRole.user_id).where(
+        UserModuleRole.module_key == module_key, UserModuleRole.role_key == role_key,
+        UserModuleRole.project_id == project_id,
+    )))
+    for org_group_id in db.scalars(select(GroupModuleRole.org_group_id).where(
+        GroupModuleRole.module_key == module_key, GroupModuleRole.role_key == role_key,
+        GroupModuleRole.project_id == project_id,
+    )):
+        holders |= effective_org_group_member_ids(db, org_group_id)
+    for group_id in db.scalars(
+        select(ProjectGroupModuleRole.project_group_id)
+        .join(ProjectGroup, ProjectGroup.id == ProjectGroupModuleRole.project_group_id)
+        .where(
+            ProjectGroup.project_id == project_id, ProjectGroupModuleRole.module_key == module_key,
+            ProjectGroupModuleRole.role_key == role_key,
+        )
+    ):
+        holders |= effective_project_group_member_ids(db, group_id)
+    return holders
+
+
 def _has_module_role_grant(
     db: Session,
     user_id: UUID,
@@ -2609,7 +2685,7 @@ def _has_module_role_grant(
     scope_entity_id: UUID | None = None,
 ) -> bool:
     """Returns whether `user_id` holds `(module_key, role_key)` — either a
-    direct `UserModuleRole` grant, or membership
+    direct `UserModuleRole` grant, membership in a project group of `project_id` holding it, or membership
     in an org group holding a matching `GroupModuleRole` grant — optionally
     scoped to a specific `organization_id`/`project_id`/`scope_entity_id`
     (module system; `scope_entity_id` is for a
@@ -2645,6 +2721,10 @@ def _has_module_role_grant(
         query = query.where(UserModuleRole.scope_entity_id == scope_entity_id)
     if db.scalar(query) is not None:
         return True
+
+    if project_id is not None and scope_entity_id is None:
+        if (module_key, role_key) in _project_group_module_roles(db, user_id, project_id):
+            return True
 
     group_query = select(GroupModuleRole.org_group_id).where(
         GroupModuleRole.module_key == module_key,
@@ -3153,7 +3233,7 @@ def _module_role_permission_grants(
     """Every permission implied by module-contributed roles `user_id`
     holds at this org/project scope (the optional
     `ModuleRoleDefinition.permissions` field) — direct (`UserModuleRole`)
-    or via org-group membership (`GroupModuleRole`), mirroring
+    via org-group membership (`GroupModuleRole`) or through a project group (`ProjectGroupModuleRole`), mirroring
     `_has_module_role_grant`'s own direct-then-group resolution shape but
     inverted: rather than checking one specific `(module_key, role_key)`,
     this collects every role the caller holds at this scope, then unions
@@ -3184,6 +3264,8 @@ def _module_role_permission_grants(
             organization_id=organization_id,
             project_id=project_id,
         )
+    if project_id is not None:
+        role_pairs |= _project_group_module_roles(db, user_id, project_id)
 
     entity_role_pairs: set[tuple[str, str]] = set()
     if entity_id is not None:
@@ -3305,8 +3387,8 @@ def _all_org_group_ids(db: Session, user_id: UUID, organization_id: UUID) -> set
 
 def held_custom_role_ids(db: Session, user_id: UUID, *, organization_id: UUID, project_id: UUID | None) -> set[UUID]:
     """The ids of the custom roles a person holds in the organisation, at organisation scope and, with `project_id`, at
-    that project's scope: a direct grant or one given to an organisation group the person belongs to (nested groups
-    included). Entity-scoped grants are not included.
+    that project's scope: a direct grant, one given to an organisation group the person belongs to (nested groups
+    included) or one given to a project group of the project. Entity-scoped grants are not included.
 
     Args:
         db: Active session (read only).
@@ -3327,6 +3409,8 @@ def held_custom_role_ids(db: Session, user_id: UUID, *, organization_id: UUID, p
             db, GroupCustomRoleGrant, GroupCustomRoleGrant.org_group_id.in_(all_group_ids),
             organization_id=organization_id, project_id=project_id,
         )
+    if project_id is not None and _project_organization_id(db, project_id) == organization_id:
+        role_ids |= _project_group_custom_role_ids(db, user_id, project_id)
     return role_ids
 
 
@@ -3735,14 +3819,30 @@ def require_org_admin_or_grant_roles(
     check_pat_scope(request, organization_id)
     _require_org_active(db, organization_id)
     _require_org_2fa(db, organization_id, current_user)
-    if current_user.is_server_admin:
-        return current_user
-    if OrgRole.ORG_ADMIN in get_effective_org_roles(db, current_user.id, organization_id):
-        return current_user
-    held = get_effective_permissions(db, current_user.id, organization_id=organization_id)
-    if permission_satisfied(held, "grant_roles"):
+    if may_grant_organization_roles(db, current_user, organization_id):
         return current_user
     raise HTTPException(status.HTTP_403_FORBIDDEN, "Insufficient organisation permissions.")
+
+
+def may_grant_organization_roles(db: Session, user: User, organization_id: UUID) -> bool:
+    """Whether a person may grant the organisation's roles: a server administrator, an organisation administrator or a
+    `grant_roles` holder. The predicate of `require_org_admin_or_grant_roles`, for a route whose path names no
+    organisation (a project's custom role grant); the token, organisation and second factor checks stay with the
+    route's own gate.
+
+    Args:
+        db: Active session (read only).
+        user: The person.
+        organization_id: The organisation.
+
+    Returns:
+        `True` when the person may grant roles there.
+    """
+    if user.is_server_admin:
+        return True
+    if OrgRole.ORG_ADMIN in get_effective_org_roles(db, user.id, organization_id):
+        return True
+    return permission_satisfied(get_effective_permissions(db, user.id, organization_id=organization_id), "grant_roles")
 
 
 def require_project_manage_or_grant_roles(

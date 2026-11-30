@@ -9,7 +9,8 @@
  * button until the next attempt. A lone toggle or a per-row control is not a settings group and saves at once.
  *
  * Design decisions: the caller owns the field state and `dirty`, so each page keeps its own partial-update payload;
- * `onSave` throws to report a failure, so the component never knows the request. A save whose effect is wide (binding
+ * `onSave` throws to report a failure, so the component never knows the request, and resolves `false` when the person
+ * declined a confirmation of its own, which shows no success message and keeps the draft. A save whose effect is wide (binding
  * every project of an organisation) passes `confirm`: Save then asks first (a Tier 1 `ConfirmDialog`) and saves only on
  * the person's confirmation.
  */
@@ -24,7 +25,8 @@ const strings = t();
 
 /**
  * @param dirty Whether any field differs from the saved value; Save is unavailable while false.
- * @param onSave Saves the fields; rejects with an error to report a failure (its message is shown beside Save).
+ * @param onSave Saves the fields; rejects with an error to report a failure (its message is shown beside Save);
+ *   resolves `false` when nothing was saved because the person declined.
  * @param successMessage The toast shown after a successful save.
  * @param saveLabel Text of the Save button (default "Save").
  * @param confirm When `when` is true, Save asks `title` / `message` first and saves only after `confirmLabel` is chosen.
@@ -34,7 +36,7 @@ export function SettingsForm({
   dirty, onSave, successMessage, saveLabel = strings.common.save, confirm, children,
 }: {
   dirty: boolean;
-  onSave: () => Promise<void>;
+  onSave: () => Promise<unknown>;
   successMessage: string;
   saveLabel?: string;
   confirm?: { when: boolean; title: string; message: string; confirmLabel: string };
@@ -56,8 +58,7 @@ export function SettingsForm({
     setError(null);
     setSaving(true);
     try {
-      await onSave();
-      showToast(successMessage);
+      if ((await onSave()) !== false) showToast(successMessage);
     } catch (err) {
       setError(toErrorMessage(err, strings.common.error));
     } finally {

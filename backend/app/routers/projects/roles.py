@@ -17,14 +17,17 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import get_current_user, refuse_personal_access_token
+from app.models.custom_role import CustomRoleDefinition
 from app.models.enums import ExternalUserPolicy, OrgRole, ProjectRole
 from app.models.notification import NotificationType
 from app.models.organization import Organization, OrgGroup, OrgGroupMember, PendingInvite, UserOrgRole
 from app.models.project import OrgGroupProjectRole, Project, UserProjectRole
 from app.models.user import User
 from app.routers.projects.core import _require_user_in_org
+from app.schemas.org import ModuleRoleGrantOut
 from app.schemas.project import (
     AssignByEmailOut,
+    HeldCustomRoleOut,
     OrgGroupProjectRoleAssign,
     OrgGroupProjectRoleSummaryOut,
     PendingInviteOut,
@@ -34,6 +37,7 @@ from app.schemas.project import (
 from app.services import engagement, invites
 from app.services.audit import log_event
 from app.services.lookups import affected_rows, get_or_404, present
+from app.services.managed_grants import ORG_GROUP, locks_for, require_role_change_allowed
 from app.services.membership_notifications import (
     actor_bypasses_project_managers,
     notify_managers_of_member_change,
@@ -119,7 +123,38 @@ def list_group_project_roles(
             entry = OrgGroupProjectRoleSummaryOut(org_group_id=org_group_id, org_group_name=org_group_name, roles=[])
             grouped[org_group_id] = entry
         entry.roles.append(role)
-    return list(grouped.values())
+    _add_requirements(db, project, grouped)
+    return sorted(grouped.values(), key=lambda g: (g.org_group_name.casefold(), str(g.org_group_id)))
+
+
+def _add_requirements(db: Session, project: Project, grouped: dict[UUID, OrgGroupProjectRoleSummaryOut]) -> None:
+    """Marks the required organisation groups (adding one that holds only module or custom roles) with what requires
+    them, the project roles that are locked and the module and custom roles the requirement gives them."""
+    locks = locks_for(db, project.id)
+    required = {group_id: sources for (group_type, group_id), sources in locks.groups.items() if group_type == ORG_GROUP}
+    if not required:
+        return
+    for org_group in db.scalars(select(OrgGroup).where(OrgGroup.id.in_(set(required) - set(grouped)))):
+        grouped[org_group.id] = OrgGroupProjectRoleSummaryOut(org_group_id=org_group.id, org_group_name=org_group.name, roles=[])
+    for group_id, sources in required.items():
+        entry = grouped.get(group_id)
+        if entry is None:
+            continue
+        entry.required_by = list(sources)
+        for (group_type, locked_id, kind, role_key) in locks.roles:
+            if group_type != ORG_GROUP or locked_id != group_id:
+                continue
+            if kind == "project":
+                entry.locked_roles.append(ProjectRole(role_key))
+            elif kind == "module":
+                module_key, _, name = role_key.partition(":")
+                entry.module_roles.append(ModuleRoleGrantOut(module_key=module_key, role_key=name))
+            else:
+                custom = db.get(CustomRoleDefinition, UUID(role_key))
+                if custom is not None:
+                    entry.custom_roles.append(HeldCustomRoleOut(id=custom.id, name=custom.name))
+
+
 
 
 @router.post("/{project_id}/group-roles", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(refuse_personal_access_token)])
@@ -436,6 +471,7 @@ def revoke_group_project_role(
     org_group = db.get(OrgGroup, org_group_id)
     if org_group is None or org_group.organization_id != project.organization_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Organisation group not found.")
+    require_role_change_allowed(db, project.id, ORG_GROUP, org_group_id, "project", role.value)
     bypass = actor_bypasses_project_managers(db, current_user, project)
     if role == ProjectRole.PROJECT_MANAGER:
         lock_project_for_update(db, project.id)

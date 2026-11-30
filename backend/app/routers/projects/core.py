@@ -20,7 +20,7 @@ from sqlalchemy import func, or_, select, true
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.deps import get_current_user
+from app.deps import get_current_user, used_personal_access_token
 from app.models.enums import (
     OrgRole,
     ProjectRole,
@@ -62,6 +62,7 @@ from app.schemas.project import (
     TerminologyUpdate,
     UnjoinedProjectListItemOut,
 )
+from app.services import managed_grants
 from app.services import tags as tag_service
 from app.services.activity_kinds import entity_groups
 from app.services.audit import log_event
@@ -325,6 +326,8 @@ def create_project(
                 "role_inheritance_mode": payload.role_inheritance_mode.value,
             },
         )
+    # What governance and other modules require the new project to hold (`services.managed_grants`).
+    managed_grants.reconcile_project(db, project, actor=current_user)
     db.commit()
     db.refresh(project)
     return _project_out_with_redacted_parent(db, current_user, project)
@@ -847,6 +850,7 @@ def export_project(project: Project = Depends(require_project_manage), current_u
 def update_project(
     project_id: UUID, payload: ProjectUpdate,
     project: Project = Depends(require_project_manage), current_user: User = Depends(get_current_user),
+    by_token: bool = Depends(used_personal_access_token),
     db: Session = Depends(get_db),
 ):
     """Updates project settings: name/summary, the member change-request toggle (C-U-13), the template flag
@@ -1013,6 +1017,9 @@ def update_project(
                 "role_inheritance_filter_role": new_filter_role.value if new_filter_role else None,
             },
         )
+    if parent_changing:
+        # A moved project, and everything nested under it, may be reached by other requirements.
+        managed_grants.sync_organization(db, project.organization_id, actor=current_user, by_token=by_token)
     db.commit()
     db.refresh(project)
     return _project_out_with_redacted_parent(db, current_user, project)

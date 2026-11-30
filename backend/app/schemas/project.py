@@ -569,6 +569,13 @@ class ProjectGroupMemberAdd(BaseModel):
     source_project_id: UUID | None = None
 
 
+class HeldCustomRoleOut(BaseModel):
+    """A custom role a group holds in a project."""
+
+    id: UUID
+    name: str
+
+
 class ProjectGroupOut(BaseModel):
     id: UUID
     name: str
@@ -579,6 +586,11 @@ class ProjectGroupOut(BaseModel):
     member_user_ids: list[UUID]
     member_org_group_ids: list[UUID]
     member_source_project_ids: list[UUID]
+    module_roles: list[ModuleRoleGrantOut] = []
+    custom_roles: list[HeldCustomRoleOut] = []
+    # The names of what requires this group (`services.managed_grants`). While non-empty the group cannot be deleted
+    # and its roles cannot be changed in the project; its members can.
+    required_by: list[str] = []
 
 
 class UserProjectRoleAssign(BaseModel):
@@ -610,6 +622,11 @@ class OrgGroupProjectRoleSummaryOut(BaseModel):
     org_group_id: UUID
     org_group_name: str
     roles: list[ProjectRole]
+    # Held here through a requirement (`services.managed_grants`): shown beside a locked group.
+    module_roles: list[ModuleRoleGrantOut] = []
+    custom_roles: list[HeldCustomRoleOut] = []
+    required_by: list[str] = []
+    locked_roles: list[ProjectRole] = []
 
 
 class ProjectGroupRoleAssign(BaseModel):
@@ -624,6 +641,21 @@ class ProjectGroupRoleAssign(BaseModel):
     project_role` needs one for `org_group_id`."""
 
     role: ProjectRole
+
+
+class GroupRoleOptionOut(BaseModel):
+    """A module or custom role that a project group can be given."""
+
+    kind: Literal["module", "custom"]
+    key: str
+    label: str
+
+
+class GroupRoleOptionsOut(BaseModel):
+    """The module and custom roles offered for the project's groups, and whether the caller may grant custom roles."""
+
+    options: list[GroupRoleOptionOut]
+    may_grant_custom_roles: bool
 
 
 class UserProjectRoleAssignByEmail(BaseModel):

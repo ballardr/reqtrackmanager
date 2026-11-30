@@ -2,8 +2,9 @@
 Module: modules.traceability.project_router
 
 Project-scoped API of governance profiles, mounted at `/api/v1/projects/{project_id}/modules/traceability`: which
-profiles reach the project and what each does for it, the project's opt-out of a Default profile or opt-in to an
-Opt-in profile, the project's approval policy (the roles that may also approve a record type, with where each comes from) and its
+profiles reach the project and what each does for it (with the groups each requires), the project's opt-out of a
+Default profile or opt-in to an Opt-in profile (with a preview of what a choice does to access), the project's approval
+policy (the roles that may also approve a record type, with where each comes from) and its
 review policy (the interval, reminder lead and default owner of a record type, with where each comes from) and its
 baseline policy (the checks that run before a baseline, with where each comes from) with a preview of what they say now,
 and the project's governance health with its settings (`health_router`), its traceability rules (`rules_router`), its
@@ -32,8 +33,10 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.deps import used_personal_access_token
 from app.models.project import Project
 from app.models.user import User
+from app.modules.registry import is_module_subcomponent_enabled
 from app.modules.seams import ApproverRole
 from app.modules.traceability import (
     approval_policy,
@@ -43,6 +46,7 @@ from app.modules.traceability import (
     matrix_router,
     profile_resolution,
     profiles,
+    required_groups,
     review_policy,
     rules_router,
 )
@@ -50,12 +54,14 @@ from app.modules.traceability._shared import (
     APPROVAL_POLICIES,
     BASELINE_POLICIES,
     MANAGE_PROJECT_GOVERNANCE,
+    REQUIRED_GROUPS,
     REVIEW_POLICIES,
     TRACEABILITY_MODULE_KEY,
 )
 from app.modules.traceability.enums import ProfileMode, ProfileOutcome
 from app.modules.traceability.models import GovernanceProfile
 from app.modules.traceability.router import (
+    access_change_outs,
     baseline_check_options_out,
     baseline_fields_out,
     baseline_settings_out,
@@ -63,6 +69,7 @@ from app.modules.traceability.router import (
     review_settings_out,
 )
 from app.modules.traceability.schemas import (
+    AccessPreviewOut,
     ApproverRoleOptionOut,
     ApproverRoleOut,
     BaselineFailureOut,
@@ -82,11 +89,13 @@ from app.modules.traceability.schemas import (
     ProjectReviewOut,
     ProjectReviewSettingsSet,
     ProjectReviewTypeOut,
+    RequiredGroupSummaryOut,
     RoleSourceOut,
 )
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.services import approval_policy as core_approval
 from app.services import baseline as core_baseline
+from app.services import managed_grants
 from app.services.lookups import project_or_404
 from app.services.principals import principal_out
 from app.services.rbac import (
@@ -115,19 +124,34 @@ _review_view = require_project_subcomponent_enabled(TRACEABILITY_MODULE_KEY, REV
 _baseline_view = require_project_subcomponent_enabled(TRACEABILITY_MODULE_KEY, BASELINE_POLICIES)
 
 
+def _required_summaries(db: Session, project: Project, profile_ids: list[UUID]) -> dict[UUID, list[RequiredGroupSummaryOut]]:
+    """The groups each profile requires, with role names, while that part is in effect for the project."""
+    out: dict[UUID, list[RequiredGroupSummaryOut]] = {}
+    if not is_module_subcomponent_enabled(db, project.id, TRACEABILITY_MODULE_KEY, REQUIRED_GROUPS):
+        return out
+    labels = managed_grants.role_labels(db, project.organization_id)
+    for item in required_groups.rows_of(db, profile_ids):
+        out.setdefault(item.row.profile_id, []).append(RequiredGroupSummaryOut(
+            name=item.org_group_name or item.row.group_name or "", defined=item.row.group_name is not None,
+            roles=[labels.get((r.kind, r.key), r.key) for r in item.roles],
+        ))
+    return out
+
+
 def _response(db: Session, project: Project, user: User) -> ProjectProfilesOut:
     """The profiles that reach the project, Enforced first and then by name, with the caller's right to choose."""
     held = get_effective_permissions(db, user.id, project_id=project.id)
     states = [s for s in profile_resolution.project_profile_states(db, project) if s.outcome is not ProfileOutcome.NOT_TARGETED]
     tier = {ProfileMode.ENFORCED.value: 0, ProfileMode.DEFAULT.value: 1, ProfileMode.OPT_IN.value: 2}
     states.sort(key=lambda s: (tier[s.profile.mode], s.profile.name.casefold(), str(s.profile.id)))
+    groups = _required_summaries(db, project, [s.profile.id for s in states])
     return ProjectProfilesOut(
         can_manage=permission_satisfied(held, MANAGE_PROJECT_GOVERNANCE),
         profiles=[
             ProjectProfileOut(
                 id=s.profile.id, name=s.profile.name, description=s.profile.description, mode=ProfileMode(s.profile.mode),
                 outcome=s.outcome, applies=s.outcome.applies, choice=s.choice,
-                can_choose=s.profile.mode != ProfileMode.ENFORCED.value,
+                can_choose=s.profile.mode != ProfileMode.ENFORCED.value, required_groups=groups.get(s.profile.id, []),
             )
             for s in states
         ],
@@ -145,16 +169,41 @@ def get_project_profiles(
 @router.put("/profiles/{profile_id}/choice", response_model=ProjectProfilesOut, dependencies=[Depends(_view)])
 def set_project_profile_choice(
     project_id: UUID, profile_id: UUID, payload: ChoiceSet,
-    current_user: User = Depends(_manage), db: Session = Depends(get_db),
+    current_user: User = Depends(_manage), by_token: bool = Depends(used_personal_access_token),
+    db: Session = Depends(get_db),
 ) -> ProjectProfilesOut:
-    """Opts the project out of a Default profile or in to an Opt-in profile, or clears its choice (`null`)."""
+    """Opts the project out of a Default profile or in to an Opt-in profile, or clears its choice (`null`). A choice that
+    would grant or withdraw access through required groups needs a signed-in person."""
     project = project_or_404(db, project_id)
+    profile = _project_profile_or_404(db, project, profile_id)
+    profiles.set_choice(db, profile=profile, project=project, opted_in=payload.opted_in, actor_id=current_user.id)
+    managed_grants.sync_project(db, project, actor=current_user, by_token=by_token)
+    db.commit()
+    return _response(db, project, current_user)
+
+
+def _project_profile_or_404(db: Session, project: Project, profile_id: UUID) -> GovernanceProfile:
+    """A profile of the project's organisation, or 404."""
     profile = db.get(GovernanceProfile, profile_id)
     if profile is None or profile.organization_id != project.organization_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Profile not found.")
-    profiles.set_choice(db, profile=profile, project=project, opted_in=payload.opted_in, actor_id=current_user.id)
-    db.commit()
-    return _response(db, project, current_user)
+    return profile
+
+
+@router.post("/profiles/{profile_id}/access-preview", response_model=AccessPreviewOut, dependencies=[Depends(_view)])
+def preview_project_profile_choice(
+    project_id: UUID, profile_id: UUID, payload: ChoiceSet,
+    current_user: User = Depends(_manage), db: Session = Depends(get_db),
+) -> AccessPreviewOut:
+    """What a choice would do to this project's access, without making it."""
+    project = project_or_404(db, project_id)
+    profile = _project_profile_or_404(db, project, profile_id)
+
+    def choose() -> None:
+        profiles.set_choice(db, profile=profile, project=project, opted_in=payload.opted_in, actor_id=current_user.id)
+
+    changes = managed_grants.preview(db, project.organization_id, choose)
+    return AccessPreviewOut(projects=access_change_outs([c for c in changes if c.project_id == project.id]))
 
 
 def _approval_response(db: Session, project: Project, user: User) -> ProjectApprovalOut:

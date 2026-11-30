@@ -65,7 +65,7 @@ flowchart LR
 
 ## Parts of the module
 
-The module has nine independently switchable parts, called [sub-components](../overview.md#sub-component-enablement-finer-grained-than-a-whole-module). When the module is enabled, all its parts are on; an administrator switches off those not wanted. A part switched off hides its screens and tools and keeps its data.
+The module has ten independently switchable parts, called [sub-components](../overview.md#sub-component-enablement-finer-grained-than-a-whole-module). When the module is enabled, all its parts are on; an administrator switches off those not wanted. A part switched off hides its screens and tools and keeps its data.
 
 | Half | Sub-component | What it provides | Needs |
 | --- | --- | --- | --- |
@@ -74,6 +74,7 @@ The module has nine independently switchable parts, called [sub-components](../o
 | Governance | Review policies | Review interval, reminder lead and default owner | |
 | Governance | Baseline policies | Checks that run before a baseline | |
 | Governance | Governance health | The Governance health tab of Project status, and its settings | |
+| Governance | Required groups | [Groups every targeted project must hold](./required-groups.md), with their roles | |
 | Traceability | Traceability rules | [Rules](./traceability-rules.md), the [requirement hierarchy](./requirement-hierarchy.md) and [record status](./status-and-enforcement.md) | |
 | Traceability | Traceability exceptions | [Approved departures](./exceptions.md) from a rule | Traceability rules |
 | Traceability | Traceability matrices | [Matrices, coverage, orphans and link columns](./matrices-and-coverage.md) | |

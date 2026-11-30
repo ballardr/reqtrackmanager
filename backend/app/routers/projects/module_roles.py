@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.deps import get_current_user, refuse_personal_access_token
+from app.deps import get_current_user, refuse_personal_access_token, used_personal_access_token
 from app.models.module import (
     ProjectModuleEnablement,
     ProjectModuleSubComponentEnablement,
@@ -47,6 +47,7 @@ from app.schemas.org import (
     ProjectModuleSubComponentOut,
 )
 from app.security import create_module_frame_token
+from app.services import managed_grants
 from app.services.audit import log_event
 from app.services.notifications import notify
 from app.services.rbac import (
@@ -280,6 +281,7 @@ def update_project_module_enablement(
     payload: ProjectModuleEnablementUpdate,
     project: Project = Depends(require_project_manage),
     current_user: User = Depends(get_current_user),
+    by_token: bool = Depends(used_personal_access_token),
     db: Session = Depends(get_db),
 ):
     """Sets this project's own explicit override of whole-module enablement for `module_key`, symmetric
@@ -326,6 +328,7 @@ def update_project_module_enablement(
         action="module.enablement_updated", actor_id=current_user.id, project_id=project_id,
         detail={"module_key": module_key, "enabled": payload.enabled},
     )
+    managed_grants.sync_project(db, project, actor=current_user, by_token=by_token)
     db.commit()
     db.refresh(row)
 
@@ -418,6 +421,7 @@ def update_project_module_subcomponent_enablement(
     payload: ProjectModuleSubComponentEnablementUpdate,
     project: Project = Depends(require_project_manage),
     current_user: User = Depends(get_current_user),
+    by_token: bool = Depends(used_personal_access_token),
     db: Session = Depends(get_db),
 ):
     """Sets this project's own explicit override for one sub-component of `module_key`: a project admin's
@@ -464,6 +468,7 @@ def update_project_module_subcomponent_enablement(
         action="module.subcomponent_enablement_updated", actor_id=current_user.id, project_id=project_id,
         detail={"module_key": module_key, "subcomponent_key": subcomponent_key, "enabled": payload.enabled},
     )
+    managed_grants.sync_project(db, project, actor=current_user, by_token=by_token)
     db.commit()
     db.refresh(row)
 

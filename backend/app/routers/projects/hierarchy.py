@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.deps import get_current_user
+from app.deps import get_current_user, used_personal_access_token
 from app.models.enums import OrgRole, ProjectRole
 from app.models.module_role import UserModuleRole
 from app.models.organization import Organization, OrgGroup
@@ -36,6 +36,7 @@ from app.schemas.project import (
     ProjectMemberSourceOut,
 )
 from app.schemas.project_scope import ProjectScopeOptionsOut
+from app.services import managed_grants
 from app.services.audit import log_event
 from app.services.project_hierarchy import get_ancestor_chain
 from app.services.project_scope import scope_options
@@ -254,7 +255,8 @@ def remove_member_source(
 @router.delete("/{project_id}/children/{child_id}", status_code=status.HTTP_204_NO_CONTENT)
 def remove_child_project(
     child_id: UUID, project: Project = Depends(require_project_manage),
-    current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user), by_token: bool = Depends(used_personal_access_token),
+    db: Session = Depends(get_db),
 ):
     """Lets a parent detach a specific child from its own side, without `require_project_manage` on the child
     (decision 12 in docs/decisions.md). Gated on managing `project_id` (the parent; `require_project_manage`'s
@@ -289,6 +291,7 @@ def remove_child_project(
         db, entity_type="project", entity_id=child_id, action="detached_by_parent", actor_id=current_user.id,
         project_id=child_id, organization_id=child.organization_id, detail={"former_parent_id": str(parent_id)},
     )
+    managed_grants.sync_organization(db, child.organization_id, actor=current_user, by_token=by_token)
     db.commit()
 
 

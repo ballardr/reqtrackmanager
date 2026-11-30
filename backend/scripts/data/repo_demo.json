@@ -10795,7 +10795,7 @@
       "control": "Org roles (org_admin, project_creator, member) and project roles (project manager, project administrator, stakeholder, member), independently scoped; server admin explicitly does not inherit organization content access; server-tier roles are explicit route allow-lists, and organisation creation and deletion are held by two independent roles (`SUBSCRIPTION_MANAGER`, `SUBSCRIPTION_REMOVAL_AUTHORITY`) so provisioning and destruction can be segregated; the global search authorises each project and record type (genuine role, module on, `view`) before it queries and omits rather than redacts, so counts disclose nothing",
       "evidence": "`backend/app/services/rbac.py`; `backend/app/models/enums.py`; `backend/app/services/search.py`; `backend/tests/test_server_subscription_roles.py`; `backend/app/services/approval_separation.py` (a record's creator may be refused as its approver)",
       "status": "compliant",
-      "status_note": "A follow-up review found and fixed two endpoints (`deactivate_org_user`, `archive_org_user`) that scoped the caller's role correctly but not the *target* of the action to the same organization — see [policies/access-control-policy.md](policies/access-control-policy.md) Accepted: whoever may edit an approval policy can admit themselves as an approver, with separation and audit as the compensating controls (access-control policy, Known Gap 13).",
+      "status_note": "A follow-up review found and fixed two endpoints (`deactivate_org_user`, `archive_org_user`) that scoped the caller's role correctly but not the *target* of the action to the same organization — see [policies/access-control-policy.md](policies/access-control-policy.md) Accepted: whoever may edit an approval policy can admit themselves as an approver, with separation and audit as the compensating controls (access-control policy, Known Gap 13). Accepted: a governance manager can gain project access through a required group, with audit and manager notification as compensating controls (Known Gap 14). Open: a project can lift an Enforced governance profile by switching the module off (Known Gap 15).",
       "policies": []
      },
      {
@@ -11037,6 +11037,18 @@
    "policy": "access-control-policy",
    "title": "An approval policy editor can admit themselves as an approver (accepted, Decided by: User, 2026-11-30)",
    "statement": "Editing an approval policy needs `manage_project_governance` or `manage_org_governance`, not a role-granting right. A holder, including a Governance Manager who cannot assign roles, can name a role they hold and then approve records of that type and, for requirements, move stages into and out of locked phases (project managers and administrators gain nothing, since they can already assign roles). The compensating controls are that the permission is granted deliberately, the role description and documentation state the effect, every policy change writes an audit event naming the record type and roles, approval separation still applies after the policy, and a server administrator has no bypass. An organisation that needs the two duties apart grants the governance permissions only to people who are not expected to be independent of approval. Close it by refusing a policy change that adds a role its editor holds, unless the editor may assign roles. (CC6.1, CC6.3)",
+   "type": "Security"
+  },
+  {
+   "policy": "access-control-policy",
+   "title": "A governance manager can give themselves project access through a required group (accepted, Decided by: User, 2026-11-30)",
+   "statement": "Requiring a group needs `manage_org_governance`, not a role-granting right, so a holder can require a group they belong to, or one whose members they control, in any project. The compensating controls are that the permission is granted deliberately, the role description states the effect, the change shows the affected projects before it is saved, every grant writes an audit event, the projects' managers are told, and it needs a signed-in person. Close it by requiring the role-granting right as well. (CC6.1, CC6.3)",
+   "type": "Security"
+  },
+  {
+   "policy": "access-control-policy",
+   "title": "A project can lift an Enforced governance profile by switching the module off (open; to be closed, Decided by: User, 2026-12-01)",
+   "statement": "Every policy, required groups included, applies only while the module and its sub-component are on for the project, so a project manager, project administrator or organisation administrator who switches Traceability & Governance, or one of its parts, off lifts what an Enforced profile requires there; a project that has it off is not bound, although the profile shows that it applies. The compensating controls are that the switch and each withdrawal of a required group are audited. Close it by keeping the module and the parts an Enforced profile uses switched on while it applies. (CC6.1, CC8.1)",
    "type": "Security"
   },
   {

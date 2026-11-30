@@ -4,6 +4,8 @@ import { expect, fn, userEvent, within } from "storybook/test";
 
 import type { EffectiveMember, ModuleRoleDefinition, OrgGroupProjectRoleSummary, PendingInvite } from "../api/types";
 import { expectTooltip, reasonTarget } from "../testing/tooltips";
+import { expectStressStable, stressText } from "../testing/stressFixtures";
+import { TextStress } from "../testing/TextStress";
 import { ProjectMembersTable } from "./ProjectMembersTable";
 
 const MEMBERS: EffectiveMember[] = [
@@ -577,5 +579,53 @@ export const SortByRoleAndSource: Story = {
     await userEvent.click(within(table).getByRole("button", { name: "Source" }));
     await expect(header("Source")).toHaveAttribute("aria-sort", "ascending");
     await expect(names()).toEqual(["Alex Morgan", "Jordan Lee", "Priya Shah", "Morgan Casey"]);
+  },
+};
+
+/** A group something requires is marked, its required roles cannot be cleared and the group cannot be removed. */
+export const RequiredGroupRow: Story = {
+  args: {
+    groupRoles: [{
+      org_group_id: "og-safety", org_group_name: "Safety", roles: ["stakeholder"], required_by: ["Safety critical"],
+      locked_roles: ["stakeholder"], module_roles: [], custom_roles: [{ id: "role-1", name: "Link editor" }],
+    }],
+    onToggleGroupRole: fn(),
+    onRemoveGroup: fn(),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const row = canvas.getByRole("button", { name: "Safety's roles" }).closest("tr")!;
+    await expect(within(row).getByText("Required")).toBeInTheDocument();
+    await expect(within(row).getByText("Link editor")).toBeInTheDocument();
+    await expect(within(row).queryByRole("button", { name: "Actions for Safety" })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Safety's roles" }));
+    const group = within(document.body).getByRole("group", { name: "Safety's roles" });
+    await expect(within(group).getByRole("checkbox", { name: "Revoke Stakeholder from Safety" })).toBeDisabled();
+    await expect(within(group).getByRole("checkbox", { name: "Grant Member to Safety" })).toBeEnabled();
+  },
+};
+
+/** A required group with long names, project roles and further roles keeps the columns aligned. */
+export const LongText: Story = {
+  render: (args) => (
+    <TextStress
+      width={1000}
+      render={(long) => (
+        <ProjectMembersTable
+          {...args}
+          ariaLabel={long ? "Project members, long" : "Project members, short"}
+          members={[]}
+          invites={[]}
+          groupRoles={[{
+            org_group_id: "og-safety", org_group_name: stressText(long, "Safety"), roles: ["stakeholder"],
+            required_by: ["Safety critical"], locked_roles: ["stakeholder"], module_roles: [],
+            custom_roles: [{ id: "role-1", name: stressText(long, "Link editor") }],
+          }]}
+        />
+      )}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await expectStressStable(canvasElement);
   },
 };

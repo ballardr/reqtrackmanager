@@ -22,7 +22,7 @@ Registered contributions:
   every record type's lists the link columns and the **Orphans only** filter (`record_lists`:
   `record_column_contributors`, `record_list_filters`).
 - Sub-components: Governance (`lifecycle_policies`, `approval_policies`, `review_policies`, `baseline_policies`,
-  `governance_health`) and Traceability (`traceability_rules`, `traceability_exceptions`,
+  `governance_health`, `required_groups`) and Traceability (`traceability_rules`, `traceability_exceptions`,
   `traceability_matrices`, `cross_project_traceability`). An exception and cross-project traceability `require`
   `traceability_rules`: they have no effect while it is off, and their settings are kept.
 - `administrative_permissions`: `manage_org_governance`, `manage_project_governance`, `manage_org_traceability`,
@@ -33,6 +33,8 @@ Registered contributions:
   reminder lead and default owner of a record type) and the baseline policy (`baseline_policy`: the checks that run before
   a baseline and the fields a record must have filled) of governance profiles and projects, each in force while its
   sub-component is effective.
+- `managed_group_providers` (`required_groups`): the organisation groups and defined project groups a profile requires
+  of the projects it applies to, granted and locked by core (`services.managed_grants`).
 - `baseline_check_providers`: the required-fields, required-approvals and Required traceability rule checks
   (`baseline_checks`); a check runs only where a baseline policy enables it, before a baseline or an approval.
 - Roles: Governance Manager and Traceability Manager, each as a project role and an organisation role (the organisation
@@ -92,6 +94,7 @@ from app.modules.traceability import (
     lifecycle_policy,
     matrices,
     record_lists,
+    required_groups,
     review_policy,
     rule_fields,
     rules,
@@ -114,6 +117,7 @@ from app.modules.traceability._shared import (
     MANAGE_ORG_TRACEABILITY,
     MANAGE_PROJECT_GOVERNANCE,
     MANAGE_PROJECT_TRACEABILITY,
+    REQUIRED_GROUPS,
     REVIEW_POLICIES,
     TRACEABILITY_EXCEPTIONS,
     TRACEABILITY_MANAGER_ROLE,
@@ -212,6 +216,7 @@ MODULE_DEFINITION = ModuleDefinition(
         ModuleSubComponentDefinition(key=REVIEW_POLICIES, name="Review policies"),
         ModuleSubComponentDefinition(key=BASELINE_POLICIES, name="Baseline policies"),
         ModuleSubComponentDefinition(key=GOVERNANCE_HEALTH, name="Governance health"),
+        ModuleSubComponentDefinition(key=REQUIRED_GROUPS, name="Required groups"),
         ModuleSubComponentDefinition(key=TRACEABILITY_RULES, name="Traceability rules"),
         ModuleSubComponentDefinition(
             key=TRACEABILITY_EXCEPTIONS, name="Traceability exceptions", requires=(TRACEABILITY_RULES,),
@@ -254,7 +259,12 @@ MODULE_DEFINITION = ModuleDefinition(
             check=baseline_checks.check_traceability_rules, sub_component=TRACEABILITY_RULES,
         ),
     ),
+    managed_group_providers=(required_groups.PROVIDER,),
     profile_contributors=(
+        ProfileContributor(
+            key=REQUIRED_GROUPS, name="Required groups", count_rows=required_groups.count_rows,
+            export_rows=required_groups.export_rows, import_rows=required_groups.import_rows, sub_component=REQUIRED_GROUPS,
+        ),
         ProfileContributor(
             key="lifecycle", name="Lifecycle policy", count_rows=lifecycle_policy.count_rows,
             export_rows=lifecycle_policy.export_rows, import_rows=lifecycle_policy.import_rows,
@@ -372,7 +382,8 @@ MODULE_DEFINITION = ModuleDefinition(
             role_key=GOVERNANCE_ORG_MANAGER_ROLE, name="Organisation Governance Manager",
             description=(
                 "Manages the organisation's governance profiles and policy, and the governance policy of every project. "
-                "Editing an approval policy can make the holder an approver."
+                "Editing an approval policy can make the holder an approver, and requiring a group in projects can give "
+                "the holder access to them."
             ),
             scope="org", permissions=(MANAGE_ORG_GOVERNANCE, MANAGE_PROJECT_GOVERNANCE),
         ),

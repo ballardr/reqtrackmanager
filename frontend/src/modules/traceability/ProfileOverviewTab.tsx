@@ -12,7 +12,9 @@
  *
  * Design decisions: the tab edits a draft of its two groups and reports the profile the server returns through
  * `onChange`, so the page header follows. Each table's column keys are distinct, because the sort of every table is kept in
- * the one `sort` address parameter. Removing an exemption asks first, since it binds the project again at once.
+ * the one `sort` address parameter. Removing an exemption asks first, since it binds the project again at once. Where the
+ * profile requires groups, a change of mode, reach or exemption that would alter project access shows which projects first
+ * (`useAccessConfirm`).
  *
  * Dependencies: `profileApi`, `ProfileTargetsField`, `ProfileExemptionModal`, `DirectoryTable`, `CappedList`.
  */
@@ -28,6 +30,7 @@ import { TextAreaField, TextField } from "../../components/FormFields";
 import { LabeledSelect } from "../../components/LabeledSelect";
 import { SettingsForm } from "../../components/SettingsForm";
 import { cycleSort } from "../../components/sortState";
+import { useToast } from "../../context/ToastContext";
 import { useMutation } from "../../hooks/useMutation";
 import { useUrlSort } from "../../hooks/useUrlFilter";
 import { sortRows, type SortValue } from "../../utils/sortRows";
@@ -35,10 +38,11 @@ import { profileApi } from "./api";
 import { GOVERNANCE_HELP } from "./help";
 import { ProfileExemptionModal } from "./ProfileExemptionModal";
 import { ProfileTargetsField } from "./ProfileTargetsField";
-import { PROFILE_MODE_OPTIONS } from "./profileOptions";
+import { PROFILE_MODE_OPTIONS, requiresGroups } from "./profileOptions";
+import { useAccessConfirm } from "./useAccessConfirm";
 import {
   PROFILE_OUTCOME_LABEL, PROFILE_OUTCOME_TONE, type ProfileDetail, type ProfileExemption, type ProfileMode, type ProfileProject,
-  type ProfileTarget, type ProfileTargetKind,
+  type ProfileTarget, type ProfileTargetKind, type ProfileChange,
 } from "./types";
 
 const EXEMPTION_SORT_KEYS = ["exempt_project", "exempt_children", "exempt_reason"] as const;
@@ -65,6 +69,11 @@ export function ProfileOverviewTab({
   orgId, profile, onChange,
 }: { orgId: string; profile: ProfileDetail; onChange: (profile: ProfileDetail) => void }) {
   const run = useMutation();
+  const { showToast } = useToast();
+  const { ask, dialog: accessDialog } = useAccessConfirm();
+  /** Whether to go ahead with a change that may alter who has access to a project. */
+  const allowed = (change: ProfileChange) =>
+    requiresGroups(profile) ? ask(() => profileApi.previewAccess(orgId, profile.id, change)) : Promise.resolve(true);
   const [sort, setSort] = useUrlSort(SORT_KEYS);
   const [name, setName] = useState(profile.name);
   const [description, setDescription] = useState(profile.description);
@@ -120,7 +129,10 @@ export function ProfileOverviewTab({
             message: `Enforce ${profile.name}? It binds every project it reaches at once, and only a named exemption lifts it.`,
             confirmLabel: "Enforce profile",
           }}
-          onSave={async () => { onChange(await profileApi.update(orgId, profile.id, { name: name.trim(), description: description.trim(), mode })); }}
+          onSave={async () => {
+            if (mode !== profile.mode && !(await allowed({ mode }))) return false;
+            onChange(await profileApi.update(orgId, profile.id, { name: name.trim(), description: description.trim(), mode }));
+          }}
         >
           <TextField helpNotNeeded required label="Name" value={name} onChange={setName} inputProps={{ maxLength: 200 }} />
           <TextAreaField
@@ -138,7 +150,11 @@ export function ProfileOverviewTab({
         <h3 style={{ margin: 0 }}>Reach</h3>
         <SettingsForm
           dirty={reachDirty} successMessage="Reach saved."
-          onSave={async () => { onChange(await profileApi.setTargets(orgId, profile.id, targetKind, targetKind === "selected_projects" ? targets : [])); }}
+          onSave={async () => {
+            const next = targetKind === "selected_projects" ? targets : [];
+            if (!(await allowed({ targets: { target_kind: targetKind, targets: next } }))) return false;
+            onChange(await profileApi.setTargets(orgId, profile.id, targetKind, next));
+          }}
         >
           <ProfileTargetsField orgId={orgId} targetKind={targetKind} targets={targets} names={names} onChange={(kind, next) => { setTargetKind(kind); setTargets(next); }} />
         </SettingsForm>
@@ -186,6 +202,7 @@ export function ProfileOverviewTab({
       {exempting && (
         <ProfileExemptionModal
           orgId={orgId} profileId={profile.id} taken={new Set(profile.exemptions.map((e) => e.project_id))}
+          requiresGroups={requiresGroups(profile)}
           onAdded={(updated) => { setExempting(false); onChange(updated); }} onClose={() => setExempting(false)}
         />
       )}
@@ -199,12 +216,17 @@ export function ProfileOverviewTab({
             const target = removing;
             setRemoving(null);
             void run(
-              async () => { onChange(await profileApi.removeExemption(orgId, profile.id, target.project_id)); },
-              { success: "Exemption removed.", failure: "Could not remove the exemption." },
+              async () => {
+                if (!(await allowed({ remove_exemption_project_id: target.project_id }))) return;
+                onChange(await profileApi.removeExemption(orgId, profile.id, target.project_id));
+                showToast("Exemption removed.");
+              },
+              { failure: "Could not remove the exemption." },
             );
           }}
         />
       )}
+      {accessDialog}
     </div>
   );
 }

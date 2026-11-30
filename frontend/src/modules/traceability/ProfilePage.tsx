@@ -3,7 +3,7 @@
  *
  * One governance profile inside the organisation's Profiles section: the record header (name with a switcher to the
  * organisation's other profiles, mode, a Profiles back control) over a tab for the profile's Overview (details, reach, exemptions, effect on projects) and one tab per policy
- * part (Lifecycle, Approval, Review, Baseline, Rules, Matrices).
+ * part (Required groups, Lifecycle, Approval, Review, Baseline, Rules, Matrices).
  *
  * Responsibilities:
  * - Load the profile with its effect on projects; show a not-found message when it does not exist, never a spinner.
@@ -34,17 +34,19 @@ import { ProfileBaselineTab } from "./ProfileBaselineTab";
 import { ProfileLifecycleTab } from "./ProfileLifecycleTab";
 import { ProfileMatricesTab } from "./ProfileMatricesTab";
 import { ProfileOverviewTab } from "./ProfileOverviewTab";
+import { ProfileRequiredGroupsTab } from "./ProfileRequiredGroupsTab";
 import { ProfileReviewTab } from "./ProfileReviewTab";
 import { ProfileRulesTab } from "./ProfileRulesTab";
 import { PROFILE_MODE_LABEL, PROFILE_MODE_TONE, type ProfileDetail } from "./types";
 
-type TabKey = "overview" | "lifecycle" | "approval" | "review" | "baseline" | "rules" | "matrices";
+type TabKey = "overview" | "groups" | "lifecycle" | "approval" | "review" | "baseline" | "rules" | "matrices";
 
-const TAB_KEYS: readonly TabKey[] = ["overview", "lifecycle", "approval", "review", "baseline", "rules", "matrices"];
+const TAB_KEYS: readonly TabKey[] = ["overview", "groups", "lifecycle", "approval", "review", "baseline", "rules", "matrices"];
 
 /** Every tab with its label and the sub-component that has to be on for it (none for Overview). */
 const TABS: { key: TabKey; label: string; subComponent: string | null }[] = [
   { key: "overview", label: "Overview", subComponent: null },
+  { key: "groups", label: "Required groups", subComponent: "required_groups" },
   { key: "lifecycle", label: "Lifecycle", subComponent: "lifecycle_policies" },
   { key: "approval", label: "Approval", subComponent: "approval_policies" },
   { key: "review", label: "Review", subComponent: "review_policies" },
@@ -112,6 +114,7 @@ export function ProfilePage({ orgId, profileId, onBack }: { orgId: string; profi
       <Tabs idPrefix={idPrefix} tabs={tabs} active={active} onChange={setTab} />
       <div {...tabPanelProps(idPrefix, active)} className="stack">
         {active === "overview" && <ProfileOverviewTab orgId={orgId} profile={profile} onChange={setProfile} />}
+        {active === "groups" && <ProfileRequiredGroupsTab orgId={orgId} profileId={profileId} onChanged={() => void load()} />}
         {active === "lifecycle" && <ProfileLifecycleTab orgId={orgId} profileId={profileId} />}
         {active === "approval" && <ProfileApprovalTab orgId={orgId} profileId={profileId} />}
         {active === "review" && <ProfileReviewTab orgId={orgId} profileId={profileId} />}

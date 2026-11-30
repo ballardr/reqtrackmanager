@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.code_rules import CodePolicy
 from app.config import get_settings
 from app.database import get_db
-from app.deps import refuse_personal_access_token
+from app.deps import refuse_personal_access_token, used_personal_access_token
 from app.models.enums import OrgRole
 from app.models.module import OrganizationModuleEnablement, OrganizationModuleSubComponentDefault
 from app.models.organization import Organization
@@ -54,6 +54,7 @@ from app.schemas.org import (
     ScimTokenStatusOut,
 )
 from app.security import create_module_frame_token, generate_scim_token
+from app.services import managed_grants
 from app.services.audit import log_event
 from app.services.codes import change_organization_code, set_policy
 from app.services.email import SmtpOverride, send_email
@@ -329,6 +330,7 @@ def list_org_enabled_modules(
 def update_org_module_enablement(
     organization_id: UUID, module_key: str, payload: OrgModuleEnablementUpdate,
     current_user: User = Depends(require_org_role(OrgRole.ORG_ADMIN)),
+    by_token: bool = Depends(used_personal_access_token),
     db: Session = Depends(get_db),
 ):
     """Sets this organisation's own explicit choices for one module: the hard floor (`enabled`, the org-tier
@@ -382,6 +384,7 @@ def update_org_module_enablement(
             "default_project_enabled": row.default_project_enabled,
         },
     )
+    managed_grants.sync_organization(db, organization_id, actor=current_user, by_token=by_token)
     db.commit()
     db.refresh(row)
     manifest = get_frontend_manifest(definition.key)
@@ -451,6 +454,7 @@ def update_org_module_subcomponent_default(
     subcomponent_key: str,
     payload: ModuleSubComponentDefaultUpdate,
     current_user: User = Depends(require_org_role(OrgRole.ORG_ADMIN)),
+    by_token: bool = Depends(used_personal_access_token),
     db: Session = Depends(get_db),
 ):
     """Sets this organisation's own levers for one sub-component of `module_key`, the same two as whole
@@ -503,6 +507,7 @@ def update_org_module_subcomponent_default(
             "default_project_enabled": row.default_project_enabled,
         },
     )
+    managed_grants.sync_organization(db, organization_id, actor=current_user, by_token=by_token)
     db.commit()
     db.refresh(row)
     return ModuleSubComponentOut(

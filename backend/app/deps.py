@@ -232,6 +232,19 @@ def refuse_personal_access_token(token: str | None = Depends(oauth2_scheme)) -> 
         raise HTTPException(status.HTTP_403_FORBIDDEN, _PAT_REFUSED)
 
 
+def used_personal_access_token(token: str | None = Depends(oauth2_scheme)) -> bool:
+    """Whether the request's bearer token is a Personal Access Token, for a route that must refuse one only when the
+    change would do what a token may not (`services.managed_grants.refuse_access_change_by_token`).
+
+    Args:
+        token: The bearer token from the Authorization header.
+
+    Returns:
+        `True` for a Personal Access Token.
+    """
+    return bool(token and token.startswith(PAT_PREFIX))
+
+
 def get_current_session_user(
     request: Request, token: str | None = Depends(oauth2_scheme), db: Session = Depends(get_db)
 ) -> User:

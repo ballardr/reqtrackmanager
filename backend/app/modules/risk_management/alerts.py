@@ -15,7 +15,6 @@ import uuid
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
-from app.models.module_role import UserModuleRole
 from app.models.project import Project
 from app.models.relationship import ArtefactLink
 from app.models.user import User
@@ -36,7 +35,7 @@ from app.services import notifications
 from app.services.audit import log_event
 from app.services.codes import qualify
 from app.services.principals import principal_recipients, principal_ref
-from app.services.rbac import get_effective_project_managers
+from app.services.rbac import get_effective_project_managers, module_role_holder_ids
 
 logger = logging.getLogger(__name__)
 
@@ -61,12 +60,7 @@ def risk_recipients(db: Session, risk: Risk, version: RiskVersion) -> set[uuid.U
 
 def manager_recipients(db: Session, project_id: uuid.UUID) -> set[uuid.UUID]:
     """The project's Risk Managers and project managers: who hears about a risk nobody owns."""
-    managers = set(db.scalars(
-        select(UserModuleRole.user_id).where(
-            UserModuleRole.module_key == RISK_MODULE_KEY, UserModuleRole.role_key == "risk_manager",
-            UserModuleRole.project_id == project_id,
-        )
-    ).all())
+    managers = module_role_holder_ids(db, project_id, RISK_MODULE_KEY, "risk_manager")
     return managers | get_effective_project_managers(db, project_id)
 
 

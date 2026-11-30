@@ -156,3 +156,29 @@ class GroupModuleRole(UUIDPKMixin, TimestampMixin, Base):
     )
     granted_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
     scope_entity_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True, index=True)
+
+
+class ProjectGroupModuleRole(UUIDPKMixin, TimestampMixin, Base):
+    """Grants a project-scoped module role to every effective member of a project group; the project-group
+    counterpart to `GroupModuleRole`.
+
+    The organisation and project are those of the group, so neither is stored. Resolved at read time through
+    `services.rbac.project_group_ids_for_user` (direct users, nested organisation groups and referenced source
+    projects), never materialised.
+
+    Attributes:
+        project_group_id: The group. The row is removed with it.
+        module_key: The declaring module's registry key (see `UserModuleRole.module_key`).
+        role_key: The granted role's key within its module; only a `scope="project"` role is meaningful.
+        granted_by: The user who made the grant, or `None` for a grant a managed requirement made.
+    """
+
+    __tablename__ = "project_group_module_roles"
+    __table_args__ = (UniqueConstraint("project_group_id", "module_key", "role_key"),)
+
+    project_group_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("project_groups.id", ondelete="CASCADE"), index=True
+    )
+    module_key: Mapped[str] = mapped_column(String(100))
+    role_key: Mapped[str] = mapped_column(String(100))
+    granted_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)

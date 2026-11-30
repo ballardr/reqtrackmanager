@@ -141,6 +141,8 @@ export interface ProjectProfile {
   applies: boolean;
   choice: boolean | null;
   can_choose: boolean;
+  /** The groups the profile requires of the projects it applies to; empty while that part is off. */
+  required_groups: RequiredGroupSummary[];
 }
 
 export interface ProjectProfiles {
@@ -638,3 +640,64 @@ export function exceptionCoverLabel(exception: Pick<TraceabilityException, "cove
   if (exception.no_cover_reason) return EXCEPTION_NO_COVER_LABEL[exception.no_cover_reason];
   return "Record removed";
 }
+
+/** A group a profile requires, as a project sees it. */
+export interface RequiredGroupSummary {
+  name: string;
+  /** The profile defines a project group, whose members the project manages. */
+  defined: boolean;
+  roles: string[];
+}
+
+/** One group a profile requires: an organisation group, or a project group it defines. */
+export interface RequiredGroup {
+  id: string;
+  org_group_id: string | null;
+  org_group_name: string | null;
+  group_name: string | null;
+  roles: ApproverRoleOut[];
+}
+
+export interface ProfileRequiredGroups {
+  groups: RequiredGroup[];
+  role_options: ApproverRoleOption[];
+}
+
+/** What a required group is saved as: exactly one of `org_group_id` and `group_name`. */
+export interface RequiredGroupValues {
+  org_group_id: string | null;
+  group_name: string | null;
+  roles: ApproverRole[];
+}
+
+/** One role a group gains, loses or keeps in a project. */
+export interface RoleChange {
+  group_name: string;
+  role_label: string;
+  source_name: string;
+}
+
+/** What a change does to one project's access. */
+export interface ProjectAccessChange {
+  project_id: string;
+  project_name: string;
+  created_groups: string[];
+  added: RoleChange[];
+  removed: RoleChange[];
+  /** Project manager roles left in place so the project keeps a manager. */
+  kept: RoleChange[];
+}
+
+export interface AccessPreview {
+  projects: ProjectAccessChange[];
+}
+
+/** One change to a profile whose effect on access is asked for: exactly one property. */
+export type ProfileChange =
+  | { required_group: { required_group_id?: string; group: RequiredGroupValues } }
+  | { remove_required_group_id: string }
+  | { mode: ProfileMode }
+  | { targets: { target_kind: ProfileTargetKind; targets: ProfileTarget[] } }
+  | { exemption: ExemptionValues }
+  | { remove_exemption_project_id: string }
+  | { delete: true };
