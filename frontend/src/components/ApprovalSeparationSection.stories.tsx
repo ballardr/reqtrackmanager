@@ -4,7 +4,10 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 import {
   buildApprovalSeparationApi, buildProjectSeparation, buildProjectSeparations,
 } from "../testing/approvalSeparationFixtures";
+import { freshArgs } from "../testing/freshArgs";
 import { ApprovalSeparationSection } from "./ApprovalSeparationSection";
+
+const fakes = freshArgs({ api: () => buildApprovalSeparationApi() });
 
 /**
  * The Approval section of the project Lifecycles group: for each record type with an approval step, whether the person
@@ -13,7 +16,8 @@ import { ApprovalSeparationSection } from "./ApprovalSeparationSection";
 const meta: Meta<typeof ApprovalSeparationSection> = {
   title: "Components/ApprovalSeparationSection",
   component: ApprovalSeparationSection,
-  args: { projectId: "project-1", api: buildApprovalSeparationApi() },
+  beforeEach: fakes.beforeEach,
+  args: { projectId: "project-1", ...fakes.args },
 };
 export default meta;
 

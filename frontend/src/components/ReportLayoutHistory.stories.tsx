@@ -1,15 +1,19 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
+import { freshArgs } from "../testing/freshArgs";
 import { buildLayoutApi } from "../testing/reportLayoutFixtures";
 import { expectHeaderSorts } from "../testing/sortHelpers";
 import { ReportLayoutHistory } from "./ReportLayoutHistory";
+
+const fakes = freshArgs({ api: () => buildLayoutApi() });
 
 /** The History tab of the layout designer: every saved version and a line comparison of any two. */
 const meta: Meta<typeof ReportLayoutHistory> = {
   title: "Components/ReportLayoutHistory",
   component: ReportLayoutHistory,
-  args: { api: buildLayoutApi(), layoutId: "layout-1", currentVersion: 2, onUseVersion: fn() },
+  beforeEach: fakes.beforeEach,
+  args: { ...fakes.args, layoutId: "layout-1", currentVersion: 2, onUseVersion: fn() },
 };
 export default meta;
 

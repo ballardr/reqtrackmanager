@@ -81,7 +81,8 @@ _manage_or_lock = require_project_manage_or(_holds_lock_policy_role)
 def _stages_out(db: Session, stages: list[ProjectStage], viewer: User | None = None) -> list[ProjectStageOut]:
     """Stage responses with each stage's workflow and phase names, read in a fixed number of queries.
 
-    With a `viewer`, each carries whether that person may enter or leave a locked phase (`can_lock`). Each carries the
+    With a `viewer`, each carries whether that person may enter or leave a locked phase (`can_lock`) and whether they
+    manage the project (`can_manage`). Each carries the
     phases it cannot move to under the project's lifecycle (`unavailable_phases`).
     """
     project = db.get(Project, stages[0].project_id) if viewer is not None and stages else None
@@ -89,6 +90,7 @@ def _stages_out(db: Session, stages: list[ProjectStage], viewer: User | None = N
         viewer is not None and project is not None
         and may_lock_phases(db, viewer, project, get_effective_project_roles(db, viewer.id, project.id))
     )
+    can_manage = viewer is not None and project is not None and can_manage_project_settings(db, viewer, project)
     phases = phase_index(db, {s.phase_id for s in stages})
     workflow_ids = {s.workflow_id for s in stages}
     workflows = {
@@ -106,7 +108,7 @@ def _stages_out(db: Session, stages: list[ProjectStage], viewer: User | None = N
             workflow_name=workflows.get(stage.workflow_id, ""), phase_id=phase.id, phase_name=phase.name,
             phase_kind=phase.kind, sort_order=stage.sort_order, is_current=stage.is_current,
             approved_at=stage.approved_at, completed_at=stage.completed_at, completed_by=stage.completed_by,
-            review_deadline=stage.review_deadline, can_lock=can_lock,
+            review_deadline=stage.review_deadline, can_lock=can_lock, can_manage=can_manage,
             owner=labels.get((owner_ref.type.value, owner_ref.id)) if owner_ref is not None else None,
             unavailable_phases=[
                 UnavailablePhaseOut(phase_id=u.phase_id, reason=u.reason, turned_off=u.turned_off)
@@ -290,13 +292,15 @@ def transition_stage(
     caller always gets a uniform 403 rather than a 409 that would leak the
     stage's current phase. A holder of a role the project's approval policy names for requirements may make only the
     moves into or out of a locked phase (`stage_workflows.may_lock_phases`); every other move needs the right to manage
-    the project.
+    the project, and so does completing the stage's requirements (`cascade_to_requirements`).
     """
     stage = _get_stage(db, project, stage_id)
     phase = db.get(StageWorkflowPhase, payload.phase_id)
     if phase is None or phase.workflow_id != stage.workflow_id:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "phase_id must be a phase of the stage's workflow.")
-    if not can_manage_project_settings(db, current_user, project) and not move_touches_locked_phase(db, stage.phase_id, phase):
+    if not can_manage_project_settings(db, current_user, project) and (
+        payload.cascade_to_requirements or not move_touches_locked_phase(db, stage.phase_id, phase)
+    ):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Insufficient project permissions.")
     try:
         move_stage(

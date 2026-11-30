@@ -15,6 +15,7 @@ from sqlalchemy import select
 
 from app.database import SessionLocal
 from app.models.audit import AuditEvent
+from app.modules import registry
 from app.modules.traceability import bundle
 from app.modules.traceability.models import GovernanceApprovalPolicy, GovernanceApprovalPolicyRole, GovernanceProfile
 from app.modules.traceability.tests.test_governance_profiles import _choose, _create, _exempt, _setup
@@ -308,6 +309,30 @@ def test_the_policy_reaches_the_edit_path_and_the_change_request_decision(client
     assert client.put(url, json=body, headers=auth_headers(stakeholder)).status_code == 403
     _set_project(client, token, project["id"], "requirement", [STAKEHOLDER])
     assert client.put(url, json=body, headers=auth_headers(stakeholder)).status_code == 200
+
+
+def test_a_governance_manager_can_name_their_own_role_and_the_role_description_says_so(client, admin_token):
+    # The accepted effect of holding the right to edit approval policy (access-control policy, known gaps): the editor
+    # decides who approves, themselves included; the change is audited and the role says so before it is granted.
+    org, project, token, user_id, manager = _world(client, admin_token, "Approval Own Role Org")
+    requirement = _requirement(client, token, project["id"])
+    granted = client.post(
+        f"/api/v1/projects/{project['id']}/members/{user_id}/module-roles",
+        json={"module_key": "traceability", "role_key": "governance_manager"}, headers=auth_headers(token),
+    )
+    assert granted.status_code == 204, granted.text
+    assert _approve_requirement(client, manager, project["id"], requirement).status_code == 403
+
+    _set_project(client, manager, project["id"], "requirement", [{"kind": "module", "key": "traceability:governance_manager"}])
+    approved = _approve_requirement(client, manager, project["id"], requirement, "Own role named.")
+    assert approved.status_code == 200, approved.text
+    written = _audit("governance_approval_policy", project["id"])
+    assert [str(e.actor_id) for e in written] == [user_id]
+    module = registry.get_module("traceability")
+    assert module is not None
+    roles = {r.role_key: r.description for r in module.roles}
+    for key in ("governance_manager", "governance_org_manager"):
+        assert "can make the holder an approver" in roles[key]
 
 
 def test_a_policy_never_skips_approval_separation(client, admin_token):
@@ -618,7 +643,16 @@ def test_a_role_named_for_requirements_may_enter_and_leave_a_locked_phase_only(c
     assert client.get(
         f"/api/v1/projects/{project['id']}/requirements/{requirement}", headers=auth_headers(token),
     ).json()["status"] == "approved"
+    # Leaving the locked phase is theirs; completing the requirements on the way is not.
+    held = client.get(f"/api/v1/projects/{project['id']}/stages", headers=auth_headers(stakeholder)).json()[0]
+    assert held["can_manage"] is False
+    refused = move_stage(client, project["id"], stage, "completed", headers=auth_headers(stakeholder), cascade=True)
+    assert refused.status_code == 403, refused.text
+    assert client.get(
+        f"/api/v1/projects/{project['id']}/requirements/{requirement}", headers=auth_headers(token),
+    ).json()["is_completed"] is False
     assert move_stage(client, project["id"], stage, "scoping", headers=auth_headers(stakeholder)).status_code == 200
+    assert client.get(f"/api/v1/projects/{project['id']}/stages", headers=auth_headers(token)).json()[0]["can_manage"] is True
 
 
 def test_the_atom_alone_does_not_admit_a_person_to_the_locked_phases(client, admin_token):
@@ -640,7 +674,7 @@ def test_the_atom_alone_does_not_admit_a_person_to_the_locked_phases(client, adm
 
 
 def test_a_component_track_follows_the_same_rule(client, admin_token):
-    from tests.test_component_stages import _move, _turn_on, _workflow
+    from tests.test_component_stages import _move, _phase_id, _turn_on, _workflow
     from tests.test_component_stages import _world as track_world
 
     org, token = _setup(client, admin_token, "Approval Track Org")
@@ -653,6 +687,12 @@ def test_a_component_track_follows_the_same_rule(client, admin_token):
     _set_project(client, token, project["id"], "requirement", [STAKEHOLDER])
     assert _move(client, stakeholder, project["id"], first["id"], stage_one["id"], standard, "Review").status_code == 403
     assert _move(client, stakeholder, project["id"], first["id"], stage_one["id"], standard, "Approved").status_code == 200
+    cascading = client.post(
+        f"/api/v1/projects/{project['id']}/components/{first['id']}/stages/{stage_one['id']}/transition",
+        json={"phase_id": _phase_id(standard, "Completed"), "cascade_to_requirements": True},
+        headers=auth_headers(stakeholder),
+    )
+    assert cascading.status_code == 403, cascading.text
 
 
 # --- bundles -------------------------------------------------------------------------------------

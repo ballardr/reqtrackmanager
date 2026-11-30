@@ -378,14 +378,15 @@ MODULE_DEFINITION = ModuleDefinition(
             role_key=GOVERNANCE_MANAGER_ROLE, name="Governance Manager",
             description=(
                 "Manages the project's lifecycle, approval, review and baseline policy, its profile choices and its "
-                "health view."
+                "health view. Editing the approval policy can make the holder an approver."
             ),
             scope="project", permissions=(MANAGE_PROJECT_GOVERNANCE,),
         ),
         ModuleRoleDefinition(
             role_key=GOVERNANCE_ORG_MANAGER_ROLE, name="Organisation Governance Manager",
             description=(
-                "Manages the organisation's governance profiles and policy, and the governance policy of every project."
+                "Manages the organisation's governance profiles and policy, and the governance policy of every project. "
+                "Editing an approval policy can make the holder an approver."
             ),
             scope="org", permissions=(MANAGE_ORG_GOVERNANCE, MANAGE_PROJECT_GOVERNANCE),
         ),

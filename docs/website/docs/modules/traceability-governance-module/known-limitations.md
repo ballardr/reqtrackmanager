@@ -20,6 +20,7 @@ sidebar_position: 63
 - **Disabling traceability never disables links.** Linking is core; the module only reads links.
 - **Rules and matrices count what exists now.** Nothing is stored for a past date.
 - **Exceptions take no links.** An exception names its record and rule in its own fields.
+- **An approval policy editor can make themselves an approver.** A holder of a governance permission can name a role they hold. Approval separation still applies, and each change is audited.
 - **Policy only adds.** A project cannot relax an organisation's profile, and a profile cannot remove a default approver.
 - **An Enforced profile can be lifted only by an exemption,** which an organisation administrator or Organisation Governance Manager adds. A server administrator has no bypass.
 - **An import never relaxes an Enforced profile.** A project import carries no exemption and cannot choose away an Enforced profile.

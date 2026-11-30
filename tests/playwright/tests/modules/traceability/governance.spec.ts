@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { installCleanupHook, selectOrgAdminGroup, selectProjectAdminGroup } from "../../e2e-workflows/helpers";
+import { installCleanupHook, loginAs, PASSWORD, selectOrgAdminGroup, selectProjectAdminGroup } from "../../e2e-workflows/helpers";
 import { API_BASE_URL, setUpOrg } from "../stakeholders/helpers";
 
 // Deletes this file's disposable orgs after each test (see deleteOrgOnCleanup).
@@ -71,6 +71,48 @@ test.describe("Governance", () => {
       await expect(page.getByRole("heading", { name: "Review policy", level: 2 })).toBeVisible();
       const row = page.getByRole("row", { name: /Requirement/ });
       await expect(row.getByText("90")).toBeVisible();
+    });
+  });
+
+  test("a person the approval policy names may only lock and unlock a stage on the delivery status page", async ({ page }) => {
+    test.setTimeout(90_000);
+    const { suffix, org, project, adminHeaders } = await setUpOrg(page, "GovLock", false, MODULE_NAME);
+    const approverEmail = `e2e-govlock-approver-${suffix}@example.com`;
+    const created = await page.request.post(`${API_BASE_URL}/api/v1/orgs/${org.id}/users`, {
+      headers: adminHeaders, data: { email: approverEmail, display_name: "E2E Lock Approver", password: PASSWORD, role: "member" },
+    });
+    expect(created.ok(), await created.text()).toBeTruthy();
+    const approverId: string = (await created.json()).user_id;
+    const base = `${API_BASE_URL}/api/v1/projects/${project.id}`;
+    expect((await page.request.post(`${base}/roles`, { headers: adminHeaders, data: { user_id: approverId, role: "stakeholder" } })).ok()).toBeTruthy();
+    const policy = await page.request.put(`${base}/modules/traceability/approval-policies/requirement`, {
+      headers: adminHeaders, data: { roles: [{ kind: "project", key: "stakeholder" }] },
+    });
+    expect(policy.ok(), await policy.text()).toBeTruthy();
+    let stages: { name: string }[] = await (await page.request.get(`${base}/stages`, { headers: adminHeaders })).json();
+    if (stages.length === 0) {
+      expect((await page.request.post(`${base}/stages`, { headers: adminHeaders, data: { name: "Delivery" } })).ok()).toBeTruthy();
+      stages = await (await page.request.get(`${base}/stages`, { headers: adminHeaders })).json();
+    }
+
+    await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+    await loginAs(page, approverEmail);
+    await page.goto(`/projects/${project.id}/stage-phases`);
+    const picker = page.getByRole("combobox", { name: `Phase of ${stages[0].name}` });
+
+    await test.step("only the move into the locked phase is offered, with no management controls", async () => {
+      await expect(picker).toBeEnabled();
+      await expect(picker.locator("option", { hasText: "Review (project management only)" })).toBeDisabled();
+      await expect(page.getByRole("button", { name: /Set expected dates for/ })).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "Stage and phase settings" })).toHaveCount(0);
+    });
+
+    await test.step("lock the stage, then complete it without being asked to complete requirements", async () => {
+      await picker.selectOption({ label: "Approved" });
+      await expect(picker.locator("option:checked")).toHaveText("Approved");
+      await picker.selectOption({ label: "Completed" });
+      await expect(picker.locator("option:checked")).toHaveText("Completed");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
     });
   });
 

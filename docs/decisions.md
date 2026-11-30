@@ -20808,3 +20808,72 @@ All **Decided by: Agent**. The full suite gave 846 passed and 5 failed. The slow
 - **SOC 2.** Identify: documentation, a display format and a demonstration script. Verify: no endpoint, authorisation check, audit event or stored value changed; a code is shown only for a record the response already named. Remediate: none.
 - **Story timing defect fixed (Decided by: Agent).** One of 5,806 stories failed in the full run: a create dialog's code is fetched on first use, which can outlast a query's one-second wait. The stories that open such a dialog load its code before they start; they pass three times with every CPU busy.
 - **Tests.** Stories `MatrixResult` (`CodesFollowTheViewersRule`), `i18n/Terminology` and `useContributedColumns` (column order); the traceability and comment attachment browser tests pass against the freshly seeded stack.
+
+## Module 7 (Traceability & Governance) Phase 19: security review and flake hunt (2026-11-30)
+
+Scope: the whole repository's scans, and an identify, verify, remediate review of every area the module touched. **Decided by: Agent** for the method and each finding unless marked otherwise.
+
+### Scans
+
+Each is the command `ci.yml` runs, run locally.
+
+| Check | Result |
+|---|---|
+| Dependabot, code scanning (CodeQL) and secret scanning alerts (open, GitHub API) | 0, 0, 0 |
+| `pip-audit` (backend, mcp-server, converter requirements) | No known vulnerabilities |
+| `npm audit` (frontend, Playwright, documentation site; with and without development dependencies) | One finding: `glob` (moderate, GHSA-3g3m-2fjr-6pw4), a development dependency of Storybook. Fixed; 0 after |
+| Bandit (high severity), Semgrep (the CI rule packs, error severity) | 0 findings, 0 findings |
+| Gitleaks, whole history and tracked files | No leaks |
+| Image scan (Trivy 0.75.0, fixable HIGH and CRITICAL; backend, backup, frontend, mcp-server, converter, production documentation) | Clean for all six |
+| Licence guard (`check_licences.py --live`), after the updates | 1674 packages and 16 system components pass |
+
+### Dependency and action updates
+
+- **Scope (Decided by: User, 2026-11-30).** Vulnerable packages and patch releases only.
+- **Taken.** `glob` 14 under Storybook's docgen plugin (an `overrides` entry, which goes when the plugin no longer asks for `glob` 13). Frontend: the `@tiptap` family 3.33.1, `@xyflow/react`, `dompurify`, `katex`, `papaparse`, `react`, `react-dom`, `react-router-dom`, Storybook 10.6.9, `vitest` 5.1.2, `playwright` 1.65.1 (with the CI container images), `typescript-eslint`, `@types/react`. Documentation site: `react`, `react-dom`, `@types/react`. Backend: `uvicorn` 0.30.6, `pydantic`, `python-multipart`, `python-dotenv`, `reportlab`, `pyyaml`, `httpx2`, `pytest-asyncio`, `boto3` and the type stubs. MCP server: `fastmcp` 4.2.6, `ruff`. Converter: `mermaidx` 0.11.3, which bundles the same Mermaid 12.3.0.
+- **Held back (Decided by: Agent).** `quickjs-ng` 0.18.0.2 is under two weeks old, which the converter's requirements file does not accept; `novasvg` is pinned by `mermaidx`.
+- **Not taken: minor and major releases, for a separate change.** FastAPI, Starlette, Uvicorn, SQLAlchemy, `markdown-it-py`, `svglib`, `lxml`, `websockets`, `httpx`, `email-validator`, `pyotp`, `qrcode`, APScheduler, `joserfc`, `boto3`, pytest and `pytest-cov`, ruff (backend); `@tiptap`, `@xyflow/react` 13, `@vitejs/plugin-react` 6, ESLint, `eslint-plugin-react-refresh`, `katex`, `lucide-react` 1, `mermaid`, TypeScript 7, Vite, `dompurify` 3.5, Blockly, Recharts; `gittools/actions` v5. Every other pinned action is at the current commit of its major version.
+- **The documentation site's audit gates.** The one finding it was reported for (`braces`) was withdrawn by its publisher on 2026-10-23, so `continue-on-error` is removed and the policy, control matrix and website no longer list the gap. The website's SOC 2 page also still listed the sign-in lockout gap, which is resolved; removed.
+
+### Review findings
+
+| # | Finding | Outcome |
+|---|---|---|
+| 1 | A holder of `manage_project_governance` or `manage_org_governance`, including a Governance Manager who cannot assign roles, can name a role they hold in an approval policy and then approve records they were refused (confirmed by test: 403, then 200). Project managers and administrators gain nothing, since they can assign roles. | **Accepted and documented (Decided by: User, 2026-11-30).** Access-control policy Known Gap 13 and control matrix CC6.3; both Governance Manager role descriptions and the website say so; a test pins the behaviour, its audit event and the role wording. Approval separation still applies. |
+| 2 | A person admitted only to move stages into or out of a locked phase could move Locked to Closed with "complete requirements", which they are refused directly. This broke the stated rule that they make no other change. | Fixed for stages and component tracks (403); tests for both. |
+| 3 | The delivery plan page treated "may lock" as "may manage", offering a policy-only approver every move, date editing and the settings link, all refused by the server. | Fixed: a stage response carries `can_manage`; such a person is offered only the locked-phase moves and no completion question. A project administrator who is not a project manager now sees the controls the server already allows them. |
+| 4 | Signing out does not reload the page. The compliance navigation answer was returned to the next user until their own request finished, and the organisation's compliance rows were cached by organisation alone and never read again, so a second user of the same tab could be shown the first user's rows. The code predates the module. | Fixed: the navigation answer names its user; every module-level cache of server data empties when the session ends (`api/sessionCaches`) and drops late answers. |
+
+No finding in the remaining areas:
+
+- **Access control.** The five administrative atoms are held only as declared, with no server-administrator bypass; a profile, rule, matrix or exception of another organisation or project is a 404; roles, groups, users, projects and workflows named in a policy are checked against the organisation; matrices, status, coverage, health and link columns apply the viewer's `view` and project access; exceptions apply the requester bar, organisation-level approval for Enforced rules, the MCP approval setting and `APPROVAL_ACTION_ROUTE_EXTRA`; no MCP tool approves anything.
+- **Audit.** Every mutation writes through `services/audit.py` (helpers flagged by a scan are audited by their callers).
+- **Data classification.** Health snapshots store counts and keys only; matrix files follow the personal-data export policy and neutralise spreadsheet formulae.
+- **Bundle import.** An import cannot exempt a project, opt out of or hide anything of an Enforced profile, or change a profile the organisation has; imported approval state follows `allow_imported_approval_state`, and an organisation-level exception approval is kept only when the importer holds that right.
+
+### Flake hunt
+
+The four failed runs of `flake-hunt.yml` (45805113426, 45985382272, 46134841088, 46251768223) held six distinct failures, one more than known when the phase was planned. **Decided by: Agent** for each cause and fix; every fix waits for the state the story needs or removes the shared state, with no retry, longer time limit or skip.
+
+| Story | Cause | Fix |
+|---|---|---|
+| `ReportLayoutFormModal` (three folder stories) | A stateful fake built once in `meta.args`: a story that deleted a folder broke whichever ran after it. | `testing/freshArgs` gives each story its own instance; applied to every story file with a fake of that shape (22). |
+| `DiagramEditorPage`, `StateMachineEditorPage` (PNG export) | `canvas.toBlob` encodes when the browser is idle, which on a busy page outlasts a one-second poll (329 ms against 16 ms in a probe). | The stories await the download itself (`nextDownload`). |
+| `ComplianceStatusPage` (retry) | **Product defect:** the previous user's navigation answer was returned to the next one, whose page then loaded twice (review finding 4). | Fixed in the store. |
+| `FormFields` (view switch) | The story focused the Visual editor before its code had arrived. | The view helpers wait for the editor to appear (`testing/whenPresent`). |
+| `RequirementDetailPage` (back link) | A list's last address left in `sessionStorage` by another story. | The Storybook preview empties the product's browser storage before every story. |
+
+- **Further failures found by loaded runs on the development machine, and fixed.** Stories waiting one second for code fetched on first use (Visual editor and equations, `loaders: [loadMarkdownEditors]`; module cards and columns, `whenPresent`); a diagram story reading vertex fields before the canvas had measured its nodes; and the Mermaid reference stories drawing more than a test's time allows under load, split from four groups into eight.
+- **Result.** All eight seed and shard pairs of the four runs pass (1,772 to 2,021 tests each) inside the workflow's container image limited to 4 CPUs with every one busy.
+- **Not changed (Decided by: Agent).** Run natively on a 12-core Mac with 12 busy loops, which is far harsher (stories of under a second took up to 17 s), two further failures were seen that neither the hunt nor the container run has shown: a real-pointer hover in `CommentThreadView` stalling inside the browser driver, and `DecisionFormModal`'s group owner story passing its 15-second limit. Neither has page state to wait for.
+
+### SOC 2 (identify, verify, remediate)
+
+Identify: the module's access, audit, classification, isolation and import surfaces; the stage-lock widening; client-side caches across users; dependency and CI changes. Verify: the tables above, with tests for each behaviour changed (`test_governance_approval_policy.py`, `test_ci_gates.py`, stories `Modules/Compliance/Session caches` and `StagePlanTable`). Remediate: access-control policy Known Gap 13 added (accepted); the documentation site audit gap closed in the change-management policy and control matrix.
+
+### Verification
+
+- **Backend.** Full suite: 10,499 passed, 23 skipped, 1 failed. The failure was a test defect unrelated to the module: `test_storage_health.py` read notifications with no order and asserted their sequence. Ordered by creation time; the file passes.
+- **Containers on the updated pins.** Converter 31 passed, MCP server 71 passed (`ruff` clean), real conversion tests 50 passed, all six production images rebuilt and scanned clean.
+- **Frontend and browser.** Type check, lint and production build clean; 26 related Playwright tests pass on the rebuilt stack, among them a new one for a person who may only lock and unlock a stage.
+

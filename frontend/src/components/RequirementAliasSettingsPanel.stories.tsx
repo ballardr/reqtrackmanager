@@ -1,8 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
+import { freshArgs } from "../testing/freshArgs";
 import { buildAliasSettings, buildAliasesApi } from "../testing/requirementAliasFixtures";
 import { RequirementAliasSettingsPanel } from "./RequirementAliasSettingsPanel";
+
+const fakes = freshArgs({ api: () => buildAliasesApi() });
 
 /**
  * The requirement alias setting: the organisation's default and a project's own value. A project names where an
@@ -11,7 +14,8 @@ import { RequirementAliasSettingsPanel } from "./RequirementAliasSettingsPanel";
 const meta: Meta<typeof RequirementAliasSettingsPanel> = {
   title: "Components/RequirementAliasSettingsPanel",
   component: RequirementAliasSettingsPanel,
-  args: { scope: { kind: "project", projectId: "project-1" }, api: buildAliasesApi() },
+  beforeEach: fakes.beforeEach,
+  args: { scope: { kind: "project", projectId: "project-1" }, ...fakes.args },
 };
 export default meta;
 

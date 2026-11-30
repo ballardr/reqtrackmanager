@@ -15,8 +15,8 @@
 #   4. publish-badges   - needs frontend and backend-tests; best-effort. Turns their coverage and
 #                         JUnit output into the README badges and pushes them together to the
 #                         `badges` branch (one job, so parallel jobs never race on the push).
-#   5. dependency-scan  - pip-audit (backend, mcp-server) and npm audit (frontend, Playwright; the
-#                         docs site is reported only) against the pinned dependency files.
+#   5. dependency-scan  - pip-audit (backend, mcp-server) and npm audit (frontend, Playwright,
+#                         documentation site) against the pinned dependency files.
 #   5a. licences        - scripts/check_licences.py --live: every shipped dependency, operating-system
 #                         package and base image is judged against scripts/licence_policy.json and
 #                         the committed third-party inventory must match the lockfiles.
@@ -124,7 +124,7 @@ jobs:
     # ci.yml/Dockerfile/.nvmrc (see CLAUDE.md).
     # Available tags: https://mcr.microsoft.com/en-us/artifact/mar/playwright
     container:
-      image: mcr.microsoft.com/playwright:v1.65.0-noble
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
     # A shard is ~2 minutes of set-up and ~5 of tests on a 4-vCPU runner. If one is outgrown, raise the
     # shard count here and in `--shard`, never the ceiling.
     timeout-minutes: 25
@@ -213,7 +213,7 @@ jobs:
     # Bump the tag with any `playwright` bump, as Node's version is kept in lockstep across
     # ci.yml/Dockerfile/.nvmrc (see CLAUDE.md).
     container:
-      image: mcr.microsoft.com/playwright:v1.65.0-noble
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
     timeout-minutes: 20
     # checks: write is for the "Publish frontend test results" step (dorny/test-reporter creating a check run).
     permissions:
@@ -988,13 +988,10 @@ jobs:
         working-directory: tests/playwright
         run: npm audit --omit=dev --audit-level=high
 
-      # Reported but not gating: the only open finding (`braces`, a build-time glob dependency of
-      # Docusaurus) has no patched release, and the published docs image is static files served by
-      # nginx that contain none of it. Gate this step (remove continue-on-error) once Docusaurus
-      # moves off the vulnerable range.
-      - name: Audit documentation site npm dependencies (not gating)
+      # The documentation site builds to static files, but its build runs on the publishing runner, so a high
+      # finding in it gates as the other lockfiles do.
+      - name: Audit documentation site npm dependencies
         working-directory: docs/website
-        continue-on-error: true
         run: npm audit --omit=dev --audit-level=high
 
   # Licence guard (docs/development.md, "Licence guard"): the shipped application must never link a GPL, AGPL or

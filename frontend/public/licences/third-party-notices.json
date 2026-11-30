@@ -6141,13 +6141,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/@tiptap/core/v/3.33.0",
+   "link": "https://www.npmjs.com/package/@tiptap/core/v/3.33.1",
    "name": "@tiptap/core",
    "review": "none",
    "texts": [
     "c96e5ecb55ac"
    ],
-   "version": "3.33.0"
+   "version": "3.33.1"
   },
   {
    "components": [
@@ -6157,13 +6157,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/@tiptap/extension-blockquote/v/3.33.0",
+   "link": "https://www.npmjs.com/package/@tiptap/extension-blockquote/v/3.33.1",
    "name": "@tiptap/extension-blockquote",
    "review": "none",
    "texts": [
     "c96e5ecb55ac"
    ],
-   "version": "3.33.0"
+   "version": "3.33.1"
   },
   {
    "components": [
@@ -6173,13 +6173,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/@tiptap/extension-bold/v/3.33.0",
+   "link": "https://www.npmjs.com/package/@tiptap/extension-bold/v/3.33.1",
    "name": "@tiptap/extension-bold",
    "review": "none",
    "texts": [
     "c96e5ecb55ac"
    ],
-   "version": "3.33.0"
+   "version": "3.33.1"
   },
   {
    "components": [
@@ -6189,13 +6189,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/@tiptap/extension-bubble-menu/v/3.33.0",
+   "link": "https://www.npmjs.com/package/@tiptap/extension-bubble-menu/v/3.33.1",
    "name": "@tiptap/extension-bubble-menu",
    "review": "none",
    "texts": [
     "c96e5ecb55ac"
    ],
-   "version": "3.33.0"
+   "version": "3.33.1"
   },
   {
    "components": [
@@ -6205,13 +6205,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/@tiptap/extension-bullet-list/v/3.33.0",
+   "link": "https://www.npmjs.com/package/@tiptap/extension-bullet-list/v/3.33.1",
    "name": "@tiptap/extension-bullet-list",
    "review": "none",
    "texts": [
     "c96e5ecb55ac"
    ],
-   "version": "3.33.0"
+   "version": "3.33.1"
   },
   {
    "components": [
@@ -6221,13 +6221,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/@tiptap/extension-code/v/3.33.0",
+   "link": "https://www.npmjs.com/package/@tiptap/extension-code/v/3.33.1",
    "name": "@tiptap/extension-code",
    "review": "none",
    "texts": [
     "c96e5ecb55ac"
    ],
-   "version": "3.33.0"
+   "version": "3.33.1"
   },
   {
    "components": [
@@ -6237,13 +6237,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/@tiptap/extension-code-block/v/3.33.0",
+   "link": "https://www.npmjs.com/package/@tiptap/extension-code-block/v/3.33.1",
    "name": "@tiptap/extension-code-block",
    "review": "none",
    "texts": [
     "c96e5ecb55ac"
    ],
-   "version": "3.33.0"
+   "version": "3.33.1"
   },
   {
    "components": [
@@ -6253,13 +6253,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/@tiptap/extension-document/v/3.33.0",
+   "link": "https://www.npmjs.com/package/@tiptap/extension-document/v/3.33.1",
    "name": "@tiptap/extension-document",
    "review": "none",
    "texts": [
     "c96e5ecb55ac"
    ],
-   "version": "3.33.0"
+   "version": "3.33.1"
   },
   {
    "components": [
@@ -6269,13 +6269,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/@tiptap/extension-dropcursor/v/3.33.0",
+   "link": "https://www.npmjs.com/package/@tiptap/extension-dropcursor/v/3.33.1",
    "name": "@tiptap/extension-dropcursor",
    "review": "none",
    "texts": [
     "c96e5ecb55ac"
    ],
-   "version": "3.33.0"
+   "version": "3.33.1"
   },
   {
    "components": [
@@ -6285,13 +6285,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/@tiptap/extension-floating-menu/v/3.33.0",
+   "link": "https://www.npmjs.com/package/@tiptap/extension-floating-menu/v/3.33.1",
    "name": "@tiptap/extension-floating-menu",
    "review": "none",
    "texts": [
     "c96e5ecb55ac"
    ],
-   "version": "3.33.0"
+   "version": "3.33.1"
   },
   {
    "components": [
@@ -6301,13 +6301,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/@tiptap/extension-gapcursor/v/3.33.0",
+   "link": "https://www.npmjs.com/package/@tiptap/extension-gapcursor/v/3.33.1",
    "name": "@tiptap/extension-gapcursor",
    "review": "none",
    "texts": [
     "c96e5ecb55ac"
    ],
-   "version": "3.33.0"
+   "version": "3.33.1"
   },
   {
    "components": [
@@ -6317,13 +6317,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/@tiptap/extension-hard-break/v/3.33.0",
+   "link": "https://www.npmjs.com/package/@tiptap/extension-hard-break/v/3.33.1",
    "name": "@tiptap/extension-hard-break",
    "review": "none",
    "texts": [
     "c96e5ecb55ac"
    ],
-   "version": "3.33.0"
+   "version": "3.33.1"
   },
   {
    "components": [
@@ -6333,13 +6333,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/@tiptap/extension-heading/v/3.33.0",
+   "link": "https://www.npmjs.com/package/@tiptap/extension-heading/v/3.33.1",
    "name": "@tiptap/extension-heading",
    "review": "none",
    "texts": [
     "c96e5ecb55ac"
    ],
-   "version": "3.33.0"
+   "version": "3.33.1"
   },
   {
    "components": [
@@ -6349,13 +6349,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/@tiptap/extension-horizontal-rule/v/3.33.0",
+   "link": "https://www.npmjs.com/package/@tiptap/extension-horizontal-rule/v/3.33.1",
    "name": "@tiptap/extension-horizontal-rule",
    "review": "none",
    "texts": [
     "c96e5ecb55ac"
    ],
-   "version": "3.33.0"
+   "version": "3.33.1"
   },
   {
    "components": [
@@ -6365,13 +6365,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/@tiptap/extension-italic/v/3.33.0",
+   "link": "https://www.npmjs.com/package/@tiptap/extension-italic/v/3.33.1",
    "name": "@tiptap/extension-italic",
    "review": "none",
    "texts": [
     "c96e5ecb55ac"
    ],
-   "version": "3.33.0"
+   "version": "3.33.1"
   },
   {
    "components": [
@@ -6381,13 +6381,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/@tiptap/extension-link/v/3.33.0",
+   "link": "https://www.npmjs.com/package/@tiptap/extension-link/v/3.33.1",
    "name": "@tiptap/extension-link",
    "review": "none",
    "texts": [
     "c96e5ecb55ac"
    ],
-   "version": "3.33.0"
+   "version": "3.33.1"
   },
   {
    "components": [
@@ -6397,13 +6397,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/@tiptap/extension-list/v/3.33.0",
+   "link": "https://www.npmjs.com/package/@tiptap/extension-list/v/3.33.1",
    "name": "@tiptap/extension-list",
    "review": "none",
    "texts": [
     "c96e5ecb55ac"
    ],
-   "version": "3.33.0"
+   "version": "3.33.1"
   },
   {
    "components": [
@@ -6413,13 +6413,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/@tiptap/extension-list-item/v/3.33.0",
+   "link": "https://www.npmjs.com/package/@tiptap/extension-list-item/v/3.33.1",
    "name": "@tiptap/extension-list-item",
    "review": "none",
    "texts": [
     "c96e5ecb55ac"
    ],
-   "version": "3.33.0"
+   "version": "3.33.1"
   },
   {
    "components": [
@@ -6429,13 +6429,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/@tiptap/extension-list-keymap/v/3.33.0",
+   "link": "https://www.npmjs.com/package/@tiptap/extension-list-keymap/v/3.33.1",
    "name": "@tiptap/extension-list-keymap",
    "review": "none",
    "texts": [
     "c96e5ecb55ac"
    ],
-   "version": "3.33.0"
+   "version": "3.33.1"
   },
   {
    "components": [
@@ -6445,13 +6445,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/@tiptap/extension-ordered-list/v/3.33.0",
+   "link": "https://www.npmjs.com/package/@tiptap/extension-ordered-list/v/3.33.1",
    "name": "@tiptap/extension-ordered-list",
    "review": "none",
    "texts": [
     "c96e5ecb55ac"
    ],
-   "version": "3.33.0"
+   "version": "3.33.1"
   },
   {
    "components": [
@@ -6461,13 +6461,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/@tiptap/extension-paragraph/v/3.33.0",
+   "link": "https://www.npmjs.com/package/@tiptap/extension-paragraph/v/3.33.1",
    "name": "@tiptap/extension-paragraph",
    "review": "none",
    "texts": [
     "c96e5ecb55ac"
    ],
-   "version": "3.33.0"
+   "version": "3.33.1"
   },
   {
    "components": [
@@ -6477,13 +6477,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/@tiptap/extension-strike/v/3.33.0",
+   "link": "https://www.npmjs.com/package/@tiptap/extension-strike/v/3.33.1",
    "name": "@tiptap/extension-strike",
    "review": "none",
    "texts": [
     "c96e5ecb55ac"
    ],
-   "version": "3.33.0"
+   "version": "3.33.1"
   },
   {
    "components": [
@@ -6493,13 +6493,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/@tiptap/extension-table/v/3.33.0",
+   "link": "https://www.npmjs.com/package/@tiptap/extension-table/v/3.33.1",
    "name": "@tiptap/extension-table",
    "review": "none",
    "texts": [
     "c96e5ecb55ac"
    ],
-   "version": "3.33.0"
+   "version": "3.33.1"
   },
   {
    "components": [
@@ -6509,13 +6509,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/@tiptap/extension-text/v/3.33.0",
+   "link": "https://www.npmjs.com/package/@tiptap/extension-text/v/3.33.1",
    "name": "@tiptap/extension-text",
    "review": "none",
    "texts": [
     "c96e5ecb55ac"
    ],
-   "version": "3.33.0"
+   "version": "3.33.1"
   },
   {
    "components": [
@@ -6525,13 +6525,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/@tiptap/extension-underline/v/3.33.0",
+   "link": "https://www.npmjs.com/package/@tiptap/extension-underline/v/3.33.1",
    "name": "@tiptap/extension-underline",
    "review": "none",
    "texts": [
     "c96e5ecb55ac"
    ],
-   "version": "3.33.0"
+   "version": "3.33.1"
   },
   {
    "components": [
@@ -6541,13 +6541,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/@tiptap/extensions/v/3.33.0",
+   "link": "https://www.npmjs.com/package/@tiptap/extensions/v/3.33.1",
    "name": "@tiptap/extensions",
    "review": "none",
    "texts": [
     "c96e5ecb55ac"
    ],
-   "version": "3.33.0"
+   "version": "3.33.1"
   },
   {
    "components": [
@@ -6557,13 +6557,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/@tiptap/markdown/v/3.33.0",
+   "link": "https://www.npmjs.com/package/@tiptap/markdown/v/3.33.1",
    "name": "@tiptap/markdown",
    "review": "none",
    "texts": [
     "c96e5ecb55ac"
    ],
-   "version": "3.33.0"
+   "version": "3.33.1"
   },
   {
    "components": [
@@ -6573,13 +6573,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/@tiptap/pm/v/3.33.0",
+   "link": "https://www.npmjs.com/package/@tiptap/pm/v/3.33.1",
    "name": "@tiptap/pm",
    "review": "none",
    "texts": [
     "c96e5ecb55ac"
    ],
-   "version": "3.33.0"
+   "version": "3.33.1"
   },
   {
    "components": [
@@ -6589,13 +6589,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/@tiptap/react/v/3.33.0",
+   "link": "https://www.npmjs.com/package/@tiptap/react/v/3.33.1",
    "name": "@tiptap/react",
    "review": "none",
    "texts": [
     "c96e5ecb55ac"
    ],
-   "version": "3.33.0"
+   "version": "3.33.1"
   },
   {
    "components": [
@@ -6605,13 +6605,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/@tiptap/starter-kit/v/3.33.0",
+   "link": "https://www.npmjs.com/package/@tiptap/starter-kit/v/3.33.1",
    "name": "@tiptap/starter-kit",
    "review": "none",
    "texts": [
     "c96e5ecb55ac"
    ],
-   "version": "3.33.0"
+   "version": "3.33.1"
   },
   {
    "components": [
@@ -7659,13 +7659,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/@types/react/v/19.3.0",
+   "link": "https://www.npmjs.com/package/@types/react/v/19.3.3",
    "name": "@types/react",
    "review": "none",
    "texts": [
     "c2cfccb812fe"
    ],
-   "version": "19.3.0"
+   "version": "19.3.3"
   },
   {
    "components": [
@@ -8269,13 +8269,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/@xyflow/react/v/12.12.0",
+   "link": "https://www.npmjs.com/package/@xyflow/react/v/12.12.1",
    "name": "@xyflow/react",
    "review": "none",
    "texts": [
     "023119ac20fb"
    ],
-   "version": "12.12.0"
+   "version": "12.12.1"
   },
   {
    "components": [
@@ -8285,13 +8285,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/@xyflow/system/v/0.0.83",
+   "link": "https://www.npmjs.com/package/@xyflow/system/v/0.0.84",
    "name": "@xyflow/system",
    "review": "none",
    "texts": [
     "023119ac20fb"
    ],
-   "version": "0.0.83"
+   "version": "0.0.84"
   },
   {
    "components": [
@@ -12388,10 +12388,9 @@
   },
   {
    "components": [
-    "docs",
-    "frontend"
+    "docs"
    ],
-   "direct": true,
+   "direct": false,
    "ecosystem": "npm",
    "licence": "(MPL-2.0 OR Apache-2.0)",
    "licence_source": "metadata",
@@ -12403,6 +12402,23 @@
     "fab3dd6bdab2"
    ],
    "version": "3.4.17"
+  },
+  {
+   "components": [
+    "frontend"
+   ],
+   "direct": true,
+   "ecosystem": "npm",
+   "licence": "(MPL-2.0 OR Apache-2.0)",
+   "licence_source": "metadata",
+   "link": "https://www.npmjs.com/package/dompurify/v/3.4.18",
+   "name": "dompurify",
+   "review": "none",
+   "texts": [
+    "cfc7749b96f6",
+    "fab3dd6bdab2"
+   ],
+   "version": "3.4.18"
   },
   {
    "components": [
@@ -15751,10 +15767,9 @@
   },
   {
    "components": [
-    "docs",
-    "frontend"
+    "docs"
    ],
-   "direct": true,
+   "direct": false,
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
@@ -15765,6 +15780,22 @@
     "766ccc1f306c"
    ],
    "version": "0.18.10"
+  },
+  {
+   "components": [
+    "frontend"
+   ],
+   "direct": true,
+   "ecosystem": "npm",
+   "licence": "MIT",
+   "licence_source": "metadata",
+   "link": "https://www.npmjs.com/package/katex/v/0.18.11",
+   "name": "katex",
+   "review": "none",
+   "texts": [
+    "766ccc1f306c"
+   ],
+   "version": "0.18.11"
   },
   {
    "components": [
@@ -18549,13 +18580,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/papaparse/v/5.7.0",
+   "link": "https://www.npmjs.com/package/papaparse/v/5.7.1",
    "name": "papaparse",
    "review": "none",
    "texts": [
     "99aa68e4b427"
    ],
-   "version": "5.7.0"
+   "version": "5.7.1"
   },
   {
    "components": [
@@ -20620,13 +20651,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/react/v/19.3.0",
+   "link": "https://www.npmjs.com/package/react/v/19.3.1",
    "name": "react",
    "review": "none",
    "texts": [
     "da6d3703ed11"
    ],
-   "version": "19.3.0"
+   "version": "19.3.1"
   },
   {
    "components": [
@@ -20637,13 +20668,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/react-dom/v/19.3.0",
+   "link": "https://www.npmjs.com/package/react-dom/v/19.3.1",
    "name": "react-dom",
    "review": "none",
    "texts": [
     "da6d3703ed11"
    ],
-   "version": "19.3.0"
+   "version": "19.3.1"
   },
   {
    "components": [
@@ -20797,13 +20828,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/react-router/v/7.18.3",
+   "link": "https://www.npmjs.com/package/react-router/v/7.18.7",
    "name": "react-router",
    "review": "none",
    "texts": [
     "77c9ee6a9c5d"
    ],
-   "version": "7.18.3"
+   "version": "7.18.7"
   },
   {
    "components": [
@@ -20845,13 +20876,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/react-router-dom/v/7.18.3",
+   "link": "https://www.npmjs.com/package/react-router-dom/v/7.18.7",
    "name": "react-router-dom",
    "review": "none",
    "texts": [
     "77c9ee6a9c5d"
    ],
-   "version": "7.18.3"
+   "version": "7.18.7"
   },
   {
    "components": [
@@ -21967,13 +21998,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/set-cookie-parser/v/2.7.2",
+   "link": "https://www.npmjs.com/package/set-cookie-parser/v/2.7.3",
    "name": "set-cookie-parser",
    "review": "none",
    "texts": [
     "c5c6c5183a78"
    ],
-   "version": "2.7.2"
+   "version": "2.7.3"
   },
   {
    "components": [
@@ -24564,22 +24595,6 @@
   },
   {
    "components": [
-    "mcp-server"
-   ],
-   "direct": false,
-   "ecosystem": "python",
-   "licence": "BSD-3-Clause",
-   "licence_source": "metadata",
-   "link": "https://pypi.org/project/authlib/1.9.10/",
-   "name": "authlib",
-   "review": "none",
-   "texts": [
-    "8e1b48518de9"
-   ],
-   "version": "1.9.10"
-  },
-  {
-   "components": [
     "backend"
    ],
    "direct": true,
@@ -24618,14 +24633,14 @@
    "ecosystem": "python",
    "licence": "Apache-2.0",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/boto3/1.43.117/",
+   "link": "https://pypi.org/project/boto3/1.43.127/",
    "name": "boto3",
    "review": "none",
    "texts": [
     "04fb1e61484a",
     "0d542e0c8804"
    ],
-   "version": "1.43.117"
+   "version": "1.43.127"
   },
   {
    "components": [
@@ -24668,13 +24683,13 @@
    "ecosystem": "python",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/cachetools/8.0.3/",
+   "link": "https://pypi.org/project/cachetools/8.0.4/",
    "name": "cachetools",
    "review": "none",
    "texts": [
     "28c000b52b0e"
    ],
-   "version": "8.0.3"
+   "version": "8.0.4"
   },
   {
    "components": [
@@ -24767,14 +24782,14 @@
    "ecosystem": "python",
    "licence": "Apache-2.0",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/coverage/7.17.5/",
+   "link": "https://pypi.org/project/coverage/7.18.0/",
    "name": "coverage",
    "review": "none",
    "texts": [
     "0d542e0c8804",
     "80e177ab397d"
    ],
-   "version": "7.17.5"
+   "version": "7.18.0"
   },
   {
    "components": [
@@ -24966,13 +24981,13 @@
    "ecosystem": "python",
    "licence": "Apache-2.0",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/fastmcp/4.2.0/",
+   "link": "https://pypi.org/project/fastmcp/4.2.6/",
    "name": "fastmcp",
    "review": "none",
    "texts": [
     "c71d239df917"
    ],
-   "version": "4.2.0"
+   "version": "4.2.6"
   },
   {
    "components": [
@@ -24982,11 +24997,11 @@
    "ecosystem": "python",
    "licence": "Apache-2.0",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/fastmcp-slim/4.2.0/",
+   "link": "https://pypi.org/project/fastmcp-slim/4.2.6/",
    "name": "fastmcp-slim",
    "review": "none",
    "texts": [],
-   "version": "4.2.0"
+   "version": "4.2.6"
   },
   {
    "components": [
@@ -25057,22 +25072,7 @@
   },
   {
    "components": [
-    "backend"
-   ],
-   "direct": false,
-   "ecosystem": "python",
-   "licence": "BSD-3-Clause",
-   "licence_source": "metadata",
-   "link": "https://pypi.org/project/httpcore2/2.16.0/",
-   "name": "httpcore2",
-   "review": "none",
-   "texts": [
-    "c4df125c807b"
-   ],
-   "version": "2.16.0"
-  },
-  {
-   "components": [
+    "backend",
     "mcp-server"
    ],
    "direct": false,
@@ -25139,25 +25139,10 @@
   },
   {
    "components": [
-    "backend"
-   ],
-   "direct": true,
-   "ecosystem": "python",
-   "licence": "BSD-3-Clause",
-   "licence_source": "metadata",
-   "link": "https://pypi.org/project/httpx2/2.16.0/",
-   "name": "httpx2",
-   "review": "none",
-   "texts": [
-    "7e7d6dbaf7fe"
-   ],
-   "version": "2.16.0"
-  },
-  {
-   "components": [
+    "backend",
     "mcp-server"
    ],
-   "direct": false,
+   "direct": true,
    "ecosystem": "python",
    "licence": "BSD-3-Clause",
    "licence_source": "metadata",
@@ -25533,14 +25518,14 @@
    "ecosystem": "python",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/mermaidx/0.11.1/",
+   "link": "https://pypi.org/project/mermaidx/0.11.3/",
    "name": "mermaidx",
    "review": "none",
    "texts": [
-    "b2bdaa4d1b9b",
-    "e15dbe19a8a6"
+    "4490f48a994a",
+    "b2bdaa4d1b9b"
    ],
-   "version": "0.11.1"
+   "version": "0.11.3"
   },
   {
    "components": [
@@ -25780,13 +25765,13 @@
    "ecosystem": "python",
    "licence": "Apache-2.0",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/py-key-value-aio/0.4.6/",
+   "link": "https://pypi.org/project/py-key-value-aio/0.5.0/",
    "name": "py-key-value-aio",
    "review": "none",
    "texts": [
     "d09dfd49388d"
    ],
-   "version": "0.4.6"
+   "version": "0.5.0"
   },
   {
    "components": [
@@ -25807,25 +25792,10 @@
   },
   {
    "components": [
-    "backend"
-   ],
-   "direct": true,
-   "ecosystem": "python",
-   "licence": "MIT",
-   "licence_source": "metadata",
-   "link": "https://pypi.org/project/pydantic/2.14.3/",
-   "name": "pydantic",
-   "review": "none",
-   "texts": [
-    "a9e186f3ca16"
-   ],
-   "version": "2.14.3"
-  },
-  {
-   "components": [
+    "backend",
     "mcp-server"
    ],
-   "direct": false,
+   "direct": true,
    "ecosystem": "python",
    "licence": "MIT",
    "licence_source": "metadata",
@@ -25839,22 +25809,7 @@
   },
   {
    "components": [
-    "backend"
-   ],
-   "direct": false,
-   "ecosystem": "python",
-   "licence": "MIT",
-   "licence_source": "metadata",
-   "link": "https://pypi.org/project/pydantic-core/2.50.4/",
-   "name": "pydantic-core",
-   "review": "none",
-   "texts": [
-    "2afdd30d54b4"
-   ],
-   "version": "2.50.4"
-  },
-  {
-   "components": [
+    "backend",
     "mcp-server"
    ],
    "direct": false,
@@ -26010,13 +25965,13 @@
    "ecosystem": "python",
    "licence": "Apache-2.0",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/pytest-asyncio/1.4.0/",
+   "link": "https://pypi.org/project/pytest-asyncio/1.4.1/",
    "name": "pytest-asyncio",
    "review": "none",
    "texts": [
     "a8ad31b1c3f4"
    ],
-   "version": "1.4.0"
+   "version": "1.4.1"
   },
   {
    "components": [
@@ -26101,25 +26056,10 @@
   },
   {
    "components": [
-    "backend"
-   ],
-   "direct": true,
-   "ecosystem": "python",
-   "licence": "BSD-3-Clause",
-   "licence_source": "metadata",
-   "link": "https://pypi.org/project/python-dotenv/1.2.3/",
-   "name": "python-dotenv",
-   "review": "none",
-   "texts": [
-    "80619b7049f0"
-   ],
-   "version": "1.2.3"
-  },
-  {
-   "components": [
+    "backend",
     "mcp-server"
    ],
-   "direct": false,
+   "direct": true,
    "ecosystem": "python",
    "licence": "BSD-3-Clause",
    "licence_source": "metadata",
@@ -26133,25 +26073,10 @@
   },
   {
    "components": [
-    "backend"
-   ],
-   "direct": true,
-   "ecosystem": "python",
-   "licence": "Apache-2.0",
-   "licence_source": "metadata",
-   "link": "https://pypi.org/project/python-multipart/0.0.33/",
-   "name": "python-multipart",
-   "review": "none",
-   "texts": [
-    "cfc7749b96f6"
-   ],
-   "version": "0.0.33"
-  },
-  {
-   "components": [
+    "backend",
     "mcp-server"
    ],
-   "direct": false,
+   "direct": true,
    "ecosystem": "python",
    "licence": "Apache-2.0",
    "licence_source": "metadata",
@@ -26181,25 +26106,10 @@
   },
   {
    "components": [
-    "backend"
-   ],
-   "direct": true,
-   "ecosystem": "python",
-   "licence": "MIT",
-   "licence_source": "metadata",
-   "link": "https://pypi.org/project/pyyaml/6.0.3/",
-   "name": "pyyaml",
-   "review": "none",
-   "texts": [
-    "8d3928f9dc44"
-   ],
-   "version": "6.0.3"
-  },
-  {
-   "components": [
+    "backend",
     "mcp-server"
    ],
-   "direct": false,
+   "direct": true,
    "ecosystem": "python",
    "licence": "MIT",
    "licence_source": "metadata",
@@ -26267,13 +26177,13 @@
    "ecosystem": "python",
    "licence": "BSD-3-Clause",
    "licence_source": "override",
-   "link": "https://pypi.org/project/reportlab/5.1.0/",
+   "link": "https://pypi.org/project/reportlab/5.1.2/",
    "name": "reportlab",
    "review": "none",
    "texts": [
     "ef8317616463"
    ],
-   "version": "5.1.0"
+   "version": "5.1.2"
   },
   {
    "components": [
@@ -26348,13 +26258,13 @@
    "ecosystem": "python",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/ruff/0.17.5/",
+   "link": "https://pypi.org/project/ruff/0.17.6/",
    "name": "ruff",
    "review": "none",
    "texts": [
     "2597d854122b"
    ],
-   "version": "0.17.5"
+   "version": "0.17.6"
   },
   {
    "components": [
@@ -26546,13 +26456,13 @@
    "ecosystem": "python",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/types-boto3/1.43.118/",
+   "link": "https://pypi.org/project/types-boto3/1.43.127/",
    "name": "types-boto3",
    "review": "none",
    "texts": [
     "73f56038a779"
    ],
-   "version": "1.43.118"
+   "version": "1.43.127"
   },
   {
    "components": [
@@ -26578,13 +26488,13 @@
    "ecosystem": "python",
    "licence": "Apache-2.0",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/types-openpyxl/3.1.5.20261017/",
+   "link": "https://pypi.org/project/types-openpyxl/3.1.5.20261122/",
    "name": "types-openpyxl",
    "review": "none",
    "texts": [
     "295f8538c94a"
    ],
-   "version": "3.1.5.20261017"
+   "version": "3.1.5.20261122"
   },
   {
    "components": [
@@ -26594,13 +26504,13 @@
    "ecosystem": "python",
    "licence": "Apache-2.0",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/types-psycopg2/2.9.21.20261030/",
+   "link": "https://pypi.org/project/types-psycopg2/2.9.21.20261122/",
    "name": "types-psycopg2",
    "review": "none",
    "texts": [
     "295f8538c94a"
    ],
-   "version": "2.9.21.20261030"
+   "version": "2.9.21.20261122"
   },
   {
    "components": [
@@ -26610,13 +26520,13 @@
    "ecosystem": "python",
    "licence": "Apache-2.0",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/types-qrcode/8.2.0.20260518/",
+   "link": "https://pypi.org/project/types-qrcode/8.2.0.20261122/",
    "name": "types-qrcode",
    "review": "none",
    "texts": [
     "295f8538c94a"
    ],
-   "version": "8.2.0.20260518"
+   "version": "8.2.0.20261122"
   },
   {
    "components": [
@@ -26658,13 +26568,13 @@
    "ecosystem": "python",
    "licence": "Apache-2.0",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/types-tinycss2/1.5.1.20260414/",
+   "link": "https://pypi.org/project/types-tinycss2/1.5.1.20261122/",
    "name": "types-tinycss2",
    "review": "none",
    "texts": [
     "295f8538c94a"
    ],
-   "version": "1.5.1.20260414"
+   "version": "1.5.1.20261122"
   },
   {
    "components": [
@@ -26740,13 +26650,13 @@
    "ecosystem": "python",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/uncalled-for/0.6.2/",
+   "link": "https://pypi.org/project/uncalled-for/0.6.3/",
    "name": "uncalled-for",
    "review": "none",
    "texts": [
     "62e55653f657"
    ],
-   "version": "0.6.2"
+   "version": "0.6.3"
   },
   {
    "components": [
@@ -26772,13 +26682,13 @@
    "ecosystem": "python",
    "licence": "BSD-3-Clause",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/uvicorn/0.30.3/",
+   "link": "https://pypi.org/project/uvicorn/0.30.6/",
    "name": "uvicorn",
    "review": "none",
    "texts": [
     "efe1acf3e62f"
    ],
-   "version": "0.30.3"
+   "version": "0.30.6"
   },
   {
    "components": [

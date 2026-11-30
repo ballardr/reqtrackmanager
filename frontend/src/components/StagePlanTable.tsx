@@ -35,7 +35,8 @@ import { ProgressMeter } from "./ProgressMeter";
  * @param stages The project's stages, in order.
  * @param workflows The workflows the stages follow (each stage's phases come from its workflow).
  * @param plans The project's phase plan rows.
- * @param canManage Whether the caller manages the project (may move a stage and set its dates).
+ * @param canManage Whether the caller manages the project (may move a stage and set its dates). Without it a stage the
+ *   caller may lock (`can_lock`) still offers its moves into and out of a locked phase.
  * @param view `"table"` (default) or `"timeline"`.
  * @param onChanged Called after a move, so the host reloads.
  * @param onSchedule Opens the host's expected-range editor for a stage's current phase; omit it where the person cannot.
@@ -77,14 +78,16 @@ export function StagePlanTable({
         return (
           <InlineSelect
             ariaLabel={strings.stageWorkflows.changePhaseAria(stage.name)} value={stage.phase_id} placeholder={null} autoWidth
-            disabled={!canManage || phaseMove.moving}
+            disabled={!(canManage || stage.can_lock) || phaseMove.moving}
             onChange={(next) => {
               const phase = phases.find((p) => p.id === next);
               if (phase && phase.id !== stage.phase_id) {
-                phaseMove.requestMove({ path: `/api/v1/projects/${projectId}/stages/${stage.id}/transition`, phase, noun: "{stage}" });
+                phaseMove.requestMove({
+                  path: `/api/v1/projects/${projectId}/stages/${stage.id}/transition`, phase, noun: "{stage}", offerCompletion: canManage,
+                });
               }
             }}
-            options={phaseOptions(strings.stageWorkflows, phases, stage, Boolean(stage.can_lock))}
+            options={phaseOptions(strings.stageWorkflows, phases, stage, Boolean(stage.can_lock), !canManage && Boolean(stage.can_lock))}
           />
         );
       },

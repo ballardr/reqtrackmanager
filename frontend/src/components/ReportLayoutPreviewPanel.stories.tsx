@@ -4,19 +4,23 @@ import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { ApiError } from "../api/client";
 import { clearRememberedPreviewScopes } from "../utils/reportPreviewMemory";
+import { freshArgs } from "../testing/freshArgs";
 import { buildReportVariable } from "../testing/reportFixtures";
 import { withToast } from "../testing/storybook-helpers";
 import { buildDocumentPreview, buildLayoutApi, buildSheetPreview } from "../testing/reportLayoutFixtures";
 import { ReportLayoutPreviewPanel } from "./ReportLayoutPreviewPanel";
 
+const fakes = freshArgs({ api: () => buildLayoutApi() });
+
 /** The live preview of the layout designer: runs the draft as the signed-in person and stores nothing. */
 const meta: Meta<typeof ReportLayoutPreviewPanel> = {
   title: "Components/ReportLayoutPreviewPanel",
   component: ReportLayoutPreviewPanel,
-  args: { api: buildLayoutApi(), layoutId: "layout-1", family: "document", text: "@layout document\n", name: "Requirements", disabled: false },
+  args: { ...fakes.args, layoutId: "layout-1", family: "document", text: "@layout document\n", name: "Requirements", disabled: false },
   decorators: [withToast()],
   // The remembered project choice lives in localStorage, which stories share: start each from nothing.
-  beforeEach: () => {
+  beforeEach: (context) => {
+    fakes.beforeEach(context);
     clearRememberedPreviewScopes();
   },
 };

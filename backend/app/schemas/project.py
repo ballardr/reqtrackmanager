@@ -435,6 +435,9 @@ class ProjectStageOut(BaseModel):
     # Whether the caller may move the stage into or out of a locked phase (a project manager), so a picker can show
     # the locked phases as unavailable instead of failing after the choice; the server enforces it regardless.
     can_lock: bool = False
+    # Whether the caller manages the project: may make every other move, set dates and complete the stage's requirements.
+    # A caller with `can_lock` but not this may make only the moves into or out of a locked phase.
+    can_manage: bool = False
     # The phases of the stage's workflow it cannot move to under the project's lifecycle (a kind the project turned off),
     # each with its reason; independent of `can_lock`.
     unavailable_phases: list[UnavailablePhaseOut] = []

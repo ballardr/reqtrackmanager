@@ -8,7 +8,7 @@ import {
 } from "../testing/storybook-helpers";
 import { ProjectStagePhasesPage } from "./ProjectStagePhasesPage";
 
-const STAGE = buildStage({ id: "s1", name: "Design", can_lock: true });
+const STAGE = buildStage({ id: "s1", name: "Design", can_lock: true, can_manage: true });
 const SOFTWARE = buildComponent({ id: "c1", name: "Software" });
 
 function mockReads(phases: ReturnType<typeof buildComponentPhases>, plans = buildPhasePlans()) {
@@ -61,7 +61,7 @@ export const MemberDoesNotSeeTheSettingsLink: Story = {
     spyOn(api, "get").mockImplementation(async (path: string) => {
       if (path.endsWith("/component-stages")) return buildComponentPhases({ mode: "off", own_mode: "off", tracks: [] });
       if (path.endsWith("/phase-plans")) return buildPhasePlans();
-      if (path.endsWith("/stages")) return [{ ...STAGE, can_lock: false }];
+      if (path.endsWith("/stages")) return [{ ...STAGE, can_lock: false, can_manage: false }];
       if (path.endsWith("/components")) return [SOFTWARE];
       return [buildStageWorkflow()];
     });

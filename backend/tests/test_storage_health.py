@@ -52,7 +52,10 @@ class _MemoryBackend:
 
 
 def _alerts(db) -> list[Notification]:
-    return list(db.scalars(select(Notification).where(Notification.type == "system_storage_alert")).all())
+    """The storage alerts sent, oldest first (a test asserts the sequence, and a query without an order has none)."""
+    return list(db.scalars(
+        select(Notification).where(Notification.type == "system_storage_alert").order_by(Notification.created_at)
+    ).all())
 
 
 def test_probe_reports_healthy_and_leaves_nothing_behind():

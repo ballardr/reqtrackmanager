@@ -68,6 +68,20 @@ export const ReadOnlyForAMember: Story = {
   },
 };
 
+/**
+ * Someone an approval policy admits to locking, but who does not manage the project, is offered only the moves into or out
+ * of a locked phase.
+ */
+export const ALockOnlyApproverMovesOnlyIntoAndOutOfALockedPhase: Story = {
+  args: { canManage: false, onSchedule: undefined, stages: [buildStage({ id: "s1", name: "Design", can_lock: true })] },
+  play: async ({ canvasElement }) => {
+    const picker = within(canvasElement).getByRole("combobox", { name: "Phase of Design" });
+    await expect(picker).toBeEnabled();
+    await expect(within(picker).getByRole("option", { name: "Approved" })).toBeEnabled();
+    await expect(within(picker).getByRole("option", { name: "Review (project management only)" })).toBeDisabled();
+  },
+};
+
 /** The schedule button opens the host's editor for the stage. */
 export const ScheduleButtonCallsTheHost: Story = {
   args: { onSchedule: fn() },

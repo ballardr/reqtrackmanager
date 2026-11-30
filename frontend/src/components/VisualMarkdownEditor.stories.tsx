@@ -2,13 +2,14 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useCallback, useState } from "react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
+import { loadMarkdownEditors } from "../testing/lazyEditors";
 import { buildFileAsset } from "../testing/storybook-helpers";
 import type { FileAsset } from "../api/types";
 import { MarkdownImageSourceProvider } from "./MarkdownImageSource";
 import { VisualMarkdownEditor } from "./VisualMarkdownEditor";
 
 /** The Visual view of a Markdown field: formatted editing that stores Markdown. */
-const meta: Meta = { title: "Components/VisualMarkdownEditor" };
+const meta: Meta = { title: "Components/VisualMarkdownEditor", loaders: [loadMarkdownEditors] };
 export default meta;
 
 type Story = StoryObj;

@@ -566,6 +566,17 @@ export function captureDownloads(): string[] {
   return names;
 }
 
+/**
+ * The name of the next file a story downloads, as a promise. For a download that follows work with no time bound of its
+ * own: a PNG is encoded by `canvas.toBlob`, which the browser runs when the page is idle, so a story waits for the
+ * download itself and not for a polled list to fill within a time limit.
+ */
+export function nextDownload(): Promise<string> {
+  return new Promise((resolve) => {
+    spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { if (this.download) resolve(this.download); });
+  });
+}
+
 /** One requirement and one element for the allocation stories; `link_id` is set for an allocated pair. */
 export function buildAllocationPair(overrides: Partial<AllocationPair> & { code?: string; name?: string } = {}): AllocationPair {
   const { code = "REQ-001", name = "Report latency", ...rest } = overrides;

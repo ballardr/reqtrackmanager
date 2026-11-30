@@ -5,6 +5,7 @@ import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 import { api } from "../../api/client";
 import type { OrgGroup, OrgUser, ProjectGroup } from "../../api/types";
 import { DecisionFormModal } from "./DecisionFormModal";
+import { loadMarkdownEditors } from "../../testing/lazyEditors";
 import { chooseMarkdownView } from "../../testing/markdownViews";
 import { requiredCaptions } from "../../testing/requiredMarkers";
 import type { Decision, DecisionTemplate, DecisionTypeDefinition } from "./types";
@@ -53,6 +54,7 @@ function mockDirectory() {
 /** `Modal` portals to `document.body`, so every assertion queries `within(document.body)`, as in `modules/compliance/StandardFormModal.stories.tsx`. */
 const meta: Meta<typeof DecisionFormModal> = {
   title: "Modules/Decisions/DecisionFormModal",
+  loaders: [loadMarkdownEditors],
   component: DecisionFormModal,
   args: {
     decisionTypes: DECISION_TYPES, orgUsers: ORG_USERS, organizationId: "org-1", projectId: "project-1",

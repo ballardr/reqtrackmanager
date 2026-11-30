@@ -1,8 +1,8 @@
-fastmcp==4.2.0
+fastmcp==4.2.6
 # fastmcp requires httpx>=0.28.1 (newer than the backend's own pin of
 # 0.27.2 — this is a separate service/container, so the two don't need to
 # match).
 httpx==0.28.1
 pytest==9.2.0
 pytest-asyncio==1.5.0
-ruff==0.17.5
+ruff==0.17.6

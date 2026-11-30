@@ -5,6 +5,7 @@ import { api } from "../api/client";
 import { buildRecordStatus } from "../modules/traceability/ruleFixtures";
 import { buildGraph, buildLinksApi, LINKS_ARTEFACT_ID, LINKS_PROJECT_ID } from "../testing/artefactLinksFixtures";
 import { buildFileAsset, buildUser, withRouter, withStatefulAuth, withToast } from "../testing/storybook-helpers";
+import { whenPresent } from "../testing/whenPresent";
 import { ArtefactLinksPanel } from "./ArtefactLinksPanel";
 import { DetailCard } from "./DetailCard";
 import { DetailLayout } from "./DetailLayout";
@@ -226,10 +227,11 @@ export const ShowsModuleRecordCards: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const added = await canvas.findByRole("region", { name: "Traceability" });
+    // A module's card is code fetched when first drawn, so the story waits for the card itself.
+    const added = await whenPresent(canvasElement, () => canvas.queryByRole("region", { name: "Traceability" }));
     const own = canvas.getByRole("region", { name: "Details" });
     await expect(own.compareDocumentPosition(added) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    await expect(await canvas.findByRole("region", { name: "Exceptions" })).toBeInTheDocument();
+    await expect(await whenPresent(canvasElement, () => canvas.queryByRole("region", { name: "Exceptions" }))).toBeInTheDocument();
   },
 };
 
@@ -257,7 +259,7 @@ export const ModuleCardsArrivingKeepThePageMounted: Story = {
     const canvas = within(canvasElement);
     const note = canvas.getByRole("textbox", { name: "Draft note" });
     await userEvent.type(note, "half written");
-    await canvas.findByRole("heading", { name: "Traceability" });
+    await whenPresent(canvasElement, () => canvas.queryByRole("heading", { name: "Traceability" }));
     await expect(canvas.getByRole("textbox", { name: "Draft note" })).toBe(note);
     await expect(note).toHaveValue("half written");
   },

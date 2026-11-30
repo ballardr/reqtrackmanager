@@ -53,8 +53,14 @@ Approval policy has these properties:
 
 - **Separation still applies.** [Approval separation](../../core-features/lifecycles.md#who-may-approve-the-creator-or-another-person) (whether the creator may approve), the setting that allows AI approval, and the record lock are applied after the policy and are not changed by it.
 - **Requirements and Change requests honour the permission.** A role holding the `approve_baseline` permission for the type is admitted, in addition to project managers.
-- **Stage locking.** A holder of a role the policy names for Requirements may also move a stage or a component track into or out of a locked phase, and make no other move. The permission alone does not admit it.
+- **Stage locking.** A holder of a role the policy names for Requirements may also move a stage or a component track into or out of a locked phase, and make no other move; marking the requirements completed while moving still needs project management. The permission alone does not admit it.
 - **Compliance.** The Compliance requirement assessment uses the same policy, in addition to Compliance Officers.
+
+:::caution[Whoever edits the approval policy decides who approves]
+
+A person with **Manage project governance** or **Manage organisation governance** can name a role they hold themselves, and then approve with it. This includes a **Governance Manager**, who cannot assign roles. Grant these permissions only to people trusted to decide who approves. Where a record must be approved by someone other than its creator, [require a separate approver](../../core-features/lifecycles.md#who-may-approve-the-creator-or-another-person); an approval policy does not remove that requirement. Every change to an approval policy is recorded in the audit history.
+
+:::
 
 ## Permissions
 

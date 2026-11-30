@@ -4855,6 +4855,7 @@ const en = {
       `Used by ${stages} ${stages === 1 ? "stage" : "stages"} and ${tracks} component ${tracks === 1 ? "track" : "tracks"} in ${projects} ${projects === 1 ? "project" : "projects"}`,
     usedByTracks: (tracks: number) => `${tracks} component ${tracks === 1 ? "track" : "tracks"}`,
     lockedNeedsManager: (phase: string) => `${phase} (project manager only)`,
+    moveNeedsManage: (phase: string) => `${phase} (project management only)`,
     phaseTurnedOff: (phase: string) => `${phase} (turned off in this project)`,
     phaseNotReachable: (phase: string) => `${phase} (not available from the current phase)`,
     stepsAria: (workflow: string) => `Phases of ${workflow}`,

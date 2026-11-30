@@ -13,7 +13,7 @@ import { recordActionNames } from "../../testing/recordActions";
 import { buildUser, openAddDialog, withAuth, withRouter, withThemeProvider, withToast } from "../../testing/storybook-helpers";
 import {
   buildBoundaryScene, buildConnection, buildDiagram, buildDiagramModel, buildDiagramView, buildElement, buildLeader, buildModelElement, buildNote,
-  buildViewNode, captureDownloads, FIREWALL_TOGGLE, mockArchitectureReads, PROJECT_ID, SYMBOL_SVG,
+  buildViewNode, captureDownloads, nextDownload, FIREWALL_TOGGLE, mockArchitectureReads, PROJECT_ID, SYMBOL_SVG,
 } from "./architectureFixtures";
 import { DiagramEditorPage } from "./DiagramEditorPage";
 import type { ConnectionType } from "./types";
@@ -492,7 +492,8 @@ export const VerticesOfAReversedAnchorAreListedFromTheLinesSource: Story = {
     const canvas = within(canvasElement);
     const panel = await selectLine(canvas);
     // The line runs Gateway to Orders; the anchor was stored Orders to Gateway, so its points read in the other order.
-    await expect(panel.getByRole("spinbutton", { name: "Vertex 1 X" })).toHaveValue(150);
+    // The panel shows as soon as the line is selected; the vertices follow once the canvas has measured its nodes.
+    await expect(await panel.findByRole("spinbutton", { name: "Vertex 1 X" })).toHaveValue(150);
     await expect(panel.getByRole("spinbutton", { name: "Vertex 2 X" })).toHaveValue(250);
     await expect(panel.getByRole("combobox", { name: "Line starts at" })).toHaveDisplayValue("Top");
   },
@@ -1180,9 +1181,9 @@ export const ExportingAfterSwitchingOffNamesTheSwitchAsOff: Story = {
 export const ExportingPngDrawsTheServersSvg: Story = {
   beforeEach: () => { mockExportReads(); },
   play: async ({ canvasElement }) => {
-    const names = captureDownloads();
+    const download = nextDownload();
     await exportAs(within(canvasElement), "PNG image");
-    await waitFor(() => expect(names).toEqual(["DGM-001-platform-overview.png"]));
+    await expect(await download).toBe("DGM-001-platform-overview.png");
   },
 };
 

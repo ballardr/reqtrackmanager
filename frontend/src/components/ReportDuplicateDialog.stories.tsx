@@ -2,12 +2,15 @@ import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import { MemoryRouter } from "react-router-dom";
 
+import { freshArgs } from "../testing/freshArgs";
 import { buildDuplicateApi } from "../testing/reportDuplicateFixtures";
 import { requiredCaptions } from "../testing/requiredMarkers";
 import { buildUser, withStatefulAuth, withToast } from "../testing/storybook-helpers";
 import { ReportDuplicateDialog } from "./ReportDuplicateDialog";
 
 const withRouter: Decorator = (Story) => <MemoryRouter><Story /></MemoryRouter>;
+
+const fakes = freshArgs({ api: () => buildDuplicateApi() });
 
 /**
  * Duplicates one report layout or pack, or starts a layout from a built-in starter, as an editable basis for a new one:
@@ -17,8 +20,9 @@ const meta: Meta<typeof ReportDuplicateDialog> = {
   title: "Components/Reports/ReportDuplicateDialog",
   component: ReportDuplicateDialog,
   decorators: [withToast(), withStatefulAuth(buildUser({ ui_preferences: {} })), withRouter],
+  beforeEach: fakes.beforeEach,
   args: {
-    api: buildDuplicateApi(), source: { kind: "layout", id: "l1", name: "Handover document" }, onClose: fn(), onDuplicated: fn(),
+    ...fakes.args, source: { kind: "layout", id: "l1", name: "Handover document" }, onClose: fn(), onDuplicated: fn(),
   },
 };
 export default meta;

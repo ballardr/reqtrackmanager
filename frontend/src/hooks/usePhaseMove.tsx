@@ -7,7 +7,8 @@
  *
  * Responsibilities:
  * - `requestMove` posts `{ phase_id, cascade_to_requirements }` to a transition endpoint through `useMutation` (success
- *   and failure Toasts), calls `onChanged` after a success, and for a closed phase first opens the confirmation.
+ *   and failure Toasts), calls `onChanged` after a success, and for a closed phase first opens the confirmation, unless
+ *   the caller may not complete requirements (`offerCompletion: false`).
  * - `dialog` is the confirmation element the host renders once.
  * - `moving` is true while a move is being posted, and `progress` is the indicator to show then: entering a locked phase
  *   runs the project's baseline checks, which takes seconds on a large project. A second request is ignored meanwhile,
@@ -34,6 +35,8 @@ export interface PhaseMoveRequest {
   phase: { id: string; name: string; kind: StagePhaseKind };
   /** The noun in the feedback Toast. */
   noun: string;
+  /** False when the caller may not complete requirements, so a closed phase is entered without asking (default true). */
+  offerCompletion?: boolean;
 }
 
 /**
@@ -65,7 +68,7 @@ export function usePhaseMove(
 
   function requestMove(request: PhaseMoveRequest) {
     if (moving) return;
-    if (request.phase.kind === "closed") {
+    if (request.phase.kind === "closed" && request.offerCompletion !== false) {
       setCascade(false);
       setClosing(request);
     } else {

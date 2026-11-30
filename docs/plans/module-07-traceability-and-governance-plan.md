@@ -12,12 +12,12 @@ moved here from Module 5 Phase 1, and the requests in
 [issue #41](https://github.com/ballardr/reqtrackmanager/issues/41) (Q18). This plan replaces the former separate Module 7
 and Module 8 plans; Module 8 is no longer a separate number.
 
-**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28; Phases 15 and 16 done 2026-11-29; Phases 17 and 18 done 2026-11-30. **Decision tags:** every
+**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28; Phases 15 and 16 done 2026-11-29; Phases 17, 18 and 19 done 2026-11-30. **Decision tags:** every
 decision says `Decided by: User` or `Decided by: Agent`.
 
 ## Status / Resume Here
 
-21 / 23 phases complete. Phase 19 is next.
+22 / 23 phases complete. Phase 20 is next.
 
 | # | Phase | Half | Status |
 |---|-------|------|--------|
@@ -42,7 +42,7 @@ decision says `Decided by: User` or `Decided by: Agent`.
 | 16 | Traceability frontend UI | Traceability | [x] Done 2026-11-29 |
 | 17 | Performance testing, review and fixes (both halves) | both | [x] Done 2026-11-30 |
 | 18 | Traceability docs website coverage | Traceability | [x] Done 2026-11-30 |
-| 19 | Security review | both | [ ] Not started |
+| 19 | Security review | both | [x] Done 2026-11-30 |
 | 20 | Local CI test review (last; before the pull request) | both | [ ] Not started |
 
 The Governance half comes first because the baseline policy's check-provider
@@ -1157,7 +1157,7 @@ Tracked as its own phase (**Decided by: User**, 2026-09-21; scope **Decided by: 
 - Fixed on the way: the demonstration's excepted record, record codes on the traceability screens, the position of module
   columns in the requirements list and the article before a project's own term.
 
-## Phase 19 — Security review
+## Phase 19 — Security review (done 2026-11-30)
 
 **Scope:** a sweep of the repository's security issues and vulnerabilities, done before the plan is closed (`CLAUDE.md`, "Plan
 Lifecycle"). It covers the whole repository, not only this module's files.
@@ -1203,6 +1203,18 @@ before the plan closes leaves the shuffled, loaded suite passing.
 **Exit criteria:** no open alert or scan finding that is not fixed or recorded as a documented false positive with its reason;
 every flake hunt failure is fixed and passes under its original seed and shard with the CPUs loaded; the decisions entry
 lists what was found and what was done.
+
+**Built (account in `docs/decisions.md`, "Module 7 Phase 19"):**
+
+- Scans clean after one `glob` fix; patch releases taken, minor and major releases listed there for a separate change
+  (**Decided by: User**). The documentation site's dependency audit gates.
+- Review: a holder of a governance permission can make themselves an approver, accepted and documented (**Decided by:
+  User**, access-control policy Known Gap 13). Fixed: completing requirements through a lock-only stage move, the
+  delivery plan page offering that person refused actions, and compliance data cached across sign-ins.
+- Flake hunt: six failing stories fixed; all eight seed and shard pairs pass in the workflow's container image on 4 busy
+  CPUs.
+- **For Phase 20:** the full Playwright and Storybook suites have not been run in full on the final tree outside the
+  flake hunt shards.
 
 ## Phase 20 — Local CI test review
 

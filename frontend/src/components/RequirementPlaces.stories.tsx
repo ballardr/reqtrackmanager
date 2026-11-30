@@ -2,11 +2,18 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { MemoryRouter } from "react-router-dom";
 
+import { freshArgs } from "../testing/freshArgs";
 import {
   ALIAS_PROJECT_ID, buildAliasSettings, buildAliasedRequirement, buildAliasesApi, buildIndependentResult, buildOptionsApi,
   buildTreeApi,
 } from "../testing/requirementAliasFixtures";
 import { RequirementPlaces } from "./RequirementPlaces";
+
+const fakes = freshArgs({
+  api: () => buildAliasesApi(),
+  placementsApi: () => buildTreeApi(),
+  linksApi: () => buildOptionsApi(),
+});
 
 /**
  * The requirement page's "Components and codes" section: each place with its code, and for a further place the actions
@@ -15,9 +22,10 @@ import { RequirementPlaces } from "./RequirementPlaces";
 const meta: Meta<typeof RequirementPlaces> = {
   title: "Components/RequirementPlaces",
   component: RequirementPlaces,
+  beforeEach: fakes.beforeEach,
   args: {
     projectId: ALIAS_PROJECT_ID, requirement: buildAliasedRequirement(), canPlace: true, canEdit: true, onChanged: fn(),
-    api: buildAliasesApi(), placementsApi: buildTreeApi(), linksApi: buildOptionsApi(),
+    ...fakes.args,
   },
   decorators: [(Story) => <MemoryRouter><Story /></MemoryRouter>],
 };

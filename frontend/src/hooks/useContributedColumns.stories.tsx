@@ -5,6 +5,7 @@ import { api } from "../api/client";
 import { DirectoryTable, type DirectoryColumn } from "../components/DirectoryTable";
 import { buildRecordExtensions } from "../testing/recordExtensionsFixtures";
 import { buildUser, withRouter, withStatefulAuth } from "../testing/storybook-helpers";
+import { whenPresent } from "../testing/whenPresent";
 import { useOptionalColumns } from "./useOptionalColumns";
 
 interface Row { id: string; name: string; from_project_id?: string }
@@ -56,8 +57,9 @@ type Story = StoryObj<typeof Host>;
 export const ModuleColumnShownLinkColumnOffered: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole("columnheader", { name: "Traceability" })).toBeInTheDocument();
-    await expect(canvas.getByText("Excepted")).toBeInTheDocument();
+    // A module's column and its cells are code imported when first needed, so the story waits for them to appear.
+    await expect(await whenPresent(canvasElement, () => canvas.queryByRole("columnheader", { name: "Traceability" }))).toBeInTheDocument();
+    await expect(await whenPresent(canvasElement, () => canvas.queryByText("Excepted"))).toBeInTheDocument();
     // A module's column is data, so it comes before the row's controls.
     await expect(canvas.getAllByRole("columnheader").map((header) => header.textContent)).toEqual(["Name", "Traceability", "Reorder"]);
     await expect(canvas.queryByRole("columnheader", { name: "Derives from" })).not.toBeInTheDocument();

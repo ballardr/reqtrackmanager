@@ -10,6 +10,7 @@
  */
 import { useEffect, useSyncExternalStore } from "react";
 
+import { onSessionEnd } from "../../api/sessionCaches";
 import * as complianceApi from "./api";
 import type { ProjectComplianceStatus } from "./types";
 
@@ -28,17 +29,23 @@ function notify(): void {
 function ensureFetchedFor(orgId: string): void {
   const existing = cache.get(orgId);
   if (existing && (existing.data !== null || existing.inFlight)) return;
-  cache.set(orgId, { data: null, inFlight: true });
+  const pending: CacheEntry = { data: null, inFlight: true };
+  cache.set(orgId, pending);
   complianceApi
     .listOrgProjectComplianceStatus(orgId)
+    .catch(() => [])
     .then((rows) => {
+      // The entry is gone or replaced once the session has ended or the rows were refetched.
+      if (cache.get(orgId) !== pending) return;
       cache.set(orgId, { data: rows, inFlight: false });
-    })
-    .catch(() => {
-      cache.set(orgId, { data: [], inFlight: false });
-    })
-    .finally(() => notify());
+      notify();
+    });
 }
+
+onSessionEnd(() => {
+  cache.clear();
+  notify();
+});
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);

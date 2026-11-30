@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { buildApprovalSeparationApi } from "../testing/approvalSeparationFixtures";
+import { freshArgs } from "../testing/freshArgs";
 import { buildLifecyclesApi, buildOrgLifecycle, buildOrgSkip, buildProjectLifecycles } from "../testing/lifecycleFixtures";
 import { expectStressStable, stressText } from "../testing/stressFixtures";
 import { TextStress } from "../testing/TextStress";
@@ -16,14 +17,19 @@ const projects = [
   { id: "p-team", name: "Team project", code: "TEAM" },
 ];
 
+const fakes = freshArgs({
+  api: () => buildLifecyclesApi(buildProjectLifecycles([]), [buildOrgLifecycle()]),
+  separationApi: () => buildApprovalSeparationApi(),
+});
+
 const meta: Meta<typeof OrgLifecyclesPanel> = {
   title: "Components/OrgLifecyclesPanel",
   component: OrgLifecyclesPanel,
+  beforeEach: fakes.beforeEach,
   args: {
     organizationId: "org-1",
-    api: buildLifecyclesApi(buildProjectLifecycles([]), [buildOrgLifecycle()]),
+    ...fakes.args,
     loadProjects: async () => projects,
-    separationApi: buildApprovalSeparationApi(),
   },
 };
 export default meta;

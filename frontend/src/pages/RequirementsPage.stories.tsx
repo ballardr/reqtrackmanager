@@ -4,6 +4,7 @@ import { expect, screen, spyOn, userEvent, waitFor, within } from "storybook/tes
 import { api } from "../api/client";
 import type { ArtefactLinkCandidate, ArtefactLinkTypeOption } from "../api/artefactLinks";
 import type { Category, Component, ProjectStage } from "../api/types";
+import { loadMarkdownEditors } from "../testing/lazyEditors";
 import {
   buildFileAsset, buildProjectListItem, buildRequirement, buildStageWorkflow, buildUser,
   withRouter, withStatefulAuth, withTerminology, withToast,
@@ -87,6 +88,7 @@ function mockRequirementsListApis(
 
 const meta: Meta<typeof RequirementsPage> = {
   title: "Pages/RequirementsPage",
+  loaders: [loadMarkdownEditors],
   component: RequirementsPage,
   decorators: [
     withStatefulAuth(buildUser({ id: "user-1" })),

@@ -37,8 +37,29 @@ const withToasts: Decorator = (Story) => (
  */
 const MARKDOWN_VIEW_KEY = "reqtrack.markdownEditorView";
 
+/** Browser storage keys that belong to Storybook and the test runner, not to the product. */
+const RUNNER_KEY = /^(@storybook|storybook|sb-|__)/;
+
+/**
+ * Empties what the product keeps in the browser (a list's last address and scroll position, a remembered choice).
+ * Stories share one origin, so without this a story reads what an earlier one left and passes or fails by order.
+ */
+function clearProductStorage(): void {
+  for (const name of ["localStorage", "sessionStorage"] as const) {
+    try {
+      const storage = window[name];
+      for (const key of Object.keys(storage)) {
+        if (!RUNNER_KEY.test(key)) storage.removeItem(key);
+      }
+    } catch {
+      // Blocked storage holds nothing to clear.
+    }
+  }
+}
+
 const preview: Preview = {
   beforeEach: () => {
+    clearProductStorage();
     try {
       localStorage.setItem(MARKDOWN_VIEW_KEY, "write");
     } catch {

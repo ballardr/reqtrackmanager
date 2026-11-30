@@ -46,7 +46,7 @@ function structure(svg: string): { width: number; height: number; words: Record<
 }
 
 /** The corpus is compared in this many stories, each drawing every Nth entry, so one story draws few enough diagrams to finish within a test's time under load. */
-const GROUPS = 4;
+const GROUPS = 8;
 
 /** A story comparing every `GROUPS`th corpus entry, starting at `group`, with the reference; together the stories cover every entry once. */
 function agreesWithTheReference(group: number): Story {
@@ -71,7 +71,11 @@ function agreesWithTheReference(group: number): Story {
   };
 }
 
-export const EveryFirstDiagramTypeAgreesWithTheReference: Story = agreesWithTheReference(0);
-export const EverySecondDiagramTypeAgreesWithTheReference: Story = agreesWithTheReference(1);
-export const EveryThirdDiagramTypeAgreesWithTheReference: Story = agreesWithTheReference(2);
-export const EveryFourthDiagramTypeAgreesWithTheReference: Story = agreesWithTheReference(3);
+export const GroupOneAgreesWithTheReference: Story = agreesWithTheReference(0);
+export const GroupTwoAgreesWithTheReference: Story = agreesWithTheReference(1);
+export const GroupThreeAgreesWithTheReference: Story = agreesWithTheReference(2);
+export const GroupFourAgreesWithTheReference: Story = agreesWithTheReference(3);
+export const GroupFiveAgreesWithTheReference: Story = agreesWithTheReference(4);
+export const GroupSixAgreesWithTheReference: Story = agreesWithTheReference(5);
+export const GroupSevenAgreesWithTheReference: Story = agreesWithTheReference(6);
+export const GroupEightAgreesWithTheReference: Story = agreesWithTheReference(7);

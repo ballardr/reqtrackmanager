@@ -63,7 +63,7 @@ export function ProjectStagePhasesPage() {
   if (error) return <p style={{ color: "var(--color-danger)" }}>{error}</p>;
   if (!stages || !state || !plans) return <Spinner />;
 
-  const canManage = stages.some((stage) => stage.can_lock);
+  const canManage = stages.some((stage) => stage.can_manage);
   const planOf = (stageId: string, componentId: string | null, phaseId: string) =>
     plans.plans.find((p) => p.stage_id === stageId && p.component_id === componentId && p.phase_id === phaseId);
   const viewButton = (mode: "table" | "timeline", label: string, icon: ReactNode) => (

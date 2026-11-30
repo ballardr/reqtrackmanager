@@ -2,10 +2,13 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { buildApprovalSeparationApi } from "../testing/approvalSeparationFixtures";
+import { freshArgs } from "../testing/freshArgs";
 import {
   buildDecisionLifecycle, buildLifecyclesApi, buildPainPointLifecycle, buildProjectLifecycles, buildProjectSkip,
 } from "../testing/lifecycleFixtures";
 import { ProjectLifecyclesPanel } from "./ProjectLifecyclesPanel";
+
+const fakes = freshArgs({ api: () => buildLifecyclesApi(), separationApi: () => buildApprovalSeparationApi() });
 
 /**
  * Project Administration, Lifecycles: a checkbox per optional state of each record type, a required state shown locked,
@@ -14,7 +17,8 @@ import { ProjectLifecyclesPanel } from "./ProjectLifecyclesPanel";
 const meta: Meta<typeof ProjectLifecyclesPanel> = {
   title: "Components/ProjectLifecyclesPanel",
   component: ProjectLifecyclesPanel,
-  args: { projectId: "project-1", api: buildLifecyclesApi(), separationApi: buildApprovalSeparationApi() },
+  beforeEach: fakes.beforeEach,
+  args: { projectId: "project-1", ...fakes.args },
 };
 export default meta;
 

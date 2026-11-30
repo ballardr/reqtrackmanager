@@ -2,9 +2,12 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { LINKS_PROJECT_ID } from "../testing/artefactLinksFixtures";
+import { freshArgs } from "../testing/freshArgs";
 import { buildSupersessionApi, buildUniverseApi, FOCUS_ID, SUPERSESSION_FOCUS_ID } from "../testing/linkTraceUniverse";
 import { withRouter } from "../testing/storybook-helpers";
 import { LinkTraceModal } from "./LinkTraceModal";
+
+const fakes = freshArgs({ api: () => buildUniverseApi() });
 
 /**
  * The dialog behind the Links panel's "Trace" button: Tree and Map tabs over the same record.
@@ -15,9 +18,10 @@ const meta: Meta<typeof LinkTraceModal> = {
   decorators: [withRouter("/")],
   // The trace views are part of the a11y acceptance: violations fail here, not just show in the UI.
   parameters: { a11y: { test: "error" } },
+  beforeEach: fakes.beforeEach,
   args: {
     projectId: LINKS_PROJECT_ID, artefactType: "requirement", artefactId: FOCUS_ID, rootLabel: "REQ-002 Store reports",
-    api: buildUniverseApi(), onClose: fn(),
+    ...fakes.args, onClose: fn(),
   },
 };
 export default meta;

@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
+import { loadMarkdownEditors } from "../testing/lazyEditors";
 import { chooseMarkdownView, markdownViewState } from "../testing/markdownViews";
 import { buildFileAsset } from "../testing/storybook-helpers";
 import { MarkdownEditor } from "./MarkdownEditor";
@@ -12,6 +13,7 @@ const VIEW_KEY = "reqtrack.markdownEditorView";
 /** The Markdown editing control: Visual, Write with a toolbar, and Preview. */
 const meta: Meta = {
   title: "Components/MarkdownEditor",
+  loaders: [loadMarkdownEditors],
   // The stories below that drive the source open in Write; the Visual stories choose their own view.
   beforeEach: () => {
     localStorage.setItem(VIEW_KEY, "write");

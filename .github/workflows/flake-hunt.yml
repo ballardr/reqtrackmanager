@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     # The Playwright image's tag must match frontend/package-lock.json's `playwright` version (ci.yml, frontend-shard).
     container:
-      image: mcr.microsoft.com/playwright:v1.65.0-noble
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
     timeout-minutes: 40
     strategy:
       fail-fast: false

@@ -5,13 +5,15 @@
  * about to download for.
  *
  * Responsibilities:
- * - Fetch the name once per scope (cached for the session) and return `null` until it is known or if it cannot be read.
+ * - Fetch the name once per scope (cached until the session ends) and return `null` until it is known or if it cannot be read.
  */
 import { useEffect, useState } from "react";
 
 import { api } from "../api/client";
+import { onSessionEnd } from "../api/sessionCaches";
 
 const names = new Map<string, Promise<string | null>>();
+onSessionEnd(() => names.clear());
 
 /**
  * @param kind Whether `id` is a project or an organisation.

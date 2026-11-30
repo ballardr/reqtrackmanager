@@ -1590,6 +1590,8 @@ export interface ProjectStage {
   owner: Principal | null;
   /** Whether the caller may move the stage into or out of a locked phase (a project manager). */
   can_lock?: boolean;
+  /** Whether the caller manages the project; with `can_lock` alone only moves into or out of a locked phase are open. */
+  can_manage?: boolean;
   /** The phases of the stage's workflow it cannot move to under the project's lifecycle. */
   unavailable_phases?: UnavailablePhase[];
 }

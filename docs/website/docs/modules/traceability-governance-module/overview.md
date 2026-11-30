@@ -94,6 +94,8 @@ The module contributes four roles and five permissions, in addition to the core 
 | **Organisation Traceability Manager** | Organisation | Manage organisation traceability (profile rules and matrices, what status screens count across projects), and manage project traceability in every project |
 | **Traceability Manager** | Project | Manages the project's traceability rules and matrices |
 
+A holder of either governance permission can add approvers through an approval policy, including a role they hold themselves: see [Approval policy](./lifecycle-and-approval-policies.md#approval-policy).
+
 Organisation administrators hold the organisation permissions, and project administrators and managers hold the two project management permissions within their project. Any project member can read a project's governance policy, health and traceability rules. Roles are described in [Roles, groups and access control](../../concepts/roles-groups-and-access-control.md) and [Role management](../../core-features/role-management.md).
 
 ## In this section

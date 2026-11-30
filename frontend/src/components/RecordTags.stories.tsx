@@ -2,6 +2,7 @@ import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { ApiError } from "../api/client";
+import { freshArgs } from "../testing/freshArgs";
 import { buildPlace, buildPlacementsApi, buildRecordPlacements } from "../testing/placementsFixtures";
 import { buildRecordReferences, buildReference, buildReferencesApi, REFERENCES_PROJECT_ID } from "../testing/referencesFixtures";
 import {
@@ -10,6 +11,13 @@ import {
 import { buildRecordExtensions, buildRecordExtensionsApi } from "../testing/recordExtensionsFixtures";
 import { withToast } from "../testing/storybook-helpers";
 import { RecordTags } from "./RecordTags";
+
+const fakes = freshArgs({
+  api: () => buildRecordTagsApi(),
+  placementsApi: () => buildPlacementsApi(),
+  referencesApi: () => buildReferencesApi(),
+  extensionsApi: () => buildRecordExtensionsApi(buildRecordExtensions({ rows: {} })),
+});
 
 /**
  * The labels of one record in its header: one row of chips (tags, components, external references) and one (+) whose
@@ -20,10 +28,10 @@ const meta: Meta<typeof RecordTags> = {
   title: "Components/RecordTags",
   component: RecordTags,
   decorators: [withToast()],
+  beforeEach: fakes.beforeEach,
   args: {
     projectId: TAGS_PROJECT_ID, artefactType: "requirement", artefactId: "req-1",
-    api: buildRecordTagsApi(), placementsApi: buildPlacementsApi(), referencesApi: buildReferencesApi(),
-    extensionsApi: buildRecordExtensionsApi(buildRecordExtensions({ rows: {} })),
+    ...fakes.args,
   },
 };
 export default meta;

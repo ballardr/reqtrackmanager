@@ -197,7 +197,8 @@ def transition_component_track(
     if phase is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "phase_id must be a phase of the track's workflow.")
     current_phase_id = state.phase_id if state is not None else start_phase(db, stage.workflow_id).id
-    if holds_lock_policy and not move_touches_locked_phase(db, current_phase_id, phase):
+    # A policy role admits the move into or out of a locked phase only, never completing requirements with it.
+    if holds_lock_policy and (body.cascade_to_requirements or not move_touches_locked_phase(db, current_phase_id, phase)):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only a project manager or the track's owner can move it.")
     try:
         cs.move_track(
