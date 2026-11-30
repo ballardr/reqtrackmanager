@@ -9,8 +9,9 @@ installCleanupHook();
 /**
  * Job to be done: Playwright e2e coverage of the Governance screens (`frontend/src/modules/traceability/`) against a real
  * backend: an organisation creates governance profiles and gives them policy, a project sees the profiles that reach it,
- * chooses for an opt-in profile and reads the policy that applies with its source, and the project's governance health
- * is reachable from its navigation and kept in the mode the project chooses.
+ * chooses for an opt-in profile and reads the policy that applies with its source, adds a baseline check of its own
+ * and sees which record fails it, and the project's governance health is reachable from its navigation and kept in the
+ * mode the project chooses.
  *
  * Each test builds its own disposable org (see `../stakeholders/helpers.ts`), so none depends on seeded state or on
  * another test having run.
@@ -148,6 +149,70 @@ test.describe("Governance", () => {
     await page.reload();
     await expect(page.getByRole("switch", { name: `${optIn} applies to this project` })).toBeChecked();
     await expect(page.getByRole("switch", { name: `${byDefault} applies to this project` })).not.toBeChecked();
+  });
+
+  test("a profile's checks and the project's own refuse a record that health and the preview name", async ({ page }) => {
+    test.setTimeout(90_000);
+    const label = "GovChecks";
+    const { org, project, adminHeaders } = await setUpOrg(page, label, false, MODULE_NAME);
+    const profileName = `Checked delivery ${Date.now()}`;
+    const base = `${API_BASE_URL}/api/v1/projects/${project.id}`;
+    const send = async (url: string, method: "post" | "put", data: unknown) => {
+      const response = await page.request[method](url, { headers: adminHeaders, data });
+      expect(response.ok(), await response.text()).toBeTruthy();
+      return response.json();
+    };
+    const component = await send(`${base}/components`, "post", { name: "Airframe", prefix: "AF" });
+    const category = await send(`${base}/categories`, "post", { name: "Function", prefix: "FN", component_id: component.id });
+    const requirement = await send(`${base}/requirements`, "post", {
+      name: "Show the registration number", component_id: component.id, category_id: category.id,
+    });
+    await send(`${base}/stages`, "post", { name: "Preliminary Design" });
+    const profiles = `${API_BASE_URL}/api/v1/orgs/${org.id}/modules/traceability/profiles`;
+    const profile = await send(profiles, "post", { name: profileName, mode: "enforced", target_kind: "all_projects" });
+    await send(`${profiles}/${profile.id}/baseline`, "put", {
+      applies_to_stage: true, applies_to_manual: false, checks: ["traceability:required_approvals"], required_fields: [],
+    });
+
+    await test.step("the project requires a field of its own beside the profile's check", async () => {
+      await page.goto(projectAdminUrl(project.id));
+      await selectProjectAdminGroup(page, "Baseline policy", "Governance");
+      const policy = page.getByRole("region", { name: "Project policy" });
+      await policy.getByRole("checkbox", { name: "Required fields" }).check();
+      await policy.getByRole("button", { name: "Add required field" }).click();
+      const dialog = page.getByRole("dialog", { name: "Add required field" });
+      await dialog.getByLabel("Record type").selectOption({ label: "Requirement" });
+      await dialog.getByRole("combobox", { name: "Field" }).selectOption({ label: "Description" });
+      await dialog.getByRole("button", { name: "Add" }).click();
+      await policy.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByText("Baseline policy saved.")).toBeVisible();
+      const checks = page.getByRole("table", { name: "Baseline checks in force" });
+      await expect(checks.getByRole("row", { name: /Required approvals/ })).toContainText(profileName);
+      await expect(checks.getByRole("row", { name: /Required fields/ })).toContainText("This project");
+    });
+
+    await test.step("the preview names the requirement with no description", async () => {
+      const preview = page.getByRole("region", { name: "Preview a baseline" });
+      await preview.getByRole("combobox", { name: "Stage" }).selectOption({ label: "Preliminary Design" });
+      await preview.getByRole("button", { name: "Run preview" }).click();
+      const failures = page.getByRole("table", { name: "Baseline check failures" });
+      await expect(failures.getByRole("row", { name: new RegExp(requirement.unique_code) })).toContainText("Description is required");
+    });
+
+    await test.step("with a check runner, health shows each check's result without a refresh", async () => {
+      await selectProjectAdminGroup(page, "Health", "Governance");
+      await page.getByLabel("Mode").selectOption({ label: "Snapshot on change" });
+      await page.getByRole("combobox", { name: "Baseline check runner" }).fill(`E2E ${label} Admin`);
+      await page.getByRole("option", { name: new RegExp(`E2E ${label} Admin`) }).click();
+      await page.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByText("The governance health settings are saved.")).toBeVisible();
+
+      await page.goto(`/projects/${project.id}/modules/traceability/health`);
+      const results = page.getByRole("table", { name: "Baseline check results" });
+      await expect(results.getByRole("row", { name: /Required fields/ })).toContainText("1 of 1");
+      await expect(results.getByRole("row", { name: /Required approvals/ })).toContainText("0 of 1");
+      await expect(page.getByText(`Status: Current. Run by E2E ${label} Admin`)).toBeVisible();
+    });
   });
 
   test("the project's governance health is in its navigation and refreshes in a snapshot mode", async ({ page }) => {

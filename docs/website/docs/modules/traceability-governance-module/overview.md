@@ -15,8 +15,8 @@ For example, an organisation requires that every project passes a requirement th
 
 | Project admin: Baseline policy |
 | --- |
-| The checks in force for a project and the profile each comes from |
-| ![Baseline policy page of the Falcon-3 Inspection Drone project listing the Required approvals and Required fields checks and the required Description field, each with the source Regulated programmes](../../../static/img/screenshots/governance-baseline-policy.png) |
+| The checks in force for a project and where each comes from |
+| ![Baseline policy page of the Falcon-3 Inspection Drone project listing the Required approvals and Required fields checks and the required Description and Owner fields, each naming the profile Regulated programmes or This project](../../../static/img/screenshots/governance-baseline-policy.png) |
 
 ## What Governance is, and is not
 

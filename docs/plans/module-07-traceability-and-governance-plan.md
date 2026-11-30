@@ -12,12 +12,12 @@ moved here from Module 5 Phase 1, and the requests in
 [issue #41](https://github.com/ballardr/reqtrackmanager/issues/41) (Q18). This plan replaces the former separate Module 7
 and Module 8 plans; Module 8 is no longer a separate number.
 
-**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28; Phases 15 and 16 done 2026-11-29; Phases 17, 18 and 19 done 2026-11-30. **Decision tags:** every
+**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28; Phases 15 and 16 done 2026-11-29; Phases 17, 18, 19 and 20 done 2026-11-30. Phases 20 to 28 added 2026-11-30 from a review of the built screens (Q32 to Q36); the local CI test review moved from Phase 20 to Phase 29. **Decision tags:** every
 decision says `Decided by: User` or `Decided by: Agent`.
 
 ## Status / Resume Here
 
-22 / 23 phases complete. Phase 20 is next.
+23 / 32 phases complete. Phase 21 is next. Phases 20 to 26 are worked one at a time, each started on request; 27 to 29 close the plan.
 
 | # | Phase | Half | Status |
 |---|-------|------|--------|
@@ -43,7 +43,16 @@ decision says `Decided by: User` or `Decided by: Agent`.
 | 17 | Performance testing, review and fixes (both halves) | both | [x] Done 2026-11-30 |
 | 18 | Traceability docs website coverage | Traceability | [x] Done 2026-11-30 |
 | 19 | Security review | both | [x] Done 2026-11-30 |
-| 20 | Local CI test review (last; before the pull request) | both | [ ] Not started |
+| 20 | Demo data shows baseline checks in action | Governance | [x] Done 2026-11-30 |
+| 21 | Exceptions as a Traceability tab; traceability settings under Governance | Traceability | [ ] Not started |
+| 22 | Delivery status and Governance health as tabs of one page | Governance | [ ] Not started |
+| 23 | New rule and new matrix from template | Traceability | [ ] Not started |
+| 24 | Required groups in governance profiles (membership and access) | Governance | [ ] Not started |
+| 25 | Groups as approvers, with an "only these may approve" option | Governance | [ ] Not started |
+| 26 | UI review of the configuration pages and forms | both | [ ] Not started |
+| 27 | MCP tools verified with an AI client | both | [ ] Not started |
+| 28 | Security review of Phases 20 to 27 | both | [ ] Not started |
+| 29 | Local CI test review (last; before the pull request) | both | [ ] Not started |
 
 The Governance half comes first because the baseline policy's check-provider
 extension point (Phase 5) is what Traceability's "Required" level plugs into
@@ -102,6 +111,11 @@ The merge costs, and the plan answers:
 | Q28 | `requires`: a dependent sub-component is ineffective, never deleted, when its requirement is off, and the toggle says why | User (2026-11-25) |
 | Q29 | Permission atoms: see Phase 0 result 6 | Agent |
 | Q30 | **Governance profiles** are how an organisation sets policy for projects. A profile is a named set of policy rows (lifecycle, approval, review, baseline, traceability) with a mode and a target. Modes: **Enforced** (binds every targeted project; only a named exemption lifts it), **Default** (applies unless the project opts out), **Opt-in** (applies only where the project chooses it). Targets: all projects, an explicit project list, or a project with its nested children. A project may hold several profiles. This is the organisation tier that Q14 and Q24 refer to for configuration rows | User (2026-11-25: org policies for projects, enforceable on all, different policies for different kinds of project, some exempt, some opt-in; profiles chosen from three options); merge rules and exemption shape: Agent |
+| Q32 | **Required groups.** A governance profile can require a group in every project it reaches: an existing organisation group, or a project group the profile defines and project managers populate. Members get project access with the roles the profile sets (Phase 24) | User (2026-11-30) |
+| Q33 | An approval policy that names a group or role chooses, per record type, **may also approve** (today's behaviour) or **only these may approve** (Phase 25). Revises Q22's "another way to grant the same atom, never a competing path" for the second choice only; there is still no quorum | User (2026-11-30) |
+| Q34 | A holder of `manage_org_governance` may define required groups, not only an organisation administrator. Such a holder can therefore give themselves access to a project; this is accepted and recorded in the access-control policy's Known Gaps | User (2026-11-30) |
+| Q35 | Delivery status and Governance health are **tabs of one page**, with tooltips telling people where each is found (Phase 22) | User (2026-11-30) |
+| Q36 | Organisation "Cross-project traceability" and project "Traceability rules" move into the Governance admin group; the one-item Traceability groups are removed. Traceability exceptions become a tab of the Traceability page (Phase 21) | User (2026-11-30) |
 
 ## Sub-components
 
@@ -1213,10 +1227,230 @@ lists what was found and what was done.
   delivery plan page offering that person refused actions, and compliance data cached across sign-ins.
 - Flake hunt: six failing stories fixed; all eight seed and shard pairs pass in the workflow's container image on 4 busy
   CPUs.
-- **For Phase 20:** the full Playwright and Storybook suites have not been run in full on the final tree outside the
+- **For Phase 29:** the full Playwright and Storybook suites have not been run in full on the final tree outside the
   flake hunt shards.
 
-## Phase 20 — Local CI test review
+## Review phases (20 to 28)
+
+From a review of the built screens and demo data (2026-11-30). Each of Phases 20 to 26 ships its own tests, stories,
+Playwright specs, seed data, docs website pages and screenshots, and a `docs/decisions.md` entry, per the standing
+checklist. Nothing in this module is on `main`, so addresses, tables and migrations change outright, with no redirect or
+compatibility code. The core Delivery status address is released and keeps working.
+
+```mermaid
+flowchart LR
+    P20["20 Demo data"] --> P26["26 UI review"]
+    P21["21 Tabs and admin menu"] --> P26
+    P22["22 Delivery and health"] --> P26
+    P23["23 Rule and matrix templates"] --> P26
+    P24["24 Required groups"] --> P25["25 Group approvers"] --> P26
+    P26 --> P27["27 MCP with AI"] --> P28["28 Security"] --> P29["29 Local CI"]
+```
+
+Phases 20 to 25 are independent apart from 25 needing 24. Phase 26 comes after them so it reviews the final screens.
+
+## Phase 20 — Demo data shows baseline checks in action (done 2026-11-30)
+
+**Today:** `seed_demo_data.py` gives two profiles baseline checks, but no project has a baseline policy of its own, the
+Scoping stage baseline is taken before the profiles exist, and the Falcon-3 health snapshot names no check runner, so the
+Health page shows no check result until someone presses Refresh now.
+
+**Scope:**
+
+- A project-level baseline policy on one demo project, beside the profile checks, so both sources show.
+- Check results visible on Governance health without any action, with at least one check that passes and one that fails
+  (a real failing record, shown in the baseline preview).
+- A stage baseline taken after the policy exists, with the checks passing.
+- The same coverage in `seed_e2e_dataset.py` where a spec needs it; `docs/development.md` if the seeded story changes.
+
+**Why / risk / outcome:** a check nobody can see in the demo looks absent, and goes unreviewed. Outcome: a freshly seeded
+system demonstrates configuration, results and a refusal.
+
+**Exit criteria:** both seed scripts run on an empty database and again on a seeded one; the Health page and the baseline
+preview are checked in the running stack.
+
+**Built (account in `docs/decisions.md`, "Module 7 Phase 20"):**
+
+- Falcon-3 has its own baseline policy (requirement owner), a Preliminary Design stage baselined under both policies, the
+  demonstration administrator as health check runner and one Avionics requirement with no description.
+- Health shows Required fields failing for 1 of 12 requirements and Required approvals passing; the baseline preview of
+  every stage names the record.
+- `tests/test_seed_demo_governance.py`, a test in `governance.spec.ts`, a shared `tests/seed_routing.py`, docs website text
+  and four screenshots (two new). `seed_e2e_dataset.py` is unchanged: no browser test needs it.
+- **For Phase 26:** the Delivery status screenshot still shows three stages; the demonstration now has four.
+
+## Phase 21 — Exceptions as a Traceability tab; settings under Governance
+
+**Scope:**
+
+- Traceability page tabs: Coverage, Matrices, Hierarchy, **Exceptions** (only while `traceability_exceptions` is in
+  effect). The list keeps its filter panel, export and import, New exception, column chooser, sort and list position; the
+  page title and tabs sit in `ListPageLayout`'s list column.
+- Remove the "Traceability Exceptions" navigation entry and list route. Update `artefactListPaths`, the record page's
+  back link, search and notification targets, and the nav entry's `sub_components_any`.
+- Move the organisation "Cross-project traceability" and project "Traceability rules" admin sections into the Governance
+  group and remove `TRACEABILITY_ADMIN_GROUP` (Q36). Sub-component gating is unchanged.
+
+**Why / risk / outcome:** three navigation entries and two admin groups for one module scatter related screens. Risk: a
+link to the removed list address. Outcome: one Traceability page and one Governance settings group.
+
+## Phase 22 — Delivery status and Governance health on one page
+
+**Scope** (Q35):
+
+- A generic registration field (`TierAModuleDefinition`) that lets a module add a tab to a core page; core imports
+  nothing from the module. Governance health registers a tab on Delivery status and loses its own route and navigation
+  entry; the backend `frontend_manifest` primary entry becomes the Traceability page.
+- Tabs "Stages" and "Governance health", kept in the address, each offered only when it applies. The navigation entry
+  shows when either does (today: only once a project uses stages beyond the default).
+- **Discoverability:** a shared `Tooltip` on the navigation entry naming what the page holds, and the health settings
+  screens say in `help` where the results appear. Check the glossary, help text and docs for "Governance Health page".
+- Page title stays "Delivery status" (**Decided by: Agent**, proposed: it is released and organisations can rename it;
+  confirm at the start of the phase).
+
+**Why / risk / outcome:** both pages answer "how is the project progressing", and Health already counts stages. Risk:
+people who cannot find Health under a delivery heading (hence the tooltips), and a project with Health on but no stages.
+Outcome: one place for project progress.
+
+**Tests:** each combination of stages used or not and Health on or off, including a viewer with no right to Health.
+
+## Phase 23 — New rule and new matrix from template
+
+**Today:** the New rule dialog has a "Start from" block offering three generic presets (`rule_presets.py`); it sits in the
+middle of the form with its own button. A matrix is always defined from empty; the one built-in matrix, "Requirements to
+actions", is a ready matrix in the list, not a starting point.
+
+**Scope** (rules and matrices alike, **Decided by: User**, 2026-11-30):
+
+- "New rule from template" as a second choice of the New rule control, and "New matrix from template" as a second choice
+  of the New matrix control, on a profile's Rules and Matrices tabs and the project's Traceability rules and Matrices tab.
+  One shared template chooser serves both.
+- Built-in templates: complete and named, with the requirement types a template needs mapped to the organisation's or
+  project's own. The result opens in the full editor before saving; it keeps no tie to the template. A template whose
+  record types are unavailable is not offered.
+- A person who may generate an unsaved matrix but not manage matrices can also start one from a template.
+- The rule templates replace the "Start from" block and the preset API outright (and its MCP tool, if any). The built-in
+  "Requirements to actions" matrix stays.
+- Built-in only; organisation-defined templates are not part of this phase (not requested).
+- Proposed sets, confirmed at the start of the phase (**Decided by: Agent**):
+
+| Rule templates | Matrix templates |
+|---|---|
+| Requirement has a verifying action | Requirements to verifying actions |
+| Project requirement derives from a Stakeholder requirement | Business to Stakeholder to Project requirements |
+| Stakeholder requirement derives from a Business requirement | Stakeholder requirements to Project requirements |
+| Decision addresses a Pain Point | Pain Points to Decisions |
+| Generic: one type; either of two types | Generic: one record type to another |
+
+**Why / risk / outcome:** a blank rule tree or matrix definition is hard to start. Risk: a template naming a type the
+organisation renamed or removed (the mapping step covers it). Outcome: a common rule or matrix is created in a few
+choices.
+
+## Phase 24 — Required groups in governance profiles
+
+**Scope** (Q32, Q34):
+
+```mermaid
+flowchart LR
+    PR["Profile: required group"] --> OG["Existing organisation group"]
+    PR --> PG["Project group the profile defines<br/>(project managers add members)"]
+    OG --> R["Roles in each targeted project"]
+    PG --> R
+```
+
+- A profile lists required groups, each with its project roles (fixed, module or custom). It applies by the profile's
+  mode, targets, exemptions and project choices, to new projects too.
+- Governance owns the group's presence and roles: in the project they are read-only and name the profile. A project
+  manager may change a defined project group's members only; they cannot rename or delete it, change its roles or detach
+  the organisation group.
+- Access resolves through `services/rbac.py` and effective membership. Core gets a generic "managed grant" extension
+  point, never a read of this module's tables. A group of another organisation is refused.
+- Bundles carry the requirement and the members (portable keys); an import never relaxes an Enforced profile.
+- The group picker is the shared principal picker; MCP tools follow the existing governance tool rules.
+- Access-control policy: re-read first; record Q34's accepted risk in Known Gaps and the control matrix.
+
+**Settle at the start of the phase (each `Decided by: User`):**
+
+- When a profile stops applying (exemption, opt-out, retargeting, deletion, module off): proposed, the granted roles are
+  withdrawn and a defined project group stays with its members and no roles, so switching back restores it.
+- A name that collides with an existing project group: proposed, never adopt it silently; refuse and name the projects.
+- Whether withdrawal may leave a project without a manager: proposed, no (the existing "must retain a manager" guard).
+- Deleting an organisation group a profile requires: proposed, refused with the profiles named.
+
+**Why / risk / outcome:** a role alone does not guarantee anyone holds it; a required group puts the right people in the
+project with the right access. Risk: a change to access across many projects at once, so every grant and withdrawal is
+audited and the profile screen shows the projects affected before saving. Outcome: an organisation can require, for
+example, a safety team in every regulated project.
+
+## Phase 25 — Groups as approvers, and "only these may approve"
+
+**Scope** (Q33), needs Phase 24:
+
+- Approval policies (profile and project) can name a group: an organisation group, a project group, or a profile's
+  required group, beside the existing role kinds. Members count through effective membership.
+- Per record type: **may also approve** (default, today's behaviour) or **only these may approve**.
+- "Only" applies at every path on the approval seam, including stage baselines, locked-phase moves, offered lifecycle
+  moves and MCP. Approval separation still applies. An empty group refuses with a message naming it; the policy screen and
+  Health warn before that happens.
+- No individual users in a policy (overview §48: policies reference roles, not individuals). This is a deliberate
+  exception to users and groups parity, recorded in `docs/decisions.md`.
+
+**Settle at the start of the phase:**
+
+- Merging sources: proposed, if any applicable source says "only", the approvers are the union of the "only" sources and
+  additive sources are ignored, so a project cannot widen an Enforced restriction.
+- Server administrator bypass: proposed, unchanged.
+- Whether an MCP tool may change "only" back to "may also": proposed, no (it lifts a control, like exemptions).
+
+**Security:** this restricts existing approvers for the first time. A project manager who controls a defined group's
+members controls who approves (separation still stops self-approval of their own record); an organisation group avoids
+that, and the screen's help says so. Identify, verify, remediate review recorded.
+
+**Why / risk / outcome:** an additional approver cannot force sign-off by a specific team. Risk: records nobody can
+approve. Outcome: an organisation can reserve approval of a record type to a named group.
+
+## Phase 26 — UI review of the configuration pages and forms
+
+**Scope:** every configuration screen and dialog of the module: the profile pages and each tab, the project policy
+panels, health and cross-project settings, and the rule, matrix, exception, lifecycle, review and approval dialogs.
+
+- Observed: the Baseline policy form is one unbroken column of captions, checkboxes and hints under two tables; the
+  profile Overview stacks full-width inputs with a Save per group; the Lifecycle tab's three sections each look
+  different; the rule dialog is long and flat.
+- Review each screen in the running stack, empty and populated, at desktop and phone width, against
+  `docs/ux-style-guide.md`: headed settings groups, field grids, one primary action, help in `(?)`, long text.
+- Fix with shared components. Where the same shape is needed twice (a headed settings group), extract it and move every
+  existing use to it, core screens included; add the pattern to the style guide if it is missing.
+- Refresh stories (with `LongText` where a grid changes), Playwright specs and docs screenshots.
+
+**Why / risk / outcome:** an unstructured form hides which fields belong together and what a Save covers. Outcome:
+screens grouped consistently.
+
+**Exit criteria:** a findings list with each item fixed; before and after screenshots shown to the user and accepted.
+
+## Phase 27 — MCP tools verified with an AI client
+
+**Scope:** the repository rule for any plan that changes MCP tools. No such run is recorded for this module, so it covers
+**every** module tool (Governance, Traceability and those added in Phases 20 to 26), not only the new ones.
+
+- Start the local stack and MCP server with seeded data; a fresh AI session with no repository context does plain-language
+  tasks with each tool, using a temporary token that is revoked afterwards.
+- Fix each failure and run it again; record tool, task and result in `docs/decisions.md`; update `mcp_guidance.md` and the
+  generated reference.
+
+**Why / risk / outcome:** tool tests pass while a client cannot work out how to call a tool. Outcome: each tool is proven
+usable from its name, description and schema.
+
+## Phase 28 — Security review of Phases 20 to 27
+
+**Scope:** as Phase 19, for the work added since: open alerts and scan findings, dependency upgrades, and the identify,
+verify, remediate review of access control (required groups, Q34, group approvers, the "only" restriction, the
+module tab extension point), audit, bundle import, tenant isolation and MCP writes. Record in `docs/decisions.md` and
+update the SOC 2 Known Gaps.
+
+**Exit criteria:** nothing open that is not fixed or recorded with its reason.
+
+## Phase 29 — Local CI test review
 
 **Scope:** the plan's last phase, run before the pull request is created. Run every check the pipeline defines, locally,
 against the plan's branch, never by pushing and reading GitHub runs: every job in `.github/workflows/` (backend, frontend,
@@ -1287,6 +1521,15 @@ reason in `docs/decisions.md`.
 - Records with no links can be found with a list filter and counted in coverage, with
   `traceability_rules` switched off *(issue #41)*.
 - Cross-project relationships are supported subject to permissions.
+
+**Review additions (Q32 to Q36)**
+
+- A profile can require a group in projects, with access and roles the project cannot change.
+- Approval policies can name groups, as additional or as the only approvers.
+- A rule and a matrix can each be created from a built-in template.
+- Exceptions are a Traceability tab; Delivery status and Governance health share one page; traceability settings sit
+  under Governance.
+- The seeded demo shows a passing and a failing baseline check.
 
 **Combined**
 

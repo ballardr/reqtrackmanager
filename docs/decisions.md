@@ -20877,3 +20877,19 @@ Identify: the module's access, audit, classification, isolation and import surfa
 - **Containers on the updated pins.** Converter 31 passed, MCP server 71 passed (`ruff` clean), real conversion tests 50 passed, all six production images rebuilt and scanned clean.
 - **Frontend and browser.** Type check, lint and production build clean; 26 related Playwright tests pass on the rebuilt stack, among them a new one for a person who may only lock and unlock a stage.
 
+
+## Module 7 (Traceability & Governance) Phase 20: demo data shows the baseline checks (2026-11-30)
+
+A freshly seeded demonstration had profile checks that every record passed, no project-level policy, no stage baseline taken after the profiles existed and no check runner, so Governance health showed the checks as not run. All choices below are **Decided by: Agent**.
+
+| Choice | Reason |
+| --- | --- |
+| Falcon-3 Inspection Drone gets its own baseline policy: a stage baseline is refused when a requirement has no owner | Both sources show on the policy page, and a project with a policy of its own is the project that already has check results to read. |
+| A **Preliminary Design** stage is added between Scoping and Detailed Design and baselined after the policies exist | A project stage cannot be reordered, so the stage is created in its place. Approving Detailed Design instead would remove the overdue review the demonstration shows, and re-baselining Scoping would list two baselines of one name. The seed stops if a check refuses this baseline. |
+| One draft requirement with no description is added after the last stage baseline | One check fails on a real record while Required approvals passes. Added earlier, it would refuse the baseline. |
+| The demonstration administrator is Falcon-3's health check runner | The results show on first view without Refresh now. Other projects follow the organisation default with no runner and read "Not run yet", which is the product's behaviour. |
+| `seed_e2e_dataset.py` is unchanged | The governance browser tests create their own organisations. |
+
+**Tests.** `tests/test_seed_demo_governance.py` runs the seed's governance functions against the API and pins the two policy sources, the passing baseline, the one failing record and the health results; `governance.spec.ts` drives the same story through the screens. The `httpx` routing shim for seed tests is shared (`tests/seed_routing.py`).
+
+**Security.** Seed data and tests only: no change to authorisation, audit, classification or isolation behaviour.

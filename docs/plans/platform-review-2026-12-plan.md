@@ -2,11 +2,11 @@
 
 **Status:** planned 2026-11-30, awaiting the User's review. Work starts in December 2026, from `main`, after the traceability branch has merged. **Delivery:** one plan, one pull request (**Decided by: User**). **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
 
-Scope: diagram editing (text input, auto placement, line anchors, peeking), navigation consistency, the MCP server's defects and missing stage, phase, ordering, action and configuration tools, member handles and member role visibility.
+Scope: diagram editing (text input, auto placement, line anchors, peeking), navigation consistency, the wording of workflow statuses, the Delivery status tables, the MCP server's defects and missing stage, phase, ordering, action and configuration tools, member handles and member role visibility.
 
 ## Status / Resume Here
 
-0 / 22 phases complete.
+0 / 24 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
@@ -27,9 +27,11 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 | 15 | Diagrams: Mermaid import | | [ ] |
 | 16 | Diagrams: peek panel | | [ ] |
 | 17 | Navigation: back links, project trail, switchers | | [ ] |
-| 18 | MCP verification with an AI client | Every new or changed tool | [ ] |
-| R | Review: all changes together | The User reviews phases 1 to 18 as one result | [ ] |
-| 19 | Website content | After the review | [ ] |
+| 18 | Wording: a workflow "phase" becomes "status" | Done before phases 7 and 9 | [ ] |
+| 19 | Delivery status: row controls keep their place and width | The calendar button moves and the dropdowns differ in width from row to row | [ ] |
+| 20 | MCP verification with an AI client | Every new or changed tool | [ ] |
+| R | Review: all changes together | The User reviews phases 1 to 20 as one result | [ ] |
+| 21 | Website content | After the review | [ ] |
 | S | Security review | | [ ] |
 | C | Local CI test review | Before the pull request is created | [ ] |
 
@@ -46,11 +48,13 @@ flowchart LR
         P12 --> P16[16 Peek]
     end
     P5 --> P6
-    P10 --> P18[18 AI check]
-    P15 --> P18
-    P16 --> P18
-    P17[17 Navigation] --> P18
-    P18 --> R[R Review] --> W[19 Website] --> S[S Security] --> C[C Local CI]
+    P10 --> P20[20 AI check]
+    P15 --> P20
+    P16 --> P20
+    P17[17 Navigation] --> P20
+    P18[18 Status wording] --> P7
+    P18 --> P19[19 Delivery status] --> P20
+    P20 --> R[R Review] --> W[21 Website] --> S[S Security] --> C[C Local CI]
 ```
 
 ## Findings and objections
@@ -77,6 +81,11 @@ Checked against the code on `feature/traceability` (2026-11-30). "Read" means es
 | Stage usage | The report maps `GET /stage-usage` to "what uses a stage". It only says whether the project uses stages at all; a per-stage preview does not exist | Read |
 | Drawn anchors | The canvas passes only the source anchor on, and both editors discard it for connections and transitions | Read |
 | Report run page | The report says it uses browser history with no visible control. It has a Close button; only its destination uses history. No change | Read |
+| **User report:** Delivery status | The calendar button follows the expected dates inside their cell, so its position changes with the text ("No dates set", a range, a range with Overdue) and it wraps below them in a narrow column | User's screenshot; code read |
+| **New:** Delivery status tables | Owner is the third column for stages and the last for components. Neither table has a long-text story, and the button is written twice, with a native `title` | Screenshot; code read |
+| **User report:** dropdown widths | Each phase picker takes the width of the longest option in its own row's workflow (`autoWidth`), so widths differ down a column. The approval separation and people import tables use the same setting with options that can differ by row | Screenshot; code read |
+| **User report:** wording | A project that names stages "Phase" shows "Phase" and "Current phase" meaning different things. The workflow sense of "phase" is released and appears in screens, notifications, documentation and API descriptions | Screenshot; code searched |
+| Read-only status | A person who cannot move a stage or track is shown a disabled dropdown, against the style guide's "no permission, no item" | Code read |
 
 Objections to the requests, and where they ended:
 
@@ -118,6 +127,11 @@ Objections to the requests, and where they ended:
 | D25 | Users gain optional given and family name fields | User |
 | D26 | Handles are generated from a rule set per organisation, with a number added on a clash | User |
 | D27 | A rule change keeps existing handles; an administrator can regenerate chosen people after a preview | User |
+| D28 | The expected range button has its own column, rather than a fixed place inside the Expected cell, so hiding the Expected column does not remove it | Agent |
+| D29 | A select repeated down a column takes its width from the column, not from its options; a name too long for it is cut off, with the full text in a tooltip and in the open list | Agent |
+| D30 | A workflow position is called a **status** wherever a person reads it. API fields, addresses and stored keys keep `phase` | User |
+| D31 | The component table's State column becomes **Notes**, and a stage's status is written **{Stage} status** where a record's own Status is also shown | User |
+| D32 | A person who cannot change a stage's or track's status sees the value as text, with no dropdown | User |
 
 ## Phase specs
 
@@ -362,7 +376,37 @@ flowchart TB
   - Style guide pattern for all four; extend `scripts/check_record_header_back.py` to fail a hand-written back control.
 - **Tests:** stories, `list` back keeps position, Playwright for the trail.
 
-### 18. MCP verification with an AI client
+### 18. Wording: a workflow "phase" becomes "status"
+
+- **Why:** one word for two things on one screen cannot be read (D30).
+- **Risk addressed:** a stage mistaken for its position in the workflow, wherever a project names stages "Phase".
+- **Outcome:** a person reads "status" for a workflow position everywhere.
+- **Scope:**
+  - Screens, field help, errors, notifications, reports, exports, API and MCP descriptions, the agent skill, glossary and documentation.
+  - "Starting status", "Status type" (was phase kind), "Status schedule", "{Component} statuses", "Workflows and statuses", "{Stage} status overdue".
+  - State column becomes Notes; "{Stage} status" wherever a record's own Status is also shown (D31).
+  - Unchanged: API fields such as `phase_id`, the `/stage-phases` address, notification and report column keys, database names.
+  - An import file with a released "Phase" column heading is still accepted.
+  - Tools and text added by phases 7 and 9 use "status" from the start.
+- **Tests:** a check that fails the workflow sense of "phase" in user-facing strings; import of a file with the old heading; updated stories and Playwright specs.
+
+### 19. Delivery status: row controls keep their place and width
+
+- **Why:** a control repeated on every row is found by its position.
+- **Risk addressed:** the button is searched for on each row, rows change height when it wraps, and a column of unequal dropdowns is hard to scan.
+- **Outcome:** the button is in the same place, and the dropdowns are the same width, on every row, at any window width, date text and phase name.
+- **Scope:**
+  - Move it to a fixed-width actions column, last, never optional, in both the stage and component tables (D28); absent for a person who cannot set dates, and on a "not applicable" track.
+  - Keep each date range on one line; the Overdue badge may wrap, the button cannot.
+  - One shared expected range cell and button for `StagePlanTable` and `ComponentTracksList`, with a shared `Tooltip` instead of `title` (also on the Table and Timeline view buttons).
+  - Same column order in both tables, Owner before Progress.
+  - Check the timeline view's button for the same defect.
+  - Status pickers share one width in each table (D29), whatever the workflow, current status or unavailable-option reason.
+  - Without the right to move it, show the status as text, aligned with the pickers (D32). The picker stays while a move is running, and where it explains why an option is unavailable.
+  - Apply the same to every other `InlineSelect` repeated down rows (approval separation at both levels, people import, ports), and record the rule in the style guide's select pattern.
+- **Tests:** `LongText` stories with `expectStressStable` for both tables, with mixed date states; a story asserting the buttons share one horizontal position and the pickers one width, with workflows of different status names; no picker for a person who cannot move; Playwright at a narrow width.
+
+### 20. MCP verification with an AI client
 
 - **Why:** required by `CLAUDE.md` (D9).
 - **Risk addressed:** tools that pass tests but that an AI cannot find or call.
@@ -376,7 +420,7 @@ flowchart TB
 - **Outcome:** every item raised is fixed in place or becomes a numbered phase; website work starts only after sign-off.
 - **Inputs:** a running local stack with seeded examples and a short list of what to try per phase.
 
-### 19. Website content
+### 21. Website content
 
 - **Why:** the published documentation must describe the product as reviewed.
 - **Risk addressed:** wrong setup instructions (including the proxy block) and undocumented features.

@@ -8,8 +8,8 @@ A **baseline policy** is a set of checks that must pass before a baseline is tak
 
 | Project admin: Baseline policy |
 | --- |
-| Checks and required fields in force for the Falcon-3 Inspection Drone project, each naming the profile that supplies it |
-| ![Baseline policy page with the Checks in force table (Required approvals and Required fields, running before stage baselines, from Regulated programmes), the Required fields in force table and the project's own policy form](../../../static/img/screenshots/governance-baseline-policy.png) |
+| Checks and required fields in force for the Falcon-3 Inspection Drone project, each naming the profile or the project that supplies it |
+| ![Baseline policy page with the Checks in force table (Required approvals from Regulated programmes; Required fields from Regulated programmes and This project), the Required fields in force table (Description from the profile, Owner from the project) and the project's own policy form](../../../static/img/screenshots/governance-baseline-policy.png) |
 
 ## When the checks run
 
@@ -100,6 +100,13 @@ A rule met only by [carried-over links](../../core-features/links-and-traceabili
 ## Preview a baseline
 
 **Preview a baseline** at the foot of the page lists the failures that a baseline taken now would be refused over, for a chosen kind of baseline and stage. It writes nothing. It needs **Manage project governance**, because it names the failing records.
+
+A stage baseline holds no requirement of a component that has its own track on that stage, so the preview of that stage does not name those records.
+
+| Preview a baseline |
+| --- |
+| A stage baseline of the Detailed Design stage would be refused over one requirement with no description |
+| ![Preview a baseline section with Stage baseline and Detailed Design chosen, listing the checks that would run and one failure: a requirement whose Description field is required and blank](../../../static/img/screenshots/governance-baseline-preview.png) |
 
 ## How policies combine
 

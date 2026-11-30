@@ -1760,7 +1760,9 @@ def enable_module(headers: dict, org_id: str, module_key: str) -> None:
     r.raise_for_status()
 
 
-def seed_governance_profiles(headers: dict, org_id: str, exempt_project_id: str, offered_project_id: str) -> None:
+def seed_governance_profiles(
+    headers: dict, org_id: str, exempt_project_id: str, offered_project_id: str, checks_runner_id: str,
+) -> None:
     """Switches on Traceability & Governance and creates one profile of each mode: an Enforced profile reaching every
     project with one named exemption, a Default profile and an Opt-in profile offered to one project. The Enforced
     profile requires the Reviewed step of a requirement, lets Stakeholders decide change requests, sends a requirement's
@@ -1771,7 +1773,8 @@ def seed_governance_profiles(headers: dict, org_id: str, exempt_project_id: str,
     profile expects every Project Requirement to link to a Stakeholder Requirement (a warning) and the Default profile every
     Stakeholder Requirement to link to a Business Requirement (informational).
     The organisation keeps governance health as a snapshot refreshed every 12 hours, and the offered project keeps its own
-    as a snapshot recomputed after a change."""
+    as a snapshot recomputed after a change, with `checks_runner_id` as the person its baseline checks run as, so their
+    results show without anyone pressing Refresh now."""
     enable_module(headers, org_id, "traceability")
     base = f"{BASE}/orgs/{org_id}/modules/traceability/profiles"
     enforced = httpx.post(
@@ -1884,8 +1887,35 @@ def seed_governance_profiles(headers: dict, org_id: str, exempt_project_id: str,
     ).raise_for_status()
     httpx.put(
         f"{BASE}/projects/{offered_project_id}/modules/traceability/health/settings",
-        json={"mode": "snapshot_on_change", "interval_hours": None, "checks_runner_id": None}, headers=headers, timeout=30,
+        json={"mode": "snapshot_on_change", "interval_hours": None, "checks_runner_id": checks_runner_id},
+        headers=headers, timeout=30,
     ).raise_for_status()
+
+
+def seed_project_baseline_policy(headers: dict, project_id: str) -> None:
+    """Gives a project its own baseline policy beside its profiles': a stage baseline is also refused when a requirement
+    has no owner."""
+    httpx.put(
+        f"{BASE}/projects/{project_id}/modules/traceability/baseline-policy",
+        json={"settings": {
+            "applies_to_stage": True, "applies_to_manual": False, "notify_managers": True,
+            "checks": ["traceability:required_fields"],
+            "required_fields": [{"artefact_type": "requirement", "field_key": "owner"}],
+        }},
+        headers=headers, timeout=30,
+    ).raise_for_status()
+
+
+def seed_requirement_failing_checks(headers: dict, project_id: str, component_id: str, category_id: str) -> dict:
+    """Adds a draft requirement with no description, which the required-fields baseline check fails: governance health
+    counts it and the baseline preview names it. It is added after the last stage baseline of the project, which it
+    would refuse."""
+    return create_requirement(
+        headers, project_id, name="Report the remaining flight time to the ground station",
+        reasoning="Operators plan the return from the time left, not from the battery voltage. The wording of the statement "
+        "is still to be agreed with the field teams.",
+        component_id=component_id, category_id=category_id,
+    )
 
 
 def seed_cross_project_rule(headers: dict, child_project_id: str) -> None:
@@ -3334,6 +3364,7 @@ def main() -> None:
     create_category(h_pm, drone["id"], rig["id"], "Bench Calibration")
     create_category(h_pm, drone["id"], rig["id"], "Bench Calibration Reports")
     create_custom_field(h_pm, drone["id"], "requirement", "Risk Level", "list", ["Low", "Medium", "High"])
+    drone_preliminary = create_stage(h_pm, drone["id"], "Preliminary Design")
     drone_design = create_stage(h_pm, drone["id"], "Detailed Design")
     drone_validation = create_stage(h_pm, drone["id"], "Verification & Validation", outsourced_workflow["id"])
     transition_stage(h_pm, drone["id"], drone_design["id"], "review")
@@ -3975,7 +4006,15 @@ def main() -> None:
     # from Org Admin's Modules tab.
     enable_module(h_pm, org["id"], "decisions")
     print("Seeding governance profiles — one Enforced (with an exemption), one Default and one Opt-in...")
-    seed_governance_profiles(h_pm, org["id"], exempt_project_id=avionics["id"], offered_project_id=drone["id"])
+    seed_governance_profiles(
+        h_pm, org["id"], exempt_project_id=avionics["id"], offered_project_id=drone["id"],
+        checks_runner_id=demo_admin["user_id"],
+    )
+    print("Setting Falcon-3's own baseline policy and taking the Preliminary Design baseline under it...")
+    seed_project_baseline_policy(h_pm, drone["id"])
+    # A baseline that fails a check is refused with a 409, so this stops the seed if the demonstration data does not pass.
+    transition_stage(h_pm, drone["id"], drone_preliminary["id"], "review")
+    transition_stage(h_pm, drone["id"], drone_preliminary["id"], "approved")
     print("Requesting two traceability exceptions on the Drone project and approving one...")
     seed_traceability_exceptions(h(login("demo.engineer@example.com", PASSWORD)), h_pm, drone["id"])
     print("Saving a traceability matrix on the Drone project...")
@@ -5086,6 +5125,11 @@ def main() -> None:
 
     seed_service_users(BASE, h_pm, org["id"], demo_engineer["user_id"])
 
+    print("Adding a Falcon-3 requirement that the baseline checks fail...")
+    # Avionics has no component track on Detailed Design, so that stage's preview names this record too.
+    unready = seed_requirement_failing_checks(h_pm, drone["id"], drone_components["AV"]["id"], drone_categories["AV"]["FN"]["id"])
+    drone_reqs[unready["name"]] = unready
+
     print()
     print("Done. Demo personas (all share one password: DemoDemo123! unless demo_setup.py rotated it):")
     print("  demo.admin@example.com       - org admin, project manager on all three projects")
@@ -5105,6 +5149,10 @@ def main() -> None:
     print(f"  Solstice Cloud Platform    ({len(cloud_reqs)} requirements, 1 approved + 1 pending change request, status: Proposed)")
     print("    - Its own 'Stakeholders' group is defined as Falcon-3's direct members"
           " (the project-referencing group mechanism, see docs/decisions.md)")
+    print("  Traceability & Governance (enabled org-wide): three governance profiles; Falcon-3 adds its own baseline policy"
+          " to the Enforced profile's, has a Preliminary Design baseline that passed its checks, and one draft requirement"
+          " with no description that now fails the Required fields check (Governance Health, and the baseline preview"
+          " under Project administration)")
     print("  Compliance standards: ASA-1 (assigned to Falcon-3 only), EN 60529 (opt-in, unassigned),"
           " ISO/IEC 27001 (applies to all projects — auto-assigned to Falcon-3 and Solstice Cloud,"
           " Falcon-3 Avionics Subsystem excepted)")
