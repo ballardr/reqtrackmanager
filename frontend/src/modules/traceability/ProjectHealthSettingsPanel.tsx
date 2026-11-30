@@ -29,11 +29,12 @@ import { RemovableChip } from "../../components/RemovableChip";
 import { SettingsForm } from "../../components/SettingsForm";
 import { Spinner } from "../../components/Spinner";
 import { UserAutocomplete } from "../../components/UserAutocomplete";
+import { useNavLabelOverride } from "../../context/NavLabelValue";
 import { useStrings } from "../../context/TerminologyContext";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useProjectPeople } from "../../hooks/useProjectPeople";
 import { projectGovernanceApi } from "./api";
-import { GOVERNANCE_HELP } from "./help";
+import { GOVERNANCE_HELP, healthResultsHelp } from "./help";
 import {
   HEALTH_MODE_LABEL,
   HEALTH_SETTING_SOURCE_LABEL,
@@ -44,9 +45,13 @@ import {
 
 const MODE_OPTIONS = (Object.keys(HEALTH_MODE_LABEL) as HealthMode[]).map((mode) => ({ value: mode, label: HEALTH_MODE_LABEL[mode] }));
 
-/** The mode field's help: the mode descriptions and, in one more line, when a snapshot mode is advised. */
-function modeHelp(limit: number): string {
-  return `${GOVERNANCE_HELP.healthMode}\nOn demand stays fast at any size while no baseline check is enabled; with checks enabled, a snapshot mode is advised above ${limit.toLocaleString()} records.`;
+/** The mode field's help: the mode descriptions, when a snapshot mode is advised and where the results appear. */
+function modeHelp(limit: number, page: string): string {
+  return [
+    GOVERNANCE_HELP.healthMode,
+    `On demand stays fast at any size while no baseline check is enabled; with checks enabled, a snapshot mode is advised above ${limit.toLocaleString()} records.`,
+    healthResultsHelp(page),
+  ].join("\n");
 }
 
 /**
@@ -54,6 +59,7 @@ function modeHelp(limit: number): string {
  */
 export function ProjectHealthSettingsPanel({ projectId }: { projectId: string }) {
   const strings = useStrings();
+  const statusPage = useNavLabelOverride(`/projects/${projectId}/stage-phases`) ?? strings.stagePhases.title;
   const { orgUsers } = useProjectPeople(projectId);
   const [saved, setSaved] = useState<HealthSettings | null>(null);
   const [failed, setFailed] = useState(false);
@@ -101,7 +107,7 @@ export function ProjectHealthSettingsPanel({ projectId }: { projectId: string })
     <SettingsForm dirty={dirty && canManage} onSave={save} successMessage="The governance health settings are saved.">
       <div className="row" style={{ alignItems: "flex-end" }}>
         <LabeledSelect
-          label="Mode" help={modeHelp(saved.on_demand_record_limit)} disabled={!canManage}
+          label="Mode" help={modeHelp(saved.on_demand_record_limit, statusPage)} disabled={!canManage}
           placeholder={`Organisation default (${HEALTH_MODE_LABEL[saved.organization_mode]})`}
           value={mode ?? ""} onChange={(value) => setMode(value === "" ? null : (value as HealthMode))}
           options={MODE_OPTIONS} autoWidth

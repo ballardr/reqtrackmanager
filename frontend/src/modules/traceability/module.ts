@@ -13,10 +13,11 @@ import { lazyComponent } from "../../utils/lazyComponent";
  * `backend/app/modules/traceability/module.py`'s `MODULE_DEFINITION`. `frontend/src/modules/registry.ts` discovers this
  * file; no core file is edited to add it.
  *
- * - `routes` (project-scoped, gated on the project's enabled modules): the Governance health page
- *   (`.../modules/traceability/health`) and the Traceability page (`.../modules/traceability/overview`: coverage, matrices,
- *   hierarchy, exceptions), the paths the backend `frontend_manifest` nav entries point at, and one traceability
- *   exception's own page (`.../modules/traceability/exceptions/:exceptionId`).
+ * - `routes` (project-scoped, gated on the project's enabled modules): the Traceability page
+ *   (`.../modules/traceability/overview`: coverage, matrices, hierarchy, exceptions), the path the backend
+ *   `frontend_manifest` nav entry points at, and one traceability exception's own page
+ *   (`.../modules/traceability/exceptions/:exceptionId`).
+ * - `projectPageTabs`: the Governance health tab of the core Project status page.
  * - `artefactPaths`, `artefactListPaths`, `artefactStatusLabels`, `artefactInactiveStatuses`: where a link, search result
  *   or notification about a `traceability_exception` opens and how its status reads.
  * - `orgAdminSections`, all in the Governance group: the organisation's governance profiles (with each profile's
@@ -32,7 +33,7 @@ import { lazyComponent } from "../../utils/lazyComponent";
  */
 
 const ExceptionDetailPage = lazyComponent(() => import("./ExceptionDetailPage"), "ExceptionDetailPage");
-const GovernanceHealthPage = lazyComponent(() => import("./GovernanceHealthPage"), "GovernanceHealthPage");
+const GovernanceHealthTab = lazyComponent(() => import("./GovernanceHealthTab"), "GovernanceHealthTab");
 const OrgCrossProjectPanel = lazyComponent(() => import("./OrgCrossProjectPanel"), "OrgCrossProjectPanel");
 const OrgHealthDefaultsPanel = lazyComponent(() => import("./OrgHealthDefaultsPanel"), "OrgHealthDefaultsPanel");
 const OrgProfilesPanel = lazyComponent(() => import("./OrgProfilesPanel"), "OrgProfilesPanel");
@@ -87,8 +88,17 @@ export const moduleDefinition: TierAModuleDefinition = {
   ],
   routes: [
     { path: "/projects/:projectId/modules/traceability/overview", element: createElement(TraceabilityPage) },
-    { path: "/projects/:projectId/modules/traceability/health", element: createElement(GovernanceHealthPage) },
     { path: "/projects/:projectId/modules/traceability/exceptions/:exceptionId", element: createElement(ExceptionDetailPage) },
+  ],
+  projectPageTabs: [
+    {
+      page: "project_status",
+      key: "governance-health",
+      label: "Governance health",
+      summary: "Progress per record type, reviews due and baseline check results.",
+      subComponent: "governance_health",
+      render: ({ projectId }) => createElement(GovernanceHealthTab, { projectId }),
+    },
   ],
   orgAdminSections: [
     {

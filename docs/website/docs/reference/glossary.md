@@ -188,7 +188,7 @@ The part of a Pain Point's scores that applies to the whole Pain Point: every cr
 
 #### Governance health
 
-What a project has achieved against its governance: progress per record type, reviews due and baseline check results, computed on demand or kept as a snapshot. See [Governance health](../modules/traceability-governance-module/governance-health.md).
+What a project has achieved against its governance: progress per record type, reviews due and baseline check results, computed on demand or kept as a snapshot, on the Governance health tab of [Project status](#project-status). See [Governance health](../modules/traceability-governance-module/governance-health.md).
 
 #### Governance profile
 
@@ -325,6 +325,10 @@ A role governing what someone can do inside one specific project (`project_manag
 #### Project stage
 
 One step in a project's sequence (e.g. Scoping → Development → Hardening). It follows a [stage workflow](#stage-workflow); entering a Locked phase creates a [baseline](#baseline) and locks the requirements it captured. See [Core Features → Stages and baselining](../core-features/stages-and-baselining.md).
+
+#### Project status
+
+The page in a project's navigation that shows its progress: the stages and component tracks, and the tabs a module adds, such as [Governance health](#governance-health). It is not the status an organisation gives a project (Proposed, Active and so on), which is set in the project's settings. See [Project status](../core-features/stages-and-baselining.md#project-status).
 
 #### Project template
 

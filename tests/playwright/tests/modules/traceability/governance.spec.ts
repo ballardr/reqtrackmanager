@@ -75,7 +75,7 @@ test.describe("Governance", () => {
     });
   });
 
-  test("a person the approval policy names may only lock and unlock a stage on the delivery status page", async ({ page }) => {
+  test("a person the approval policy names may only lock and unlock a stage on the project status page", async ({ page }) => {
     test.setTimeout(90_000);
     const { suffix, org, project, adminHeaders } = await setUpOrg(page, "GovLock", false, MODULE_NAME);
     const approverEmail = `e2e-govlock-approver-${suffix}@example.com`;
@@ -98,7 +98,7 @@ test.describe("Governance", () => {
 
     await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
     await loginAs(page, approverEmail);
-    await page.goto(`/projects/${project.id}/stage-phases`);
+    await page.goto(`/projects/${project.id}/stage-phases?view=stages`);
     const picker = page.getByRole("combobox", { name: `Phase of ${stages[0].name}` });
 
     await test.step("only the move into the locked phase is offered, with no management controls", async () => {
@@ -207,7 +207,7 @@ test.describe("Governance", () => {
       await page.getByRole("button", { name: "Save" }).click();
       await expect(page.getByText("The governance health settings are saved.")).toBeVisible();
 
-      await page.goto(`/projects/${project.id}/modules/traceability/health`);
+      await page.goto(`/projects/${project.id}/stage-phases?view=governance-health`);
       const results = page.getByRole("table", { name: "Baseline check results" });
       await expect(results.getByRole("row", { name: /Required fields/ })).toContainText("1 of 1");
       await expect(results.getByRole("row", { name: /Required approvals/ })).toContainText("0 of 1");
@@ -215,16 +215,37 @@ test.describe("Governance", () => {
     });
   });
 
-  test("the project's governance health is in its navigation and refreshes in a snapshot mode", async ({ page }) => {
+  test("governance health is a tab of Project status and refreshes in a snapshot mode", async ({ page }) => {
     const { org, project, adminHeaders } = await setUpOrg(page, "GovHealth", false, MODULE_NAME);
+    const healthTab = page.getByRole("tab", { name: "Governance health" });
+    const stagesTab = page.getByRole("tab", { name: "Stages" });
+    const entry = page.getByRole("link", { name: "Project status", exact: true });
 
-    await test.step("on demand: the page is reachable from the navigation and offers no refresh", async () => {
+    await test.step("with the stages unused the page is in the navigation and opens on health, which offers no refresh", async () => {
       await page.goto(`/projects/${project.id}`);
-      await page.getByRole("link", { name: "Governance Health", exact: true }).click();
-      await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/modules/traceability/health$`));
-      await expect(page.getByRole("heading", { name: "Governance Health", level: 1 })).toBeVisible();
+      await entry.hover();
+      await expect(page.getByRole("tooltip")).toContainText("Governance health: Progress per record type");
+      await entry.click();
+      await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/stage-phases$`));
+      await expect(page.getByRole("heading", { name: "Project status", level: 1 })).toBeVisible();
+      await expect(healthTab).toHaveAttribute("aria-selected", "true");
       await expect(page.getByRole("heading", { name: "Categories", level: 2 })).toBeVisible();
       await expect(page.getByRole("button", { name: "Refresh now" })).toHaveCount(0);
+    });
+
+    await test.step("the Stages tab is still there and is kept in the address", async () => {
+      await stagesTab.click();
+      await expect(page).toHaveURL(/\?view=stages$/);
+      await expect(page.getByRole("heading", { name: "Project stages" })).toBeVisible();
+      await page.reload();
+      await expect(stagesTab).toHaveAttribute("aria-selected", "true");
+    });
+
+    await test.step("once a second stage exists the page opens on Stages", async () => {
+      const added = await page.request.post(`${API_BASE_URL}/api/v1/projects/${project.id}/stages`, { headers: adminHeaders, data: { name: "Delivery" } });
+      expect(added.ok(), await added.text()).toBeTruthy();
+      await page.goto(`/projects/${project.id}/stage-phases`);
+      await expect(stagesTab).toHaveAttribute("aria-selected", "true");
     });
 
     await test.step("the organisation default is changed in its Health section", async () => {
@@ -238,11 +259,54 @@ test.describe("Governance", () => {
     });
 
     await test.step("a snapshot mode stores figures and Refresh now recomputes them", async () => {
-      await page.goto(`/projects/${project.id}/modules/traceability/health`);
+      await page.goto(`/projects/${project.id}/stage-phases`);
+      await healthTab.click();
       const refresh = page.getByRole("button", { name: "Refresh now" });
       await expect(refresh).toBeVisible();
       await refresh.click();
       await expect(page.getByText("Governance health refreshed.")).toBeVisible();
     });
+  });
+
+  test("with Governance health off, Project status holds the stages alone and waits for them to be used", async ({ page }) => {
+    const { project, adminHeaders } = await setUpOrg(page, "GovNoHealth", false, MODULE_NAME);
+    const off = await page.request.put(
+      `${API_BASE_URL}/api/v1/projects/${project.id}/modules/traceability/subcomponents/governance_health`,
+      { headers: adminHeaders, data: { enabled: false } },
+    );
+    expect(off.ok(), await off.text()).toBeTruthy();
+    const entry = page.getByRole("link", { name: "Project status", exact: true });
+
+    await test.step("on its default stage the project has no Project status entry", async () => {
+      await page.goto(`/projects/${project.id}`);
+      await expect(page.getByRole("link", { name: "Traceability", exact: true })).toBeVisible();
+      await expect(entry).toHaveCount(0);
+    });
+
+    await test.step("with a second stage the entry opens the stages with no tab strip", async () => {
+      const added = await page.request.post(`${API_BASE_URL}/api/v1/projects/${project.id}/stages`, { headers: adminHeaders, data: { name: "Delivery" } });
+      expect(added.ok(), await added.text()).toBeTruthy();
+      await page.goto(`/projects/${project.id}`);
+      await entry.click();
+      await expect(page.getByRole("heading", { name: "Project stages" })).toBeVisible();
+      await expect(page.getByRole("tablist")).toHaveCount(0);
+    });
+  });
+
+  test("an organisation administrator with no role in the project is offered no Project status", async ({ page }) => {
+    const { suffix, org, project, adminHeaders } = await setUpOrg(page, "GovOutsider", false, MODULE_NAME);
+    const email = `e2e-govoutsider-second-${suffix}@example.com`;
+    const created = await page.request.post(`${API_BASE_URL}/api/v1/orgs/${org.id}/users`, {
+      headers: adminHeaders, data: { email, display_name: "E2E Second Administrator", password: PASSWORD, role: "org_admin" },
+    });
+    expect(created.ok(), await created.text()).toBeTruthy();
+    await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+    await loginAs(page, email);
+
+    const refused = page.waitForResponse((response) => response.url().endsWith(`/projects/${project.id}/stage-usage`));
+    await page.goto(projectAdminUrl(project.id));
+    expect((await refused).status()).toBe(403);
+    await expect(page.getByRole("link", { name: "Project admin", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Project status", exact: true })).toHaveCount(0);
   });
 });

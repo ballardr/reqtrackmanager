@@ -119,7 +119,12 @@ An organisation administrator builds a workflow with a custom locked phase in Or
 ### 10b2. Allowed stage phases
 **Persona:** Org Admin AlphaBeta. **Spec:** `stage-allowed-phases.spec.ts`.
 
-On a disposable project the manager turns the Review step off for stages in Project Admin → Lifecycles (through the API) → the Delivery status phase picker shows the Review phase unavailable with its reason while the other phases stay choosable → a direct attempt to move the stage to the Review phase is refused with 409.
+On a disposable project the manager turns the Review step off for stages in Project Admin → Lifecycles (through the API) → the Project status phase picker shows the Review phase unavailable with its reason while the other phases stay choosable → a direct attempt to move the stage to the Review phase is refused with 409.
+
+### 10b3. Project status tabs
+**Persona:** disposable org administrator. **Spec:** `modules/traceability/governance.spec.ts`.
+
+With Governance health on and the stages unused, **Project status** is in the navigation, its tooltip names both tabs and it opens on Governance health → the Stages tab is kept in the address → a second stage makes the page open on Stages → with Governance health off the entry waits for the stages to be used and the page has no tab strip → an organisation administrator with no role in the project is offered no entry.
 
 ### 10c. Component phases
 **Persona:** Org Admin AlphaBeta. **Spec:** `component-phases.spec.ts`.

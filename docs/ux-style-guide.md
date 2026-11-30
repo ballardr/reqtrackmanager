@@ -311,6 +311,8 @@ What doesn't change: `SidePanel` keeps its one remaining job — the one the rea
 
 *Why:* `Tabs.tsx` literally rendered `` `btn ${active === tb.key ? "btn-primary" : ""}` `` on each tab button — not just similar styling by coincidence, the exact same CSS classes a primary button uses, so an active tab and a "Save" button were pixel-identical (same fill, border-radius, padding). This was the direct cause of a human review flagging "tabs and buttons look the same." Principle 4 ("one component per pattern") already prevented three hand-rolled tab bars from drifting apart from each other structurally; it didn't prevent the one shared component from borrowing another pattern's visual identity wholesale. A future pattern reusing an existing component's classes for convenience should check whether doing so also borrows that component's *meaning* ("this is clickable" is fine to share; "this is the primary action" is not, for something that is actually wayfinding).
 
+**A module adds a tab to an existing page, not a navigation entry, when it answers the same question** (Governance health beside Stages on Project status; registration in `docs/modules.md`, `projectPageTabs`). The page keeps the tab in its address (`?view=`), draws no strip while only its own view applies, and its navigation entry carries a tooltip listing every tab with one line each, so a person looking for the added view can find it. A link that means one view names it in the address (a stage notification opens `?view=stages`). A setting whose results appear on the tab says so in its `help`.
+
 ## Pattern: status colour
 
 *(New 2026-09-13 — Platform review 2026-09, Phase 4.)*

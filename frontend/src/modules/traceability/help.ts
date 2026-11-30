@@ -76,6 +76,14 @@ export const GOVERNANCE_HELP = {
   healthRunner: "The person the baseline checks of a snapshot run as. With none, the checks run only when someone presses Refresh now.",
 } as const;
 
+/**
+ * @param page The name of the project's status page.
+ * @returns Where a person finds the figures a health setting produces.
+ */
+export function healthResultsHelp(page: string): string {
+  return `Results appear on the Governance health tab of the project's ${page} page.`;
+}
+
 /** Help text for the traceability exception screens. */
 export const EXCEPTION_HELP = {
   rule: "The traceability rule the record is excepted from.",

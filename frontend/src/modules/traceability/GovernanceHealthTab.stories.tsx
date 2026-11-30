@@ -4,13 +4,12 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 import { api, ApiError } from "../../api/client";
 import { expectStressStable, stressText } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
-import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
-import { GovernanceHealthPage } from "./GovernanceHealthPage";
+import { buildUser, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
+import { GovernanceHealthTab } from "./GovernanceHealthTab";
 import type { Health } from "./types";
 
 const PROJECT_ID = "project-1";
 const URL = `/api/v1/projects/${PROJECT_ID}/modules/traceability/health`;
-const ROUTE = "/projects/:projectId/modules/traceability/health";
 
 const LIVE: Health = {
   mode: "on_demand", source: "live", computed_at: "2026-11-26T09:00:00Z", stale: false, can_refresh: false,
@@ -42,14 +41,15 @@ const SNAPSHOT: Health = {
   checks: { ...LIVE.checks, status: "carried_forward", run_by: { id: "user-1", name: "Alex Morgan" }, run_at: "2026-11-25T20:00:00Z" },
 };
 
-const meta: Meta<typeof GovernanceHealthPage> = {
-  title: "Modules/Governance/GovernanceHealthPage",
-  component: GovernanceHealthPage,
-  decorators: [withStatefulAuth(buildUser({ ui_preferences: {} })), withToast(), withRouter(`/projects/${PROJECT_ID}/modules/traceability/health`, ROUTE)],
+const meta: Meta<typeof GovernanceHealthTab> = {
+  title: "Modules/Governance/GovernanceHealthTab",
+  component: GovernanceHealthTab,
+  args: { projectId: PROJECT_ID },
+  decorators: [withStatefulAuth(buildUser({ ui_preferences: {} })), withToast()],
 };
 export default meta;
 
-type Story = StoryObj<typeof GovernanceHealthPage>;
+type Story = StoryObj<typeof GovernanceHealthTab>;
 
 /** Live figures: categories with progress, reviews due and the check results. */
 export const Live: Story = {
@@ -58,11 +58,11 @@ export const Live: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole("heading", { level: 1, name: "Governance health" })).toBeInTheDocument();
+    await canvas.findByRole("heading", { level: 2, name: "Categories" });
     for (const name of ["Categories", "Reviews due", "Baseline checks"]) {
       await expect(canvas.getByRole("heading", { level: 2, name })).toBeInTheDocument();
     }
-    await expect(canvas.getByText("Live figures, read when this page opened.")).toBeInTheDocument();
+    await expect(canvas.getByText("Live figures, read when this tab opened.")).toBeInTheDocument();
     const categories = canvas.getByRole("table", { name: "Progress by record category" });
     await expect(within(categories).getByText("62% (5 of 8)")).toBeInTheDocument();
     await expect(within(categories).getByText("2 outstanding")).toBeInTheDocument();
@@ -194,7 +194,7 @@ export const LoadFailure: Story = {
 
 export const DarkTheme: Story = { ...Live, globals: { theme: "dark" } };
 
-/** Long record type names keep every table's columns aligned. The first mounted page reads the short data, the second the long. */
+/** Long record type names keep every table's columns aligned. The first mounted tab reads the short data, the second the long. */
 export const LongText: Story = {
   beforeEach: () => {
     let reads = 0;
@@ -211,7 +211,7 @@ export const LongText: Story = {
       };
     });
   },
-  render: () => <TextStress render={() => <GovernanceHealthPage />} />,
+  render: () => <TextStress render={() => <GovernanceHealthTab projectId={PROJECT_ID} />} />,
   play: async ({ canvasElement }) => {
     await waitFor(() => expect(within(canvasElement).getAllByRole("table", { name: "Baseline check results" })).toHaveLength(2));
     await expectStressStable(canvasElement);

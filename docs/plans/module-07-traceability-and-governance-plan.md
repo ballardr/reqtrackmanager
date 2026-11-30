@@ -12,12 +12,12 @@ moved here from Module 5 Phase 1, and the requests in
 [issue #41](https://github.com/ballardr/reqtrackmanager/issues/41) (Q18). This plan replaces the former separate Module 7
 and Module 8 plans; Module 8 is no longer a separate number.
 
-**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28; Phases 15 and 16 done 2026-11-29; Phases 17, 18, 19 and 20 done 2026-11-30. Phases 20 to 28 added 2026-11-30 from a review of the built screens (Q32 to Q36); the local CI test review moved from Phase 20 to Phase 29. **Decision tags:** every
+**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28; Phases 15 and 16 done 2026-11-29; Phases 17 to 22 done 2026-11-30. Phases 20 to 28 added 2026-11-30 from a review of the built screens (Q32 to Q36); the local CI test review moved from Phase 20 to Phase 29. **Decision tags:** every
 decision says `Decided by: User` or `Decided by: Agent`.
 
 ## Status / Resume Here
 
-24 / 32 phases complete. Phase 22 is next. Phases 20 to 26 are worked one at a time, each started on request; 27 to 29 close the plan.
+25 / 32 phases complete. Phase 23 is next. Phases 20 to 26 are worked one at a time, each started on request; 27 to 29 close the plan.
 
 | # | Phase | Half | Status |
 |---|-------|------|--------|
@@ -45,7 +45,7 @@ decision says `Decided by: User` or `Decided by: Agent`.
 | 19 | Security review | both | [x] Done 2026-11-30 |
 | 20 | Demo data shows baseline checks in action | Governance | [x] Done 2026-11-30 |
 | 21 | Exceptions as a Traceability tab; traceability settings under Governance | Traceability | [x] Done 2026-11-30 |
-| 22 | Delivery status and Governance health as tabs of one page | Governance | [ ] Not started |
+| 22 | Delivery status and Governance health as tabs of one page, named Project status | Governance | [x] Done 2026-11-30 |
 | 23 | New rule and new matrix from template | Traceability | [ ] Not started |
 | 24 | Required groups in governance profiles (membership and access) | Governance | [ ] Not started |
 | 25 | Groups as approvers, with an "only these may approve" option | Governance | [ ] Not started |
@@ -1303,9 +1303,8 @@ link to the removed list address. Outcome: one Traceability page and one Governa
   Traceability rules, Health; organisation order Profiles, Cross-project traceability, Health.
 - Stories, Playwright specs, docs website text with a "Where the screens are" diagram, and nine screenshots.
 - Also fixed: the top bar's controls were cut off at phone widths (core).
-- **For Phase 22:** the nav entry for Governance health is still the module's primary manifest entry.
 
-## Phase 22 — Delivery status and Governance health on one page
+## Phase 22 — Delivery status and Governance health on one page (done 2026-11-30)
 
 **Scope** (Q35):
 
@@ -1324,6 +1323,21 @@ people who cannot find Health under a delivery heading (hence the tooltips), and
 Outcome: one place for project progress.
 
 **Tests:** each combination of stages used or not and Health on or off, including a viewer with no right to Health.
+
+**Built (account in `docs/decisions.md`, "Module 7 Phase 22"):**
+
+- **Decided by: User** at the start of the phase: the page is called **Project status** (not the proposed "Delivery status"),
+  and with Health on and the stages unused both tabs are offered, opening on Health (narrows "each offered only when it
+  applies").
+- `TierAModuleDefinition.projectPageTabs`, `modules/projectPageTabs.ts`, `pages/ProjectStatusPage`,
+  `components/ProjectStagesTab`, `modules/traceability/GovernanceHealthTab`. The address `/stage-phases` is unchanged; a
+  stage notification opens `?view=stages`.
+- The navigation entry has a tooltip listing the tabs and is offered only to a person with a role in the project. The
+  module's one navigation entry is Traceability.
+- Fixed on the way: Notifications and Favourites let a late earlier response replace newer search results.
+- Docs website pages, glossary, and the module's screenshots retaken.
+- **For Phase 26:** screenshots of other features still show "Delivery status" in the navigation rail; the User decides
+  whether they are refreshed.
 
 ## Phase 23 — New rule and new matrix from template
 

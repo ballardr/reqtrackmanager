@@ -10,7 +10,7 @@ import { NotificationOpenPage } from "./NotificationOpenPage";
 /** Shows where the page navigated to, so a story can assert the destination without mounting that page. */
 function Where() {
   const location = useLocation();
-  return <div data-testid="where">{location.pathname}</div>;
+  return <div data-testid="where">{`${location.pathname}${location.search}`}</div>;
 }
 
 const meta: Meta<typeof NotificationOpenPage> = {
@@ -45,7 +45,7 @@ export const OpensTheSubject: Story = {
     }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => expect(canvas.getByTestId("where")).toHaveTextContent("/projects/p-1/stage-phases"));
+    await waitFor(() => expect(canvas.getByTestId("where")).toHaveTextContent("/projects/p-1/stage-phases?view=stages"));
     await expect(api.post).toHaveBeenCalledWith("/api/v1/notifications/n1/read");
   },
 };

@@ -6,7 +6,7 @@
  * carries its own route table and a notification can never open a different page depending on where it was clicked.
  *
  * Responsibilities:
- * - Resolve each core target kind the backend's `services/notification_targets.py` declares (a record, Delivery status,
+ * - Resolve each core target kind the backend's `services/notification_targets.py` declares (a record, Project status,
  *   a project, an organisation, a policy, a report run, a preference page...).
  * - Resolve a module's own kind through `TierAModuleDefinition.notificationTargets`, so core never names a module's page.
  * - Try the kinds a type lists in order; the first that finds the data it needs in the notification wins.
@@ -31,7 +31,7 @@ function entityOf(n: Notification, type: string): string | null {
 const CORE_TARGETS: Record<string, TargetResolver> = {
   record: (n) =>
     n.project_id && n.entity_type && n.entity_id ? getArtefactPath(n.entity_type, n.project_id, n.entity_id) : null,
-  delivery_status: (n) => (n.project_id ? `/projects/${n.project_id}/stage-phases` : null),
+  delivery_status: (n) => (n.project_id ? `/projects/${n.project_id}/stage-phases?view=stages` : null),
   project: (n) => (n.project_id ? `/projects/${n.project_id}` : null),
   project_members: (n) => (n.project_id ? `/projects/${n.project_id}/admin/members` : null),
   organization: (n) => {

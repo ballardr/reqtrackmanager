@@ -230,6 +230,26 @@ export interface RecordDetailCardDef {
   render: (props: { projectId: string; artefactType: string; artefactId: string }) => ReactNode;
 }
 
+/** A core project page that takes tabs from modules (`TierAModuleDefinition.projectPageTabs`). */
+export type ProjectTabbedPage = "project_status";
+
+/**
+ * One tab a module adds to a core project page, beside the page's own. The page draws the tab strip, keeps the tab in
+ * its address and mounts `render` only while the tab is selected; it never learns what the tab shows.
+ */
+export interface ProjectPageTabDef {
+  /** The core page the tab belongs to. */
+  page: ProjectTabbedPage;
+  /** Unique across every installed module's tabs of the page; the `view` value in the page's address. */
+  key: string;
+  label: string;
+  /** What the tab holds, in one sentence: the page's navigation entry lists it in its tooltip. */
+  summary: string;
+  /** The module's sub-component this tab shows. The tab is left out while it is off for the project. */
+  subComponent?: string;
+  render: (props: { projectId: string }) => ReactNode;
+}
+
 /**
  * A first-party (or npm-installed third-party) Tier A module's frontend registration: it ships its route components and
  * registers them here, as `App.tsx` declares the core pages, with no dynamic or remote loading (that is Tier B,
@@ -247,6 +267,9 @@ export interface TierAModuleDefinition {
    * Mounted only for a project where the backend reports the module enabled (`buildModuleRoutes`, keyed off
    * `useProjectEnabledModules`'s `enabledModules`), unlike `globalRoutes`, which is always mounted. */
   routes?: TierAModuleRoute[];
+  /** Tabs this module adds to core project pages (Governance health on Project status). Offered to a person with a role
+   * in the project, while the module and the tab's sub-component are on. Omitted for a module with none. */
+  projectPageTabs?: ProjectPageTabDef[];
   /** This module's always-mounted, top-level routes, with `TierAModuleRoute`'s `{path, element}` shape, spliced into
    * `App.tsx`'s `<Routes>` for every installed module and not gated on a project's or organisation's enabled modules as
    * `routes` is. For a cross-organisation surface with no single project or organisation to check enablement against

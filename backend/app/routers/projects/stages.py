@@ -172,7 +172,7 @@ def list_stages(project_id: UUID, current_user: User = Depends(require_project_v
 
 @router.get("/{project_id}/stage-usage", response_model=StageUsageOut)
 def get_stage_usage(project_id: UUID, current_user: User = Depends(require_project_view), db: Session = Depends(get_db)) -> StageUsageOut:
-    """Whether the project uses its stages beyond the default one; the navigation shows Delivery status only then."""
+    """Whether the project uses its stages beyond the default one, which decides when Project status is offered for them."""
     project = db.get(Project, project_id)
     if project is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Project not found.")

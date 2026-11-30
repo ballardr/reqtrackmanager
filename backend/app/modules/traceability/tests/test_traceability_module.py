@@ -94,25 +94,24 @@ def test_module_declares_nine_sub_components_with_requires():
     assert [key for key, s in subs.items() if s.requires] == ["traceability_exceptions", "cross_project_traceability"]
 
 
-def test_project_nav_entries_are_governance_health_and_traceability(client, admin_token, org_id):
-    """A project sees two nav entries: the health page, tied to the `governance_health` part so the rail can hide it while
-    that part is off, and one Traceability page, which holds the exception list."""
+def test_project_nav_entry_is_the_traceability_page(client, admin_token, org_id):
+    """A project sees one nav entry from the module, the Traceability page. Governance health is a tab of the core Project
+    status page, which the frontend offers from the module's enabled sub-components, so it needs no entry here."""
     _enable_module(client, admin_token, org_id)
     project = create_project(client, admin_token, org_id, "Governance Nav Project")
     resp = client.get(f"/api/v1/projects/{project['id']}/enabled-modules", headers=auth_headers(admin_token))
     assert resp.status_code == 200, resp.text
-    manifest = {m["module_key"]: m for m in resp.json()}[TRACEABILITY_MODULE_KEY]["frontend_manifest"]
-    assert manifest["nav_path"] == f"/projects/{project['id']}/modules/{TRACEABILITY_MODULE_KEY}/health"
-    assert manifest["nav_label"] == "Governance Health"
-    assert manifest["nav_sub_component"] == "governance_health"
-    entries = {e["nav_label"]: e for e in manifest["additional_nav_entries"]}
-    assert list(entries) == ["Traceability"]
+    listed = {m["module_key"]: m for m in resp.json()}[TRACEABILITY_MODULE_KEY]
+    manifest = listed["frontend_manifest"]
+    assert manifest["nav_path"] == f"/projects/{project['id']}/modules/{TRACEABILITY_MODULE_KEY}/overview"
+    assert manifest["nav_label"] == "Traceability"
+    assert manifest["additional_nav_entries"] == []
     # One Traceability page serves three parts, so its entry is hidden only while all are off.
-    assert entries["Traceability"]["nav_path"].endswith("/modules/traceability/overview")
-    assert entries["Traceability"]["sub_components_any"] == [
+    assert manifest["nav_sub_components_any"] == [
         "traceability_rules", "traceability_matrices", "traceability_exceptions",
     ]
     assert manifest["tier"] == "installed"
+    assert listed["disabled_sub_components"] == []
 
 
 def test_module_declares_four_roles_in_two_pairs():

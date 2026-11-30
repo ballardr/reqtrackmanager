@@ -19,6 +19,7 @@ import { toErrorMessage, useToast } from "../context/ToastContext";
 import { Badge } from "../components/Badge";
 import { useResetOnChange } from "../hooks/useResetOnChange";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
+import { useRequestSequence } from "../hooks/useRequestSequence";
 
 const PAGE_SIZE = 30;
 
@@ -58,8 +59,13 @@ export function FavouritesPage() {
     return params;
   }
 
+  // A slower answer to an earlier search never replaces a newer one.
+  const beginLoad = useRequestSequence();
+
   async function load(offset: number, append: boolean) {
+    const isLatest = beginLoad();
     const page = await api.getPage<ProjectListItem>(`/api/v1/projects?${listParams(offset).toString()}`);
+    if (!isLatest()) return;
     setProjects((prev) => (append && prev ? [...prev, ...page.items] : page.items));
     setTotal(page.total);
   }

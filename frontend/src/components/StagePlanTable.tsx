@@ -1,7 +1,7 @@
 /**
  * Module: components/StagePlanTable
  *
- * The project's stages on the delivery status page: each stage's current phase (movable in place by a project manager),
+ * The project's stages on the Project status page: each stage's current phase (movable in place by a project manager),
  * owner, progress, expected range and overdue state (the stage always; the rest through the column chooser), as a
  * table or, with `view="timeline"`, as bars on the shared axis.
  *

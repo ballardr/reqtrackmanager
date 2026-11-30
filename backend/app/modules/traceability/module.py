@@ -6,9 +6,9 @@ sub-components in two halves, the permission atoms and roles that administer the
 organisation and project APIs and bundles, and the engine registration points the later parts plug into.
 
 Registered contributions:
-- Frontend: project nav entries for Governance Health and Traceability, each shown while a part it serves is in
-  effect; the exception list is a tab of the Traceability page, and the policy and profile screens are administration
-  sections registered by the module's `module.ts`.
+- Frontend: the Traceability project nav entry, shown while a part it serves is in effect; the exception list is a tab
+  of the Traceability page, Governance health a tab of the core Project status page, and the policy and profile screens
+  administration sections, all registered by the module's `module.ts`.
 - Governance health (`health`, `health_router`): the project's figures per record category, reviews due and baseline check
   results, live or from a snapshot; the hourly `health_snapshots` job refreshes interval snapshots. MCP tools and guidance
   (`mcp_tools`, `mcp_guidance.md`) configure governance and read the health.
@@ -64,7 +64,6 @@ from app.models.enums import OrgRole, ProjectRole
 from app.modules.registry import (
     ModuleDefinition,
     ModuleFrontendManifest,
-    ModuleNavEntry,
     ModuleOrgBundleHooks,
     ModuleProjectBundleHooks,
     ModuleRoleDefinition,
@@ -202,18 +201,10 @@ MODULE_DEFINITION = ModuleDefinition(
     ),
     frontend_manifest=ModuleFrontendManifest(
         tier="installed",
-        nav_label="Governance Health",
-        nav_path=f"/projects/{{project_id}}/modules/{TRACEABILITY_MODULE_KEY}/health",
-        nav_icon="gauge",
-        nav_sub_component=GOVERNANCE_HEALTH,
-        additional_nav_entries=(
-            ModuleNavEntry(
-                nav_label="Traceability",
-                nav_path=f"/projects/{{project_id}}/modules/{TRACEABILITY_MODULE_KEY}/overview",
-                nav_icon="waypoints",
-                sub_components_any=(TRACEABILITY_RULES, TRACEABILITY_MATRICES, TRACEABILITY_EXCEPTIONS),
-            ),
-        ),
+        nav_label="Traceability",
+        nav_path=f"/projects/{{project_id}}/modules/{TRACEABILITY_MODULE_KEY}/overview",
+        nav_icon="waypoints",
+        nav_sub_components_any=(TRACEABILITY_RULES, TRACEABILITY_MATRICES, TRACEABILITY_EXCEPTIONS),
     ),
     sub_components=(
         ModuleSubComponentDefinition(key=LIFECYCLE_POLICIES, name="Lifecycle policies"),

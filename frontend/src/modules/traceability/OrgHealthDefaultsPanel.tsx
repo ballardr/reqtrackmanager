@@ -23,7 +23,7 @@ import { Spinner } from "../../components/Spinner";
 import { useStrings } from "../../context/TerminologyContext";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { healthDefaultApi } from "./api";
-import { GOVERNANCE_HELP } from "./help";
+import { GOVERNANCE_HELP, healthResultsHelp } from "./help";
 import { HEALTH_MODE_LABEL, healthIntervalLabel, type HealthDefault, type HealthMode } from "./types";
 
 const MODE_OPTIONS = (Object.keys(HEALTH_MODE_LABEL) as HealthMode[]).map((mode) => ({ value: mode, label: HEALTH_MODE_LABEL[mode] }));
@@ -69,7 +69,7 @@ export function OrgHealthDefaultsPanel({ orgId }: { orgId: string }) {
   return (
     <SettingsForm dirty={dirty} onSave={save} successMessage="The governance health default is saved.">
       <LabeledSelect
-        label="Default mode" help={GOVERNANCE_HELP.healthMode} placeholder={null}
+        label="Default mode" help={`${GOVERNANCE_HELP.healthMode}\n${healthResultsHelp(strings.stagePhases.title)}`} placeholder={null}
         value={mode} onChange={(value) => setMode(value as HealthMode)} options={MODE_OPTIONS} autoWidth
       />
       {usesInterval && (

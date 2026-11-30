@@ -2,7 +2,7 @@
  * Module: components/ComponentTracksList
  *
  * Every component's track through the stages when component phases are on, with a phase picker each: shared by
- * project administration (which also edits a track) and the "Delivery status" page (where a track's owner moves
+ * project administration (which also edits a track) and the "Project status" page (where a track's owner moves
  * theirs).
  *
  * - One flat row per component and stage (component always; stage, phase, owner, state and, with `plans`, progress

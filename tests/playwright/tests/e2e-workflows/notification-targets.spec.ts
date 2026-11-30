@@ -14,7 +14,7 @@ test.describe("notification targets", () => {
   /** [seeded title, address the notification opens]. */
   const BELL_TARGETS: [string, RegExp][] = [
     ["New comment on a followed requirement", /\/projects\/[^/]+\/requirements\/[^/]+$/],
-    ["A stage phase is overdue", /\/projects\/[^/]+\/stage-phases$/],
+    ["A stage phase is overdue", /\/projects\/[^/]+\/stage-phases\?view=stages$/],
     ["Project members were changed", /\/projects\/[^/]+\/admin\/members$/],
     ["Organisation permission granted", /\/orgs\/[^/]+\/overview$/],
     ["Your password was changed", /\/preferences\/security$/],
@@ -49,7 +49,7 @@ test.describe("notification targets", () => {
     // rather than by its position on the first page.
     await page.getByPlaceholder("Search notifications").fill("A stage phase is overdue");
     await page.getByText("A stage phase is overdue", { exact: true }).first().click();
-    await expect(page).toHaveURL(/\/projects\/[^/]+\/stage-phases$/);
+    await expect(page).toHaveURL(/\/projects\/[^/]+\/stage-phases\?view=stages$/);
   });
 
   test("an email link opened while signed out signs in, then opens the page", async ({ page, request }) => {
@@ -68,11 +68,11 @@ test.describe("notification targets", () => {
     await page.getByLabel("Email").fill(PERSONAS.notified.email);
     await page.getByLabel("Password").fill(PASSWORD);
     await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page).toHaveURL(/\/projects\/[^/]+\/stage-phases$/);
-    await expect(page.getByRole("heading", { name: "Delivery status" })).toBeVisible();
+    await expect(page).toHaveURL(/\/projects\/[^/]+\/stage-phases\?view=stages$/);
+    await expect(page.getByRole("heading", { name: "Project status" })).toBeVisible();
   });
 
-  test("Delivery status offers a settings link to a person who may change the stages", async ({ page }) => {
+  test("Project status offers a settings link to a person who may change the stages", async ({ page }) => {
     await loginAs(page, PERSONAS.notified.email);
     await openFromBell(page, "A stage phase is overdue");
     await page.getByRole("link", { name: "Stage and phase settings" }).click();

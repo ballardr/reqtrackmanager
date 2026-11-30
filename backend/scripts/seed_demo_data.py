@@ -5151,7 +5151,7 @@ def main() -> None:
           " (the project-referencing group mechanism, see docs/decisions.md)")
     print("  Traceability & Governance (enabled org-wide): three governance profiles; Falcon-3 adds its own baseline policy"
           " to the Enforced profile's, has a Preliminary Design baseline that passed its checks, and one draft requirement"
-          " with no description that now fails the Required fields check (Governance Health, and the baseline preview"
+          " with no description that now fails the Required fields check (the Governance health tab of Project status, and the baseline preview"
           " under Project administration)")
     print("  Compliance standards: ASA-1 (assigned to Falcon-3 only), EN 60529 (opt-in, unassigned),"
           " ISO/IEC 27001 (applies to all projects — auto-assigned to Falcon-3 and Solstice Cloud,"

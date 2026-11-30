@@ -20912,3 +20912,31 @@ A freshly seeded demonstration had profile checks that every record passed, no p
 
 **Found while checking the new tab at phone width (core, Decided by: Agent).** Below about 430 px the top bar's controls wrapped inside its fixed height and were cut off; at 320 px Search and Notifications were off the screen. The bar no longer wraps: the organisation's title and the person's name give way (`CellText`), the controls are narrower below 560 px, where the account link shows an icon and keeps the name as its accessible name, and the title is left to the accessible name below 370 px. Pinned by `Components/Layout` (Header Fits Narrow Screens) and `narrow-header.spec.ts`.
 
+
+## Module 7 (Traceability & Governance) Phase 22: Project status holds Stages and Governance health (2026-11-30)
+
+**Decided by: User** (Q35): the stages page and Governance health are tabs of one page, with tooltips saying where each is found. Asked at the start of the phase:
+
+- **The page is called Project status (Decided by: User).** The released name "Delivery status" changes in the navigation, the page title and the documentation. The plan had proposed keeping it. An organisation or project that renamed the entry keeps its name.
+- **A project that has not used its stages, with Governance health on, has both tabs and opens on Governance health (Decided by: User).** The plan's "each tab offered only when it applies" would have left the default stage unreachable from the page.
+
+| Choice (**Decided by: Agent**) | Reason |
+| --- | --- |
+| The address (`/stage-phases`), the navigation key (`stage-phases`) and the notification target kind (`delivery_status`) are unchanged | They are released: bookmarks, stored navigation names and stored notifications keep working. |
+| A generic `TierAModuleDefinition.projectPageTabs` registration (`page`, `key`, `label`, `summary`, `subComponent`, `render`) | Core names no module, and another module can add a tab with no core edit. |
+| Module tabs, and the navigation entry they justify, are offered only when the stage usage read succeeds | That read needs a role in the project, as Governance health does. An organisation administrator with no role is offered neither, where the earlier navigation entry led to "not available". |
+| The tab strip is drawn only while a module adds a tab; the tab is kept in `?view=`; only the selected tab is mounted | A project without the module sees the page as before, and an unopened Health tab computes nothing. |
+| A stage notification opens `?view=stages` | A stage moved back to the first phase of the only stage leaves the stages "unused", and the bare address would then open on Governance health. |
+| The navigation entry carries a tooltip listing each tab; the health mode fields say where results appear | The discoverability Q35 asks for. |
+| The module's health route, navigation entry and `gauge` icon are removed with no redirect; Traceability is its one entry | Nothing of the module is released. |
+| The page title follows the name given to its navigation entry | It showed the built-in title whatever the entry was renamed to. |
+
+**Name overlap (risk, recorded).** "{Project} statuses" is also the organisation's vocabulary of project statuses (Proposed, Active and so on). The glossary states the difference.
+
+**Defect found by the browser run and fixed (Decided by: Agent).** The Notifications and Favourites pages applied responses in the order they arrived, so a slow unfiltered list replaced the results of a search typed meanwhile. Both use `useRequestSequence`, as the other paged lists do; a story on each fails without it.
+
+**Documentation screenshots (Decided by: Agent).** The module's screenshots and the stages page's were retaken. Screenshots of other features still show "Delivery status" in the navigation rail and are left for the User to decide: most also predate earlier navigation changes.
+
+**SOC 2.** Identify: which pages and entries are offered to whom. Verify: no endpoint, permission, sub-component gate, audit event or stored value changed; the health endpoint keeps its role and sub-component checks, and the tab and entry are narrower than before for a person with no role. Remediate: none.
+
+**Tests.** Stories `Pages/ProjectStatusPage`, `Components/Layout` (Project status entry), `Modules/Governance/GovernanceHealthTab`, `Modules/NotificationTargets`; `governance.spec.ts` (tab journey, health off, no role) and the stage, delivery plan and notification specs; `test_traceability_module.py` (one navigation entry).

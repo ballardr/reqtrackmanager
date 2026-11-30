@@ -4879,7 +4879,9 @@ const en = {
     loadFailed: "Could not load the workflows.",
   },
   stagePhases: {
-    title: "Delivery status",
+    title: "{Project} status",
+    stagesTab: "{Stage}s",
+    stagesSummary: "Each {stage}'s current phase, progress and expected dates.",
     stagesHeading: "{Project} {stage}s",
     componentsHeading: "By {component}",
     noStages: "This {project} has no {stage}s yet.",
@@ -4887,7 +4889,7 @@ const en = {
     settingsLink: "{Stage} and phase settings",
   },
   deliveryPlan: {
-    viewAria: "Delivery status view",
+    viewAria: "{Stage} view",
     viewTable: "Table view",
     viewTimeline: "Timeline view",
     stagesTable: "Status by {stage}",

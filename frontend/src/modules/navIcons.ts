@@ -14,7 +14,6 @@ import {
   Anchor,
   CircleHelp,
   Compass,
-  Gauge,
   Lightbulb,
   type LucideIcon,
   MessagesSquare,
@@ -46,7 +45,6 @@ const ICONS_BY_NAME: Record<string, LucideIcon> = {
   target: Target,
   "messages-square": MessagesSquare,
   lightbulb: Lightbulb,
-  gauge: Gauge,
   waypoints: Waypoints,
 };
 

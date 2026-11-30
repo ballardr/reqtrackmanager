@@ -1,9 +1,8 @@
 /**
- * Module: modules/traceability/GovernanceHealthPage
+ * Module: modules/traceability/GovernanceHealthTab
  *
- * The project's governance health, mounted at `/projects/:projectId/modules/traceability/health` (the "Governance Health"
- * nav-rail entry): progress per record category, the reviews that are due and the results of the baseline checks, served
- * live or from a stored snapshot.
+ * The Governance health tab of the project's status page (registered in `module.ts`): progress per record category, the
+ * reviews that are due and the results of the baseline checks, served live or from a stored snapshot.
  *
  * Responsibilities:
  * - Read the health (`projectGovernanceApi.health`) and draw its three sections, each with a heading and an empty state.
@@ -12,14 +11,13 @@
  * - Show a not-found message when the project's governance health is not available, and Retry for any other failed read.
  *
  * Design decisions: the figures arrive already restricted to the record types the viewer may read, so an empty section
- * means nothing is available to this viewer. A table's sort is local to the page because the three tables cannot share
+ * means nothing is available to this viewer. A table's sort is local to the tab because the three tables cannot share
  * the address's single sort parameter. A completion category's progress orders by its percentage and an outstanding
  * category, which has no percentage, orders last.
  *
  * Dependencies: `projectGovernanceApi`, `DirectoryTable`, `ProgressMeter`.
  */
 import { useCallback, useState } from "react";
-import { useParams } from "react-router-dom";
 
 import { ApiError } from "../../api/client";
 import { Badge } from "../../components/Badge";
@@ -31,7 +29,6 @@ import { ProgressMeter } from "../../components/ProgressMeter";
 import { Spinner } from "../../components/Spinner";
 import { cycleSort, type SortState } from "../../components/sortState";
 import { useStrings } from "../../context/TerminologyContext";
-import { useCurrentNavLabelOverride } from "../../context/NavLabelValue";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useMutation } from "../../hooks/useMutation";
 import { humanise } from "../../utils/humanise";
@@ -173,13 +170,11 @@ function ChecksSection({ health, labels }: { health: Health; labels: Map<string,
 }
 
 /**
- * The page; the project comes from the route.
+ * @param projectId The project whose health is shown.
  */
-export function GovernanceHealthPage() {
-  const { projectId = "" } = useParams();
+export function GovernanceHealthTab({ projectId }: { projectId: string }) {
   const strings = useStrings();
   const run = useMutation();
-  const navName = useCurrentNavLabelOverride();
   const [health, setHealth] = useState<Health | null>(null);
   const [problem, setProblem] = useState<"failed" | "not_found" | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -205,48 +200,39 @@ export function GovernanceHealthPage() {
     if (ok && next) setHealth(next);
   }
 
-  const title = navName ?? "Governance health";
-  let body;
   if (problem === "not_found" && !health) {
-    body = <p role="alert">Governance health is not available for this project.</p>;
-  } else if (problem === "failed" && !health) {
-    body = <LoadFailed message={strings.requestFailure.loadFailed("Governance health")} onRetry={() => { setProblem(null); void load(); }} />;
-  } else if (!health) {
-    body = <Spinner />;
-  } else {
-    const labels = new Map<string, string>([
-      ...health.categories.map((c): [string, string] => [c.artefact_type, c.label]),
-      ...health.reviews.map((r): [string, string] => [r.artefact_type, r.label]),
-    ]);
-    body = (
-      <>
+    return <p role="alert">Governance health is not available for this project.</p>;
+  }
+  if (problem === "failed" && !health) {
+    return <LoadFailed message={strings.requestFailure.loadFailed("Governance health")} onRetry={() => { setProblem(null); void load(); }} />;
+  }
+  if (!health) return <Spinner />;
+
+  const labels = new Map<string, string>([
+    ...health.categories.map((c): [string, string] => [c.artefact_type, c.label]),
+    ...health.reviews.map((r): [string, string] => [r.artefact_type, r.label]),
+  ]);
+  return (
+    <>
+      <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
         <div className="row" style={{ alignItems: "center" }}>
           <Badge>{HEALTH_MODE_LABEL[health.mode]}</Badge>
-          <span>{health.source === "live" ? "Live figures, read when this page opened." : `Snapshot taken ${new Date(health.computed_at).toLocaleString()}.`}</span>
+          <span>{health.source === "live" ? "Live figures, read when this tab opened." : `Snapshot taken ${new Date(health.computed_at).toLocaleString()}.`}</span>
           {health.stale && <Badge tone="warning">Stale</Badge>}
         </div>
-        <CollapsibleSection sectionKey="governance-health-categories" title="Categories" collapsible={false}>
-          <CategoriesTable categories={health.categories} />
-        </CollapsibleSection>
-        <CollapsibleSection sectionKey="governance-health-reviews-due" title="Reviews due" collapsible={false}>
-          <ReviewsTable reviews={health.reviews} />
-        </CollapsibleSection>
-        <CollapsibleSection sectionKey="governance-health-baseline-checks" title="Baseline checks" collapsible={false}>
-          <ChecksSection health={health} labels={labels} />
-        </CollapsibleSection>
-      </>
-    );
-  }
-
-  return (
-    <div className="stack">
-      <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
-        <h1 style={{ margin: 0 }}>{title}</h1>
-        {health?.can_refresh && (
+        {health.can_refresh && (
           <button type="button" className="btn" disabled={refreshing} onClick={() => void refresh()}>{refreshing ? "Refreshing…" : "Refresh now"}</button>
         )}
       </div>
-      {body}
-    </div>
+      <CollapsibleSection sectionKey="governance-health-categories" title="Categories" collapsible={false}>
+        <CategoriesTable categories={health.categories} />
+      </CollapsibleSection>
+      <CollapsibleSection sectionKey="governance-health-reviews-due" title="Reviews due" collapsible={false}>
+        <ReviewsTable reviews={health.reviews} />
+      </CollapsibleSection>
+      <CollapsibleSection sectionKey="governance-health-baseline-checks" title="Baseline checks" collapsible={false}>
+        <ChecksSection health={health} labels={labels} />
+      </CollapsibleSection>
+    </>
   );
 }

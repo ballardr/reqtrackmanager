@@ -26,7 +26,7 @@ test.describe("allowed stage phases", () => {
     const stages: { id: string; name: string }[] = await (await page.request.get(`${API}/projects/${project.projectId}/stages`, { headers })).json();
 
     await loginAs(page, email);
-    await page.goto(`/projects/${project.projectId}/stage-phases`);
+    await page.goto(`/projects/${project.projectId}/stage-phases?view=stages`);
     await page.getByRole("button", { name: "Table view" }).click();
 
     await test.step("the Review phase is unavailable, with its reason, and the others are choosable", async () => {

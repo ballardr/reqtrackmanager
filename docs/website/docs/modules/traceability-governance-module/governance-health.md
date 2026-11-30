@@ -4,12 +4,22 @@ sidebar_position: 55
 
 # Governance health
 
-**Governance health** shows what a project has achieved, in three parts: progress per record type, reviews due, and the results of the baseline checks. It is a page in the project's navigation, **Governance Health**, and is read by any project member.
+**Governance health** shows what a project has achieved, in three parts: progress per record type, reviews due, and the results of the baseline checks. It is a tab of the project's [Project status](../../core-features/stages-and-baselining.md#project-status) page, beside **Stages**, and is read by any project member.
+
+```mermaid
+flowchart TD
+    N["Project navigation: Project status"] --> U{"Does the project use its stages?"}
+    U -->|yes| S["Opens the Stages tab"]
+    U -->|no| G["Opens the Governance health tab"]
+    S <--> G
+```
+
+A project uses its stages once it has more than the default stage, or that stage has moved on or has an owner, a review deadline or a schedule, or component phases are on. Both tabs are always available while Governance health is on. The tooltip on the navigation entry names them.
 
 | Governance health |
 | --- |
 | Progress, reviews due and check results for the Falcon-3 Inspection Drone project, as a snapshot recomputed on change |
-| ![Governance health page showing a Snapshot on change badge, a Refresh now button and a Categories card listing Requirements, Change requests, Project stages, Decisions, Risks and other types with progress and record counts](../../../static/img/screenshots/governance-health.png) |
+| ![Project status page with the Governance health tab selected, showing a Snapshot on change badge, a Refresh now button and a Categories card listing Requirements, Change requests, Project stages, Decisions, Risks and other types with progress and record counts](../../../static/img/screenshots/governance-health.png) |
 
 ## What it shows
 

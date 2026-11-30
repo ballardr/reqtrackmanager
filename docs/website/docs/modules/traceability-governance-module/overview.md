@@ -73,7 +73,7 @@ The module has nine independently switchable parts, called [sub-components](../o
 | Governance | Approval policies | Roles that may also approve a record type | |
 | Governance | Review policies | Review interval, reminder lead and default owner | |
 | Governance | Baseline policies | Checks that run before a baseline | |
-| Governance | Governance health | The Governance health page and its settings | |
+| Governance | Governance health | The Governance health tab of Project status, and its settings | |
 | Traceability | Traceability rules | [Rules](./traceability-rules.md), the [requirement hierarchy](./requirement-hierarchy.md) and [record status](./status-and-enforcement.md) | |
 | Traceability | Traceability exceptions | [Approved departures](./exceptions.md) from a rule | Traceability rules |
 | Traceability | Traceability matrices | [Matrices, coverage, orphans and link columns](./matrices-and-coverage.md) | |
@@ -91,7 +91,7 @@ flowchart LR
     MOD --> PADM["Project Administration<br/>Governance"]
     MOD --> OADM["Organisation Administration<br/>Governance"]
     NAV --> TP["Traceability<br/>Coverage, Matrices, Hierarchy, Exceptions"]
-    NAV --> GH["Governance Health"]
+    NAV --> GH["Project status<br/>Stages, Governance health"]
     PADM --> PSET["Profiles, Approval policy, Review policy,<br/>Baseline policy, Traceability rules, Health"]
     OADM --> OSET["Profiles, Cross-project traceability, Health"]
 ```

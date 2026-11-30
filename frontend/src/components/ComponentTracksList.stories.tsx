@@ -20,7 +20,7 @@ const tracks = [
   buildComponentTrack({ component_id: "c2", stage_id: "s2", can_move: false, not_applicable: true }),
 ];
 
-/** The tracks of every component through the stages, with a picker each; shared by project administration and the Delivery status page. */
+/** The tracks of every component through the stages, with a picker each; shared by project administration and the Project status page. */
 const meta: Meta<typeof ComponentTracksList> = {
   title: "Components/ComponentTracksList",
   component: ComponentTracksList,

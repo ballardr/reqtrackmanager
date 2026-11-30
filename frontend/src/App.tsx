@@ -42,7 +42,7 @@ const HelpRedirectPage = lazyComponent(() => import("./pages/HelpRedirectPage"),
 const ReportRunPage = lazyComponent(() => import("./pages/ReportRunPage"), "ReportRunPage");
 const ProjectActionsPage = lazyComponent(() => import("./pages/ProjectActionsPage"), "ProjectActionsPage");
 const ProjectAdminPage = lazyComponent(() => import("./pages/ProjectAdminPage"), "ProjectAdminPage");
-const ProjectStagePhasesPage = lazyComponent(() => import("./pages/ProjectStagePhasesPage"), "ProjectStagePhasesPage");
+const ProjectStatusPage = lazyComponent(() => import("./pages/ProjectStatusPage"), "ProjectStatusPage");
 const OrgFilesPage = lazyComponent(() => import("./pages/OrgFilesPage"), "OrgFilesPage");
 const ProjectFilesPage = lazyComponent(() => import("./pages/ProjectFilesPage"), "ProjectFilesPage");
 const ProjectHistoryPage = lazyComponent(() => import("./pages/ProjectHistoryPage"), "ProjectHistoryPage");
@@ -171,7 +171,7 @@ function ProtectedRoutes() {
         <Route path="/projects/:projectId/actions/:actionId" element={<ActionDetailPage />} />
         <Route path="/projects/:projectId/files" element={<ProjectFilesPage />} />
         <Route path="/projects/:projectId/admin/:group?/:section?" element={<ProjectAdminPage />} />
-        <Route path="/projects/:projectId/stage-phases" element={<ProjectStagePhasesPage />} />
+        <Route path="/projects/:projectId/stage-phases" element={<ProjectStatusPage />} />
         <Route path="/projects/:projectId/history" element={<ProjectHistoryPage />} />
         <Route path="/projects/:projectId/report-layouts/:layoutId" element={<ReportLayoutDesignerPage />} />
         <Route path="/projects/:projectId/report-packs/:packId" element={<ReportPackPage />} />

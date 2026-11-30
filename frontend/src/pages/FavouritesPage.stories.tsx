@@ -184,3 +184,27 @@ export const TreeViewRendersHierarchy: Story = {
 
 export const LightTheme: Story = { ...FavouritedProjects, globals: { theme: "light" } };
 export const DarkTheme: Story = { ...FavouritedProjects, globals: { theme: "dark" } };
+
+/** The unfiltered list answering after the search does not replace the search results. */
+export const ALateEarlierAnswerIsIgnored: Story = {
+  beforeEach: () => {
+    let answerFirst: () => void = () => {};
+    const first = new Promise<{ items: ReturnType<typeof buildProjectListItem>[]; total: number }>((resolve) => {
+      answerFirst = () => resolve({ items: [buildProjectListItem({ id: "p-old", name: "Earlier list", is_favorite: true })], total: 1 });
+    });
+    spyOn(api, "getPage").mockImplementation(async (path: string): Promise<never> => {
+      if (!path.includes("search=")) return first as Promise<never>;
+      // The first request answers only after the search has.
+      setTimeout(answerFirst, 20);
+      return { items: [buildProjectListItem({ id: "p-new", name: "Search result", is_favorite: true })], total: 1 } as never;
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(await canvas.findByRole("textbox", { name: "Search projects" }), "x");
+    await expect(await canvas.findByText("Search result")).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await expect(canvas.queryByText("Earlier list")).not.toBeInTheDocument();
+    await expect(canvas.getByText("Search result")).toBeInTheDocument();
+  },
+};

@@ -66,7 +66,7 @@ export function ProjectNavSection({
     return (
       <NavRailLink
         key={item.key} to={item.to} exact={item.exact} label={item.label} icon={item.icon}
-        railCollapsed={collapsed} onNavigate={onNavigate}
+        help={item.help} railCollapsed={collapsed} onNavigate={onNavigate}
       />
     );
   }
