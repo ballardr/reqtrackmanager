@@ -97,7 +97,9 @@ export function DetailLayout({
         <ModuleRecordCard key={`${module.key}:${card.key}:${record.artefactId}`} card={card} record={record} rank={card.rank} />
       )))
     : [];
-  const all = added.length > 0 ? <>{children}{added}</> : children;
+  // The same tree whether or not a module card exists yet: card ordering keys each element by its place in it, so a
+  // wrapper that appeared with the first module card would remount the whole page and lose whatever was typed or open.
+  const all = <>{children}{added}</>;
   const ordered = orderCards ? orderDetailChildren(all) : all;
   const content = pictures ? <MarkdownImageSourceProvider files={pictures.files} upload={pictures.upload}>{ordered}</MarkdownImageSourceProvider> : ordered;
 

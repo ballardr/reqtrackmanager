@@ -543,7 +543,10 @@ def _edit(client, token, project_id, requirement: dict, **changes):
     return client.put(f"/api/v1/projects/{project_id}/requirements/{requirement['id']}", json=body, headers=auth_headers(token))
 
 
-def test_the_interval_caps_a_requirements_review_date_when_it_is_set_or_changed(client, admin_token):
+def test_the_interval_caps_a_requirements_review_date_when_it_is_set_or_changed(client, admin_token, monkeypatch):
+    # The server measures the interval from the day of the request; state the day the dates here are counted from, so a
+    # run that passes midnight UTC after this module loaded judges the same day.
+    monkeypatch.setitem(client.headers, "X-Client-Date", TODAY.isoformat())
     org, project, token = _world(client, admin_token, "Review Interval Cap Org")
     pid = project["id"]
     far = _requirement(client, token, pid, review_date=TODAY + timedelta(days=200), name="Far")

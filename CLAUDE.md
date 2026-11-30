@@ -164,6 +164,15 @@ def calculate_total(items: list[Item]) -> Decimal:
 - A new or changed MCP tool updates the agent skill in the same change. Core tools (`mcp-server/server.py`): update `mcp-server/skill/reqtrack-mcp/SKILL.md` and run `python scripts/generate_skill_reference.py` in `mcp-server/`. Module tools (a `mcp_tools` entry or a `ReportDefinition`, which becomes a tool without touching `mcp-server/`): update the module's `mcp_guidance.md` if the workflow changes and run `python scripts/generate_mcp_module_tools_reference.py` in `backend/`.
 - `mcp-server/tests/test_skill.py` and `backend/tests/test_mcp_skill_reference.py` fail when this is skipped. Fix the skill, never the test. A module that declares MCP tools must set `ModuleDefinition.mcp_guidance` (see `docs/mcp-server.md`'s "Agent skill").
 
+## MCP Tools Are Verified With an AI Client
+
+- Every plan that adds or changes an MCP tool (core or module) has a phase, before its security review phase, that starts the local stack and the local MCP server and has an AI exercise each new or changed tool.
+- The tester is a fresh AI session with no repository context, given tasks in plain language, so it relies only on tool names, descriptions and schemas. Running this phase is the instruction to start that session.
+- Use locally seeded data and a temporary access token only, never a shared or production deployment, and revoke the token afterwards.
+- Fix each failure within the phase and run it again; record the outcome per tool (tool, task, result) in `docs/decisions.md`.
+- A plan without this phase, where it applies, is not complete, and its Status table counts it.
+- Reason: tool tests can pass while a client rejects every tool or an AI cannot work out how to call one.
+
 ## Human-Readable Codes on Every Item Type
 
 - Every item type a user can create, link to or refer to (every registered artefact type: core and module) must have a project-scoped, human-readable code in the `PREFIX-nnn` shape (`REQ-001`, `DEC-003`, `RSK-002`, `FND-001`, `ENG-001`), so it can be named in conversation, found from the other side of a link, and cited in a report. A new item type ships with its code in the same change.

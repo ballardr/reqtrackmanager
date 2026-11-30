@@ -82,8 +82,15 @@ def resolve_project_policy(db: Session, project_id: uuid.UUID, seam: GovernanceS
 
     Returns:
         The first active project-level resolver's non-`None` answer, in registry order; `None` when no resolver
-        answers, which means the built-in default applies.
+        answers, which means the built-in default applies. Kept for the rest of a `memoize_module_state()` block, since
+        each kind of baseline and approval asks it again.
     """
+    return _seam_policy(db, project_id, seam)
+
+
+@registry.scoped_memo
+def _seam_policy(db: Session, project_id: uuid.UUID, seam: GovernanceSeam) -> Any | None:
+    """The resolution behind `resolve_project_policy`."""
     for module_key, resolver in registry.get_policy_resolvers(seam):
         if resolver.resolve_project is None or not registration_active(db, project_id, module_key, resolver.sub_component):
             continue

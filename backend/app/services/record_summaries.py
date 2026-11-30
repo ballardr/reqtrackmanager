@@ -13,6 +13,8 @@ Design decisions:
 - Core types (`requirement`, `requirement_action`, `change_request`) have no provider registration, so they are read here
   through `services.link_graph.core_summaries`, the reader the link graph uses; every other type goes through its module,
   which applies its own visibility and enablement rules, so core never imports a module.
+- Inside `memoize_module_state()` a record's summary is read once, since rule evaluation, link columns, matrices and
+  coverage ask about the same records again and again; the block must not change records.
 - Nothing here checks the caller's permissions: a caller that shows the result to a person applies the type's `view`
   permission first.
 
@@ -32,7 +34,7 @@ from app.models.enums import CORE_ARTEFACT_TYPES, ArtefactType
 from app.models.requirement import Requirement
 from app.models.requirement_action import RequirementAction
 from app.modules import registry
-from app.modules.registry import ArtefactSummary
+from app.modules.registry import ArtefactSummary, module_state_memo
 from app.services.link_graph import core_summaries
 
 _CORE_ID_COLUMNS = {
@@ -47,6 +49,13 @@ def has_summaries(artefact_type: str) -> bool:
     return artefact_type in CORE_ARTEFACT_TYPES or registry.has_artefact_summary_provider(artefact_type)
 
 
+def _cache(project_id: uuid.UUID, artefact_type: str) -> tuple[dict[uuid.UUID, ArtefactSummary | None], list[uuid.UUID]] | None:
+    """The memoised block's `(summary by id, or None for an id not visible; the ids of the whole list once read)` for
+    one type of one project, or `None` outside a block."""
+    memo = module_state_memo()
+    return None if memo is None else memo.setdefault(("record_summaries", project_id, artefact_type), ({}, []))
+
+
 def list_summaries(db: Session, project_id: uuid.UUID, artefact_type: str) -> list[ArtefactSummary]:
     """Every record of `artefact_type` that project `project_id` holds itself.
 
@@ -59,6 +68,18 @@ def list_summaries(db: Session, project_id: uuid.UUID, artefact_type: str) -> li
         The summaries, archived records included (each carries `is_archived`); empty when the type has none, cannot be
         listed or its module is off for the project.
     """
+    cache = _cache(project_id, artefact_type)
+    if cache is not None and cache[1]:
+        return [s for s in (cache[0].get(i) for i in cache[1]) if s is not None]
+    found = _list_summaries(db, project_id, artefact_type)
+    if cache is not None:
+        cache[0].update({s.id: s for s in found})
+        cache[1].extend(s.id for s in found)
+    return found
+
+
+def _list_summaries(db: Session, project_id: uuid.UUID, artefact_type: str) -> list[ArtefactSummary]:
+    """The read behind `list_summaries`."""
     columns = _CORE_ID_COLUMNS.get(artefact_type)
     if columns is None:
         return [s for s in registry.list_artefact_summaries(db, project_id, artefact_type) if s.project_id == project_id]
@@ -77,6 +98,21 @@ def read_summaries(
     """
     if not ids:
         return {}
+    cache = _cache(project_id, artefact_type)
+    if cache is None:
+        return _read_summaries(db, project_id, artefact_type, ids)
+    known = cache[0]
+    missing = [i for i in dict.fromkeys(ids) if i not in known]
+    if missing:
+        found = _read_summaries(db, project_id, artefact_type, missing)
+        known.update({i: found.get(i) for i in missing})
+    return {i: s for i, s in ((i, known[i]) for i in ids) if s is not None}
+
+
+def _read_summaries(
+    db: Session, project_id: uuid.UUID, artefact_type: str, ids: Sequence[uuid.UUID],
+) -> dict[uuid.UUID, ArtefactSummary]:
+    """The read behind `read_summaries`."""
     if artefact_type in CORE_ARTEFACT_TYPES:
         return core_summaries(db, [project_id], artefact_type, list(ids))
     return registry.get_artefact_summaries_in_project(db, project_id, artefact_type, ids) or {}

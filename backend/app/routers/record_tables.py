@@ -76,6 +76,7 @@ from app.services.record_tables import (
     table_csv,
     update_row,
 )
+from app.services.request_memo import memoized_reads
 from app.services.tags import TagFilter
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}/records/{record_type}", tags=["record-tables"])
@@ -155,7 +156,7 @@ def record_columns(
     )
 
 
-@router.get("/extensions", response_model=RecordExtensionsOut)
+@router.get("/extensions", response_model=RecordExtensionsOut, dependencies=[Depends(memoized_reads)])
 def record_extensions_for(
     project_id: UUID, record_type: str,
     record_id: list[UUID] = Query([], max_length=MAX_GRID_ROWS, description="The records to report values and matches for."),

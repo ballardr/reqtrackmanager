@@ -44,6 +44,32 @@ export const OpensAndDownloadsAMatrix: Story = {
   },
 };
 
+/** Generating again and downloading each say they are working; the previous rows stay until the next arrive. */
+export const SaysWhenItIsGeneratingAndDownloading: Story = {
+  beforeEach: () => {
+    mockApis();
+    let views = 0;
+    spyOn(api, "get").mockImplementation(async (path: string) => {
+      if (path.endsWith("/matrices/options")) return buildMatrixOptions();
+      if (path.endsWith("/matrices")) return { can_manage: true, matrices: [buildMatrix()] };
+      if (path.includes("/view?")) return views++ === 0 ? buildChain() : new Promise(() => {});
+      throw new Error(`Unmocked GET: ${path}`);
+    });
+    spyOn(api, "getForBlob").mockReturnValue(new Promise(() => {}));
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Requirements to actions" }));
+    await canvas.findByRole("table", { name: "Traceability matrix" });
+    await userEvent.click(canvas.getByRole("button", { name: "Matrix actions" }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "PDF" }));
+    await expect(await canvas.findByText("Preparing the download…")).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Gaps only" }));
+    await expect(await canvas.findByText("Generating the matrix…")).toBeInTheDocument();
+    await expect(canvas.getByRole("table", { name: "Traceability matrix" })).toBeInTheDocument();
+  },
+};
+
 /** A person who may not manage matrices can still generate one, saved or not. */
 export const ReadOnly: Story = {
   beforeEach: () => { mockApis(false); },

@@ -8,12 +8,15 @@
  * - Generate the matrix for the chosen layout, gap filter, project scope and first-column list filters.
  * - Download it in each format the server writes, with the same choices.
  *
- * Design decisions: the choices live in the address, so a matrix comes back as it was left after a visit to a record. The
- * filter panel is on top because a matrix needs the page's width.
+ * Design decisions:
+ * - The choices live in the address, so a matrix comes back as it was left after a visit to a record.
+ * - The filter panel is on top because a matrix needs the page's width.
+ * - Generating and downloading read every link, which takes seconds on a large project: each shows an indicator, the
+ *   previous rows stay dimmed while the next are generated, and only the answer to the latest choice is drawn.
  *
  * Dependencies: `matrixApi`, `MatrixResult`, `TagFilterField`, `useProjectScope`.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { REPORT_FORMAT } from "../../api/reportFormats";
 import type { ReportFileKind } from "../../api/reports";
@@ -63,33 +66,46 @@ export function MatrixViewer({
   const [limit, setLimit] = useState(PAGE);
   const [view, setView] = useState<MatrixView | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  const [generating, setGenerating] = useState(true);
+  const [downloading, setDownloading] = useState(false);
+  const latestRequest = useRef(0);
 
   const filters = addSharedListFilters(new URLSearchParams(), tagFilter, projectScope).toString();
   const query = { layout, gapsOnly, filters };
   const targetKey = JSON.stringify(target);
 
   useLoadOnChange(async () => {
+    // A large matrix takes seconds, so an answer to an earlier choice can arrive after a later one: only the latest counts.
+    const request = (latestRequest.current += 1);
+    setGenerating(true);
     try {
-      setView(await matrixApi.view(projectId, target, { ...query, limit }));
+      const generated = await matrixApi.view(projectId, target, { ...query, limit });
+      if (request !== latestRequest.current) return;
+      setView(generated);
       setFailure(null);
     } catch (err) {
+      if (request !== latestRequest.current) return;
       setView(null);
       setFailure(toErrorMessage(err, "The matrix could not be generated."));
     }
+    setGenerating(false);
   }, [projectId, targetKey, layout, gapsOnly, filters, limit]);
 
   async function download(format: ReportFileKind) {
+    setDownloading(true);
     try {
       downloadBlob(await matrixApi.export(projectId, target, query, format), filename(name, format));
       showToast(`Matrix downloaded as ${REPORT_FORMAT[format].label}.`);
     } catch (err) {
       showToast(toErrorMessage(err, "The matrix could not be downloaded."), "error");
+    } finally {
+      setDownloading(false);
     }
   }
 
   const items: ActionMenuItem[] = FORMATS.map((format) => ({
     key: format, label: REPORT_FORMAT[format].label, title: REPORT_FORMAT[format].title, group: "Download",
-    onSelect: () => void download(format),
+    onSelect: () => void download(format), disabled: downloading,
   }));
   const total = view?.total_rows ?? 0;
   const shown = view?.rows.length ?? 0;
@@ -109,7 +125,9 @@ export function MatrixViewer({
         <ActionMenu triggerLabel="Matrix actions" items={items} />
       </FilterPanel>
       {failure && <p role="alert">{failure}</p>}
-      {!view && !failure && <Spinner />}
+      {generating && !failure && <Spinner label="Generating the matrix…" />}
+      {downloading && <Spinner label="Preparing the download…" />}
+      <div className="stack" aria-busy={generating} style={generating && view ? { opacity: 0.55 } : undefined}>
       {view?.layout === "chain" && (
         <>
           <p className="text-muted" style={{ margin: 0 }}>
@@ -127,6 +145,7 @@ export function MatrixViewer({
           <GridTable view={view} projectId={projectId} />
         </>
       )}
+      </div>
       {view && shown < total && limit < MAX_ROWS && (
         <button type="button" className="btn" style={{ alignSelf: "center" }} onClick={() => setLimit((current) => Math.min(MAX_ROWS, current + PAGE))}>
           Show more ({shown}/{total})

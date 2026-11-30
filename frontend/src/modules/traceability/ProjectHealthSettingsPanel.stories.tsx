@@ -25,7 +25,7 @@ const USERS: OrgUser[] = [
 const INHERITING: HealthSettings = {
   can_manage: true, mode: "on_demand", mode_source: "organization", interval_hours: 24, interval_source: "default",
   own_mode: null, own_interval_hours: null, organization_mode: "on_demand", organization_interval_hours: 24,
-  checks_runner: null, runner_problem: null, interval_options: OPTIONS, on_demand_record_limit: 300, checks_enabled: true,
+  checks_runner: null, runner_problem: null, interval_options: OPTIONS, on_demand_record_limit: 4000, checks_enabled: true,
 };
 
 function mockReads(settings: HealthSettings) {

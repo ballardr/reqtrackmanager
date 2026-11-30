@@ -15,8 +15,9 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
+from sqlalchemy import event
 
-from app.database import SessionLocal
+from app.database import SessionLocal, engine
 from app.models.custom_role import CustomRoleDefinition, CustomRolePermission, GroupCustomRoleGrant, UserCustomRoleGrant
 from app.models.enums import PermissionLevel
 from app.models.module_role import UserModuleRole
@@ -25,7 +26,12 @@ from app.models.user import User
 from app.modules import registry as module_registry
 from app.modules.registry import ModuleDefinition, ModuleRoleDefinition, build_registry
 from app.services.permissions import ADMINISTRATIVE_PERMISSIONS, encode_permission
-from app.services.rbac import get_effective_permissions, permission_satisfied, require_permission
+from app.services.rbac import (
+    get_effective_permissions,
+    memoize_user_lookups,
+    permission_satisfied,
+    require_permission,
+)
 from tests.conftest import auth_headers, create_org_admin_in, create_org_user, create_project
 
 FAKE_MODULE_KEY = "fake_permissions_test_module"
@@ -545,3 +551,27 @@ def test_require_permission_raises_construction_error_without_scope_path_param(c
         assert exc_info.value.status_code == 500
     finally:
         db.close()
+
+
+def test_a_memoised_read_resolves_a_persons_permissions_once_per_scope(client, admin_token):
+    org, org_admin_token = create_org_admin_in(client, admin_token, "Memoised Permissions Org")
+    project = create_project(client, org_admin_token, org["id"])
+    user_id = uuid_lib.UUID(create_org_user(client, org_admin_token, org["id"], "memoised_perms@example.com", role="member"))
+    project_id = uuid_lib.UUID(project["id"])
+    statements: list[str] = []
+
+    def count(_conn, _cursor, statement, *_args):
+        statements.append(statement)
+
+    with SessionLocal() as db:
+        with memoize_user_lookups():
+            first = get_effective_permissions(db, user_id, project_id=project_id)
+            first.add("changed by a caller")
+            event.listen(engine, "before_cursor_execute", count)
+            try:
+                second = get_effective_permissions(db, user_id, project_id=project_id)
+            finally:
+                event.remove(engine, "before_cursor_execute", count)
+        assert "changed by a caller" not in second
+        assert not [s for s in statements if "custom_role" in s or "module_roles" in s]
+

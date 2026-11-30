@@ -78,10 +78,10 @@ DEFAULT_AUDIT_ENTITY_TYPE = "governance_health_default"
 REFRESH_AUDIT_ENTITY_TYPE = "governance_health"
 
 #: Records in a project (all governed types) above which on-demand health is advised against while baseline checks are
-#: enabled: the checks capture every record of every baseline type, about 3 ms a record, which leaves the 1 s list budget at
-#: about 300 records. The figures alone (without checks) stay under 0.5 s at 50,000 records. Measured in process at T2 to T4
-#: and re-measured by `perf/loadgen/scenarios.py`'s `governance_health` scenario (`docs/decisions.md`).
-ON_DEMAND_GUIDANCE_RECORDS = 300
+#: enabled: with every check on, `perf/loadgen/scenarios.py`'s `governance_health_checks` scenario answers in 0.4 s at 800
+#: records, 1.7 s at 7,700 and 9 s at 38,000 (Docker on a developer machine), which crosses the 1 s list budget at about
+#: 4,000 (`docs/decisions.md`). The figures alone, without checks, stay interactive at every measured size.
+ON_DEMAND_GUIDANCE_RECORDS = 4000
 
 #: Audit entity types besides the governed record types that change what the figures say.
 _POLICY_EVENT_TYPES = (
@@ -600,13 +600,18 @@ def refresh_snapshot(db: Session, project: Project, *, actor: User | None) -> Go
         checks_by = None if problem else db.get(User, settings.checks_runner_id)
     elif actor is not None:
         checks_by = actor
-    figures = Figures(categories=tuple(compute_categories(db, project)), reviews=tuple(compute_reviews(db, project, started.date())))
+    # Figures and checks only read (the snapshot row is written afterwards), so their repeated lookups are kept.
+    with registry.memoize_module_state():
+        figures = Figures(
+            categories=tuple(compute_categories(db, project)), reviews=tuple(compute_reviews(db, project, started.date())),
+        )
     run_by_id: uuid.UUID | None = None
     run_at: datetime | None = None
     if not checks_enabled(db, project):
         checks = ChecksFigure("not_enabled")
     elif checks_by is not None:
-        checks = compute_checks(db, project, checks_by)
+        with registry.memoize_module_state():
+            checks = compute_checks(db, project, checks_by)
         run_by_id, run_at = checks_by.id, started
     else:
         earlier = figures_from_json(previous.payload).checks if previous is not None else ChecksFigure("not_run")

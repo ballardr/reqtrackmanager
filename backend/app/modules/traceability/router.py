@@ -96,8 +96,12 @@ from app.modules.traceability.schemas import (
 from app.services import approval_policy as core_approval
 from app.services.principals import principal_out
 from app.services.rbac import require_org_module_enabled, require_org_subcomponent_enabled, require_permission
+from app.services.request_memo import memoized_reads
 
-router = APIRouter(prefix=f"/api/v1/orgs/{{organization_id}}/modules/{TRACEABILITY_MODULE_KEY}", tags=["traceability"])
+router = APIRouter(
+    prefix=f"/api/v1/orgs/{{organization_id}}/modules/{TRACEABILITY_MODULE_KEY}", tags=["traceability"],
+    dependencies=[Depends(memoized_reads)],
+)
 
 router.include_router(health_router.org_routes)
 router.include_router(rules_router.org_routes)

@@ -14,7 +14,8 @@ version rows; a module's records are captured only through its provider and only
 project; a manual baseline captures only the types the person may snapshot.
 
 Before anything is approved or captured, the checks the project's baseline policy enables run over the records the
-baseline would hold (`check_baseline`). One failing check refuses the whole baseline with every failure listed
+baseline would hold (`check_baseline`), read as ids only (`BaselineSnapshotProvider.ids`): content is built only when a
+baseline is stored, and then only for the records the checks covered. One failing check refuses the whole baseline with every failure listed
 (`BaselineRefused`); nothing is approved, locked or stored. The checks are the `BaselineCheckProvider`s modules register,
 chosen by the `GovernanceSeam.BASELINE` policy; with none enabled no check runs. The same checks can run when a person
 approves one record (`check_record_approval`) and, beside the stage checks, when the review deadline approves a stage.
@@ -38,9 +39,9 @@ from app.models.user import User
 from app.modules.registry import (
     BaselineSnapshotContext,
     BaselineSnapshotProvider,
-    BaselineSnapshotRecord,
     get_baseline_snapshot_providers,
     is_module_enabled_for_project,
+    memoize_module_state,
 )
 from app.modules.seams import BaselineCheckContext, BaselineCheckProvider, BaselinePolicy, GovernanceSeam
 from app.services import approval_separation, governance_seams
@@ -166,15 +167,17 @@ def check_baseline(
     chosen = active_checks(db, project, kind, automated=automated) if checks is None else checks
     context = BaselineCheckContext(project_id=project.id, kind=kind, actor_id=actor_id, automated=automated)
     failures: list[BaselineFailure] = []
-    for key, provider in chosen:
-        wanted = provider.artefact_types or tuple(records)
-        inputs = {t: records[t] for t in wanted if records.get(t)}
-        if not inputs:
-            continue
-        failures.extend(
-            BaselineFailure(key, provider.name, f.artefact_type, f.artefact_id, f.code, f.message)
-            for f in provider.check(db, context, inputs)
-        )
+    # Checks only read, and none changes module settings, so the lookups they repeat per type and rule are kept.
+    with memoize_module_state():
+        for key, provider in chosen:
+            wanted = provider.artefact_types or tuple(records)
+            inputs = {t: records[t] for t in wanted if records.get(t)}
+            if not inputs:
+                continue
+            failures.extend(
+                BaselineFailure(key, provider.name, f.artefact_type, f.artefact_id, f.code, f.message)
+                for f in provider.check(db, context, inputs)
+            )
     return sorted(failures, key=lambda f: (f.check_key, f.artefact_type, f.code, str(f.artefact_id)))
 
 
@@ -194,11 +197,12 @@ def check_record_approval(db: Session, project: Project, actor: User, artefact_t
     Raises:
         HTTPException: 409 with `{message, failures[]}` (`refusal_detail`) when a check fails.
     """
-    checks = active_checks(db, project, "approval")
-    if not checks:
-        return
-    db.flush()
-    failures = check_baseline(db, project, "approval", actor.id, {artefact_type: [record_id]}, checks=checks)
+    with memoize_module_state():
+        checks = active_checks(db, project, "approval")
+        if not checks:
+            return
+        db.flush()
+        failures = check_baseline(db, project, "approval", actor.id, {artefact_type: [record_id]}, checks=checks)
     if failures:
         raise HTTPException(status.HTTP_409_CONFLICT, refusal_detail(BaselineRefused(failures, kind="approval")))
 
@@ -229,19 +233,17 @@ def _stage_scope(db: Session, project: Project, stage: ProjectStage, component_i
     return label, list(db.scalars(query).all())
 
 
-def _capture_module_records(
+def _module_record_ids(
     db: Session, project: Project, context: BaselineSnapshotContext, providers: dict[str, BaselineSnapshotProvider],
-) -> dict[str, list[BaselineSnapshotRecord]]:
-    """What each provider captures now, so the checks and the baseline read the same records."""
-    return {artefact_type: provider.snapshot(db, project, context) for artefact_type, provider in providers.items()}
-
-
-def _record_ids(
-    requirement_ids: Sequence[UUID], captured: Mapping[str, Sequence[BaselineSnapshotRecord]],
 ) -> dict[str, list[UUID]]:
+    """The ids each provider would capture now, without capturing them."""
+    return {artefact_type: provider.ids(db, project, context) for artefact_type, provider in providers.items()}
+
+
+def _record_ids(requirement_ids: Sequence[UUID], module_ids: Mapping[str, Sequence[UUID]]) -> dict[str, list[UUID]]:
     """The ids a baseline would hold, by type, for the checks."""
     ids: dict[str, list[UUID]] = {REQUIREMENT_ITEM_TYPE: list(requirement_ids)}
-    ids.update({t: [r.item_id for r in records] for t, records in captured.items()})
+    ids.update({t: list(found) for t, found in module_ids.items()})
     return ids
 
 
@@ -279,8 +281,8 @@ def preview_checks(
         requirement_ids = [r.id for r in requirements]
     else:
         context, providers, requirement_ids = _manual_scope(db, project, actor)
-    captured = _capture_module_records(db, project, context, providers)
-    return checks, check_baseline(db, project, kind, actor.id, _record_ids(requirement_ids, captured), checks=checks)
+    module_ids = _module_record_ids(db, project, context, providers)
+    return checks, check_baseline(db, project, kind, actor.id, _record_ids(requirement_ids, module_ids), checks=checks)
 
 
 def _manual_scope(
@@ -324,28 +326,30 @@ def evaluate_checks(db: Session, project: Project, actor: User) -> CheckEvaluati
     Returns:
         The checks, the records they covered and the failures (each once); empty when the policy enables no check.
     """
-    runs: list[tuple[BaselineKindName, bool, list[tuple[str, BaselineCheckProvider]]]] = [
-        ("stage", False, active_checks(db, project, "stage")),
-        ("stage", True, active_checks(db, project, "stage", automated=True)),
-        ("manual", False, active_checks(db, project, "manual")),
-        ("approval", False, active_checks(db, project, "approval")),
-    ]
-    chosen = list({key: provider for _, _, checks in runs for key, provider in checks}.items())
-    if not chosen:
-        return CheckEvaluation([], {}, [])
-    context, providers, requirement_ids = _manual_scope(db, project, actor)
-    ids = _record_ids(requirement_ids, _capture_module_records(db, project, context, providers))
-    found: dict[tuple[str, str, UUID, str], BaselineFailure] = {}
-    done: set[tuple[BaselineKindName, tuple[str, ...]]] = set()
-    for kind, automated, checks in runs:
-        signature = (kind, tuple(key for key, _ in checks))
-        if not checks or signature in done:
-            continue
-        done.add(signature)
-        for failure in check_baseline(db, project, kind, actor.id, ids, checks=checks, automated=automated):
-            found.setdefault((failure.check_key, failure.artefact_type, failure.artefact_id, failure.message), failure)
-    failures = sorted(found.values(), key=lambda f: (f.check_key, f.artefact_type, f.code, str(f.artefact_id)))
-    return CheckEvaluation(chosen, {t: len(v) for t, v in ids.items()}, failures)
+    # Read only: one block, so the records, links and policy a check reads are read once across the kinds.
+    with memoize_module_state():
+        runs: list[tuple[BaselineKindName, bool, list[tuple[str, BaselineCheckProvider]]]] = [
+            ("stage", False, active_checks(db, project, "stage")),
+            ("stage", True, active_checks(db, project, "stage", automated=True)),
+            ("manual", False, active_checks(db, project, "manual")),
+            ("approval", False, active_checks(db, project, "approval")),
+        ]
+        chosen = list({key: provider for _, _, checks in runs for key, provider in checks}.items())
+        if not chosen:
+            return CheckEvaluation([], {}, [])
+        context, providers, requirement_ids = _manual_scope(db, project, actor)
+        ids = _record_ids(requirement_ids, _module_record_ids(db, project, context, providers))
+        found: dict[tuple[str, str, UUID, str], BaselineFailure] = {}
+        done: set[tuple[BaselineKindName, tuple[str, ...]]] = set()
+        for kind, automated, checks in runs:
+            signature = (kind, tuple(key for key, _ in checks))
+            if not checks or signature in done:
+                continue
+            done.add(signature)
+            for failure in check_baseline(db, project, kind, actor.id, ids, checks=checks, automated=automated):
+                found.setdefault((failure.check_key, failure.artefact_type, failure.artefact_id, failure.message), failure)
+        failures = sorted(found.values(), key=lambda f: (f.check_key, f.artefact_type, f.code, str(f.artefact_id)))
+        return CheckEvaluation(chosen, {t: len(v) for t, v in ids.items()}, failures)
 
 
 def create_baseline_for_stage(
@@ -378,12 +382,12 @@ def create_baseline_for_stage(
         kind=BaselineKind.STAGE.value, stage_id=stage.id, component_id=component_id, actor_id=actor.id
     )
     providers = enabled_snapshot_providers(db, project)
-    captured: dict[str, list[BaselineSnapshotRecord]] | None = None
+    checked: dict[str, list[UUID]] | None = None
     checks = active_checks(db, project, "stage", automated=automated)
     if checks:
-        captured = _capture_module_records(db, project, context, providers)
+        checked = _module_record_ids(db, project, context, providers)
         failures = check_baseline(
-            db, project, "stage", actor.id, _record_ids([r.id for r in requirements], captured), checks=checks,
+            db, project, "stage", actor.id, _record_ids([r.id for r in requirements], checked), checks=checks,
             automated=automated,
         )
         if failures:
@@ -429,7 +433,7 @@ def create_baseline_for_stage(
                 requirement_version_id=current_version.id,
             )
         )
-    add_module_items(db, baseline, project, context, providers, captured)
+    add_module_items(db, baseline, project, context, providers, checked)
     return baseline
 
 
@@ -456,7 +460,7 @@ def add_module_items(
     project: Project,
     context: BaselineSnapshotContext,
     providers: dict[str, BaselineSnapshotProvider],
-    captured: Mapping[str, Sequence[BaselineSnapshotRecord]] | None = None,
+    checked: Mapping[str, Sequence[UUID]] | None = None,
 ) -> dict[str, int]:
     """Runs the given providers and stores what they capture as items of the baseline.
 
@@ -466,15 +470,18 @@ def add_module_items(
         project: The project being baselined.
         context: What is being baselined and for whom.
         providers: `{artefact type: provider}`, from `enabled_snapshot_providers`.
-        captured: What the providers already captured for the checks (`_capture_module_records`), stored as it is so the
-            checks and the baseline hold the same records; `None` captures now.
+        checked: The ids the checks covered, by type (`_module_record_ids`). Only those are stored, so a record created
+            while the checks ran never enters a baseline unchecked; `None` (no check ran) stores every record.
 
     Returns:
         The number of items stored per artefact type.
     """
     counts: dict[str, int] = {}
     for artefact_type, provider in providers.items():
-        records = captured[artefact_type] if captured is not None else provider.snapshot(db, project, context)
+        records = provider.snapshot(db, project, context)
+        if checked is not None:
+            allowed = set(checked.get(artefact_type, ()))
+            records = [r for r in records if r.item_id in allowed]
         for record in records:
             db.add(BaselineItem(
                 baseline_id=baseline.id, item_type=artefact_type, item_id=record.item_id, snapshot=record.content,
@@ -539,11 +546,11 @@ def create_manual_baseline(
     context = BaselineSnapshotContext(kind=BaselineKind.MANUAL.value, stage_id=None, component_id=None, actor_id=actor.id)
     providers = {t: p for t, p in enabled_snapshot_providers(db, project).items() if t in item_types}
     requirement_ids, rows = _manual_requirement_rows(db, project) if REQUIREMENT_ITEM_TYPE in item_types else ([], [])
-    captured: dict[str, list[BaselineSnapshotRecord]] | None = None
+    checked: dict[str, list[UUID]] | None = None
     checks = active_checks(db, project, "manual")
     if checks:
-        captured = _capture_module_records(db, project, context, providers)
-        failures = check_baseline(db, project, "manual", actor.id, _record_ids(requirement_ids, captured), checks=checks)
+        checked = _module_record_ids(db, project, context, providers)
+        failures = check_baseline(db, project, "manual", actor.id, _record_ids(requirement_ids, checked), checks=checks)
         if failures:
             raise BaselineRefused(failures)
     baseline = Baseline(project_id=project.id, kind=BaselineKind.MANUAL, label=label, created_by=actor.id)
@@ -557,6 +564,6 @@ def create_manual_baseline(
                 requirement_id=requirement_id, requirement_version_id=version_id,
             ))
         counts[REQUIREMENT_ITEM_TYPE] = len(rows)
-    counts.update(add_module_items(db, baseline, project, context, providers, captured))
+    counts.update(add_module_items(db, baseline, project, context, providers, checked))
     db.flush()
     return baseline, counts

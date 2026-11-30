@@ -96,8 +96,12 @@ from app.services.rbac import (
     require_project_module_enabled,
     require_project_subcomponent_enabled,
 )
+from app.services.request_memo import memoized_reads
 
-router = APIRouter(prefix=f"/api/v1/projects/{{project_id}}/modules/{TRACEABILITY_MODULE_KEY}", tags=["traceability"])
+router = APIRouter(
+    prefix=f"/api/v1/projects/{{project_id}}/modules/{TRACEABILITY_MODULE_KEY}", tags=["traceability"],
+    dependencies=[Depends(memoized_reads)],
+)
 
 router.include_router(health_router.project_routes)
 router.include_router(rules_router.project_routes)

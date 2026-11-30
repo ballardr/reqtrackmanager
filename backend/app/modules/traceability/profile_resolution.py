@@ -37,6 +37,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.project import Project
+from app.modules.registry import scoped_memo
 from app.modules.traceability.enums import ProfileMode, ProfileOutcome, ProfileTargetKind
 from app.modules.traceability.models import (
     GovernanceProfile,
@@ -202,16 +203,23 @@ def applicable_profiles(db: Session, project_id: uuid.UUID) -> list[AppliedProfi
         Enforced profiles first, then Default profiles the project has not opted out of, then Opt-in profiles it chose,
         each tier ordered by name. Empty when the project does not exist or no profile applies.
     """
+    return list(_applied_profiles(db, project_id))
+
+
+@scoped_memo
+def _applied_profiles(db: Session, project_id: uuid.UUID) -> tuple[AppliedProfile, ...]:
+    """The resolution behind `applicable_profiles`, kept for the rest of a `memoize_module_state()` block: each policy
+    kind, rule list and baseline check kind of one read asks it again."""
     project = db.get(Project, project_id)
     if project is None:
-        return []
+        return ()
     rows, ancestors = rows_for_project(db, project)
     applied = [
         AppliedProfile(profile_id=p.id, name=p.name, mode=p.mode, outcome=outcome)
         for p in rows.profiles
         if (outcome := outcome_for(rows, p, project.id, ancestors)).applies
     ]
-    return sorted(applied, key=lambda a: (_TIER[a.outcome], a.name.casefold(), str(a.profile_id)))
+    return tuple(sorted(applied, key=lambda a: (_TIER[a.outcome], a.name.casefold(), str(a.profile_id))))
 
 
 def _ancestors_by_project(db: Session, organization_id: uuid.UUID) -> tuple[dict[uuid.UUID, Project], dict[uuid.UUID, frozenset[uuid.UUID]]]:

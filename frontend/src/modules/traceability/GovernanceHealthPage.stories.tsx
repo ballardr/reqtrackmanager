@@ -121,6 +121,19 @@ export const RefreshesTheSnapshot: Story = {
 };
 
 /** A refused refresh shows the server's message and keeps the figures. */
+/** A refresh that is still computing says so on the button. */
+export const SaysWhenItIsRefreshing: Story = {
+  beforeEach: () => {
+    spyOn(api, "get").mockResolvedValue(SNAPSHOT);
+    spyOn(api, "post").mockReturnValue(new Promise(() => {}));
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Refresh now" }));
+    await expect(await canvas.findByRole("button", { name: "Refreshing…" })).toBeDisabled();
+  },
+};
+
 export const RefreshFailureShowsAnError: Story = {
   beforeEach: () => {
     spyOn(api, "get").mockResolvedValue(SNAPSHOT);

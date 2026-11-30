@@ -32,3 +32,15 @@ export const ShowsCountsPerProject: Story = {
     await expect(await dialog.findByText(/Baseline and approval checks count every link/)).toBeInTheDocument();
   },
 };
+
+/** Evaluating a rule over a large or widened scope takes seconds, and says so. */
+export const SaysWhileItIsEvaluating: Story = {
+  beforeEach: () => {
+    spyOn(api, "get").mockImplementation((path: string) => (path.includes("/evaluation")
+      ? new Promise<never>(() => {})
+      : Promise.resolve({ has_parents: false, has_children: false, truncated: false } as never)));
+  },
+  play: async () => {
+    await expect(await within(document.body).findByText("Evaluating the rule…")).toBeInTheDocument();
+  },
+};

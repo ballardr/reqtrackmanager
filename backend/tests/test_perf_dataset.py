@@ -392,6 +392,23 @@ def test_nested_profile_links_a_child_to_its_parent(client):
         db.close()
 
 
+def test_many_cross_level_links_never_repeat_a_link(client):
+    """A large nested tier draws the same child, parent and link type more than once; each link is written once."""
+    spec = build_spec(
+        {**SMALL, "cross_level_link_fraction": 40}, tier="T0", breadth="nested", density="typical", seed=3,
+    )
+    db = SessionLocal()
+    try:
+        manifest = generate_dataset(
+            db, client, spec, admin_email="admin@example.com", admin_password="ChangeMe123!", user_password="Password123!",
+            say=lambda _line: None, enforce_guard=False,
+        )
+    finally:
+        db.close()
+    assert manifest["integrity_problems"] == []
+    assert manifest["link_degree_histogram"]["cross_level_links"] > 0
+
+
 def test_same_spec_produces_the_same_shape(client):
     first = _generate(client, "single", seed=7)
     _reset(client)

@@ -349,8 +349,22 @@ export interface RecordStatusSummary extends ProjectScopedRow {
 export interface TypeStatus {
   artefact_type: string;
   records: RecordStatusSummary[];
+  /** The records matching the request, across every page. */
+  total: number;
   unevaluated_rules: string[];
   cross_project_counting: StatusCounting | null;
+}
+
+/** How the server orders a page of record statuses. */
+export type StatusSort = "code" | "title" | "status" | "level" | "unmet" | "inherited" | "excepted";
+
+/** A page of record statuses: its filter, order and rows. */
+export interface StatusPageQuery {
+  status?: RecordStatusValue | null;
+  sort?: StatusSort;
+  order?: "asc" | "desc";
+  limit: number;
+  offset: number;
 }
 
 export interface HierarchyNode {

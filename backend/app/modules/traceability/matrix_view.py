@@ -33,7 +33,7 @@ import uuid
 from collections import defaultdict
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Any, Protocol
 
 from sqlalchemy.orm import Session
 
@@ -152,7 +152,7 @@ class NamingScope:
     def admit(
         self, db: Session, artefact_type: str, project_id: uuid.UUID, ids: set[uuid.UUID],
     ) -> tuple[dict[uuid.UUID, ArtefactSummary], set[uuid.UUID]]:
-        self.resolver.resolve({artefact_type: ids})
+        self.resolver.resolve({artefact_type: ids}, {(artefact_type, i): project_id for i in ids})
         shown: dict[uuid.UUID, ArtefactSummary] = {}
         hidden: set[uuid.UUID] = set()
         for record_id in ids:
@@ -310,7 +310,29 @@ def _follows(level: Level, end: LinkEnd) -> bool:
     return any(t.artefact_type == end.other_type for t in level.targets)
 
 
-def walk(db: Session, project: Project, matrix: Matrix, roots: Sequence[ArtefactSummary], scope: Scope) -> Walk:
+@dataclass
+class Expanded:
+    """What the walks of the projects of one widened scope share, so a record they all reach is expanded once.
+
+    A record is recorded here only when its expansion cannot differ from one walk to another: every link the column
+    follows stays inside the record's own project and the column names no project limit, so no walk's own position in
+    the project tree decides anything. The walks must take far records through one `Scope`.
+
+    Attributes:
+        summaries: Every record any of the walks reached or listed.
+        children: Per column step, `{record: the records its links reach}` for the records recorded.
+        sort_keys: The cell order of records already sorted.
+    """
+
+    summaries: dict[Node, ArtefactSummary] = field(default_factory=dict)
+    children: dict[int, dict[Node, list[Node]]] = field(default_factory=dict)
+    sort_keys: dict[Node, tuple[Any, ...]] = field(default_factory=dict)
+
+
+def walk(
+    db: Session, project: Project, matrix: Matrix, roots: Sequence[ArtefactSummary], scope: Scope,
+    shared: Expanded | None = None,
+) -> Walk:
     """Walks the links of `matrix` from its first column's records.
 
     Args:
@@ -319,6 +341,8 @@ def walk(db: Session, project: Project, matrix: Matrix, roots: Sequence[Artefact
         matrix: The definition.
         roots: The first column's records (`row_records`, already narrowed by any list filter).
         scope: Which far records are taken.
+        shared: What the earlier walks of a widened scope expanded; their records are not expanded again and their hops
+            are left to the walk that made them (`merge` keeps the first). `None` for a walk on its own.
 
     Returns:
         The walk.
@@ -328,14 +352,30 @@ def walk(db: Session, project: Project, matrix: Matrix, roots: Sequence[Artefact
         cross_project.CrossProjectView(db, project, None) if cross_project.part_in_effect(db, project.id) else None
     )
     root_nodes = [Node(matrix.rows.artefact_type, s.id) for s in roots]
-    summaries = {Node(matrix.rows.artefact_type, s.id): s for s in roots}
+    known = shared if shared is not None else Expanded()
+    summaries = known.summaries
+    for s in roots:
+        summaries.setdefault(Node(matrix.rows.artefact_type, s.id), s)
     frontier = list(root_nodes)
     steps: list[Step] = []
-    for level in matrix.levels:
+
+    def sort_key(node: Node) -> tuple[Any, ...]:
+        found_key = known.sort_keys.get(node)
+        if found_key is None:
+            found_key = known.sort_keys[node] = natural_key(summaries[node].label)
+        return found_key
+
+    for depth, level in enumerate(matrix.levels):
         step = Step()
         steps.append(step)
+        done = known.children.setdefault(depth, {})
+        expanding = [node for node in frontier if node not in done]
+        carried = [child for node in frontier for child in done.get(node, ())]
+        # A record whose expansion could differ in another walk is expanded by each of them.
+        own_position = bool(level.projects) or shared is None
+        differs: set[Node] = set()
         by_type: dict[str, list[uuid.UUID]] = defaultdict(list)
-        for node in frontier:
+        for node in expanding:
             by_type[node.artefact_type].append(node.record_id)
         candidates: list[tuple[Node, LinkEnd, uuid.UUID]] = []
         for artefact_type, record_ids in by_type.items():
@@ -343,6 +383,8 @@ def walk(db: Session, project: Project, matrix: Matrix, roots: Sequence[Artefact
                 if not _follows(level, end):
                     continue
                 parent = Node(artefact_type, end.record_id)
+                if end.other_project_id is not None or summaries[parent].project_id is None:
+                    differs.add(parent)
                 far_project = end.other_project_id or summaries[parent].project_id or project.id
                 if far_project == project.id:
                     where: str | None = rule_tree.THIS_PROJECT
@@ -387,9 +429,13 @@ def walk(db: Session, project: Project, matrix: Matrix, roots: Sequence[Artefact
         for parent, children in found.items():
             step.hops[parent] = [
                 Hop(child, authored, tuple(sorted(phrases)))
-                for child, (authored, phrases) in sorted(children.items(), key=lambda c: natural_key(summaries[c[0]].label))
+                for child, (authored, phrases) in sorted(children.items(), key=lambda c: sort_key(c[0]))
             ]
-        frontier = list({h.node: None for hops in step.hops.values() for h in hops})
+        if not own_position:
+            done.update({
+                node: [h.node for h in step.hops.get(node, ())] for node in expanding if node not in differs
+            })
+        frontier = list(dict.fromkeys([*(h.node for hops in step.hops.values() for h in hops), *carried]))
     return Walk(root_nodes, steps, summaries)
 
 

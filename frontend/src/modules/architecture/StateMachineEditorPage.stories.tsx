@@ -109,7 +109,8 @@ export const DrawsStatesMarkersAndTransitionsFromTheModel: Story = {
     // The markers are named for their kind and drawn as shapes with no text inside.
     await expect(canvas.getByLabelText("Initial state, node")).toBeInTheDocument();
     await expect(canvas.getByLabelText("Final state, node")).toBeInTheDocument();
-    await expect(canvas.getByLabelText("start [ready], connection from Idle to Running")).toBeInTheDocument();
+    // Lines are drawn after the canvas has measured the state boxes, so they follow the nodes.
+    await expect(await canvas.findByLabelText("start [ready], connection from Idle to Running")).toBeInTheDocument();
     // A transition from a state to itself is a loop on that state.
     await expect(canvas.getByLabelText("tick / adjust, connection from Running to Running")).toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: "Save diagram" })).toBeDisabled();

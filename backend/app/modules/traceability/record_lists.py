@@ -35,6 +35,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.code_rules import leading_code
+from app.models.enums import CORE_ARTEFACT_TYPES
 from app.models.organization import Organization
 from app.models.project import Project
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
@@ -48,7 +49,7 @@ from app.modules.seams import (
 )
 from app.modules.traceability._shared import TRACEABILITY_MATRICES
 from app.services.codes import display_code
-from app.services.link_ends import existing_ends, link_ends
+from app.services.link_ends import LinkEnd, existing_ends, link_ends
 from app.services.link_graph import ArtefactResolver
 from app.services.list_sort import natural_key
 
@@ -118,9 +119,11 @@ def values(
     types = {t.id: t for t in link_types(db, project.organization_id)}
     resolver = ArtefactResolver(db, project, user_id, include_related=True)
     wanted: dict[str, set[uuid.UUID]] = defaultdict(set)
+    homes: dict[tuple[str, uuid.UUID], uuid.UUID] = {}
     for end in ends:
         wanted[end.other_type].add(end.other_id)
-    resolver.resolve(wanted)
+        homes[(end.other_type, end.other_id)] = end.other_project_id or project.id
+    resolver.resolve(wanted, homes)
 
     named: dict[tuple[uuid.UUID, str], dict[tuple[str, uuid.UUID], ContributedReference]] = defaultdict(dict)
     hidden: dict[tuple[uuid.UUID, str], set[tuple[str, uuid.UUID]]] = defaultdict(set)
@@ -146,11 +149,31 @@ def values(
     return dict(found)
 
 
+#: The links of a record checked in each round of `orphans`; `None` checks all that are left.
+_PROBE_ROUNDS = (1, 4, None)
+
+
 def orphans(db: Session, project_id: uuid.UUID, artefact_type: str, record_ids: Sequence[uuid.UUID]) -> set[uuid.UUID]:
     """`RecordListFilter.matching`: the records with no link to a record that exists and is not archived."""
-    ends = link_ends(db, artefact_type, record_ids)
-    existing = existing_ends(db, project_id, ends)
-    linked = {e.record_id for e in ends if (e.other_type, e.other_id) in existing}
+    unproven: dict[uuid.UUID, list[LinkEnd]] = defaultdict(list)
+    for end in link_ends(db, artefact_type, record_ids):
+        unproven[end.record_id].append(end)
+    # One existing far record settles a record, so the far records are read a few links per record at a time, core
+    # types (one query, no module visibility rules) first.
+    for ends in unproven.values():
+        ends.sort(key=lambda e: e.other_type not in CORE_ARTEFACT_TYPES)
+    linked: set[uuid.UUID] = set()
+    for take in _PROBE_ROUNDS:
+        if not unproven:
+            break
+        existing = existing_ends(db, project_id, [e for ends in unproven.values() for e in ends[:take]])
+        remaining: dict[uuid.UUID, list[LinkEnd]] = {}
+        for record_id, ends in unproven.items():
+            if any((e.other_type, e.other_id) in existing for e in ends[:take]):
+                linked.add(record_id)
+            elif take is not None and len(ends) > take:
+                remaining[record_id] = ends[take:]
+        unproven = remaining
     return set(record_ids) - linked
 
 

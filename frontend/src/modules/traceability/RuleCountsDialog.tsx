@@ -9,7 +9,7 @@
  *
  * Dependencies: `ruleApi`, `useProjectScope`, `ProjectScopeSelect`.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { Badge } from "../../components/Badge";
 import { CellText } from "../../components/CellText";
@@ -50,14 +50,23 @@ export function RuleCountsDialog({
   const scope = useProjectScope(projectId);
   const [found, setFound] = useState<RuleEvaluation | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  const [reading, setReading] = useState(true);
+  const latestRequest = useRef(0);
 
   useLoadOnChange(async () => {
+    // A widened scope takes seconds, so an answer for an earlier one can arrive after a later one: only the latest counts.
+    const request = (latestRequest.current += 1);
+    setReading(true);
     try {
-      setFound(await ruleApi.evaluation(projectId, ruleId, scope.scope));
+      const evaluated = await ruleApi.evaluation(projectId, ruleId, scope.scope);
+      if (request !== latestRequest.current) return;
+      setFound(evaluated);
       setFailure(null);
     } catch (err) {
+      if (request !== latestRequest.current) return;
       setFailure(toErrorMessage(err, "The rule could not be evaluated."));
     }
+    setReading(false);
   }, [projectId, ruleId, scope.scope]);
 
   return (
@@ -65,7 +74,7 @@ export function RuleCountsDialog({
       <div className="stack">
         <ProjectScopeSelect scope={scope} />
         {failure && <p role="alert">{failure}</p>}
-        {!found && !failure && <Spinner />}
+        {reading && !failure && <Spinner label="Evaluating the rule…" />}
         {found && (
           <>
             <CountingNotice projectId={projectId} counting={found.cross_project_counting} />

@@ -46,6 +46,18 @@ export const AManagerMovesAStage: Story = {
   },
 };
 
+/** Entering a locked phase runs the baseline checks: the move says so and a second move waits for it. */
+export const SaysWhenAMoveIsRunning: Story = {
+  beforeEach: () => { spyOn(api, "post").mockReturnValue(new Promise(() => {})); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Phase of Design" }), "Review");
+    await expect(await canvas.findByText(/Moving the phase/)).toBeInTheDocument();
+    await expect(canvas.getByRole("combobox", { name: "Phase of Design" })).toBeDisabled();
+    await expect(canvas.getByRole("combobox", { name: "Phase of Build" })).toBeDisabled();
+  },
+};
+
 /** Without the manager role the picker is unavailable and no schedule button is offered. */
 export const ReadOnlyForAMember: Story = {
   args: { canManage: false, stages: [buildStage({ id: "s1", name: "Design", can_lock: false })] },

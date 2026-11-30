@@ -8,11 +8,15 @@
  * - Narrow to one status, and widen to the records of parent and child projects, labelled with their project.
  * - Say when the figures count only the projects the viewer can open.
  *
- * Design decisions: the status and scope choices live in the address, so the view comes back as it was left.
+ * Design decisions:
+ * - The status, scope and sort choices live in the address, so the view comes back as it was left.
+ * - A type can hold tens of thousands of records across child projects, so the table loads a page at a time and the
+ *   server filters and orders: ordered by code or title it judges only the page's records. A status filter or any other
+ *   order judges every record, and takes accordingly.
  *
  * Dependencies: `statusApi`, `DirectoryTable`, `useProjectScope`.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { rowProjectId } from "../../api/projectScope";
@@ -24,14 +28,15 @@ import { FilterSelect } from "../../components/FilterSelect";
 import { ProjectScopeFilter } from "../../components/ProjectScopeFilter";
 import { ProjectScopeLabel } from "../../components/ProjectScopeLabel";
 import { cycleSort } from "../../components/sortState";
+import { LoadMoreButton } from "../../components/LoadMoreButton";
 import { Spinner } from "../../components/Spinner";
 import { toErrorMessage } from "../../context/ToastContext";
+import { useListPosition, useRestoredRowCount } from "../../hooks/useListPosition";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
 import { useProjectScope } from "../../hooks/useProjectScope";
 import { useUrlChoice, useUrlSort } from "../../hooks/useUrlFilter";
 import { labelOptions } from "../../utils/labelOptions";
-import { sortRows, type SortValue } from "../../utils/sortRows";
 import { getArtefactPath } from "../artefactPaths";
 import { CountingNotice } from "./CountingNotice";
 import {
@@ -42,11 +47,19 @@ import {
   RULE_LEVEL_TONE,
   type RecordStatusSummary,
   type RecordStatusValue,
+  type StatusSort,
   type TypeStatus,
 } from "./ruleTypes";
 import { statusApi } from "./traceabilityApi";
 
 const SORT_KEYS = ["record_code", "record_title", "record_state", "record_level", "record_unmet", "record_inherited", "record_excepted"] as const;
+
+/** The server's order for each sortable column; a long list is ordered where it is held. */
+const SERVER_SORT: Record<(typeof SORT_KEYS)[number], StatusSort> = {
+  record_code: "code", record_title: "title", record_state: "status", record_level: "level", record_unmet: "unmet",
+  record_inherited: "inherited", record_excepted: "excepted",
+};
+const PAGE_SIZE = 100;
 
 /**
  * @param projectId The project.
@@ -59,25 +72,31 @@ export function RecordStatusView({ projectId, artefactType, label }: { projectId
   const [sort, setSort] = useUrlSort(SORT_KEYS);
   const [found, setFound] = useState<TypeStatus | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  const [reading, setReading] = useState(true);
+  const latestRequest = useRef(0);
+  const limitFor = useRestoredRowCount(PAGE_SIZE);
+  useListPosition({ ready: !reading && found !== null, loaded: found?.records.length ?? 0 });
 
-  useLoadOnChange(async () => {
+  async function read(offset: number) {
+    // A large type takes seconds, so an answer to an earlier choice can arrive after a later one: only the latest counts.
+    const request = (latestRequest.current += 1);
+    setReading(true);
     try {
-      setFound(await statusApi.type(projectId, artefactType, { scope: scope.scope }));
+      const page = await statusApi.page(projectId, artefactType, scope.scope, {
+        status: statusFilter || null, sort: sort ? SERVER_SORT[sort.key] : "code", order: sort?.direction ?? "asc",
+        limit: limitFor(offset), offset,
+      });
+      if (request !== latestRequest.current) return;
+      setFound((current) => (offset > 0 && current ? { ...page, records: [...current.records, ...page.records] } : page));
       setFailure(null);
     } catch (err) {
+      if (request !== latestRequest.current) return;
       setFailure(toErrorMessage(err, "The record statuses could not be loaded."));
     }
-  }, [projectId, artefactType, scope.scope]);
+    setReading(false);
+  }
+  useLoadOnChange(() => read(0), [projectId, artefactType, scope.scope, statusFilter, sort?.key, sort?.direction]);
 
-  const values: Record<string, (row: RecordStatusSummary) => SortValue> = {
-    record_code: (row) => row.code || null,
-    record_title: (row) => row.title,
-    record_state: (row) => RECORD_STATUS_LABEL[row.status],
-    record_level: (row) => (row.highest_level ? RULE_LEVEL_LABEL[row.highest_level] : null),
-    record_unmet: (row) => row.unmet,
-    record_inherited: (row) => row.inherited,
-    record_excepted: (row) => row.excepted,
-  };
   const columns: DirectoryColumn<RecordStatusSummary>[] = [
     { key: "record_code", label: "Code", sortable: true, render: (row) => row.code || "—" },
     {
@@ -102,8 +121,6 @@ export function RecordStatusView({ projectId, artefactType, label }: { projectId
   ];
   const shown = useOptionalColumns("traceability_record_status", columns);
 
-  const rows = (found?.records ?? []).filter((row) => !statusFilter || row.status === statusFilter);
-
   return (
     <section className="card stack" aria-label={`${label} status`}>
       <h2 style={{ margin: 0 }}>{`${label} status`}</h2>
@@ -116,19 +133,20 @@ export function RecordStatusView({ projectId, artefactType, label }: { projectId
         {shown.chooser}
       </FilterPanel>
       {failure && <p role="alert">{failure}</p>}
-      {!found && !failure && <Spinner />}
+      {reading && !failure && <Spinner label="Reading the record statuses…" />}
       {found && (
-        <>
+        <div className="stack" aria-busy={reading} style={reading ? { opacity: 0.55 } : undefined}>
           <CountingNotice projectId={projectId} counting={found.cross_project_counting} />
           {found.unevaluated_rules.length > 0 && (
             <p role="alert" style={{ margin: 0 }}>{`Not evaluated: ${found.unevaluated_rules.join(", ")}.`}</p>
           )}
           <DirectoryTable
-            ariaLabel="Record status" columns={shown.columns} rows={sortRows(rows, sort, values)} rowKey={(row) => row.record_id}
+            ariaLabel="Record status" columns={shown.columns} rows={found.records} rowKey={(row) => row.record_id}
             sort={sort} onSort={(key) => setSort(cycleSort(sort, key as (typeof SORT_KEYS)[number]))}
-            emptyState={<p className="text-muted">{found.records.length > 0 ? "No record has this status." : "No records of this type."}</p>}
+            emptyState={<p className="text-muted">{statusFilter ? "No record has this status." : "No records of this type."}</p>}
           />
-        </>
+          <LoadMoreButton loaded={found.records.length} total={found.total} onClick={() => void read(found.records.length)} />
+        </div>
       )}
     </section>
   );

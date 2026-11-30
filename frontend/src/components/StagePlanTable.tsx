@@ -77,7 +77,7 @@ export function StagePlanTable({
         return (
           <InlineSelect
             ariaLabel={strings.stageWorkflows.changePhaseAria(stage.name)} value={stage.phase_id} placeholder={null} autoWidth
-            disabled={!canManage}
+            disabled={!canManage || phaseMove.moving}
             onChange={(next) => {
               const phase = phases.find((p) => p.id === next);
               if (phase && phase.id !== stage.phase_id) {
@@ -137,6 +137,7 @@ export function StagePlanTable({
   return (
     <>
       {chosen.chooser && <div className="row" style={{ justifyContent: "flex-end" }}>{chosen.chooser}</div>}
+      {phaseMove.progress}
       <DirectoryTable
         ariaLabel={t.stagesTable} columns={chosen.columns} rows={table.rows} rowKey={(stage) => stage.id}
         sort={table.sort} onSort={table.onSort}

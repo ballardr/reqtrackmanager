@@ -54,6 +54,9 @@ services:
     environment:
       EMAIL_DELIVERY: disabled
       PERF_STACK: "1"
+      # The generator creates people as an administrator and then acts as them, which a forced first-sign-in password
+      # change refuses.
+      FORCE_PASSWORD_CHANGE_ON_ADMIN_SET: "false"
       # Memory experiments (--malloc-arena-max, --limit-max-requests); empty leaves the application's default.
       MALLOC_ARENA_MAX: ${PERF_MALLOC_ARENA_MAX:-}
       UVICORN_LIMIT_MAX_REQUESTS: ${PERF_LIMIT_MAX_REQUESTS:-}

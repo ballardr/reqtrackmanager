@@ -56,10 +56,12 @@ class Shared:
 
     Attributes:
         projects_by_org: The manifest's projects grouped by organisation id.
+        setup_failure: Why a scenario's setup failed, or None; the run stops on it rather than measuring nothing.
         members / admins: Signed-in personas (dicts with `email`, `token`, `user_id`, `org_id`).
     """
 
     def __init__(self, manifest: dict, users: int, needs_admin: bool, password: str) -> None:
+        self.setup_failure: str | None = None
         self.record_types: dict[str, dict] = manifest.get("record_types", {})
         self.projects_by_org: dict[str, list[dict]] = {}
         for project in manifest["projects"]:
@@ -190,10 +192,14 @@ def run(request: dict, password: str) -> dict:
     # A slow closed-loop scenario keeps going until enough requests finished, but never past `max_seconds`.
     minimum, ceiling = int(request.get("min_requests", 0)), float(request.get("max_seconds", duration))
     while environment.stats.total.num_requests < minimum and time.monotonic() - started < ceiling:
+        if environment.shared.setup_failure:
+            break
         gevent.sleep(1)
     measured = time.monotonic() - started
     summary = summarise(environment, measured)
     runner.quit()
+    if environment.shared.setup_failure:
+        raise RuntimeError(f"the scenario's setup failed: {environment.shared.setup_failure}")
     return {"scenario": request["scenario"], "users": users, "duration_s": round(measured, 1), "warmup_s": warmup, **summary}
 
 

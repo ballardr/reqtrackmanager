@@ -314,6 +314,7 @@ server {
 
     location /api/ {
         proxy_pass http://backend:8000;   # no path on proxy_pass -> forwards the URI unchanged
+        proxy_read_timeout 180s;          # nginx's 60 s default cuts off a large project's coverage and reports
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $remote_addr;   # replace, never append: the backend trusts this proxy only
         proxy_set_header X-Forwarded-Proto $scheme;

@@ -10,6 +10,7 @@ import uuid
 from sqlalchemy import select
 
 from app.database import SessionLocal
+from app.models.project import Project
 from app.models.requirement import BaselineItem
 from app.modules.architecture import baseline_compare
 from app.modules.architecture.baseline_snapshot import SNAPSHOT_PROVIDERS
@@ -143,6 +144,23 @@ def test_a_component_baseline_captures_no_architecture():
     with SessionLocal() as db:
         context = BaselineSnapshotContext(kind="stage", stage_id=uuid.uuid4(), component_id=uuid.uuid4(), actor_id=None)
         assert all(provider.snapshot(db, None, context) == [] for provider in SNAPSHOT_PROVIDERS.values())
+        assert all(provider.ids(db, None, context) == [] for provider in SNAPSHOT_PROVIDERS.values())
+
+
+def test_each_providers_ids_are_the_records_its_snapshot_captures(client, admin_token):
+    """The baseline checks read ids only, so they must name exactly what a capture would hold, archived records excluded."""
+    _org, project, token = setup(client, admin_token, "Arch baseline ids")
+    _scene(client, token, project["id"])
+    drop = make_element(client, token, project["id"], "Drop", type_name="Service")
+    assert client.post(f"{project_base(project['id'])}/elements/{drop['id']}/archive", headers=auth_headers(token)).status_code == 200
+
+    with SessionLocal() as db:
+        db_project = db.get(Project, uuid.UUID(project["id"]))
+        context = BaselineSnapshotContext(kind="manual", stage_id=None, component_id=None, actor_id=None)
+        for artefact_type, provider in SNAPSHOT_PROVIDERS.items():
+            captured = {record.item_id for record in provider.snapshot(db, db_project, context)}
+            assert captured, artefact_type
+            assert sorted(provider.ids(db, db_project, context)) == sorted(captured), artefact_type
 
 
 def test_taking_a_baseline_needs_the_architect_atom_for_each_type(client, admin_token):

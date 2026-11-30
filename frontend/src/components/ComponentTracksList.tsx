@@ -124,7 +124,7 @@ export function ComponentTracksList({
         return (
           <InlineSelect
             ariaLabel={t.track(nameOf(components, track.component_id), nameOf(stages, track.stage_id))} value={track.phase_id}
-            placeholder={null} autoWidth disabled={!track.can_move} onChange={(next) => requestMove(track, next)}
+            placeholder={null} autoWidth disabled={!track.can_move || phaseMove.moving} onChange={(next) => requestMove(track, next)}
             options={phaseOptions(strings.stageWorkflows, phases, track)}
           />
         );
@@ -166,6 +166,7 @@ export function ComponentTracksList({
         <CheckboxField help={t.movableOnlyHelp} label={t.movableOnly} checked={movableOnly} onChange={setMovableOnly} />
         {!(plans && view === "timeline") && chosen.chooser}
       </div>
+      {phaseMove.progress}
       {plans && view === "timeline" ? (
         rows.length === 0 ? (
           <div className="text-muted">{movableOnly ? t.noMovable : t.noTracks}</div>

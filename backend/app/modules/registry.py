@@ -97,8 +97,12 @@ def scoped_memo(fn: Callable) -> Callable:
 
 @contextmanager
 def memoize_module_state() -> Iterator[None]:
-    """Caches module-availability lookups for the duration of the block. Use only around read-only code:
-    nothing inside may change module, entitlement or project settings and then rely on re-reading them."""
+    """Caches module-availability lookups, and the record summaries and links a read judges, for the duration of the
+    block. Use only around read-only code: nothing inside may change module, entitlement or project settings, records or
+    links and then rely on re-reading them. A block inside another shares the outer block's cache."""
+    if _module_state_memo.get() is not None:
+        yield
+        return
     token = _module_state_memo.set({})
     try:
         yield
@@ -1931,12 +1935,16 @@ class BaselineSnapshotProvider:
         snapshot: `snapshot(db, project, context)` returns the project's records of this type as they stand, one
             `BaselineSnapshotRecord` each, in a stable order. It reads through the module's own visibility rules and
             never flushes or commits; it runs inside the caller's transaction, so a failure stores no baseline.
+        ids: `ids(db, project, context)` returns the `item_id` of every record `snapshot` would return, without building
+            any content. The baseline checks, their preview and the governance health view read only this, so it must
+            cost a query, not a capture.
         permission: The permission atom (`services.permissions.encode_permission`) a person needs to put this type in a
             manual baseline. An automatic stage baseline is written for the person who moved the stage and is not
             subject to it.
     """
 
     snapshot: Callable[[Session, Any, BaselineSnapshotContext], list[BaselineSnapshotRecord]]
+    ids: Callable[[Session, Any, BaselineSnapshotContext], list[uuid.UUID]]
     permission: str
 
 
@@ -4800,11 +4808,23 @@ def get_artefact_summaries_in_project(
     definition, provider = found
     if not ids or not _artefact_type_enabled_for_project(db, definition, artefact_type, project_id):
         return {}
+    memo = _module_state_memo.get()
+    if memo is None:
+        return {s.id: s for s in _read_in_project(db, provider, project_id, ids)}
+    # A memoised read asks about the same records from several places (link columns, the orphan filter, rules).
+    known = memo.setdefault(("artefact_summaries", project_id, artefact_type), {})
+    missing = [i for i in dict.fromkeys(ids) if i not in known]
+    if missing:
+        read = {s.id: s for s in _read_in_project(db, provider, project_id, missing)}
+        known.update({i: read.get(i) for i in missing})
+    return {i: s for i, s in ((i, known[i]) for i in ids) if s is not None}
+
+
+def _read_in_project(db: Session, provider: Any, project_id: uuid.UUID, ids: Sequence[uuid.UUID]) -> list[ArtefactSummary]:
+    """The provider's summaries of the `ids` that `project_id` may see."""
     if provider.get_many_in_project is not None:
-        summaries = provider.get_many_in_project(db, project_id, list(ids))
-    else:
-        summaries = [s for s in (provider.get(db, i) for i in ids) if s is not None and s.project_id == project_id]
-    return {s.id: s for s in summaries}
+        return provider.get_many_in_project(db, project_id, list(ids))
+    return [s for s in (provider.get(db, i) for i in ids) if s is not None and s.project_id == project_id]
 
 
 def get_subtype_providers() -> dict[str, Callable[[Session, uuid.UUID], list[str]]]:

@@ -508,10 +508,14 @@ def _generate_links(ctx: PerfProjectContext, audit: AuditBuffer, requirement_ids
     cross_types = [t for t in usable if t[1] == "ancestor_either_way"]
     if parent_ids and cross_types and ctx.project.parent_id:
         cross = round(len(seen) * spec.ratios.cross_level_link_fraction)
+        made: set[tuple[int, uuid.UUID, uuid.UUID]] = set()
         for _ in range(cross):
             source = rng.randrange(n)
             parent_target = rng.choice(parent_ids)
             link_type_id, _scope = rng.choice(cross_types)
+            if (source, parent_target, link_type_id) in made:
+                continue  # one link of a type between two records, as the application stores them
+            made.add((source, parent_target, link_type_id))
             at = _at(rng, created[source], ANCHOR)
             link_id = uuid_from(rng)
             author = rng.choice(ctx.user_ids)
@@ -530,7 +534,7 @@ def _generate_links(ctx: PerfProjectContext, audit: AuditBuffer, requirement_ids
                     "updated_at": at,
                 }
             )
-        ctx.histogram["cross_level_links"] = cross
+        ctx.histogram["cross_level_links"] = len(made)
     ctx.add_count("artefact_links", insert_rows(ctx.db, ArtefactLink, rows))
 
 

@@ -3435,7 +3435,29 @@ def get_effective_permissions(
             this parameter only ever adds sources, never removes one.
         entity_id: The specific entity's id, required alongside
             `entity_scope` (and ignored if `entity_scope` is `None`).
+
+    Inside `memoize_user_lookups()` an answer is kept for the rest of the read: a view over several projects asks
+    about each of them once per record type, matrix column and related project.
     """
+    return set(_memoized(
+        ("effective_permissions", user_id, organization_id, project_id, entity_scope, entity_id),
+        lambda: _effective_permissions(
+            db, user_id, organization_id=organization_id, project_id=project_id,
+            entity_scope=entity_scope, entity_id=entity_id,
+        ),
+    ))
+
+
+def _effective_permissions(
+    db: Session,
+    user_id: UUID,
+    *,
+    organization_id: UUID | None,
+    project_id: UUID | None,
+    entity_scope: str | None,
+    entity_id: UUID | None,
+) -> set[str]:
+    """The resolution behind `get_effective_permissions`."""
     if organization_id is None and project_id is not None:
         organization_id = _project_organization_id(db, project_id)
     if organization_id is None:

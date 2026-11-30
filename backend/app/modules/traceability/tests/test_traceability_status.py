@@ -22,7 +22,8 @@ from app.modules.decisions.models import Decision
 from app.modules.decisions.service import propose_decision, submit_decision_for_review
 from app.modules.decisions.tests.test_decisions_api import _base as _decision_base
 from app.modules.decisions.tests.test_decisions_workflow import _create_decision, _first_decision_type_id
-from app.modules.traceability import bundle, health
+from app.modules.traceability import bundle, health, status_list
+from app.modules.traceability import status as traceability_status
 from app.modules.traceability.models import GovernanceHealthSnapshot
 from app.modules.traceability.tests.test_governance_baseline_policy import (
     _baseline_count,
@@ -142,6 +143,52 @@ def test_a_record_shows_each_rule_with_a_result_per_requirement(client, admin_to
     # Each row is named, so a status view needs no second read of the records.
     assert named["records"][0]["code"] and named["records"][0]["title"] == "P2"
     assert not named["records"][0]["title"].startswith(named["records"][0]["code"])
+
+
+def test_the_status_list_filters_orders_and_pages_and_judges_only_what_a_page_needs(client, admin_token, monkeypatch):
+    scenario = Scenario(client, admin_token, "Status Paging Org")
+    _derived_rule(scenario, level="warning")
+    project, stakeholder, _ = _pair(scenario)
+    for number in (10, 2):
+        scenario.requirement("Project Requirement", f"Item {number}")
+
+    def listed(**params) -> dict:
+        response = client.get(
+            PROJECT.format(project=scenario.project["id"]) + "/status/requirement", params=params,
+            headers=auth_headers(scenario.world.token),
+        )
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    everything = listed()
+    codes = [r["code"] for r in everything["records"]]
+    assert everything["total"] == len(codes) == 4 and codes == sorted(codes)  # code order by default
+    by_title = [r["title"] for r in listed(sort="title")["records"]]
+    assert by_title.index("Item 2") < by_title.index("Item 10")  # digit runs by value, as the screen orders them
+
+    incomplete = listed(status="incomplete", limit=1, offset=1)
+    assert incomplete["total"] == 2 and len(incomplete["records"]) == 1
+    assert incomplete["records"][0]["status"] == "incomplete"
+    unmet = listed(sort="unmet", order="desc")["records"]
+    assert [r["unmet"] for r in unmet] == [1, 1, 0, 0]
+    # A record no rule fails has no highest level: blank sorts last ascending and first descending.
+    assert [r["highest_level"] for r in listed(sort="level")["records"]] == ["warning", "warning", None, None]
+    assert [r["highest_level"] for r in listed(sort="level", order="desc")["records"]] == [None, None, "warning", "warning"]
+
+    judged: list[int] = []
+    real = traceability_status.record_statuses
+
+    def counting(db, project_row, artefact_type, record_ids=None, **kwargs):
+        judged.append(len(record_ids))
+        return real(db, project_row, artefact_type, record_ids, **kwargs)
+
+    monkeypatch.setattr(status_list.traceability_status, "record_statuses", counting)
+    page = listed(limit=2, offset=2)
+    assert [r["code"] for r in page["records"]] == codes[2:] and page["total"] == 4
+    assert judged == [2], "a page ordered by code judges only its own records"
+    judged.clear()
+    listed(limit=2, sort="status")
+    assert judged == [4], "a computed order judges every record"
 
 
 def test_a_status_needs_the_view_permission_and_a_record_of_the_project(client, admin_token, monkeypatch):

@@ -31,7 +31,7 @@ Dependencies: `modules.traceability.rules` (service), `rule_presets`, `services.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -47,12 +47,12 @@ from app.modules import registry
 from app.modules.traceability import (
     cross_project,
     exception_cover,
-    exception_views,
     rule_evaluation,
     rule_fields,
     rule_presets,
     rule_tree,
     rules,
+    status_list,
 )
 from app.modules.traceability import status as traceability_status
 from app.modules.traceability._shared import (
@@ -62,7 +62,7 @@ from app.modules.traceability._shared import (
     TRACEABILITY_MODULE_KEY,
     TRACEABILITY_RULES,
 )
-from app.modules.traceability.enums import RuleLevel, TraceabilityState
+from app.modules.traceability.enums import RecordTraceabilityStatus, RuleLevel, TraceabilityState
 from app.modules.traceability.models import GovernanceProfile, GovernanceTraceabilityRule
 from app.modules.traceability.rule_schemas import (
     EffectiveRuleOut,
@@ -565,43 +565,41 @@ def _require_type_view(db: Session, user: User, project: Project, artefact_type:
 @project_routes.get("/status/{artefact_type}", response_model=TypeStatusOut, dependencies=[Depends(_project_part)])
 def get_type_traceability_status(
     project_id: UUID, artefact_type: str, record_id: list[UUID] | None = Query(None, max_length=500),
+    status_filter: RecordTraceabilityStatus | None = Query(None, alias="status", description="Only records with this status."),
+    sort: status_list.StatusSort = Query("code", description="The order of the records."),
+    order: Literal["asc", "desc"] = Query("asc", description="Ascending or descending."),
+    limit: int | None = Query(None, ge=1, le=500, description="Return at most this many records; omitted, all of them."),
+    offset: int = Query(0, ge=0, description="Records to skip."),
     project_scope: ProjectScope = Depends(), current_user: User = Depends(_project_view), db: Session = Depends(get_db),
 ) -> TypeStatusOut:
     """The traceability status of the project's records of one type, or of the records named by `record_id`.
     `project_scope` adds the records of parent or child projects, each judged by its own project's rules and labelled
     with that project.
 
+    A page (`limit`) ordered by code or title judges only its own records; a status filter or any other order judges
+    every record first, which takes in proportion to how many there are.
+
     Raises:
         HTTPException: 404 for a type that is not registered; 403 when the caller may not read records of it.
     """
     project = project_or_404(db, project_id)
     _require_type_view(db, current_user, project, artefact_type)
-    unevaluated: dict[str, None] = {}
-
-    def rows_for(pid: UUID) -> list[RecordStatusSummaryOut]:
-        """The statuses of one project of the scope."""
-        found = traceability_status.record_statuses(
-            db, project_or_404(db, pid), artefact_type, record_id, viewer_id=current_user.id,
-        )
-        unevaluated.update(dict.fromkeys(found.unevaluated))
-        out = []
-        for _, r in sorted(found.records.items(), key=lambda item: str(item[0])):
-            code, title = exception_views.record_code_and_title(r.summary)
-            out.append(RecordStatusSummaryOut(
-                record_id=r.record_id, code=code, title=title, status=r.status, highest_level=r.highest_level,
-                applicable=len(r.rules),
-                unmet=sum(1 for x in r.rules if x.state == TraceabilityState.UNMET),
-                inherited=sum(1 for x in r.rules if x.state == TraceabilityState.INHERITED),
-                excepted=sum(1 for x in r.rules if x.state == TraceabilityState.EXCEPTED),
-            ))
-        return out
-
-    records = project_scope.collect(
-        db, project, current_user.id, artefact_type, rows_for,
-        gate=(TRACEABILITY_MODULE_KEY, TRACEABILITY_RULES), id_of=lambda row: row.record_id,
+    page = status_list.status_page(
+        db, project, current_user.id, artefact_type, project_scope, record_ids=record_id, status=status_filter,
+        sort=sort, descending=order == "desc", limit=limit, offset=offset,
     )
+    records = []
+    for entry in page.entries:
+        assert entry.found is not None  # a page holds evaluated records only
+        records.append(RecordStatusSummaryOut(
+            record_id=entry.record_id, code=entry.code, title=entry.title, status=entry.found.status,
+            highest_level=entry.found.highest_level, applicable=len(entry.found.rules),
+            unmet=entry.count(TraceabilityState.UNMET), inherited=entry.count(TraceabilityState.INHERITED),
+            excepted=entry.count(TraceabilityState.EXCEPTED), from_project_id=entry.from_project_id,
+            from_project_name=entry.from_project_name, from_project_code=entry.from_project_code,
+        ))
     return TypeStatusOut(
-        artefact_type=artefact_type, records=records, unevaluated_rules=list(unevaluated),
+        artefact_type=artefact_type, records=records, total=page.total, unevaluated_rules=page.unevaluated,
         cross_project_counting=cross_project.screen_counting(db, project),
     )
 

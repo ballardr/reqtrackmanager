@@ -15,6 +15,7 @@ Design decisions:
 - A field is one of the type's list columns (`RecordColumn`), read through the type's own record table with the person who
   triggers the baseline, so every type a baseline can hold is covered with no per-type code. A record the person cannot
   list is not part of what the baseline captures and is not judged. A failure names the field's label, never its value.
+- An approval reads only the record being approved, by its code, so its cost does not grow with the project.
 - A stage baseline is itself the approval act for a draft, so "required approvals" cannot demand approval before the baseline
   that grants it (the stage baseline of a requirement checks the approver instead): the person taking the baseline must be
   allowed to approve requirements, which a project manager or a holder of a role the project's approval policy names is, and
@@ -37,6 +38,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -92,7 +94,7 @@ def check_required_fields(
         chosen = [columns[k] for k in keys if k in columns]
         if not chosen:
             continue
-        records = [r for r in provider.list_records(db, actor, project.id, RecordFilters()) if provider.id_of(r) in ids]
+        records = _records_to_judge(db, context, provider, project, actor, artefact_type, ids)
         prepared = provider.prepare(db, project, records) if provider.prepare is not None else None
         for record in sorted(records, key=provider.code_of):
             for column in chosen:
@@ -102,6 +104,25 @@ def check_required_fields(
                         message=f"The field {column.label} is required and is blank.", code=provider.code_of(record),
                     ))
     return failures
+
+
+def _records_to_judge(
+    db: Session, context: BaselineCheckContext, provider: registry.RecordTableProvider, project: Project, actor: User,
+    artefact_type: str, ids: set[uuid.UUID],
+) -> list[Any]:
+    """The records of `ids` as the type's table rows.
+
+    A baseline judges what the person can list. An approval judges the record the person is approving, which they can
+    open, so it is read by its code (`find_many`) instead of reading the whole project's list for one record; a type
+    with no codes to read it by is listed.
+    """
+    if context.kind == "approval" and provider.find_many is not None:
+        summaries = record_summaries.read_summaries(db, project.id, artefact_type, sorted(ids))
+        codes = [code for code in (leading_code(s.label) for s in summaries.values()) if code is not None]
+        if len(codes) == len(ids):
+            found = {provider.id_of(r): r for r in provider.find_many(db, project, codes).values()}
+            return [r for record_id, r in found.items() if record_id in ids]
+    return [r for r in provider.list_records(db, actor, project.id, RecordFilters()) if provider.id_of(r) in ids]
 
 
 def check_required_approvals(

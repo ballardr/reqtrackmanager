@@ -243,7 +243,7 @@ export function GovernanceHealthPage() {
       <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
         <h1 style={{ margin: 0 }}>{title}</h1>
         {health?.can_refresh && (
-          <button type="button" className="btn" disabled={refreshing} onClick={() => void refresh()}>Refresh now</button>
+          <button type="button" className="btn" disabled={refreshing} onClick={() => void refresh()}>{refreshing ? "Refreshing…" : "Refresh now"}</button>
         )}
       </div>
       {body}

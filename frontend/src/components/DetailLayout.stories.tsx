@@ -232,3 +232,33 @@ export const ShowsModuleRecordCards: Story = {
     await expect(await canvas.findByRole("region", { name: "Exceptions" })).toBeInTheDocument();
   },
 };
+
+/**
+ * Module cards arrive after the page, once the project's modules are read: the page's own content stays mounted, so
+ * what a person has typed (or opened) by then is kept.
+ */
+export const ModuleCardsArrivingKeepThePageMounted: Story = {
+  args: {
+    aside: null,
+    record: { projectId: "p-1", artefactType: "requirement", artefactId: "req-1" },
+    children: <DetailCard heading="Details"><input aria-label="Draft note" /></DetailCard>,
+  },
+  beforeEach: () => {
+    spyOn(api, "get").mockImplementation(async (path: string) => {
+      if (path.endsWith("/enabled-modules")) {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        return [{ module_key: "traceability" }];
+      }
+      if (path.includes("/status/")) return buildRecordStatus();
+      return [];
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const note = canvas.getByRole("textbox", { name: "Draft note" });
+    await userEvent.type(note, "half written");
+    await canvas.findByRole("heading", { name: "Traceability" });
+    await expect(canvas.getByRole("textbox", { name: "Draft note" })).toBe(note);
+    await expect(note).toHaveValue("half written");
+  },
+};

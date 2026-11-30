@@ -8,6 +8,7 @@ leaves a refused stage in review and tells its managers once.
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -51,7 +52,7 @@ WIDGETS_FAIL = [True]
 
 
 def _snapshot(db, project, context: BaselineSnapshotContext):
-    """Two widgets; remembers each call so a test can see the records were captured once."""
+    """Two widgets; remembers each content capture, so a test can see when content was built."""
     SNAPSHOTS.append(context.kind)
     return [BaselineSnapshotRecord(item_id=i, content={"name": f"Widget {n}"}) for n, i in enumerate(WIDGET_IDS, 1)]
 
@@ -84,7 +85,10 @@ def fake_module():
     module_registry.INSTALLED_MODULES.append(ModuleDefinition(
         key=FAKE_KEY, name="Baseline Check Fake", description="A fixture module for the baseline check tests.", version="0.0.1",
         default_enabled=True, implemented=False, get_router=lambda: None, artefact_types=(WIDGET,),
-        baseline_snapshots={WIDGET: BaselineSnapshotProvider(snapshot=_snapshot, permission=encode_permission(WIDGET, "manage"))},
+        baseline_snapshots={WIDGET: BaselineSnapshotProvider(
+            snapshot=_snapshot, ids=lambda db, project, context: list(WIDGET_IDS),
+            permission=encode_permission(WIDGET, "manage"),
+        )},
         baseline_check_providers=(
             BaselineCheckProvider(key="widgets_complete", name="Widgets complete", artefact_types=(WIDGET, "requirement"), check=_check),
         ),
@@ -135,7 +139,7 @@ def test_no_check_runs_when_no_policy_enables_one(client, admin_token, org_id, f
     assert client.post(f"/api/v1/projects/{project['id']}/baselines", json={"label": "Manual"}, headers=headers).status_code == 201
     assert move_stage(client, project["id"], _stage_id(client, admin_token, project["id"]), "approved", headers=headers).status_code == 200
     assert _requirement_status(client, admin_token, project["id"], requirement["id"]) == "approved"
-    assert SNAPSHOTS == ["manual", "stage"]  # one capture per baseline, no extra read for the checks
+    assert SNAPSHOTS == ["manual", "stage"]  # one capture per baseline, none extra for the checks
 
 
 # --- a stage baseline ----------------------------------------------------------------------------
@@ -161,16 +165,31 @@ def test_a_failing_check_refuses_the_whole_stage_baseline_and_lists_every_failur
     assert _requirement_status(client, admin_token, project["id"], requirement["id"]) == "draft"
     assert _stage_phase(client, admin_token, project["id"], stage_id) == before
     assert _baseline_count(project["id"]) == 0
-    assert SNAPSHOTS == ["stage"]
+    assert SNAPSHOTS == []  # a refused baseline builds no record content
 
     # The same baseline is written once the failures are fixed, and the records the checks read are the ones it stores.
     BAD_REQUIREMENTS.clear()
     WIDGETS_FAIL[0] = False
     assert move_stage(client, project["id"], stage_id, "approved", headers=headers).status_code == 200
     assert _requirement_status(client, admin_token, project["id"], requirement["id"]) == "approved"
-    assert SNAPSHOTS == ["stage", "stage"]
+    assert SNAPSHOTS == ["stage"]
     [baseline] = client.get(f"/api/v1/projects/{project['id']}/baselines", headers=headers).json()
     assert baseline["item_counts"] == {"requirement": 1, WIDGET: 2}
+
+
+def test_a_record_the_checks_did_not_cover_is_not_stored(client, admin_token, org_id, fake_module, monkeypatch):
+    """A record that appears between the checks' read and the capture was never checked, so the baseline omits it."""
+    project, _ = _project(client, admin_token, org_id)
+    POLICY["manual"] = (CHECK,)
+    WIDGETS_FAIL[0] = False
+    provider = module_registry.get_baseline_snapshot_providers()[WIDGET][1]
+    narrowed = replace(provider, ids=lambda db, project, context: [WIDGET_IDS[0]])
+    monkeypatch.setattr(baseline_service, "get_baseline_snapshot_providers", lambda: {WIDGET: (FAKE_KEY, narrowed)})
+    response = client.post(
+        f"/api/v1/projects/{project['id']}/baselines", json={"label": "Manual"}, headers=auth_headers(admin_token),
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["item_counts"] == {"requirement": 1, WIDGET: 1}
 
 
 def test_a_policy_guards_only_the_baseline_kinds_it_names(client, admin_token, org_id, fake_module):

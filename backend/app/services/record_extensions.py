@@ -31,7 +31,7 @@ from sqlalchemy.orm import Session
 
 from app.models.project import Project
 from app.modules import registry
-from app.modules.registry import RecordColumn
+from app.modules.registry import RecordColumn, memoize_module_state
 from app.modules.seams import ContributedCell, ContributedColumn, RecordColumnContributor, RecordListFilter
 
 Values = dict[uuid.UUID, dict[str, ContributedCell]]
@@ -78,10 +78,11 @@ def matching_ids(
 ) -> set[uuid.UUID]:
     """The ids among `record_ids` that satisfy every filter."""
     wanted = set(record_ids)
-    for record_filter in filters:
-        if not wanted:
-            break
-        wanted &= record_filter.matching(db, project_id, artefact_type, sorted(wanted))
+    with memoize_module_state():  # a filter only reads
+        for record_filter in filters:
+            if not wanted:
+                break
+            wanted &= record_filter.matching(db, project_id, artefact_type, sorted(wanted))
     return wanted
 
 
@@ -112,12 +113,13 @@ def contributed_values(
     values: Values = {}
     if not record_ids:
         return columns, values
-    for contributor in contributors_for(db, project.id, artefact_type):
-        found = contributor.values(db, project, artefact_type, record_ids, user_id)
-        used = {key for cells in found.values() for key in cells}
-        columns.extend(c for c in contributor.columns(db, project) if c.key in used)
-        for record_id, cells in found.items():
-            values.setdefault(record_id, {}).update(cells)
+    with memoize_module_state():  # a contributor only reads
+        for contributor in contributors_for(db, project.id, artefact_type):
+            found = contributor.values(db, project, artefact_type, record_ids, user_id)
+            used = {key for cells in found.values() for key in cells}
+            columns.extend(c for c in contributor.columns(db, project) if c.key in used)
+            for record_id, cells in found.items():
+                values.setdefault(record_id, {}).update(cells)
     return columns, values
 
 

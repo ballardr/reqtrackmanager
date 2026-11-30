@@ -8,9 +8,14 @@ import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testin
 import { CoverageTab } from "./CoverageTab";
 import { buildCoverage, buildEvaluation, buildRule, buildTypeStatus, RULE_PROJECT_ID } from "./ruleFixtures";
 
+/** One part of the coverage, as the server answers `include`. */
+function coveragePart(path: string, found = buildCoverage({ cross_project_counting: "viewer" })) {
+  return path.endsWith("=types") ? { ...found, matrices: [] } : { ...found, types: [] };
+}
+
 function mockApis() {
   spyOn(api, "get").mockImplementation(async (path: string) => {
-    if (path.endsWith("/coverage")) return buildCoverage({ cross_project_counting: "viewer" });
+    if (path.includes("/coverage?include=")) return coveragePart(path);
     if (path.endsWith("/rules")) return { can_manage: false, rules: [buildRule()] };
     if (path.includes("/evaluation")) return buildEvaluation();
     if (path.includes("/status/requirement")) return buildTypeStatus();
@@ -59,6 +64,46 @@ export const ShowsARulesResults: Story = {
   },
 };
 
+/** Each part is shown when it arrives: one still loading says so and does not hold the others back. */
+export const ShowsEachPartAsItArrives: Story = {
+  beforeEach: () => {
+    spyOn(api, "get").mockImplementation(async (path: string) => {
+      if (path.endsWith("/coverage?include=types")) return coveragePart(path);
+      if (path.endsWith("/coverage?include=matrices")) return new Promise(() => {});
+      if (path.endsWith("/rules")) return { can_manage: false, rules: [buildRule()] };
+      throw new Error(`Unmocked GET: ${path}`);
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("table", { name: "Coverage by record type" });
+    await expect(canvas.getByRole("table", { name: "Rules in effect" })).toBeInTheDocument();
+    await expect(within(canvas.getByRole("region", { name: "Matrices" })).getByRole("status")).toHaveTextContent("Measuring matrices");
+  },
+};
+
+/** A part that fails says so with a retry, and the retry loads it. */
+export const APartThatFailsCanBeRetried: Story = {
+  beforeEach: () => {
+    let attempts = 0;
+    spyOn(api, "get").mockImplementation(async (path: string) => {
+      if (path.endsWith("/coverage?include=types")) {
+        if (attempts++ === 0) throw new Error("Timed out");
+        return coveragePart(path);
+      }
+      if (path.endsWith("/coverage?include=matrices")) return coveragePart(path);
+      if (path.endsWith("/rules")) return { can_manage: false, rules: [buildRule()] };
+      throw new Error(`Unmocked GET: ${path}`);
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("table", { name: "Coverage by matrix" });
+    await userEvent.click(within(await canvas.findByRole("region", { name: "Record types" })).getByRole("button", { name: "Retry" }));
+    await canvas.findByRole("table", { name: "Coverage by record type" });
+  },
+};
+
 /** With matrices off only the rules are listed; no coverage is read. */
 export const RulesOnly: Story = {
   args: { matricesOn: false },
@@ -73,20 +118,20 @@ export const RulesOnly: Story = {
 export const LongText: Story = {
   beforeEach: () => {
     // The first copy mounted reads the short rows, the second the long ones.
-    let coverageReads = 0;
+    const coverageReads: Record<string, number> = {};
     let ruleReads = 0;
     spyOn(api, "get").mockImplementation(async (path: string) => {
-      if (path.endsWith("/coverage")) {
-        const long = coverageReads++ > 0;
+      if (path.includes("/coverage?include=")) {
+        const long = (coverageReads[path] = (coverageReads[path] ?? 0) + 1) > 1;
         const found = buildCoverage();
-        return {
+        return coveragePart(path, {
           ...found,
           types: found.types.map((type) => ({ ...type, label: stressText(long, type.label) })),
           matrices: found.matrices.map((matrix) => ({
             ...matrix, name: stressText(long, matrix.name, "word"),
             columns: matrix.columns.map((column) => ({ ...column, label: stressText(long, column.label) })),
           })),
-        };
+        });
       }
       if (path.endsWith("/rules")) {
         const long = ruleReads++ > 0;

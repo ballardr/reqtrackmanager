@@ -11,6 +11,7 @@ import io
 import json
 import uuid
 import zipfile
+from dataclasses import replace
 
 from sqlalchemy import select
 
@@ -18,8 +19,9 @@ from app.database import SessionLocal
 from app.models.audit import AuditEvent
 from app.models.project import Project
 from app.models.requirement import Baseline
+from app.modules import registry
 from app.modules.seams import BaselinePolicy, GovernanceSeam
-from app.modules.traceability import baseline_policy, bundle
+from app.modules.traceability import baseline_checks, baseline_policy, bundle
 from app.modules.traceability.models import GovernanceBaselinePolicy
 from app.modules.traceability.tests.test_governance_profiles import _choose, _create, _exempt, _setup
 from app.services import governance_seams
@@ -397,6 +399,33 @@ def test_a_stage_baseline_is_refused_with_every_blank_required_field_and_nothing
     assert _lock(client, token, project["id"]).status_code == 200
     assert _status(client, token, project["id"], bare["id"]) == "approved"
     assert _baseline_count(project["id"]) == 1
+
+
+def test_an_approval_judges_the_required_fields_of_that_record_without_reading_the_type_list(client, admin_token, monkeypatch):
+    org, project, token = _world(client, admin_token, "Baseline Fields Approval Org")
+    bare = _requirement(client, token, project["id"], "Bare")
+    full = _requirement(client, token, project["id"], "Full", description="Described")
+    _set_project(client, token, project["id"], _settings(checks=[FIELDS], fields=[DESCRIPTION], stage=False, approvals="manual"))
+    provider = registry.get_record_table_providers()["requirement"]
+
+    def refuse(*_args):
+        raise AssertionError("approving one record must not read the whole list")
+
+    monkeypatch.setattr(
+        baseline_checks.registry, "get_record_table_providers",
+        lambda: {"requirement": replace(provider, list_records=refuse)},
+    )
+    def approve(requirement):
+        return client.post(
+            f"/api/v1/projects/{project['id']}/requirements/{requirement['id']}/approve", json={}, headers=auth_headers(token),
+        )
+
+    refused = approve(bare)
+    assert refused.status_code == 409, refused.text
+    assert [(f["code"], f["message"]) for f in refused.json()["detail"]["failures"]] == [
+        (bare["unique_code"], "The field Description is required and is blank."),
+    ]
+    assert approve(full).status_code == 200
 
 
 def test_a_policy_for_stage_baselines_does_not_stop_a_manual_baseline_and_the_preview_agrees(client, admin_token):

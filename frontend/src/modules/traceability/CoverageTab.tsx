@@ -10,7 +10,10 @@
  * - Open a rule's results and a type's record status (`?type=`).
  * - Count excepted records apart from complete ones.
  *
- * Design decisions: with matrices off there is no coverage read, so the record types offered are those the rules judge.
+ * Design decisions:
+ * - With matrices off there is no coverage read, so the record types offered are those the rules judge.
+ * - Record types, rules and matrices are read separately and each is shown when it arrives, with its own progress
+ *   indicator and retry: the two coverage reads are computed from every link of the project and take seconds on a large one.
  *
  * Dependencies: `matrixApi.coverage`, `ruleApi`, `RecordStatusView`, `RuleCountsDialog`.
  */
@@ -41,7 +44,7 @@ import {
   type MatrixCoverage,
   type TypeCoverage,
 } from "./ruleTypes";
-import { matrixApi, ruleApi } from "./traceabilityApi";
+import { matrixApi, ruleApi, type CoveragePart } from "./traceabilityApi";
 
 const percent = (value: number | null) => (value === null ? "—" : `${value}%`);
 
@@ -166,47 +169,75 @@ function MatrixCoverageTable({ matrices }: { matrices: MatrixCoverage[] }) {
   );
 }
 
+/** One part of the coverage, read on its own; nothing is read while matrices are off. */
+function useCoveragePart(projectId: string, part: CoveragePart, on: boolean) {
+  const [answer, setAnswer] = useState<Coverage | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    if (!on) return setAnswer(null);
+    setFailure(null);
+    try {
+      setAnswer(await matrixApi.coverage(projectId, part));
+    } catch (err) {
+      setFailure(toErrorMessage(err, "Coverage could not be loaded."));
+    }
+  }, [projectId, part, on]);
+  useLoadOnChange(load, [projectId, part, on]);
+  return { answer, failure, retry: () => void load() };
+}
+
+/** A coverage section that has no answer yet: its heading with a progress indicator, or why it failed and a retry. */
+function PendingSection({ title, failure, onRetry }: { title: string; failure: string | null; onRetry: () => void }) {
+  return (
+    <section className="card stack" aria-label={title}>
+      <h2 style={{ margin: 0 }}>{title}</h2>
+      {failure ? <LoadFailed message={failure} onRetry={onRetry} /> : <Spinner label={`Measuring ${title.toLowerCase()}. A large project can take a minute or more…`} />}
+    </section>
+  );
+}
+
 /**
  * @param projectId The project.
  * @param rulesOn Whether traceability rules are in effect.
  * @param matricesOn Whether traceability matrices are in effect.
  */
 export function CoverageTab({ projectId, rulesOn, matricesOn }: { projectId: string; rulesOn: boolean; matricesOn: boolean }) {
-  const [coverage, setCoverage] = useState<Coverage | null>(null);
+  const types = useCoveragePart(projectId, "types", matricesOn);
+  const matrices = useCoveragePart(projectId, "matrices", matricesOn);
   const [rules, setRules] = useState<EffectiveRule[] | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [statusType, setStatusType] = useUrlText("type");
   const [results, setResults] = useState<EffectiveRule | null>(null);
 
   const load = useCallback(async () => {
+    setFailure(null);
     try {
-      const [measured, found] = await Promise.all([
-        matricesOn ? matrixApi.coverage(projectId) : Promise.resolve(null),
-        rulesOn ? ruleApi.list(projectId) : Promise.resolve(null),
-      ]);
-      setCoverage(measured);
+      const found = rulesOn ? await ruleApi.list(projectId) : null;
       setRules(found ? found.rules.filter((rule) => rule.enabled && !rule.hidden) : []);
-      setFailure(null);
     } catch (err) {
       setFailure(toErrorMessage(err, "Coverage could not be loaded."));
     }
-  }, [projectId, rulesOn, matricesOn]);
-  useLoadOnChange(load, [projectId, rulesOn, matricesOn]);
+  }, [projectId, rulesOn]);
+  useLoadOnChange(load, [projectId, rulesOn]);
 
   if (failure && !rules) return <LoadFailed message={failure} onRetry={() => void load()} />;
   if (!rules) return <Spinner />;
-  const statusLabel = coverage?.types.find((t) => t.artefact_type === statusType)?.label
+  const statusLabel = types.answer?.types.find((t) => t.artefact_type === statusType)?.label
     ?? rules.find((rule) => rule.source_type === statusType)?.source_type_label;
 
   return (
     <div className="stack">
-      <CountingNotice projectId={projectId} counting={coverage?.cross_project_counting} />
-      {coverage && <TypesTable types={coverage.types} projectId={projectId} canShowStatus={rulesOn} onShowStatus={setStatusType} />}
+      <CountingNotice projectId={projectId} counting={(types.answer ?? matrices.answer)?.cross_project_counting} />
+      {matricesOn && (types.answer
+        ? <TypesTable types={types.answer.types} projectId={projectId} canShowStatus={rulesOn} onShowStatus={setStatusType} />
+        : <PendingSection title="Record types" failure={types.failure} onRetry={types.retry} />)}
       {rulesOn && <RuleResultsTable rules={rules} onResults={setResults} onShowStatus={setStatusType} />}
       {rulesOn && statusType && statusLabel && (
         <RecordStatusView key={statusType} projectId={projectId} artefactType={statusType} label={statusLabel} />
       )}
-      {coverage && <MatrixCoverageTable matrices={coverage.matrices} />}
+      {matricesOn && (matrices.answer
+        ? <MatrixCoverageTable matrices={matrices.answer.matrices} />
+        : <PendingSection title="Matrices" failure={matrices.failure} onRetry={matrices.retry} />)}
       {results && <RuleCountsDialog projectId={projectId} ruleId={results.id} ruleName={results.name} onClose={() => setResults(null)} />}
     </div>
   );

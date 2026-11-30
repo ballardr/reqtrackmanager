@@ -11,7 +11,7 @@ function mockApis(parts: Record<string, boolean>) {
     if (path.endsWith("/subcomponents")) {
       return Object.entries(parts).map(([subcomponent_key, effective_enabled]) => ({ subcomponent_key, effective_enabled }));
     }
-    if (path.endsWith("/coverage")) return buildCoverage();
+    if (path.includes("/coverage?include=")) return buildCoverage();
     if (path.endsWith("/rules")) return { can_manage: false, rules: [] };
     if (path.endsWith("/rules/hierarchy")) return buildHierarchy();
     throw new Error(`Unmocked GET: ${path}`);

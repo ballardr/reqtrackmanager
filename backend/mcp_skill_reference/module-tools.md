@@ -2338,7 +2338,7 @@ Rules and gotchas:
 
 Traceability:
 - A **rule** says which links a record type is expected to carry; **status** and **coverage** report where they are missing. A **matrix** is a view generated from the links (nothing is stored in it) and works without rules.
-- Read: `traceability_list_traceability_rules`, `traceability_get_traceability_status`, `traceability_get_traceability_coverage` (the starting point for "what is missing"), `traceability_list_traceability_matrices`, `traceability_get_traceability_matrix` for a saved matrix, `traceability_generate_traceability_matrix` for an ad hoc one (it stores nothing, but is a `POST`, so it needs write mode), `traceability_list_traceability_exceptions`.
+- Read: `traceability_list_traceability_rules`, `traceability_get_traceability_status` (pass `limit` for a large type; `total` is how many match), `traceability_get_traceability_coverage` (the starting point for "what is missing"; on a large project it takes many seconds, so ask for one part with `include`), `traceability_list_traceability_matrices`, `traceability_get_traceability_matrix` for a saved matrix, `traceability_generate_traceability_matrix` for an ad hoc one (it stores nothing, but is a `POST`, so it needs write mode), `traceability_list_traceability_exceptions`.
 - Write: read `traceability_get_traceability_rule_options` or `traceability_get_traceability_matrix_options` first and use only the ids and keys they list, then `traceability_create_traceability_rule`, `traceability_create_traceability_matrix` or, for the organisation, `traceability_create_profile_traceability_rule` and `traceability_create_profile_traceability_matrix` (read what a profile already holds with `traceability_list_profile_traceability_rules` and `traceability_list_profile_traceability_matrices`).
 - Orphan means no link at all; a missing required link is a rule status. An excepted record is not complete: report the two apart.
 - A matrix cell with `not_shown` links to records you may not open: do not report it as a gap.
@@ -2554,7 +2554,7 @@ Parameters: `project_id*` (uuid, in path), `name*` (string, in body), `source_ty
 
 Each record of one type against the rules: `complete`, `inherited` (only carried-over links), `excepted` (an approved exception), `incomplete` or `not_applicable`, with counts.
 
-Parameters: `project_id*` (uuid, in path), `artefact_type*` (string, in path)
+Parameters: `project_id*` (uuid, in path), `artefact_type*` (string, in path), `status` (string, in query), `sort` (string, in query), `order` (string, in query), `limit` (integer, in query), `offset` (integer, in query)
 
 #### `traceability_list_traceability_matrices` (read)
 
@@ -2590,7 +2590,7 @@ Parameters: `project_id*` (uuid, in path), `name*` (string, in body), `definitio
 
 Coverage of the project: per record type its orphans (no link at all) and standing against the rules (excepted counted apart from complete), and per matrix how many first-column records reach each column.
 
-Parameters: `project_id*` (uuid, in path), `record_type` (array, in query), `matrix_id` (array, in query)
+Parameters: `project_id*` (uuid, in path), `record_type` (array, in query), `matrix_id` (array, in query), `include` (array, in query)
 
 #### `traceability_list_traceability_exceptions` (read)
 

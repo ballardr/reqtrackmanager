@@ -4835,6 +4835,7 @@ const en = {
     heading: "{Stage} workflows",
     newWorkflow: "New workflow",
     editWorkflow: "Edit workflow",
+    moving: "Moving the phase. Any checks run first, which can take a while on a large project…",
     workflowName: "Workflow name",
     phases: "Phases",
     phaseName: "Phase name",

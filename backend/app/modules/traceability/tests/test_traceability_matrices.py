@@ -528,6 +528,13 @@ def test_coverage_counts_orphans_rule_standing_and_matrix_reach(client, admin_to
     built_in = next(m for m in found["matrices"] if m["matrix_id"] == BUILT_IN)
     assert (built_in["total"], built_in["columns"][0]["reached"]) == (6, 0)
 
+    types_only = matrix.get("/coverage?include=types").json()
+    assert types_only["types"] == found["types"] and types_only["matrices"] == []
+    matrices_only = matrix.get("/coverage?include=matrices").json()
+    assert matrices_only["matrices"] == found["matrices"] and matrices_only["types"] == []
+    assert matrix.get("/coverage?include=types&include=matrices").json() == found
+    assert matrix.get("/coverage?include=rules", status=422)
+
     only = matrix.get(f"/coverage?record_type={ACTION}&matrix_id={saved['id']}").json()
     assert [(t["artefact_type"], t["total"], t["percent_linked"]) for t in only["types"]] == [(ACTION, 0, None)]
     assert [m["matrix_id"] for m in only["matrices"]] == [saved["id"]]

@@ -40,6 +40,7 @@ from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.services.link_type_scope import LinkRuleError
 from app.services.project_hierarchy import get_project_chain_ids
 from app.services.rbac import get_effective_project_roles, prefetch_project_roles, session_may_reach_project
+from app.services.relationships import LinkRow
 
 MAX_RELATED_PROJECTS = 50
 """Cap on the related projects considered at once (ancestors + descendants), so a
@@ -267,7 +268,7 @@ def related_projects(
 
 
 def is_link_live(
-    db: Session, link: ArtefactLink, chain_cache: dict[uuid.UUID, list[uuid.UUID]] | None = None
+    db: Session, link: ArtefactLink | LinkRow, chain_cache: dict[uuid.UUID, list[uuid.UUID]] | None = None
 ) -> bool:
     """Whether a stored link is still displayable: an ordinary link always is; a
     cross-level link only while its two projects are still in one ancestry line.

@@ -22,7 +22,7 @@ Dependencies: `matrices`, `matrix_output`, `coverage`, `rules_router` (the edito
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal, get_args
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
@@ -482,14 +482,22 @@ def _rules_out(found: coverage.RulesCoverage) -> RulesCoverageOut:
     )
 
 
+#: The parts of the coverage read, each computed separately.
+CoveragePart = Literal["types", "matrices"]
+
+
 @project_routes.get("/coverage", response_model=CoverageOut, dependencies=_part)
 def get_project_coverage(
     project_id: UUID,
     record_type: list[str] = Query([], description="Only these record types; default every type that has records."),
     matrix_id: list[UUID] = Query([], description="Only these matrices; default every matrix in effect."),
+    include: list[CoveragePart] = Query([], description="Only these parts, `types` or `matrices`; default both."),
     current_user: User = Depends(_project_view), db: Session = Depends(get_db),
 ) -> CoverageOut:
     """Orphans, standing against the rules and matrix reach, computed from the links as they are now.
+
+    Each part is computed from every link of the project, so a screen asks for one part at a time (`include`) and shows
+    each when it arrives; a part not asked for is returned empty.
 
     Only record types the caller may view are counted; a type named that the caller may not view is left out.
     """
@@ -504,9 +512,11 @@ def get_project_coverage(
         )
 
     rules_on = registry.is_module_subcomponent_enabled(db, project.id, TRACEABILITY_MODULE_KEY, TRACEABILITY_RULES)
+    parts = set(include) or set(get_args(CoveragePart))
     wanted = set(record_type) or registry.get_linkable_artefact_types()
+    measured = sorted(wanted & registry.get_linkable_artefact_types(), key=registry.get_artefact_type_label)
     types = []
-    for artefact_type in sorted(wanted & registry.get_linkable_artefact_types(), key=registry.get_artefact_type_label):
+    for artefact_type in measured if "types" in parts else []:
         if not readable(artefact_type):
             continue
         found = coverage.type_coverage(db, project, artefact_type, viewer_id=current_user.id, with_rules=rules_on)
@@ -519,7 +529,7 @@ def get_project_coverage(
         ))
 
     entries = [
-        e for e in matrices.effective_matrices(db, project)
+        e for e in (matrices.effective_matrices(db, project) if "matrices" in parts else [])
         if not e.hidden and (not matrix_id or e.id in matrix_id)
     ]
     problems = matrices.problems(db, [e for e in entries if e.source != "profile"], project.organization_id, project)

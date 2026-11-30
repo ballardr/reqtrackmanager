@@ -135,6 +135,8 @@ test.describe("Traceability screens", () => {
       await page.getByRole("tab", { name: "Coverage" }).click();
       const types = page.getByRole("table", { name: "Coverage by record type" });
       await expect(types.getByRole("row", { name: /^Requirement/ })).toBeVisible();
+      // Matrix reach is read on its own and arrives in its own section.
+      await expect(page.getByRole("table", { name: "Coverage by matrix" })).toBeVisible();
       await page.getByRole("button", { name: "Actions for Requirement", exact: true }).click();
       await page.getByRole("menuitem", { name: "Show record status" }).click();
       const records = page.getByRole("table", { name: "Record status" });

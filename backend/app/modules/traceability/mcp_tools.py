@@ -420,7 +420,14 @@ def _traceability_tools() -> tuple[McpToolDefinition, ...]:
                 "Each record of one type against the rules: `complete`, `inherited` (only carried-over links), `excepted` "
                 "(an approved exception), `incomplete` or `not_applicable`, with counts."
             ),
-            method="GET", path_template=f"{_PROJECT}/status/{{artefact_type}}", params=[_PROJECT_ID, _TYPE],
+            method="GET", path_template=f"{_PROJECT}/status/{{artefact_type}}", params=[
+                _PROJECT_ID, _TYPE,
+                _query("status", "string", "Only records with this status."),
+                _query("sort", "string", "`code` (default), `title`, `status`, `level`, `unmet`, `inherited` or `excepted`."),
+                _query("order", "string", "`asc` (default) or `desc`."),
+                _query("limit", "integer", "At most this many records (1 to 500); omitted, every record. Use it for a large type."),
+                _query("offset", "integer", "Records to skip."),
+            ],
         ),
         McpToolDefinition(
             name="list_traceability_matrices",
@@ -462,6 +469,7 @@ def _traceability_tools() -> tuple[McpToolDefinition, ...]:
             params=[
                 _PROJECT_ID, _query("record_type", "array", "Only these record types."),
                 _query("matrix_id", "array", "Only these matrices."),
+                _query("include", "array", "Only these parts, `types` or `matrices`; default both. One part is quicker on a large project."),
             ],
         ),
         McpToolDefinition(

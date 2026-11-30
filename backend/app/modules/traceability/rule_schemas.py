@@ -361,10 +361,16 @@ class RecordStatusSummaryOut(ProjectScopedRow):
 
 
 class TypeStatusOut(BaseModel):
-    """The traceability status of the records of one type, in a project or the projects of the requested scope."""
+    """The traceability status of the records of one type, in a project or the projects of the requested scope.
+
+    Attributes:
+        records: The records asked for: all of them, or a page.
+        total: The records matching the request, across every page.
+    """
 
     artefact_type: str
     records: list[RecordStatusSummaryOut]
+    total: int
     unevaluated_rules: list[str]
     cross_project_counting: CrossProjectCounting | None = None
 

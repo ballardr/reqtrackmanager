@@ -10,8 +10,9 @@ Responsibilities:
 - Name each leaf for a status view (`leaf_label`) so a result can show a checkmark per requirement.
 
 Design decisions:
-- The statement count grows with the rule's leaves and the record types it names, never with the records: each leaf reads the
-  links of every in-scope record in one query, and the records at the other ends are read once per record type and project.
+- The statement count grows with the rule's leaves and the record types it names, never with the records: the links of the
+  in-scope records are read in one query (and, within a memoised read, once for every rule), and the records at the other
+  ends are read once per record type and project.
 - A leaf counts distinct records at the other end, so two links of different types to one record count once.
 - A record at the other end that the project cannot see, or that is archived, is not counted (`get_artefact_summaries_in_project`),
   so a link to a removed record never satisfies a rule.
@@ -165,10 +166,13 @@ def _leaf_counts(
     """For each source record and one leaf: the distinct matching records at the other end of its links, and how many of
     them a link without a `note` reaches."""
     crossing = cross_project is not None
-    if leaf.direction == "outgoing":
-        rows = relationships.get_links_from_many(db, source_type, source_ids, include_cross_project=crossing)
-    else:
-        rows = relationships.get_links_to_many(db, source_type, source_ids, include_cross_project=crossing)
+    outgoing = leaf.direction == "outgoing"
+    rows = [
+        link
+        for entries in relationships.link_rows_by_record(db, source_type, source_ids).values()
+        for from_source, link in entries
+        if from_source is outgoing and (crossing or link.source_project_id is None)
+    ]
     wanted_types = {t.artefact_type for t in leaf.targets}
     candidates: list[tuple[uuid.UUID, str, uuid.UUID, uuid.UUID, bool]] = []
     for link in rows:

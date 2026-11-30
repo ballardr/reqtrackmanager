@@ -55,6 +55,9 @@ REQTRACK_API_URL = os.environ.get("REQTRACK_API_URL", "http://backend:8000").rst
 # (the backend's PUBLIC_BACKEND_URL).
 REQTRACK_PUBLIC_API_URL = os.environ.get("REQTRACK_PUBLIC_API_URL", "http://localhost:8000").rstrip("/")
 _HTTP_TIMEOUT = 30.0
+# A tool call waits as long as the web client waits for a read: coverage, matrices and health checks of a large or
+# parent project take longer than the sign-in and manifest requests `_HTTP_TIMEOUT` bounds.
+_TOOL_CALL_TIMEOUT = 120.0
 
 
 def _env_flag(name: str, *, default: bool = False) -> bool:
@@ -375,7 +378,7 @@ async def _call_backend(
     clean_params = {k: v for k, v in (params or {}).items() if v is not None}
     url = f"{REQTRACK_API_URL}{path}"
     try:
-        async with httpx.AsyncClient(timeout=_HTTP_TIMEOUT) as client:
+        async with httpx.AsyncClient(timeout=_TOOL_CALL_TIMEOUT) as client:
             response = await client.request(
                 method, url, headers=headers, params=clean_params, json=json, data=data, files=files
             )

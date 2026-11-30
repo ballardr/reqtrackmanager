@@ -10,6 +10,7 @@ import { api } from "../../api/client";
 import { projectScopeQuery, type ProjectScope } from "../../api/projectScope";
 import { notifyRecordRelationsChanged } from "../../api/recordChanges";
 import type { ReportFileKind } from "../../api/reports";
+import { inIdBatches } from "../../utils/idBatches";
 import type {
   Coverage,
   EffectiveMatrix,
@@ -30,15 +31,13 @@ import type {
   RuleNode,
   RuleOptions,
   RuleValues,
+  StatusPageQuery,
   TypeStatus,
 } from "./ruleTypes";
 
 const orgBase = (organizationId: string) => `/api/v1/orgs/${organizationId}/modules/traceability`;
 const projectBase = (projectId: string) => `/api/v1/projects/${projectId}/modules/traceability`;
 const profileBase = (organizationId: string, profileId: string) => `${orgBase(organizationId)}/profiles/${profileId}`;
-
-/** The most records one status request may name (the server's limit). */
-const STATUS_BATCH = 500;
 
 /** Marks every computed status stale, then passes the answer on. */
 function changed<T>(answer: T): T {
@@ -89,23 +88,35 @@ export const statusApi = {
   /** Every record of a type, or the records named (in batches), in the project or the projects of `scope`. */
   async type(projectId: string, artefactType: string, options: { recordIds?: string[]; scope?: ProjectScope } = {}): Promise<TypeStatus> {
     const { recordIds, scope = "this" } = options;
-    const batches: (string[] | undefined)[] = [];
-    if (!recordIds) batches.push(undefined);
-    else for (let start = 0; start < recordIds.length; start += STATUS_BATCH) batches.push(recordIds.slice(start, start + STATUS_BATCH));
-    const parts = await Promise.all(batches.map((ids) => {
+    const ask = (ids: string[] | undefined) => {
       const query = new URLSearchParams(projectScopeQuery(scope));
       for (const id of ids ?? []) query.append("record_id", id);
       const text = query.toString();
       return api.get<TypeStatus>(`${projectBase(projectId)}/status/${artefactType}${text ? `?${text}` : ""}`);
-    }));
+    };
+    const parts = recordIds ? await inIdBatches(recordIds, ask) : [await ask(undefined)];
     return {
       artefact_type: artefactType,
       records: parts.flatMap((part) => part.records),
+      total: parts.reduce((sum, part) => sum + part.total, 0),
       unevaluated_rules: [...new Set(parts.flatMap((part) => part.unevaluated_rules))],
       cross_project_counting: parts[0]?.cross_project_counting ?? null,
     };
   },
+  /** One page of a type's records, filtered and ordered by the server, which judges only what the page needs. */
+  page: (projectId: string, artefactType: string, scope: ProjectScope, query: StatusPageQuery) => {
+    const params = new URLSearchParams(projectScopeQuery(scope));
+    if (query.status) params.set("status", query.status);
+    if (query.sort) params.set("sort", query.sort);
+    if (query.order) params.set("order", query.order);
+    params.set("limit", String(query.limit));
+    params.set("offset", String(query.offset));
+    return api.get<TypeStatus>(`${projectBase(projectId)}/status/${artefactType}?${params.toString()}`);
+  },
 };
+
+/** The parts of the coverage read, each computed separately. */
+export type CoveragePart = "types" | "matrices";
 
 /** What a matrix view or file is asked for: the layout, a page of rows and the first column's list filters. */
 export interface MatrixViewQuery {
@@ -152,7 +163,8 @@ export const matrixApi = {
       ? api.getForBlob(`${projectBase(projectId)}/matrices/${target.id}/export?${params.toString()}`)
       : api.postForBlob(`${projectBase(projectId)}/matrix-export?${params.toString()}`, { definition: target.definition });
   },
-  coverage: (projectId: string) => api.get<Coverage>(`${projectBase(projectId)}/coverage`),
+  /** One part of the coverage, `types` or `matrices`; the other comes back empty. */
+  coverage: (projectId: string, part: CoveragePart) => api.get<Coverage>(`${projectBase(projectId)}/coverage?include=${part}`),
 };
 
 /** Matrices a governance profile owns. */

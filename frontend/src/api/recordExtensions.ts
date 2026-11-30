@@ -6,8 +6,9 @@
  * columns the asked records use, and per record its cells and the filters it matches. Core names no module, filter or
  * column; each arrives as data.
  *
- * Dependencies: `api/client`.
+ * Dependencies: `api/client`, `utils/idBatches`.
  */
+import { inIdBatches } from "../utils/idBatches";
 import { api } from "./client";
 
 /** A named filter a module offers every list, such as "Orphans only"; `badge` marks a matching record. */
@@ -55,20 +56,14 @@ export interface RecordExtensionsApi {
   get(projectId: string, recordType: string, recordIds: string[]): Promise<RecordExtensions>;
 }
 
-/** The most records one request may name (the server's limit). */
-export const EXTENSIONS_BATCH = 500;
-
 export const recordExtensionsApi: RecordExtensionsApi = {
   async get(projectId, recordType, recordIds) {
     const url = `/api/v1/projects/${projectId}/records/${encodeURIComponent(recordType)}/extensions`;
-    const batches: string[][] = [];
-    for (let start = 0; start < recordIds.length; start += EXTENSIONS_BATCH) batches.push(recordIds.slice(start, start + EXTENSIONS_BATCH));
-    const parts = await Promise.all(
-      (batches.length === 0 ? [[]] : batches).map((ids) => {
-        const query = new URLSearchParams(ids.map((id) => ["record_id", id]));
-        return api.get<RecordExtensions>(ids.length === 0 ? url : `${url}?${query.toString()}`);
-      }),
-    );
+    // With no record to name, one request still reads the filters the list offers.
+    const parts = recordIds.length === 0
+      ? [await api.get<RecordExtensions>(url)]
+      : await inIdBatches(recordIds, (ids) =>
+        api.get<RecordExtensions>(`${url}?${new URLSearchParams(ids.map((id) => ["record_id", id])).toString()}`));
     const columns = new Map(parts.flatMap((part) => part.columns).map((column) => [column.key, column]));
     return {
       filters: parts[0].filters,

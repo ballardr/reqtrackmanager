@@ -156,7 +156,7 @@ export function buildRecordStatus(overrides: Partial<RecordStatus> = {}): Record
 
 export function buildTypeStatus(overrides: Partial<TypeStatus> = {}): TypeStatus {
   return {
-    artefact_type: "requirement", unevaluated_rules: [], cross_project_counting: "viewer",
+    artefact_type: "requirement", unevaluated_rules: [], cross_project_counting: "viewer", total: 2,
     records: [
       { record_id: "req-1", code: "REQ-001", title: "Respond within one second", status: "incomplete", highest_level: "required", applicable: 1, unmet: 1, inherited: 0, excepted: 0 },
       {

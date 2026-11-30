@@ -138,18 +138,22 @@ def generate(
     projects = project_scope.readable_projects(
         db, project, user.id, matrix.rows.artefact_type, gate=(TRACEABILITY_MODULE_KEY, TRACEABILITY_MATRICES),
     )
-    scopes: list[matrix_view.NamingScope] = []
+    # The request project's naming scope reaches every project of a widened one, so the walks share it and expand a
+    # record they all reach once. A scope cut off by the related-project limit is not shared: each walk then names
+    # records from its own project's position.
+    scope = matrix_view.NamingScope(db, projects[0], user.id)
+    shared = matrix_view.Expanded() if len(projects) > 1 and not scope.resolver.related_truncated else None
     walks: list[matrix_view.Walk] = []
     for owner in projects:
         roots = matrix_view.row_records(db, owner, matrix.rows)
         roots = tag_filter.keep(db, owner.id, matrix.rows.artefact_type, roots, id_of=lambda s: s.id)
-        scopes.append(matrix_view.NamingScope(db, owner, user.id))
-        walks.append(matrix_view.walk(db, owner, matrix, roots, scopes[-1]))
+        own = scope if shared is not None or owner.id == projects[0].id else matrix_view.NamingScope(db, owner, user.id)
+        walks.append(matrix_view.walk(db, owner, matrix, roots, own, shared))
     found = matrix_view.merge(walks)
     if gaps_only_rows:
         step = found.steps[0]
         found.roots = [r for r in found.roots if not step.hops.get(r) and not step.hidden.get(r)]
-    return Generated(matrix, found, scopes[0], projects)
+    return Generated(matrix, found, scope, projects)
 
 
 def _record_out(record: matrix_view.Record) -> MatrixRecordOut:
@@ -214,10 +218,13 @@ def grid_page(db: Session, user: User, project: Project, generated: Generated, *
     return GridOut(
         columns_label=level_label(generated.matrix.levels[0]),
         rows=[_record_out(named[n]) for n in rows], columns=[_record_out(named[n]) for n in columns],
-        cells=[
-            GridCellOut(row=row_index[r], column=column_index[c], inherited=not hop.authored, phrases=list(hop.phrases))
-            for (r, c), hop in found.cells.items() if r in row_index and c in column_index
-        ],
+        cells=sorted(
+            (
+                GridCellOut(row=row_index[r], column=column_index[c], inherited=not hop.authored, phrases=list(hop.phrases))
+                for (r, c), hop in found.cells.items() if r in row_index and c in column_index
+            ),
+            key=lambda cell: (cell.row, cell.column),
+        ),
         not_shown={row_index[r]: count for r, count in found.not_shown.items() if r in row_index},
         unreadable_types=list(found.unreadable_types), total_rows=len(found.rows), total_columns=len(found.columns),
         offset=offset, truncated=len(found.columns) > MAX_GRID_COLUMNS,

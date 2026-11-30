@@ -246,6 +246,8 @@ def test_the_compose_override_publishes_nothing_names_nothing_and_uses_perf_only
     assert not re.search(r"^\s+ports:\s*\n\s+-", text, re.M)
     assert "ghcr.io" not in text and "reqtrack-perf-backend" in text and "reqtrack-perf-loadgen" in text
     assert "EMAIL_DELIVERY: disabled" in text and 'PERF_STACK: "1"' in text
+    # The generator creates people as an administrator and acts as them; the application's default would refuse that.
+    assert 'FORCE_PASSWORD_CHANGE_ON_ADMIN_SET: "false"' in text
     for service in ("db", "storage", "backend", "loadgen"):
         assert re.search(rf"^  {service}:\n(?:(?!^  \w).*\n)*?\s+memswap_limit:", text, re.M), f"{service} has no swap cap"
 

@@ -12,6 +12,10 @@ Cross-level links (`source_project_id`/`target_project_id` set) are excluded fro
 `include_cross_project=True`, so a reader that assumes one project never shows an ancestor's record to someone who
 cannot open it; only the link graph, link authoring and link-type usage ask for them.
 
+A read that judges many records (rule evaluation, link columns, matrices, coverage) reads plain `LinkRow`s through
+`link_rows_by_record`, which skips building ORM objects and, inside `memoize_module_state()`, reads each record's links
+once however many rules and columns ask for them.
+
 `source_type`/`target_type` are plain strings, validated by `create_link` against
 `modules.registry.get_all_registered_artefact_types`, so a module needs no edit to a core enum and a typo fails fast.
 """
@@ -19,12 +23,14 @@ cannot open it; only the link graph, link authoring and link-type usage ask for 
 from __future__ import annotations
 
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
+from typing import NamedTuple
 
 from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.relationship import ArtefactLink
+from app.modules.registry import module_state_memo
 from app.services.lookups import affected_rows
 
 
@@ -100,6 +106,61 @@ def create_link(
 def _same_project_only(include_cross_project: bool) -> list:
     """The `where` clause that drops cross-level links unless they were asked for."""
     return [] if include_cross_project else [ArtefactLink.source_project_id.is_(None)]
+
+
+class LinkRow(NamedTuple):
+    """The columns of an `ArtefactLink` that judging and listing links need."""
+
+    source_type: str
+    source_id: uuid.UUID
+    target_type: str
+    target_id: uuid.UUID
+    link_type_id: uuid.UUID | None
+    note: str | None
+    source_project_id: uuid.UUID | None
+    target_project_id: uuid.UUID | None
+
+
+def link_rows_by_record(
+    db: Session, artefact_type: str, record_ids: Collection[uuid.UUID],
+) -> dict[uuid.UUID, list[tuple[bool, LinkRow]]]:
+    """Every link of each record, cross-level links included, as `(the record is the source, row)` in the order the links
+    were made. A link between two of the records is listed under both.
+
+    Args:
+        db: Active session (read only).
+        artefact_type: The type of every record.
+        record_ids: The records.
+
+    Returns:
+        `{record id: entries}` for every id asked, with an empty list for a record with no link.
+
+    Inside `memoize_module_state()` the entries of a record already read are returned without another query, so the
+    block must not create or remove links.
+    """
+    memo = module_state_memo()
+    known: dict[uuid.UUID, list[tuple[bool, LinkRow]]] = (
+        {} if memo is None else memo.setdefault(("link_rows", artefact_type), {})
+    )
+    missing = [i for i in dict.fromkeys(record_ids) if i not in known]
+    if missing:
+        wanted = set(missing)
+        for record_id in missing:
+            known[record_id] = []
+        columns = [getattr(ArtefactLink, name) for name in LinkRow._fields]
+        rows = db.execute(
+            select(*columns).where(or_(
+                and_(ArtefactLink.source_type == artefact_type, ArtefactLink.source_id.in_(missing)),
+                and_(ArtefactLink.target_type == artefact_type, ArtefactLink.target_id.in_(missing)),
+            )).order_by(ArtefactLink.created_at, ArtefactLink.id)
+        )
+        for found in rows:
+            row = LinkRow._make(found)
+            if row.source_type == artefact_type and row.source_id in wanted:
+                known[row.source_id].append((True, row))
+            if row.target_type == artefact_type and row.target_id in wanted:
+                known[row.target_id].append((False, row))
+    return {i: known[i] for i in record_ids}
 
 
 def get_links_from(

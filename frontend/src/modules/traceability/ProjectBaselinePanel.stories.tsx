@@ -129,6 +129,18 @@ export const PreviewListsEveryFailure: Story = {
   },
 };
 
+/** A preview over a large project takes seconds, and says that the checks are running. */
+export const SaysWhenThePreviewIsRunning: Story = {
+  beforeEach: () => mockGets({ ...reads(), [PREVIEW_URL]: () => new Promise(() => {}) }),
+  play: async ({ canvasElement }) => {
+    const preview = within(await within(canvasElement).findByRole("region", { name: "Preview a baseline" }));
+    await userEvent.selectOptions(preview.getByRole("combobox", { name: "Kind of baseline" }), "manual");
+    await userEvent.click(preview.getByRole("button", { name: "Run preview" }));
+    await expect(await preview.findByText("Running the checks…")).toBeInTheDocument();
+    await expect(preview.getByRole("button", { name: "Run preview" })).toBeDisabled();
+  },
+};
+
 export const PreviewWithNoFailureIsAllClear: Story = {
   beforeEach: () => mockGets({ ...reads(), [PREVIEW_URL]: PREVIEW_CLEAR }),
   play: async ({ canvasElement }) => {

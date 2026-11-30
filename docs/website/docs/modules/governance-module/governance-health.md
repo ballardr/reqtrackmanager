@@ -63,7 +63,7 @@ The check status states which applies: current, carried forward, not run or runn
 
 ## Choosing a mode
 
-With baseline checks enabled, the checks capture every record a baseline would hold, which takes about 3 ms per record. On demand stays within one second up to about **300 records**; at 2,500 records it takes about 8 seconds, so the settings page advises a snapshot mode for a larger project with checks. The figures alone, without checks, stay under half a second at 50,000 records. See [Sizing and performance](../../installation-deployment/sizing-and-performance.mdx).
+With baseline checks enabled, on demand runs every check over the records a baseline would hold. It stays within about one second up to **4,000 records** and takes about 9 seconds at 38,000, so the settings page advises a snapshot mode for a larger project with checks. The figures alone, without checks, stay under a second at 38,000 records. See [Sizing and performance](../../installation-deployment/sizing-and-performance.mdx).
 
 | Action | Permission |
 | --- | --- |

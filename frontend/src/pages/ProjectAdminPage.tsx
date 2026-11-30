@@ -1435,6 +1435,7 @@ export function ProjectAdminPage() {
         </CollapsibleSection>
 
         <CollapsibleSection sectionKey="projectAdmin.stagesPhases.stages" title={strings.admin.stages} defaultCollapsed={false}>
+        {stageMove.progress}
         {stages.map((s) => {
           const nameEdit = stageNameEdits[s.id] ?? s.name;
           const otherStages = stages.filter((other) => other.id !== s.id);
@@ -1480,7 +1481,7 @@ export function ProjectAdminPage() {
                 )}
                 <InlineSelect
                   ariaLabel={strings.stageWorkflows.changePhaseAria(s.name)} value={s.phase_id} placeholder={null} maxWidth={220}
-                  onChange={(next) => requestStageMove(s, next)}
+                  disabled={stageMove.moving} onChange={(next) => requestStageMove(s, next)}
                   options={phaseOptions(
                     strings.stageWorkflows,
                     stageWorkflows.find((w) => w.id === s.workflow_id)?.phases ?? [{ id: s.phase_id, name: s.phase_name, kind: s.phase_kind }],

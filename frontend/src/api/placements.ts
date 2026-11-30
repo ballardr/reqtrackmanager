@@ -8,6 +8,7 @@
  * {@link RecordPlacementsApi} is injectable so stories stay off the network; it also reads the project's tree,
  * which the picker offers.
  */
+import { inIdBatches } from "../utils/idBatches";
 import { api } from "./client";
 import type { Category, Component } from "./types";
 
@@ -60,13 +61,14 @@ export const recordPlacementsApi: RecordPlacementsApi = {
       placements: places.map((p) => ({ component_id: p.component_id, category_id: p.category_id })),
     }),
   page: async (projectId, type, ids) => {
-    if (ids.length === 0) return {};
-    const query = new URLSearchParams();
-    for (const id of ids) query.append("id", id);
-    const result = await api.get<{ placements: Record<string, Placement[]> }>(
-      `/api/v1/projects/${projectId}/placements/${encodeURIComponent(type)}?${query}`,
-    );
-    return result.placements;
+    const parts = await inIdBatches(ids, async (batch) => {
+      const query = new URLSearchParams(batch.map((id) => ["id", id]));
+      const result = await api.get<{ placements: Record<string, Placement[]> }>(
+        `/api/v1/projects/${projectId}/placements/${encodeURIComponent(type)}?${query}`,
+      );
+      return result.placements;
+    });
+    return Object.assign({}, ...parts) as Record<string, Placement[]>;
   },
   tree: async (projectId) => {
     const [components, categories] = await Promise.all([

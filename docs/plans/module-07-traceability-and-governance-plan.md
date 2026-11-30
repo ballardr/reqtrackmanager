@@ -12,12 +12,12 @@ moved here from Module 5 Phase 1, and the requests in
 [issue #41](https://github.com/ballardr/reqtrackmanager/issues/41) (Q18). This plan replaces the former separate Module 7
 and Module 8 plans; Module 8 is no longer a separate number.
 
-**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28; Phases 15 and 16 done 2026-11-29. **Decision tags:** every
+**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28; Phases 15 and 16 done 2026-11-29; Phase 17 done 2026-11-30. **Decision tags:** every
 decision says `Decided by: User` or `Decided by: Agent`.
 
 ## Status / Resume Here
 
-19 / 23 phases complete. Phase 17 is next.
+20 / 23 phases complete. Phase 18 is next.
 
 | # | Phase | Half | Status |
 |---|-------|------|--------|
@@ -40,7 +40,7 @@ decision says `Decided by: User` or `Decided by: Agent`.
 | 14 | Cross-project traceability | Traceability | [x] Done 2026-11-28 |
 | 15 | Matrices, coverage + Traceability MCP tools | Traceability | [x] Done 2026-11-29 |
 | 16 | Traceability frontend UI | Traceability | [x] Done 2026-11-29 |
-| 17 | Performance testing, review and fixes (both halves) | both | [ ] Not started |
+| 17 | Performance testing, review and fixes (both halves) | both | [x] Done 2026-11-30 |
 | 18 | Traceability docs website coverage | Traceability | [ ] Not started |
 | 19 | Security review | both | [ ] Not started |
 | 20 | Local CI test review (last; before the pull request) | both | [ ] Not started |
@@ -1072,7 +1072,7 @@ columns in the list column chooser, and an orphan badge on the record header. Pl
 - Tests: Storybook stories per component, `tests/playwright/tests/modules/traceability/traceability-screens.spec.ts`,
   backend tests for the additions.
 
-## Phase 17 — Performance testing, review and fixes (both halves)
+## Phase 17 — Performance testing, review and fixes (both halves) (done 2026-11-30)
 
 **Scope:** measure the finished module at scale, review what the numbers show and fix every finding, before the docs
 website phase (Phase 18) is written. It runs after Phase 16 so that rule evaluation, status in lists, matrices, coverage,
@@ -1114,6 +1114,26 @@ fixing in the same phase means the module ships with numbers that are true and n
 **Exit criteria:** every new scenario passes its budget at T2 and T3 or its finding is fixed; `test_scaling_shapes.py`,
 `test_perf_dataset.py` and `test_perf_runner.py` pass with `KNOWN_GROWING` empty; the guidance threshold is set from a
 measurement; the performance docs are current.
+
+### Phase 17 results
+
+Measured on Docker Desktop on a developer Mac (**Decided by: User**), one repeat. Figures and findings F24 to F34 are in
+[docs/performance.md](../performance.md), "Traceability and governance"; the decisions are in
+[docs/decisions.md](../decisions.md).
+
+- **Scenarios.** Eight added (`perf/README.md`, "Traceability and governance"); `traceability_cross_project` needs a nested
+  breadth. Defects found in the tooling and fixed: the generator could not create its people, a nested tier of 1,000 failed
+  on a duplicate link, and a failed scenario setup measured nothing.
+- **Fixed.** Memoised reads and column-only summaries and link rows; ids-only baseline capture; the approval check reads one
+  record; orphan probing; 100 ids per browser request; paged record status; shared walks for a widened matrix; health
+  guidance 4,000 records; loading indicators on the slow actions.
+- **Budgets changed** (**Decided by: User**): matrix pages and coverage are judged like reports, and Coverage loads in two
+  parts. A status filter and baseline check runs are report-class (**Decided by: Agent**).
+- **Open, over budget** (**Decided by: User** to record): at 20,000 requirements, coverage, health with every check and the
+  orphan filter (O24); over 31 projects of 1,000, the matrix page, the status table's first page and list link columns
+  (O25). 31 projects of 5,000 were not measured.
+- **Regression pass.** The existing list, link, search and edit scenarios at T2 are within the spread of two identical runs
+  of the previous commit, with the same statement counts.
 
 ## Phase 18 — Traceability docs website coverage
 

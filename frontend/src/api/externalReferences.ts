@@ -9,6 +9,7 @@
  * {@link RecordReferencesApi} is injectable so stories stay off the network. A record's read fails with a 404 while
  * references are switched off for its type; callers treat any failed read as "show nothing".
  */
+import { inIdBatches } from "../utils/idBatches";
 import { api } from "./client";
 import { externalSystemApi } from "./externalSystems";
 
@@ -100,13 +101,14 @@ export const recordReferencesApi: RecordReferencesApi = {
     api.patch<RecordReferences>(`${recordBase(projectId, type, id)}/${referenceId}`, input),
   remove: (projectId, type, id, referenceId) => api.delete<RecordReferences>(`${recordBase(projectId, type, id)}/${referenceId}`),
   page: async (projectId, type, ids) => {
-    if (ids.length === 0) return {};
-    const query = new URLSearchParams();
-    for (const id of ids) query.append("id", id);
-    const result = await api.get<{ references: Record<string, ExternalReference[]> }>(
-      `/api/v1/projects/${projectId}/external-references/${encodeURIComponent(type)}?${query}`,
-    );
-    return result.references;
+    const parts = await inIdBatches(ids, async (batch) => {
+      const query = new URLSearchParams(batch.map((id) => ["id", id]));
+      const result = await api.get<{ references: Record<string, ExternalReference[]> }>(
+        `/api/v1/projects/${projectId}/external-references/${encodeURIComponent(type)}?${query}`,
+      );
+      return result.references;
+    });
+    return Object.assign({}, ...parts) as Record<string, ExternalReference[]>;
   },
 };
 

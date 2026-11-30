@@ -31,6 +31,30 @@ rules:
   - {match: "/reports", class: heavy}
   - {match: "(bundle)", class: heavy}
   - {match: "/files", class: heavy}
+  # Traceability (provisional, Decided by: Agent). A page's statuses and columns and one record's results are interactive
+  # (the default); everything generated over a whole project is judged like the other whole-project reads, and a file or a
+  # baseline check run like the other exports.
+  - {match: "(500 records)", class: list}
+  # A page of the status table (ordered by code) judges only its rows; a status filter judges every record of the type
+  # across the scope, so it is judged like a report (Decided by: Agent).
+  - {match: "traceability status (filtered, whole type", class: heavy}
+  - {match: "traceability status (table page", class: list}
+  - {match: "traceability status (whole type)", class: list}
+  - {match: "(project_scope=children)", class: list}
+  - {match: "(orphans filter", class: list}
+  - {match: "traceability exceptions (list)", class: list}
+  # Matrix pages and coverage are computed from every link of the project on each request, so they are judged like
+  # reports (Decided by: User). Measured after tuning on Docker Desktop (2 users): at T2 (1,000 requirements, 38,000
+  # links) a matrix page 1.2-2.0 s and coverage 4.9 s; at T3 a matrix page 5.4 s and coverage 23 s. A 1 s budget would
+  # need stored results.
+  - {match: "matrix view", class: heavy}
+  - {match: "traceability coverage", class: heavy}
+  - {match: "matrix export", class: heavy}
+  - {match: "baseline checks preview", class: heavy}
+  - {match: "(manual, refused)", class: heavy}
+  - {match: "(refused baseline)", class: heavy}
+  - {match: "governance health (on demand, checks)", class: list}
+  - {match: "governance health refresh", class: heavy}
   - {match: "link-graph", class: interactive}
   - {match: "(status + sort", class: list}
   - {match: "(tag, page)", class: list}

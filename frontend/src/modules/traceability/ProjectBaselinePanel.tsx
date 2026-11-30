@@ -238,7 +238,12 @@ function BaselinePreviewSection({ projectId }: { projectId: string }) {
         </button>
       </div>
       <InlineMessage>{error}</InlineMessage>
-      {result && <PreviewResult result={result} />}
+      {running && <Spinner label="Running the checks…" />}
+      {result && (
+        <div aria-busy={running} style={running ? { opacity: 0.55 } : undefined}>
+          <PreviewResult result={result} />
+        </div>
+      )}
     </section>
   );
 }

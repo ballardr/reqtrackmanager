@@ -278,6 +278,30 @@ def test_a_check_counts_every_link_whoever_takes_it(client, admin_token):
 # --- the parent's view ---------------------------------------------------------------------------
 
 
+def test_a_widened_status_page_by_code_lists_one_project_after_another(client, admin_token):
+    nest = Nest(client, admin_token, "Cross Paging Org")
+    nest.rule()
+
+    def page(**params) -> dict:
+        response = client.get(
+            PROJECT.format(project=nest.parent["id"]) + "/status/requirement",
+            params={"project_scope": "children", **params}, headers=auth_headers(nest.token),
+        )
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    everything = page()
+    assert everything["total"] == 3
+    # The request project's records first, then each other project's, each in code order.
+    assert [r["from_project_id"] for r in everything["records"]] == [None, nest.child["id"], nest.child["id"]]
+    child_codes = [r["code"] for r in everything["records"][1:]]
+    assert child_codes == sorted(child_codes)
+    first = page(limit=1)
+    assert first["total"] == 3 and [r["record_id"] for r in first["records"]] == [str(nest.business)]
+    backwards = [r["record_id"] for r in page(order="desc")["records"]]
+    assert backwards == [r["record_id"] for r in everything["records"]][::-1]
+
+
 def test_a_parents_status_widens_to_the_children_it_can_open_each_judged_by_its_own_rules(client, admin_token):
     nest = Nest(client, admin_token, "Scope Org")
     child_rule = nest.rule()
