@@ -27,6 +27,7 @@ import { RecordCode } from "../../components/RecordCode";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { exceptionApi } from "./exceptionApi";
 import { ExceptionRequestModal } from "./ExceptionFormModal";
+import { exceptionPath } from "./paths";
 import { statusApi } from "./traceabilityApi";
 import { exceptionCoverLabel, EXCEPTION_STATUS_LABEL, EXCEPTION_STATUS_TONE, type TraceabilityException } from "./types";
 
@@ -76,7 +77,7 @@ export function RecordExceptionsCard({ projectId, artefactType, artefactId }: { 
               </>
             }
           >
-            <Link to={`/projects/${projectId}/modules/traceability/exceptions/${exception.id}`}>
+            <Link to={exceptionPath(projectId, exception.id)}>
               <CellText lines={2}>{exception.title}</CellText>
             </Link>
             {" "}

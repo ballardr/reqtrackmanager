@@ -47,7 +47,7 @@ sidebar_position: 12
 
 ## Traceability rules and governance policy
 
-With the [Traceability & Governance module](../modules/traceability-governance-module/overview.md) on, **Project Admin → Traceability → Traceability rules** sets the links the project's records are expected to have ([Traceability rules](../modules/traceability-governance-module/traceability-rules.md)), and **Project Admin → Governance** holds the project's [profile choices](../modules/traceability-governance-module/profiles.md#what-a-project-sees) and its approval, review, baseline and health settings.
+With the [Traceability & Governance module](../modules/traceability-governance-module/overview.md) on, **Project Admin → Governance** holds the project's [profile choices](../modules/traceability-governance-module/profiles.md#what-a-project-sees), its approval, review, baseline and health settings, and, under **Traceability rules**, the links the project's records are expected to have ([Traceability rules](../modules/traceability-governance-module/traceability-rules.md)).
 
 ## Tags
 

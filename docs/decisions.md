@@ -20893,3 +20893,22 @@ A freshly seeded demonstration had profile checks that every record passed, no p
 **Tests.** `tests/test_seed_demo_governance.py` runs the seed's governance functions against the API and pins the two policy sources, the passing baseline, the one failing record and the health results; `governance.spec.ts` drives the same story through the screens. The `httpx` routing shim for seed tests is shared (`tests/seed_routing.py`).
 
 **Security.** Seed data and tests only: no change to authorisation, audit, classification or isolation behaviour.
+
+
+## Module 7 (Traceability & Governance) Phase 21: exceptions tab and one settings group (2026-11-30)
+
+**Decided by: User** (Q36): exceptions are a tab of the Traceability page, and the module's settings are all in the Governance group. The choices below are **Decided by: Agent**.
+
+| Choice | Reason |
+| --- | --- |
+| The Exceptions tab draws the whole `ListPageLayout`, given the page's title and tab strip | The filter panel runs from the title's row as on every list page, and list position, export, import and the column chooser need no second mechanism. |
+| The title and tabs stay while the list loads or fails to load | A failed list must not remove the way to the other tabs. |
+| An exception keeps its own page at `.../exceptions/{id}`; the list address is removed with no redirect | Search results and notifications open the record page. The list address is not on `main`. |
+| The record page's back link still reads **Traceability Exceptions** | It names the destination list. A name given to the Traceability navigation entry replaces it, as for any back link. |
+| The navigation entry names all three parts in `sub_components_any` | Exceptions require rules, so the result is unchanged; the entry states every part its page serves. |
+| Project settings order: Profiles, Approval policy, Review policy, Baseline policy, Traceability rules, Health. Organisation: Profiles, Cross-project traceability, Health | Policy pages together, and Health last in both menus. |
+
+**Security.** Screens, navigation and menu placement only: every endpoint, permission and sub-component gate is unchanged, and each settings section and tab is offered under the same part as before.
+
+**Found while checking the new tab at phone width (core, Decided by: Agent).** Below about 430 px the top bar's controls wrapped inside its fixed height and were cut off; at 320 px Search and Notifications were off the screen. The bar no longer wraps: the organisation's title and the person's name give way (`CellText`), the controls are narrower below 560 px, where the account link shows an icon and keeps the name as its accessible name, and the title is left to the accessible name below 370 px. Pinned by `Components/Layout` (Header Fits Narrow Screens) and `narrow-header.spec.ts`.
+

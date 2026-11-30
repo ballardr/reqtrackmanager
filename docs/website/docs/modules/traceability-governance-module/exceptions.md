@@ -8,7 +8,7 @@ An **exception** is an approved departure of one record from one rule: the recor
 
 ## Requesting
 
-Request one from the **Exceptions** card on the record (**New exception**), or from the project's **Exceptions** list. Anyone who may view the record's type can request; requesting grants nothing.
+Request one from the **Exceptions** card on the record (**New exception**), or from the **Exceptions** tab of the project's **Traceability** page. Anyone who may view the record's type can request; requesting grants nothing.
 
 | Field | Meaning |
 | --- | --- |
@@ -21,10 +21,10 @@ Request one from the **Exceptions** card on the record (**New exception**), or f
 
 Evidence files and comments can be added to the exception. An exception takes no links: its record and rule are its own fields.
 
-| The exceptions of a project |
+| The Exceptions tab of the Traceability page |
 | --- |
 | Each exception with its record, rule, status, cover and dates |
-| ![The Traceability Exceptions list of the Falcon-3 Inspection Drone project with one covering exception and one requested](../../../static/img/screenshots/traceability-exceptions.png) |
+| ![The Exceptions tab of the Traceability page of the Falcon-3 Inspection Drone project with one covering exception and one requested](../../../static/img/screenshots/traceability-exceptions.png) |
 
 ## Lifecycle
 
@@ -74,4 +74,4 @@ If a rule's requirement or conditions are edited after approval, the exception k
 
 ## Finding them
 
-The **Exceptions** list shows each exception's record, rule, status, cover, expiry date and requester, with **Open only** for those awaiting a decision or in force. Exceptions are searchable, exportable and importable like other records; an import creates requests and never approves them. Governance health reports how many of the requested and approved exceptions are in force.
+The **Exceptions** tab shows each exception's record, rule, status, cover, expiry date and requester, with **Open only** for those awaiting a decision or in force. Exceptions are searchable, exportable and importable like other records; an import creates requests and never approves them. Governance health reports how many of the requested and approved exceptions are in force.

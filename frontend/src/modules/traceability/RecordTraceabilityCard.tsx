@@ -22,6 +22,7 @@ import { DetailCard } from "../../components/DetailCard";
 import { RecordCode } from "../../components/RecordCode";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { CountingNotice } from "./CountingNotice";
+import { exceptionPath } from "./paths";
 import {
   ENFORCEMENT_POINT_LABEL,
   NOT_ENFORCED_LABEL,
@@ -78,7 +79,7 @@ function Rule({ rule, projectId }: { rule: RuleStatus; projectId: string }) {
           {exception && (
             <>
               {" by "}
-              <Link to={`/projects/${projectId}/modules/traceability/exceptions/${exception.id}`}><RecordCode code={exception.unique_code} /></Link>
+              <Link to={exceptionPath(projectId, exception.id)}><RecordCode code={exception.unique_code} /></Link>
               {exception.expires_on ? `, until ${exception.expires_on}` : ""}
               {exception.rule_changed ? ". The rule has changed since the approval." : ""}
             </>

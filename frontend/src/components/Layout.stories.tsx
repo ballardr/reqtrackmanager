@@ -53,7 +53,7 @@ const SERVER_ADMIN_ACCESS: ServerAccess = {
  * notifications) to fixture data by path prefix; one path-matching mock replaces a spy per story. */
 function mockLayoutApis(
   clientConfig: ClientConfig = DEFAULT_CLIENT_CONFIG, enabledModules: ModuleNavEntry[] = [], stagesInUse = true, reviewsDue = 0,
-  serverAccess: ServerAccess = NO_SERVER_ACCESS, publishedPolicies: PublicPolicy[] = [],
+  serverAccess: ServerAccess = NO_SERVER_ACCESS, publishedPolicies: PublicPolicy[] = [], headerTitle = SERVER_SETTINGS.default_header_title,
 ) {
   // `useHasReviewsDue` reads one row of the personal reviews-due list; its total decides whether the entry shows.
   spyOn(api, "getPage").mockImplementation(async (path: string): Promise<never> => {
@@ -61,7 +61,7 @@ function mockLayoutApis(
     throw new Error(`unmocked page path in Layout story: ${path}`);
   });
   spyOn(api, "get").mockImplementation(async (path: string): Promise<unknown> => {
-    if (path === "/api/v1/system/branding") return SERVER_SETTINGS;
+    if (path === "/api/v1/system/branding") return { ...SERVER_SETTINGS, default_header_title: headerTitle };
     if (path === "/api/v1/orgs") return [ORG];
     if (path === `/api/v1/projects/${PROJECT.id}`) return PROJECT;
     if (path === `/api/v1/orgs/${ORG.id}`) return ORG;
@@ -625,3 +625,37 @@ export const NavigationToggleIsACircle: Story = {
 };
 
 export const NavigationToggleIsACircleDark: Story = { ...NavigationToggleIsACircle, globals: { theme: "dark" } };
+
+/** The header's controls that stick out of the bar or past the window's edge. */
+function controlsOutsideHeader(root: HTMLElement): string[] {
+  const header = root.querySelector<HTMLElement>("header.app-header")!;
+  const bar = header.getBoundingClientRect();
+  return [...header.querySelectorAll<HTMLElement>("a, button, input")]
+    .filter((control) => control.offsetParent !== null)
+    .filter((control) => {
+      const box = control.getBoundingClientRect();
+      return box.top < bar.top - 0.5 || box.bottom > bar.bottom + 0.5 || box.left < -0.5 || box.right > window.innerWidth + 0.5;
+    })
+    .map((control) => control.getAttribute("aria-label") ?? control.textContent ?? control.tagName);
+}
+
+/** With a long organisation title and a long name, every header control stays inside the bar at phone, tablet and desktop
+ * widths; on a phone the account link is an icon that keeps the person's name as its accessible name. */
+export const HeaderFitsNarrowScreens: Story = {
+  decorators: [
+    withAuth(buildUser({ display_name: "Alexandra Montgomery-Featherstonehaugh of the Programme Office" })),
+    withRouter("/projects"),
+  ],
+  beforeEach: () => {
+    mockLayoutApis(DEFAULT_CLIENT_CONFIG, [], true, 0, NO_SERVER_ACCESS, [], "Solstice Robotics Requirements and Compliance Register");
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByText("Solstice Robotics Requirements and Compliance Register");
+    for (const width of [320, 390, 700, 1280]) {
+      await page.viewport(width, 800);
+      await waitFor(() => expect(controlsOutsideHeader(canvasElement)).toEqual([]));
+      await expect(canvas.getByRole("link", { name: /Programme Office — Preferences/ })).toBeVisible();
+    }
+  },
+};

@@ -17,7 +17,7 @@ decision says `Decided by: User` or `Decided by: Agent`.
 
 ## Status / Resume Here
 
-23 / 32 phases complete. Phase 21 is next. Phases 20 to 26 are worked one at a time, each started on request; 27 to 29 close the plan.
+24 / 32 phases complete. Phase 22 is next. Phases 20 to 26 are worked one at a time, each started on request; 27 to 29 close the plan.
 
 | # | Phase | Half | Status |
 |---|-------|------|--------|
@@ -44,7 +44,7 @@ decision says `Decided by: User` or `Decided by: Agent`.
 | 18 | Traceability docs website coverage | Traceability | [x] Done 2026-11-30 |
 | 19 | Security review | both | [x] Done 2026-11-30 |
 | 20 | Demo data shows baseline checks in action | Governance | [x] Done 2026-11-30 |
-| 21 | Exceptions as a Traceability tab; traceability settings under Governance | Traceability | [ ] Not started |
+| 21 | Exceptions as a Traceability tab; traceability settings under Governance | Traceability | [x] Done 2026-11-30 |
 | 22 | Delivery status and Governance health as tabs of one page | Governance | [ ] Not started |
 | 23 | New rule and new matrix from template | Traceability | [ ] Not started |
 | 24 | Required groups in governance profiles (membership and access) | Governance | [ ] Not started |
@@ -1279,7 +1279,7 @@ preview are checked in the running stack.
   and four screenshots (two new). `seed_e2e_dataset.py` is unchanged: no browser test needs it.
 - **For Phase 26:** the Delivery status screenshot still shows three stages; the demonstration now has four.
 
-## Phase 21 — Exceptions as a Traceability tab; settings under Governance
+## Phase 21 — Exceptions as a Traceability tab; settings under Governance (done 2026-11-30)
 
 **Scope:**
 
@@ -1293,6 +1293,17 @@ preview are checked in the running stack.
 
 **Why / risk / outcome:** three navigation entries and two admin groups for one module scatter related screens. Risk: a
 link to the removed list address. Outcome: one Traceability page and one Governance settings group.
+
+**Built (account in `docs/decisions.md`, "Module 7 Phase 21"):**
+
+- `ExceptionsTab` (was `ProjectExceptionsPage`) on `TraceabilityPage`, at `.../overview?view=exceptions`; the exception
+  addresses are in `modules/traceability/paths.ts`. The exception record page keeps its own address.
+- One Traceability navigation entry, shown while rules, matrices or exceptions are on.
+- Every module settings page is in the Governance group; project order Profiles, Approval, Review, Baseline,
+  Traceability rules, Health; organisation order Profiles, Cross-project traceability, Health.
+- Stories, Playwright specs, docs website text with a "Where the screens are" diagram, and nine screenshots.
+- Also fixed: the top bar's controls were cut off at phone widths (core).
+- **For Phase 22:** the nav entry for Governance health is still the module's primary manifest entry.
 
 ## Phase 22 — Delivery status and Governance health on one page
 

@@ -6,8 +6,9 @@ sub-components in two halves, the permission atoms and roles that administer the
 organisation and project APIs and bundles, and the engine registration points the later parts plug into.
 
 Registered contributions:
-- Frontend: project nav entries for Governance Health and Traceability Exceptions, each shown while its part is in
-  effect; the policy and profile screens are administration sections registered by the module's `module.ts`.
+- Frontend: project nav entries for Governance Health and Traceability, each shown while a part it serves is in
+  effect; the exception list is a tab of the Traceability page, and the policy and profile screens are administration
+  sections registered by the module's `module.ts`.
 - Governance health (`health`, `health_router`): the project's figures per record category, reviews due and baseline check
   results, live or from a snapshot; the hourly `health_snapshots` job refreshes interval snapshots. MCP tools and guidance
   (`mcp_tools`, `mcp_guidance.md`) configure governance and read the health.
@@ -210,13 +211,7 @@ MODULE_DEFINITION = ModuleDefinition(
                 nav_label="Traceability",
                 nav_path=f"/projects/{{project_id}}/modules/{TRACEABILITY_MODULE_KEY}/overview",
                 nav_icon="waypoints",
-                sub_components_any=(TRACEABILITY_RULES, TRACEABILITY_MATRICES),
-            ),
-            ModuleNavEntry(
-                nav_label="Traceability Exceptions",
-                nav_path=f"/projects/{{project_id}}/modules/{TRACEABILITY_MODULE_KEY}/exceptions",
-                nav_icon="shield-check",
-                sub_component=TRACEABILITY_EXCEPTIONS,
+                sub_components_any=(TRACEABILITY_RULES, TRACEABILITY_MATRICES, TRACEABILITY_EXCEPTIONS),
             ),
         ),
     ),

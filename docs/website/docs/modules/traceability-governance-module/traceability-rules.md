@@ -93,7 +93,7 @@ A project is judged by every rule from these sources together; each rule is eval
 | --- | --- | --- |
 | **Profile**, [Enforced](./profiles.md#modes) | The **Rules** tab of a profile | Not change or hide it |
 | **Profile**, Default or Opt-in | The **Rules** tab of a profile | Hide it, and show it again |
-| **This project** | **Project Administration → Traceability rules** | Edit and delete it |
+| **This project** | **Project Administration → Governance → Traceability rules** | Edit and delete it |
 | **Parent project** | The parent project | Not change or hide it. Adding a first rule of its own replaces the parent's rules |
 
 ```mermaid

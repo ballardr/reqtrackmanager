@@ -1,4 +1,4 @@
-import { BarChart3, Building2, CalendarClock, CheckSquare, Clock, Files, History, HelpCircle, Layers, Library, LayoutDashboard, ListChecks, Settings, LogOut, GitPullRequest, FolderKanban, PanelLeftClose, PanelLeftOpen, Star, Wrench } from "lucide-react";
+import { BarChart3, Building2, CalendarClock, CheckSquare, Clock, Files, History, HelpCircle, Layers, Library, LayoutDashboard, ListChecks, Settings, LogOut, GitPullRequest, FolderKanban, PanelLeftClose, PanelLeftOpen, Star, UserRound, Wrench } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 
@@ -23,6 +23,7 @@ import type { ProjectNavItem } from "../navigation/projectNav";
 import { installedModules } from "../modules/registry";
 import { AnnouncementBanner } from "./AnnouncementBanner";
 import { AppFooter } from "./AppFooter";
+import { CellText } from "./CellText";
 import { HeaderSearch } from "./HeaderSearch";
 import { NotificationBell } from "./NotificationBell";
 import { ReportRunsIndicator } from "./ReportRunsIndicator";
@@ -165,24 +166,18 @@ function LayoutShell({ children }: { children: ReactNode }) {
     <div style={{ minHeight: "100%" }}>
       {user && <AnnouncementBanner organizationId={branding.organizationId} />}
       {user && <PolicyAcceptNotice />}
-      <header className="app-header" style={{ justifyContent: "space-between" }}>
-        <Link
-          to="/projects"
-          className="row"
-          style={{ fontWeight: 700, textDecoration: "none", color: "var(--color-header-text)", gap: "var(--space-3)" }}
-        >
+      <header className="app-header">
+        <Link to="/projects" className="app-header__brand">
           {/* U-C-02: resolved org/platform branding (BrandingContext) — an
               org's own logo/title, falling back to the platform default,
               falling back again to the built-in logo mark. */}
-          <img
-            src={branding.logoFileId ? fileUrl(branding.logoFileId) : builtInLogo}
-            alt=""
-            style={{ height: 24 }}
-          />
-          {branding.headerTitle}
+          <img src={branding.logoFileId ? fileUrl(branding.logoFileId) : builtInLogo} alt="" />
+          <span className="app-header__title">
+            <CellText>{branding.headerTitle}</CellText>
+          </span>
         </Link>
         {user && (
-          <div className="row">
+          <div className="app-header__actions">
             <HeaderSearch />
             <ReportRunsIndicator />
             <NotificationBell />
@@ -202,12 +197,14 @@ function LayoutShell({ children }: { children: ReactNode }) {
             <Tooltip label={strings.nav.preferences}>
               <Link
                 to="/preferences"
-                className="row"
-                style={{ color: "var(--color-header-text)", textDecoration: "none", gap: "var(--space-2)" }}
+                className="app-header__account"
                 title={strings.nav.preferences}
                 aria-label={`${user.display_name} — ${strings.nav.preferences}`}
               >
-                {user.display_name}
+                <UserRound className="app-header__account-icon" aria-hidden="true" />
+                <span className="app-header__name">
+                  <CellText>{user.display_name}</CellText>
+                </span>
               </Link>
             </Tooltip>
             <Tooltip label={strings.nav.signOut}>

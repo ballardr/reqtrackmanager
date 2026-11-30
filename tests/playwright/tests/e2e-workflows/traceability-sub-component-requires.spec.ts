@@ -94,6 +94,13 @@ test.describe("sub-component requirements", () => {
     await expect(rulesSwitch).not.toBeChecked();
     await expect(row.getByText(INACTIVE)).toHaveCount(2);
     await expect(row.locator("li", { hasText: CROSS_PROJECT }).getByText(INACTIVE)).toBeVisible();
+    // The Traceability page offers no tab for a part that has no effect.
+    await page.goto(`/projects/${project.id}/modules/traceability/overview?view=exceptions`);
+    await expect(page.getByRole("tab", { name: "Matrices" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Exceptions" })).toHaveCount(0);
+    await page.goto(`/projects/${project.id}/admin`);
+    await selectProjectAdminGroup(page, "Modules");
+    await expandedRow(page);
     await rulesSwitch.click();
     await expect(rulesSwitch).toBeChecked();
     await expect(row.getByText(/Inactive until/)).toHaveCount(0);

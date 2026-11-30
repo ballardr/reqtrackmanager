@@ -51,7 +51,7 @@ test.describe("Traceability screens", () => {
 
     await test.step("a rule is built from a preset in Project Administration", async () => {
       await page.goto(`/projects/${project.id}/admin`);
-      await selectProjectAdminGroup(page, "Traceability rules");
+      await selectProjectAdminGroup(page, "Traceability rules", "Governance");
       await page.getByRole("button", { name: "New rule" }).click();
       const dialog = page.getByRole("dialog", { name: "New rule" });
       await dialog.getByRole("textbox", { name: "Name" }).fill("Requirements are tested");
@@ -103,7 +103,7 @@ test.describe("Traceability screens", () => {
     });
 
     await test.step("a new exception can also start from the exception list", async () => {
-      await page.goto(`/projects/${project.id}/modules/traceability/exceptions`);
+      await page.goto(`/projects/${project.id}/modules/traceability/overview?view=exceptions`);
       await page.getByRole("button", { name: "New exception" }).click();
       const dialog = page.getByRole("dialog", { name: "Request an exception" });
       await dialog.getByRole("combobox", { name: "Record type" }).selectOption({ label: "Requirement" });
@@ -189,7 +189,7 @@ test.describe("Traceability screens", () => {
       await page.getByRole("tab", { name: "Hierarchy" }).click();
       await expect(page.getByRole("region", { name: "Rule hierarchy" }).getByText("Action", { exact: true })).toBeVisible();
       await page.goto(`/projects/${project.id}/admin`);
-      await selectProjectAdminGroup(page, "Traceability rules");
+      await selectProjectAdminGroup(page, "Traceability rules", "Governance");
       await expect(page.getByRole("table", { name: "Traceability rules" }).getByText("Profile: Safety")).toBeVisible();
     });
   });

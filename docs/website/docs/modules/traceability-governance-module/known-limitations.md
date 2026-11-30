@@ -6,7 +6,7 @@ sidebar_position: 63
 
 ## Not built yet
 
-- **Some record pages have no Traceability or Exceptions card.** A record with no page of its own (a research finding, a stakeholder group, a Compliance requirement) shows none; request its exception from the Exceptions list.
+- **Some record pages have no Traceability or Exceptions card.** A record with no page of its own (a research finding, a stakeholder group, a Compliance requirement) shows none; request its exception from the Traceability page's **Exceptions** tab.
 - **Coverage is for one project.** A parent project reads each sub-project's coverage; the figures are not summed, since rules and matrices belong to each project.
 - **Large projects are slow in places.** At around 20,000 requirements, Coverage, Governance health with every check and the **Orphans only** filter take longer than other screens, as do matrix and status views across about thirty nested projects. Figures are in [Sizing and performance](../../installation-deployment/sizing-and-performance.mdx).
 - **Traceability columns are not sortable.** The **Traceability** and link columns on a record list cannot be sorted by; use the record status view on the Traceability page's **Coverage** tab to order records by status.

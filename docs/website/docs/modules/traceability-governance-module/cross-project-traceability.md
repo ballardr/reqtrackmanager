@@ -29,7 +29,7 @@ flowchart TD
 
 ## Who sees what
 
-Baseline and approval checks always count every such link, so a check has one answer whoever starts it. An organisation chooses what status screens count, under **Organisation Administration → Cross-project traceability**:
+Baseline and approval checks always count every such link, so a check has one answer whoever starts it. An organisation chooses what status screens count, under **Organisation Administration → Governance → Cross-project traceability**:
 
 | Links counted on status screens | A person sees |
 | --- | --- |

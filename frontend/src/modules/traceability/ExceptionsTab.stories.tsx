@@ -1,13 +1,14 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
+import { Tabs, tabPanelProps } from "../../components/Tabs";
 import { api } from "../../api/client";
 import { buildRecordColumns } from "../../testing/recordTablesFixtures";
 import { expectStressStable, stressText } from "../../testing/stressFixtures";
 import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { TextStress } from "../../testing/TextStress";
 import { buildException, EXCEPTION_PROJECT_ID } from "./exceptionFixtures";
-import { ProjectExceptionsPage } from "./ProjectExceptionsPage";
+import { ExceptionsTab } from "./ExceptionsTab";
 import type { TraceabilityException } from "./types";
 
 const ROWS: TraceabilityException[] = [
@@ -28,18 +29,23 @@ function mockApis(rows: TraceabilityException[] = ROWS) {
   });
 }
 
-const meta: Meta<typeof ProjectExceptionsPage> = {
-  title: "Modules/Traceability/ProjectExceptionsPage",
-  component: ProjectExceptionsPage,
+const TAB_STRIP = (
+  <Tabs idPrefix="trace" tabs={[{ key: "coverage", label: "Coverage" }, { key: "exceptions", label: "Exceptions" }]} active="exceptions" onChange={fn()} />
+);
+
+const meta: Meta<typeof ExceptionsTab> = {
+  title: "Modules/Traceability/ExceptionsTab",
+  component: ExceptionsTab,
+  args: { projectId: EXCEPTION_PROJECT_ID, title: "Traceability", tabs: TAB_STRIP, contentProps: tabPanelProps("trace", "exceptions") },
   decorators: [
     withStatefulAuth(buildUser({ id: "user-1", display_name: "Alex Morgan", ui_preferences: {} })),
-    withRouter(`/projects/${EXCEPTION_PROJECT_ID}/modules/traceability/exceptions`, "/projects/:projectId/modules/traceability/exceptions"),
+    withRouter(`/projects/${EXCEPTION_PROJECT_ID}/modules/traceability/overview?view=exceptions`, "/projects/:projectId/modules/traceability/overview"),
     withToast(),
   ],
 };
 export default meta;
 
-type Story = StoryObj<typeof ProjectExceptionsPage>;
+type Story = StoryObj<typeof ExceptionsTab>;
 
 /** Each row shows its state apart from whether it covers the record and links to its page; a request starts here too. */
 export const ListsExceptionsWithTheirCover: Story = {
@@ -57,6 +63,9 @@ export const ListsExceptionsWithTheirCover: Story = {
     await expect(within(table).getByRole("link", { name: "TEX-001" })).toHaveAttribute(
       "href", `/projects/${EXCEPTION_PROJECT_ID}/modules/traceability/exceptions/tex-1`,
     );
+    // The list is the tab's panel, under the page's title and tab strip.
+    await expect(canvas.getByRole("heading", { level: 1, name: "Traceability" })).toBeInTheDocument();
+    await expect(within(canvas.getByRole("tabpanel", { name: "Exceptions" })).getByRole("table", { name: "Traceability exceptions" })).toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "New exception" }));
     await expect(await within(document.body).findByRole("dialog", { name: "Request an exception" })).toBeInTheDocument();
   },
@@ -82,6 +91,24 @@ export const Empty: Story = {
   },
 };
 
+/** A list that cannot be read says why, and the page's title and tabs stay. */
+export const LoadFailureKeepsTheTabs: Story = {
+  beforeEach: () => {
+    spyOn(api, "get").mockImplementation(async (path: string) => {
+      if (path.split("?")[0].endsWith("/modules/traceability/exceptions")) throw new Error("Not available.");
+      if (path.endsWith("/records/traceability_exception/columns")) return buildRecordColumns({ label: "Traceability exceptions" });
+      if (path.endsWith(`/projects/${EXCEPTION_PROJECT_ID}`)) return { id: EXCEPTION_PROJECT_ID, organization_id: "org-1" };
+      throw new Error(`Unmocked GET: ${path}`);
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText(/Not available|not enabled/)).toBeInTheDocument();
+    await expect(canvas.getByRole("tab", { name: "Coverage" })).toBeInTheDocument();
+    await expect(canvas.queryByRole("table", { name: "Traceability exceptions" })).not.toBeInTheDocument();
+  },
+};
+
 /** Long and unbroken text in several cells of several rows leaves the table's shape unchanged. */
 export const LongText: Story = {
   beforeEach: () => {
@@ -102,7 +129,7 @@ export const LongText: Story = {
       throw new Error(`Unmocked GET: ${path}`);
     });
   },
-  render: () => <TextStress width={1100} render={() => <ProjectExceptionsPage />} />,
+  render: (args) => <TextStress width={1100} render={() => <ExceptionsTab {...args} />} />,
   play: async ({ canvasElement }) => {
     await waitFor(() => expect(within(canvasElement).getAllByRole("table", { name: "Traceability exceptions" })).toHaveLength(2));
     await expectStressStable(canvasElement);

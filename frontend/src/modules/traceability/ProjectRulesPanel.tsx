@@ -1,7 +1,7 @@
 /**
  * Module: modules/traceability/ProjectRulesPanel
  *
- * The "Rules" section of Project Administration's Traceability group: every rule in effect for the project, from its
+ * The "Traceability rules" section of Project Administration's Governance group: every rule in effect for the project, from its
  * governance profiles, its own or its nearest ancestor's, with what each finds.
  *
  * Responsibilities:

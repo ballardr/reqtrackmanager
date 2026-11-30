@@ -323,10 +323,111 @@ textarea {
   height: var(--header-height);
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
   padding: 0 var(--space-6);
   position: sticky;
   top: var(--announcement-height);
   z-index: 20;
+}
+
+/* The bar has a fixed height, so nothing in it wraps: the organisation's title and the person's name give way (they are
+   text a person typed), and the controls keep their size. */
+.app-header__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  flex: 0 1 auto;
+  color: var(--color-header-text);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.app-header__brand img {
+  flex: none;
+  height: 24px;
+  max-width: 8rem;
+  object-fit: contain;
+}
+
+.app-header__title {
+  min-width: 0;
+}
+
+.app-header__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.app-header__account {
+  display: flex;
+  align-items: center;
+  color: var(--color-header-text);
+  text-decoration: none;
+}
+
+.app-header__account-icon {
+  display: none;
+}
+
+.app-header__name {
+  display: flex;
+  max-width: 14rem;
+  min-width: 0;
+}
+
+/* A narrow screen: smaller controls, and the account link shows an icon (its accessible name still says who). */
+@media (max-width: 560px) {
+  .app-header {
+    gap: var(--space-3);
+    padding: 0 var(--space-3);
+  }
+
+  .app-header__brand img {
+    max-width: 4rem;
+  }
+
+  .app-header__actions {
+    gap: var(--space-1);
+  }
+
+  .app-header__actions .btn {
+    padding-left: var(--space-3);
+    padding-right: var(--space-3);
+  }
+
+  .app-header__account {
+    justify-content: center;
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: var(--radius-md);
+  }
+
+  .app-header__account-icon {
+    display: block;
+    width: 1rem;
+    height: 1rem;
+  }
+
+  .app-header__name {
+    display: none;
+  }
+}
+
+/* The narrowest phones have no room for the title beside the controls: the logo stands for it, and the title stays the
+   link's accessible name. */
+@media (max-width: 370px) {
+  .app-header__title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 
 .app-header .btn {

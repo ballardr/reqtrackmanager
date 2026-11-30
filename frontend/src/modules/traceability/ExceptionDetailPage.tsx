@@ -41,6 +41,7 @@ import { exceptionApi, type ExceptionAction } from "./exceptionApi";
 import { ExceptionEditModal } from "./ExceptionFormModal";
 import { ExceptionReviewModal } from "./ExceptionReviewModal";
 import { EXCEPTION_HELP } from "./help";
+import { exceptionListPath } from "./paths";
 import { exceptionCoverLabel, EXCEPTION_STATUS_DESCRIPTION, EXCEPTION_STATUS_LABEL, EXCEPTION_STATUS_TONE } from "./types";
 import type { ExceptionDetail, ExceptionStatus } from "./types";
 
@@ -122,7 +123,7 @@ export function ExceptionDetailPage() {
         code={exception.unique_code}
         approval={approval.status}
         tags={<RecordTags projectId={projectId} artefactType="traceability_exception" artefactId={exception.id} />}
-        back={{ to: `/projects/${projectId}/modules/traceability/exceptions`, label: "Traceability Exceptions" }}
+        back={{ to: exceptionListPath(projectId), label: "Traceability Exceptions" }}
         badges={
           <>
             {exception.rule_changed && <Badge tone="warning">Rule changed since approval</Badge>}

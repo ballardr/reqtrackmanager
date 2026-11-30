@@ -8,8 +8,8 @@ installCleanupHook();
 
 /**
  * Job to be done: a person sees which records are excepted from a traceability rule, why, and whether each exception
- * still covers its record. The list is reached from the navigation rail; each row opens the exception's own page, which
- * links to the excepted record and offers an approver the next step. Requesting and approving are covered by
+ * still covers its record. The list is the Exceptions tab of the Traceability page; each row opens the exception's own
+ * page, which links to the excepted record, offers an approver the next step and leads back to the list as it was left. Requesting and approving are covered by
  * `traceability-screens.spec.ts`.
  *
  * Each test builds its own disposable org (see `../stakeholders/helpers.ts`), so none depends on seeded state or on
@@ -27,7 +27,7 @@ async function send(page: Page, headers: Headers, method: "post" | "get", path: 
 }
 
 test.describe("Traceability exceptions", () => {
-  test("an exception is found from the navigation rail and read with its record", async ({ page }) => {
+  test("an exception is found on the Traceability page and read with its record", async ({ page }) => {
     test.setTimeout(120_000);
     const { project, adminHeaders } = await setUpOrg(page, "TraceExcept", false, MODULE_NAME);
     const base = `/projects/${project.id}`;
@@ -49,8 +49,11 @@ test.describe("Traceability exceptions", () => {
 
     await test.step("the list shows the request as not yet covering", async () => {
       await page.goto(base);
-      await page.getByRole("link", { name: "Traceability Exceptions" }).click();
-      await expect(page.getByRole("heading", { name: "Traceability Exceptions" })).toBeVisible();
+      // The Traceability page holds the list: the rail has no entry of its own for it.
+      await expect(page.getByRole("link", { name: "Traceability Exceptions" })).toHaveCount(0);
+      await page.getByRole("link", { name: "Traceability", exact: true }).click();
+      await page.getByRole("tab", { name: "Exceptions" }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "Traceability" })).toBeVisible();
       const row = page.getByRole("row", { name: /Verification deferred/ });
       await expect(row.getByText("Requested")).toBeVisible();
       await expect(row.getByText("Not approved")).toBeVisible();
@@ -70,9 +73,16 @@ test.describe("Traceability exceptions", () => {
     });
 
     await test.step("back on the list, Open only keeps a request awaiting a decision", async () => {
-      await page.goto(`${base}/modules/traceability/exceptions`);
+      await page.goto(`${base}/modules/traceability/overview?view=exceptions`);
       await page.getByRole("checkbox", { name: "Open only" }).check();
       await expect(page.getByRole("link", { name: exception.unique_code })).toBeVisible();
+    });
+
+    await test.step("the exception's back link returns to the tab with its filter kept", async () => {
+      await page.getByRole("link", { name: exception.unique_code }).click();
+      await page.getByRole("link", { name: "Traceability Exceptions" }).click();
+      await expect(page.getByRole("tab", { name: "Exceptions" })).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByRole("checkbox", { name: "Open only" })).toBeChecked();
     });
   });
 });

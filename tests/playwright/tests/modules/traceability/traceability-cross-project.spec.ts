@@ -59,7 +59,7 @@ test.describe("Cross-project traceability", () => {
 
     await test.step("count every parent and child project in the organisation's setting", async () => {
       await page.goto(`/orgs/${org.id}/admin`);
-      await selectOrgAdminGroup(page, "Cross-project traceability");
+      await selectOrgAdminGroup(page, "Cross-project traceability", "Governance");
       const field = page.getByLabel("Links counted on status screens");
       await expect(field).toHaveValue("viewer");
       await field.selectOption({ label: "Every parent and child project" });

@@ -1,14 +1,19 @@
 /**
- * Module: modules/traceability/ProjectExceptionsPage
+ * Module: modules/traceability/ExceptionsTab
  *
- * A project's traceability exceptions (`/projects/:projectId/modules/traceability/exceptions`): each with its record,
- * the rule it excepts, its approval state and whether it covers the record today. A row links to
- * `ExceptionDetailPage` in the row's own project. The list exports and imports through the shared list actions, and
- * "New exception" requests one for a record chosen in the dialog (`ExceptionRequestModal`).
+ * The Exceptions tab of the Traceability page (`.../modules/traceability/overview?view=exceptions`): a project's
+ * traceability exceptions, each with its record, the rule it excepts, its approval state and whether it covers the
+ * record today. A row links to `ExceptionDetailPage` in the row's own project. The list exports and imports through the
+ * shared list actions, and "New exception" requests one for a record chosen in the dialog (`ExceptionRequestModal`).
+ *
+ * Design decisions:
+ * - The tab draws the whole list layout, with the page's title and tab strip passed in, so the filter panel runs from
+ *   the title's row as on every list page.
+ * - The title and tabs stay on screen while the list loads or fails to load.
  */
 import { Plus } from "lucide-react";
-import { useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useState, type HTMLAttributes, type ReactNode } from "react";
+import { useNavigate } from "react-router-dom";
 
 import { rowProjectId } from "../../api/projectScope";
 import { Badge } from "../../components/Badge";
@@ -39,6 +44,7 @@ import { sortRows, TIME_SORT_VALUES } from "../../utils/sortRows";
 import { exceptionApi } from "./exceptionApi";
 import { ExceptionRequestModal } from "./ExceptionFormModal";
 import { EXCEPTION_HELP } from "./help";
+import { exceptionPath } from "./paths";
 import { exceptionCoverLabel, EXCEPTION_STATUS_LABEL, EXCEPTION_STATUS_TONE } from "./types";
 import type { ExceptionStatus, TraceabilityException } from "./types";
 
@@ -47,9 +53,16 @@ const SORT_KEYS = [
   ...TIME_SORT_KEYS,
 ] as const;
 
-export function ProjectExceptionsPage() {
+/**
+ * @param projectId The project.
+ * @param title The page heading.
+ * @param tabs The page's tab strip, shown under the title.
+ * @param contentProps The attributes that make the list column the tab's panel.
+ */
+export function ExceptionsTab({
+  projectId, title, tabs, contentProps,
+}: { projectId: string; title: ReactNode; tabs: ReactNode; contentProps: HTMLAttributes<HTMLDivElement> }) {
   const strings = useStrings();
-  const { projectId } = useParams<{ projectId: string }>();
   const navigate = useNavigate();
   const [requesting, setRequesting] = useState(false);
   const [exceptions, setExceptions] = useState<TraceabilityException[] | null>(null);
@@ -66,7 +79,6 @@ export function ProjectExceptionsPage() {
   const projectScope = useProjectScope(projectId);
 
   async function reload() {
-    if (!projectId) return;
     try {
       setExceptions(await exceptionApi.list(projectId, {
         status: statusFilter || undefined,
@@ -121,14 +133,11 @@ export function ProjectExceptionsPage() {
 
   const shown = useOptionalColumns("traceability_exceptions_list", columns);
 
-  if (!projectId) return null;
-  if (loadError) return <p className="text-muted">{loadError}</p>;
-  if (exceptions === null) return <Spinner />;
-
   const needle = search.trim().toLowerCase();
+  const loaded = exceptions ?? [];
   const rows = needle
-    ? exceptions.filter((e) => `${e.unique_code} ${e.title} ${e.rule_name} ${recordName(e)} ${e.reason}`.toLowerCase().includes(needle))
-    : exceptions;
+    ? loaded.filter((e) => `${e.unique_code} ${e.title} ${e.rule_name} ${recordName(e)} ${e.reason}`.toLowerCase().includes(needle))
+    : loaded;
   const sorted = sortRows(rows, listSort.sort, {
     ...TIME_SORT_VALUES,
     unique_code: (e) => e.unique_code,
@@ -144,9 +153,12 @@ export function ProjectExceptionsPage() {
   });
 
   return (
-    <div className="container stack">
+    <>
       <ListPageLayout
-        title="Traceability Exceptions"
+        title={title}
+        tabs={tabs}
+        contentProps={contentProps}
+        ready={exceptions !== null}
         columnChooser={shown.chooser}
         actions={
           <button type="button" className="btn btn-primary" onClick={() => setRequesting(true)}>
@@ -174,30 +186,36 @@ export function ProjectExceptionsPage() {
           </FilterPanel>
         }
       >
-        <DirectoryTable
-          ariaLabel="Traceability exceptions"
-          columns={shown.columns}
-          rows={sorted}
-          sort={listSort.sort}
-          onSort={listSort.onHeaderSort}
-          rowKey={(e) => e.id}
-          placements={{ projectId, artefactType: "traceability_exception", rowId: (e) => e.id }}
-          rowHref={(e) => `/projects/${rowProjectId(e, projectId)}/modules/traceability/exceptions/${e.id}`}
-          emptyState={
-            <p className="text-muted">
-              {exceptions.length > 0 || statusFilter || openOnly
-                ? "No exceptions match these filters."
-                : "No traceability exceptions recorded for this project yet."}
-            </p>
-          }
-        />
+        {loadError ? (
+          <p className="text-muted">{loadError}</p>
+        ) : exceptions === null ? (
+          <Spinner />
+        ) : (
+          <DirectoryTable
+            ariaLabel="Traceability exceptions"
+            columns={shown.columns}
+            rows={sorted}
+            sort={listSort.sort}
+            onSort={listSort.onHeaderSort}
+            rowKey={(e) => e.id}
+            placements={{ projectId, artefactType: "traceability_exception", rowId: (e) => e.id }}
+            rowHref={(e) => exceptionPath(rowProjectId(e, projectId), e.id)}
+            emptyState={
+              <p className="text-muted">
+                {exceptions.length > 0 || statusFilter || openOnly
+                  ? "No exceptions match these filters."
+                  : "No traceability exceptions recorded for this project yet."}
+              </p>
+            }
+          />
+        )}
       </ListPageLayout>
       {requesting && (
         <ExceptionRequestModal
           projectId={projectId} onClose={() => setRequesting(false)}
-          onCreated={(created) => navigate(`/projects/${projectId}/modules/traceability/exceptions/${created.id}`)}
+          onCreated={(created) => navigate(exceptionPath(projectId, created.id))}
         />
       )}
-    </div>
+    </>
   );
 }

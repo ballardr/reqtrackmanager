@@ -249,7 +249,7 @@ The **Organisation overview** dashboards (project/requirement/member counts, sto
 
 ## Governance and traceability
 
-With the [Traceability & Governance module](../modules/traceability-governance-module/overview.md) on, **Organisation Admin → Governance → Profiles** applies policy, [traceability rules](../modules/traceability-governance-module/traceability-rules.md) and [matrices](../modules/traceability-governance-module/matrices-and-coverage.md) to projects, and **Organisation Admin → Traceability → Cross-project traceability** chooses what status screens [count across projects](../modules/traceability-governance-module/cross-project-traceability.md#who-sees-what).
+With the [Traceability & Governance module](../modules/traceability-governance-module/overview.md) on, **Organisation Admin → Governance → Profiles** applies policy, [traceability rules](../modules/traceability-governance-module/traceability-rules.md) and [matrices](../modules/traceability-governance-module/matrices-and-coverage.md) to projects, and **Organisation Admin → Governance → Cross-project traceability** chooses what status screens [count across projects](../modules/traceability-governance-module/cross-project-traceability.md#who-sees-what).
 
 ## Where this fits
 

@@ -1738,7 +1738,7 @@ stateDiagram-v2
   - **Import and bundles.** An import raises requests and never approves. The project bundle carries exceptions (`traceability_exceptions`, template records); the record is matched by type, code and title and the rule by profile and name. The organisation-level approval mark is kept only when the importing person holds that right.
   - **API.** `/api/v1/projects/{id}/modules/traceability/exceptions` (`GET`, `POST`), `/{id}` (`GET`, `PATCH`), `/{id}/{approve|reject|revoke|withdraw|resubmit|reviews|archive|unarchive}`, `/{id}/comments` and `/{id}/files`. `GET /{id}` returns `actions`, which is what the record page offers.
   - **Audit and bundles.** One `governance_traceability_rule` event per change (`created`, `updated`, `deleted`, `hidden`, `restored`) with the name, type, level and changed field names. The project bundle carries the project's own rules and the profile rules it hides (`governance_traceability_rules`, `governance_traceability_hidden_rules`; both template configuration) and a profile's rules travel as the `traceability_rules` contribution; a link type travels by name, and a rule naming one the target organisation lacks is reported and not imported (the organisation bundle carries only the default link types).
-- **Screens (`frontend/src/modules/traceability/`, registered in its `module.ts`).** The organisation's Governance group holds Profiles (a profile opens in place with Overview, Lifecycle, Approval, Review and Baseline tabs; a tab for a part that is off is left out) and Health (the default mode). A project's Governance group holds Profiles (the choice per Opt-in or Default profile), Approval policy, Review policy, Baseline policy (with a preview of the checks) and Health (mode, interval, check runner); each policy section shows only while its part is in effect. Governance Health is a project page and navigation entry (`ModuleFrontendManifest`, tied to `governance_health`). A per-record-type policy is one `PolicyTable` (docs/ux-style-guide.md, "Pattern: policy table"); a project's lifecycle policy stays in the core Lifecycles group, which names the profiles that require a state.
+- **Screens (`frontend/src/modules/traceability/`, registered in its `module.ts`).** The organisation's Governance group holds Profiles (a profile opens in place with Overview, Lifecycle, Approval, Review and Baseline tabs; a tab for a part that is off is left out), Cross-project traceability and Health (the default mode). A project's Governance group holds Profiles (the choice per Opt-in or Default profile), Approval policy, Review policy, Baseline policy (with a preview of the checks), Traceability rules and Health (mode, interval, check runner); each section shows only while its part is in effect. The module has no other admin menu group. Governance Health is a project page and navigation entry (`ModuleFrontendManifest`, tied to `governance_health`). A per-record-type policy is one `PolicyTable` (docs/ux-style-guide.md, "Pattern: policy table"); a project's lifecycle policy stays in the core Lifecycles group, which names the profiles that require a state.
 
 ```mermaid
 flowchart LR
@@ -1768,7 +1768,10 @@ flowchart LR
     NAV["Project: Traceability"] --> COV["Coverage tab<br/>types, rules, record status, matrices"]
     NAV --> MAT["Matrices tab<br/>saved, unsaved, chain or grid, files"]
     NAV --> HIE["Hierarchy tab"]
-    ADM["Project Administration: Traceability rules"] --> RUL["rules in effect, editor, presets"]
+    NAV --> EXC["Exceptions tab<br/>record list, export, import, request"]
+    EXC --> ONE["Exception page"]
+    ADM["Project Administration: Governance"] --> RUL["Traceability rules<br/>rules in effect, editor, presets"]
+    OADM["Organisation Administration: Governance"] --> CP["Cross-project traceability"]
     PROF["Organisation profile tabs"] --> PR["Rules and Matrices"]
     REC["every record page"] --> CARDS["Traceability and Exceptions cards"]
     LIST["every record list"] --> COL["Traceability column, link columns, Orphans only"]

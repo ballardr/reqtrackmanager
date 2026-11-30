@@ -94,9 +94,9 @@ def test_module_declares_nine_sub_components_with_requires():
     assert [key for key, s in subs.items() if s.requires] == ["traceability_exceptions", "cross_project_traceability"]
 
 
-def test_project_nav_entry_leads_to_governance_health_and_names_its_part(client, admin_token, org_id):
-    """A project sees one nav entry, the health page, tied to the `governance_health` part so the rail can hide it while that
-    part is off."""
+def test_project_nav_entries_are_governance_health_and_traceability(client, admin_token, org_id):
+    """A project sees two nav entries: the health page, tied to the `governance_health` part so the rail can hide it while
+    that part is off, and one Traceability page, which holds the exception list."""
     _enable_module(client, admin_token, org_id)
     project = create_project(client, admin_token, org_id, "Governance Nav Project")
     resp = client.get(f"/api/v1/projects/{project['id']}/enabled-modules", headers=auth_headers(admin_token))
@@ -106,9 +106,12 @@ def test_project_nav_entry_leads_to_governance_health_and_names_its_part(client,
     assert manifest["nav_label"] == "Governance Health"
     assert manifest["nav_sub_component"] == "governance_health"
     entries = {e["nav_label"]: e for e in manifest["additional_nav_entries"]}
-    # One Traceability page serves two parts, so its entry is hidden only while both are off.
+    assert list(entries) == ["Traceability"]
+    # One Traceability page serves three parts, so its entry is hidden only while all are off.
     assert entries["Traceability"]["nav_path"].endswith("/modules/traceability/overview")
-    assert entries["Traceability"]["sub_components_any"] == ["traceability_rules", "traceability_matrices"]
+    assert entries["Traceability"]["sub_components_any"] == [
+        "traceability_rules", "traceability_matrices", "traceability_exceptions",
+    ]
     assert manifest["tier"] == "installed"
 
 

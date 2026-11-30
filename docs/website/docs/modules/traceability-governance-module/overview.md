@@ -83,6 +83,21 @@ The module has nine independently switchable parts, called [sub-components](../o
 
 Traceability & Governance is **not** enabled by default. A server administrator makes it available to an organisation, and an organisation administrator turns it on, in the same way as every module (see [Modules → Overview](../overview.md#gating-entitlement--enablement--overrides)). Disabling the module hides its screens and ends the enforcement of its policy, and deletes no data.
 
+## Where the screens are
+
+```mermaid
+flowchart LR
+    MOD["Traceability & Governance"] --> NAV["Project navigation"]
+    MOD --> PADM["Project Administration<br/>Governance"]
+    MOD --> OADM["Organisation Administration<br/>Governance"]
+    NAV --> TP["Traceability<br/>Coverage, Matrices, Hierarchy, Exceptions"]
+    NAV --> GH["Governance Health"]
+    PADM --> PSET["Profiles, Approval policy, Review policy,<br/>Baseline policy, Traceability rules, Health"]
+    OADM --> OSET["Profiles, Cross-project traceability, Health"]
+```
+
+A tab or settings page appears only while its part is on.
+
 ## Roles and permissions
 
 The module contributes four roles and five permissions, in addition to the core roles. The fifth permission, **Approve traceability exceptions**, is held by organisation administrators and project managers; no module role grants it.
