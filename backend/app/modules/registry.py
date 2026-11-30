@@ -46,6 +46,7 @@ from app.modules.seams import (
     ReviewAdapter,
     RuleConditionField,
 )
+from app.services import reading_terms
 
 if TYPE_CHECKING:
     from alembic.config import Config
@@ -4624,10 +4625,11 @@ _CORE_ARTEFACT_TYPE_LABELS = {
 def get_artefact_type_label(artefact_type: str) -> str:
     """The singular display name of `artefact_type`: a core type's built-in
     label, else the owning module's `artefact_type_labels` entry, else the
-    type string title-cased (`"open_question"` -> `"Open question"`)."""
+    type string title-cased (`"open_question"` -> `"Open question"`). A type the
+    project being read renames takes its name there (`services.reading_terms`)."""
     label = _CORE_ARTEFACT_TYPE_LABELS.get(artefact_type)
     if label is not None:
-        return label
+        return reading_terms.type_name(artefact_type, label)
     for definition in get_module_registry().values():
         label = definition.artefact_type_labels.get(artefact_type)
         if label is not None:

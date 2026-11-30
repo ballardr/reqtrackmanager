@@ -24,6 +24,7 @@ import { useStrings } from "../context/TerminologyContext";
 import { activityRecordLink } from "../utils/activityLink";
 import type { ActivityRow } from "../utils/activityRows";
 import { useOptionalColumns } from "./useOptionalColumns";
+import { useTerminology } from "./useTerminology";
 
 /**
  * The activity table's columns, in order.
@@ -35,6 +36,7 @@ import { useOptionalColumns } from "./useOptionalColumns";
 export function useActivityColumns(projectId: string | undefined, sortable: boolean): DirectoryColumn<ActivityRow>[] {
   const strings = useStrings();
   const orgLabelCap = useOrgLabelCapitalized();
+  const terminology = useTerminology();
   const columns: DirectoryColumn<ActivityRow>[] = [
     {
       key: "time",
@@ -51,7 +53,7 @@ export function useActivityColumns(projectId: string | undefined, sortable: bool
       key: "type",
       label: strings.history.columnType,
       optional: true,
-      render: ({ entry }) => <Badge>{activityEntityLabel(entry.entity_type, orgLabelCap)}</Badge>,
+      render: ({ entry }) => <Badge>{activityEntityLabel(entry.entity_type, orgLabelCap, terminology)}</Badge>,
     },
     {
       key: "event",

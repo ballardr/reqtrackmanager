@@ -45,6 +45,7 @@ from app.modules.registry import (
     get_artefact_type_label,
     get_record_list_filters,
 )
+from app.services import reading_terms
 from app.services.audit import log_event
 from app.services.external_reference_surfaces import ReferenceFilter
 from app.services.link_graph import ArtefactResolver
@@ -240,7 +241,7 @@ def require_tag_authority(resolver: ArtefactResolver, artefact_type: str) -> Non
     if not can_tag(resolver, artefact_type):
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
-            f"You do not have permission to tag {get_artefact_type_label(artefact_type).lower()} records.",
+            f"You do not have permission to tag {reading_terms.type_noun(get_artefact_type_label(artefact_type))} records.",
         )
 
 

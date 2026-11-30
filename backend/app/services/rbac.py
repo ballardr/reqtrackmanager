@@ -97,6 +97,7 @@ from app.modules.registry import (
     is_org_module_subcomponent_enabled,
     scoped_memo,
 )
+from app.services import reading_terms
 from app.services.lookups import present
 from app.services.permissions import ADMINISTRATIVE_PERMISSIONS, ALL_ARTEFACT_TYPES, encode_permission
 
@@ -2081,6 +2082,7 @@ def require_project_role(*allowed: ProjectRole):
         roles = get_effective_project_roles(db, current_user.id, project_id)
         if not roles & set(allowed):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Insufficient project permissions.")
+        reading_terms.access_granted(db, project_id)
         return current_user
 
     return _dependency
@@ -2119,6 +2121,7 @@ def require_project_view(
         _require_org_2fa(db, organization_id, current_user)
     if not get_effective_project_roles(db, current_user.id, project_id):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Not a member of this project.")
+    reading_terms.access_granted(db, project_id)
     return current_user
 
 
@@ -2147,6 +2150,7 @@ def require_project_view_or_manage(
     _require_org_active(db, project.organization_id)
     _require_org_2fa(db, project.organization_id, current_user)
     if get_effective_project_roles(db, current_user.id, project_id) or can_manage_project_settings(db, current_user, project):
+        reading_terms.access_granted(db, project_id)
         return current_user
     raise HTTPException(status.HTTP_403_FORBIDDEN, "Not a member of this project.")
 
@@ -2172,6 +2176,7 @@ def _manageable_project(
         also_admits is not None and also_admits(db, current_user, project)
     ):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Insufficient project permissions.")
+    reading_terms.access_granted(db, project.id)
     return project
 
 
@@ -2507,6 +2512,7 @@ def require_project_module_enabled(module_key: str):
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found.")
         if not is_module_enabled_for_project(db, project_id, module_key):
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found.")
+        reading_terms.access_granted(db, project_id)
         return current_user
 
     return _dependency
@@ -2549,6 +2555,7 @@ def require_project_any_subcomponent_enabled(module_key: str, subcomponent_keys:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found.")
         if not any(is_module_subcomponent_enabled(db, project_id, module_key, key) for key in subcomponent_keys):
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found.")
+        reading_terms.access_granted(db, project_id)
         return current_user
 
     return _dependency
@@ -2587,6 +2594,7 @@ def require_project_module_enabled_dynamic(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found.")
     if not is_module_enabled_for_project(db, project_id, module_key):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found.")
+    reading_terms.access_granted(db, project_id)
     return current_user
 
 
@@ -3665,6 +3673,8 @@ def require_permission(*allowed: str, entity_scope: str | None = None, server_ad
                 check_pat_scope(request, organization_id)
 
         if server_admin_bypass and current_user.is_server_admin:
+            if project_id is not None:
+                reading_terms.access_granted(db, project_id)
             return current_user
 
         if organization_id is not None:
@@ -3677,6 +3687,8 @@ def require_permission(*allowed: str, entity_scope: str | None = None, server_ad
         )
         if not any(permission_satisfied(held, permission) for permission in allowed):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Insufficient permissions.")
+        if project_id is not None:
+            reading_terms.access_granted(db, project_id)
         return current_user
 
     return _dependency

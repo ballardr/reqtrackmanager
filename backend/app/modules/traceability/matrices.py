@@ -56,7 +56,7 @@ from app.modules.traceability.models import (
 )
 from app.modules.traceability.profile_resolution import applicable_profiles
 from app.modules.traceability.rule_tree import RuleTreeError
-from app.services import definition_suppression
+from app.services import definition_suppression, reading_terms
 from app.services.audit import log_event
 from app.services.project_hierarchy import get_project_chain_ids
 
@@ -337,6 +337,13 @@ def as_effective(row: GovernanceTraceabilityMatrix, source: Source, source_name:
     return EffectiveMatrix(row.id, row.name, row.description, row.definition, row.sort_order, source, source_name)
 
 
+def _built_in_text() -> tuple[str, str]:
+    """The built-in matrix's name and description, in the terms being read (`services.reading_terms`)."""
+    plural = reading_terms.type_name("requirement", "Requirements")
+    singular = reading_terms.type_noun(reading_terms.type_name("requirement", "Requirement"))
+    return BUILT_IN_NAME.replace("Requirements", plural), BUILT_IN_DESCRIPTION.replace("requirement", singular)
+
+
 def effective_matrices(db: Session, project: Project) -> list[EffectiveMatrix]:
     """Every definition in effect for a project, hidden ones included and flagged.
 
@@ -346,7 +353,7 @@ def effective_matrices(db: Session, project: Project) -> list[EffectiveMatrix]:
     """
     hidden = definition_suppression.get_suppressed_ids(db, project.id, MATRIX_KIND)
     out = [EffectiveMatrix(
-        BUILT_IN_ID, BUILT_IN_NAME, BUILT_IN_DESCRIPTION, BUILT_IN_DEFINITION, 0, "built_in",
+        BUILT_IN_ID, *_built_in_text(), BUILT_IN_DEFINITION, 0, "built_in",
         hidden=BUILT_IN_ID in hidden,
     )]
     applied = applicable_profiles(db, project.id)

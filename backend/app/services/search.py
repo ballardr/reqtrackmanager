@@ -60,6 +60,7 @@ from app.modules.registry import (
     memoize_module_state,
     prefetch_project_module_state,
 )
+from app.services import reading_terms
 from app.services.external_references import references_for_records
 from app.services.markdown_text import plain_text
 from app.services.permissions import encode_permission
@@ -280,6 +281,7 @@ def _resolve_scope(db: Session, user: User, params: SearchParams) -> tuple[set[u
         openable = _openable(db, user.id, {params.project_id})
         if not openable:
             raise _not_found()
+        reading_terms.read_as(db, params.project_id)
         return openable, None
     if scope == "all":
         candidates = set(
@@ -1029,7 +1031,8 @@ def _shape(row: _Row, providers: dict[str, ArtefactSearchProvider], context: _Co
         project = context.projects.get(row.id)
         organization = context.organizations.get(project.organization_id) if project else None
         return SearchHit(
-            type=PROJECT_TYPE, type_label="Project", id=row.id, code=row.code, title=row.title, status=None, status_label=None,
+            type=PROJECT_TYPE, type_label=reading_terms.type_name(PROJECT_TYPE, "Project"), id=row.id, code=row.code, title=row.title,
+            status=None, status_label=None,
             is_archived=row.is_archived, updated_at=row.updated_at, project_id=row.id, project_name=row.title, project_code=row.code,
             organization_id=row.organization_id, organization_code=organization.code if organization else None,
             open_type=PROJECT_TYPE, open_id=row.id, open_project_id=row.id, snippet=snippet, tier=row.tier,

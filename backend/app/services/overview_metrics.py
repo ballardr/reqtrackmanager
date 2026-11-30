@@ -50,6 +50,7 @@ from app.modules.registry import (
     is_module_enabled,
 )
 from app.modules.registry import is_module_enabled_for_project as module_enabled_for_project
+from app.services import reading_terms
 from app.services.client_date import effective_today
 from app.services.project_counts import ProjectCounts, project_counts, project_stage_progress
 from app.services.project_scope import ProjectScope, gate_open
@@ -436,13 +437,19 @@ class MetricResult:
     projects: int = 1
 
 
+def metric_name(metric_key: str, metric: OverviewMetric) -> str:
+    """The metric's name; the one that names a record type takes the project's term for it."""
+    return reading_terms.type_name("requirement", metric.label) if metric_key == "requirement_count" else metric.label
+
+
 def _label_of(metric_key: str, metric: OverviewMetric, params: Mapping[str, Any]) -> str:
     """The default title of a figure: the metric's name, or the counted type's plural name for a record count."""
     if metric_key == RECORD_COUNT_KEY:
-        provider = get_record_table_providers().get(str(params.get("record_type")))
+        record_type = str(params.get("record_type"))
+        provider = get_record_table_providers().get(record_type)
         if provider is not None:
-            return provider.label
-    return metric.label
+            return reading_terms.type_name(record_type, provider.label)
+    return metric_name(metric_key, metric)
 
 
 def canonical(spec: MetricSpec) -> str:

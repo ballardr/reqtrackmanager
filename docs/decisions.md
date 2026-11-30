@@ -20940,3 +20940,21 @@ A freshly seeded demonstration had profile checks that every record passed, no p
 **SOC 2.** Identify: which pages and entries are offered to whom. Verify: no endpoint, permission, sub-component gate, audit event or stored value changed; the health endpoint keeps its role and sub-component checks, and the tab and entry are narrower than before for a person with no role. Remediate: none.
 
 **Tests.** Stories `Pages/ProjectStatusPage`, `Components/Layout` (Project status entry), `Modules/Governance/GovernanceHealthTab`, `Modules/NotificationTargets`; `governance.spec.ts` (tab journey, health off, no role) and the stage, delivery plan and notification specs; `test_traceability_module.py` (one navigation entry).
+
+## Record type names follow a project's terminology (2026-11-30)
+
+The server named record types with its built-in words, so a project that renames "requirement" to "Spec" read "Requirements" on Governance health, traceability, link and export surfaces, beside screens that said "Specs". **Decided by: User** (2026-11-30): fix it now, product-wide, as its own change. The choices below are **Decided by: Agent**.
+
+| Choice | Reason |
+| --- | --- |
+| Applied on the server, in `services/reading_terms.py`, not in each screen | One mechanism reaches screens, exported file names and MCP results. |
+| Request-scoped: middleware notes the path's project; its terms load only when an access check for that same project passes | About sixty call sites need no new parameter, and a refused caller, or a check for another project, loads nothing. |
+| A search of one project applies its terms after the scope is authorised; a search across projects uses the built-in words | The screens outside a project read the built-in words too. |
+| Only record type names (requirement, change request, project stage, component stage and phases, the project itself in search) and the built-in matrix's name and description | Column headings, report prose, error text and names people typed (requirement types, rules) are not type names. A CSV column heading is also what an import matches. |
+| A compliance requirement keeps its name | It is a different noun from the project's requirements. |
+| A name inside a sentence keeps an abbreviation's capitals and takes the matching article | "an ECR", not "a ecr". |
+| The activity feed, the Links panel's "Create new" names, the change request header and the architecture card use the same terms on the client | These names are held by the frontend, not sent by the server. |
+
+**SOC 2 (identify, verify, remediate).** Identify: a project's chosen words are tenant data that now reach more responses, through the access gates. Verify: terms load only after a gate for the path's project succeeds; tests cover a person of another organisation on four routes and a check for a project other than the path's. No permission, gate outcome, audit event or stored value changed. Remediate: none.
+
+**Tests.** `backend/tests/test_reading_terms.py`; story `Components/ActivityRow` (project's own term).

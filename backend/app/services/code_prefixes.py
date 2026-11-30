@@ -44,6 +44,7 @@ from app.models.code_prefix import OrganizationCodePrefix, ProjectCodePrefix
 from app.models.organization import Organization
 from app.models.project import Project
 from app.modules.registry import get_artefact_type_label, get_default_code_prefixes
+from app.services import reading_terms
 from app.services.audit import log_event
 from app.services.project_hierarchy import get_project_chain_ids
 
@@ -297,7 +298,7 @@ def _collision_message(
         }
         if names:
             where = "the organisation" if scope is None else "this project" if scope == scope_project else "a nested project"
-            return f"{new} is already the prefix of {get_artefact_type_label(sorted(names)[0]).lower()} records in {where}."
+            return f"{new} is already the prefix of {reading_terms.type_noun(get_artefact_type_label(sorted(names)[0]))} records in {where}."
         if new == snapshot.organization.code.upper():
             return f"{new} is the organisation's code and cannot also be a record prefix."
         if scope is not None and new == snapshot.code.get(scope):

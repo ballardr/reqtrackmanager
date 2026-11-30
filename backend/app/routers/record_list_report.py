@@ -23,6 +23,7 @@ from app.database import get_db
 from app.models.organization import Organization
 from app.models.project import Project
 from app.models.user import User
+from app.services import reading_terms
 from app.services.downloads import file_response, filename_safe
 from app.services.list_sort import ListSort, list_sort
 from app.services.project_scope import ProjectScope
@@ -83,17 +84,18 @@ def record_list_report(
             f"This list has {len(table.rows)} rows, more than a document is laid out for ({MAX_DOCUMENT_ROWS}). "
             "Narrow the filters or download the CSV.",
         )
-    result = collect(project.name, provider.label, table, scope_name=project_scope.name)
+    label = reading_terms.type_name(record_type, provider.label)
+    result = collect(project.name, label, table, scope_name=project_scope.name)
     if format == "json":
         return to_out(result)
-    stem = f"{filename_safe(project.name, fallback='project')}-{filename_safe(provider.label.lower())}"
+    stem = f"{filename_safe(project.name, fallback='project')}-{filename_safe(label.lower())}"
     if format == "csv":
         content, ext = table_csv(table), "csv"
     else:
         # A document is named like every catalogue report (`<scope>-<slug>`); the CSV is named like the export it equals.
         rendered = render_result(result, format, branding=resolve_branding(db, organization))
         stem = org_default_stem(
-            organization, project, title=provider.label, extension=rendered.extension, fallback=f"{stem}-{REPORT_KEY}",
+            organization, project, title=label, extension=rendered.extension, fallback=f"{stem}-{REPORT_KEY}",
         )
         content, ext = rendered.content, rendered.extension
     audit_export(db, current_user, project, record_type, table, ext)

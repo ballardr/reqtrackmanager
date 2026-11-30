@@ -48,6 +48,7 @@ from app.modules.registry import (
     get_module_registry,
     get_not_linkable_types,
 )
+from app.services import reading_terms
 from app.services.audit import log_event
 from app.services.link_graph import ArtefactResolver, is_locked_requirement
 from app.services.link_nesting import is_link_live, related_projects
@@ -193,7 +194,7 @@ def require_link_authority(resolver: ArtefactResolver, artefact_type: str) -> st
         return DEFAULT_ROLE_AUTHORITY
     raise HTTPException(
         status.HTTP_403_FORBIDDEN,
-        f"You do not have permission to change {get_artefact_type_label(artefact_type).lower()} links.",
+        f"You do not have permission to change {reading_terms.type_noun(get_artefact_type_label(artefact_type))} links.",
     )
 
 

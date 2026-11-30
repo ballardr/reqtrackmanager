@@ -48,6 +48,7 @@ from app.modules.traceability.schemas import (
     HealthSettingsIn,
     HealthSettingsOut,
 )
+from app.services import reading_terms
 from app.services.client_date import effective_today
 from app.services.lookups import project_or_404
 from app.services.rbac import (
@@ -96,12 +97,14 @@ def _view_out(
         can_refresh=settings.mode.is_snapshot and _can_manage(db, project, user),
         categories=[
             HealthCategoryOut(
-                key=c.key, label=c.label, artefact_type=c.artefact_type, kind=c.kind, total=c.total, done=c.done,
+                key=c.key, label=reading_terms.type_name(c.artefact_type, c.label), artefact_type=c.artefact_type, kind=c.kind,
+                total=c.total, done=c.done,
                 outstanding=c.outstanding, percent=c.percent,
             )
             for c in view.categories
         ],
-        reviews=[HealthReviewOut(artefact_type=r.artefact_type, label=r.label, due=r.due) for r in view.reviews],
+        reviews=[HealthReviewOut(artefact_type=r.artefact_type, label=reading_terms.type_name(r.artefact_type, r.label), due=r.due)
+            for r in view.reviews],
         checks=HealthChecksOut(
             status=checks.status,
             run_by=None if view.source == "live" else _runner_out(db, view.checks_run_by_id),

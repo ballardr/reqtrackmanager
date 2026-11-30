@@ -268,6 +268,22 @@ test.describe("Governance", () => {
     });
   });
 
+  test("a project's own terms name its record types on the Governance health tab", async ({ page }) => {
+    const { project, adminHeaders } = await setUpOrg(page, "GovTerms", false, MODULE_NAME);
+    const saved = await page.request.put(`${API_BASE_URL}/api/v1/projects/${project.id}/terminology`, {
+      headers: adminHeaders, data: { terminology: { requirement: "Spec", change_request: "ECR", stage: "Phase" } },
+    });
+    expect(saved.ok(), await saved.text()).toBeTruthy();
+
+    await page.goto(`/projects/${project.id}/stage-phases?view=governance-health`);
+    const categories = page.getByRole("table", { name: "Progress by record category" });
+    for (const name of ["Specs", "ECRs", "Project Phases"]) {
+      await expect(categories.getByRole("cell", { name, exact: true })).toBeVisible();
+    }
+    await expect(categories.getByRole("cell", { name: "Requirements", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "Phases", exact: true })).toBeVisible();
+  });
+
   test("with Governance health off, Project status holds the stages alone and waits for them to be used", async ({ page }) => {
     const { project, adminHeaders } = await setUpOrg(page, "GovNoHealth", false, MODULE_NAME);
     const off = await page.request.put(

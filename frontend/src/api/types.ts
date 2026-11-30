@@ -5,6 +5,7 @@
  * backend (I-A-01: loosely coupled).
  */
 
+import { applyTerminology } from "../i18n/terminology";
 import type { ProjectScopedRow } from "./projectScope";
 import type { ServiceUserFlag } from "./serviceUsers";
 
@@ -244,21 +245,21 @@ export const CUSTOM_FIELD_TYPE_LABEL: Record<CustomFieldType, string> = {
 // actually surface in a project's activity feed; anything unmapped falls
 // back to a humanised version of the raw value rather than looking broken.
 export const ENTITY_TYPE_LABEL: Record<string, string> = {
-  requirement: "Requirement",
-  change_request: "Change request",
-  change_request_task: "Change request task",
-  change_request_vote: "Change request vote",
-  project: "Project",
-  project_stage: "Project stage",
+  requirement: "{Requirement}",
+  change_request: "{ChangeRequest}",
+  change_request_task: "{ChangeRequest} task",
+  change_request_vote: "{ChangeRequest} vote",
+  project: "{Project}",
+  project_stage: "{Project} {stage}",
   baseline: "Baseline",
-  project_component: "Component",
-  project_category: "Category",
-  project_group: "Project group",
-  user_project_role: "Project role",
+  project_component: "{Component}",
+  project_category: "{Category}",
+  project_group: "{Project} group",
+  user_project_role: "{Project} role",
   custom_field_definition: "Custom field",
-  requirement_link: "Requirement link",
+  requirement_link: "{Requirement} link",
   file_asset: "File",
-  project_status_definition: "Project status",
+  project_status_definition: "{Project} status",
   requirement_link_type_definition: "Link type",
   action_type_definition: "Action type",
   requirement_action: "Action",
@@ -266,7 +267,7 @@ export const ENTITY_TYPE_LABEL: Record<string, string> = {
   artefact_link: "Link",
   tag: "Tag",
   tag_settings: "Tag settings",
-  requirement_alias_settings: "Requirement alias settings",
+  requirement_alias_settings: "{Requirement} alias settings",
 };
 
 function capitalize(value: string): string {
@@ -279,13 +280,17 @@ export function sentenceCase(text: string): string {
   return capitalize(text);
 }
 
-/** `entityType === "organization"` isn't in `ENTITY_TYPE_LABEL` since its
- * label depends on the deployment's organisation-label override
- * (`useOrgLabelCapitalized`) rather than being a fixed word — callers pass
- * it as `orgLabel`. */
-export function activityEntityLabel(entityType: string, orgLabel: string): string {
+/**
+ * The name of an activity entry's record type. `ENTITY_TYPE_LABEL` embeds terminology tokens, resolved here.
+ *
+ * @param entityType The entry's record type key.
+ * @param orgLabel The deployment's word for an organisation (`useOrgLabelCapitalized`), which is not a fixed word.
+ * @param terminology The project's terminology overrides (`useTerminology`); empty outside a project.
+ */
+export function activityEntityLabel(entityType: string, orgLabel: string, terminology: Record<string, string>): string {
   if (entityType === "organization") return orgLabel;
-  return ENTITY_TYPE_LABEL[entityType] ?? capitalize(entityType.replace(/_/g, " "));
+  const label = ENTITY_TYPE_LABEL[entityType];
+  return label ? applyTerminology(label, terminology) : capitalize(entityType.replace(/_/g, " "));
 }
 
 const ACTIVITY_ACTION_LABEL: Record<string, string> = {

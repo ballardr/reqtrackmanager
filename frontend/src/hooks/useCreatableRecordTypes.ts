@@ -11,7 +11,9 @@
 import { useEffect, useMemo, useState } from "react";
 
 import type { ArtefactLinksApi, ArtefactLinkTypeOption } from "../api/artefactLinks";
+import { applyTerminology } from "../i18n/terminology";
 import { getLinkedRecordCreator, getPreferredLinkPhrase } from "../modules/linkedRecordCreators";
+import { useTerminology } from "./useTerminology";
 
 const NONE: CreatableRecordType[] = [];
 
@@ -25,7 +27,9 @@ export interface CreatableRecordType {
 /** The creatable record types and the relationships that reach each, from the page record's link options, the one to
  * use first leading: the page record's owner's preferred relationship (`preferredLinkPhrases`), else a specific one,
  * and the generic symmetric "Related to" only when it is all there is. */
-function creatableTypes(options: ArtefactLinkTypeOption[], artefactType: string): CreatableRecordType[] {
+function creatableTypes(
+  options: ArtefactLinkTypeOption[], artefactType: string, terminology: Record<string, string>,
+): CreatableRecordType[] {
   const byType = new Map<string, ArtefactLinkTypeOption[]>();
   for (const option of options) {
     for (const other of option.other_types) {
@@ -36,7 +40,7 @@ function creatableTypes(options: ArtefactLinkTypeOption[], artefactType: string)
   return [...byType].map(([type, reaching]) => {
     const preferred = getPreferredLinkPhrase(artefactType, type);
     const rank = (o: ArtefactLinkTypeOption) => (o.phrase === preferred ? 0 : generic(o) ? 2 : 1);
-    return { type, label: getLinkedRecordCreator(type)!.label, options: [...reaching].sort((a, b) => rank(a) - rank(b)) };
+    return { type, label: applyTerminology(getLinkedRecordCreator(type)!.label, terminology), options: [...reaching].sort((a, b) => rank(a) - rank(b)) };
   }).sort((a, b) => a.label.localeCompare(b.label));
 }
 
@@ -54,6 +58,7 @@ function creatableTypes(options: ArtefactLinkTypeOption[], artefactType: string)
 export function useCreatableRecordTypes(
   projectId: string, artefactType: string, artefactId: string, api: ArtefactLinksApi, enabled: boolean,
 ): CreatableRecordType[] {
+  const terminology = useTerminology();
   const [options, setOptions] = useState<ArtefactLinkTypeOption[]>([]);
   useEffect(() => {
     if (!enabled) return;
@@ -64,5 +69,7 @@ export function useCreatableRecordTypes(
     return () => { live = false; };
   }, [api, projectId, artefactType, artefactId, enabled]);
 
-  return useMemo(() => (enabled ? creatableTypes(options, artefactType) : NONE), [enabled, options, artefactType]);
+  return useMemo(
+    () => (enabled ? creatableTypes(options, artefactType, terminology) : NONE), [enabled, options, artefactType, terminology],
+  );
 }

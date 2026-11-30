@@ -87,7 +87,7 @@ from app.routers import (
     tags,
     ws,
 )
-from app.services import markdown_fields, pubsub, report_font_catalogue, secret_keys
+from app.services import markdown_fields, pubsub, reading_terms, report_font_catalogue, secret_keys
 from app.services.bootstrap import run_bootstrap
 from app.services.client_date import reset_client_date, set_client_date
 from app.services.disk_monitor import run_disk_monitor_loop
@@ -354,6 +354,19 @@ async def client_date_middleware(request: Request, call_next):
         return await call_next(request)
     finally:
         reset_client_date(token)
+
+
+@app.middleware("http")
+async def reading_terms_middleware(request: Request, call_next):
+    """Gives each request its own record type terminology, empty until an access check for the path's project passes.
+
+    See `services.reading_terms`.
+    """
+    token = reading_terms.begin_request(request.url.path)
+    try:
+        return await call_next(request)
+    finally:
+        reading_terms.end_request(token)
 
 
 #: The HTTP methods the metrics label by name; any other request method is recorded as `OTHER`.

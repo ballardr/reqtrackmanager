@@ -47,7 +47,7 @@ from app.schemas.lifecycle import (
     ProjectSkipOut,
     ProjectSkipSet,
 )
-from app.services import lifecycles
+from app.services import lifecycles, reading_terms
 from app.services.lifecycles import ResolvedLifecycle
 from app.services.lookups import project_or_404
 from app.services.rbac import (
@@ -92,7 +92,8 @@ def _project_out(resolved: ResolvedLifecycle, skip_allowed: bool) -> ProjectLife
     """One resolved lifecycle as the API shape; the skip moves are listed only when the project allows skipping."""
     definition = resolved.definition
     return ProjectLifecycleOut(
-        artefact_type=resolved.artefact_type, label=definition.label, module_key=resolved.module_key,
+        artefact_type=resolved.artefact_type, label=reading_terms.type_name(resolved.artefact_type, definition.label),
+        module_key=resolved.module_key,
         module_name=_module_name(resolved.artefact_type), path=_states(definition, definition.path),
         off_path=_states(definition, _off_path(definition)),
         own_disabled=None if resolved.own is None else [s for s in definition.optional if s in resolved.own],

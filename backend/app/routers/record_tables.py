@@ -49,7 +49,7 @@ from app.schemas.record_tables import (
     RecordGridOut,
     RowResultOut,
 )
-from app.services import record_extensions, record_summaries
+from app.services import reading_terms, record_extensions, record_summaries
 from app.services.downloads import filename_safe
 from app.services.list_sort import ListSort, list_sort
 from app.services.project_scope import ProjectScope
@@ -227,7 +227,7 @@ def export_records(
         sort=sort_by,
     )
     audit_export(db, current_user, project, record_type, table, "csv")
-    stem = f"{filename_safe(project.name, fallback='project')}-{filename_safe(provider.label.lower())}"
+    stem = f"{filename_safe(project.name, fallback='project')}-{filename_safe(reading_terms.type_name(record_type, provider.label).lower())}"
     headers = {
         "Content-Disposition": f'attachment; filename="{stem}.csv"',
         "X-Omitted-Sensitivity": ",".join(table.omitted),
@@ -292,7 +292,7 @@ def record_grid(
         sort=sort_by,
     )
     return RecordGridOut(
-        label=provider.label,
+        label=reading_terms.type_name(record_type, provider.label),
         columns=[
             GridColumnOut(
                 key=c.key, label=c.label, kind=c.kind, editable=grid_editable(c), required=c.required,

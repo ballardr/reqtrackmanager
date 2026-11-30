@@ -49,6 +49,7 @@ from app.modules.registry import (
     get_linkable_artefact_types,
     is_module_enabled,
 )
+from app.services import reading_terms
 from app.services.link_type_scope import (
     LinkRuleError,
     assert_link_type_usable,
@@ -283,12 +284,12 @@ def validate_link_allowed(
     name = link_type.forward_name
     if link_type.allowed_source_types is not None and source_type not in link_type.allowed_source_types:
         raise LinkRuleError(
-            f'"{name}" links cannot start from a {get_artefact_type_label(source_type).lower()} '
+            f'"{name}" links cannot start from {reading_terms.a_type_noun(get_artefact_type_label(source_type))} '
             f"(allowed: {_labels(link_type.allowed_source_types)})."
         )
     if link_type.allowed_target_types is not None and target_type not in link_type.allowed_target_types:
         raise LinkRuleError(
-            f'"{name}" links cannot point at a {get_artefact_type_label(target_type).lower()} '
+            f'"{name}" links cannot point at {reading_terms.a_type_noun(get_artefact_type_label(target_type))} '
             f"(allowed: {_labels(link_type.allowed_target_types)})."
         )
     source_rules = rules if rules is not None else get_artefact_rules(

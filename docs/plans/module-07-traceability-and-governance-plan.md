@@ -1336,8 +1336,8 @@ Outcome: one place for project progress.
   module's one navigation entry is Traceability.
 - Fixed on the way: Notifications and Favourites let a late earlier response replace newer search results.
 - Docs website pages, glossary, and the module's screenshots retaken.
-- **For Phase 26:** screenshots of other features still show "Delivery status" in the navigation rail; the User decides
-  whether they are refreshed.
+- **For Phase 26** (**Decided by: User**, 2026-11-30): retake the screenshots of other features that still show
+  "Delivery status" in the navigation rail, once Phases 23 to 25 have finished changing screens.
 
 ## Phase 23 — New rule and new matrix from template
 

@@ -342,7 +342,7 @@ export function ChangeRequestDetailPage() {
       aside={projectId ? <ArtefactLinksPanel projectId={projectId} artefactType="change_request" artefactId={cr.id} refreshToken={refreshToken} /> : null}
     >
       <RecordHeader
-        recordLabel="Change request"
+        recordLabel={strings.changeRequests.recordLabel}
         back={projectId ? { to: `/projects/${projectId}/change-requests`, label: strings.changeRequests.title } : undefined}
         title={title}
         code={cr.unique_code}
