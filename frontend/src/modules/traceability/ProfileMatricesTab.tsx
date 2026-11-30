@@ -3,10 +3,10 @@
  *
  * The Matrices tab of a governance profile: the matrix definitions every project the profile applies to is offered.
  *
- * Responsibilities: create, edit and delete the profile's matrices. A matrix is generated from a project, so this tab
- * defines and never generates.
+ * Responsibilities: create (empty or from a built-in template), edit and delete the profile's matrices. A matrix is
+ * generated from a project, so this tab defines and never generates.
  *
- * Dependencies: `profileMatrixApi`, `MatrixFormModal`.
+ * Dependencies: `profileMatrixApi`, `MatrixFormModal`, `TemplateChooserModal`.
  */
 import { Plus } from "lucide-react";
 import { useCallback, useState } from "react";
@@ -19,6 +19,7 @@ import { DirectoryTable, type DirectoryColumn } from "../../components/Directory
 import { LoadFailed } from "../../components/LoadFailed";
 import { cycleSort } from "../../components/sortState";
 import { Spinner } from "../../components/Spinner";
+import { SplitButtonTrigger } from "../../components/SplitButtonTrigger";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useMutation } from "../../hooks/useMutation";
@@ -26,9 +27,15 @@ import { useUrlSort } from "../../hooks/useUrlFilter";
 import { sortRows } from "../../utils/sortRows";
 import { MatrixFormModal } from "./MatrixFormModal";
 import type { Matrix, MatrixOptions, MatrixValues } from "./ruleTypes";
+import { TemplateChooserModal } from "./TemplateChooserModal";
+import { matrixTemplates } from "./templates";
 import { profileMatrixApi } from "./traceabilityApi";
 
-type Dialog = { kind: "create" } | { kind: "edit"; matrix: Matrix } | { kind: "delete"; matrix: Matrix };
+type Dialog =
+  | { kind: "create"; draft?: MatrixValues }
+  | { kind: "template" }
+  | { kind: "edit"; matrix: Matrix }
+  | { kind: "delete"; matrix: Matrix };
 
 const SORT_KEYS = ["name", "description"] as const;
 
@@ -102,9 +109,11 @@ export function ProfileMatricesTab({ orgId, profileId }: { orgId: string; profil
   return (
     <div className="stack">
       <div className="row" style={{ justifyContent: "flex-end" }}>
-        <button type="button" className="btn btn-primary" onClick={() => setDialog({ kind: "create" })}>
-          <Plus size={16} aria-hidden="true" /> New matrix
-        </button>
+        <SplitButtonTrigger
+          icon={<Plus size={16} aria-hidden="true" />} label="New matrix" onDefaultAction={() => setDialog({ kind: "create" })}
+          menuTitle="Add a matrix" moreOptionsLabel="More ways to add a matrix"
+          alternatives={[{ label: "New matrix from template", onSelect: () => setDialog({ kind: "template" }) }]}
+        />
       </div>
       <DirectoryTable
         ariaLabel="Profile matrices" columns={columns} rowKey={(m) => m.id}
@@ -115,7 +124,14 @@ export function ProfileMatricesTab({ orgId, profileId }: { orgId: string; profil
       {(dialog?.kind === "create" || dialog?.kind === "edit") && (
         <MatrixFormModal
           options={options} title={dialog.kind === "edit" ? "Edit matrix" : "New matrix"}
-          initial={dialog.kind === "edit" ? dialog.matrix : undefined} onSave={save} onClose={() => setDialog(null)}
+          initial={dialog.kind === "edit" ? dialog.matrix : dialog.draft} editing={dialog.kind === "edit"}
+          onSave={save} onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === "template" && (
+        <TemplateChooserModal
+          title="New matrix from template" templates={matrixTemplates(options)}
+          onChoose={(draft) => setDialog({ kind: "create", draft })} onClose={() => setDialog(null)}
         />
       )}
       {dialog?.kind === "delete" && (

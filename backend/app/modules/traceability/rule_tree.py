@@ -21,7 +21,7 @@ Responsibilities:
 
 Design decisions:
 - The flat rule of the first design (one link type, one target, a minimum) is a `requires` tree of one leaf, so one
-  structure serves every case; the three preset rules are ready-made trees (`rule_presets`).
+  structure serves every case.
 - The limits (depth 4, 25 nodes) keep an evaluation's statement count bounded by the leaves, which is what the scaling
   probe measures, and keep a rule readable in the editor. Depth counts nested `all`, `any` and `not` levels.
 - A link leaf that names no project limit counts the record at the other end wherever the evaluation may count it; the

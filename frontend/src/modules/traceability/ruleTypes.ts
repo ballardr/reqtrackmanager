@@ -226,20 +226,14 @@ export interface TypeOption {
   label: string;
   subtypes: string[];
   can_be_source: boolean;
+  /** The module serving the type is in effect for the owner. */
+  available: boolean;
 }
 
 export interface LinkTypeOption {
   id: string;
   forward_name: string;
   reverse_name: string;
-}
-
-export interface RulePreset {
-  key: string;
-  name: string;
-  description: string;
-  needs_target: boolean;
-  needs_alternative: boolean;
 }
 
 /** What a rule or matrix editor may name. */
@@ -251,19 +245,8 @@ export interface EditorOptions {
 
 export interface RuleOptions extends EditorOptions {
   levels: RuleLevel[];
-  presets: RulePreset[];
   max_depth: number;
   max_nodes: number;
-}
-
-export interface PresetValues {
-  target_type?: string | null;
-  target_subtype?: string | null;
-  alternative_type?: string | null;
-  alternative_subtype?: string | null;
-  link_type_ids: string[];
-  minimum: number;
-  projects: LinkProject[];
 }
 
 export interface RuleLeafCount {

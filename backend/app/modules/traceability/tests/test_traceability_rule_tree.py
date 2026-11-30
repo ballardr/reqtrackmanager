@@ -8,7 +8,7 @@ import uuid
 
 import pytest
 
-from app.modules.traceability import rule_presets, rule_tree
+from app.modules.traceability import rule_tree
 from app.modules.traceability.rule_tree import RuleTreeError, Vocabulary
 
 LINK_TYPE = uuid.uuid4()
@@ -227,43 +227,6 @@ def test_a_leaf_is_met_within_its_minimum_and_maximum():
     leaf = rule_tree.parse_requires(_leaf(min=2, max=3))
     assert isinstance(leaf, rule_tree.LinkLeaf)
     assert [rule_tree.leaf_met(leaf, n) for n in range(5)] == [False, False, True, True, False]
-
-
-# --- presets -------------------------------------------------------------------------------------
-
-
-def test_the_three_presets_build_trees_the_parser_accepts():
-    assert rule_presets.build_preset(
-        "none", target_type=None, target_subtype=None, alternative_type=None, alternative_subtype=None, link_type_ids=[], minimum=1,
-    ) is None
-    single = rule_presets.build_preset(
-        "type", target_type="requirement", target_subtype="Business Requirement", alternative_type=None,
-        alternative_subtype=None, link_type_ids=[LINK_TYPE], minimum=2,
-    )
-    leaf = rule_tree.parse_requires(single, _vocab())
-    assert isinstance(leaf, rule_tree.LinkLeaf) and leaf.minimum == 2 and leaf.link_types.ids == (LINK_TYPE,)
-    either = rule_presets.build_preset(
-        "type_or_alternative", target_type="requirement", target_subtype=None, alternative_type="decision",
-        alternative_subtype=None, link_type_ids=[], minimum=1,
-    )
-    group = rule_tree.parse_requires(either, _vocab())
-    assert isinstance(group, rule_tree.Group) and group.op == "any" and len(group.children) == 2
-
-
-def _preset(key, target_type=None, alternative_type=None):
-    return rule_presets.build_preset(
-        key, target_type=target_type, target_subtype=None, alternative_type=alternative_type, alternative_subtype=None,
-        link_type_ids=[], minimum=1,
-    )
-
-
-def test_a_preset_without_what_it_needs_is_refused():
-    with pytest.raises(ValueError, match="target record type"):
-        _preset("type")
-    with pytest.raises(ValueError, match="alternative record type"):
-        _preset("type_or_alternative", target_type="requirement")
-    with pytest.raises(ValueError, match="not a preset"):
-        _preset("nope", target_type="requirement")
 
 
 def test_a_condition_parsed_without_a_vocabulary_reads_its_kind_from_the_value():

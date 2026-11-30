@@ -53,6 +53,23 @@ export const ListsRulesInEffect: Story = {
   },
 };
 
+/** A manager starts a rule from a template; the editor opens with the project's own types. */
+export const StartsARuleFromATemplate: Story = {
+  beforeEach: () => { mockApis(); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(document.body);
+    await canvas.findByRole("table", { name: "Traceability rules" });
+    await userEvent.click(canvas.getByRole("button", { name: "More ways to add a rule" }));
+    await userEvent.click(await page.findByRole("menuitem", { name: "New rule from template" }));
+    const chooser = within(await page.findByRole("dialog", { name: "New rule from template" }));
+    await userEvent.selectOptions(chooser.getByRole("combobox", { name: "Template" }), "project_derives");
+    await userEvent.click(chooser.getByRole("button", { name: "Continue" }));
+    const editor = within(await page.findByRole("dialog", { name: "New rule" }));
+    await expect(editor.getByRole("combobox", { name: "Sub-type" })).toHaveValue("Project Requirement");
+  },
+};
+
 /** A person who may not manage rules sees them read only. */
 export const ReadOnly: Story = {
   beforeEach: () => { mockApis(() => [buildRule({ can_edit: false })], false); },

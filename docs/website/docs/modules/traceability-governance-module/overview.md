@@ -125,7 +125,7 @@ Governance:
 
 Traceability:
 
-- [Traceability rules](./traceability-rules.md): which links are expected, presets and the full editor.
+- [Traceability rules](./traceability-rules.md): which links are expected, templates and the full editor.
 - [Requirement hierarchy](./requirement-hierarchy.md): requirement types, one rule per level and rank.
 - [Status and enforcement](./status-and-enforcement.md): record status, the three levels and what refuses.
 - [Traceability exceptions](./exceptions.md): approved departures, shown apart from met rules.

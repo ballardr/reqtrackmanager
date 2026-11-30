@@ -22,13 +22,11 @@ import type {
   MatrixOptions,
   MatrixValues,
   MatrixView,
-  PresetValues,
   ProjectMatrices,
   ProjectRules,
   RecordStatus,
   Rule,
   RuleEvaluation,
-  RuleNode,
   RuleOptions,
   RuleValues,
   StatusPageQuery,
@@ -48,8 +46,6 @@ function changed<T>(answer: T): T {
 /** Rules a governance profile owns. */
 export const profileRuleApi = {
   options: (organizationId: string) => api.get<RuleOptions>(`${orgBase(organizationId)}/rules/options`),
-  preset: (organizationId: string, key: string, values: PresetValues) =>
-    api.post<{ requires: RuleNode | null }>(`${orgBase(organizationId)}/rules/presets/${key}`, values),
   list: (organizationId: string, profileId: string) => api.get<Rule[]>(`${profileBase(organizationId, profileId)}/rules`),
   create: (organizationId: string, profileId: string, values: RuleValues) =>
     api.post<Rule>(`${profileBase(organizationId, profileId)}/rules`, values),
@@ -63,8 +59,6 @@ export const profileRuleApi = {
 export const ruleApi = {
   list: (projectId: string) => api.get<ProjectRules>(`${projectBase(projectId)}/rules`),
   options: (projectId: string) => api.get<RuleOptions>(`${projectBase(projectId)}/rules/options`),
-  preset: (projectId: string, key: string, values: PresetValues) =>
-    api.post<{ requires: RuleNode | null }>(`${projectBase(projectId)}/rules/presets/${key}`, values),
   create: (projectId: string, values: RuleValues) =>
     api.post<EffectiveRule>(`${projectBase(projectId)}/rules`, values).then(changed),
   update: (projectId: string, ruleId: string, values: Partial<RuleValues>) =>

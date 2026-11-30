@@ -5,14 +5,15 @@
  * governance profiles, its own or its nearest ancestor's, with what each finds.
  *
  * Responsibilities:
- * - Create, edit and delete the project's own rules; hide a rule of an optional profile and show hidden ones again.
+ * - Create (empty or from a built-in template), edit and delete the project's own rules; hide a rule of an optional profile
+ *   and show hidden ones again.
  * - Open a rule's results (`RuleCountsDialog`).
  * - Show a person who cannot manage rules a read-only table.
  *
  * Design decisions: the rule editor's choices need the management right, so a reader's rules are worded from the matrix
  * choices every member may read; with matrices off the reader's table leaves the wording out.
  *
- * Dependencies: `ruleApi`, `matrixApi`, `RulesTable`, `RuleFormModal`.
+ * Dependencies: `ruleApi`, `matrixApi`, `RulesTable`, `RuleFormModal`, `TemplateChooserModal`.
  */
 import { Plus } from "lucide-react";
 import { useCallback, useState } from "react";
@@ -22,17 +23,21 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { LoadFailed } from "../../components/LoadFailed";
 import { RestoreOrgDefaultsButton } from "../../components/RestoreOrgDefaultsButton";
 import { Spinner } from "../../components/Spinner";
+import { SplitButtonTrigger } from "../../components/SplitButtonTrigger";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useMutation } from "../../hooks/useMutation";
 import { RuleCountsDialog } from "./RuleCountsDialog";
 import { RuleFormModal } from "./RuleFormModal";
 import { RulesTable } from "./RulesTable";
+import { TemplateChooserModal } from "./TemplateChooserModal";
+import { ruleTemplates } from "./templates";
 import type { EditorOptions, EffectiveRule, ProjectRules, Rule, RuleOptions, RuleValues } from "./ruleTypes";
 import { matrixApi, ruleApi } from "./traceabilityApi";
 
 type Dialog =
-  | { kind: "create" }
+  | { kind: "create"; draft?: RuleValues }
+  | { kind: "template" }
   | { kind: "edit"; rule: Rule }
   | { kind: "delete"; rule: Rule }
   | { kind: "hide"; rule: Rule }
@@ -105,9 +110,11 @@ export function ProjectRulesPanel({ projectId }: { projectId: string }) {
               await load();
             }}
           />
-          <button type="button" className="btn btn-primary" disabled={!options} onClick={() => setDialog({ kind: "create" })}>
-            <Plus size={16} aria-hidden="true" /> New rule
-          </button>
+          <SplitButtonTrigger
+            icon={<Plus size={16} aria-hidden="true" />} label="New rule" disabled={!options}
+            onDefaultAction={() => setDialog({ kind: "create" })} menuTitle="Add a rule" moreOptionsLabel="More ways to add a rule"
+            alternatives={[{ label: "New rule from template", onSelect: () => setDialog({ kind: "template" }) }]}
+          />
         </div>
       )}
       <RulesTable
@@ -117,7 +124,13 @@ export function ProjectRulesPanel({ projectId }: { projectId: string }) {
       {options && (dialog?.kind === "create" || dialog?.kind === "edit") && (
         <RuleFormModal
           options={options} initial={dialog.kind === "edit" ? dialog.rule : undefined}
-          onPreset={(key, values) => ruleApi.preset(projectId, key, values)} onSave={save} onClose={() => setDialog(null)}
+          draft={dialog.kind === "create" ? dialog.draft : undefined} onSave={save} onClose={() => setDialog(null)}
+        />
+      )}
+      {options && dialog?.kind === "template" && (
+        <TemplateChooserModal
+          title="New rule from template" templates={ruleTemplates(options)}
+          onChoose={(draft) => setDialog({ kind: "create", draft })} onClose={() => setDialog(null)}
         />
       )}
       {dialog?.kind === "delete" && (

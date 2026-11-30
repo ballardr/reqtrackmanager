@@ -1,7 +1,7 @@
 """Tests for traceability rules (`modules.traceability.rules`, `rules_router`, `rule_evaluation`, `rule_fields`): gating and
 permissions, validation, the profile and project owners and what resolves for a project (profile tiers, the nested fallback,
 hiding and restoring), evaluating a rule against real records and links (scope conditions, groups, counts, untyped and
-incoming links, links into an ancestor project), the derived hierarchy, the presets, the audit events, the bundles, that a
+incoming links, links into an ancestor project), the derived hierarchy, the editor's options, the audit events, the bundles, that a
 project's rule changes never touch how links are created, and that an evaluation's statement count does not grow with the
 records."""
 
@@ -731,10 +731,10 @@ def test_a_rule_hidden_in_a_project_is_not_in_its_hierarchy(client, admin_token)
     assert client.get(_project_url(project["id"], "/hierarchy"), headers=auth_headers(world.token)).json()["edges"] == []
 
 
-# --- options and presets -------------------------------------------------------------------------
+# --- editor options ------------------------------------------------------------------------------
 
 
-def test_the_editor_options_list_types_fields_link_types_levels_and_presets(client, admin_token):
+def test_the_editor_options_list_types_fields_link_types_and_levels(client, admin_token):
     world = _world(client, admin_token, "Rules Options Org")
     project = world.project()
     link_type = world.link_type("Option link", "Back")
@@ -746,30 +746,39 @@ def test_the_editor_options_list_types_fields_link_types_levels_and_presets(clie
     assert rank["value_kind"] == "number" and rank["artefact_types"] == [REQ] and "greater_than" in rank["operators"]
     assert str(link_type) in {t["id"] for t in options["link_types"]}
     assert options["levels"] == ["informational", "warning", "required"]
-    assert [p["key"] for p in options["presets"]] == ["none", "type", "type_or_alternative"]
     assert (options["max_depth"], options["max_nodes"]) == (rule_tree.MAX_DEPTH, rule_tree.MAX_NODES)
     org_options = client.get(ORG.format(org=world.org["id"]) + "/rules/options", headers=auth_headers(world.token)).json()
     assert "Project Requirement" in {s for t in org_options["types"] if t["artefact_type"] == REQ for s in t["subtypes"]}
 
 
-def test_a_preset_builds_a_tree_the_rule_endpoint_accepts(client, admin_token):
-    world = _world(client, admin_token, "Rules Presets Org")
+def test_the_options_say_which_record_types_are_available_to_their_owner(client, admin_token):
+    world = _world(client, admin_token, "Rules Availability Org")
     project = world.project()
-    url = _project_url(project["id"], "/presets/type_or_alternative")
-    choices = {"target_type": REQ, "target_subtype": "Business Requirement", "alternative_type": "decision"}
-    built = client.post(url, json=choices, headers=auth_headers(world.token))
-    assert built.status_code == 200, built.text
-    tree = built.json()["requires"]
-    assert tree["op"] == "any" and len(tree["children"]) == 2
-    assert _add_rule(client, world.token, project["id"], _body("From preset", requires=tree))["requires"]["op"] == "any"
-    nothing = client.post(_project_url(project["id"], "/presets/none"), json={}, headers=auth_headers(world.token))
-    assert nothing.json() == {"requires": None}
-    assert client.post(_project_url(project["id"], "/presets/type"), json={}, headers=auth_headers(world.token)).status_code == 422
-    assert client.post(_project_url(project["id"], "/presets/nope"), json={"target_type": REQ}, headers=auth_headers(world.token)).status_code == 422
-    org_preset = client.post(
-        ORG.format(org=world.org["id"]) + "/rules/presets/type", json={"target_type": REQ}, headers=auth_headers(world.token),
-    )
-    assert org_preset.status_code == 200
+    headers = auth_headers(world.token)
+    org_url = ORG.format(org=world.org["id"])
+
+    def available(url: str) -> dict[str, bool]:
+        response = client.get(url, headers=headers)
+        assert response.status_code == 200, response.text
+        return {t["artefact_type"]: t["available"] for t in response.json()["types"]}
+
+    module = f"/api/v1/orgs/{world.org['id']}/modules/decisions"
+    assert client.put(module, json={"enabled": True, "default_project_enabled": True}, headers=headers).status_code == 200
+    rules_url, matrix_url = _project_url(project["id"], "/options"), PROJECT.format(project=project["id"]) + "/matrices/options"
+    enablement = f"/api/v1/projects/{project['id']}/modules/decisions/enablement"
+    assert client.put(enablement, json={"enabled": True}, headers=headers).status_code == 200
+    assert available(rules_url)["decision"] is True and available(org_url + "/rules/options")["decision"] is True
+
+    # Off for the project alone: the organisation still offers it to a profile.
+    assert client.put(enablement, json={"enabled": False}, headers=headers).status_code == 200
+    assert available(rules_url)["decision"] is False and available(matrix_url)["decision"] is False
+    assert available(org_url + "/rules/options")["decision"] is True
+
+    # Off for the organisation: offered nowhere. A core type is always available.
+    assert client.put(module, json={"enabled": False}, headers=headers).status_code == 200
+    for url in (rules_url, org_url + "/rules/options", org_url + "/matrices/options"):
+        found = available(url)
+        assert found["decision"] is False and found[REQ] is True
 
 
 # --- a module registers a condition field --------------------------------------------------------

@@ -32,6 +32,20 @@ Each column chooses its record types, link types, direction and, optionally, pro
 - A matrix downloads as CSV, PDF, Word, HTML, OpenDocument or Excel.
 - A record you may not open is never named: it is counted as *not shown*, and is not a gap.
 
+### Starting from a template
+
+**New matrix from template**, the second choice of **New matrix**, starts from a built-in definition. Choose the template and the types it means; the matrix opens in the editor, filled in, and nothing is saved before **Create**. Anyone may use **Generate from a template**, in the actions menu, to generate one without saving it.
+
+| Template | Columns |
+| --- | --- |
+| **Requirements to verifying actions** | Requirements, then their actions. |
+| **Business to Stakeholder to Project requirements** | The three requirement types, following *Derives from*. |
+| **Stakeholder requirements to Project requirements** | The two requirement types, following *Derives from*. |
+| **Pain Points to Decisions** | Pain points, then the decisions that *Addresses* links connect to them. |
+| **Generic: one record type to another** | Any two record types, following any link. |
+
+Types and links are preselected as for [rule templates](./traceability-rules.md#starting-from-a-template). A template whose record types are unavailable is not offered. A profile's **Matrices** tab offers the same templates.
+
 ### Where saved matrices come from
 
 A project is offered its own matrices (or its parent's, when it has none), those of the [profiles](./profiles.md) that apply, and the built-in **Requirements to actions**. It can hide a built-in or optional profile matrix and show it again, but not one of an Enforced profile.

@@ -189,16 +189,6 @@ def test_a_requirement_may_be_limited_to_where_the_other_record_is(client, admin
     }
 
 
-def test_a_preset_takes_a_project_limit(client, admin_token):
-    nest = Nest(client, admin_token, "Preset Reach Org")
-    resp = client.post(
-        PROJECT.format(project=nest.child["id"]) + "/rules/presets/type", json={"target_type": REQ, "projects": [PARENT]},
-        headers=auth_headers(nest.token),
-    )
-    assert resp.status_code == 200, resp.text
-    assert resp.json()["requires"]["projects"] == [PARENT]
-
-
 def test_a_rule_that_needs_another_project_is_reported_not_failed_while_the_part_is_off(client, admin_token):
     nest = Nest(client, admin_token, "Needs Part Org")
     nest.rule(name="From parent", level="required", requires=_leaf(subtype="Business Requirement", projects=[PARENT]))

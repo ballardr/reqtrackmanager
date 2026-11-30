@@ -466,6 +466,10 @@ A statement of the links a record of one type is expected to have. Rules judge l
 
 How a record stands against the rules that apply to it: Complete, Excepted, Inherited, Incomplete or Not applicable. See [Status and enforcement](../modules/traceability-governance-module/status-and-enforcement.md#record-status).
 
+#### Traceability template
+
+A built-in, complete rule or matrix to start a new one from. It opens in the editor for changing before it is saved, and keeps no tie to what was created. See [Starting from a template](../modules/traceability-governance-module/traceability-rules.md#starting-from-a-template).
+
 #### Transition
 
 An arrow between two states of a state machine diagram, labelled `event [guard] / action`. See [State machine diagrams](../modules/system-architecture-module/state-machine-diagrams.md).

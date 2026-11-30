@@ -20958,3 +20958,29 @@ The server named record types with its built-in words, so a project that renames
 **SOC 2 (identify, verify, remediate).** Identify: a project's chosen words are tenant data that now reach more responses, through the access gates. Verify: terms load only after a gate for the path's project succeeds; tests cover a person of another organisation on four routes and a check for a project other than the path's. No permission, gate outcome, audit event or stored value changed. Remediate: none.
 
 **Tests.** `backend/tests/test_reading_terms.py`; story `Components/ActivityRow` (project's own term).
+
+## Module 7 (Traceability & Governance) Phase 23: new rule and new matrix from template (2026-12-01)
+
+Asked at the start of the phase:
+
+- **The proposed template sets (Decided by: User):** rules for a verifying action, the two requirement derivations, a Decision addressing a Pain Point, and the generic one type and either of two types; matrices for verifying actions, the Business to Stakeholder to Project chain, Stakeholder to Project, Pain Points to Decisions and a generic pair.
+- **The derivation and addressing templates preselect the named link type (Decided by: User)**, *Derives from* or *Addresses*, and **Any link** where the owner has no link type of that name. The person can change it in the chooser and in the editor.
+
+| Choice (**Decided by: Agent**) | Reason |
+| --- | --- |
+| Templates are built in the browser (`modules/traceability/templates.ts`) from the options the editor already loads | They need nothing the browser does not hold, the server validates what is saved as for any rule or matrix, and no new endpoint or MCP tool is needed. |
+| The preset API (`POST .../rules/presets/{key}`), `rule_presets.py` and the options' `presets` are removed with no redirect | Nothing of the module is released. There was no preset MCP tool. |
+| "No linking required" has no successor template | It built no rule. |
+| The editor options mark each record type `available` (`registry.artefact_type_enabled_for_project` or the new `artefact_type_enabled_for_org`) | A template whose types are unavailable must not be offered. |
+| The rule and matrix editors offer only available types, plus any the stored definition already names | **Defect found:** both editors listed the record types of switched-off modules. Keeping a named type stops an edit dropping it silently. The server still accepts any registered type, so an import and a stored definition are unchanged. |
+| Requirement types are preselected by default name, else the single name containing the keyword, else chosen by the person; any requirement where there are no types | A wrong guess would judge the wrong records. With no types the template still works. |
+| The chooser is a `SplitButtonTrigger` alternative on New rule and New matrix, and **Generate from a template** in the Matrices actions menu for everyone | One primary button per list; a person without manage rights has only the actions menu. |
+| A templated rule is Informational and named from the chosen types | It refuses nothing until a person raises the level. |
+| Template names that speak of the requirement record type use the options' label ("Spec has a verifying action"); requirement type names are matched and shown as written | The built-in matrix already follows a project's terminology; type names are the organisation's vocabulary. Found on the demonstration project, which renames requirements. |
+
+**SOC 2.** Identify: the options responses gain which record types are in effect; three preset routes are removed. Verify: both options reads keep their gates (organisation manage, project manage, project view for matrix options); the flag reveals only module state already visible to a member through the navigation; no write path, permission, audit event or stored value changed. Remediate: none.
+
+**Demonstration data.** Unchanged: a template leaves nothing to seed beyond the rules and matrices already there.
+
+**Tests.** `test_traceability_rules.py` (availability for project and organisation); stories `TemplateChooserModal` (what each template builds, preselection and unavailable types), `RuleFormModal`, `MatrixFormModal`, `MatricesTab`, `ProjectRulesPanel`, `ProfileRulesTab`, `ProfileMatricesTab`; `traceability-screens.spec.ts`. Every template was also saved once against the demonstration data.
+

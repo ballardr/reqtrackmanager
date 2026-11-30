@@ -39,3 +39,20 @@ export const AdHoc: Story = {
     await expect(dialog().getByRole("button", { name: "Generate" })).toBeEnabled();
   },
 };
+
+/** A new matrix filled in from a template is still created, not saved over one. */
+export const StartsFromATemplate: Story = {
+  args: { initial: { name: "Requirements to verifying actions", description: "", definition: buildMatrix().definition } },
+  play: async () => {
+    await expect(dialog().getByRole("textbox", { name: "Name" })).toHaveValue("Requirements to verifying actions");
+    await expect(dialog().getByRole("button", { name: "Create" })).toBeEnabled();
+  },
+};
+
+/** Changing a saved matrix saves it. */
+export const EditsASavedMatrix: Story = {
+  args: { title: "Edit matrix", editing: true, initial: buildMatrix() },
+  play: async () => {
+    await expect(dialog().getByRole("button", { name: "Save" })).toBeEnabled();
+  },
+};

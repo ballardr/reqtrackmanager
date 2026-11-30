@@ -16,6 +16,7 @@ import { LabeledSelect } from "../../components/LabeledSelect";
 import { MultiSelectDropdown } from "../../components/MultiSelectDropdown";
 import { labelOptions } from "../../utils/labelOptions";
 import { RULE_HELP } from "./help";
+import { offeredTypes } from "./ruleTree";
 import {
   LINK_PROJECT_LABEL,
   LINK_PROJECTS,
@@ -37,7 +38,7 @@ export function TargetsField({
   name, options, value, onChange,
 }: { name: string; options: EditorOptions; value: TypeTarget[]; onChange: (value: TypeTarget[]) => void }) {
   const chosen = new Set(value.map(targetKey));
-  const choices = options.types.flatMap((type) => [
+  const choices = offeredTypes(options, value.map((target) => target.artefact_type)).flatMap((type) => [
     { target: { artefact_type: type.artefact_type } as TypeTarget, label: type.label, indent: false },
     ...type.subtypes.map((subtype) => ({
       target: { artefact_type: type.artefact_type, subtype } as TypeTarget, label: `${type.label}: ${subtype}`, indent: true,

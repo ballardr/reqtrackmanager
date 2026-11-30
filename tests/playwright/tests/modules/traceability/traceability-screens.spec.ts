@@ -9,8 +9,8 @@ import { API_BASE_URL, setUpOrg, statusBadge } from "../stakeholders/helpers";
 installCleanupHook();
 
 /**
- * Job to be done: a traceability manager says what a requirement must link to, sees what does not, and waives one with
- * an approved exception; a matrix and the coverage figures show the same links.
+ * Job to be done: a traceability manager says what a requirement must link to, from a built-in template or from empty,
+ * sees what does not, and waives one with an approved exception; a matrix and the coverage figures show the same links.
  *
  * Each test builds its own disposable org (see `../stakeholders/helpers.ts`), so none depends on seeded state or on
  * another test having run.
@@ -42,6 +42,15 @@ async function seedRequirements(page: Page, headers: Headers, projectId: string)
   return { linked, lonely };
 }
 
+/** Opens a built-in template of a rule or matrix in its editor, from the New control's second choice. */
+async function chooseTemplate(page: Page, kind: "rule" | "matrix", template: string) {
+  await page.getByRole("button", { name: `More ways to add a ${kind}` }).click();
+  await page.getByRole("menuitem", { name: `New ${kind} from template` }).click();
+  const chooser = page.getByRole("dialog", { name: `New ${kind} from template` });
+  await chooser.getByRole("combobox", { name: "Template" }).selectOption({ label: template });
+  await chooser.getByRole("button", { name: "Continue" }).click();
+}
+
 test.describe("Traceability screens", () => {
   test("a rule, its status, an approved exception, a matrix and coverage", async ({ page }) => {
     test.setTimeout(180_000);
@@ -49,18 +58,14 @@ test.describe("Traceability screens", () => {
     const { lonely } = await seedRequirements(page, adminHeaders, project.id);
     const requirementUrl = `/projects/${project.id}/requirements/${lonely.id}`;
 
-    await test.step("a rule is built from a preset in Project Administration", async () => {
+    await test.step("a rule is started from a template in Project Administration", async () => {
       await page.goto(`/projects/${project.id}/admin`);
       await selectProjectAdminGroup(page, "Traceability rules", "Governance");
-      await page.getByRole("button", { name: "New rule" }).click();
+      await chooseTemplate(page, "rule", "Requirement has a verifying action");
       const dialog = page.getByRole("dialog", { name: "New rule" });
+      await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue("Requirement has a verifying action");
       await dialog.getByRole("textbox", { name: "Name" }).fill("Requirements are tested");
       await dialog.getByRole("combobox", { name: "Level" }).selectOption({ label: "Warning" });
-      await dialog.getByRole("combobox", { name: "Record type", exact: true }).selectOption({ label: "Requirement" });
-      await dialog.getByRole("combobox", { name: "Start from" }).selectOption({ label: "Type linking required" });
-      await dialog.getByRole("combobox", { name: "Linked record type" }).selectOption({ label: "Action" });
-      await expect(dialog.getByRole("combobox", { name: "Link direction" })).toHaveValue("incoming");
-      await dialog.getByRole("button", { name: "Use this preset" }).click();
       await dialog.getByRole("button", { name: "Create" }).click();
       await expect(page.getByText("Rule created.")).toBeVisible();
       await expect(page.getByRole("table", { name: "Traceability rules" }).getByText("Requirements are tested")).toBeVisible();
@@ -183,14 +188,44 @@ test.describe("Traceability screens", () => {
       await expect(page.getByRole("table", { name: "Profile matrices" }).getByText("Safety tests")).toBeVisible();
     });
 
+    await test.step("a rule and a matrix from templates take the organisation's own types", async () => {
+      await page.getByRole("tab", { name: "Rules" }).click();
+      // The default requirement types are matched by name, so the template needs no further choice.
+      await chooseTemplate(page, "rule", "Project requirement derives from a Stakeholder requirement");
+      const rule = page.getByRole("dialog", { name: "New rule" });
+      await expect(rule.getByRole("combobox", { name: "Sub-type" })).toHaveValue("Project Requirement");
+      await rule.getByRole("button", { name: "Create" }).click();
+      await expect(
+        page.getByRole("table", { name: "Profile rules" }).getByText("Project Requirement derives from Stakeholder Requirement"),
+      ).toBeVisible();
+
+      await page.getByRole("tab", { name: "Matrices" }).click();
+      await chooseTemplate(page, "matrix", "Business to Stakeholder to Project requirements");
+      await page.getByRole("dialog", { name: "New matrix" }).getByRole("button", { name: "Create" }).click();
+      await expect(
+        page.getByRole("table", { name: "Profile matrices" })
+          .getByText("Business Requirement to Stakeholder Requirement to Project Requirement"),
+      ).toBeVisible();
+    });
+
     await test.step("the project sees both, and the hierarchy the rule describes", async () => {
       await page.goto(`/projects/${project.id}/modules/traceability/overview?view=matrices`);
       await expect(page.getByRole("table", { name: "Traceability matrices" }).getByText("Safety tests")).toBeVisible();
+      await page.getByRole("button", { name: "List actions" }).click();
+      await page.getByRole("menuitem", { name: "Generate from a template" }).click();
+      const chooser = page.getByRole("dialog", { name: "Unsaved matrix from template" });
+      await chooser.getByRole("combobox", { name: "Template" }).selectOption({ label: "Requirements to verifying actions" });
+      await chooser.getByRole("button", { name: "Continue" }).click();
+      await page.getByRole("dialog", { name: "Unsaved matrix" }).getByRole("button", { name: "Generate" }).click();
+      await expect(page.getByRole("region", { name: "Unsaved matrix" })).toBeVisible();
       await page.getByRole("tab", { name: "Hierarchy" }).click();
       await expect(page.getByRole("region", { name: "Rule hierarchy" }).getByText("Action", { exact: true })).toBeVisible();
       await page.goto(`/projects/${project.id}/admin`);
       await selectProjectAdminGroup(page, "Traceability rules", "Governance");
-      await expect(page.getByRole("table", { name: "Traceability rules" }).getByText("Profile: Safety")).toBeVisible();
+      const rules = page.getByRole("table", { name: "Traceability rules" });
+      for (const name of ["Safety requirements are tested", "Project Requirement derives from Stakeholder Requirement"]) {
+        await expect(rules.getByRole("row", { name: new RegExp(name) }).getByText("Profile: Safety")).toBeVisible();
+      }
     });
   });
 });

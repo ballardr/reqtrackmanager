@@ -23,7 +23,7 @@ import { toErrorMessage } from "../../context/ToastContext";
 import { labelOptions } from "../../utils/labelOptions";
 import { MATRIX_HELP } from "./help";
 import { LinkProjectsField, LinkTypesField, TargetsField } from "./LinkChoiceFields";
-import { collapseRoot, openRoot, treeProblem } from "./ruleTree";
+import { collapseRoot, offeredTypes, openRoot, treeProblem } from "./ruleTree";
 import { RuleTreeEditor } from "./RuleTreeEditor";
 import {
   LINK_DIRECTION_LABEL,
@@ -49,17 +49,19 @@ function definitionProblem(rowType: string, scope: RuleNode | null, levels: Matr
 
 /**
  * @param options What a matrix may name.
- * @param initial The definition to start from: the matrix being edited, or the ad hoc one on screen.
+ * @param initial The values to start from: the matrix being edited, a copy, a template's, or the ad hoc one on screen.
+ * @param editing `initial` is a saved matrix being changed, not the start of a new one.
  * @param adHoc Generate without saving: no name is asked for.
  * @param title The dialog title.
  * @param onSave Saves the matrix; a rejection keeps the dialog open. With `adHoc`, only `definition` is meaningful.
  * @param onClose Closes the dialog.
  */
 export function MatrixFormModal({
-  options, initial, adHoc = false, title, onSave, onClose,
+  options, initial, editing = false, adHoc = false, title, onSave, onClose,
 }: {
   options: MatrixOptions;
   initial?: Partial<MatrixValues>;
+  editing?: boolean;
   adHoc?: boolean;
   title: string;
   onSave: (values: MatrixValues) => Promise<void>;
@@ -116,7 +118,7 @@ export function MatrixFormModal({
           )}
           <LabeledSelect
             required label="First column" help={MATRIX_HELP.rowType} value={rowType}
-            options={options.types.filter((t) => t.can_be_source).map((t) => ({ value: t.artefact_type, label: t.label }))}
+            options={offeredTypes(options, [definition?.rows.artefact_type]).filter((t) => t.can_be_source).map((t) => ({ value: t.artefact_type, label: t.label }))}
             onChange={(value) => { setRowType(value); setRowSubtype(""); }}
           />
           {source && source.subtypes.length > 0 && (
@@ -191,7 +193,7 @@ export function MatrixFormModal({
         </FormGrid>
         <FormActions
           error={error} onCancel={onClose} onSave={() => void save()} saveDisabled={!ready} cancelDisabled={busy}
-          saveLabel={adHoc ? "Generate" : initial?.name ? "Save" : "Create"}
+          saveLabel={adHoc ? "Generate" : editing ? "Save" : "Create"}
         />
       </div>
     </Modal>

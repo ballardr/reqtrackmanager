@@ -70,6 +70,28 @@ export const SaysWhenItIsGeneratingAndDownloading: Story = {
   },
 };
 
+/** A person who may not manage matrices starts an unsaved one from a template. */
+export const ReadOnlyGeneratesFromATemplate: Story = {
+  beforeEach: () => {
+    mockApis(false);
+    spyOn(api, "post").mockResolvedValue(buildChain());
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(document.body);
+    await canvas.findByRole("table", { name: "Traceability matrices" });
+    await userEvent.click(canvas.getByRole("button", { name: "List actions" }));
+    await userEvent.click(await page.findByRole("menuitem", { name: "Generate from a template" }));
+    const chooser = within(await page.findByRole("dialog", { name: "Unsaved matrix from template" }));
+    await userEvent.selectOptions(chooser.getByRole("combobox", { name: "Template" }), "verifying_actions");
+    await userEvent.click(chooser.getByRole("button", { name: "Continue" }));
+    const editor = within(await page.findByRole("dialog", { name: "Unsaved matrix" }));
+    await userEvent.click(editor.getByRole("button", { name: "Generate" }));
+    await expect(await canvas.findByRole("region", { name: "Unsaved matrix" })).toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Save as a matrix" })).not.toBeInTheDocument();
+  },
+};
+
 /** A person who may not manage matrices can still generate one, saved or not. */
 export const ReadOnly: Story = {
   beforeEach: () => { mockApis(false); },

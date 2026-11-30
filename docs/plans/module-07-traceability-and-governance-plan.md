@@ -12,12 +12,12 @@ moved here from Module 5 Phase 1, and the requests in
 [issue #41](https://github.com/ballardr/reqtrackmanager/issues/41) (Q18). This plan replaces the former separate Module 7
 and Module 8 plans; Module 8 is no longer a separate number.
 
-**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28; Phases 15 and 16 done 2026-11-29; Phases 17 to 22 done 2026-11-30. Phases 20 to 28 added 2026-11-30 from a review of the built screens (Q32 to Q36); the local CI test review moved from Phase 20 to Phase 29. **Decision tags:** every
+**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28; Phases 15 and 16 done 2026-11-29; Phases 17 to 22 done 2026-11-30; Phase 23 done 2026-12-01. Phases 20 to 28 added 2026-11-30 from a review of the built screens (Q32 to Q36); the local CI test review moved from Phase 20 to Phase 29. **Decision tags:** every
 decision says `Decided by: User` or `Decided by: Agent`.
 
 ## Status / Resume Here
 
-25 / 32 phases complete. Phase 23 is next. Phases 20 to 26 are worked one at a time, each started on request; 27 to 29 close the plan.
+26 / 32 phases complete. Phase 24 is next. Phases 20 to 26 are worked one at a time, each started on request; 27 to 29 close the plan.
 
 | # | Phase | Half | Status |
 |---|-------|------|--------|
@@ -46,7 +46,7 @@ decision says `Decided by: User` or `Decided by: Agent`.
 | 20 | Demo data shows baseline checks in action | Governance | [x] Done 2026-11-30 |
 | 21 | Exceptions as a Traceability tab; traceability settings under Governance | Traceability | [x] Done 2026-11-30 |
 | 22 | Delivery status and Governance health as tabs of one page, named Project status | Governance | [x] Done 2026-11-30 |
-| 23 | New rule and new matrix from template | Traceability | [ ] Not started |
+| 23 | New rule and new matrix from template | Traceability | [x] Done 2026-12-01 |
 | 24 | Required groups in governance profiles (membership and access) | Governance | [ ] Not started |
 | 25 | Groups as approvers, with an "only these may approve" option | Governance | [ ] Not started |
 | 26 | UI review of the configuration pages and forms | both | [ ] Not started |
@@ -1366,6 +1366,15 @@ actions", is a ready matrix in the list, not a starting point.
 | Stakeholder requirement derives from a Business requirement | Stakeholder requirements to Project requirements |
 | Decision addresses a Pain Point | Pain Points to Decisions |
 | Generic: one type; either of two types | Generic: one record type to another |
+
+**Built (account in `docs/decisions.md`, "Module 7 Phase 23"):**
+
+- **Decided by: User** at the start of the phase: the proposed sets as listed, and the named link type preselected (**Any
+  link** where there is none of that name).
+- `templates.ts` and `TemplateChooserModal`; **New … from template** on the New rule and New matrix controls and
+  **Generate from a template** in the Matrices actions menu. The preset API is removed.
+- The editor options mark record types `available`; fixed on the way: both editors offered the types of switched-off modules.
+- Stories, browser specs, docs website pages, glossary and screenshots.
 
 **Why / risk / outcome:** a blank rule tree or matrix definition is hard to start. Risk: a template naming a type the
 organisation renamed or removed (the mapping step covers it). Outcome: a common rule or matrix is created in a few

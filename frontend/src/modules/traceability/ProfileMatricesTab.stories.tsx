@@ -31,6 +31,21 @@ export const ListsProfileMatrices: Story = {
   },
 };
 
+/** A template opens in the full editor. */
+export const StartsAMatrixFromATemplate: Story = {
+  play: async ({ canvasElement }) => {
+    const page = within(document.body);
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "More ways to add a matrix" }));
+    await userEvent.click(await page.findByRole("menuitem", { name: "New matrix from template" }));
+    const chooser = within(await page.findByRole("dialog", { name: "New matrix from template" }));
+    await userEvent.selectOptions(chooser.getByRole("combobox", { name: "Template" }), "verifying_actions");
+    await userEvent.click(chooser.getByRole("button", { name: "Continue" }));
+    const editor = within(await page.findByRole("dialog", { name: "New matrix" }));
+    await expect(editor.getByRole("textbox", { name: "Name" })).toHaveValue("Requirements to verifying actions");
+    await expect(editor.getByRole("button", { name: "Create" })).toBeEnabled();
+  },
+};
+
 /** Long and unbroken names leave the table's shape unchanged. */
 export const LongText: Story = {
   beforeEach: () => {

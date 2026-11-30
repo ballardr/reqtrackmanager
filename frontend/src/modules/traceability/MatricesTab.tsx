@@ -6,12 +6,13 @@
  *
  * Responsibilities:
  * - List the matrices; open one (`?matrix=`), or generate a definition without saving it.
- * - Create, edit and delete the project's own; hide an optional one and show hidden ones again.
+ * - Create (empty or from a built-in template), edit and delete the project's own; hide an optional one and show hidden
+ *   ones again.
  *
  * Design decisions: an unsaved matrix is held only on the page, since it is a question and not a record. A person who may
- * not manage matrices can still generate any of them and an unsaved one.
+ * not manage matrices can still generate any of them and an unsaved one, empty or from a template.
  *
- * Dependencies: `matrixApi`, `MatrixViewer`, `MatrixFormModal`.
+ * Dependencies: `matrixApi`, `MatrixViewer`, `MatrixFormModal`, `TemplateChooserModal`.
  */
 import { Plus } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
@@ -26,6 +27,7 @@ import { LoadFailed } from "../../components/LoadFailed";
 import { RestoreOrgDefaultsButton } from "../../components/RestoreOrgDefaultsButton";
 import { cycleSort } from "../../components/sortState";
 import { Spinner } from "../../components/Spinner";
+import { SplitButtonTrigger } from "../../components/SplitButtonTrigger";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useMutation } from "../../hooks/useMutation";
@@ -41,11 +43,14 @@ import {
   type MatrixValues,
   type ProjectMatrices,
 } from "./ruleTypes";
+import { TemplateChooserModal } from "./TemplateChooserModal";
+import { matrixTemplates } from "./templates";
 import { matrixApi } from "./traceabilityApi";
 
 type Dialog =
-  | { kind: "create"; from?: MatrixDefinition }
-  | { kind: "adhoc" }
+  | { kind: "create"; from?: Partial<MatrixValues> }
+  | { kind: "adhoc"; from?: Partial<MatrixValues> }
+  | { kind: "template"; adHoc: boolean }
   | { kind: "edit"; matrix: EffectiveMatrix }
   | { kind: "delete"; matrix: EffectiveMatrix }
   | { kind: "hide"; matrix: EffectiveMatrix };
@@ -75,7 +80,10 @@ export function MatricesTab({ projectId }: { projectId: string }) {
     }
   }, [projectId]);
   useLoadOnChange(load, [projectId]);
-  const menuItems = useMemo<ActionMenuItem[]>(() => [{ label: "Generate an unsaved matrix", onSelect: () => setDialog({ kind: "adhoc" }) }], []);
+  const menuItems = useMemo<ActionMenuItem[]>(() => [
+    { label: "Generate an unsaved matrix", onSelect: () => setDialog({ kind: "adhoc" }) },
+    { label: "Generate from a template", onSelect: () => setDialog({ kind: "template", adHoc: true }) },
+  ], []);
 
   if (failure && !data) return <LoadFailed message={failure} onRetry={() => void load()} />;
   if (!data || !options) return <Spinner />;
@@ -116,7 +124,7 @@ export function MatricesTab({ projectId }: { projectId: string }) {
 
   const rowMenu = (matrix: EffectiveMatrix): ActionMenuItem[] => [
     ...(matrix.can_edit ? [{ label: "Edit matrix", onSelect: () => setDialog({ kind: "edit", matrix }) }] : []),
-    ...(data.can_manage ? [{ label: "Copy as a new matrix", onSelect: () => setDialog({ kind: "create", from: matrix.definition }) }] : []),
+    ...(data.can_manage ? [{ label: "Copy as a new matrix", onSelect: () => setDialog({ kind: "create", from: { definition: matrix.definition } }) }] : []),
     ...(matrix.can_edit ? [{ label: "Delete matrix", danger: true, onSelect: () => setDialog({ kind: "delete", matrix }) }] : []),
     ...(matrix.can_hide ? [{ label: "Hide in this project", onSelect: () => setDialog({ kind: "hide", matrix }) }] : []),
   ];
@@ -161,9 +169,11 @@ export function MatricesTab({ projectId }: { projectId: string }) {
           }}
         />
         {data.can_manage && (
-          <button type="button" className="btn btn-primary" onClick={() => setDialog({ kind: "create" })}>
-            <Plus size={16} aria-hidden="true" /> New matrix
-          </button>
+          <SplitButtonTrigger
+            icon={<Plus size={16} aria-hidden="true" />} label="New matrix" onDefaultAction={() => setDialog({ kind: "create" })}
+            menuTitle="Add a matrix" moreOptionsLabel="More ways to add a matrix"
+            alternatives={[{ label: "New matrix from template", onSelect: () => setDialog({ kind: "template", adHoc: false }) }]}
+          />
         )}
         <ListMenuItems items={menuItems} />
       </div>
@@ -190,7 +200,7 @@ export function MatricesTab({ projectId }: { projectId: string }) {
           <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
             <h2 style={{ margin: 0 }}>Unsaved matrix</h2>
             {data.can_manage && (
-              <button type="button" className="btn" onClick={() => setDialog({ kind: "create", from: adHoc })}>Save as a matrix</button>
+              <button type="button" className="btn" onClick={() => setDialog({ kind: "create", from: { definition: adHoc } })}>Save as a matrix</button>
             )}
           </div>
           <MatrixViewer
@@ -202,14 +212,20 @@ export function MatricesTab({ projectId }: { projectId: string }) {
       {(dialog?.kind === "create" || dialog?.kind === "edit") && (
         <MatrixFormModal
           options={options} title={dialog.kind === "edit" ? "Edit matrix" : "New matrix"}
-          initial={dialog.kind === "edit" ? dialog.matrix : dialog.from ? { definition: dialog.from } : undefined}
+          initial={dialog.kind === "edit" ? dialog.matrix : dialog.from} editing={dialog.kind === "edit"}
           onSave={save} onClose={() => setDialog(null)}
         />
       )}
       {dialog?.kind === "adhoc" && (
         <MatrixFormModal
-          adHoc options={options} title="Unsaved matrix" initial={adHoc ? { definition: adHoc } : undefined}
+          adHoc options={options} title="Unsaved matrix" initial={dialog.from ?? (adHoc ? { definition: adHoc } : undefined)}
           onSave={generate} onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === "template" && (
+        <TemplateChooserModal
+          title={dialog.adHoc ? "Unsaved matrix from template" : "New matrix from template"} templates={matrixTemplates(options)}
+          onChoose={(from) => setDialog({ kind: dialog.adHoc ? "adhoc" : "create", from })} onClose={() => setDialog(null)}
         />
       )}
       {dialog?.kind === "delete" && (

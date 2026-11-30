@@ -123,13 +123,6 @@ export const RULE_HELP = {
   enabled: "A rule that is switched off is kept and not evaluated.",
   sourceType: "The records the rule judges.",
   sourceSubtype: "Limits the rule to one sub-type of the records, such as one requirement type.",
-  preset: [
-    "A ready-made requirement to start from; it can be changed afterwards.",
-    "No linking required: no rule is needed, since a record type with no rule requires no link.",
-    "Type linking required: a link to a record of one type.",
-    "Either of two types linking required: a link to a record of either type.",
-    "Build manually: start with an empty requirement.",
-  ].join("\n"),
   appliesWhen: "Which of those records the rule judges. With no condition it judges all of them.",
   requires: "The links a record must have to meet the rule.",
   match: ["How the parts of the group combine.", "All of: every part must hold.", "Any of: at least one part must hold."].join("\n"),

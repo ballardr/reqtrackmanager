@@ -3,7 +3,7 @@ Module: modules.traceability.rules_router
 
 API of traceability rules, in two route groups the module's organisation and project routers include: `org_routes` (a
 governance profile's rules) and `project_routes` (a project's rules in effect, its own rules, hiding and restoring a
-profile's rule, the editor's options and presets, a rule's evaluation counts, records' traceability status and the derived hierarchy).
+profile's rule, the editor's options, a rule's evaluation counts, records' traceability status and the derived hierarchy).
 
 Design decisions:
 - Every route needs the `traceability_rules` part to be in effect. Changing a profile's rules needs `manage_org_traceability`
@@ -26,7 +26,7 @@ Design decisions:
 - A Required rule is returned with where it is enforced, or the reason it is not, so no screen reads it as blocking when
   nothing blocks.
 
-Dependencies: `modules.traceability.rules` (service), `rule_presets`, `services.rbac` (gates).
+Dependencies: `modules.traceability.rules` (service), `services.rbac` (gates).
 """
 
 from __future__ import annotations
@@ -49,7 +49,6 @@ from app.modules.traceability import (
     exception_cover,
     rule_evaluation,
     rule_fields,
-    rule_presets,
     rule_tree,
     rules,
     status_list,
@@ -70,9 +69,6 @@ from app.modules.traceability.rule_schemas import (
     HierarchyNodeOut,
     HierarchyOut,
     LeafStatusOut,
-    PresetBuildIn,
-    PresetBuiltOut,
-    PresetOut,
     ProjectRulesOut,
     RecordStatusOut,
     RecordStatusSummaryOut,
@@ -178,18 +174,25 @@ def _project_rules_out(db: Session, project: Project, user: User) -> ProjectRule
     return ProjectRulesOut(can_manage=can_manage, rules=outs)
 
 
-# --- options and presets ---------------------------------------------------------------------------
+# --- editor options --------------------------------------------------------------------------------
 
 
 def options_for(db: Session, organization_id: UUID, project: Project | None) -> RuleOptionsOut:
     """What the editor may offer a rule of this owner."""
     registered = registry.get_linkable_artefact_types()
     project_id = None if project is None else project.id
+
+    with registry.memoize_module_state():
+        available = {
+            t: registry.artefact_type_enabled_for_org(db, t, organization_id) if project is None
+            else registry.artefact_type_enabled_for_project(db, t, project.id)
+            for t in registered
+        }
     types = [
         RuleTypeOptionOut(
             artefact_type=t, label=registry.get_artefact_type_label(t),
             subtypes=rule_fields.subtype_options(db, organization_id, t, project_id),
-            can_be_source=record_summaries.has_summaries(t),
+            can_be_source=record_summaries.has_summaries(t), available=available[t],
         )
         for t in sorted(registered, key=lambda t: registry.get_artefact_type_label(t).casefold())
     ]
@@ -213,30 +216,8 @@ def options_for(db: Session, organization_id: UUID, project: Project | None) -> 
         types=types, fields=fields,
         link_types=[RuleLinkTypeOptionOut(id=t.id, forward_name=t.forward_name, reverse_name=t.reverse_name) for t in link_types],
         levels=list(RuleLevel),
-        presets=[
-            PresetOut(
-                key=p.key, name=p.name, description=p.description, needs_target=p.needs_target,
-                needs_alternative=p.needs_alternative,
-            )
-            for p in rule_presets.PRESETS
-        ],
         max_depth=rule_tree.MAX_DEPTH, max_nodes=rule_tree.MAX_NODES,
     )
-
-
-def _build_preset(db: Session, organization_id: UUID, project: Project | None, key: str, payload: PresetBuildIn) -> PresetBuiltOut:
-    """A preset's tree, validated like a stored rule's against what the owner may name."""
-    try:
-        tree = rule_presets.build_preset(
-            key, target_type=payload.target_type, target_subtype=payload.target_subtype,
-            alternative_type=payload.alternative_type, alternative_subtype=payload.alternative_subtype,
-            link_type_ids=payload.link_type_ids, minimum=payload.minimum, projects=payload.projects,
-        )
-    except ValueError as error:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from None
-    if tree is not None:
-        rules.parse_trees(db, organization_id, project, "", None, tree)
-    return PresetBuiltOut(requires=tree)
 
 
 # --- organisation: a profile's rules ---------------------------------------------------------------
@@ -265,16 +246,8 @@ def _profile_rule_or_404(db: Session, profile: GovernanceProfile, rule_id: UUID)
 
 @org_routes.get("/rules/options", response_model=RuleOptionsOut, dependencies=_org_guards)
 def get_org_rule_options(organization_id: UUID, current_user: User = Depends(_org_manage), db: Session = Depends(get_db)) -> RuleOptionsOut:
-    """What the editor may offer a profile's rule: record types, condition fields, the organisation-wide link types, levels and presets."""
+    """What the editor may offer a profile's rule: record types, condition fields, the organisation-wide link types and levels."""
     return options_for(db, _org_or_404(db, organization_id).id, None)
-
-
-@org_routes.post("/rules/presets/{key}", response_model=PresetBuiltOut, dependencies=_org_guards)
-def build_org_rule_preset(
-    organization_id: UUID, key: str, payload: PresetBuildIn, current_user: User = Depends(_org_manage), db: Session = Depends(get_db),
-) -> PresetBuiltOut:
-    """Builds the `requires` tree of a preset for a profile's rule."""
-    return _build_preset(db, _org_or_404(db, organization_id).id, None, key, payload)
 
 
 @org_routes.get("/profiles/{profile_id}/rules", response_model=list[RuleOut], dependencies=_org_guards)
@@ -351,18 +324,9 @@ def get_project_rules(project_id: UUID, current_user: User = Depends(_project_vi
 @project_routes.get("/rules/options", response_model=RuleOptionsOut, dependencies=[Depends(_project_part)])
 def get_project_rule_options(project_id: UUID, current_user: User = Depends(_project_manage), db: Session = Depends(get_db)) -> RuleOptionsOut:
     """What the editor may offer a rule of the project: record types with the project's sub-types, condition fields, the usable
-    link types, levels and presets."""
+    link types and levels."""
     project = project_or_404(db, project_id)
     return options_for(db, project.organization_id, project)
-
-
-@project_routes.post("/rules/presets/{key}", response_model=PresetBuiltOut, dependencies=[Depends(_project_part)])
-def build_project_rule_preset(
-    project_id: UUID, key: str, payload: PresetBuildIn, current_user: User = Depends(_project_manage), db: Session = Depends(get_db),
-) -> PresetBuiltOut:
-    """Builds the `requires` tree of a preset for a project's rule."""
-    project = project_or_404(db, project_id)
-    return _build_preset(db, project.organization_id, project, key, payload)
 
 
 @project_routes.get("/rules/hierarchy", response_model=HierarchyOut, dependencies=[Depends(_project_part)])

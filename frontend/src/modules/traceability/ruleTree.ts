@@ -18,6 +18,7 @@ import {
   VALUELESS_OPERATORS,
   type EditorOptions,
   type RuleNode,
+  type TypeOption,
   type TypeTarget,
 } from "./ruleTypes";
 
@@ -51,6 +52,14 @@ export function collapseRoot(root: RuleNode): RuleNode | null {
 /** Every part of the tree, itself included. */
 export function countParts(node: RuleNode): number {
   return 1 + (node.children ?? []).reduce((sum, child) => sum + countParts(child), 0) + (node.child ? countParts(node.child) : 0);
+}
+
+/**
+ * The record types an editor offers: those available to the owner, and any a stored definition already names, so editing
+ * it never silently drops a choice.
+ */
+export function offeredTypes(options: EditorOptions, chosen: Array<string | null | undefined>): TypeOption[] {
+  return options.types.filter((type) => type.available || chosen.includes(type.artefact_type));
 }
 
 /** The text of a record type, with its sub-type: "Requirement (Stakeholder Requirement)". */

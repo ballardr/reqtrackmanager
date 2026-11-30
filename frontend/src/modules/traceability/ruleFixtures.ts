@@ -22,8 +22,8 @@ export const RULE_PROJECT_ID = "p-1";
 export function buildRuleOptions(overrides: Partial<RuleOptions> = {}): RuleOptions {
   return {
     types: [
-      { artefact_type: "requirement", label: "Requirement", subtypes: ["Stakeholder Requirement", "Project Requirement"], can_be_source: true },
-      { artefact_type: "requirement_action", label: "Action", subtypes: [], can_be_source: true },
+      { artefact_type: "requirement", label: "Requirement", subtypes: ["Stakeholder Requirement", "Project Requirement"], can_be_source: true, available: true },
+      { artefact_type: "requirement_action", label: "Action", subtypes: [], can_be_source: true, available: true },
     ],
     fields: [
       { key: "subtype", label: "Sub-type", value_kind: "text", operators: ["equals", "not_equals", "in", "is_set", "is_not_set"], artefact_types: [], options: null },
@@ -32,11 +32,6 @@ export function buildRuleOptions(overrides: Partial<RuleOptions> = {}): RuleOpti
     ],
     link_types: [{ id: "lt-1", forward_name: "Derives from", reverse_name: "Is source of" }],
     levels: ["informational", "warning", "required"],
-    presets: [
-      { key: "none", name: "No linking required", description: "No upstream link is required of the record.", needs_target: false, needs_alternative: false },
-      { key: "type", name: "Type linking required", description: "The record must link to a record of the chosen type.", needs_target: true, needs_alternative: false },
-      { key: "type_or_alternative", name: "Either of two types linking required", description: "Either type.", needs_target: true, needs_alternative: true },
-    ],
     max_depth: 4,
     max_nodes: 25,
     ...overrides,
@@ -46,6 +41,29 @@ export function buildRuleOptions(overrides: Partial<RuleOptions> = {}): RuleOpti
 export function buildMatrixOptions(): MatrixOptions {
   const options = buildRuleOptions();
   return { types: options.types, fields: options.fields, link_types: options.link_types, directions: ["outgoing", "incoming", "either"], max_levels: 5 };
+}
+
+/** The choices the templates are made from: every record type they speak of, with the default vocabularies. */
+export function buildTemplateOptions({
+  requirementTypes = ["Business Requirement", "Stakeholder Requirement", "Project Requirement"],
+  linkNames = ["Derives from", "Addresses"],
+  unavailable = [] as string[],
+  requirementLabel = "Requirement",
+}: { requirementTypes?: string[]; linkNames?: string[]; unavailable?: string[]; requirementLabel?: string } = {}): RuleOptions {
+  const type = (artefact_type: string, label: string, subtypes: string[] = []) =>
+    ({ artefact_type, label, subtypes, can_be_source: true, available: !unavailable.includes(artefact_type) });
+  return buildRuleOptions({
+    types: [
+      type("requirement_action", "Action"), type("decision", "Decision"), type("pain_point", "Pain Point"),
+      type("requirement", requirementLabel, requirementTypes),
+    ],
+    link_types: linkNames.map((forward_name, index) => ({ id: `lt-${index + 1}`, forward_name, reverse_name: `Reverse of ${forward_name}` })),
+  });
+}
+
+export function buildMatrixTemplateOptions(): MatrixOptions {
+  const { types, fields, link_types } = buildTemplateOptions();
+  return { types, fields, link_types, directions: ["outgoing", "incoming", "either"], max_levels: 5 };
 }
 
 export function buildRule(overrides: Partial<EffectiveRule> = {}): EffectiveRule {

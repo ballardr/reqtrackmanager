@@ -3,7 +3,7 @@ Module: modules.traceability.rule_schemas
 
 Request and response models of the traceability rule API: the rule tree as it crosses the wire, a rule with the facts the
 screens need (its problems, where it came from, whether the project may change or hide it), the editor's options, the
-preset builder, a rule's evaluation counts, records' traceability status and the derived hierarchy.
+a rule's evaluation counts, records' traceability status and the derived hierarchy.
 """
 
 from __future__ import annotations
@@ -162,12 +162,18 @@ class RuleFieldOptionOut(BaseModel):
 
 
 class RuleTypeOptionOut(BaseModel):
-    """A record type a rule may apply to or link to, with its sub-type names."""
+    """A record type a rule may apply to or link to, with its sub-type names.
+
+    Attributes:
+        available: The module (and sub-component) serving the type is in effect for the owner. An editor offers an
+            unavailable type only where a stored definition already names it.
+    """
 
     artefact_type: str
     label: str
     subtypes: list[str]
     can_be_source: bool
+    available: bool
 
 
 class RuleLinkTypeOptionOut(BaseModel):
@@ -178,44 +184,15 @@ class RuleLinkTypeOptionOut(BaseModel):
     reverse_name: str
 
 
-class PresetOut(BaseModel):
-    """A ready-made rule offered beside the editor."""
-
-    key: str
-    name: str
-    description: str
-    needs_target: bool
-    needs_alternative: bool
-
-
 class RuleOptionsOut(BaseModel):
-    """What the rule editor may offer: record types, condition fields, link types, levels, limits and presets."""
+    """What the rule editor may offer: record types, condition fields, link types, levels and limits."""
 
     types: list[RuleTypeOptionOut]
     fields: list[RuleFieldOptionOut]
     link_types: list[RuleLinkTypeOptionOut]
     levels: list[RuleLevel]
-    presets: list[PresetOut]
     max_depth: int
     max_nodes: int
-
-
-class PresetBuildIn(BaseModel):
-    """The choices a preset is built from. `projects` limits where the linked record may be; empty for no limit."""
-
-    target_type: str | None = None
-    target_subtype: str | None = None
-    alternative_type: str | None = None
-    alternative_subtype: str | None = None
-    link_type_ids: list[UUID] = Field(default_factory=list)
-    minimum: int = Field(default=1, ge=1, le=1000)
-    projects: list[LinkProject] = Field(default_factory=list)
-
-
-class PresetBuiltOut(BaseModel):
-    """A preset's `requires` tree; null for the preset that requires nothing."""
-
-    requires: dict[str, Any] | None
 
 
 class RuleLeafCountOut(BaseModel):

@@ -4622,6 +4622,19 @@ _CORE_ARTEFACT_TYPE_LABELS = {
 }
 
 
+def artefact_type_enabled_for_org(db: Session, artefact_type: str, organization_id: uuid.UUID) -> bool:
+    """Organisation-level sibling of `artefact_type_enabled_for_project`, for configuration that no single project owns:
+    whether the module (and the sub-component serving the type, where there is one) is in effect for the organisation.
+    A core type is always enabled."""
+    definition = artefact_type_module(artefact_type)
+    if definition is None:
+        return True
+    serving = subcomponent_serving(definition, artefact_type)
+    if serving is not None:
+        return is_org_module_subcomponent_enabled(db, organization_id, definition.key, serving.key)
+    return is_module_enabled(db, organization_id, definition.key)
+
+
 def get_artefact_type_label(artefact_type: str) -> str:
     """The singular display name of `artefact_type`: a core type's built-in
     label, else the owning module's `artefact_type_labels` entry, else the

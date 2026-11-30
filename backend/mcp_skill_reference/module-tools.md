@@ -2339,7 +2339,7 @@ Rules and gotchas:
 Traceability:
 - A **rule** says which links a record type is expected to carry; **status** and **coverage** report where they are missing. A **matrix** is a view generated from the links (nothing is stored in it) and works without rules.
 - Read: `traceability_list_traceability_rules`, `traceability_get_traceability_status` (pass `limit` for a large type; `total` is how many match), `traceability_get_traceability_coverage` (the starting point for "what is missing"; on a large project it takes many seconds, so ask for one part with `include`), `traceability_list_traceability_matrices`, `traceability_get_traceability_matrix` for a saved matrix, `traceability_generate_traceability_matrix` for an ad hoc one (it stores nothing, but is a `POST`, so it needs write mode), `traceability_list_traceability_exceptions`.
-- Write: read `traceability_get_traceability_rule_options` or `traceability_get_traceability_matrix_options` first and use only the ids and keys they list, then `traceability_create_traceability_rule`, `traceability_create_traceability_matrix` or, for the organisation, `traceability_create_profile_traceability_rule` and `traceability_create_profile_traceability_matrix` (read what a profile already holds with `traceability_list_profile_traceability_rules` and `traceability_list_profile_traceability_matrices`).
+- Write: read `traceability_get_traceability_rule_options` or `traceability_get_traceability_matrix_options` first and use only the ids and keys they list, and only record types marked `available` (the others belong to a module that is switched off), then `traceability_create_traceability_rule`, `traceability_create_traceability_matrix` or, for the organisation, `traceability_create_profile_traceability_rule` and `traceability_create_profile_traceability_matrix` (read what a profile already holds with `traceability_list_profile_traceability_rules` and `traceability_list_profile_traceability_matrices`).
 - Orphan means no link at all; a missing required link is a rule status. An excepted record is not complete: report the two apart.
 - A matrix cell with `not_shown` links to records you may not open: do not report it as a gap.
 - `traceability_request_traceability_exception` only asks. There is no tool to approve, reject or revoke an exception, or to change or delete a rule or matrix: a person does that in the application. Do not create a Required rule without confirming with the user, because it can refuse baselines and approvals.
@@ -2540,7 +2540,7 @@ Parameters: `project_id*` (uuid, in path)
 
 #### `traceability_get_traceability_rule_options` (read)
 
-What a rule may name: record types and sub-types, condition fields, link types, levels and presets.
+What a rule may name: record types and sub-types, condition fields, link types and levels.
 
 Parameters: `project_id*` (uuid, in path)
 

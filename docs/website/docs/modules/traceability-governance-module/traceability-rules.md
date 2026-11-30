@@ -69,21 +69,34 @@ flowchart TD
 | A project's rules, each with its level, what it requires, its source and where it is enforced |
 | ![The Traceability rules page of Project Administration for the Falcon-3 Inspection Drone project, listing the rules with their level, requirement, source, Enforced at and State](../../../static/img/screenshots/traceability-rules.png) |
 
-## Presets and the full editor
+## Starting from a template
 
-**New rule** opens the full editor. **Start from** fills in the **Requires** part from a preset, which can then be changed like any other requirement; a preset has no behaviour of its own.
+**New rule** opens the full editor, empty. Its second choice, **New rule from template**, starts from a complete built-in rule: choose the template, say which of your requirement types and link types it means, and **Continue**. The rule opens in the editor, filled in, and nothing is saved before **Create**. It keeps no tie to the template.
 
-| Preset | What it requires |
+```mermaid
+flowchart LR
+    NEW["New rule from template"] --> CHOOSE["Template and the types it means"]
+    CHOOSE --> EDITOR["Full editor, filled in"]
+    EDITOR -->|"Create"| RULE["A rule like any other"]
+```
+
+| Template | What it requires |
 | --- | --- |
-| **No linking required** | Nothing. A record type with no rule needs no link, so no rule is created for this. |
-| **Type linking required** | At least one link to a record of the chosen type. |
-| **Either of two types linking required** | At least one link to a record of either type. |
-| **Build manually** | Start with an empty requirement. |
+| **Requirement has a verifying action** | Every requirement has at least one action linked to it. |
+| **Project requirement derives from a Stakeholder requirement** | A *Derives from* link from each project requirement to a stakeholder requirement. |
+| **Stakeholder requirement derives from a Business requirement** | A *Derives from* link from each stakeholder requirement to a business requirement. |
+| **Decision addresses a Pain Point** | An *Addresses* link from each decision to a pain point. |
+| **Generic: link to one record type** | A link from each record of one type to a record of another. |
+| **Generic: link to either of two record types** | A link to a record of either of two types. |
 
-| Setting up a rule |
+- Requirement types and link types are preselected by their default names. A renamed requirement type is chosen manually unless one name clearly matches; a renamed or removed link type is preselected as **Any link**.
+- A template whose record types are unavailable, because their module is switched off, is not offered.
+- Templates are available in a project and on the **Rules** tab of a profile.
+
+| Choosing a template |
 | --- |
-| The New rule dialog with a preset chosen: the record type to link to, the link direction and where the linked record may be |
-| ![The New rule dialog of the Falcon-3 Inspection Drone project with the Name, Level and Record type fields filled in and a Type linking required preset choosing a linked record type](../../../static/img/screenshots/traceability-rule-preset.png) |
+| The New rule from template dialog with the project requirement derivation chosen, its two requirement types and the links counted |
+| ![The New rule from template dialog of the Falcon-3 Inspection Drone project with the template Project requirement derives from a Stakeholder requirement, the two requirement types and the Derives from link type chosen](../../../static/img/screenshots/traceability-rule-template.png) |
 
 ## Where rules come from
 

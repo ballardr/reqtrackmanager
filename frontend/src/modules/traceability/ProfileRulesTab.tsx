@@ -3,10 +3,10 @@
  *
  * The Rules tab of a governance profile: the traceability rules every project the profile applies to is judged by.
  *
- * Responsibilities: create, edit and delete the profile's rules. A profile's rule may name only the organisation's link
- * types, which is what the options offer.
+ * Responsibilities: create (empty or from a built-in template), edit and delete the profile's rules. A profile's rule may
+ * name only the organisation's link types, which is what the options offer.
  *
- * Dependencies: `profileRuleApi`, `RulesTable`, `RuleFormModal`.
+ * Dependencies: `profileRuleApi`, `RulesTable`, `RuleFormModal`, `TemplateChooserModal`.
  */
 import { Plus } from "lucide-react";
 import { useCallback, useState } from "react";
@@ -14,15 +14,22 @@ import { useCallback, useState } from "react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { LoadFailed } from "../../components/LoadFailed";
 import { Spinner } from "../../components/Spinner";
+import { SplitButtonTrigger } from "../../components/SplitButtonTrigger";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useMutation } from "../../hooks/useMutation";
 import { RuleFormModal } from "./RuleFormModal";
 import { RulesTable } from "./RulesTable";
+import { TemplateChooserModal } from "./TemplateChooserModal";
+import { ruleTemplates } from "./templates";
 import type { Rule, RuleOptions, RuleValues } from "./ruleTypes";
 import { profileRuleApi } from "./traceabilityApi";
 
-type Dialog = { kind: "create" } | { kind: "edit"; rule: Rule } | { kind: "delete"; rule: Rule };
+type Dialog =
+  | { kind: "create"; draft?: RuleValues }
+  | { kind: "template" }
+  | { kind: "edit"; rule: Rule }
+  | { kind: "delete"; rule: Rule };
 
 /**
  * @param orgId The organisation.
@@ -68,9 +75,11 @@ export function ProfileRulesTab({ orgId, profileId }: { orgId: string; profileId
   return (
     <div className="stack">
       <div className="row" style={{ justifyContent: "flex-end" }}>
-        <button type="button" className="btn btn-primary" onClick={() => setDialog({ kind: "create" })}>
-          <Plus size={16} aria-hidden="true" /> New rule
-        </button>
+        <SplitButtonTrigger
+          icon={<Plus size={16} aria-hidden="true" />} label="New rule" onDefaultAction={() => setDialog({ kind: "create" })}
+          menuTitle="Add a rule" moreOptionsLabel="More ways to add a rule"
+          alternatives={[{ label: "New rule from template", onSelect: () => setDialog({ kind: "template" }) }]}
+        />
       </div>
       <RulesTable
         ariaLabel="Profile rules" rules={rules} options={options} emptyText="This profile holds no traceability rule."
@@ -82,7 +91,13 @@ export function ProfileRulesTab({ orgId, profileId }: { orgId: string; profileId
       {(dialog?.kind === "create" || dialog?.kind === "edit") && (
         <RuleFormModal
           options={options} initial={dialog.kind === "edit" ? dialog.rule : undefined}
-          onPreset={(key, values) => profileRuleApi.preset(orgId, key, values)} onSave={save} onClose={() => setDialog(null)}
+          draft={dialog.kind === "create" ? dialog.draft : undefined} onSave={save} onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === "template" && (
+        <TemplateChooserModal
+          title="New rule from template" templates={ruleTemplates(options)}
+          onChoose={(draft) => setDialog({ kind: "create", draft })} onClose={() => setDialog(null)}
         />
       )}
       {dialog?.kind === "delete" && (

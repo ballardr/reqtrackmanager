@@ -403,7 +403,7 @@ def _traceability_tools() -> tuple[McpToolDefinition, ...]:
         ),
         McpToolDefinition(
             name="get_traceability_rule_options",
-            description="What a rule may name: record types and sub-types, condition fields, link types, levels and presets.",
+            description="What a rule may name: record types and sub-types, condition fields, link types and levels.",
             method="GET", path_template=f"{_PROJECT}/rules/options", params=[_PROJECT_ID],
         ),
         McpToolDefinition(

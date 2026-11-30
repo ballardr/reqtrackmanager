@@ -32,3 +32,18 @@ export const DeletesAProfileRule: Story = {
     await expect(canvas.getByRole("button", { name: "New rule" })).toBeInTheDocument();
   },
 };
+
+/** A template opens in the full editor, and nothing is saved before the editor's own Create. */
+export const StartsARuleFromATemplate: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(document.body);
+    await userEvent.click(await canvas.findByRole("button", { name: "More ways to add a rule" }));
+    await userEvent.click(await page.findByRole("menuitem", { name: "New rule from template" }));
+    const chooser = within(await page.findByRole("dialog", { name: "New rule from template" }));
+    await userEvent.selectOptions(chooser.getByRole("combobox", { name: "Template" }), "verifying_action");
+    await userEvent.click(chooser.getByRole("button", { name: "Continue" }));
+    const editor = within(await page.findByRole("dialog", { name: "New rule" }));
+    await expect(editor.getByRole("textbox", { name: "Name" })).toHaveValue("Requirement has a verifying action");
+  },
+};
