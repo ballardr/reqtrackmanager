@@ -23,7 +23,7 @@ export const PROFILE_MODE_LABEL: Record<ProfileMode, string> = {
 };
 
 export const PROFILE_MODE_DESCRIPTION: Record<ProfileMode, string> = {
-  enforced: "Binds every targeted project. Only a named exemption lifts it.",
+  enforced: "Binds every targeted project and keeps this module on there. Only a named exemption lifts it.",
   default: "Applies to every targeted project unless the project opts out.",
   opt_in: "Applies only to a targeted project that chooses it.",
 };
@@ -105,6 +105,10 @@ export interface ProfileProject {
   applies: boolean;
   /** The project's stored choice: `true` opted in, `false` opted out, `null` none. */
   choice: boolean | null;
+  /** Whether the module is switched on for the project; `false` means an applying profile has no effect there. */
+  module_on: boolean;
+  /** The names of the parts the profile holds policy for that are not in effect in the project. */
+  parts_off: string[];
 }
 
 export interface ProfileDetail extends Profile {

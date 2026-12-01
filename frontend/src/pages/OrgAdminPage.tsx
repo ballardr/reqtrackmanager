@@ -24,6 +24,7 @@ import type {
   ModuleRoleDefinition,
   OrgAdvancedSettings,
   OrgGroup,
+  ModuleUse,
   OrgModule,
   OrgModuleSubComponent,
   OrgMergePreviewResult,
@@ -60,6 +61,7 @@ import { Tooltip } from "../components/Tooltip";
 import { AddToGroupControl } from "../components/AddToGroupControl";
 import { CollapsibleSection } from "../components/CollapsibleSection";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { ModuleSwitchOffDialog } from "../components/ModuleUseWarning";
 import { SendPasswordResetDialog } from "../components/SendPasswordResetDialog";
 import { GroupInUseDialog } from "../components/GroupInUseDialog";
 import { DefinitionList } from "../components/DefinitionList";
@@ -304,6 +306,8 @@ export function OrgAdminPage() {
   // The organisation's enable/disable choice among modules it is entitled to. Fetched in the same try/catch-403 block as `advanced` above
   // (non-admins do not see the section); `[]` until it resolves or when no module is registered.
   const [modules, setModules] = useState<OrgModule[]>([]);
+  // A switch-off awaiting confirmation because something keeps the module or part on in some projects.
+  const [switchOff, setSwitchOff] = useState<{ what: string; filterValue: string; use: ModuleUse; apply: () => Promise<void> } | null>(null);
   // Each module's declared sub-components keyed by `module_key`, fetched with `modules`. `GET .../subcomponents` returns `[]` for a module
   // with none, so it is called for every module.
   const [orgModuleSubComponents, setOrgModuleSubComponents] = useState<Record<string, OrgModuleSubComponent[]>>({});
@@ -1203,6 +1207,30 @@ export function OrgAdminPage() {
       const qs = params.toString() ? `?${params.toString()}` : "";
       await api.delete(`/api/v1/orgs/${orgId}/custom-roles/${role.id}/groups/${groupId}${qs}`);
       showToast(strings.orgAdmin.customRoleRevokedFrom(targetLabel));
+    } catch (err) {
+      showToast(toErrorMessage(err, strings.common.error), "error");
+    }
+  }
+
+  /**
+   * Switching a module or part off asks first when something keeps it on in some projects, naming what does.
+   *
+   * @param what The name shown in the question.
+   * @param moduleKey The module.
+   * @param subcomponentKey The part, or `null` for the module itself.
+   * @param availability The chosen availability.
+   * @param apply Saves the choice.
+   */
+  async function chooseAvailability(
+    what: string, moduleKey: string, subcomponentKey: string | null, availability: ModuleAvailability, apply: () => Promise<void>,
+  ) {
+    if (availability !== "off" || !orgId) return apply();
+    try {
+      const query = subcomponentKey ? `?subcomponent_key=${encodeURIComponent(subcomponentKey)}` : "";
+      const use = await api.get<ModuleUse>(`/api/v1/orgs/${orgId}/modules/${moduleKey}/use-summary${query}`);
+      if (use.kept_on_by.length === 0) return apply();
+      const filterValue = subcomponentKey ? `${moduleKey}:${subcomponentKey}` : moduleKey;
+      setSwitchOff({ what, filterValue, use, apply });
     } catch (err) {
       showToast(toErrorMessage(err, strings.common.error), "error");
     }
@@ -2987,7 +3015,9 @@ export function OrgAdminPage() {
                           value={toModuleAvailability(m.enabled, m.default_project_enabled)}
                           disabled={disabled}
                           label={strings.orgAdmin.moduleAvailabilityLabel(m.name)}
-                          onChange={(next) => setModuleAvailability(m.module_key, next)}
+                          onChange={(next) => void chooseAvailability(
+                            m.name, m.module_key, null, next, () => setModuleAvailability(m.module_key, next),
+                          )}
                         />
                       ),
                       subSummary: strings.orgAdmin.moduleSubComponentsSummary(
@@ -3002,7 +3032,10 @@ export function OrgAdminPage() {
                             value={toModuleAvailability(sub.enabled, sub.default_project_enabled)}
                             disabled={disabled || !m.enabled}
                             label={strings.orgAdmin.moduleSubComponentAvailabilityLabel(m.name, sub.name)}
-                            onChange={(next) => setSubComponentAvailability(m.module_key, sub.subcomponent_key, next)}
+                            onChange={(next) => void chooseAvailability(
+                              sub.name, m.module_key, sub.subcomponent_key, next,
+                              () => setSubComponentAvailability(m.module_key, sub.subcomponent_key, next),
+                            )}
                           />
                         ),
                       })),
@@ -3011,6 +3044,20 @@ export function OrgAdminPage() {
                 />
               )}
             </CollapsibleSection>
+            {switchOff && orgId && (
+              <ModuleSwitchOffDialog
+                what={switchOff.what}
+                organizationId={orgId}
+                filterValue={switchOff.filterValue}
+                use={switchOff.use}
+                onCancel={() => setSwitchOff(null)}
+                onConfirm={() => {
+                  const pending = switchOff;
+                  setSwitchOff(null);
+                  void pending.apply();
+                }}
+              />
+            )}
           </div>
         )}
 

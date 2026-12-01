@@ -65,7 +65,7 @@ flowchart LR
 
 ## Parts of the module
 
-The module has ten independently switchable parts, called [sub-components](../overview.md#sub-component-enablement-finer-grained-than-a-whole-module). When the module is enabled, all its parts are on; an administrator switches off those not wanted. A part switched off hides its screens and tools and keeps its data.
+The module has ten independently switchable parts, called [sub-components](../overview.md#sub-component-enablement-finer-grained-than-a-whole-module). When the module is enabled, all its parts are on; an administrator switches off those not wanted. A part switched off hides its screens and tools and keeps its data. In a project an [Enforced profile](./profiles.md#an-enforced-profile-keeps-the-module-on) applies to, the module and every part stay on.
 
 | Half | Sub-component | What it provides | Needs |
 | --- | --- | --- | --- |

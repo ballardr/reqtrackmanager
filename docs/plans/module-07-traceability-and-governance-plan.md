@@ -12,12 +12,12 @@ moved here from Module 5 Phase 1, and the requests in
 [issue #41](https://github.com/ballardr/reqtrackmanager/issues/41) (Q18). This plan replaces the former separate Module 7
 and Module 8 plans; Module 8 is no longer a separate number.
 
-**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28; Phases 15 and 16 done 2026-11-29; Phases 17 to 22 done 2026-11-30; Phases 23 and 24 done 2026-12-01. Phases 20 to 28 added 2026-11-30 from a review of the built screens (Q32 to Q36); the local CI test review moved from Phase 20 to Phase 29. Phases 26 to 29 (project policy control, project-owned profiles, policy and setup files) added 2026-12-01 from a further review (Q37 to Q40); the UI review, MCP verification, security review and local CI test review moved to Phases 30 to 33. **Decision tags:** every
+**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28; Phases 15 and 16 done 2026-11-29; Phases 17 to 22 done 2026-11-30; Phases 23, 24 and 24b done 2026-12-01. Phases 20 to 28 added 2026-11-30 from a review of the built screens (Q32 to Q36); the local CI test review moved from Phase 20 to Phase 29. Phases 26 to 29 (project policy control, project-owned profiles, policy and setup files) added 2026-12-01 from a further review (Q37 to Q40); the UI review, MCP verification, security review and local CI test review moved to Phases 30 to 33. **Decision tags:** every
 decision says `Decided by: User` or `Decided by: Agent`.
 
 ## Status / Resume Here
 
-27 / 37 phases complete. Phase 24b is next. Phases 20 to 30 are worked one at a time, each started on request; 31 to 33 close the plan.
+28 / 38 phases complete. Phase 24c is next. Phases 20 to 30 are worked one at a time, each started on request; 31 to 33 close the plan.
 
 | # | Phase | Half | Status |
 |---|-------|------|--------|
@@ -48,7 +48,8 @@ decision says `Decided by: User` or `Decided by: Agent`.
 | 22 | Delivery status and Governance health as tabs of one page, named Project status | Governance | [x] Done 2026-11-30 |
 | 23 | New rule and new matrix from template | Traceability | [x] Done 2026-12-01 |
 | 24 | Required groups in governance profiles (membership and access) | Governance | [x] Done 2026-12-01 |
-| 24b | Enforced profiles keep the module parts they use switched on | Governance | [ ] Not started |
+| 24b | Enforced profiles keep the module switched on | Governance | [x] Done 2026-12-01 |
+| 24c | Auditable governance changes and authority over required groups | both | [ ] Not started |
 | 25 | Groups as approvers, with an "only these may approve" option | Governance | [ ] Not started |
 | 26 | Organisation control over project-defined policies | both | [ ] Not started |
 | 27 | Project-owned governance profiles | Governance | [ ] Not started |
@@ -126,6 +127,8 @@ The merge costs, and the plan answers:
 | Q39 | **Projects can own named governance profiles** and apply them to child projects, where the organisation allows it (Phase 27) | User (2026-12-01) |
 | Q40 | Policies export and import as files at both levels (organisation profiles; a project's own policies), and a file from either level can be imported at either, with a preview (Phase 28). A full module setup file carries **all configuration**, including related core settings (requirement types, lifecycle settings, stage workflows), and no records (Phase 29) | User (2026-12-01) |
 | Q41 | **An Enforced profile keeps the module on.** While one applies to a project, the module cannot be switched off there; it can once no Enforced profile applies. The organisation module settings warn before switching off. Replaces the Phase 24 answer that the project switch withdraws required groups (Phase 24b) | User (2026-12-01) |
+| Q42 | **Adding or widening a required group needs the right to grant the roles it gives**, in the projects it reaches. This is an organisation setting, on by default; only an organisation administrator can switch it off, which restores the Q34 rule (`manage_org_governance` alone). Revises Q34 (Phase 24c) | User (2026-12-01) |
+| Q43 | **Governance configuration changes are auditable**: audit events hold the values before and after, a project's hiding of a profile rule or matrix appears in its change log, and organisation-level audit events can be read and exported in the product. No version tables for rules or profiles (Phase 24c) | User (2026-12-01, recommendation accepted) |
 
 ## Sub-components
 
@@ -1253,12 +1256,12 @@ flowchart LR
     P21["21 Tabs and admin menu"] --> P30
     P22["22 Delivery and health"] --> P30
     P23["23 Rule and matrix templates"] --> P30
-    P24["24 Required groups"] --> P24b["24b Enforced parts stay on"] --> P25["25 Group approvers"] --> P26["26 Project policy control"]
+    P24["24 Required groups"] --> P24b["24b Enforced parts stay on"] --> P24c["24c Audit and authority"] --> P25["25 Group approvers"] --> P26["26 Project policy control"]
     P26 --> P27["27 Project profiles"] --> P28["28 Policy files"] --> P29["29 Full setup file"] --> P30
     P30 --> P31["31 MCP with AI"] --> P32["32 Security"] --> P33["33 Local CI"]
 ```
 
-Phases 20 to 24 are independent. Phase 24b needs 24 and comes before 25, whose "only these may approve" the module switch would otherwise lift. Phase 25 needs 24; 26 to 29 follow in order, so each file format covers what the
+Phases 20 to 24 are independent. Phase 24b needs 24 and comes before 25, whose "only these may approve" the module switch would otherwise lift. Phase 24c needs 24 and comes before 25, so that the policies added from 25 onwards are audited the same way. Phase 25 needs 24; 26 to 29 follow in order, so each file format covers what the
 earlier phases add. Phase 30 comes after them so it reviews the final screens.
 
 ## Phase 20 — Demo data shows baseline checks in action (done 2026-11-30)
@@ -1444,7 +1447,7 @@ example, a safety team in every regulated project.
   project's group is found through `managed_project_groups`.
 - **For Phase 30:** retake the profile page screenshot (new tab) and add one of the Required groups tab.
 
-## Phase 24b — Enforced profiles keep their parts switched on
+## Phase 24b — Enforced profiles keep their parts switched on (done 2026-12-01)
 
 **Today:** every policy applies only while the module and its part are on for the project. A project manager, a project
 administrator or an organisation administrator can switch them off under Project administration, which lifts every
@@ -1456,7 +1459,7 @@ while the profile's Overview shows that the profile applies to it.
 
 ```mermaid
 flowchart TD
-    E{"Enforced profile applies<br/>to the project?"} -->|yes| L["Module and used parts on,<br/>switch locked, profiles named"]
+    E{"Enforced profile applies<br/>to the project?"} -->|yes| L["Module and every part on,<br/>switches locked, profiles named"]
     E -->|no| S["Project's own switch applies"]
 ```
 
@@ -1480,6 +1483,82 @@ flowchart TD
 **Why / risk / outcome:** a control that the controlled project can switch off is not enforced. Risk: module state is read
 on most requests, so the resolution must stay cheap; and switching on a part can grant access (required groups), which
 the profile's preview must show. Outcome: Enforced means enforced until the organisation releases it.
+
+**Built (account in `docs/decisions.md`, "Module 7 Phase 24b"; contract in `docs/modules.md` §2c):**
+
+- **Decided by: User** at the start of the phase: forced on (projects already off and new ones included); **every part**
+  of the module, against the proposal of only the parts a profile uses; the organisation switch warns and is not
+  refused; a server change is never refused and says only that the organisation uses the module, with a project count
+  and a link where the person can see that organisation's projects.
+- Generic `ModuleDefinition.hold_provider`, `services/module_use.py`, locked project switches with a 409, an
+  organisation warning, server preview routes, a "Module in use" filter on the project list, and the profile Overview
+  saying where a profile has no effect.
+- Access-control policy: Known Gap 15 replaced (the organisation and server switches still lift a profile, with a
+  confirmation and an audit event) and a control added; website, tests, stories and browser tests.
+- **For Phase 25:** an "only these may approve" restriction of an Enforced profile can no longer be lifted by a project
+  switch; the organisation switch still lifts it.
+- **For Phase 30:** retake the Project Administration and organisation Modules screenshots if they show a held module,
+  and the Projects list screenshot (new filter).
+- **For Phase 32:** the warnings are in the user interface only; a direct API call changes a switch without one.
+
+## Phase 24c — Auditable governance changes and authority over required groups
+
+**Today:**
+
+- Editing a rule or matrix records which fields changed, not their values: a rule's conditions at a past date cannot be
+  reconstructed. A profile description is recorded as "changed". Required group events omit the group name.
+- A project hiding or restoring a profile's rule or matrix writes an event with no project, so the project's change log
+  does not show it.
+- Organisation-level audit events (profiles, their policies, organisation settings) can be read only in the database.
+- `manage_org_governance` alone lets a holder require a group they belong to, with any project role (Q34, access-control
+  Known Gap 14).
+
+**Scope** (Q42, Q43):
+
+```mermaid
+flowchart TD
+    C["Add or widen a required group"] --> S{"Setting on?<br/>(default)"}
+    S -->|yes| R{"Actor may grant those roles<br/>in the projects reached?"}
+    R -->|yes| A["Saved and audited<br/>with before and after"]
+    R -->|no| X["Refused, naming the roles"]
+    S -->|"no (organisation administrator's choice)"| G{"manage_org_governance?"}
+    G -->|yes| A
+```
+
+Audit:
+
+- Every governance and traceability configuration change records the values before and after: rule conditions, matrix
+  definitions, descriptions, policy settings, profile mode, targets, exemptions and required groups (with the group
+  name). Each event type is checked against this; no record content and no personal data is added.
+- Hide and restore events carry the project.
+- A core organisation audit log, covering every organisation-level event rather than this module's only: filters
+  (date, actor, type, action), CSV export, itself audited. Core names no module type.
+
+Authority:
+
+- Applies to every change that gives access or gives it to more projects: adding a required group, adding roles to
+  one, and a mode, target or exemption change to a profile that holds one. Removing and narrowing stay with
+  `manage_org_governance`. The route that previews and saves, and every other route making these changes, share one
+  check, made by core's existing role-granting rule and not a copy of it (**Decided by: Agent**: which changes count).
+- The organisation setting is changed only by a signed-in organisation administrator (never an access token or an MCP
+  tool), is audited, and travels in the organisation bundle. An import never switches it off (**Decided by: Agent**).
+- Switching it on withdraws nothing already granted; the setting's screen lists the required groups in place.
+- Update access-control Known Gap 14 and the control matrix (closed by default, accepted where an organisation switches
+  it off), the Required groups docs website page and the role description.
+
+**Settle at the start of the phase (each `Decided by: User`):**
+
+- Who may read the organisation audit log: proposed organisation administrators, and a new auditor permission that can
+  be given to users or groups.
+- A role the actor may grant in some reached projects only: proposed refused, naming the projects.
+- A profile reaching all projects, or future ones: proposed that the actor needs the right organisation-wide.
+
+**Not in scope:** auditing who read content, and versions of rules or profiles.
+
+**Why / risk / outcome:** an organisation cannot show what a control required at a past date, or who relaxed it and
+restored it, and a person can use a governance permission to obtain access it was not meant to give. Risk: larger audit
+rows, and a delegate refused a change they could make before. Outcome: every change to a control is reconstructable and
+readable, and access through required groups follows the right to grant it unless the organisation chooses otherwise.
 
 ## Phase 25 — Groups as approvers, and "only these may approve"
 
@@ -1673,7 +1752,7 @@ usable from its name, description and schema.
 ## Phase 32 — Security review of Phases 20 to 31
 
 **Scope:** as Phase 19, for the work added since: open alerts and scan findings, dependency upgrades, and the identify,
-verify, remediate review of access control (required groups, Q34, group approvers, the "only" restriction, the
+verify, remediate review of access control (required groups, Q34 and Q42, the organisation audit log, group approvers, the "only" restriction, the
 module tab extension point, project policy control, project-owned profiles, policy and setup file import), audit, bundle import, tenant isolation and MCP writes. Record in `docs/decisions.md` and
 update the SOC 2 Known Gaps.
 

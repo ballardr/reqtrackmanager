@@ -3,7 +3,7 @@ import { expect, screen, spyOn, userEvent, waitFor, within } from "storybook/tes
 
 import { ApiError, api } from "../api/client";
 import type { ServiceUser } from "../api/serviceUsers";
-import type { ArtefactLinkRule, ArtefactTypeOption, CustomRoleDefinition, CustomRolePreset, EntityScope, LinkTypeDefinition, ModuleRoleDefinition, OrgAdvancedSettings, OrgGroup, OrgModule, OrgModuleSubComponent, OrgPendingInvite, OrgPersonalAccessToken, OrgRole, OrgSsoConfig, OrgUser, Organization, OutsideDomainUser, Permission, ProjectStatusDefinition, UserAccess } from "../api/types";
+import type { ArtefactLinkRule, ArtefactTypeOption, CustomRoleDefinition, CustomRolePreset, EntityScope, LinkTypeDefinition, ModuleRoleDefinition, ModuleUse, OrgAdvancedSettings, OrgGroup, OrgModule, OrgModuleSubComponent, OrgPendingInvite, OrgPersonalAccessToken, OrgRole, OrgSsoConfig, OrgUser, Organization, OutsideDomainUser, Permission, ProjectStatusDefinition, UserAccess } from "../api/types";
 import { installedModules } from "../modules/registry";
 import { buildServiceUser } from "../testing/serviceUserFixtures";
 import { buildLinkType, buildProjectStatus, buildUser, withRouter, withStatefulAuth, withToast, openAddDialog } from "../testing/storybook-helpers";
@@ -71,6 +71,8 @@ function mockOrgAdminApis(overrides: {
   projectStatuses?: ProjectStatusDefinition[]; linkTypes?: LinkTypeDefinition[]; userAccess?: UserAccess;
   outsideDomainUsers?: OutsideDomainUser[]; pats?: OrgPersonalAccessToken[]; serviceUsers?: ServiceUser[]; users?: OrgUser[]; orgInvites?: OrgPendingInvite[]; groups?: OrgGroup[];
   modules?: OrgModule[]; moduleRoles?: ModuleRoleDefinition[];
+  // Who uses a module being switched off (`GET .../use-summary`); by default nothing keeps it on, so no question is asked.
+  moduleUse?: ModuleUse;
   // A module's declared sub-components, keyed by `module_key`; `[]` per module when none are declared, as the real `GET .../subcomponents` returns.
   moduleSubComponents?: Record<string, OrgModuleSubComponent[]>;
   // Fine-Grained Access Control (core): fetched in the main `reload()` bundle (open to any organisation role, not ORG_ADMIN-gated),
@@ -126,6 +128,7 @@ function mockOrgAdminApis(overrides: {
     if (path.includes("/module-roles")) return overrides.moduleRoles ?? [];
     // Before the generic "/modules" branch, since `.../modules/{key}/subcomponents` also contains it; `moduleKey` is parsed from the
     // path so each module's fixture routes to its own override.
+    if (path.includes("/use-summary")) return overrides.moduleUse ?? { project_count: 0, kept_on_by: [], kept_on_label: null };
     if (path.includes("/subcomponents")) {
       const moduleKey = path.split("/modules/")[1]?.split("/subcomponents")[0];
       return overrides.moduleSubComponents?.[moduleKey ?? ""] ?? [];
@@ -1971,6 +1974,39 @@ export const ModulesSectionChangeAvailability: Story = {
     await expect(
       within(document.body).getByText("Fake Module: Available, off for new projects")
     ).toBeInTheDocument();
+  },
+};
+
+/** Switching off a module that something keeps on in some projects asks first, naming what does and linking to the
+ * projects using it; cancelling saves nothing. */
+export const ModulesSectionSwitchingOffAKeptModuleAsksFirst: Story = {
+  beforeEach: () => {
+    mockOrgAdminApis({
+      modules: [entitledEnabledModule],
+      moduleUse: { project_count: 3, kept_on_by: ["Safety critical"], kept_on_label: "Enforced governance profile" },
+    });
+    spyOn(api, "put").mockResolvedValue({ ...entitledEnabledModule, enabled: false });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("link", { name: "Modules" }));
+    const select = await canvas.findByRole("combobox", { name: "Fake Module availability" });
+    await userEvent.selectOptions(select, "off");
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Switch off Fake Module?" }));
+    await expect(dialog.getByText(/kept on in projects by the Enforced governance profile Safety critical/)).toBeInTheDocument();
+    await expect(dialog.getByText("3 projects use it.")).toBeInTheDocument();
+    await expect(dialog.getByRole("link", { name: "Show 3 projects (opens in a new tab)" })).toHaveAttribute(
+      "href", `/projects?org=${ORG_ID}&module=fake_module&not_member=1&templates=1`,
+    );
+    await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+    await expect(api.put).not.toHaveBeenCalled();
+    await expect(select).toHaveValue("default_on");
+
+    await userEvent.selectOptions(select, "off");
+    await userEvent.click(within(await within(document.body).findByRole("dialog", { name: "Switch off Fake Module?" })).getByRole("button", { name: "Switch off" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(
+      `/api/v1/orgs/${ORG_ID}/modules/fake_module`, { enabled: false, default_project_enabled: false },
+    ));
   },
 };
 

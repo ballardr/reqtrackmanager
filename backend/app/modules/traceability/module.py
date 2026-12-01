@@ -33,6 +33,8 @@ Registered contributions:
   reminder lead and default owner of a record type) and the baseline policy (`baseline_policy`: the checks that run before
   a baseline and the fields a record must have filled) of governance profiles and projects, each in force while its
   sub-component is effective.
+- `hold_provider` (`hold`): an Enforced profile keeps the module and every part switched on in the projects it applies
+  to.
 - `managed_group_providers` (`required_groups`): the organisation groups and defined project groups a profile requires
   of the projects it applies to, granted and locked by core (`services.managed_grants`).
 - `baseline_check_providers`: the required-fields, required-approvals and Required traceability rule checks
@@ -91,6 +93,7 @@ from app.modules.traceability import (
     exception_records,
     exceptions,
     health,
+    hold,
     lifecycle_policy,
     matrices,
     record_lists,
@@ -260,6 +263,7 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
     ),
     managed_group_providers=(required_groups.PROVIDER,),
+    hold_provider=hold.PROVIDER,
     profile_contributors=(
         ProfileContributor(
             key=REQUIRED_GROUPS, name="Required groups", count_rows=required_groups.count_rows,

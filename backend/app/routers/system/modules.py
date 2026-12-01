@@ -7,10 +7,15 @@ entitlement-policy and registry/entitlement endpoints accept either `SERVER_ADMI
 `MODULE_ADMINISTRATOR` server role (the one place this router's gating is not uniformly
 `require_server_admin`). The per-organisation entitlement endpoints also accept `SUBSCRIPTION_MANAGER`, who
 bounds what an organisation may use; the deployment-wide policy and defaults stay with `MODULE_ADMINISTRATOR`.
+
+Each change that can switch a module off has a `preview` route, gated like the change, which runs it in a rolled-back
+savepoint and reports the organisations that actively use the module. It names organisations only, with a project count
+solely for a caller who also administers the organisation, since a server role reads no organisation content.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 from typing import Any
 from uuid import UUID
 
@@ -32,7 +37,8 @@ from app.modules.registry import (
     is_module_entitled,
     resolve_default_project_enabled,
 )
-from app.services import managed_grants
+from app.schemas.org import ModuleUseLossesOut, ModuleUseLossOut
+from app.services import managed_grants, module_use
 from app.services.audit import log_event
 from app.services.branding import get_server_settings
 from app.services.module_defaults import (
@@ -41,6 +47,7 @@ from app.services.module_defaults import (
     list_server_module_defaults,
     set_server_module_default,
 )
+from app.services.project_access import administered_org_ids
 from app.services.rbac import require_server_role, server_role_used
 
 router = APIRouter(tags=["system-modules"])
@@ -171,6 +178,37 @@ class ModuleMcpToolOut(BaseModel):
     params: list[dict[str, Any]]
 
 
+def _losses(
+    db: Session, current_user: User, organization_ids: Sequence[UUID], module_keys: Sequence[str], change: Callable[[], None],
+) -> ModuleUseLossesOut:
+    """The active use a server-level change would end, without making the change.
+
+    A server role reads no organisation content, so each entry says only that the organisation uses the module; the
+    number of projects is added for a caller who also administers that organisation and can therefore list them in the
+    project list (`project_access.administered_org_ids`, the rule that list applies).
+    """
+    losses: list[ModuleUseLossOut] = []
+    modules = get_module_registry()
+    administered = administered_org_ids(db, current_user)
+    for organization_id, module_key in module_use.organisations_losing(db, organization_ids, module_keys, change):
+        using = module_use.projects_using(db, organization_id, module_key)
+        org = db.get(Organization, organization_id)
+        if not using or org is None:
+            continue
+        losses.append(ModuleUseLossOut(
+            organization_id=organization_id, organization_name=org.name, module_key=module_key,
+            module_name=modules[module_key].name,
+            project_count=len(using) if organization_id in administered else None,
+        ))
+    return ModuleUseLossesOut(
+        losses=sorted(losses, key=lambda loss: (loss.organization_name.casefold(), loss.module_name.casefold())),
+    )
+
+
+def _every_organization_id(db: Session) -> list[UUID]:
+    return list(db.scalars(select(Organization.id).order_by(Organization.name)))
+
+
 # --- Module entitlement policy --------------------
 
 
@@ -210,6 +248,22 @@ def update_module_entitlement_policy(
     db.commit()
     db.refresh(server_settings)
     return server_settings
+
+
+@router.post("/module-entitlement-policy/preview", response_model=ModuleUseLossesOut)
+def preview_module_entitlement_policy(
+    payload: ModuleEntitlementPolicyUpdate,
+    current_user: User = Depends(require_server_role(ServerRole.MODULE_ADMINISTRATOR)),
+    db: Session = Depends(get_db),
+) -> ModuleUseLossesOut:
+    """Which organisations actively use a module that the policy would withdraw from them, without changing it."""
+    # Read before the savepoint: creating the settings row commits.
+    server_settings = get_server_settings(db)
+
+    def change() -> None:
+        server_settings.default_module_entitlement_policy = payload.default_module_entitlement_policy
+
+    return _losses(db, current_user, _every_organization_id(db), list(get_module_registry()), change)
 
 
 # --- Module registry & entitlement ------------------
@@ -282,17 +336,7 @@ def update_org_module_entitlement(
     if definition is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Module not found.")
 
-    row = db.scalar(
-        select(OrganizationModuleEntitlement).where(
-            OrganizationModuleEntitlement.organization_id == organization_id,
-            OrganizationModuleEntitlement.module_key == module_key,
-        )
-    )
-    if row is None:
-        row = OrganizationModuleEntitlement(organization_id=organization_id, module_key=module_key)
-        db.add(row)
-    row.entitled = payload.entitled
-    row.updated_by = current_user.id
+    row = _write_entitlement(db, organization_id, module_key, payload.entitled, current_user.id)
     log_event(
         db, entity_type="organization_module", entity_id=f"{organization_id}:{module_key}",
         action="module.entitlement_updated", actor_id=current_user.id, organization_id=organization_id,
@@ -305,6 +349,42 @@ def update_org_module_entitlement(
     db.commit()
     db.refresh(row)
     return _org_entitlement_out(db, organization_id, definition, True)
+
+
+def _write_entitlement(
+    db: Session, organization_id: UUID, module_key: str, entitled: bool, actor_id: UUID,
+) -> OrganizationModuleEntitlement:
+    """Sets the organisation's entitlement row for a module (not committed)."""
+    row = db.scalar(
+        select(OrganizationModuleEntitlement).where(
+            OrganizationModuleEntitlement.organization_id == organization_id,
+            OrganizationModuleEntitlement.module_key == module_key,
+        )
+    )
+    if row is None:
+        row = OrganizationModuleEntitlement(organization_id=organization_id, module_key=module_key)
+        db.add(row)
+    row.entitled = entitled
+    row.updated_by = actor_id
+    return row
+
+
+@router.post("/orgs/{organization_id}/module-entitlements/{module_key}/preview", response_model=ModuleUseLossesOut)
+def preview_org_module_entitlement(
+    organization_id: UUID, module_key: str, payload: OrgModuleEntitlementUpdate,
+    current_user: User = Depends(require_server_role(*_ENTITLEMENT_ROLES)),
+    db: Session = Depends(get_db),
+) -> ModuleUseLossesOut:
+    """Whether the organisation actively uses a module that the entitlement change would withdraw, without changing it."""
+    if db.get(Organization, organization_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Organisation not found.")
+    if module_key not in get_module_registry():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Module not found.")
+
+    def change() -> None:
+        _write_entitlement(db, organization_id, module_key, payload.entitled, current_user.id)
+
+    return _losses(db, current_user, [organization_id], [module_key], change)
 
 
 # --- Server-wide default module states -----------------
@@ -360,6 +440,40 @@ def update_server_module_default(
         module_key=module_key, name=definition.name, description=definition.description,
         org_enabled=row.org_enabled, project_default_enabled=row.project_default_enabled, has_override=True,
     )
+
+
+@router.post("/module-defaults/apply/preview", response_model=ModuleUseLossesOut)
+def preview_apply_server_module_defaults(
+    payload: ApplyServerModuleDefaultsRequest,
+    current_user: User = Depends(require_server_role(ServerRole.MODULE_ADMINISTRATOR)),
+    db: Session = Depends(get_db),
+) -> ModuleUseLossesOut:
+    """Which organisations actively use a module that applying the server defaults would switch off, without applying
+    them. Registered before the one-module preview, which would otherwise take `apply` for a module key."""
+    if payload.module_key is not None and payload.module_key not in get_module_registry():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Module not found.")
+
+    def change() -> None:
+        apply_server_defaults_to_organizations(db, current_user.id, payload.module_key)
+
+    keys = [payload.module_key] if payload.module_key else list(get_module_registry())
+    return _losses(db, current_user, _every_organization_id(db), keys, change)
+
+
+@router.post("/module-defaults/{module_key}/preview", response_model=ModuleUseLossesOut)
+def preview_server_module_default(
+    module_key: str, payload: ServerModuleDefaultUpdate,
+    current_user: User = Depends(require_server_role(ServerRole.MODULE_ADMINISTRATOR)),
+    db: Session = Depends(get_db),
+) -> ModuleUseLossesOut:
+    """Which organisations actively use a module that the new server default would switch off, without changing it."""
+    if module_key not in get_module_registry():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Module not found.")
+
+    def change() -> None:
+        set_server_module_default(db, module_key, payload.org_enabled, payload.project_default_enabled, current_user.id)
+
+    return _losses(db, current_user, _every_organization_id(db), [module_key], change)
 
 
 @router.post("/module-defaults/apply", response_model=ApplyServerModuleDefaultsOut)

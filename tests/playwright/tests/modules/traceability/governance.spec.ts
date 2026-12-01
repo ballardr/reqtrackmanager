@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 
-import { installCleanupHook, loginAs, PASSWORD, selectOrgAdminGroup, selectProjectAdminGroup } from "../../e2e-workflows/helpers";
+import {
+  installCleanupHook, loginAs, PASSWORD, SERVER_ADMIN_LOGIN, selectOrgAdminGroup, selectProjectAdminGroup, selectServerManagementGroup,
+} from "../../e2e-workflows/helpers";
 import { API_BASE_URL, setUpOrg } from "../stakeholders/helpers";
 
 // Deletes this file's disposable orgs after each test (see deleteOrgOnCleanup).
@@ -402,6 +404,72 @@ test.describe("Required groups", () => {
       const row = page.getByRole("row", { name: /Safety team/ });
       await expect(row).toBeVisible();
       await expect(row.getByText("Required")).toHaveCount(0);
+    });
+  });
+});
+
+test.describe("Enforced profiles keep the module on", () => {
+  test("a project cannot switch it off, and the organisation and the server are warned before they do", async ({ page, context }) => {
+    test.setTimeout(120_000);
+    const { suffix, org, project, adminHeaders } = await setUpOrg(page, "GovHold", false, MODULE_NAME);
+    const profileName = `Held delivery ${suffix}`;
+    const profiles = `${API_BASE_URL}/api/v1/orgs/${org.id}/modules/traceability/profiles`;
+    const projectModule = `${API_BASE_URL}/api/v1/projects/${project.id}/modules/traceability`;
+    const moduleSwitch = page.getByRole("switch", { name: `Enable ${MODULE_NAME} for this project` });
+    const created = await page.request.post(profiles, {
+      headers: adminHeaders, data: { name: profileName, mode: "enforced", target_kind: "all_projects" },
+    });
+    expect(created.ok(), await created.text()).toBeTruthy();
+    const profile = await created.json();
+
+    await test.step("the project's switch is on, locked and says which profile keeps it on", async () => {
+      await page.goto(projectAdminUrl(project.id));
+      await selectProjectAdminGroup(page, "Modules");
+      await expect(moduleSwitch).toBeChecked();
+      await expect(moduleSwitch).toBeDisabled();
+      await expect(page.getByText(`Kept on by the Enforced governance profile ${profileName}.`).first()).toBeVisible();
+      const refused = await page.request.put(`${projectModule}/enablement`, { headers: adminHeaders, data: { enabled: false } });
+      expect(refused.status()).toBe(409);
+    });
+
+    await test.step("the organisation is warned, can see the projects using the module and can cancel", async () => {
+      await page.goto(orgAdminUrl(org.id));
+      await selectOrgAdminGroup(page, "Modules");
+      const availability = page.getByRole("combobox", { name: `${MODULE_NAME} availability` });
+      await availability.selectOption({ label: "Off" });
+      const dialog = page.getByRole("dialog", { name: `Switch off ${MODULE_NAME}?` });
+      await expect(dialog).toContainText(profileName);
+      await expect(dialog).toContainText("1 project uses it.");
+      const opened = context.waitForEvent("page");
+      await dialog.getByRole("link", { name: "Show 1 project (opens in a new tab)" }).click();
+      const list = await opened;
+      await expect(list.getByRole("combobox", { name: "Module in use" })).toHaveValue("traceability");
+      await expect(list.getByText(project.name).first()).toBeVisible();
+      await list.close();
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await expect(availability).toHaveValue("default_on");
+    });
+
+    await test.step("a server administrator outside the organisation is told only that it uses the module", async () => {
+      await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+      await loginAs(page, SERVER_ADMIN_LOGIN.email, SERVER_ADMIN_LOGIN.password);
+      await page.goto("/server/management");
+      await selectServerManagementGroup(page, "Modules");
+      await page.getByRole("combobox", { name: /^Organi[sz]ation$/ }).selectOption(org.id);
+      const entitled = page.getByRole("switch", { name: `${MODULE_NAME} available` });
+      await entitled.click();
+      const dialog = page.getByRole("dialog", { name: "Module in use" });
+      await expect(dialog).toContainText(`has active use of ${MODULE_NAME}.`);
+      await expect(dialog.getByRole("link")).toHaveCount(0);
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await expect(entitled).toBeChecked();
+    });
+
+    await test.step("once the profile stops being Enforced the project may switch the module off", async () => {
+      const changed = await page.request.patch(`${profiles}/${profile.id}`, { headers: adminHeaders, data: { mode: "default" } });
+      expect(changed.ok(), await changed.text()).toBeTruthy();
+      const off = await page.request.put(`${projectModule}/enablement`, { headers: adminHeaders, data: { enabled: false } });
+      expect(off.ok(), await off.text()).toBeTruthy();
     });
   });
 });

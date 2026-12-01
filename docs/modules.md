@@ -369,6 +369,39 @@ work is needed here either.
 
 ---
 
+### 2c. Holds: a module that stays switched on
+
+A module that must be on in some projects declares `ModuleDefinition.hold_provider` (`ModuleHoldProvider`,
+`modules/seams.py`). Traceability & Governance is the one user: an applying Enforced profile keeps the module and every
+part on (`modules/traceability/hold.py`). Core imports nothing from the module.
+
+```mermaid
+flowchart TD
+    F{"Entitled and organisation On?"} -->|no| OFF["Off: a hold never crosses this floor"]
+    F -->|yes| S{"Project's stored state on?"}
+    S -->|yes| ON["On"]
+    S -->|no| H{"Hold applies?"}
+    H -->|yes| ON
+    H -->|no| OFF2["Off"]
+```
+
+| Member | Answers |
+|---|---|
+| `source_label` | What one source is called in messages |
+| `for_project(db, project_id)` | `ModuleHold(sources, sub_components)` or `None` |
+| `for_organization(db, organization_id)` | Every held project, in a number of reads independent of the project count |
+
+- **Resolution.** `is_module_enabled_for_project` and `is_module_subcomponent_enabled` apply the hold, so every gate,
+  list and reconciliation agrees. Core adds whatever a named sub-component `requires`.
+- **Cost.** `for_project` is asked only when a stored switch is off, so a project with the module on pays nothing. A
+  provider returns after one read where it has nothing to hold, and never asks whether its own module is enabled.
+- **Switches.** The project switch routes refuse to turn a held module or part off (409 naming the sources) and report
+  `kept_on_by`. The stored switch is kept and decides again on release.
+- **Use warnings.** `services/module_use.py` counts the active projects using a module. The organisation settings ask
+  first when a hold applies (`GET .../modules/{key}/use-summary`); each server change has a `.../preview` route that runs
+  the change in a rolled-back savepoint and reports the organisations that would lose a module they use. A server role is
+  given an organisation's project count only if it also administers it. The project list filters by `module=key[:part]`.
+
 ## 3. `ModuleDefinition`: the contract
 
 Everything a module declares about itself is one `ModuleDefinition` value
@@ -395,6 +428,7 @@ class ModuleDefinition:
     policy_resolvers: tuple[PolicyResolver, ...] = ()  # which policy applies at each core engine seam (§4l16)
     profile_contributors: tuple[ProfileContributor, ...] = ()  # policy tables a governance profile can own (§4l17)
     managed_group_providers: tuple[ManagedGroupProvider, ...] = ()  # groups your module requires projects to hold (§4l18)
+    hold_provider: ModuleHoldProvider | None = None  # projects the module stays switched on in (§2c)
     health_providers: tuple[HealthProvider, ...] = ()  # how your record types report progress to governance health (§4l17)
     record_list_filters: tuple[RecordListFilter, ...] = ()  # named filters every record list offers (§4l17)
     record_column_contributors: tuple[RecordColumnContributor, ...] = ()  # read-only columns on every record list, export and report (§4l17)

@@ -58,8 +58,11 @@ test.describe("mobile: card/tile grids never overflow the viewport width", () =>
   test("Favourites card grid", async ({ page }) => {
     await loginAs(page, PERSONAS.orgAdminAlphaBeta.email);
     await page.goto("/projects");
+    // Favourites sort first, so the first star says whether the person already has one (a run stopped part way
+    // leaves it set); clicking it then would remove it and leave the grid empty.
     const star = page.getByRole("button", { name: /favourite/i }).first();
-    await star.click();
+    await expect(star).toBeVisible();
+    if ((await star.getAttribute("aria-label")) !== "Remove from favourites") await star.click();
     // ProjectListPage's toggleFavorite is an async PUT followed by a
     // reload() — click() only waits for the click event to dispatch, not
     // for that handler's promise to settle, so navigating right away can

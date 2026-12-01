@@ -2119,17 +2119,21 @@ export function ProjectAdminPage() {
               <ModuleSettingsList
                 items={projectModules.map((m) => {
                   const subComponents = projectModuleSubComponents[m.module_key] ?? [];
+                  const keptOn = m.kept_on_by?.length
+                    ? strings.common.moduleKeptOn(m.kept_on_label ?? "", m.kept_on_by)
+                    : null;
                   return {
                     key: m.module_key,
                     name: m.name,
-                    // The API lists only modules the organisation has enabled, so a module here
-                    // is always one this project may switch.
-                    hint: m.effective_enabled !== m.org_default_enabled
+                    // The API lists only modules the organisation has enabled, so a module here is one this project may
+                    // switch unless something keeps it on.
+                    hint: keptOn ?? (m.effective_enabled !== m.org_default_enabled
                       ? strings.admin.moduleOrgDefaultHint(m.org_default_enabled)
-                      : null,
+                      : null),
                     control: (
                       <ToggleSwitch
                         checked={m.effective_enabled}
+                        disabled={keptOn !== null}
                         label={strings.admin.moduleToggleLabel(m.name)}
                         onChange={(next) => toggleProjectModuleEnabled(m.module_key, next)}
                       />
@@ -2140,11 +2144,14 @@ export function ProjectAdminPage() {
                     subItems: subComponents.map((sub) => ({
                       key: sub.subcomponent_key,
                       name: sub.name,
-                      hint: sub.blocked_by.length > 0 ? strings.common.moduleSubComponentBlocked(sub.blocked_by) : undefined,
+                      hint: [
+                        sub.blocked_by.length > 0 ? strings.common.moduleSubComponentBlocked(sub.blocked_by) : null,
+                        sub.kept_on_by?.length ? strings.common.moduleKeptOn(sub.kept_on_label ?? "", sub.kept_on_by) : null,
+                      ].filter(Boolean).join(" ") || undefined,
                       control: (
                         <ToggleSwitch
                           checked={sub.effective_enabled}
-                          disabled={!m.effective_enabled}
+                          disabled={!m.effective_enabled || !!sub.kept_on_by?.length}
                           label={strings.admin.moduleSubComponentToggleLabel(m.name, sub.name)}
                           onChange={(next) => toggleProjectSubComponentEnabled(m.module_key, sub.subcomponent_key, next)}
                         />

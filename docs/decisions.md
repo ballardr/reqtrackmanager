@@ -21053,3 +21053,47 @@ Tests: `modules/traceability/tests/test_governance_required_groups.py`, the stor
   answer that the project switch withdraws required groups. Not yet built.
 - **Decided by: Agent.** A sub-phase before group approvers, because it affects every Enforced policy and an "only these
   may approve" restriction would otherwise be liftable the same way. Open choices are settled at its start.
+
+## Module 7 Phase 24b: Enforced profiles keep the module on (2026-12-01)
+
+Choices made at the start of the phase:
+
+- **Decided by: User.** An Enforced profile forces the module on, including in projects that already had it off and in
+  new projects. The project's stored switch is kept and applies again on release.
+- **Decided by: User** (against the recommendation of only the parts a profile holds policy for). Every part of the
+  module is kept on while any Enforced profile applies, whatever the profile contains.
+- **Decided by: User.** The organisation switch warns and asks for confirmation; it is not refused.
+- **Decided by: User.** A server-level change is never refused. Its warning says only that an organisation has active use
+  of the module. A project count, and a link to the project list showing those projects, appear where the person also
+  has the right to see that organisation's projects. Projects are not listed in the warning, which could be long.
+- **Decided by: Agent.** The organisation warning takes the same shape: the profiles by name, the number of projects and
+  the link, with no project list.
+- **Decided by: Agent.** "Active use" is a non-archived project in which the module is in effect, whether or not a
+  profile keeps it on, so an entitlement change that ends ordinary use warns too.
+- **Decided by: Agent.** The project list gains a "Module in use" filter (module or part), generic for every module,
+  as the destination of the link.
+- **Decided by: Agent.** The hold is a generic extension point (`ModuleDefinition.hold_provider`, `docs/modules.md`
+  §2c), applied above the project's switch and below entitlement and the organisation's switches. It is asked only when
+  a stored switch is off, so a project with the module on pays no extra reads.
+- **Decided by: Agent.** The warnings are given by the user interface. The change routes accept a direct API call with
+  no confirmation flag, as other module settings do; recorded in the access-control policy, Known Gap 15.
+- **Decided by: Agent.** The Overview of a profile says where an applying profile has no effect because the module or a
+  part is off (a Default or opted-in profile, or an organisation-level part switch).
+
+**Security review (identify, verify, remediate).** Authorization, tenant isolation, disclosure, audit.
+
+| Identified | Verified and remedied |
+|---|---|
+| Forcing a module on makes module role grants and permissions effective in a project where it was off | Intended. Only a holder of `manage_org_governance` creates an Enforced profile; every profile change is audited and required-group previews include the held projects |
+| A server role could learn profile or project names from a warning | The preview returns the organisation's name only; a project count only for a caller who administers that organisation. Tested |
+| A preview route changing state | Each runs in a savepoint that is always rolled back; tests assert the state is unchanged |
+| A hold crossing licensing | The hold is applied below entitlement and the organisation's switches; tested |
+| The project list filter revealing hidden projects | It narrows the caller's existing list only |
+| A server preview open to a wider role than the change | Each preview has the gate of its change route; the route-gate snapshot test lists them |
+| A personal access token releasing or imposing a hold | Unchanged: a change that would grant or withdraw access through required groups is refused for a token |
+
+Found and fixed on the way: the Favourites mobile browser test assumed no project was already a favourite, so it failed
+after an interrupted run.
+
+Tests: `tests/test_module_hold.py`, `modules/traceability/tests/test_governance_enforced_hold.py`, stories of the changed
+screens and `governance.spec.ts` ("Enforced profiles keep the module on").

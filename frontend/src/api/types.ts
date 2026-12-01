@@ -2619,6 +2619,37 @@ export interface ProjectModuleEnablement {
   org_hard_enabled: boolean;
   has_project_override: boolean;
   project_override_enabled: boolean | null;
+  /** The names of what keeps the module on in the project, so its switch cannot be turned off; empty or absent when
+   * the project's own switch decides. `kept_on_label` says what the names are. */
+  kept_on_by?: string[];
+  kept_on_label?: string | null;
+}
+
+/** Who actively uses a module or part in an organisation — `GET /orgs/{id}/modules/{module_key}/use-summary`. */
+export interface ModuleUse {
+  project_count: number;
+  kept_on_by: string[];
+  kept_on_label: string | null;
+}
+
+/** One organisation that would lose a module it uses (the `.../preview` routes of the server module settings).
+ * `project_count` is `null` unless the viewer administers the organisation. */
+export interface ModuleUseLoss {
+  organization_id: string;
+  organization_name: string;
+  module_key: string;
+  module_name: string;
+  project_count: number | null;
+}
+
+export interface ModuleUseLosses {
+  losses: ModuleUseLoss[];
+}
+
+/** One choice of the project list's "Module in use" filter — `GET /projects/module-filter-options`. */
+export interface ModuleFilterOption {
+  value: string;
+  label: string;
 }
 
 /** One sub-component a module declares, as seen from one project (Platform Foundations) — `GET/PUT /projects/{id}/
@@ -2638,6 +2669,9 @@ export interface ProjectModuleSubComponent {
   /** Display names of the sub-components it requires that are not in effect in the project; empty when nothing
    * blocks it. While any is listed `effective_enabled` is false whatever its own switch says. */
   blocked_by: string[];
+  /** As on `ProjectModuleEnablement`. */
+  kept_on_by?: string[];
+  kept_on_label?: string | null;
 }
 
 /** One currently-enabled module, as returned by `GET /projects/{id}/enabled-

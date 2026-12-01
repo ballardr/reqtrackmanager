@@ -40,6 +40,7 @@ from app.schemas.org import (
     ModuleFrontendManifestOut,
     ModuleSubComponentDefaultUpdate,
     ModuleSubComponentOut,
+    ModuleUseOut,
     OrgAdvancedSettingsOut,
     OrgAdvancedSettingsUpdate,
     OrganizationOut,
@@ -54,7 +55,7 @@ from app.schemas.org import (
     ScimTokenStatusOut,
 )
 from app.security import create_module_frame_token, generate_scim_token
-from app.services import managed_grants
+from app.services import managed_grants, module_use
 from app.services.audit import log_event
 from app.services.codes import change_organization_code, set_policy
 from app.services.email import SmtpOverride, send_email
@@ -394,6 +395,35 @@ def update_org_module_enablement(
         entitled=True, enabled=row.enabled, default_project_enabled=row.default_project_enabled,
         default_enabled=definition.default_enabled,
         frontend_manifest=ModuleFrontendManifestOut(**vars(manifest)) if manifest else None,
+    )
+
+
+@router.get("/{organization_id}/modules/{module_key}/use-summary", response_model=ModuleUseOut)
+def get_org_module_use(
+    organization_id: UUID,
+    module_key: str,
+    subcomponent_key: str | None = None,
+    current_user: User = Depends(require_org_role(OrgRole.ORG_ADMIN)),
+    db: Session = Depends(get_db),
+):
+    """Who actively uses a module, or one of its sub-components, in this organisation, and what keeps it on in some of
+    those projects: what the settings page warns with before it is switched off. It carries a count and the names of
+    the holds, not the project list, which the project list's module filter gives.
+
+    404 on an unregistered `module_key`, or a `subcomponent_key` the module does not declare.
+    """
+    if db.get(Organization, organization_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Organisation not found.")
+    definition = get_module_registry().get(module_key)
+    if definition is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Module not found.")
+    if subcomponent_key is not None and not any(s.key == subcomponent_key for s in definition.sub_components):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Sub-component not found.")
+    using = module_use.projects_using(db, organization_id, module_key, subcomponent_key)
+    kept_on_by = module_use.kept_on_by(db, organization_id, module_key, using, subcomponent_key)
+    return ModuleUseOut(
+        project_count=len(using), kept_on_by=kept_on_by,
+        kept_on_label=module_use.kept_on_label(module_key) if kept_on_by else None,
     )
 
 

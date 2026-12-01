@@ -189,12 +189,17 @@ def _profile_outs(db: Session, organization_id: UUID, wanted: Sequence[Governanc
 def _detail(db: Session, profile: GovernanceProfile) -> ProfileDetailOut:
     """The profile with its effect on every project of the organisation it reaches."""
     base = _profile_outs(db, profile.organization_id, [profile])[0]
+    reached = [
+        (project, outcome, choice) for project, outcome, choice in profile_resolution.profile_impact(db, profile)
+        if outcome is not ProfileOutcome.NOT_TARGETED
+    ]
+    gaps = profiles.effect_gaps(db, profile.id, [project.id for project, outcome, _ in reached if outcome.applies])
     projects = [
         ProfileProjectOut(
             project_id=project.id, project_name=project.name, outcome=outcome, applies=outcome.applies, choice=choice,
+            module_on=gaps.get(project.id, (True, []))[0], parts_off=gaps.get(project.id, (True, []))[1],
         )
-        for project, outcome, choice in profile_resolution.profile_impact(db, profile)
-        if outcome is not ProfileOutcome.NOT_TARGETED
+        for project, outcome, choice in reached
     ]
     return ProfileDetailOut(**base.model_dump(), projects=projects)
 

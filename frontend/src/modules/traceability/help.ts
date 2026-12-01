@@ -10,7 +10,7 @@
 export const GOVERNANCE_HELP = {
   profileMode: [
     "How the profile reaches the projects it targets.",
-    "Enforced: binds every targeted project; only a named exemption lifts it.",
+    "Enforced: binds every targeted project and keeps Traceability & Governance and all its parts switched on there; only a named exemption lifts it.",
     "Default: applies to every targeted project unless the project opts out.",
     "Opt-in: applies only to a targeted project that chooses it.",
   ].join("\n"),

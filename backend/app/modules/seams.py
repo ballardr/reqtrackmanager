@@ -598,6 +598,42 @@ class HealthProvider:
 
 
 @dataclass(frozen=True)
+class ModuleHold:
+    """Why a module is kept switched on for one project, whatever the project's own switches say.
+
+    Attributes:
+        sources: The names of what keeps it on, in display order; never empty.
+        sub_components: The module's own sub-component keys kept on with it. Whatever they require is kept on too.
+    """
+
+    sources: tuple[str, ...]
+    sub_components: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
+class ModuleHoldProvider:
+    """A module's demand that it stays switched on in some projects (`ModuleDefinition.hold_provider`), applied by the
+    registry's state resolution and by the routes that change module switches.
+
+    A hold never crosses the organisation's floor: entitlement and the organisation's own switches decide first. The
+    functions read the database only and must not ask whether their own module or its sub-components are enabled, which
+    would recurse into the resolution that is asking.
+
+    Attributes:
+        source_label: What one source is, in formal words, for the messages that name sources ("Enforced governance
+            profile").
+        for_project: `(db, project_id)` returns the project's hold, or `None`. It is asked only when a project's stored
+            state is off, so it must cost one read for an organisation with nothing to hold.
+        for_organization: `(db, organization_id)` returns every held project of the organisation with its hold, in a
+            number of reads that does not grow with the number of projects.
+    """
+
+    source_label: str
+    for_project: Callable[[Session, uuid.UUID], ModuleHold | None]
+    for_organization: Callable[[Session, uuid.UUID], Mapping[uuid.UUID, ModuleHold]]
+
+
+@dataclass(frozen=True)
 class RuleConditionField:
     """One property of a record that a traceability rule's "applies when" condition may test.
 

@@ -43,8 +43,10 @@ When a requirement stops applying, through an exemption, an opt-out, a change of
 - A project group the profile defined stays, with its members, and is the project's to manage. If the requirement applies again, the same group is used.
 - A **project manager** role whose withdrawal would leave the project without a manager stays, as an ordinary grant.
 
+A project cannot switch off Traceability & Governance, or its Required groups part, while an [Enforced profile keeps them on](./profiles.md#an-enforced-profile-keeps-the-module-on). Under a Default or Opt-in profile, switching either off in a project withdraws the groups required there.
+
 :::caution
-Switching Traceability & Governance, or its Required groups part, off in a project withdraws the groups required there, as it ends every other governance policy in that project.
+Switching the module, or its Required groups part, off for the whole organisation, or withdrawing it at server level, withdraws the required groups' roles in every affected project, whatever the profile's mode.
 :::
 
 ## Names, deletion and copies

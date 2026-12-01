@@ -2,11 +2,11 @@
 
 **Status:** planned 2026-11-30, awaiting the User's review. Work starts in December 2026, from `main`, after the traceability branch has merged. **Delivery:** one plan, one pull request (**Decided by: User**). **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
 
-Scope: diagram editing (text input, auto placement, line anchors, peeking), navigation consistency, the wording of workflow statuses, the Delivery status tables, the MCP server's defects and missing stage, phase, ordering, action and configuration tools, member handles and member role visibility.
+Scope: diagram editing (text input, auto placement, line anchors, peeking), navigation consistency, the wording of workflow statuses, the Delivery status tables, the MCP server's defects and missing stage, phase, ordering, action and configuration tools, member handles, member role visibility, delegated group managers and group change history.
 
 ## Status / Resume Here
 
-0 / 24 phases complete.
+0 / 26 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
@@ -15,6 +15,8 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 | 3 | MCP: transport and proxy | Redirect to plain HTTP, sign-in page URL, documented nginx block | [ ] |
 | 4 | People: organisation-unique handles | Name fields and a generation rule per organisation; can be turned off | [ ] |
 | 5 | People: member role visibility | Project setting; an organisation can enforce the limit | [ ] |
+| 5b | People: delegated group managers | Organisation and project groups | [ ] |
+| 5c | People: group change audit and history | Closes gaps in what is recorded today | [ ] |
 | 6 | MCP: missing lookups, Decision drafting, response size | | [ ] |
 | 7 | MCP: read how a project is configured | | [ ] |
 | 8 | MCP: toolset filtering | | [ ] |
@@ -41,13 +43,14 @@ flowchart LR
         P1[1 Schemas] --> P2[2 Behaviour] --> P3[3 Transport] --> P6[6 Lookups] --> P7[7 Configuration] --> P8[8 Toolsets] --> P9[9 Stages] --> P10[10 Actions]
     end
     subgraph People
-        P4[4 Handles] --> P5[5 Role visibility]
+        P4[4 Handles] --> P5[5 Role visibility] --> P5b[5b Group managers] --> P5c[5c Group history]
     end
     subgraph Diagrams
         P11[11 Anchors] --> P12[12 Placement] --> P13[13 Text API] --> P14[14 Text editor] --> P15[15 Mermaid]
         P12 --> P16[16 Peek]
     end
     P5 --> P6
+    P5c --> P20
     P10 --> P20[20 AI check]
     P15 --> P20
     P16 --> P20
@@ -86,6 +89,11 @@ Checked against the code on `feature/traceability` (2026-11-30). "Read" means es
 | **User report:** dropdown widths | Each phase picker takes the width of the longest option in its own row's workflow (`autoWidth`), so widths differ down a column. The approval separation and people import tables use the same setting with options that can differ by row | Screenshot; code read |
 | **User report:** wording | A project that names stages "Phase" shows "Phase" and "Current phase" meaning different things. The workflow sense of "phase" is released and appears in screens, notifications, documentation and API descriptions | Screenshot; code searched |
 | Read-only status | A person who cannot move a stage or track is shown a disabled dropdown, against the style guide's "no permission, no item" | Code read |
+| **User request:** group managers | Only an organisation administrator can change an organisation group's members. No group has a manager of its own | Code read |
+| **New:** directory-synced groups | A member added manually to a synced group is accepted, then removed at that person's next sign-in | Code read |
+| **New:** unrecorded membership changes | Single sign-on group sync changes membership with no audit entry. Leaving, removal from or deactivation in an organisation removes group memberships under an organisation-role entry only | Code read |
+| **New:** incomplete entries | Directory provisioning (SCIM) records that a group was created, replaced or patched, not who was added or removed, or the old name | Code read |
+| **New:** no organisation group history | Project group changes appear in the project's History page. Organisation group changes are recorded but no screen or API reads them | Code read; routes searched |
 
 Objections to the requests, and where they ended:
 
@@ -95,6 +103,7 @@ Objections to the requests, and where they ended:
 - **No idempotency keys.** A clear conflict on a duplicate name makes retries safe with far less machinery.
 - **Moving a requirement between projects is not in this plan** (**Decided by: User**): codes, links, history and permissions need their own design.
 - **One pull request delays an urgent fix.** Module tools stay unusable until the whole plan merges. Phases 1 to 3 are kept self-contained so they can be split off if that changes.
+- **Managing members is granting access** (**Decided by: User**: allow it and make it visible). A manager can add anyone, including themselves, to a group that holds roles, including roles granted after the manager was appointed.
 
 ## Decisions
 
@@ -132,6 +141,15 @@ Objections to the requests, and where they ended:
 | D30 | A workflow position is called a **status** wherever a person reads it. API fields, addresses and stored keys keep `phase` | User |
 | D31 | The component table's State column becomes **Notes**, and a stage's status is written **{Stage} status** where a record's own Status is also shown | User |
 | D32 | A person who cannot change a stage's or track's status sees the value as text, with no dropdown | User |
+| D33 | An organisation or project group can have optional managers, each a user or a group | User |
+| D34 | A manager changes members. A manager appoints managers only where whoever appointed them allowed it | User |
+| D35 | A manager may add anyone, themselves included; the access this grants is shown and every change audited | User |
+| D36 | Managers apply to organisation groups and project groups | User |
+| D37 | Managing a group does not extend to the groups nested inside it | User |
+| D38 | The right to appoint managers covers adding, changing and removing them, and can be passed on. A manager without it can only remove themselves. Administrators can always do all of it | Agent |
+| D39 | Creating, deleting, directory sync and the role granted by single sign-on stay with the people who have them today | Agent |
+| D40 | Group changes are audited, and a group's change history can be seen | User |
+| D41 | History is for organisation groups and project groups. It is readable by administrators and the group's managers; the project History page keeps its present audience | Agent |
 
 ## Phase specs
 
@@ -209,6 +227,48 @@ Every phase: tests as listed, plus the standing checklist.
   - The setting travels in both bundles and template projects.
 - **Policy:** access control; identify, verify, remediate review; update the policy.
 - **Tests:** each level and the enforced case, inheritance through nested projects, tokens limited to projects, no email in the response; Storybook and Playwright.
+
+### 5b. People: delegated group managers
+
+- **Why:** the people who know who belongs to a team are often not administrators (D33).
+- **Risk addressed:** out-of-date membership, or the administrator role handed out only so that someone can maintain a list.
+- **Outcome:** a named user or group maintains a group's members without any other administrative right.
+- **Scope:**
+  - One shared mechanism for both kinds of group: manager entries (group, principal, **may appoint managers**). None by default.
+
+    | Group | Who can be a manager | Who can always set managers |
+    | --- | --- | --- |
+    | Organisation group | User or organisation group of the organisation, including the group itself | Organisation administrator |
+    | Project group | User, organisation group, or group of the same project | Whoever manages the project's groups today |
+
+  - A group as manager means its effective members. A person matched by several entries has the right to appoint if any entry gives it.
+  - A manager adds and removes members (users and nested groups). Appointing follows D34 and D38; nothing else changes (D39).
+  - The existing guards apply to a manager unchanged: same organisation, active account, no cycle, a project keeps a project manager, required groups and module removal hooks.
+  - A directory-synced group: its user members cannot be changed manually by anyone (the screen says why); managers still maintain nested groups and managers.
+  - Visibility (D35): the group lists its managers and the access it grants (including through parent groups); a screen that grants a role to a managed group says it has managers.
+  - A place for a manager who is not an administrator: **Groups I manage**, using the same member editor as the administration screens.
+  - Entries are removed with the user, group or organisation membership they name; they never block a deletion.
+  - Manager and member changes are audited as phase 5c describes. Personal access tokens stay refused.
+  - Managers travel in the organisation and project bundles and in template projects. Seed data includes an example.
+- **Policy:** access control; identify, verify, remediate review; update the policy.
+- **Tests:** each right and its absence, passing the right on, group managers and nested membership, no inheritance to nested groups, another organisation refused, every existing guard as a manager, synced groups, bundle round trip; Storybook and Playwright.
+
+### 5c. People: group change audit and history
+
+- **Why:** a group carries access, so who changed it and when must be answerable (D40), more so once managers who are not administrators change it.
+- **Risk addressed:** access gained or lost with no record, and a record that only a database query can read.
+- **Outcome:** every change to a group is recorded, and its history is readable in the product.
+- **Scope:**
+  - Recorded: create, rename, delete; users and nested groups added or removed; managers and their rights; roles of every kind granted to or removed from the group; directory sync settings and the role granted by single sign-on.
+  - Each entry names the group, what changed (before and after), who did it, and the source: manual, single sign-on, directory provisioning, import, template or an organisation membership change. One entry per member per group.
+  - Close every unrecorded path, including those under Findings, import and template creation, and module routes. One shared service writes membership changes, and a test fails a write outside it.
+  - **History** on each group, for organisation and project groups, with filters (time, kind, person) and export; an organisation-wide group history, which includes deleted groups. Reuse the History page's list and export (D41).
+  - A person's own entry in the project History page and in a group's history read the same.
+  - Entries hold identifiers, with names resolved when read, so an erased person is not named by a new entry.
+  - Entries written before this phase are shown as they are; unrecorded past changes cannot be recovered, and the documentation says so.
+  - History lasts as long as the audit retention period (one year in the retention policy), stated on the screen's help.
+- **Policy:** access control, logging and retention; identify, verify, remediate review; update the policies.
+- **Tests:** each change from each source records one entry, no entry for a change with no effect, who may read, another organisation refused, deleted groups; Storybook and Playwright.
 
 ### 6. MCP: missing lookups, Decision drafting, response size
 
@@ -424,11 +484,11 @@ flowchart TB
 
 - **Why:** the published documentation must describe the product as reviewed.
 - **Risk addressed:** wrong setup instructions (including the proxy block) and undocumented features.
-- **Outcome:** pages updated for diagram text, placement, anchors, peeking, navigation, MCP tools, toolsets and deployment; glossary terms; screenshots where a page needs them; the performance pages reviewed.
+- **Outcome:** pages updated for diagram text, placement, anchors, peeking, navigation, group managers and history, MCP tools, toolsets and deployment; glossary terms; screenshots where a page needs them; the performance pages reviewed.
 
 ### S. Security review
 
-- **Why / risk:** vulnerable dependencies and new surface (text and Mermaid parsers, people lookup, handles, role visibility, configuration read, stage-move gate, proxy headers, port binding).
+- **Why / risk:** vulnerable dependencies and new surface (text and Mermaid parsers, people lookup, handles, role visibility, group managers, group history, configuration read, stage-move gate, proxy headers, port binding).
 - **Outcome:** Dependabot, code-scanning and scan findings fixed; dependencies and pinned Actions upgraded; identify, verify, remediate for those areas; outcome in `docs/decisions.md`; policies' known gaps updated.
 
 ### C. Local CI test review

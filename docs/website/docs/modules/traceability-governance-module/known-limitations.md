@@ -22,7 +22,8 @@ sidebar_position: 63
 - **Exceptions take no links.** An exception names its record and rule in its own fields.
 - **An approval policy editor can make themselves an approver.** A holder of a governance permission can name a role they hold. Approval separation still applies, and each change is audited.
 - **Policy only adds.** A project cannot relax an organisation's profile, and a profile cannot remove a default approver.
-- **An Enforced profile can be lifted only by an exemption,** which an organisation administrator or Organisation Governance Manager adds. A server administrator has no bypass.
+- **A project cannot lift an Enforced profile.** Within a project it is lifted only by an exemption, which an organisation administrator or Organisation Governance Manager adds. A server administrator has no bypass.
+- **Switching the module off above the project lifts every profile.** An organisation administrator, or a server administrator through entitlement, can switch it off after a confirmation. The confirmation is part of the screens; a direct API call changes the switch without it.
 - **An import never relaxes an Enforced profile.** A project import carries no exemption and cannot choose away an Enforced profile.
 - **A project's choice does not reach its nested projects.** Reach down the hierarchy is the organisation's decision.
 - **Health shows counts, never titles.** A person without permission to view a record type sees no figure for it.

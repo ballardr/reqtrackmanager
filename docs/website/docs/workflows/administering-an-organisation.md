@@ -153,6 +153,8 @@ Configure an identity provider for the organisation under **SSO** — see [API &
 - **Available, off for new projects** — projects start without it but a project admin can turn it on.
 - **On for new projects** — projects start with it; a project admin can turn it off.
 
+Where something keeps a module on in some projects, such as an [Enforced governance profile](../modules/traceability-governance-module/profiles.md#an-enforced-profile-keeps-the-module-on), choosing **Off** first asks for confirmation, naming what does, with the number of projects using the module and a link to them.
+
 A default only applies to projects created afterwards — changing it never switches a module on or off in an existing project. Sub-components (as of this writing, only [Context & Strategy](../modules/context-strategy-module/overview.md)'s, one per artefact type) sit behind a collapsed summary under their module, each with the same dropdown.
 
 | Organisation admin: Modules |

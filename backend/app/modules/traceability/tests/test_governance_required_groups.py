@@ -309,7 +309,8 @@ def test_targets_and_moving_a_project_under_a_targeted_parent(world):
 
 
 def test_switching_the_module_or_the_part_off_withdraws_and_on_restores(world):
-    profile = world.profile()
+    # A Default profile follows the project's switches; an Enforced one locks them (test_governance_enforced_hold).
+    profile = world.profile(mode="default")
     world.require(profile, org_group=world.org_group)
     project_url = f"/api/v1/projects/{world.project['id']}/modules/{TRACEABILITY_MODULE_KEY}"
     off = world.client.put(f"{project_url}/enablement", json={"enabled": False}, headers=world.headers)

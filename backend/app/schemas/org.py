@@ -510,6 +510,9 @@ class ProjectModuleEnablementOut(BaseModel):
     in" from "off because the organisation hard-disabled it, no override helps", and disable the "turn on"
     direction of its toggle only in the latter case, with an explanatory hint (as the org admin Modules page's
     `moduleNotEntitledHint`/`moduleNotImplementedHint`).
+
+    `kept_on_by` names what keeps the module on in this project (`kept_on_label` says what those are), so its
+    switch cannot be turned off; empty when the project's own switch decides.
     """
 
     module_key: str
@@ -519,6 +522,8 @@ class ProjectModuleEnablementOut(BaseModel):
     org_hard_enabled: bool
     has_project_override: bool
     project_override_enabled: bool | None = None
+    kept_on_by: list[str] = []
+    kept_on_label: str | None = None
 
 
 class ProjectModuleEnablementUpdate(BaseModel):
@@ -575,6 +580,7 @@ class ProjectModuleSubComponentOut(BaseModel):
     module and this sub-component both on) — `False` means no project
     value can turn it on. Mirrors `ProjectModuleEnablementOut`. `blocked_by` names the sub-components it requires
     that are not in effect in the project, so it has no effect until they are; empty when nothing blocks it.
+    `kept_on_by` and `kept_on_label` are as on `ProjectModuleEnablementOut`.
     """
 
     module_key: str
@@ -586,6 +592,8 @@ class ProjectModuleSubComponentOut(BaseModel):
     has_project_override: bool
     project_override_enabled: bool | None = None
     blocked_by: list[str] = []
+    kept_on_by: list[str] = []
+    kept_on_label: str | None = None
 
 
 class ProjectModuleSubComponentEnablementUpdate(BaseModel):
@@ -594,6 +602,33 @@ class ProjectModuleSubComponentEnablementUpdate(BaseModel):
     update_project_module_subcomponent_enablement`."""
 
     enabled: bool
+
+
+class ModuleUseOut(BaseModel):
+    """Who actively uses a module, or one of its parts, in an organisation
+    (`GET /orgs/{id}/modules/{module_key}/use-summary`): the number of active projects it is in effect in, and the
+    names of what keeps it on in some of them (`kept_on_label` says what those are)."""
+
+    project_count: int
+    kept_on_by: list[str] = []
+    kept_on_label: str | None = None
+
+
+class ModuleUseLossOut(BaseModel):
+    """One organisation that actively uses a module a server-level change would switch off for it.
+    `project_count` is given only to a caller who administers that organisation."""
+
+    organization_id: UUID
+    organization_name: str
+    module_key: str
+    module_name: str
+    project_count: int | None = None
+
+
+class ModuleUseLossesOut(BaseModel):
+    """The active use a server-level change would end, by organisation and module name."""
+
+    losses: list[ModuleUseLossOut]
 
 
 class ModuleRoleDefinitionOut(BaseModel):

@@ -39,6 +39,8 @@ from app.modules.seams import (
     HealthProvider,
     ManagedGroupProvider,
     ModuleAdministrativePermission,
+    ModuleHold,
+    ModuleHoldProvider,
     PolicyResolver,
     ProfileContributor,
     RecordColumnContributor,
@@ -2632,6 +2634,8 @@ class ModuleDefinition:
             (`get_stage_workflow_references`). `None` for a module that refers to none.
         managed_group_providers: `ManagedGroupProvider`s: groups the module requires projects to hold, with their roles
             (`get_managed_group_providers`; granted and locked by `services.managed_grants`).
+        hold_provider: A `ModuleHoldProvider` naming the projects in which the module stays switched on, with why
+            (`project_module_hold`).
     """
 
     key: str
@@ -2730,6 +2734,7 @@ class ModuleDefinition:
     record_column_contributors: tuple[RecordColumnContributor, ...] = field(default=())
     stage_workflow_references: Callable[[Session, uuid.UUID], list[str]] | None = None
     managed_group_providers: tuple[ManagedGroupProvider, ...] = field(default=())
+    hold_provider: ModuleHoldProvider | None = None
 
     def __post_init__(self) -> None:
         """Rejects a sub-component `requires` list that names an unknown key, the sub-component itself or forms a cycle,
@@ -3146,6 +3151,9 @@ def is_module_enabled_for_project(db: Session, project_id: uuid.UUID, module_key
        a module registered after the project was created reaches this tier
        (projects get rows at creation, `snapshot_project_module_state`, and
        before an org default changes, `freeze_projects_module_default`).
+    4. A module whose stored state is off is still on while a hold applies
+       (`project_module_hold`). The stored row is kept and decides again once
+       the hold is released.
 
     Write-time validation (`routers.projects.module_roles.update_project_module_enablement`)
     rejects `enabled=True` only when tier 1 is `False`. A stale override row is
@@ -3181,13 +3189,48 @@ def is_module_enabled_for_project(db: Session, project_id: uuid.UUID, module_key
         return False
 
     project_override = _project_module_override(db, project_id, module_key)
-    if project_override is not None:
-        # Floor already confirmed True above — a project's own choice is
-        # symmetric from here: it may widen past the organisation's own
-        # `default_project_enabled`, or narrow below it, either way.
-        return project_override.enabled
+    # Floor already confirmed True above — a project's own choice is
+    # symmetric from here: it may widen past the organisation's own
+    # `default_project_enabled`, or narrow below it, either way.
+    own = project_override.enabled if project_override is not None else resolve_default_project_enabled(db, organization_id, module_key)
+    # The hold is asked only when the stored state is off, so a project with the module on costs nothing more.
+    return own or project_module_hold(db, project_id, module_key) is not None
 
-    return resolve_default_project_enabled(db, organization_id, module_key)
+
+@scoped_memo
+def project_module_hold(db: Session, project_id: uuid.UUID, module_key: str) -> ModuleHold | None:
+    """What keeps `module_key` switched on in the project (`ModuleDefinition.hold_provider`), with the sub-components
+    kept on and everything they require.
+
+    The organisation's floor is not judged here: a caller that needs the effective state asks
+    `is_module_enabled_for_project`, which applies the floor first.
+
+    Args:
+        db: An active database session.
+        project_id: The project.
+        module_key: The module's registry key.
+
+    Returns:
+        The hold, or `None` when nothing keeps the module on or it declares no `hold_provider`.
+    """
+    definition = get_module(module_key)
+    if definition is None or definition.hold_provider is None:
+        return None
+    hold = definition.hold_provider.for_project(db, project_id)
+    return None if hold is None else ModuleHold(hold.sources, with_required_sub_components(definition, hold.sub_components))
+
+
+def with_required_sub_components(definition: ModuleDefinition, keys: Collection[str]) -> frozenset[str]:
+    """`keys` with every sub-component they `requires`, directly or indirectly."""
+    declared = {sub.key: sub for sub in definition.sub_components}
+    found: set[str] = set()
+    stack = [key for key in keys if key in declared]
+    while stack:
+        key = stack.pop()
+        if key not in found:
+            found.add(key)
+            stack.extend(declared[key].requires)
+    return frozenset(found)
 
 
 def _find_subcomponent_definition(module_key: str, subcomponent_key: str) -> ModuleSubComponentDefinition | None:
@@ -3256,7 +3299,9 @@ def is_module_subcomponent_enabled(
     3. The project's own `ProjectModuleSubComponentEnablement` row. Projects
        get one at creation (`snapshot_project_module_state`) and before an org
        default changes (`freeze_projects_subcomponent_default`).
-    4. No project row -> the organisation's `default_project_enabled`.
+    4. No project row -> the organisation's `default_project_enabled`. A
+       sub-component a hold names (`project_module_hold`) is on where 3 or 4
+       would leave it off.
     5. Whatever the result of 2b to 4, `False` while any sub-component it `requires` is not in effect.
 
     Unregistered keys resolve to `False`, not an error.
@@ -3300,6 +3345,9 @@ def _project_subcomponent_in_effect(
     else:
         project_override = _project_subcomponent_override(db, project_id, module_key, subcomponent_key)
         own = project_override.enabled if project_override is not None else org_default_project_enabled
+        if not own:
+            hold = project_module_hold(db, project_id, module_key)
+            own = hold is not None and subcomponent_key in hold.sub_components
     return own and not unmet_subcomponent_requirements(db, project_id, module_key, subcomponent_key)
 
 

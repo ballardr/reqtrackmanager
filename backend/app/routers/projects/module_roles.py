@@ -30,6 +30,7 @@ from app.modules.registry import (
     is_module_enabled_for_project,
     is_module_subcomponent_enabled,
     list_enabled_module_roles,
+    project_module_hold,
     resolve_default_project_enabled,
     resolve_org_subcomponent_state,
     unmet_subcomponent_requirements,
@@ -47,7 +48,7 @@ from app.schemas.org import (
     ProjectModuleSubComponentOut,
 )
 from app.security import create_module_frame_token
-from app.services import managed_grants
+from app.services import managed_grants, module_use
 from app.services.audit import log_event
 from app.services.notifications import notify
 from app.services.rbac import (
@@ -161,6 +162,37 @@ def list_project_enabled_modules(
     return result
 
 
+def _project_module_out(
+    db: Session, project: Project, definition, project_row: ProjectModuleEnablement | None,
+) -> ProjectModuleEnablementOut:
+    """Builds one `ProjectModuleEnablementOut`. `effective_enabled` and `org_default_enabled` come from the real
+    resolution functions, not the raw rows, so a read matches what `require_project_module_enabled` enforces
+    (entitlement is a ceiling both `is_module_enabled_for_project` and `is_module_enabled` apply; a stale override
+    row would misreport "enabled" for a de-entitled module).
+
+    Args:
+        db: An active database session.
+        project: The project being viewed.
+        definition: The registered `ModuleDefinition`.
+        project_row: This project's own row for the module, if any.
+
+    Returns:
+        The response model.
+    """
+    org_hard_enabled = is_module_enabled(db, project.organization_id, definition.key)
+    hold = project_module_hold(db, project.id, definition.key) if org_hard_enabled else None
+    return ProjectModuleEnablementOut(
+        module_key=definition.key, name=definition.name,
+        effective_enabled=is_module_enabled_for_project(db, project.id, definition.key),
+        org_default_enabled=resolve_default_project_enabled(db, project.organization_id, definition.key),
+        org_hard_enabled=org_hard_enabled,
+        has_project_override=project_row is not None,
+        project_override_enabled=project_row.enabled if project_row is not None else None,
+        kept_on_by=list(hold.sources) if hold is not None else [],
+        kept_on_label=module_use.kept_on_label(definition.key) if hold is not None else None,
+    )
+
+
 @router.get("/{project_id}/modules", response_model=list[ProjectModuleEnablementOut])
 def list_project_modules(
     project_id: UUID,
@@ -189,16 +221,7 @@ def list_project_modules(
         )
     }
     return [
-        ProjectModuleEnablementOut(
-            module_key=definition.key, name=definition.name,
-            effective_enabled=is_module_enabled_for_project(db, project_id, definition.key),
-            org_default_enabled=resolve_default_project_enabled(db, project.organization_id, definition.key),
-            org_hard_enabled=is_module_enabled(db, project.organization_id, definition.key),
-            has_project_override=definition.key in project_rows,
-            project_override_enabled=(
-                project_rows[definition.key].enabled if definition.key in project_rows else None
-            ),
-        )
+        _project_module_out(db, project, definition, project_rows.get(definition.key))
         for definition in get_module_registry().values()
         if is_module_enabled(db, project.organization_id, definition.key)
     ]
@@ -254,24 +277,13 @@ def get_project_module_enablement(
     if definition is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Module not found.")
 
-    # `effective_enabled`/`org_default_enabled` come from the real resolution functions, not the raw rows
-    # below, so this read matches what `require_project_module_enabled` enforces (entitlement is a ceiling both
-    # `is_module_enabled_for_project` and `is_module_enabled` apply; a stale override row would misreport
-    # "enabled" for a de-entitled module).
     project_row = db.scalar(
         select(ProjectModuleEnablement).where(
             ProjectModuleEnablement.project_id == project_id,
             ProjectModuleEnablement.module_key == module_key,
         )
     )
-    return ProjectModuleEnablementOut(
-        module_key=module_key, name=definition.name,
-        effective_enabled=is_module_enabled_for_project(db, project_id, module_key),
-        org_default_enabled=resolve_default_project_enabled(db, project.organization_id, module_key),
-        org_hard_enabled=is_module_enabled(db, project.organization_id, module_key),
-        has_project_override=project_row is not None,
-        project_override_enabled=project_row.enabled if project_row is not None else None,
-    )
+    return _project_module_out(db, project, definition, project_row)
 
 
 @router.put("/{project_id}/modules/{module_key}/enablement", response_model=ProjectModuleEnablementOut)
@@ -294,8 +306,9 @@ def update_project_module_enablement(
     Entitlement and the organisation's hard `enabled` flag are an absolute floor this override cannot cross
     upward, enforced at write time: `enabled=True` is rejected (400) if `is_module_enabled(db,
     project.organization_id, module_key)` is `False` (the organisation is not entitled, or has hard-disabled
-    it). `enabled=False` (narrowing) is always allowed. A module the organisation merely defaults off for new
-    projects (`default_project_enabled=False`, still hard-`enabled=True`) is not rejected: a project may opt in.
+    it). `enabled=False` (narrowing) is allowed unless something keeps the module on for the project
+    (`project_module_hold`), which refuses it with 409 naming what does. A module the organisation merely defaults off
+    for new projects (`default_project_enabled=False`, still hard-`enabled=True`) is not rejected: a project may opt in.
 
     404s if `module_key` isn't registered.
     """
@@ -308,6 +321,12 @@ def update_project_module_enablement(
             "This module is disabled for your organisation — ask an organisation admin to enable it before "
             "setting a project override.",
         )
+    if not payload.enabled and is_module_enabled(db, project.organization_id, module_key):
+        hold = project_module_hold(db, project_id, module_key)
+        if hold is not None:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT, module_use.kept_on_message(definition.name, module_key, hold.sources),
+            )
 
     row = db.scalar(
         select(ProjectModuleEnablement).where(
@@ -332,13 +351,7 @@ def update_project_module_enablement(
     db.commit()
     db.refresh(row)
 
-    return ProjectModuleEnablementOut(
-        module_key=module_key, name=definition.name,
-        effective_enabled=is_module_enabled_for_project(db, project_id, module_key),
-        org_default_enabled=resolve_default_project_enabled(db, project.organization_id, module_key),
-        org_hard_enabled=is_module_enabled(db, project.organization_id, module_key),
-        has_project_override=True, project_override_enabled=row.enabled,
-    )
+    return _project_module_out(db, project, definition, row)
 
 
 def _project_subcomponent_out(
@@ -361,6 +374,7 @@ def _project_subcomponent_out(
     org_enabled, org_default_project_enabled = resolve_org_subcomponent_state(
         db, project.organization_id, module_key, sub.key,
     ) or (False, False)
+    hold_sources, hold_label = _subcomponent_hold(db, project, module_key, sub.key)
     return ProjectModuleSubComponentOut(
         module_key=module_key, subcomponent_key=sub.key, name=sub.name,
         effective_enabled=is_module_subcomponent_enabled(db, project.id, module_key, sub.key),
@@ -369,7 +383,20 @@ def _project_subcomponent_out(
         has_project_override=project_row is not None,
         project_override_enabled=project_row.enabled if project_row is not None else None,
         blocked_by=[needed.name for needed in unmet_subcomponent_requirements(db, project.id, module_key, sub.key)],
+        kept_on_by=hold_sources, kept_on_label=hold_label,
     )
+
+
+def _subcomponent_hold(db: Session, project: Project, module_key: str, subcomponent_key: str) -> tuple[list[str], str | None]:
+    """What keeps one sub-component on in the project, and what those are called; `([], None)` when nothing does or the
+    organisation has the module or the sub-component off (a hold never crosses that floor)."""
+    org_state = resolve_org_subcomponent_state(db, project.organization_id, module_key, subcomponent_key)
+    if org_state is None or not org_state[0] or not is_module_enabled(db, project.organization_id, module_key):
+        return [], None
+    hold = project_module_hold(db, project.id, module_key)
+    if hold is None or subcomponent_key not in hold.sub_components:
+        return [], None
+    return list(hold.sources), module_use.kept_on_label(module_key)
 
 
 @router.get("/{project_id}/modules/{module_key}/subcomponents", response_model=list[ProjectModuleSubComponentOut])
@@ -431,7 +458,8 @@ def update_project_module_subcomponent_enablement(
     Gated by `require_project_manage` (project managers and the organisation's admins), the capability the
     other project-settings endpoints use.
 
-    404s if `module_key`/`subcomponent_key` isn't registered.
+    404s if `module_key`/`subcomponent_key` isn't registered; 409, naming what does, when switching off a
+    sub-component something keeps on for the project.
     """
     definition = get_module_registry().get(module_key)
     if definition is None:
@@ -445,6 +473,10 @@ def update_project_module_subcomponent_enablement(
             status.HTTP_400_BAD_REQUEST,
             "This sub-component is turned off for your organisation — ask an organisation admin to enable it first.",
         )
+    if not payload.enabled:
+        sources, _ = _subcomponent_hold(db, project, module_key, subcomponent_key)
+        if sources:
+            raise HTTPException(status.HTTP_409_CONFLICT, module_use.kept_on_message(subcomponent.name, module_key, sources))
 
     row = db.scalar(
         select(ProjectModuleSubComponentEnablement).where(

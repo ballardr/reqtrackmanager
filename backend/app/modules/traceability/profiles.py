@@ -39,6 +39,7 @@ from app.models.project import Project
 from app.modules import registry
 from app.modules.seams import ProfileContributor
 from app.modules.traceability import matrices, rules
+from app.modules.traceability._shared import TRACEABILITY_MODULE_KEY
 from app.modules.traceability.enums import ProfileMode, ProfileOutcome, ProfileTargetKind
 from app.modules.traceability.models import (
     EXEMPTION_REASON_MAX_LENGTH,
@@ -410,6 +411,38 @@ def contribution_counts(db: Session, organization_id: uuid.UUID, profile_ids: Se
         counts = contributor.count_rows(db, profile_ids)
         for pid in profile_ids:
             out[pid].append((key, contributor.name, counts.get(pid, 0)))
+    return out
+
+
+def effect_gaps(db: Session, profile_id: uuid.UUID, project_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, tuple[bool, list[str]]]:
+    """Where a profile that applies has no effect because of what is switched off.
+
+    Args:
+        db: An active session (read only).
+        profile_id: The profile.
+        project_ids: The projects it applies to.
+
+    Returns:
+        For each project, whether the module is on there and, when it is, the names of the parts the profile holds
+        policy for that are not in effect.
+    """
+    definition = registry.get_module(TRACEABILITY_MODULE_KEY)
+    names = {sub.key: sub.name for sub in definition.sub_components} if definition is not None else {}
+    held: list[str] = []
+    for module_key, contributor in registry.get_profile_contributors():
+        part = contributor.sub_component
+        if module_key == TRACEABILITY_MODULE_KEY and part is not None and part not in held:
+            if contributor.count_rows(db, [profile_id]).get(profile_id, 0):
+                held.append(part)
+    out: dict[uuid.UUID, tuple[bool, list[str]]] = {}
+    with registry.memoize_module_state():
+        registry.prefetch_project_module_state(db, project_ids)
+        for project_id in project_ids:
+            module_on = registry.is_module_enabled_for_project(db, project_id, TRACEABILITY_MODULE_KEY)
+            out[project_id] = module_on, [
+                names.get(part, part) for part in held
+                if module_on and not registry.is_module_subcomponent_enabled(db, project_id, TRACEABILITY_MODULE_KEY, part)
+            ]
     return out
 
 

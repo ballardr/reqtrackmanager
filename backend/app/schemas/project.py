@@ -402,6 +402,13 @@ class UnjoinedProjectListItemOut(BaseModel):
     is_member: Literal[False] = False
 
 
+class ModuleFilterOptionOut(BaseModel):
+    """One choice of the project list's module filter: `value` is a module key, or `module:part` for one of its parts."""
+
+    value: str
+    label: str
+
+
 class ProjectStageCreate(BaseModel):
     name: str
     workflow_id: UUID | None = None  # default: the project's default workflow

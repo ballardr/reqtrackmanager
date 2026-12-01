@@ -25,8 +25,14 @@ const singleOrgProjects = [
   buildProjectListItem({ id: "p2", name: "Beacon Mobile", organization_id: "org-1", organization_name: "Acme Corp", is_favorite: true }),
 ];
 
+const MODULE_OPTIONS = [
+  { value: "traceability", label: "Traceability & Governance" },
+  { value: "traceability:traceability_matrices", label: "Traceability & Governance: Traceability matrices" },
+];
+
 function mockProjectListApis(opts: { orgs: Organization[]; projects: ReturnType<typeof buildProjectListItem>[] }) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path.endsWith("/module-filter-options")) return MODULE_OPTIONS;
     if (path.includes("/orgs?mine=true")) return opts.orgs;
     // The template picker reads its own list; the default list leaves templates out.
     if (path.includes("templates_only=true")) return opts.projects.filter((p) => p.is_template);
@@ -98,6 +104,7 @@ function mockProjectListApisWithTree(opts: {
   treeNodes?: unknown[];
 }) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path.endsWith("/module-filter-options")) return [];
     if (path.includes("/orgs?mine=true")) return opts.orgs;
     if (path.startsWith("/api/v1/projects/tree")) return opts.treeNodes ?? [];
     if (path.startsWith("/api/v1/projects?archived=false") && !path.includes("limit")) return opts.projects;
@@ -572,6 +579,7 @@ const unjoinedProject = buildUnjoinedProjectListItem({ id: "u1", name: "Hidden L
 
 function mockUnjoinedApis(opts: { canIncludeUnjoined: boolean }) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path.endsWith("/module-filter-options")) return [];
     if (path.includes("/orgs?mine=true")) return [org({})];
     if (path.includes("/effective-members") || path.includes("/group-roles") || path.includes("/pending-invites")) return [];
     if (path.includes("/module-roles")) return [];
@@ -639,3 +647,17 @@ export const UnjoinedGearOpensManageUsers: Story = {
 
 export const LightTheme: Story = { ...SingleOrgTilesView, globals: { theme: "light" } };
 export const DarkTheme: Story = { ...SingleOrgTilesView, globals: { theme: "dark" } };
+
+/** "Module in use" narrows the list to the projects in which a module, or part of one, is in effect. */
+export const FiltersByModuleInUse: Story = {
+  beforeEach: () => mockProjectListApis({ orgs: [org({})], projects: singleOrgProjects }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const filter = await canvas.findByRole("combobox", { name: "Module in use" });
+    await expect(filter).toHaveValue("");
+    await userEvent.selectOptions(filter, "traceability:traceability_matrices");
+    await waitFor(() =>
+      expect(api.getPage).toHaveBeenCalledWith(expect.stringContaining("module=traceability%3Atraceability_matrices")),
+    );
+  },
+};

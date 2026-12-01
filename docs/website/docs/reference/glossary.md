@@ -192,7 +192,7 @@ What a project has achieved against its governance: progress per record type, re
 
 #### Governance profile
 
-A named set of lifecycle, approval, review and baseline policy that an organisation applies to projects. Its mode is Enforced, Default or Opt-in. See [Profiles](../modules/traceability-governance-module/profiles.md).
+A named set of lifecycle, approval, review and baseline policy that an organisation applies to projects. Its mode is Enforced, Default or Opt-in. An Enforced profile keeps Traceability & Governance switched on in the projects it applies to. See [Profiles](../modules/traceability-governance-module/profiles.md).
 
 #### Guard
 

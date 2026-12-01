@@ -48,6 +48,26 @@ export const DefaultProfileHasNoExemptions: Story = {
   },
 };
 
+/** An applying profile says where it has no effect: the module, or a part it holds policy for, is off in the project. */
+export const SaysWhereItHasNoEffect: Story = {
+  args: {
+    profile: {
+      ...DEFAULT_PROFILE,
+      projects: [
+        { project_id: "p-1", project_name: "HBR Harbour crossing", outcome: "default", applies: true, choice: null, module_on: false, parts_off: [] },
+        { project_id: "p-2", project_name: "DEP Depot refit", outcome: "default", applies: true, choice: null, module_on: true, parts_off: ["Approval policies"] },
+        { project_id: "p-3", project_name: "SIG Signalling upgrade", outcome: "default", applies: true, choice: null, module_on: true, parts_off: [] },
+      ],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const table = within(within(canvasElement).getByRole("table", { name: "Projects reached by this profile" }));
+    await expect(table.getByText("No: module off in the project")).toBeInTheDocument();
+    await expect(table.getByText("In part: Approval policies off")).toBeInTheDocument();
+    await expect(table.getByText("Yes")).toBeInTheDocument();
+  },
+};
+
 /** Changing a profile to Enforced asks first because it binds every project it reaches; cancelling sends nothing. */
 export const EnforcingAProfileAsksFirst: Story = {
   args: { profile: DEFAULT_PROFILE },
@@ -140,6 +160,7 @@ export const ManyProjectsAreCapped: Story = {
       ...DEFAULT_PROFILE,
       projects: Array.from({ length: 14 }, (_, i) => ({
         project_id: `p-${i}`, project_name: `Project ${String(i).padStart(2, "0")}`, outcome: "default" as const, applies: true, choice: null,
+        module_on: true, parts_off: [],
       })),
     },
   },

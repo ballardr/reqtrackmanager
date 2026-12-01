@@ -1709,6 +1709,27 @@ export const TagsGroupShowsTheVocabularyAndUsage: Story = {
   },
 };
 
+/** A module or part something keeps on shows as on, its switch locked, and says what keeps it on. */
+export const ModulesTabLocksWhatIsKeptOn: Story = {
+  beforeEach: () => {
+    const keptOn = { kept_on_by: ["Safety critical"], kept_on_label: "Enforced governance profile" };
+    mockProjectAdminApis({
+      projectModules: [{ ...usingOrgDefaultModule, ...keptOn }],
+      projectModuleSubComponents: { fake_module: [{ ...usingOrgDefaultSubComponent, module_key: "fake_module", ...keptOn }] },
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("link", { name: "Modules" }));
+    const toggle = await canvas.findByRole("switch", { name: "Enable Fake Module for this project" });
+    await expect(toggle).toBeChecked();
+    await expect(toggle).toBeDisabled();
+    await expect(canvas.getByText("Kept on by the Enforced governance profile Safety critical.")).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "1 component · all on" }));
+    await expect(canvas.getByRole("switch", { name: "Enable Pain Point (Fake Module) for this project" })).toBeDisabled();
+  },
+};
+
 /** One switch per module; a module whose value differs from the org's
  * default for new projects says so in a hint. Sub-components start
  * collapsed behind a summary and expand to their own switches. */

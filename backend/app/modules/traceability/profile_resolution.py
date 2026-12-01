@@ -222,7 +222,7 @@ def _applied_profiles(db: Session, project_id: uuid.UUID) -> tuple[AppliedProfil
     return tuple(sorted(applied, key=lambda a: (_TIER[a.outcome], a.name.casefold(), str(a.profile_id))))
 
 
-def _ancestors_by_project(db: Session, organization_id: uuid.UUID) -> tuple[dict[uuid.UUID, Project], dict[uuid.UUID, frozenset[uuid.UUID]]]:
+def ancestors_by_project(db: Session, organization_id: uuid.UUID) -> tuple[dict[uuid.UUID, Project], dict[uuid.UUID, frozenset[uuid.UUID]]]:
     """Every project of the organisation with each one's ancestors, from one read of the tree (cycle-safe)."""
     projects = {p.id: p for p in db.scalars(select(Project).where(Project.organization_id == organization_id))}
     ancestors: dict[uuid.UUID, frozenset[uuid.UUID]] = {}
@@ -247,7 +247,7 @@ def profile_impact(db: Session, profile: GovernanceProfile) -> list[tuple[Projec
         `(project, outcome, choice)` for each project, ordered by project name; `NOT_TARGETED` projects are included.
     """
     rows = _load_rows(db, profile.organization_id, profile_id=profile.id)
-    projects, ancestors = _ancestors_by_project(db, profile.organization_id)
+    projects, ancestors = ancestors_by_project(db, profile.organization_id)
     own = next((p for p in rows.profiles if p.id == profile.id), profile)
     return [
         (project, outcome_for(rows, own, project.id, ancestors[project.id]), rows.choices.get((profile.id, project.id)))

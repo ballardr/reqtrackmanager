@@ -15,11 +15,30 @@ A **profile** is a named set of policy that an organisation applies to projects.
 
 | Mode | Applies to a project it reaches | The project may |
 | --- | --- | --- |
-| **Enforced** | Always, unless the project is exempt | Nothing. Only the organisation can exempt a project |
+| **Enforced** | Always, unless the project is exempt | Nothing. Only the organisation can exempt a project. The [module stays switched on](#an-enforced-profile-keeps-the-module-on) |
 | **Default** | Unless the project opts out | Opt out |
 | **Opt-in** | Only where the project opts in | Opt in |
 
 Use Enforced for a control the organisation must be able to show is in force, Default for good practice a project may reasonably leave, and Opt-in for policy that suits only some projects, such as a safety case.
+
+## An Enforced profile keeps the module on
+
+```mermaid
+flowchart TD
+    E{"Enforced profile applies<br/>to the project?"} -->|yes| L["Module and every part on,<br/>switches locked, profiles named"]
+    E -->|no| S["The project's own switches apply"]
+```
+
+While an Enforced profile applies to a project, Traceability & Governance and all its parts are on there. This includes a project that had them off and a new project in an organisation whose default is off. **Project administration, Modules** shows each switch on and locked, with the profiles that keep it on, and the API refuses to switch it off.
+
+The project's own switches are kept. They apply again as soon as no Enforced profile applies: after a change of mode, an exemption, a change of targets or the deletion of the profile.
+
+The server and the organisation still come first:
+
+| Change | Effect | Before it is saved |
+| --- | --- | --- |
+| The organisation switches the module, or a part, **Off** | It is off everywhere, profiles included | A confirmation names the Enforced profiles and gives the number of projects using it, with a link to them |
+| A server administrator withdraws the module, or changes the entitlement policy or a server default | It is off for the organisations affected | A confirmation names the organisations actively using it. A project count and link appear only for an organisation the administrator also administers |
 
 ## Targets
 
@@ -53,7 +72,7 @@ flowchart TD
 
 Enforced, Default and opted-in profiles apply. A project with **Manage project governance** chooses for a Default or Opt-in profile with the **Applies to this project** switch; an Enforced profile shows no choice. A choice or exemption left from an earlier mode is ignored and kept, so changing a profile's mode back restores it.
 
-The **Overview** tab of a profile lists, for every project in the organisation, the outcome, whether the profile applies and the project's choice.
+The **Overview** tab of a profile lists, for every project in the organisation, the outcome, whether the profile applies and the project's choice. A Default or opted-in profile has no effect where the project has switched the module, or a part the profile holds policy for, off; the **Applies** column says so.
 
 ## How policy combines
 

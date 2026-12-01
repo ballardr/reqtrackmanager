@@ -38,7 +38,7 @@ Generating a matrix without saving it stores nothing, but it sends the definitio
 
 ## Cautions
 
-- Creating an **Enforced** profile, changing its policy or targets, or setting a profile's mode to Enforced changes the rules for every project it reaches. An assistant should confirm with the person first.
+- Creating an **Enforced** profile, changing its policy or targets, or setting a profile's mode to Enforced changes the rules for every project it reaches, and keeps the module switched on in them. An assistant should confirm with the person first.
 - A snapshot's check results can be **carried forward** from an earlier run. The health read says which, and an assistant should not describe a carried-forward result as current.
 - `set_governance_health_settings` replaces every field, so an assistant sends the values it wants to keep.
 

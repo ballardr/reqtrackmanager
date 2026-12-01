@@ -143,6 +143,9 @@ class ProfileProjectOut(BaseModel):
         outcome: The profile's `ProfileOutcome` for it.
         applies: Whether the profile's policy applies to the project.
         choice: The project's stored choice (`True` opted in, `False` opted out), or `None`.
+        module_on: Whether the module is switched on for the project; `False` means an applying profile has no effect
+            there.
+        parts_off: The names of the parts the profile holds policy for that are not in effect in the project.
     """
 
     project_id: UUID
@@ -150,6 +153,8 @@ class ProfileProjectOut(BaseModel):
     outcome: ProfileOutcome
     applies: bool
     choice: bool | None
+    module_on: bool = True
+    parts_off: list[str] = []
 
 
 class ProfileDetailOut(ProfileOut):

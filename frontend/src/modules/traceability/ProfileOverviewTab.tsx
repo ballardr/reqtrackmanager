@@ -8,7 +8,8 @@
  * Responsibilities:
  * - Save the details and the reach as two settings groups, each with one Save (`SettingsForm`).
  * - List, add and remove exemptions (Enforced profiles only; Default and Opt-in profiles have no exemption).
- * - Show the impact table, capped at a screenful with Show all.
+ * - Show the impact table, capped at a screenful with Show all, saying where an applying profile has no effect because
+ *   the module or a part is switched off.
  *
  * Design decisions: the tab edits a draft of its two groups and reports the profile the server returns through
  * `onChange`, so the page header follows. Each table's column keys are distinct, because the sort of every table is kept in
@@ -53,6 +54,18 @@ const SORT_KEYS = [...EXEMPTION_SORT_KEYS, ...IMPACT_SORT_KEYS] as const;
 function choiceText(choice: boolean | null): string {
   if (choice === null) return "No choice";
   return choice ? "Opted in" : "Opted out";
+}
+
+/**
+ * @param row One project the profile reaches.
+ * @returns Whether the policy is in effect there: an applying profile does nothing where the module, or a part it holds
+ * policy for, is switched off.
+ */
+function appliesText(row: ProfileProject): string {
+  if (!row.applies) return "No";
+  if (!row.module_on) return "No: module off in the project";
+  if (row.parts_off.length > 0) return `In part: ${row.parts_off.join(", ")} off`;
+  return "Yes";
 }
 
 /** @param targets Chosen projects. @returns The same set in a stable order, for comparing a draft with the saved reach. */
@@ -109,12 +122,15 @@ export function ProfileOverviewTab({
       key: "impact_outcome", label: "Outcome", sortable: true,
       render: (row) => <Badge tone={PROFILE_OUTCOME_TONE[row.outcome]}>{PROFILE_OUTCOME_LABEL[row.outcome]}</Badge>,
     },
-    { key: "impact_applies", label: "Applies", sortable: true, render: (row) => (row.applies ? "Yes" : "No") },
+    {
+      key: "impact_applies", label: "Applies", sortable: true, minWidth: "10rem",
+      render: (row) => <CellText lines={2}>{appliesText(row)}</CellText>,
+    },
     { key: "impact_choice", label: "Project choice", sortable: true, render: (row) => choiceText(row.choice) },
   ];
   const impactValues: Record<string, (row: ProfileProject) => SortValue> = {
     impact_project: (row) => row.project_name, impact_outcome: (row) => PROFILE_OUTCOME_LABEL[row.outcome],
-    impact_applies: (row) => (row.applies ? "Yes" : "No"), impact_choice: (row) => choiceText(row.choice),
+    impact_applies: appliesText, impact_choice: (row) => choiceText(row.choice),
   };
   const onSort = (key: string) => setSort((current) => cycleSort(current, key as (typeof SORT_KEYS)[number]));
 
@@ -126,7 +142,7 @@ export function ProfileOverviewTab({
           dirty={detailsDirty && name.trim() !== ""} successMessage="Profile saved."
           confirm={{
             when: mode === "enforced" && profile.mode !== "enforced", title: "Enforce profile",
-            message: `Enforce ${profile.name}? It binds every project it reaches at once, and only a named exemption lifts it.`,
+            message: `Enforce ${profile.name}? It binds every project it reaches at once, keeps Traceability & Governance and all its parts switched on there, and only a named exemption lifts it.`,
             confirmLabel: "Enforce profile",
           }}
           onSave={async () => {

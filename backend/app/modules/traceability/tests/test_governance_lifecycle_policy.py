@@ -266,10 +266,10 @@ def test_a_nested_project_is_bound_through_a_target_that_includes_children(clien
     assert _lifecycle(client, token, child["id"], "requirement")["required"] == ["reviewed"]
 
 
-def test_switching_the_part_off_in_a_project_removes_the_profiles_effect_and_keeps_its_rows(client, admin_token):
+def test_switching_the_part_off_in_a_project_removes_a_default_profiles_effect_and_keeps_its_rows(client, admin_token):
     org, token = _setup(client, admin_token, "Lifecycle Policy Switch Off Org")
     project = create_project(client, token, org["id"], "Switched")
-    profile = _create(client, token, org["id"], "Regulated")
+    profile = _create(client, token, org["id"], "Regulated", mode="default")
     _require(client, token, org["id"], profile["id"], "requirement", ["reviewed"])
     assert _lifecycle(client, token, project["id"], "requirement")["required"] == ["reviewed"]
 
@@ -280,10 +280,10 @@ def test_switching_the_part_off_in_a_project_removes_the_profiles_effect_and_kee
     assert _lifecycle(client, token, project["id"], "requirement")["required"] == ["reviewed"]
 
 
-def test_a_project_without_the_module_is_not_bound(client, admin_token):
+def test_a_project_without_the_module_is_not_bound_by_a_default_profile(client, admin_token):
     org, token = _setup(client, admin_token, "Lifecycle Policy Module Off Project Org")
     project = create_project(client, token, org["id"], "Plain")
-    profile = _create(client, token, org["id"], "Regulated")
+    profile = _create(client, token, org["id"], "Regulated", mode="default")
     _require(client, token, org["id"], profile["id"], "requirement", ["reviewed"])
     off = client.put(
         f"/api/v1/projects/{project['id']}/modules/traceability/enablement", json={"enabled": False},

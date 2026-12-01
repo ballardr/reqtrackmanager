@@ -35,8 +35,8 @@ export const ENFORCED_PROFILE: ProfileDetail = {
   contributions: [{ key: "traceability:approval", name: "Approval policy", count: 2 }, { key: "traceability:review", name: "Review policy", count: 1 }],
   created_at: STAMP, updated_at: STAMP,
   projects: [
-    { project_id: "proj-1", project_name: "HBR Harbour crossing", outcome: "enforced", applies: true, choice: null },
-    { project_id: "proj-2", project_name: "SIG Signalling upgrade", outcome: "exempt", applies: false, choice: null },
+    { project_id: "proj-1", project_name: "HBR Harbour crossing", outcome: "enforced", applies: true, choice: null, module_on: true, parts_off: [] },
+    { project_id: "proj-2", project_name: "SIG Signalling upgrade", outcome: "exempt", applies: false, choice: null, module_on: true, parts_off: [] },
   ],
 };
 
@@ -45,8 +45,8 @@ export const DEFAULT_PROFILE: ProfileDetail = {
   id: "prof-2", name: "Standard review", description: "Quarterly review of every record.", mode: "default", target_kind: "all_projects",
   targets: [], exemptions: [], contributions: [], created_at: STAMP, updated_at: STAMP,
   projects: [
-    { project_id: "proj-1", project_name: "HBR Harbour crossing", outcome: "default", applies: true, choice: null },
-    { project_id: "proj-3", project_name: "DEP Depot refit", outcome: "opted_out", applies: false, choice: false },
+    { project_id: "proj-1", project_name: "HBR Harbour crossing", outcome: "default", applies: true, choice: null, module_on: true, parts_off: [] },
+    { project_id: "proj-3", project_name: "DEP Depot refit", outcome: "opted_out", applies: false, choice: false, module_on: true, parts_off: [] },
   ],
 };
 
@@ -54,7 +54,7 @@ export const DEFAULT_PROFILE: ProfileDetail = {
 export const OPT_IN_PROFILE: ProfileDetail = {
   id: "prof-3", name: "Audit ready", description: "", mode: "opt_in", target_kind: "all_projects", targets: [], exemptions: [],
   contributions: [{ key: "traceability:baseline", name: "Baseline policy", count: 1 }], created_at: STAMP, updated_at: STAMP,
-  projects: [{ project_id: "proj-1", project_name: "HBR Harbour crossing", outcome: "opted_in", applies: true, choice: true }],
+  projects: [{ project_id: "proj-1", project_name: "HBR Harbour crossing", outcome: "opted_in", applies: true, choice: true, module_on: true, parts_off: [] }],
 };
 
 /**

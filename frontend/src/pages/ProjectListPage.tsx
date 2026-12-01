@@ -6,6 +6,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import type {
   ImportPeopleChoices,
+  ModuleFilterOption,
   OrgUser,
   Organization,
   Project,
@@ -112,6 +113,9 @@ export function ProjectListPage() {
   const [showTemplates, setShowTemplates] = useUrlFlag("templates");
   // Organisation administrators only: also list the projects of their organisations that they hold no role in.
   const [includeUnjoined, setIncludeUnjoined] = useUrlFlag("not_member");
+  // A module key, or `module:part`: only the projects in which it is in effect (module settings warnings link here).
+  const [moduleFilter, setModuleFilter] = useUrlText("module");
+  const [moduleOptions, setModuleOptions] = useState<ModuleFilterOption[]>([]);
   const [canIncludeUnjoined, setCanIncludeUnjoined] = useState(false);
   const [managedProject, setManagedProject] = useState<UnjoinedProjectListItem | null>(null);
   const limitFor = useRestoredRowCount(PAGE_SIZE);
@@ -150,7 +154,8 @@ export function ProjectListPage() {
   // Derived rather than written back by effects: tree mode is meaningless without a hierarchy
   // (the stored choice comes back if one appears), and the tree shows the first organisation
   // with a hierarchy until another is picked.
-  const viewMode = !hasHierarchy && storedViewMode === "tree" ? "tiles" : storedViewMode;
+  // The tree applies no filter, so a list narrowed to a module in use is never shown as one.
+  const viewMode = (!hasHierarchy || moduleFilter !== "") && storedViewMode === "tree" ? "tiles" : storedViewMode;
   const treeOrgId = chosenTreeOrgId || orgsWithHierarchy[0]?.id || "";
 
   useEffect(() => {
@@ -192,6 +197,7 @@ export function ProjectListPage() {
     if (favoriteOnly) params.set("favorite_only", "true");
     if (showTemplates) params.set("include_templates", "true");
     if (includeUnjoined) params.set("include_unjoined", "true");
+    if (moduleFilter) params.set("module", moduleFilter);
     return params;
   }
 
@@ -232,7 +238,17 @@ export function ProjectListPage() {
     if (!newOrgId && activeOrgs[0]) setNewOrgId(resolveNewProjectOrgId(activeOrgs, defaultNewOrgId));
   }
 
-  useLoadOnChange(reload, [showArchived, search, roleFilter, stagePhaseKindFilter, orgFilter, favoriteOnly, showTemplates, includeUnjoined]);
+  useLoadOnChange(
+    reload, [showArchived, search, roleFilter, stagePhaseKindFilter, orgFilter, favoriteOnly, showTemplates, includeUnjoined, moduleFilter],
+  );
+
+  // The filter offers only what is enabled somewhere the person can see; a failure leaves the filter out.
+  useEffect(() => {
+    api
+      .get<ModuleFilterOption[]>("/api/v1/projects/module-filter-options")
+      .then(setModuleOptions)
+      .catch(() => setModuleOptions([]));
+  }, []);
 
   // C-E-04: pre-select the organisation's default template project (if configured) when the target organisation changes; the user
   // can pick another or "None (blank project)".
@@ -430,6 +446,16 @@ export function ProjectListPage() {
               allLabel={strings.projects.allStages}
               options={STAGE_PHASE_KINDS.map((kind) => ({ value: kind, label: STAGE_PHASE_KIND_LABEL[kind] }))}
             />
+            {moduleOptions.length > 0 && (
+              <FilterSelect
+                label={strings.projects.moduleInUse}
+                help={strings.help.moduleInUseFilter}
+                value={moduleFilter}
+                onChange={setModuleFilter}
+                allLabel={strings.projects.anyModule}
+                options={moduleOptions}
+              />
+            )}
           </FilterPanel>
         }
       >

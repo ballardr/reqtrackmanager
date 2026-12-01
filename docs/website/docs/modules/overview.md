@@ -57,6 +57,8 @@ flowchart TD
 - **Org Off is a hard floor** — reaches every project immediately; a project can't turn it back on (a `PUT` with `enabled: true` is rejected with 400). Turning it back on restores each project's own setting.
 - **Defaults only affect new projects** — a project copies the org's default when it's created (for every module the org has available), so changing a default later never flips an existing project. Before a default changes, any project still without its own setting gets the old value written in first. **Why:** a module silently disappearing from (or appearing in) live projects is surprising and disruptive.
 - **Projects can opt in or out** — within the floor, a project admin can turn a module on even if the org default is off, or off if it's on.
+- **A module can keep itself on** — where something in the module demands it, as an [Enforced governance profile](./traceability-governance-module/profiles.md#an-enforced-profile-keeps-the-module-on) does, the module and the parts named stay on in that project: the switch is locked, the reason is shown and a request to switch it off is refused (409). Entitlement and the organisation's own **Off** still come first.
+- **Warnings before switching off** — switching a module Off for an organisation while something keeps it on in some projects asks for confirmation, with the number of projects using it and a link to them. A server-level change that would withdraw a module an organisation actively uses asks for confirmation naming that organisation. Neither change is refused.
 A disabled or non-entitled module's endpoints return a plain 404 — indistinguishable from not existing — never a 403 that would leak the module's presence.
 
 ### Sub-component enablement (finer-grained than a whole module)
@@ -87,8 +89,10 @@ Both pages call the same REST endpoints, which remain directly callable:
 | Org sub-component availability | `GET`/`PUT /api/v1/orgs/{organization_id}/modules/{module_key}/subcomponents[/{subcomponent_key}]` | Org admin |
 | Project module setting | `GET`/`PUT /api/v1/projects/{project_id}/modules/{module_key}/enablement` | Project admin (or higher) |
 | Project sub-component setting | `GET`/`PUT /api/v1/projects/{project_id}/modules/{module_key}/subcomponents[/{subcomponent_key}]` | Project admin (or higher) |
+| Use of a module in an organisation | `GET /api/v1/orgs/{organization_id}/modules/{module_key}/use-summary` | Org admin |
+| Projects using a module or part | `GET /api/v1/projects?module={module_key}[:{subcomponent_key}]` | Anyone, for the projects they can see |
 
-Org `PUT` bodies carry `enabled` (Off = `false`) and an optional `default_project_enabled` (omit to keep the current value). Project `GET`/`PUT` responses include `effective_enabled`, `org_default_enabled` (the default for new projects) and `org_hard_enabled` (the floor).
+Org `PUT` bodies carry `enabled` (Off = `false`) and an optional `default_project_enabled` (omit to keep the current value). Project `GET`/`PUT` responses include `effective_enabled`, `org_default_enabled` (the default for new projects), `org_hard_enabled` (the floor) and `kept_on_by` (what keeps it on). Each server module setting has a `.../preview` `POST` that reports the organisations a change would affect without making it.
 
 ## Roadmap
 

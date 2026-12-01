@@ -41,12 +41,21 @@ from app.models.project import (
 from app.models.project_status import ProjectStatusDefinition
 from app.models.requirement import Requirement
 from app.models.user import User
-from app.modules.registry import memoize_module_state, run_on_project_created_hooks, snapshot_project_module_state
+from app.modules.registry import (
+    get_module_registry,
+    is_module_enabled,
+    is_org_module_subcomponent_enabled,
+    memoize_module_state,
+    prefetch_project_module_state,
+    run_on_project_created_hooks,
+    snapshot_project_module_state,
+)
 from app.schemas.changes import ChangeEntryOut
 from app.schemas.file import ProjectFileOut, ProjectFileSearchIn, ProjectFileUploaderOut
 from app.schemas.principal import PrincipalOut
 from app.schemas.project import (
     ImportedPersonOut,
+    ModuleFilterOptionOut,
     ProjectAncestorOut,
     ProjectCreate,
     ProjectImportPreview,
@@ -62,7 +71,7 @@ from app.schemas.project import (
     TerminologyUpdate,
     UnjoinedProjectListItemOut,
 )
-from app.services import managed_grants
+from app.services import managed_grants, module_use
 from app.services import tags as tag_service
 from app.services.activity_kinds import entity_groups
 from app.services.audit import log_event
@@ -420,6 +429,35 @@ def get_project_tree(
     return build_project_tree(db, organization_id, accessible_ids)
 
 
+@router.get("/module-filter-options", response_model=list[ModuleFilterOptionOut])
+def list_module_filter_options(
+    request: Request, current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
+) -> list[ModuleFilterOptionOut]:
+    """The modules, and their parts, the project list can be filtered by: those enabled in at least one organisation
+    whose projects the caller can see (as a member, or as its administrator), so a module nobody there can use is not
+    offered. Registered before `GET /{project_id}` so the static path is not taken for a project id.
+    """
+    accessible_ids = _accessible_project_ids(db, current_user.id)
+    organization_ids = set(administered_org_ids(db, current_user, getattr(request.state, "pat_allowed_org_ids", None)))
+    if accessible_ids:
+        organization_ids |= set(
+            db.scalars(select(Project.organization_id).where(Project.id.in_(accessible_ids)).distinct())
+        )
+    options: list[ModuleFilterOptionOut] = []
+    with memoize_module_state():
+        for definition in sorted(get_module_registry().values(), key=lambda d: d.name.casefold()):
+            if not definition.implemented or not any(is_module_enabled(db, org, definition.key) for org in organization_ids):
+                continue
+            options.append(ModuleFilterOptionOut(value=definition.key, label=definition.name))
+            options.extend(
+                ModuleFilterOptionOut(value=f"{definition.key}:{sub.key}", label=f"{definition.name}: {sub.name}")
+                for sub in definition.sub_components
+                if not sub.organization_only
+                and any(is_org_module_subcomponent_enabled(db, org, definition.key, sub.key) for org in organization_ids)
+            )
+    return options
+
+
 @router.get("", response_model=list[ProjectListItemOut | UnjoinedProjectListItemOut])
 def list_projects(
     request: Request,
@@ -433,6 +471,7 @@ def list_projects(
     include_templates: bool = False,
     templates_only: bool = False,
     include_unjoined: bool = False,
+    module: str | None = Query(None, max_length=200),
     limit: int | None = Query(None, ge=1),
     offset: int = Query(0, ge=0),
     current_user: User = Depends(get_current_user),
@@ -453,9 +492,11 @@ def list_projects(
     role in, as identity-only rows (`UnjoinedProjectListItemOut`: no summary, counts, stage or status). It is
     honoured only for those organisations, never widened; `X-Can-Include-Unjoined` tells the page whether the
     caller administers any organisation, so the filter is offered only to them. The extra rows follow the same
-    archived, template, organisation and search filters; the `role`, `stage_phase_kind` and `favorite_only`
+    archived, template, organisation, search and module filters; the `role`, `stage_phase_kind` and `favorite_only`
     filters describe membership and so exclude them. Opening such a project is still refused
     (`require_project_view`); the only action on a row is managing its users.
+
+    `module` (a module key, or `module:part`) keeps the projects in which that module, or part, is in effect.
 
     `X-Total-Unfiltered-Count` is the count within only the mandatory accessible-projects and default
     archived-visibility scope, before `organization_id`/`search`/`role`/`stage_phase_kind`/`favorite_only`
@@ -535,6 +576,12 @@ def list_projects(
             needle = search.lower()
             projects = [p for p in projects if needle in p.name.lower() or needle in p.summary.lower()]
             unjoined_projects = [p for p in unjoined_projects if needle in p.name.lower()]
+        if module:
+            module_key, _, part = module.partition(":")
+            with memoize_module_state():
+                prefetch_project_module_state(db, [p.id for p in (*projects, *unjoined_projects)])
+                projects = [p for p in projects if module_use.in_effect(db, p.id, module_key, part or None)]
+                unjoined_projects = [p for p in unjoined_projects if module_use.in_effect(db, p.id, module_key, part or None)]
         # Membership-only filters have nothing to say about a project the caller holds no role in.
         if role is not None or stage_phase_kind is not None or favorite_only:
             unjoined_projects = []

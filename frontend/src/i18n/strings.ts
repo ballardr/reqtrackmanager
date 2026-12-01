@@ -271,6 +271,8 @@ const en = {
     allRoles: "All roles",
     stagePhaseKindLabel: "{Stage} phase kind",
     allStages: "All {stage} phase kinds",
+    moduleInUse: "Module in use",
+    anyModule: "Any module",
     allOrganisations: (orgPlural: string) => `All ${orgPlural.toLowerCase()}`,
     requirementCount: "{Requirements}",
     organisation: (orgCap: string) => orgCap,
@@ -962,6 +964,23 @@ const en = {
     skippedTitle: "Files that were not used",
     skippedHint: "Each file the scan skipped, and why.",
     pdfNote: "PDF reports always use the real font. Word and OpenDocument files name it, so a reader without it sees a similar font.",
+  },
+  // The warnings shown before a module that is in use is switched off (`components/ModuleUseWarning`).
+  moduleUse: {
+    switchOffTitle: (what: string) => `Switch off ${what}?`,
+    switchOffConfirm: "Switch off",
+    keptOn: (what: string, label: string, names: string[]) =>
+      `${what} is kept on in {projects} by the ${label}${names.length === 1 ? "" : "s"} ${names.join(", ")}. Switching it off here stops ${names.length === 1 ? "it" : "them"} applying.`,
+    inUse: (count: number) => (count === 1 ? "1 {project} uses it." : `${count} {projects} use it.`),
+    showProjects: (count: number) => `Show ${count} ${count === 1 ? "{project}" : "{projects}"} (opens in a new tab)`,
+    showProjectsOf: (count: number, of: string) => `Show ${count} ${count === 1 ? "{project}" : "{projects}"} of ${of} (opens in a new tab)`,
+    serverTitle: "Module in use",
+    serverIntro: "This change switches off a module that is in use.",
+    serverConfirm: "Apply change",
+    lossesLabel: "Affected by the change",
+    activeUse: (name: string, moduleName: string) => `${name} has active use of ${moduleName}.`,
+    more: (count: number) => `And ${count} more.`,
+    checking: "Checking current use…",
   },
   serverModules: {
     title: "Modules",
@@ -4060,6 +4079,7 @@ const en = {
     searchDefaultFields: "Which fields the header search and a new search look in. ID and Title are always included. You can still change the fields for any one search from the search page.",
     // Project and organisation codes
     orgCode: "A short code for this organisation, used to qualify the codes of organisation-level records (for example ACME-PER-001). Letters and digits only, and different from every project code.",
+    moduleInUseFilter: "Shows only the {projects} in which the chosen module, or part of a module, is in effect.",
     includeUnjoinedProjects: (org: string) => `Adds the {projects} of the ${org}s you administer that you hold no role in. These {projects} cannot be opened; use the gear on a row to manage who has access.`,
     projectReportName: "Some reports use this short name in headers, footers and titles when it is set, so a long {project} name does not have to fit. Leave it blank to use the {project} name.",
     projectCode: "The short code that qualifies this {project}'s record codes outside it (for example ACME-REQ-001). It must be unique in the organisation and follow the organisation's code rules.",
@@ -5297,6 +5317,8 @@ const en = {
     moduleComponentsSummary: (count: number) => `${count} component${count === 1 ? "" : "s"}`,
     // A sub-component that requires others which are off: it has no effect until they are on, and its own switch is kept.
     moduleSubComponentBlocked: (names: string[]) => `Inactive until ${names.join(" and ")} ${names.length === 1 ? "is" : "are"} on.`,
+    // A module or sub-component whose switch is locked on, and what locks it.
+    moduleKeptOn: (label: string, names: string[]) => `Kept on by the ${label}${names.length === 1 ? "" : "s"} ${names.join(", ")}.`,
   },
 };
 
