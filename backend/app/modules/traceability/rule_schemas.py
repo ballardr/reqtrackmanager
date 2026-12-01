@@ -123,6 +123,8 @@ class EffectiveRuleOut(RuleOut):
         hidden: The project has hidden it.
         can_edit: The project owns it and the caller may change it.
         can_hide: An optional profile gave it and the caller may hide it.
+        in_effect: False for a rule of the project's own that takes no effect because the organisation does not allow the
+            project to define its own; it can only be deleted.
         enforced_at: For a Required rule, the baselines and approvals that refuse a record that does not meet it.
         not_enforced_reason: For a Required rule that refuses nothing, why; null otherwise.
     """
@@ -135,6 +137,7 @@ class EffectiveRuleOut(RuleOut):
     can_hide: bool
     enforced_at: list[EnforcementPoint]
     not_enforced_reason: NotEnforcedReason | None
+    in_effect: bool = True
 
 
 class ProjectRulesOut(BaseModel):

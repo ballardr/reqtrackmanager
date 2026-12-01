@@ -8,6 +8,27 @@
 
 /** Help text for the Governance fields, passed as `help` to the shared field components. */
 export const GOVERNANCE_HELP = {
+  definitionControl: [
+    "Whether projects may define each kind of policy themselves.",
+    "Allowed: a project sets its own, and inherits a parent project's where it has none.",
+    "Not allowed: organisation profiles and built-in defaults apply. A project's own are kept, not in effect, and it cannot add or change them; the part stays switched on there.",
+    "Takes a parent project's: a project that is not allowed still uses a parent's, where the parent may define them and shares them.",
+    "Hiding an organisation default stays possible unless a profile requires it. A project can still opt out of a Default profile.",
+  ].join("\n"),
+  definitionExemptions: [
+    "Projects the setting does not decide.",
+    "The nearest exemption applies: the project's own, then that of a parent which includes nested projects, then the setting.",
+    "An exemption keeps its meaning when the setting changes.",
+  ].join("\n"),
+  definitionExemptionProject: "The project the exemption is for.",
+  definitionExemptionEffect: [
+    "What the exemption does for the project, whatever the setting says.",
+    "Allowed: the project may define the chosen kinds.",
+    "Not allowed: it may not.",
+  ].join("\n"),
+  definitionExemptionKinds: "The kinds of policy the exemption covers. A project cannot be both allowed and not allowed to define one kind.",
+  definitionExemptionChildren: "Whether projects nested under this one are covered too, including ones created later.",
+  definitionInherit: "Whether a project that may not define the kinds still takes those of a parent project that may define them and shares them. Off unless chosen.",
   profileMode: [
     "How the profile reaches the projects it targets.",
     "Enforced: binds every targeted project and keeps Traceability & Governance and all its parts switched on there; only a named exemption lifts it.",

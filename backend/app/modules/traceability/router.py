@@ -45,6 +45,7 @@ from app.modules.traceability import (
     approval_policy,
     baseline_policy,
     cross_project_router,
+    definition_router,
     grant_authority,
     health_router,
     lifecycle_policy,
@@ -140,6 +141,7 @@ router.include_router(health_router.org_routes)
 router.include_router(rules_router.org_routes)
 router.include_router(matrix_router.org_routes)
 router.include_router(cross_project_router.org_routes)
+router.include_router(definition_router.org_routes)
 
 _module_on = require_org_module_enabled(TRACEABILITY_MODULE_KEY)
 _manage = require_permission(MANAGE_ORG_GOVERNANCE)

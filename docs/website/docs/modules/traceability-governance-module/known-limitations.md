@@ -23,6 +23,7 @@ sidebar_position: 63
 - **An approval policy editor can make themselves an approver.** A holder of a governance permission can name a role they hold or a group they belong to. Approval separation still applies, and each change is audited.
 - **A project cannot relax an organisation's profile.** Policy otherwise only adds; the one restriction is **Only these may approve** on an approval policy.
 - **The right to grant a required group's roles is not checked by default.** An organisation administrator [switches it on](./required-groups.md#the-right-to-grant-a-groups-roles).
+- **A refused project keeps its policy, not in effect.** Where the organisation does not [let a project define its own](./project-policies.md) policy of a kind, what it holds is kept and ignored; any control it added, including an approval restriction, stops with it. The organisation sees the effect before it saves.
 - **A project cannot lift an Enforced profile.** Within a project it is lifted only by an exemption, which an organisation administrator or Organisation Governance Manager adds.
 - **Switching the module off above the project lifts every profile.** An organisation administrator, or a server administrator through entitlement, can switch it off after a confirmation. The confirmation is part of the screens; a direct API call changes the switch without it.
 - **An import never relaxes an Enforced profile.** A project import carries no exemption and cannot choose away an Enforced profile.

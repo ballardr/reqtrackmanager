@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../../api/client";
+import { buildProjectDefinitions, buildRefusedStatus } from "../../testing/projectDefinitionFixtures";
 import { expectStressStable, stressText } from "../../testing/stressFixtures";
 import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { TextStress } from "../../testing/TextStress";
@@ -102,5 +103,27 @@ export const LongText: Story = {
   play: async ({ canvasElement }) => {
     await waitFor(() => expect(within(canvasElement).getAllByRole("table", { name: "Traceability rules" })).toHaveLength(2));
     await expectStressStable(canvasElement);
+  },
+};
+
+/** A project that may not define rules is told so, offers no new rule and lets its own only be deleted. */
+export const NotAllowedToDefineItsOwn: Story = {
+  beforeEach: () => {
+    spyOn(api, "get").mockImplementation(async (path: string) => {
+      if (path.endsWith("/definition-control")) {
+        return buildProjectDefinitions([buildRefusedStatus({ kind: "traceability_rule", label: "traceability rules" })]);
+      }
+      if (path.endsWith("/rules/options")) return buildRuleOptions();
+      return { can_manage: true, rules: [buildRule({ can_edit: false, in_effect: false, enforced_at: [] })] };
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText("Not in effect")).toBeInTheDocument();
+    await waitFor(() => expect(canvas.queryByRole("button", { name: "New rule" })).not.toBeInTheDocument());
+    await userEvent.click(canvas.getByRole("button", { name: `Actions for ${buildRule().name}` }));
+    const menu = within(document.body);
+    await expect(await menu.findByRole("menuitem", { name: "Delete rule" })).toBeInTheDocument();
+    await expect(menu.queryByRole("menuitem", { name: "Edit rule" })).not.toBeInTheDocument();
   },
 };

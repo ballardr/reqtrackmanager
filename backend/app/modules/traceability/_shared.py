@@ -56,3 +56,13 @@ EXCEPTION_CODE_PREFIX = "TEX"
 
 #: The audit entity type of the organisation's cross-project counting setting.
 CROSS_PROJECT_SETTING_ENTITY_TYPE = "governance_cross_project_setting"
+
+#: The module's kinds of project policy (core registers lifecycle settings and stage workflows).
+APPROVAL_DEFINITION_KIND = "approval"
+REVIEW_DEFINITION_KIND = "review"
+BASELINE_DEFINITION_KIND = "baseline"
+RULE_DEFINITION_KIND = "traceability_rule"
+MATRIX_DEFINITION_KIND = "traceability_matrix"
+
+#: The audit entity type of the organisation's control over what projects define.
+DEFINITION_CONTROL_ENTITY_TYPE = "governance_definition_control"

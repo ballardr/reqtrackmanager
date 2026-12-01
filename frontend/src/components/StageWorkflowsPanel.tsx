@@ -5,7 +5,8 @@
  * organisation may use) and Project Admin (the project's own, with the organisation's shown beside them). Each workflow
  * is a collapsible row (name, step count and source while closed) opening to its ordered steps with the kind and the
  * starting phase marked; an own-tier workflow can be edited and deleted, and in a project an organisation workflow can
- * be hidden and restored. The server enforces the rules (a phase or workflow in use cannot be removed) and its message
+ * be hidden and restored. A parent project's workflow is read-only. Where the organisation does not allow the project
+ * its own workflows, the screen says so, offers no new or edit, and marks the project's own as not in effect. The server enforces the rules (a phase or workflow in use cannot be removed) and its message
  * is shown in the dialog.
  */
 import { Pencil, Trash2 } from "lucide-react";
@@ -18,9 +19,11 @@ import { toErrorMessage } from "../context/ToastContext";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
 import { useMutation } from "../hooks/useMutation";
 import { useDisclosureState } from "../hooks/useDisclosureState";
+import { useProjectDefinition } from "../hooks/useProjectDefinition";
 import { Badge } from "./Badge";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DisclosureRow } from "./DisclosureRow";
+import { ProjectDefinitionNotice } from "./ProjectDefinitionNotice";
 import { RestoreOrgDefaultsButton, type HiddenDefinition } from "./RestoreOrgDefaultsButton";
 import { StageWorkflowEditor, type StageWorkflowValues } from "./StageWorkflowEditor";
 import { StepIndicator } from "./StepIndicator";
@@ -58,6 +61,7 @@ export function StageWorkflowsPanel({ scope, onChanged }: { scope: StageWorkflow
   // One workflow is shown open; several start closed so the one being sought is a named row.
   const disclosure = useDisclosureState(`stageWorkflows:${scope.kind}`, (workflows?.length ?? 0) > 1);
   const ownScope = scope.kind === "organisation" ? "organisation" : "project";
+  const definition = useProjectDefinition(scope.kind === "project" ? scope.projectId : null, "stage_workflow");
 
   const reload = useCallback(async () => {
     try {
@@ -83,6 +87,7 @@ export function StageWorkflowsPanel({ scope, onChanged }: { scope: StageWorkflow
     }
     setEditing(null);
     await reload();
+    await definition.reload();
     onChanged?.();
   }
 
@@ -91,6 +96,7 @@ export function StageWorkflowsPanel({ scope, onChanged }: { scope: StageWorkflow
     const verb = workflow.scope === ownScope ? "delete" : "remove";
     if (!(await run(() => api.delete(`${path}/${workflow.id}`), verb, strings.stageWorkflows.nounSingular))) return;
     await reload();
+    await definition.reload();
     onChanged?.();
   }
 
@@ -102,18 +108,23 @@ export function StageWorkflowsPanel({ scope, onChanged }: { scope: StageWorkflow
 
   if (loadError) return <div style={{ color: "var(--color-danger)" }}>{loadError}</div>;
   if (!workflows) return null;
+  // A project also lists workflows only followed by a stage, which are not part of this screen.
+  const shown = workflows.filter((w) => w.offered !== false || w.not_in_effect);
   return (
     <div className="stack">
+      <ProjectDefinitionNotice definition={definition} />
       <div className="row" style={{ justifyContent: "flex-end" }}>
         {scope.kind === "project" && (
           <RestoreOrgDefaultsButton hidden={hidden} noun={strings.stageWorkflows.nounPlural} onRestore={restore} />
         )}
-        <button className="btn btn-primary" onClick={() => { setSaveError(null); setEditing("new"); }}>
-          {strings.stageWorkflows.newWorkflow}
-        </button>
+        {definition.allowed && (
+          <button className="btn btn-primary" onClick={() => { setSaveError(null); setEditing("new"); }}>
+            {strings.stageWorkflows.newWorkflow}
+          </button>
+        )}
       </div>
-      {workflows.length === 0 && <div className="text-muted">{strings.stageWorkflows.noWorkflows}</div>}
-      {workflows.map((w) => {
+      {shown.length === 0 && <div className="text-muted">{strings.stageWorkflows.noWorkflows}</div>}
+      {shown.map((w) => {
         const own = w.scope === ownScope;
         return (
           <DisclosureRow
@@ -126,11 +137,13 @@ export function StageWorkflowsPanel({ scope, onChanged }: { scope: StageWorkflow
                 {scope.kind === "project" && (
                   <> <Badge>{own ? strings.stageWorkflows.scopeProject : strings.stageWorkflows.scopeOrganisation}</Badge></>
                 )}
+                {w.inherited && <> <Badge>{strings.projectDefinitions.fromParent}</Badge></>}
+                {w.not_in_effect && <> <Badge tone="warning">{strings.projectDefinitions.notInEffect}</Badge></>}
               </>
             }
-            actions={
+            actions={w.inherited ? undefined : (
               <>
-                {own && (
+                {own && definition.allowed && (
                   <button
                     className="btn" aria-label={strings.stageWorkflows.editAria(w.name)} title={strings.stageWorkflows.editAria(w.name)}
                     onClick={() => { setSaveError(null); setEditing(w); }}
@@ -147,7 +160,7 @@ export function StageWorkflowsPanel({ scope, onChanged }: { scope: StageWorkflow
                   <Trash2 />
                 </button>
               </>
-            }
+            )}
           >
             <span className="text-muted" style={{ fontSize: "0.85rem" }}>{usedBy(w, strings)}</span>
             <StepIndicator

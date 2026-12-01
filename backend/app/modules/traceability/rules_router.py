@@ -58,6 +58,7 @@ from app.modules.traceability._shared import (
     EXCEPTION_ARTEFACT_TYPE,
     MANAGE_ORG_TRACEABILITY,
     MANAGE_PROJECT_TRACEABILITY,
+    RULE_DEFINITION_KIND,
     TRACEABILITY_MODULE_KEY,
     TRACEABILITY_RULES,
 )
@@ -87,7 +88,7 @@ from app.modules.traceability.rule_schemas import (
     RuleUpdate,
     TypeStatusOut,
 )
-from app.services import record_summaries
+from app.services import project_definitions, record_summaries
 from app.services.lookups import project_or_404
 from app.services.permissions import encode_permission
 from app.services.project_scope import ProjectScope
@@ -171,6 +172,16 @@ def _project_rules_out(db: Session, project: Project, user: User) -> ProjectRule
             can_hide=can_manage and e.source == "profile" and not e.enforced,
             enforced_at=list(enforcement.points), not_enforced_reason=enforcement.reason,
         ))
+    if not project_definitions.may_define(db, project.id, RULE_DEFINITION_KIND):
+        kept = rules.own_rules(db, project.id)
+        kept_problems = rules.problems_for_rules(db, kept, project.organization_id, project)
+        outs.extend(
+            EffectiveRuleOut(
+                **_rule_out(r, kept_problems.get(r.id, [])), source="project", source_name=None, enforced=False,
+                hidden=False, can_edit=False, can_hide=False, enforced_at=[], not_enforced_reason=None, in_effect=False,
+            )
+            for r in kept
+        )
     return ProjectRulesOut(can_manage=can_manage, rules=outs)
 
 
@@ -367,8 +378,10 @@ def restore_project_rules(
 def create_project_rule(
     project_id: UUID, payload: RuleCreate, current_user: User = Depends(_project_manage), db: Session = Depends(get_db),
 ) -> EffectiveRuleOut:
-    """Creates a rule the project owns. Once the project has any rule of its own it no longer follows its ancestor's."""
+    """Creates a rule the project owns. Once the project has any rule of its own it no longer follows its ancestor's.
+    409 where the organisation does not allow the project its own rules."""
     project = project_or_404(db, project_id)
+    project_definitions.require_may_define(db, project, RULE_DEFINITION_KIND)
     rule = rules.create_rule(
         db, project=project, actor_id=current_user.id, name=payload.name, description=payload.description,
         source_type=payload.source_type, source_subtype=payload.source_subtype, level=payload.level.value, enabled=payload.enabled,
@@ -397,8 +410,9 @@ def get_project_rule(
 def update_project_rule(
     project_id: UUID, rule_id: UUID, payload: RuleUpdate, current_user: User = Depends(_project_manage), db: Session = Depends(get_db),
 ) -> EffectiveRuleOut:
-    """Changes a rule the project owns."""
+    """Changes a rule the project owns. 409 where the organisation does not allow the project its own rules."""
     project = project_or_404(db, project_id)
+    project_definitions.require_may_define(db, project, RULE_DEFINITION_KIND)
     rule = _own_rule_or_404(db, project, rule_id)
     rules.update_rule(db, rule=rule, actor_id=current_user.id, changes=_changes(payload))
     db.commit()

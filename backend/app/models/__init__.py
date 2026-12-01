@@ -70,6 +70,7 @@ from app.models.project import (
     StageReviewResponse,
     UserProjectRole,
 )
+from app.models.project_definition import ProjectDefinitionWithheld
 from app.models.project_status import ProjectStatusDefinition
 from app.models.rate_limit import RateLimitBucket
 from app.models.record_comment import RecordComment, RecordCommentPin
@@ -124,6 +125,7 @@ __all__ = [
     "OrganizationLifecycleRequirement",
     "ProjectLifecycleSetting",
     "ProjectCodePrefix",
+    "ProjectDefinitionWithheld",
     "ProjectExternalSystem",
     "ProjectRequirementType",
     "RequirementTypeDefinition",

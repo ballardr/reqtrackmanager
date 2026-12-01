@@ -44,6 +44,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Tooltip } from "../components/Tooltip";
 import { StageWorkflowEditor, type StageWorkflowValues } from "../components/StageWorkflowEditor";
 import { StageWorkflowsPanel } from "../components/StageWorkflowsPanel";
+import { useProjectDefinition } from "../hooks/useProjectDefinition";
 import { ComponentPhasesPanel } from "../components/ComponentPhasesPanel";
 import { NavLabelsPanel } from "../components/NavLabelsPanel";
 import { ProjectExternalSystemsPanel } from "../components/ExternalSystemsPanels";
@@ -207,6 +208,7 @@ export function ProjectAdminPage() {
   const [newGroupModalOpen, setNewGroupModalOpen] = useState(false);
   const [newGroupName, setNewGroupName] = useState("");
   const [creatingStage, setCreatingStage] = useState(false);
+  const stageWorkflowDefinition = useProjectDefinition(projectId ?? null, "stage_workflow");
   const [deadlineInputs, setDeadlineInputs] = useState<Record<string, string>>({});
 
   // Rename/delete state. Each "edits" map is keyed by item id and filled only once the user types; the input falls back to
@@ -2178,7 +2180,7 @@ export function ProjectAdminPage() {
       {creatingStage && (
         <StageCreateModal
           workflows={stageWorkflows} workflowId={newStageWorkflowId} onWorkflowChange={setNewStageWorkflowId}
-          onNewWorkflow={() => { setNewWorkflowError(null); setCreatingWorkflow(true); }}
+          onNewWorkflow={stageWorkflowDefinition.allowed ? () => { setNewWorkflowError(null); setCreatingWorkflow(true); } : undefined}
           onCreate={addStage} onClose={() => setCreatingStage(false)}
         />
       )}

@@ -54,6 +54,13 @@ export interface StageWorkflow {
   in_use: boolean;
   /** Who follows it: in a project, that project's stage names and counts; at the organisation tier, counts only. */
   used_by: { stage_names: string[]; stage_count: number; track_count: number; project_count: number };
+  /** In a project's list, whether it may be chosen for a stage or track; `false` for one listed only because a stage
+   * follows it or because it is kept without effect. Absent means it may. */
+  offered?: boolean;
+  /** The project's own workflow, kept while the organisation does not allow the project its own. */
+  not_in_effect?: boolean;
+  /** A parent project's workflow, changed in that project. */
+  inherited?: boolean;
 }
 
 /** A phase as saved: `id` is set for an existing phase so it keeps its identity. */

@@ -40,9 +40,8 @@ from app.models.project import Project, ProjectStage
 from app.models.stage_workflow import MAX_WORKFLOW_NAME_LENGTH, ComponentStageState, StageWorkflow, StageWorkflowPhase
 from app.models.user import User
 from app.modules.seams import GovernanceSeam, StageWorkflowPolicy
-from app.services import approval_policy, definition_suppression, governance_seams
+from app.services import approval_policy, definition_suppression, governance_seams, project_definitions
 from app.services.audit import change_detail, log_event
-from app.services.project_hierarchy import get_project_chain_ids
 
 #: Registered `definition_suppression` kind for hiding an organisation workflow in a project.
 WORKFLOW_KIND = "stage_workflow"
@@ -127,7 +126,9 @@ def workflow_policy(db: Session, project: Project) -> StageWorkflowPolicy | None
 
 def effective_workflows(db: Session, project: Project) -> list[StageWorkflow]:
     """The workflows a project may use: the organisation's (minus the ones it hid) first, then the
-    project's own, or the nearest ancestor's when it has none.
+    project's own, or the nearest ancestor's when it has none, along the chain whose own workflows take effect
+    (`project_definitions.effective_chain`). A project that may not define workflows and would be left with none sees
+    every organisation workflow, hidden ones included.
 
     Governance policy (`workflow_policy`) adds the workflows it requires, even one the project hid, and, where it restricts
     the project, leaves only those.
@@ -143,14 +144,48 @@ def effective_workflows(db: Session, project: Project) -> list[StageWorkflow]:
     result = [w for w in org_rows if w.id not in hidden or w.id in required]
     if policy is not None and policy.restricted_by:
         return [w for w in result if w.id in required]
-    for pid in get_project_chain_ids(db, project.id):
+    for pid in project_definitions.effective_chain(db, project.id, project_definitions.STAGE_WORKFLOW_KIND):
         own = db.scalars(
             select(StageWorkflow).where(StageWorkflow.project_id == pid).order_by(StageWorkflow.sort_order, StageWorkflow.name)
         ).all()
         if own:
             result.extend(own)
             break
+    if not result and not project_definitions.may_define(db, project.id, project_definitions.STAGE_WORKFLOW_KIND):
+        return list(org_rows)
     return result
+
+
+def unoffered_workflows(
+    db: Session, project: Project, usable: Sequence[StageWorkflow],
+) -> tuple[list[StageWorkflow], list[StageWorkflow]]:
+    """The workflows outside `usable` that the project's screens still need.
+
+    Returns:
+        The project's own workflows while it may not define workflows, and any further workflow one of its stages or
+        component tracks follows, whose phases are needed to move it. Each in name order.
+    """
+    offered = {w.id for w in usable}
+    kept: list[StageWorkflow] = []
+    if not project_definitions.may_define(db, project.id, project_definitions.STAGE_WORKFLOW_KIND):
+        kept = [
+            w for w in db.scalars(
+                select(StageWorkflow).where(StageWorkflow.project_id == project.id)
+                .order_by(StageWorkflow.sort_order, StageWorkflow.name)
+            )
+            if w.id not in offered
+        ]
+    listed = offered | {w.id for w in kept}
+    followed_ids = select(ProjectStage.workflow_id).where(ProjectStage.project_id == project.id).union(
+        select(ComponentStageState.workflow_id).where(ComponentStageState.project_id == project.id)
+    )
+    followed = [
+        w for w in db.scalars(
+            select(StageWorkflow).where(StageWorkflow.id.in_(followed_ids)).order_by(StageWorkflow.name)
+        )
+        if w.id not in listed
+    ]
+    return kept, followed
 
 
 def default_workflow(db: Session, project: Project) -> StageWorkflow:

@@ -362,7 +362,7 @@ export function RequirementsPage() {
     return categories.find((c) => c.id === id)?.name ?? "";
   }
   /** The phase names the project's workflows use, each once, for the phase filter. */
-  const phaseNames = [...new Set(workflows.flatMap((w) => w.phases.map((p) => p.name)))];
+  const phaseNames = [...new Set(workflows.filter((w) => !w.not_in_effect || w.in_use).flatMap((w) => w.phases.map((p) => p.name)))];
 
   /** A requirement's target: its stage, with the phase that governs it, e.g. "Release 1 (Review)". */
   function targetText(r: Requirement) {

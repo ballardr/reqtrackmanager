@@ -57,6 +57,7 @@ from app.models.managed_grant import ManagedProjectGroup
 from app.models.organization import OrgGroup
 from app.models.project import Project, ProjectGroup
 from app.modules.seams import ApprovalPolicy, ApproverGroup, ApproverRole
+from app.modules.traceability._shared import APPROVAL_DEFINITION_KIND
 from app.modules.traceability.models import (
     GovernanceApprovalPolicy,
     GovernanceApprovalPolicyGroup,
@@ -66,7 +67,7 @@ from app.modules.traceability.models import (
 )
 from app.modules.traceability.profile_resolution import applicable_profiles
 from app.services import approval_policy as core
-from app.services import approval_separation, lifecycles, rbac
+from app.services import approval_separation, lifecycles, project_definitions, rbac
 from app.services.audit import change_detail, log_event
 from app.services.project_hierarchy import get_project_chain_ids
 
@@ -475,6 +476,8 @@ def set_project_policy(
         HTTPException: 404 for a type without an approval gate; 422 as `_validated`.
     """
     _gate(artefact_type)
+    if spec is not None:
+        project_definitions.require_may_define(db, project, APPROVAL_DEFINITION_KIND)
     valid = None if spec is None else _validated(db, project.organization_id, spec, profile_id=None, project_id=project.id)
     before = _stored(db, profile_id=None, project_id=project.id, artefact_type=artefact_type)
     before_values = _values(db, project.organization_id, before)
@@ -539,15 +542,15 @@ def _merge(
         for (profile_id, type_key), spec in by_profile.items():
             if profile_id == profile.profile_id:
                 sources[type_key].append((profile.name, spec))
+    effective = project_definitions.effective_chain(db, project_id, APPROVAL_DEFINITION_KIND)
     for type_key in sorted({t for _, t in by_project}):
-        for depth, owner in enumerate(chain):
+        if (project_id, type_key) in by_project:
+            own[type_key] = by_project[(project_id, type_key)]
+        for owner in effective:
             if (owner, type_key) in by_project:
-                spec = by_project[(owner, type_key)]
-                if depth == 0:
-                    own[type_key] = spec
-                else:
+                if owner != project_id:
                     ancestor[type_key] = owner
-                sources[type_key].append(("project" if depth == 0 else "parent_project", spec))
+                sources[type_key].append(("project" if owner == project_id else "parent_project", by_project[(owner, type_key)]))
                 break
     return sources, own, ancestor
 

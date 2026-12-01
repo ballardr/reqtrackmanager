@@ -99,6 +99,8 @@ class EffectiveMatrixOut(BaseModel):
         can_edit: The project owns it and the caller may change it.
         can_hide: It is the built-in one or an optional profile's and the caller may hide it.
         grid_available: It has one further column, so it can be shown as a grid.
+        in_effect: False for a matrix of the project's own that takes no effect because the organisation does not allow
+            the project to define its own; it can only be deleted.
     """
 
     id: UUID
@@ -114,6 +116,7 @@ class EffectiveMatrixOut(BaseModel):
     can_edit: bool
     can_hide: bool
     grid_available: bool
+    in_effect: bool = True
 
 
 class ProjectMatricesOut(BaseModel):

@@ -9,6 +9,8 @@
  *   and show hidden ones again.
  * - Open a rule's results (`RuleCountsDialog`).
  * - Show a person who cannot manage rules a read-only table.
+ * - Where the organisation does not allow the project its own rules, say so, offer no new rule and let the project's own,
+ *   marked as not in effect, only be deleted.
  *
  * Design decisions: the rule editor's choices need the management right, so a reader's rules are worded from the matrix
  * choices every member may read; with matrices off the reader's table leaves the wording out.
@@ -21,12 +23,14 @@ import { useCallback, useState } from "react";
 import type { ActionMenuItem } from "../../components/ActionMenu";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { LoadFailed } from "../../components/LoadFailed";
+import { ProjectDefinitionNotice } from "../../components/ProjectDefinitionNotice";
 import { RestoreOrgDefaultsButton } from "../../components/RestoreOrgDefaultsButton";
 import { Spinner } from "../../components/Spinner";
 import { SplitButtonTrigger } from "../../components/SplitButtonTrigger";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useMutation } from "../../hooks/useMutation";
+import { useProjectDefinition } from "../../hooks/useProjectDefinition";
 import { RuleCountsDialog } from "./RuleCountsDialog";
 import { RuleFormModal } from "./RuleFormModal";
 import { RulesTable } from "./RulesTable";
@@ -52,6 +56,7 @@ export function ProjectRulesPanel({ projectId }: { projectId: string }) {
   const [readerOptions, setReaderOptions] = useState<EditorOptions | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  const definition = useProjectDefinition(projectId, "traceability_rule");
 
   const load = useCallback(async () => {
     try {
@@ -71,6 +76,7 @@ export function ProjectRulesPanel({ projectId }: { projectId: string }) {
     else await ruleApi.create(projectId, values);
     showToast(dialog?.kind === "edit" ? "Rule saved." : "Rule created.");
     await load();
+    await definition.reload();
   }
 
   async function remove(rule: Rule, hide: boolean) {
@@ -81,7 +87,10 @@ export function ProjectRulesPanel({ projectId }: { projectId: string }) {
         ? { success: "Rule hidden in this project.", failure: "Could not hide the rule." }
         : { success: "Rule deleted.", failure: "Could not delete the rule." },
     );
-    if (ok) await load();
+    if (ok) {
+      await load();
+      await definition.reload();
+    }
   }
 
   if (failure && !data) return <LoadFailed message={failure} onRetry={() => void load()} />;
@@ -89,16 +98,18 @@ export function ProjectRulesPanel({ projectId }: { projectId: string }) {
 
   const rowMenu = (row: Rule): ActionMenuItem[] => {
     const rule = row as EffectiveRule;
+    const kept = rule.in_effect === false;
     return [
-      ...(rule.hidden ? [] : [{ label: "Show results", onSelect: () => setDialog({ kind: "results", rule }) }]),
+      ...(rule.hidden || kept ? [] : [{ label: "Show results", onSelect: () => setDialog({ kind: "results", rule }) }]),
       ...(rule.can_edit ? [{ label: "Edit rule", onSelect: () => setDialog({ kind: "edit", rule }) }] : []),
-      ...(rule.can_edit ? [{ label: "Delete rule", danger: true, onSelect: () => setDialog({ kind: "delete", rule }) }] : []),
+      ...(rule.can_edit || (kept && data.can_manage) ? [{ label: "Delete rule", danger: true, onSelect: () => setDialog({ kind: "delete", rule }) }] : []),
       ...(rule.can_hide && !rule.hidden ? [{ label: "Hide in this project", onSelect: () => setDialog({ kind: "hide", rule }) }] : []),
     ];
   };
 
   return (
     <div className="stack">
+      <ProjectDefinitionNotice definition={definition} />
       {data.can_manage && (
         <div className="row" style={{ justifyContent: "flex-end" }}>
           <RestoreOrgDefaultsButton
@@ -110,11 +121,13 @@ export function ProjectRulesPanel({ projectId }: { projectId: string }) {
               await load();
             }}
           />
-          <SplitButtonTrigger
-            icon={<Plus size={16} aria-hidden="true" />} label="New rule" disabled={!options}
-            onDefaultAction={() => setDialog({ kind: "create" })} menuTitle="Add a rule" moreOptionsLabel="More ways to add a rule"
-            alternatives={[{ label: "New rule from template", onSelect: () => setDialog({ kind: "template" }) }]}
-          />
+          {definition.allowed && (
+            <SplitButtonTrigger
+              icon={<Plus size={16} aria-hidden="true" />} label="New rule" disabled={!options}
+              onDefaultAction={() => setDialog({ kind: "create" })} menuTitle="Add a rule" moreOptionsLabel="More ways to add a rule"
+              alternatives={[{ label: "New rule from template", onSelect: () => setDialog({ kind: "template" }) }]}
+            />
+          )}
         </div>
       )}
       <RulesTable

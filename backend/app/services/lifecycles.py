@@ -21,6 +21,8 @@ Responsibilities:
   able to enter every step passed over, and a gated or organisation-required step is never passed over.
 
 Design decisions:
+- A project that may not define its own lifecycle settings (`services.project_definitions`) keeps its rows; they take
+  no effect, and it takes a parent's only where it may inherit them.
 - A state is turned off for a project, never deleted: a record already in it stays valid and can move on, and turning
   the state back on restores the path. A move into a turned-off state is refused; the move is offered to its
   successors instead.
@@ -74,6 +76,7 @@ from app.modules.registry import (
     subcomponent_serving,
 )
 from app.modules.seams import GovernanceSeam, LifecyclePolicy
+from app.services import project_definitions
 from app.services.audit import change_detail, log_event
 from app.services.governance_seams import resolve_project_policy
 from app.services.project_hierarchy import get_project_chain_ids
@@ -324,9 +327,9 @@ def resolve_skip_policy(db: Session, project: Project) -> SkipPolicy:
     }
     chosen = False
     source: Source = "default"
-    for depth, project_id in enumerate(chain):
+    for project_id in project_definitions.effective_chain(db, project.id, project_definitions.LIFECYCLE_KIND):
         if project_id in rows:
-            chosen, source = rows[project_id], "project" if depth == 0 else "parent_project"
+            chosen, source = rows[project_id], "project" if project_id == project.id else "parent_project"
             break
     forbidden = bool(db.scalar(
         select(OrganizationLifecycleSkipPolicy.forbidden).where(
@@ -406,6 +409,7 @@ def resolve_project_lifecycles(db: Session, project: Project) -> dict[str, Resol
 
     profile = resolve_project_policy(db, project.id, GovernanceSeam.LIFECYCLE)
     profile_required = profile.required if isinstance(profile, LifecyclePolicy) else {}
+    effective = project_definitions.effective_chain(db, project.id, project_definitions.LIFECYCLE_KIND)
 
     resolved: dict[str, ResolvedLifecycle] = {}
     for artefact_type, (module_key, definition) in definitions.items():
@@ -413,10 +417,10 @@ def resolve_project_lifecycles(db: Session, project: Project) -> dict[str, Resol
         own = rows.get((project.id, artefact_type))
         chosen: frozenset[str] = frozenset()
         source: Source = "default"
-        for depth, project_id in enumerate(chain):
+        for project_id in effective:
             found = rows.get((project_id, artefact_type))
             if found is not None:
-                chosen, source = found & optional, "project" if depth == 0 else "parent_project"
+                chosen, source = found & optional, "project" if project_id == project.id else "parent_project"
                 break
         needed = frozenset(required.get(artefact_type, ())) & optional
         exempt = artefact_type in exempt_types
@@ -581,7 +585,8 @@ def set_project_disabled(
         actor_id: The acting user.
 
     Raises:
-        HTTPException: 404 unknown type, 422 a state that is not optional, 409 a state the organisation requires.
+        HTTPException: 404 unknown type, 422 a state that is not optional, 409 a state the organisation requires or a
+            project that may not define its own lifecycle settings (removing them is always accepted).
     """
     _, definition = validated_type(artefact_type)
     row = db.scalar(
@@ -595,6 +600,7 @@ def set_project_disabled(
             db.delete(row)
         states: list[str] | None = None
     else:
+        project_definitions.require_may_define(db, project, project_definitions.LIFECYCLE_KIND)
         states = validated_states(definition, disabled)
         blocked = sorted(set(states) & resolve_project_lifecycles(db, project)[artefact_type].enforced)
         if blocked:
@@ -735,9 +741,12 @@ def set_project_skip(db: Session, *, project: Project, allowed: bool | None, act
         actor_id: The acting user.
 
     Raises:
-        HTTPException: 409 when turning it on while the organisation forbids skipping and the project is not exempt.
+        HTTPException: 409 when turning it on while the organisation forbids skipping and the project is not exempt, or
+            when the project may not define its own lifecycle settings (removing its choice is always accepted).
     """
     row = db.scalar(select(ProjectLifecycleSkipSetting).where(ProjectLifecycleSkipSetting.project_id == project.id))
+    if allowed is not None:
+        project_definitions.require_may_define(db, project, project_definitions.LIFECYCLE_KIND)
     if allowed and resolve_skip_policy(db, project).enforced:
         raise HTTPException(status.HTTP_409_CONFLICT, "The organisation does not allow skipping steps.")
     previous = None if row is None else row.allowed

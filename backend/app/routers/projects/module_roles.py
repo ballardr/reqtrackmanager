@@ -189,7 +189,7 @@ def _project_module_out(
         has_project_override=project_row is not None,
         project_override_enabled=project_row.enabled if project_row is not None else None,
         kept_on_by=list(hold.sources) if hold is not None else [],
-        kept_on_label=module_use.kept_on_label(definition.key) if hold is not None else None,
+        kept_on_label=module_use.kept_on_label(definition.key, hold) if hold is not None else None,
     )
 
 
@@ -325,7 +325,7 @@ def update_project_module_enablement(
         hold = project_module_hold(db, project_id, module_key)
         if hold is not None:
             raise HTTPException(
-                status.HTTP_409_CONFLICT, module_use.kept_on_message(definition.name, module_key, hold.sources),
+                status.HTTP_409_CONFLICT, module_use.kept_on_message(definition.name, module_key, hold.sources, hold.source_label),
             )
 
     row = db.scalar(
@@ -396,7 +396,7 @@ def _subcomponent_hold(db: Session, project: Project, module_key: str, subcompon
     hold = project_module_hold(db, project.id, module_key)
     if hold is None or subcomponent_key not in hold.sub_components:
         return [], None
-    return list(hold.sources), module_use.kept_on_label(module_key)
+    return list(hold.sources), module_use.kept_on_label(module_key, hold)
 
 
 @router.get("/{project_id}/modules/{module_key}/subcomponents", response_model=list[ProjectModuleSubComponentOut])
@@ -474,9 +474,11 @@ def update_project_module_subcomponent_enablement(
             "This sub-component is turned off for your organisation — ask an organisation admin to enable it first.",
         )
     if not payload.enabled:
-        sources, _ = _subcomponent_hold(db, project, module_key, subcomponent_key)
+        sources, label = _subcomponent_hold(db, project, module_key, subcomponent_key)
         if sources:
-            raise HTTPException(status.HTTP_409_CONFLICT, module_use.kept_on_message(subcomponent.name, module_key, sources))
+            raise HTTPException(
+                status.HTTP_409_CONFLICT, module_use.kept_on_message(subcomponent.name, module_key, sources, label),
+            )
 
     row = db.scalar(
         select(ProjectModuleSubComponentEnablement).where(

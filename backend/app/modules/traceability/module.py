@@ -34,7 +34,11 @@ Registered contributions:
   a baseline and the fields a record must have filled) of governance profiles and projects, each in force while its
   sub-component is effective.
 - `hold_provider` (`hold`): an Enforced profile keeps the module and every part switched on in the projects it applies
-  to.
+  to, and the control of project policy keeps on the parts of the kinds a project is not allowed to define.
+- Control of project policy (`definition_control`, `definition_router`): which kinds of policy (lifecycle settings,
+  stage workflows, approval, review, baseline, traceability rules, matrices) projects define for themselves, with
+  project exemptions; it answers `GovernanceSeam.PROJECT_DEFINITION` and registers the module's own kinds
+  (`definition_kinds`).
 - `managed_group_providers` (`required_groups`): the organisation groups and defined project groups a profile requires
   of the projects it applies to, granted and locked by core (`services.managed_grants`).
 - `baseline_check_providers`: the required-fields, required-approvals and Required traceability rule checks
@@ -88,6 +92,7 @@ from app.modules.traceability import (
     baseline_checks,
     baseline_policy,
     bundle,
+    definition_control,
     exception_governance,
     exception_perf,
     exception_records,
@@ -110,6 +115,7 @@ from app.modules.traceability._shared import (
     BASELINE_POLICIES,
     CROSS_PROJECT_SETTING_ENTITY_TYPE,
     CROSS_PROJECT_TRACEABILITY,
+    DEFINITION_CONTROL_ENTITY_TYPE,
     EXCEPTION_ARTEFACT_TYPE,
     EXCEPTION_CODE_PREFIX,
     GOVERNANCE_HEALTH,
@@ -246,7 +252,9 @@ MODULE_DEFINITION = ModuleDefinition(
         PolicyResolver(
             seam=GovernanceSeam.BASELINE, resolve_project=baseline_policy.resolve_project_policy, sub_component=BASELINE_POLICIES,
         ),
+        PolicyResolver(seam=GovernanceSeam.PROJECT_DEFINITION, resolve_project=definition_control.resolve_policy),
     ),
+    definition_kinds=definition_control.DEFINITION_KINDS,
     baseline_check_providers=(
         BaselineCheckProvider(
             key=baseline_checks.REQUIRED_FIELDS_KEY, name="Required fields", artefact_types=(),
@@ -350,6 +358,7 @@ MODULE_DEFINITION = ModuleDefinition(
         "governance_baseline_policy": "structure", "governance_traceability_rule": "structure", "governance_health_settings": "structure",
         "governance_health_default": "structure", "governance_health": "structure",
         CROSS_PROJECT_SETTING_ENTITY_TYPE: "structure", matrices.MATRIX_AUDIT_ENTITY_TYPE: "structure",
+        DEFINITION_CONTROL_ENTITY_TYPE: "structure",
     },
     record_list_filters=(record_lists.ORPHAN_FILTER,),
     record_column_contributors=(record_lists.LINK_COLUMNS,),

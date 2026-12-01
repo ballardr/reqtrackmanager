@@ -1136,3 +1136,103 @@ class AccessPreviewOut(BaseModel):
     """The projects whose access a change would alter, by project name."""
 
     projects: list[ProjectAccessChangeOut]
+
+
+class DefinitionKindSetting(BaseModel):
+    """The organisation's setting for one kind of project policy.
+
+    Attributes:
+        kind: The registered kind.
+        allowed: Whether projects may define their own.
+        inherit: When not allowed, whether a project still takes the rows of a parent project that may define them.
+    """
+
+    kind: str
+    allowed: bool = True
+    inherit: bool = False
+
+
+class DefinitionExemptionIn(BaseModel):
+    """A project the organisation's setting does not decide.
+
+    Attributes:
+        project_id: The project.
+        allows: Whether it is allowed (rather than not allowed) to define the kinds.
+        include_children: Whether nested child projects are covered too.
+        inherit: For a disallowing exemption, whether the project still takes a parent project's rows.
+        kinds: The kinds covered.
+        reason: Why.
+    """
+
+    project_id: UUID
+    allows: bool
+    include_children: bool = False
+    inherit: bool = False
+    kinds: list[str] = Field(min_length=1, max_length=20)
+    reason: str = Field(min_length=1, max_length=EXEMPTION_REASON_MAX_LENGTH)
+
+
+class DefinitionControlIn(BaseModel):
+    """The whole control, saved together. A kind left out is allowed."""
+
+    settings: list[DefinitionKindSetting] = Field(max_length=20)
+    exemptions: list[DefinitionExemptionIn] = Field(default_factory=list, max_length=200)
+
+
+class DefinitionKindSettingOut(DefinitionKindSetting):
+    """One kind's setting with its name and whether the caller may change it."""
+
+    label: str
+    can_change: bool
+
+
+class DefinitionExemptionOut(DefinitionExemptionIn):
+    """An exemption with its project's name."""
+
+    project_name: str
+
+
+class DefinitionControlOut(BaseModel):
+    """The organisation's control over what its projects define."""
+
+    settings: list[DefinitionKindSettingOut]
+    exemptions: list[DefinitionExemptionOut]
+
+
+class DefinitionEffectOut(BaseModel):
+    """Policy of one kind that would start or stop taking effect in one project.
+
+    Attributes:
+        project_id: The project.
+        project_name: Its name.
+        kind: The kind.
+        label: The kind's name.
+        items: What changes within the kind; empty for a kind inherited as a whole.
+        was_from: The project whose rows apply today, or `None` when no project's do.
+        now_from: The project whose rows would apply, or `None` when none would.
+    """
+
+    project_id: UUID
+    project_name: str
+    kind: str
+    label: str
+    items: list[str]
+    was_from: str | None
+    now_from: str | None
+
+
+class DefinitionSwitchedOnOut(BaseModel):
+    """A part the control would switch on in a project."""
+
+    project_id: UUID
+    project_name: str
+    part: str
+
+
+class DefinitionPreviewOut(BaseModel):
+    """What saving a control would change: policy rows taking or losing effect, parts switched on and the project access
+    that follows through required groups."""
+
+    changes: list[DefinitionEffectOut]
+    switched_on: list[DefinitionSwitchedOnOut]
+    access: list[ProjectAccessChangeOut]

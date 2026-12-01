@@ -619,3 +619,63 @@ test.describe("Authority over required groups and the organisation audit log", (
     });
   });
 });
+
+test.describe("Project policy control", () => {
+  test("an organisation stops projects defining traceability rules, then exempts one", async ({ page }) => {
+    test.setTimeout(90_000);
+    const { org, project, adminHeaders } = await setUpOrg(page, "GovDefine", false, MODULE_NAME);
+    const created = await page.request.post(`${API_BASE_URL}/api/v1/projects/${project.id}/modules/traceability/rules`, {
+      headers: adminHeaders,
+      data: {
+        name: "Requirements trace to a requirement", source_type: "requirement", level: "informational",
+        requires: { op: "link", targets: [{ artefact_type: "requirement" }] },
+      },
+    });
+    expect(created.ok(), await created.text()).toBeTruthy();
+
+    const openPolicies = async () => {
+      await page.goto(orgAdminUrl(org.id));
+      await selectOrgAdminGroup(page, "Project policies", "Governance");
+      await expect(page.getByRole("table", { name: "Kinds of project policy" })).toBeVisible();
+    };
+    const openRules = async () => {
+      await page.goto(projectAdminUrl(project.id));
+      await selectProjectAdminGroup(page, "Traceability rules", "Governance");
+      await expect(page.getByRole("table", { name: "Traceability rules" })).toBeVisible();
+    };
+
+    await test.step("disallow traceability rules, after seeing which project is affected", async () => {
+      await openPolicies();
+      await page.getByRole("checkbox", { name: "Allow projects to define their own traceability rules" }).uncheck();
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "What this change does" });
+      await expect(dialog.getByText(project.name)).toBeVisible();
+      await expect(dialog.getByText("Traceability rules: its own stop applying")).toBeVisible();
+      await dialog.getByRole("button", { name: "Save change" }).click();
+      await expect(page.getByText("The project policy control is saved.")).toBeVisible();
+    });
+
+    await test.step("the project keeps its rule, not in effect, and is offered no new one", async () => {
+      await openRules();
+      await expect(page.getByText(/does not allow this project to define its own traceability rules/)).toBeVisible();
+      await expect(page.getByText("Not in effect", { exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "New rule" })).toHaveCount(0);
+    });
+
+    await test.step("exempt the project, and its rule applies again", async () => {
+      await openPolicies();
+      await page.getByRole("button", { name: "Add exemption" }).click();
+      const dialog = page.getByRole("dialog", { name: "Add exemption" });
+      await dialog.getByRole("combobox", { name: "Project" }).selectOption(project.id);
+      await dialog.getByRole("checkbox", { name: "Traceability rules" }).check();
+      await dialog.getByRole("textbox", { name: "Reason" }).fill("Keeps its own rules.");
+      await dialog.getByRole("button", { name: "Add exemption" }).click();
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await page.getByRole("dialog", { name: "What this change does" }).getByRole("button", { name: "Save change" }).click();
+      await expect(page.getByText("The project policy control is saved.")).toBeVisible();
+      await openRules();
+      await expect(page.getByText("Not in effect", { exact: true })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "New rule" })).toBeVisible();
+    });
+  });
+});

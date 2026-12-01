@@ -46,7 +46,7 @@ def _require(client, token, org_id, profile_id, workflow_id, mode="default", sta
 def _usable(client, token, project_id) -> list[str]:
     resp = client.get(f"/api/v1/projects/{project_id}/stage-workflows", headers=auth_headers(token))
     assert resp.status_code == 200, resp.text
-    return [w["name"] for w in resp.json()]
+    return [w["name"] for w in resp.json() if w["offered"]]
 
 
 def _new_stage(client, token, project_id, name, workflow_id=None):

@@ -68,6 +68,7 @@ export function useOrgDelegate(orgId: string | undefined): OrgDelegate {
     if (!access || !wanted || !usable) return false;
     if (section.subComponent && usable.disabled_sub_components.includes(section.subComponent)) return false;
     if ("permission" in wanted) return access.permissions.includes(wanted.permission);
+    if ("anyPermission" in wanted) return wanted.anyPermission.some((key) => access.permissions.includes(key));
     return access.module_roles.some((r) => r.module_key === moduleKey && r.role_key === wanted.moduleRole);
   }
 

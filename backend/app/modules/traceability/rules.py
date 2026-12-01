@@ -53,6 +53,7 @@ from app.models.project import Project
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.modules import registry
 from app.modules.traceability import rule_evaluation, rule_tree
+from app.modules.traceability._shared import RULE_DEFINITION_KIND
 from app.modules.traceability.cross_project import CrossProjectView
 from app.modules.traceability.enums import ProfileMode, RuleLevel
 from app.modules.traceability.models import (
@@ -64,10 +65,9 @@ from app.modules.traceability.models import (
 )
 from app.modules.traceability.profile_resolution import applicable_profiles
 from app.modules.traceability.rule_tree import LinkProject, Node, RuleTreeError
-from app.services import definition_suppression, record_summaries, requirement_types
+from app.services import definition_suppression, project_definitions, record_summaries, requirement_types
 from app.services.audit import change_detail, log_event
 from app.services.link_type_scope import usable_type_ids
-from app.services.project_hierarchy import get_project_chain_ids
 
 RULE_AUDIT_ENTITY_TYPE = "governance_traceability_rule"
 RULE_KIND = "traceability_rule"
@@ -436,11 +436,11 @@ def effective_rules(db: Session, project: Project) -> list[EffectiveRule]:
                 EffectiveRule(rule, "profile", profile.name, enforced, not enforced and rule.id in hidden)
                 for rule in by_profile.get(profile.profile_id, [])
             )
-    for depth, owner_id in enumerate(get_project_chain_ids(db, project.id)):
+    for owner_id in project_definitions.effective_chain(db, project.id, RULE_DEFINITION_KIND):
         found = own_rules(db, owner_id)
         if found:
-            name = None if depth == 0 else db.scalar(select(Project.name).where(Project.id == owner_id))
-            source: Source = "project" if depth == 0 else "parent_project"
+            name = None if owner_id == project.id else db.scalar(select(Project.name).where(Project.id == owner_id))
+            source: Source = "project" if owner_id == project.id else "parent_project"
             out.extend(EffectiveRule(rule, source, name, False, False) for rule in found)
             break
     return out

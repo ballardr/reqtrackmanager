@@ -3,13 +3,14 @@ Module: modules.seams
 
 Contracts for the registration points a module uses to take part in core behaviour it does not own: a permission atom
 it contributes, the sub-type of a record, a review schedule, a pre-baseline check, a policy for one of the core
-engine seams (lifecycle move, approval check, review, baseline check) and a table of policy rows a governance profile
-can own.
+engine seams (lifecycle move, approval check, review, baseline check), a table of policy rows a governance profile
+can own, and the kinds of policy a project defines for itself with what limits that.
 
 Responsibilities:
 - Define the frozen dataclasses `ModuleDefinition` carries (`administrative_permissions`, `record_subtypes`,
   `review_adapters`, `baseline_check_providers`, `policy_resolvers`, `profile_contributors`, `health_providers`,
-  `rule_condition_fields`, `record_list_filters`, `record_column_contributors`, `managed_group_providers`);
+  `rule_condition_fields`, `record_list_filters`, `record_column_contributors`, `managed_group_providers`,
+  `definition_kinds`);
   `registry.py` merges them
   and `services.governance_seams` resolves them for a project.
 
@@ -28,7 +29,7 @@ from __future__ import annotations
 
 import re
 import uuid
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import Enum
@@ -72,13 +73,65 @@ class ModuleAdministrativePermission:
 
 class GovernanceSeam(str, Enum):
     """The core engine seams a module's policy can take part in. The set is closed because each seam is core code
-    (`services.lifecycles.check_move`, the approval check, the review engine, the baseline check, the stage workflow choice)."""
+    (`services.lifecycles.check_move`, the approval check, the review engine, the baseline check, the stage workflow choice,
+    and `services.project_definitions`: whether a project's own policy of a kind takes effect)."""
 
     LIFECYCLE = "lifecycle"
     APPROVAL = "approval"
     REVIEW = "review"
     BASELINE = "baseline"
     STAGE_WORKFLOW = "stage_workflow"
+    PROJECT_DEFINITION = "project_definition"
+
+
+@dataclass(frozen=True)
+class ProjectDefinitionKind:
+    """One kind of policy a project defines for itself (`ModuleDefinition.definition_kinds`; core kinds in
+    `services.project_definitions`).
+
+    Attributes:
+        key: Stable identifier, unique across core and every module.
+        label: Formal name of the kind, lower case, for messages ("approval policy").
+        share_permission: The permission atom that changes whether child projects may inherit the project's rows of the
+            kind; `None` when managing the project is the right.
+        owned: `owned(db, project_ids)` returns `{project id: item keys}` of the rows of the kind each project holds
+            itself. A project with several independent items (one per record type) returns one key per item; a kind that
+            is inherited as a whole returns one fixed key. It reads in a fixed number of statements.
+        item_label: `item_label(key)` returns the display name of an item, or `""` for a kind inherited as a whole.
+    """
+
+    key: str
+    label: str
+    share_permission: str | None
+    owned: Callable[[Session, Collection[uuid.UUID]], Mapping[uuid.UUID, frozenset[str]]]
+    item_label: Callable[[str], str]
+
+
+@dataclass(frozen=True)
+class DefinitionRestriction:
+    """Why a project may not define one kind of policy, and what it takes from its parents instead.
+
+    Attributes:
+        decided_by: What says so, in formal words ("the organisation setting").
+        inherit: Whether the project still takes the rows of the nearest parent project that shares them.
+    """
+
+    decided_by: str
+    inherit: bool = False
+
+
+@dataclass(frozen=True)
+class DefinitionPolicy:
+    """The answer of `GovernanceSeam.PROJECT_DEFINITION` for one project (`services.project_definitions` reads it).
+
+    Attributes:
+        restricted: `{kind: restriction}` for the kinds the project may not define.
+        excluded: `{kind: project ids}`: the projects of the project's chain (itself and its parents) that may not define
+            the kind, so their stored rows of it take no effect.
+    """
+
+    restricted: Mapping[str, DefinitionRestriction] = field(default_factory=dict)
+    excluded: Mapping[str, frozenset[uuid.UUID]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -660,10 +713,12 @@ class ModuleHold:
     Attributes:
         sources: The names of what keeps it on, in display order; never empty.
         sub_components: The module's own sub-component keys kept on with it. Whatever they require is kept on too.
+        source_label: What the sources of this hold are called, when not the provider's `source_label`.
     """
 
     sources: tuple[str, ...]
     sub_components: frozenset[str] = frozenset()
+    source_label: str | None = None
 
 
 @dataclass(frozen=True)

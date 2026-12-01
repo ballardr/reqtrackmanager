@@ -47,7 +47,7 @@ from app.models.requirement_alias import RequirementAlias
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.models.stage_workflow import ComponentStageState, StageWorkflow
 from app.models.user import User
-from app.services import approval_separation, code_prefixes, lifecycles, managed_grants
+from app.services import approval_separation, code_prefixes, lifecycles, managed_grants, project_definitions
 from app.services.bundle_common import BundleImportWarnings
 from app.services.codes import generate_project_code
 from app.services.definitions import get_default_project_status_id
@@ -186,6 +186,7 @@ def clone_project(
     code_prefixes.copy_overrides(db, source, new_project, creator.id)
     lifecycles.copy_project(db, source, new_project, creator.id)
     approval_separation.copy_project(db, source, new_project)
+    project_definitions.copy_project(db, source, new_project)
     copy_project_systems(db, source, new_project)
     requirement_types = copy_project_requirement_types(db, source, new_project)
 

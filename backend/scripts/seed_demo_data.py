@@ -1780,6 +1780,7 @@ def enable_module(headers: dict, org_id: str, module_key: str) -> None:
 
 def seed_governance_profiles(
     headers: dict, org_id: str, exempt_project_id: str, offered_project_id: str, checks_runner_id: str,
+    restricted_project_id: str,
 ) -> None:
     """Switches on Traceability & Governance and creates one profile of each mode: an Enforced profile reaching every
     project with one named exemption, a Default profile and an Opt-in profile offered to one project. The Enforced
@@ -1795,8 +1796,17 @@ def seed_governance_profiles(
     its own.
     The organisation keeps governance health as a snapshot refreshed every 12 hours, and the offered project keeps its own
     as a snapshot recomputed after a change, with `checks_runner_id` as the person its baseline checks run as, so their
-    results show without anyone pressing Refresh now."""
+    results show without anyone pressing Refresh now. The project `restricted_project_id` is not allowed to define its
+    own traceability rules, by a named exemption from the project policy control."""
     enable_module(headers, org_id, "traceability")
+    httpx.put(
+        f"{BASE}/orgs/{org_id}/modules/traceability/definition-control",
+        json={"settings": [], "exemptions": [{
+            "project_id": restricted_project_id, "allows": False, "include_children": False, "inherit": False,
+            "kinds": ["traceability_rule"], "reason": "Traceability for this platform is set by the organisation.",
+        }]},
+        headers=headers, timeout=60,
+    ).raise_for_status()
     base = f"{BASE}/orgs/{org_id}/modules/traceability/profiles"
     enforced = httpx.post(
         base, json={
@@ -4069,7 +4079,7 @@ def main() -> None:
     print("Seeding governance profiles — one Enforced (with an exemption), one Default and one Opt-in...")
     seed_governance_profiles(
         h_pm, org["id"], exempt_project_id=avionics["id"], offered_project_id=drone["id"],
-        checks_runner_id=demo_admin["user_id"],
+        checks_runner_id=demo_admin["user_id"], restricted_project_id=cloud["id"],
     )
     add_required_group_member(h_pm, drone["id"], "Engineering review board", demo_engineer["user_id"])
     print("Setting Falcon-3's own baseline policy and taking the Preliminary Design baseline under it...")
@@ -5217,7 +5227,8 @@ def main() -> None:
           " Falcon-3 adds its own baseline policy"
           " to the Enforced profile's, has a Preliminary Design baseline that passed its checks, and one draft requirement"
           " with no description that now fails the Required fields check (the Governance health tab of Project status, and the baseline preview"
-          " under Project administration)")
+          " under Project administration). The Solstice Cloud Platform may not define its own traceability rules"
+          " (Organisation administration, Governance, Project policies)")
     print("  Compliance standards: ASA-1 (assigned to Falcon-3 only), EN 60529 (opt-in, unassigned),"
           " ISO/IEC 27001 (applies to all projects — auto-assigned to Falcon-3 and Solstice Cloud,"
           " Falcon-3 Avionics Subsystem excepted)")

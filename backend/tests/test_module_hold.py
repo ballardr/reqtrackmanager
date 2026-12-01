@@ -69,7 +69,7 @@ def test_a_held_module_is_on_and_its_switch_is_locked(client, admin_token, monke
         organization_id = uuid_lib.UUID(org["id"])
         using = module_use.projects_using(db, organization_id, MODULE)
         assert using == [uuid_lib.UUID(project["id"])]
-        assert module_use.kept_on_by(db, organization_id, MODULE, using) == ["Rule A"]
+        assert module_use.kept_on_by(db, organization_id, MODULE, using) == (["Rule A"], "Stand-in rule")
     finally:
         db.close()
 

@@ -59,6 +59,7 @@ from app.routers import (
     pats,
     placements,
     policies,
+    project_definitions,
     project_link_types,
     projects,
     record_comments,
@@ -442,6 +443,7 @@ app.include_router(artefact_links.router)
 app.include_router(placements.router)
 app.include_router(lifecycles.org_router)
 app.include_router(lifecycles.project_router)
+app.include_router(project_definitions.router)
 app.include_router(approval_separation.org_router)
 app.include_router(approval_separation.project_router)
 app.include_router(requirement_aliases.org_router)

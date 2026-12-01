@@ -16,6 +16,8 @@ Design decisions:
 - Required groups are listed and never changed by a tool: requiring a group grants project access, which a personal
   access token cannot do. For the same reason a profile tool that would grant or withdraw access through required groups
   is refused (403).
+- What projects may define for themselves is read, never changed, by a tool: allowing and disallowing can each lift a
+  control.
 - Deleting a profile and adding or removing an exemption are not tools. Each lifts a control an organisation enforces, so
   they stay a person's act in the application (a stated integrity reason, as an approval is a person's act).
 
@@ -150,6 +152,24 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
                     "null: only a person who refreshes runs them.",
                 ),
             ],
+        ),
+        McpToolDefinition(
+            name="get_project_definition_control",
+            description=(
+                "Which kinds of policy the organisation lets its projects define for themselves (lifecycle settings, stage "
+                "workflows, approval, review and baseline policy, traceability rules and matrices), and the exempt projects. "
+                "Read only: a signed-in person changes it in the application."
+            ),
+            method="GET", path_template=f"{_ORG}/definition-control", params=[_ORG_ID],
+        ),
+        McpToolDefinition(
+            name="get_project_definition_status",
+            description=(
+                "For one project, per kind of policy: whether it may define its own, what decided, whether it inherits its "
+                "parent's, whether it holds rows of its own (kept but not in effect when not allowed) and whether it shares "
+                "them with child projects. Check this when a policy write is refused with 409."
+            ),
+            method="GET", path_template=f"{_PROJECT}/definition-status", params=[_PROJECT_ID],
         ),
         McpToolDefinition(
             name="list_project_governance_profiles",

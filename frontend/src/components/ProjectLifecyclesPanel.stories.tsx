@@ -3,6 +3,7 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { buildApprovalSeparationApi } from "../testing/approvalSeparationFixtures";
 import { freshArgs } from "../testing/freshArgs";
+import { buildDefinitionsApi, buildProjectDefinitions, buildRefusedStatus } from "../testing/projectDefinitionFixtures";
 import {
   buildDecisionLifecycle, buildLifecyclesApi, buildPainPointLifecycle, buildProjectLifecycles, buildProjectSkip,
 } from "../testing/lifecycleFixtures";
@@ -197,5 +198,22 @@ export const WithoutPermissionSkippingStepsIsReadOnly: Story = {
   args: { api: buildLifecyclesApi(buildProjectLifecycles([buildPainPointLifecycle()], { can_manage: false })) },
   play: async ({ canvasElement }) => {
     await expect(await within(canvasElement).findByRole("checkbox", { name: "Allow skipping steps" })).toBeDisabled();
+  },
+};
+
+/** Where the organisation does not allow the project its own, the boxes are locked and its choice can only be removed. */
+export const NotAllowedToDefineItsOwn: Story = {
+  args: {
+    api: buildLifecyclesApi(buildProjectLifecycles([buildPainPointLifecycle({ own_disabled: ["triaged"] })])),
+    definitionsApi: buildDefinitionsApi(buildProjectDefinitions([
+      buildRefusedStatus({ kind: "lifecycle", label: "lifecycle settings" }),
+    ])),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByRole("checkbox", { name: "Use Triaged" })).toBeDisabled());
+    await expect(canvas.getByText(/does not allow this project to define its own lifecycle settings/)).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: /Remove this project's own choice for Pain Point/i }));
+    await waitFor(() => expect(args.api!.setProject).toHaveBeenCalledWith("project-1", "pain_point", null));
   },
 };

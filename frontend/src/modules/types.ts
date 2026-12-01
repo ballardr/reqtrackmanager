@@ -46,10 +46,10 @@ export interface OrgAdminSectionDef {
    * `/orgs/:orgId/admin/:group/:section`. A section without a group, or the only visible section of its group, is one
    * menu entry at one level. */
   group?: AdminSectionGroup;
-  /** Who besides an organisation administrator is offered this section: the holders of an administrative permission, or
+  /** Who besides an organisation administrator is offered this section: the holders of an administrative permission (one, or any of several), or
    * of one of the module's organisation roles. Omitted for a section only an administrator may use. The section's own
    * API routes are what enforce the right. */
-  delegates?: { permission: string } | { moduleRole: string };
+  delegates?: { permission: string } | { anyPermission: string[] } | { moduleRole: string };
   render: (props: { orgId: string }) => ReactNode;
 }
 

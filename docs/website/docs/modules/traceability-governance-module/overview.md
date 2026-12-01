@@ -80,6 +80,8 @@ The module has ten independently switchable parts, called [sub-components](../ov
 | Traceability | Traceability matrices | [Matrices, coverage, orphans and link columns](./matrices-and-coverage.md) | |
 | Traceability | Cross-project traceability | Rules that count [links to parent and child projects](./cross-project-traceability.md) | Traceability rules |
 
+Within Governance, the organisation also decides [which kinds of policy projects define for themselves](./project-policies.md).
+
 ## Enabling the module
 
 Traceability & Governance is **not** enabled by default. A server administrator makes it available to an organisation, and an organisation administrator turns it on, in the same way as every module (see [Modules → Overview](../overview.md#gating-entitlement--enablement--overrides)). Disabling the module hides its screens and ends the enforcement of its policy, and deletes no data.
@@ -94,7 +96,7 @@ flowchart LR
     NAV --> TP["Traceability<br/>Coverage, Matrices, Hierarchy, Exceptions"]
     NAV --> GH["Project status<br/>Stages, Governance health"]
     PADM --> PSET["Profiles, Approval policy, Review policy,<br/>Baseline policy, Traceability rules, Health"]
-    OADM --> OSET["Profiles, Cross-project traceability, Health"]
+    OADM --> OSET["Profiles, Project policies, Required groups,<br/>Cross-project traceability, Health"]
 ```
 
 A tab or settings page appears only while its part is on.

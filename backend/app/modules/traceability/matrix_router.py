@@ -37,6 +37,7 @@ from app.modules.traceability import coverage, cross_project, matrices, matrix_d
 from app.modules.traceability._shared import (
     MANAGE_ORG_TRACEABILITY,
     MANAGE_PROJECT_TRACEABILITY,
+    MATRIX_DEFINITION_KIND,
     TRACEABILITY_MATRICES,
     TRACEABILITY_MODULE_KEY,
     TRACEABILITY_RULES,
@@ -63,7 +64,7 @@ from app.modules.traceability.matrix_schemas import (
 from app.modules.traceability.models import GovernanceProfile, GovernanceTraceabilityMatrix
 from app.modules.traceability.rule_tree import RuleTreeError
 from app.modules.traceability.rules_router import options_for
-from app.services import record_summaries
+from app.services import project_definitions, record_summaries
 from app.services.audit import log_event
 from app.services.downloads import file_response, filename_safe
 from app.services.lookups import project_or_404
@@ -224,15 +225,20 @@ def _project_matrices_out(db: Session, project: Project, user: User) -> ProjectM
     own = [e for e in entries if e.source != "profile"]
     found = matrices.problems(db, own, project.organization_id, project)
     found.update(matrices.problems(db, [e for e in entries if e.source == "profile"], project.organization_id, None))
+    kept: list[matrices.EffectiveMatrix] = []
+    if not project_definitions.may_define(db, project.id, MATRIX_DEFINITION_KIND):
+        kept = [matrices.as_effective(row, "project") for row in matrices.own_matrices(db, project.id)]
+        found.update(matrices.problems(db, kept, project.organization_id, project))
     return ProjectMatricesOut(can_manage=can_manage, matrices=[
         EffectiveMatrixOut(
             id=e.id, name=e.name, description=e.description, definition=dict(e.definition), sort_order=e.sort_order,
             problems=found.get(e.id, []), source=e.source, source_name=e.source_name, enforced=e.enforced,
-            hidden=e.hidden, can_edit=can_manage and e.source == "project",
+            hidden=e.hidden, can_edit=can_manage and e.source == "project" and in_effect,
             can_hide=can_manage and e.source in ("built_in", "profile") and not e.enforced,
-            grid_available=len(e.definition.get("levels") or []) == 1,
+            grid_available=len(e.definition.get("levels") or []) == 1, in_effect=in_effect,
         )
-        for e in entries
+        for group, in_effect in ((entries, True), (kept, False))
+        for e in group
     ])
 
 
@@ -274,8 +280,10 @@ def _matrix_options(db: Session, organization_id: UUID, project: Project | None)
 def create_project_matrix(
     project_id: UUID, payload: MatrixCreate, current_user: User = Depends(_project_manage), db: Session = Depends(get_db),
 ) -> EffectiveMatrixOut:
-    """Saves a matrix the project owns. Once the project has any of its own it no longer follows its ancestor's."""
+    """Saves a matrix the project owns. Once the project has any of its own it no longer follows its ancestor's. 409
+    where the organisation does not allow the project its own matrices."""
     project = project_or_404(db, project_id)
+    project_definitions.require_may_define(db, project, MATRIX_DEFINITION_KIND)
     row = matrices.create_matrix(
         db, project=project, actor_id=current_user.id, name=payload.name, description=payload.description,
         definition=payload.definition.document(),
@@ -311,8 +319,9 @@ def update_project_matrix(
     project_id: UUID, matrix_id: UUID, payload: MatrixUpdate, current_user: User = Depends(_project_manage),
     db: Session = Depends(get_db),
 ) -> EffectiveMatrixOut:
-    """Changes a matrix the project owns."""
+    """Changes a matrix the project owns. 409 where the organisation does not allow the project its own matrices."""
     project = project_or_404(db, project_id)
+    project_definitions.require_may_define(db, project, MATRIX_DEFINITION_KIND)
     matrices.update_matrix(db, row=_own_matrix_or_404(db, project, matrix_id), actor_id=current_user.id, changes=_changes(payload))
     db.commit()
     return _one(db, project, current_user, matrix_id)

@@ -45,6 +45,7 @@ function enforcementText(rule: Row): string {
 }
 
 function stateText(rule: Row): string {
+  if (rule.in_effect === false) return "Not in effect";
   if (rule.hidden) return "Hidden";
   if (rule.problems.length > 0) return "Not evaluated";
   return rule.enabled ? "On" : "Off";
@@ -113,7 +114,7 @@ export function RulesTable({
       render: (rule) => (
         <span className="stack" style={{ gap: "var(--space-1)" }}>
           <span className="row" style={{ gap: "var(--space-1)" }}>
-            <Badge tone={rule.problems.length > 0 ? "warning" : rule.enabled && !rule.hidden ? "accent" : "muted"}>{stateText(rule)}</Badge>
+            <Badge tone={rule.problems.length > 0 || rule.in_effect === false ? "warning" : rule.enabled && !rule.hidden ? "accent" : "muted"}>{stateText(rule)}</Badge>
             {rule.enforced && <Badge tone="info">Enforced profile</Badge>}
           </span>
           {rule.problems.length > 0 && <CellText lines={3} className="text-muted">{rule.problems.join(" ")}</CellText>}

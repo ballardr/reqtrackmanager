@@ -21,7 +21,8 @@ import { lazyComponent } from "../../utils/lazyComponent";
  * - `artefactPaths`, `artefactListPaths`, `artefactStatusLabels`, `artefactInactiveStatuses`: where a link, search result
  *   or notification about a `traceability_exception` opens and how its status reads.
  * - `orgAdminSections`, all in the Governance group: the organisation's governance profiles (with each profile's
- *   lifecycle, approval, review and baseline policy), the required groups in place with whether adding one needs the
+ *   lifecycle, approval, review and baseline policy), which kinds of policy projects define for themselves with the
+ *   exempt projects, the required groups in place with whether adding one needs the
  *   right to grant its roles, which links into parent and child projects status screens count and
  *   the default way of keeping governance health.
  * - `projectAdminSections`, all in the Governance group: the profiles that reach the project with its choices, the
@@ -36,6 +37,7 @@ import { lazyComponent } from "../../utils/lazyComponent";
 const ExceptionDetailPage = lazyComponent(() => import("./ExceptionDetailPage"), "ExceptionDetailPage");
 const GovernanceHealthTab = lazyComponent(() => import("./GovernanceHealthTab"), "GovernanceHealthTab");
 const OrgCrossProjectPanel = lazyComponent(() => import("./OrgCrossProjectPanel"), "OrgCrossProjectPanel");
+const OrgProjectPolicyPanel = lazyComponent(() => import("./OrgProjectPolicyPanel"), "OrgProjectPolicyPanel");
 const OrgHealthDefaultsPanel = lazyComponent(() => import("./OrgHealthDefaultsPanel"), "OrgHealthDefaultsPanel");
 const OrgProfilesPanel = lazyComponent(() => import("./OrgProfilesPanel"), "OrgProfilesPanel");
 const OrgGrantAuthorityPanel = lazyComponent(() => import("./OrgGrantAuthorityPanel"), "OrgGrantAuthorityPanel");
@@ -109,6 +111,14 @@ export const moduleDefinition: TierAModuleDefinition = {
       group: GOVERNANCE_ADMIN_GROUP,
       delegates: { permission: "manage_org_governance" },
       render: ({ orgId }) => inCard("governance-profiles", "Profiles", createElement(OrgProfilesPanel, { orgId })),
+    },
+    {
+      key: "governance-project-policies",
+      label: "Project policies",
+      group: GOVERNANCE_ADMIN_GROUP,
+      delegates: { anyPermission: ["manage_org_governance", "manage_org_traceability"] },
+      render: ({ orgId }) =>
+        inCard("governance-project-policies", "Project policies", createElement(OrgProjectPolicyPanel, { orgId })),
     },
     {
       key: "governance-required-groups",

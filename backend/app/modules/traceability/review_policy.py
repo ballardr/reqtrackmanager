@@ -48,10 +48,11 @@ from sqlalchemy.orm import Session
 from app.models.project import Project
 from app.modules import registry
 from app.modules.seams import ReviewPolicy
+from app.modules.traceability._shared import REVIEW_DEFINITION_KIND
 from app.modules.traceability.models import GovernanceProfile, GovernanceReviewPolicy
 from app.modules.traceability.profile_resolution import applicable_profiles
 from app.schemas.principal import PrincipalRef
-from app.services import lifecycles
+from app.services import lifecycles, project_definitions
 from app.services.audit import change_detail, log_event
 from app.services.principals import principal_from_bundle, principal_ref, principal_to_bundle, validate_principal
 from app.services.project_hierarchy import get_project_chain_ids
@@ -293,6 +294,8 @@ def set_project_settings(
             is not of the organisation or a group of another project.
     """
     _review_type(artefact_type)
+    if settings is not None:
+        project_definitions.require_may_define(db, project, REVIEW_DEFINITION_KIND)
     valid = None if settings is None else _validated(
         db, settings, organization_id=project.organization_id, project_id=project.id,
     )
@@ -371,15 +374,15 @@ def _merge(
         for (profile_id, type_key), settings in sorted(by_profile.items(), key=lambda item: item[0][1]):
             if profile_id == profile.profile_id:
                 sources[type_key].append((profile.name, settings))
+    effective = project_definitions.effective_chain(db, project_id, REVIEW_DEFINITION_KIND)
     for type_key in sorted({t for _, t in by_project}):
-        for depth, owner in enumerate(chain):
+        if (project_id, type_key) in by_project:
+            own[type_key] = by_project[(project_id, type_key)]
+        for owner in effective:
             if (owner, type_key) in by_project:
-                settings = by_project[(owner, type_key)]
-                if depth == 0:
-                    own[type_key] = settings
-                else:
+                if owner != project_id:
                     ancestor[type_key] = owner
-                sources[type_key].append(("project" if depth == 0 else "parent_project", settings))
+                sources[type_key].append(("project" if owner == project_id else "parent_project", by_project[(owner, type_key)]))
                 break
     return {t: _combine(given) for t, given in sources.items()}, own, ancestor
 

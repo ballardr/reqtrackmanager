@@ -17,11 +17,14 @@
 import { useCallback, useState } from "react";
 
 import { CellText } from "../../components/CellText";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { LoadFailed } from "../../components/LoadFailed";
+import { ProjectDefinitionNotice } from "../../components/ProjectDefinitionNotice";
 import { PrincipalBadge } from "../../components/PrincipalBadge";
 import { Spinner } from "../../components/Spinner";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
+import { useProjectDefinition } from "../../hooks/useProjectDefinition";
 import { useProjectPeople } from "../../hooks/useProjectPeople";
 import { projectGovernanceApi } from "./api";
 import { reviewValuesOf, sourceLabel } from "./policyText";
@@ -31,10 +34,11 @@ import type { ProjectReview, ProjectReviewType, ReviewSettingsValues } from "./t
 
 /**
  * @param row A record type's review policy for the project.
+ * @param allowed Whether the project's own settings take effect.
  * @returns How the project's own setting reads: "Own", "Inherited from <project>" or "None".
  */
-function projectSetting(row: ProjectReviewType): string {
-  if (row.own) return "Own";
+function projectSetting(row: ProjectReviewType, allowed: boolean): string {
+  if (row.own) return allowed ? "Own" : "Own (not in effect)";
   return row.inherited_from ? `Inherited from ${row.inherited_from}` : "None";
 }
 
@@ -47,6 +51,8 @@ export function ProjectReviewPanel({ projectId }: { projectId: string }) {
   const [failure, setFailure] = useState<string | null>(null);
   const [editing, setEditing] = useState<ProjectReviewType | null>(null);
   const { project, orgUsers } = useProjectPeople(projectId);
+  const [removing, setRemoving] = useState<ProjectReviewType | null>(null);
+  const definition = useProjectDefinition(projectId, "review");
 
   const load = useCallback(async () => {
     try {
@@ -61,6 +67,16 @@ export function ProjectReviewPanel({ projectId }: { projectId: string }) {
   async function save(row: ProjectReviewType, values: ReviewSettingsValues | null) {
     setData(await projectGovernanceApi.setReview(projectId, row.artefact_type, values));
     showToast(`Review settings for ${row.label} saved.`);
+    await definition.reload();
+  }
+
+  async function removeOwn(row: ProjectReviewType) {
+    setRemoving(null);
+    try {
+      await save(row, null);
+    } catch (err) {
+      showToast(toErrorMessage(err, "The review settings could not be removed."), "error");
+    }
   }
 
   if (failure && !data) return <LoadFailed message={failure} onRetry={() => void load()} />;
@@ -72,6 +88,7 @@ export function ProjectReviewPanel({ projectId }: { projectId: string }) {
 
   return (
     <div className="stack">
+      <ProjectDefinitionNotice definition={definition} />
       <PolicyTable
         ariaLabel="Review policy by record type" chooserKey="governance_project_review" rows={data.types} emptyText="No record type has a review schedule."
         columns={[
@@ -87,11 +104,24 @@ export function ProjectReviewPanel({ projectId }: { projectId: string }) {
             key: "owner", label: "Default owner", sortValue: (row) => row.effective.default_owner?.label ?? null,
             render: (row) => <div style={{ maxWidth: "16rem" }}><PrincipalBadge principal={row.effective.default_owner} placeholder="Not set" /></div>,
           },
-          { key: "setting", label: "Project setting", optional: true, sortValue: projectSetting, render: (row) => <CellText lines={2}>{projectSetting(row)}</CellText> },
+          {
+            key: "setting", label: "Project setting", optional: true, sortValue: (row) => projectSetting(row, definition.allowed),
+            render: (row) => <CellText lines={2}>{projectSetting(row, definition.allowed)}</CellText>,
+          },
         ]}
-        rowMenu={data.can_manage ? (row) => [{ label: "Edit review settings", onSelect: () => setEditing(row) }] : undefined}
+        rowMenu={data.can_manage ? (row) => {
+          if (definition.allowed) return [{ label: "Edit review settings", onSelect: () => setEditing(row) }];
+          return row.own === null ? null : [{ label: "Remove own review settings", danger: true, onSelect: () => setRemoving(row) }];
+        } : undefined}
         rowMenuLabel={(row) => `Actions for ${row.label}`}
       />
+      {removing && (
+        <ConfirmDialog
+          title={`Remove the project's own ${removing.label} review settings?`}
+          message="They are not in effect. Removed, they cannot be recovered if the project is allowed its own policy again."
+          confirmLabel="Remove" onConfirm={() => void removeOwn(removing)} onCancel={() => setRemoving(null)}
+        />
+      )}
       {editing && (
         <ReviewSettingsModal
           typeLabel={editing.label} initial={reviewValuesOf(editing.own)} ownerDisplay={editing.own?.default_owner}

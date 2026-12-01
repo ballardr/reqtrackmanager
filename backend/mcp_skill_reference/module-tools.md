@@ -2338,6 +2338,7 @@ Rules and gotchas:
 - A `roles: null`, `settings: null` or `mode: null` follows the default or the nearest ancestor project; an empty list or settings with nothing set is a choice of none and stops the ancestor applying.
 - `set_governance_health_settings` replaces every field: send the ones you want to keep. A check runner must be an active user holding a role in the project.
 - A sub-component that is switched off answers 404 for its tools.
+- An organisation may not let a project define its own policy of a kind. A project write of that kind is refused with 409 (removing is still accepted), and rows already stored are kept with `in_effect: false` or simply not applied. Read `traceability_get_project_definition_status` and report who decided; no tool changes the control, and `traceability_get_project_definition_control` only reads it.
 
 Traceability:
 - A **rule** says which links a record type is expected to carry; **status** and **coverage** report where they are missing. A **matrix** is a view generated from the links (nothing is stored in it) and works without rules.
@@ -2372,6 +2373,18 @@ Parameters: `project_id*` (uuid, in path)
 Sets the project's own health mode, snapshot interval and baseline check runner (every field is replaced; null follows the organisation's default).
 
 Parameters: `project_id*` (uuid, in path), `mode` (string, in body), `interval_hours` (integer, in body), `checks_runner_id` (uuid, in body)
+
+#### `traceability_get_project_definition_control` (read)
+
+Which kinds of policy the organisation lets its projects define for themselves (lifecycle settings, stage workflows, approval, review and baseline policy, traceability rules and matrices), and the exempt projects. Read only: a signed-in person changes it in the application.
+
+Parameters: `organization_id*` (uuid, in path)
+
+#### `traceability_get_project_definition_status` (read)
+
+For one project, per kind of policy: whether it may define its own, what decided, whether it inherits its parent's, whether it holds rows of its own (kept but not in effect when not allowed) and whether it shares them with child projects. Check this when a policy write is refused with 409.
+
+Parameters: `project_id*` (uuid, in path)
 
 #### `traceability_list_project_governance_profiles` (read)
 

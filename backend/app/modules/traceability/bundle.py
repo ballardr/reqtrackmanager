@@ -58,6 +58,7 @@ from app.modules.traceability import (
     approval_policy,
     baseline_policy,
     cross_project,
+    definition_control,
     exception_bundle,
     grant_authority,
     health,
@@ -135,8 +136,8 @@ def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
 
 
 def export_org_project_data(db: Session, org: Organization, project_ref_by_id: Mapping[uuid.UUID, str]) -> dict[str, Any]:
-    """`ModuleOrgBundleHooks.export_with_projects`: each profile's targets and exemptions, naming projects by bundle
-    reference (a project outside the bundle is left out)."""
+    """`ModuleOrgBundleHooks.export_with_projects`: each profile's targets and exemptions and the control of what projects
+    define, naming projects by bundle reference (a project outside the bundle is left out)."""
     by_id = {p.id: p.name for p in _organization_profiles(db, org.id)}
     targets = [
         {"profile": by_id[t.profile_id], "project_ref": project_ref_by_id[t.project_id], "include_children": t.include_children}
@@ -151,7 +152,10 @@ def export_org_project_data(db: Session, org: Organization, project_ref_by_id: M
         for e in db.scalars(select(GovernanceProfileExemption).where(GovernanceProfileExemption.profile_id.in_(by_id)))
         if e.project_id in project_ref_by_id
     ] if by_id else []
-    return {TARGETS_KEY: sorted(targets, key=_entry_order), EXEMPTIONS_KEY: sorted(exemptions, key=_entry_order)}
+    return {
+        TARGETS_KEY: sorted(targets, key=_entry_order), EXEMPTIONS_KEY: sorted(exemptions, key=_entry_order),
+        definition_control.BUNDLE_KEY: definition_control.export_org(db, org.id, project_ref_by_id),
+    }
 
 
 def import_org_data(
@@ -234,8 +238,12 @@ def import_org_project_data(
     db: Session, org: Organization, data: dict[str, Any], project_id_by_ref: Mapping[str, uuid.UUID], users: UserResolver,
     warnings: BundleImportWarnings, resolutions: dict[str, str] | None,
 ) -> None:
-    """`ModuleOrgBundleHooks.import_with_projects`: writes the targets and exemptions of the profiles `import_org_data`
-    created, once every project of the bundle exists. An entry naming a project that was not imported is skipped."""
+    """`ModuleOrgBundleHooks.import_with_projects`: writes the control of what projects define, and the targets and
+    exemptions of the profiles `import_org_data` created, once every project of the bundle exists. An entry naming a
+    project that was not imported is skipped."""
+    definition_control.import_org(
+        db, org.id, data.get(definition_control.BUNDLE_KEY), project_id_by_ref, users.importing_user_id, warnings,
+    )
     imported: dict[str, uuid.UUID] = db.info.pop(_IMPORTED_INFO_KEY, {})
     if not imported:
         return

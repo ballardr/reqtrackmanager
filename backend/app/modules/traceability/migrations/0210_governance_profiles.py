@@ -533,7 +533,47 @@ def upgrade() -> None:
         )
 
 
+    op.execute(
+        """
+        CREATE TABLE IF NOT EXISTS governance_definition_restrictions (
+            id UUID PRIMARY KEY,
+            organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+            kind VARCHAR(40) NOT NULL,
+            inherit BOOLEAN NOT NULL DEFAULT false,
+            created_at TIMESTAMPTZ NOT NULL,
+            updated_at TIMESTAMPTZ NOT NULL,
+            CONSTRAINT uq_governance_definition_restrictions UNIQUE (organization_id, kind)
+        )
+        """
+    )
+    op.execute(
+        """
+        CREATE TABLE IF NOT EXISTS governance_definition_exemptions (
+            id UUID PRIMARY KEY,
+            organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+            project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            allows BOOLEAN NOT NULL,
+            include_children BOOLEAN NOT NULL DEFAULT false,
+            inherit BOOLEAN NOT NULL DEFAULT false,
+            kinds JSONB NOT NULL DEFAULT '[]'::jsonb,
+            reason VARCHAR(500) NOT NULL DEFAULT '',
+            created_at TIMESTAMPTZ NOT NULL,
+            updated_at TIMESTAMPTZ NOT NULL,
+            CONSTRAINT uq_governance_definition_exemptions UNIQUE (organization_id, project_id, allows)
+        )
+        """
+    )
+    for table, column in (
+        ("governance_definition_restrictions", "organization_id"),
+        ("governance_definition_exemptions", "organization_id"),
+        ("governance_definition_exemptions", "project_id"),
+    ):
+        op.execute(f"CREATE INDEX IF NOT EXISTS ix_{table}_{column} ON {table} ({column})")
+
+
 def downgrade() -> None:
+    op.execute("DROP TABLE IF EXISTS governance_definition_exemptions")
+    op.execute("DROP TABLE IF EXISTS governance_definition_restrictions")
     op.execute("DROP TABLE IF EXISTS governance_approval_policy_groups")
     op.execute("DROP TABLE IF EXISTS governance_required_group_roles")
     op.execute("DROP TABLE IF EXISTS governance_required_groups")

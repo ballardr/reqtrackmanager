@@ -4053,6 +4053,7 @@ const en = {
     lifecyclesProject: "A lifecycle is the path a record follows, for example a Pain Point from Submitted to Closed. Clear a state this project does not use and a record moves straight past it.\nOnly record types with a state that can be turned off are listed, and only for modules enabled in this project. Approval states, the first and last state, and states such as Rejected or Retired are never optional, so Requirements and Change requests are not listed.\nThe organisation can require a state for every project, which locks it here. A nested project uses its parent project's choice until it sets its own.",
     lifecyclesOrganization: "A lifecycle is the path a record follows, for example a Decision from Draft to Approved. Require a state and no project of the organisation can turn it off; a project that had turned it off uses it again from then on, and its records are not changed.\nOnly record types with a state that can be turned off are listed, for modules enabled in this organisation. Approval states are never optional.\nAn exempt project keeps its own choice for that record type.",
     lifecycleStates: "Turn off a state this project does not use. A record then moves past it: for example a Pain Point goes from Submitted straight to Accepted. A record already in a turned-off state can still be opened, edited and moved on, and turning the state back on restores it.\nA state marked Required is required by the organisation and cannot be turned off here.\nApproval states are never optional, so the approver's permission and comment still apply.",
+    definitionSharing: (label: string) => `Whether child projects that may not define their own ${label} can take this project's.\nOn: they can, where the organisation also lets them inherit.\nOff: they take none from this project.\nChild projects that may define their own are not affected.`,
     lifecycleSkip: "Allow a record of this project to be moved past the steps between its state and a later one, with a reason that is recorded in its history.\nA record can skip only steps that the person moving it may carry out themselves, never a step that needs an approval, and never a step the organisation requires.\nOff by default. The organisation can forbid it for all its projects.",
     lifecycleSkipForbidden: "No project of the organisation may skip steps, whatever its own setting. A project listed under Exempt projects is not bound by this.",
     lifecycleSkipTarget: "The later step the record moves to. Each option names the steps it passes over. The permission to carry out each of those steps, and the target's own permission, are checked when you save.",
@@ -4896,6 +4897,19 @@ const en = {
     deleteAria: (name: string) => `Delete ${name}`,
     deleteTitle: (name: string) => `Delete ${name}?`,
     deleteBody: "The dashboard and its layout are removed and cannot be recovered.",
+  },
+  projectDefinitions: {
+    /** The notice on a project screen whose kind of policy the organisation does not let the project define. */
+    notAllowed: (label: string, decidedBy: string) =>
+      `The organisation does not allow this project to define its own ${label} (decided by ${decidedBy}).`,
+    inherits: "It takes those of a parent project that may define and shares them.",
+    kept: "Those it already holds are kept and are not in effect; they can be removed.",
+    share: "Share with child projects",
+    shareFailed: "The sharing choice could not be changed.",
+    notInEffect: "Not in effect",
+    fromParent: "From a parent project",
+    removeOwn: (what: string) => `Remove this project's own choice for ${what}`,
+    removeOwnLabel: "Remove own choice",
   },
   stageWorkflows: {
     heading: "{Stage} workflows",

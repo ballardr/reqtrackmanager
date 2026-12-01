@@ -43,6 +43,7 @@ from app.modules.seams import (
     ModuleHoldProvider,
     PolicyResolver,
     ProfileContributor,
+    ProjectDefinitionKind,
     RecordColumnContributor,
     RecordListFilter,
     RecordSubtypeResolver,
@@ -2638,6 +2639,8 @@ class ModuleDefinition:
             (`get_managed_group_providers`; granted and locked by `services.managed_grants`).
         hold_provider: A `ModuleHoldProvider` naming the projects in which the module stays switched on, with why
             (`project_module_hold`).
+        definition_kinds: `ProjectDefinitionKind`s: the kinds of policy a project defines for itself that this module owns,
+            so what limits project definitions covers them (`services.project_definitions`).
     """
 
     key: str
@@ -2738,6 +2741,7 @@ class ModuleDefinition:
     stage_workflow_references: Callable[[Session, uuid.UUID], list[str]] | None = None
     managed_group_providers: tuple[ManagedGroupProvider, ...] = field(default=())
     hold_provider: ModuleHoldProvider | None = None
+    definition_kinds: tuple[ProjectDefinitionKind, ...] = field(default=())
 
     def __post_init__(self) -> None:
         """Rejects a sub-component `requires` list that names an unknown key, the sub-component itself or forms a cycle,
@@ -3220,7 +3224,9 @@ def project_module_hold(db: Session, project_id: uuid.UUID, module_key: str) -> 
     if definition is None or definition.hold_provider is None:
         return None
     hold = definition.hold_provider.for_project(db, project_id)
-    return None if hold is None else ModuleHold(hold.sources, with_required_sub_components(definition, hold.sub_components))
+    if hold is None:
+        return None
+    return ModuleHold(hold.sources, with_required_sub_components(definition, hold.sub_components), hold.source_label)
 
 
 def with_required_sub_components(definition: ModuleDefinition, keys: Collection[str]) -> frozenset[str]:
@@ -5079,6 +5085,12 @@ def get_record_column_contributors() -> list[tuple[str, RecordColumnContributor]
 def get_profile_contributors() -> list[tuple[str, ProfileContributor]]:
     """Every module's `profile_contributors` as `(module_key, contributor)` in registry order."""
     return [(key, c) for key, definition in get_module_registry().items() for c in definition.profile_contributors]
+
+
+def get_module_definition_kinds() -> list[tuple[str, ProjectDefinitionKind]]:
+    """Every module's `definition_kinds` as `(module_key, kind)` in registry order (core's own kinds are
+    `services.project_definitions.CORE_KINDS`)."""
+    return [(key, k) for key, definition in get_module_registry().items() for k in definition.definition_kinds]
 
 
 def get_stage_workflow_references(db: Session, workflow_id: uuid.UUID) -> list[str]:

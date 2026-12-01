@@ -42,6 +42,7 @@ from app.modules.registry import is_module_subcomponent_enabled
 from app.modules.traceability import (
     approval_policy,
     baseline_policy,
+    definition_router,
     exception_router,
     health_router,
     matrix_router,
@@ -120,6 +121,9 @@ router.include_router(health_router.project_routes)
 router.include_router(rules_router.project_routes)
 router.include_router(exception_router.project_routes)
 router.include_router(matrix_router.project_routes)
+router.include_router(
+    definition_router.project_routes, dependencies=[Depends(require_project_module_enabled(TRACEABILITY_MODULE_KEY))],
+)
 
 _view = require_project_module_enabled(TRACEABILITY_MODULE_KEY)
 _manage = require_permission(MANAGE_PROJECT_GOVERNANCE)

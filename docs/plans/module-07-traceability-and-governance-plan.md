@@ -12,12 +12,12 @@ moved here from Module 5 Phase 1, and the requests in
 [issue #41](https://github.com/ballardr/reqtrackmanager/issues/41) (Q18). This plan replaces the former separate Module 7
 and Module 8 plans; Module 8 is no longer a separate number.
 
-**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28; Phases 15 and 16 done 2026-11-29; Phases 17 to 22 done 2026-11-30; Phases 23, 24, 24b, 24c and 25 done 2026-12-01. Phases 20 to 28 added 2026-11-30 from a review of the built screens (Q32 to Q36); the local CI test review moved from Phase 20 to Phase 29. Phases 26 to 29 (project policy control, project-owned profiles, policy and setup files) added 2026-12-01 from a further review (Q37 to Q40); the UI review, MCP verification, security review and local CI test review moved to Phases 30 to 33. **Decision tags:** every
+**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28; Phases 15 and 16 done 2026-11-29; Phases 17 to 22 done 2026-11-30; Phases 23, 24, 24b, 24c, 25 and 26 done 2026-12-01. Phases 20 to 28 added 2026-11-30 from a review of the built screens (Q32 to Q36); the local CI test review moved from Phase 20 to Phase 29. Phases 26 to 29 (project policy control, project-owned profiles, policy and setup files) added 2026-12-01 from a further review (Q37 to Q40); the UI review, MCP verification, security review and local CI test review moved to Phases 30 to 33. **Decision tags:** every
 decision says `Decided by: User` or `Decided by: Agent`.
 
 ## Status / Resume Here
 
-30 / 38 phases complete. Phase 26 is next. Phases 20 to 30 are worked one at a time, each started on request; 31 to 33 close the plan.
+31 / 38 phases complete. Phase 27 is next. Phases 20 to 30 are worked one at a time, each started on request; 31 to 33 close the plan.
 
 | # | Phase | Half | Status |
 |---|-------|------|--------|
@@ -51,7 +51,7 @@ decision says `Decided by: User` or `Decided by: Agent`.
 | 24b | Enforced profiles keep the module switched on | Governance | [x] Done 2026-12-01 |
 | 24c | Auditable governance changes and authority over required groups | both | [x] Done 2026-12-01 |
 | 25 | Groups as approvers, with an "only these may approve" option | Governance | [x] Done 2026-12-01 |
-| 26 | Organisation control over project-defined policies | both | [ ] Not started |
+| 26 | Organisation control over project-defined policies | both | [x] Done 2026-12-01 |
 | 27 | Project-owned governance profiles | Governance | [ ] Not started |
 | 28 | Export and import of policies | both | [ ] Not started |
 | 29 | Export and import of the full module setup | both | [ ] Not started |
@@ -1623,7 +1623,7 @@ approve. Outcome: an organisation can reserve approval of a record type to a nam
   a named group changed with a token changes who approves.
 - **For Phase 33:** the server administrator isolation walk takes about five minutes.
 
-## Phase 26 — Organisation control over project-defined policies
+## Phase 26 — Organisation control over project-defined policies (done 2026-12-01)
 
 **Today:** a project holder of `manage_project_governance`, `manage_project_traceability` or `manage_project_lifecycles`
 sets its own policies, and the organisation can only add to them or enforce a profile. It cannot stop them.
@@ -1667,6 +1667,30 @@ access-control policy is re-read and the identify, verify, remediate review reco
 
 **Why / risk / outcome:** an organisation that standardises policy cannot rely on it while any project can add its own.
 Outcome: the organisation decides, per kind, where projects have a choice.
+
+**Built (account in `docs/decisions.md`, "Module 7 Phase 26"; contract in `docs/modules.md` §4l20):**
+
+- **Decided by: User** at the start of the phase: seven kinds (stage workflows with their own switch, matrices included);
+  hiding an organisation default stays allowed unless it is "required as part of the policy"; whether a refused child
+  takes a parent's rows is set by both the organisation (setting or exemption) and the parent's mark, one per kind;
+  the control keeps the refused kind's part switched on; organisation administrators, governance managers (five kinds)
+  and traceability managers (rules, matrices) change it, a signed-in person only; opting out of a Default profile stays
+  allowed.
+- Core seam `GovernanceSeam.PROJECT_DEFINITION` with `services/project_definitions.py` (`effective_chain`,
+  `require_may_define`), migration `0215`, and two tables in the unreleased `0210`; a refused project's rows are kept and
+  never take effect. Screens: Governance, **Project policies** (setting, exemptions, preview before saving) and a notice
+  on all seven project screens. Two read-only MCP tools (50 in all). Demo data, stories, a browser test, website page,
+  glossary, SOC 2 (item 17, Known Gap 17) and tests.
+- **To confirm with the User:** "required as part of the policy" read as an Enforced profile's rule or matrix and a
+  profile-required workflow.
+- A local database that ran `0210` needs `governance_definition_restrictions` and `governance_definition_exemptions`.
+- **For Phase 30:** screenshots of Project policies, its two dialogs and one refused project screen.
+- **For Phase 31:** the two new read tools and a policy write refused with 409.
+- **For Phase 32:** a bundle or template copy storing inactive rows; a project move under another parent changing what
+  a refused child inherits.
+- **For Phase 33:** in one full Storybook run (5,923 tests) `ProjectStatusPage` "Stages used with governance health" failed
+  once at 1.8 seconds and passed in four further runs, three with this phase's changes and one without. It touches no
+  file of this phase; diagnose it there (the story waits the default one second for a lazily loaded tab).
 
 ## Phase 27 — Project-owned governance profiles
 

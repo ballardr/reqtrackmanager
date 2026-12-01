@@ -571,6 +571,58 @@ class GovernanceGrantAuthoritySetting(UUIDPKMixin, TimestampMixin, Base):
     required: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+class GovernanceDefinitionRestriction(UUIDPKMixin, TimestampMixin, Base):
+    """A kind of policy the organisation does not let its projects define, unless a project is excepted. A kind with no
+    row is allowed.
+
+    Attributes:
+        organization_id: The organisation.
+        kind: The registered definition kind (`services.project_definitions`).
+        inherit: Whether such a project still takes the rows of a parent project that may define them and shares them.
+    """
+
+    __tablename__ = "governance_definition_restrictions"
+    __table_args__ = (UniqueConstraint("organization_id", "kind", name="uq_governance_definition_restrictions"),)
+
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(40))
+    inherit: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class GovernanceDefinitionExemption(UUIDPKMixin, TimestampMixin, Base):
+    """A project the organisation's setting does not decide: allowed, or not allowed, to define some kinds.
+
+    Attributes:
+        organization_id: The organisation.
+        project_id: The project.
+        allows: Whether the exception allows (rather than disallows) the kinds, so changing the organisation's setting
+            never reverses its meaning.
+        include_children: Whether it covers the project's nested child projects too.
+        inherit: For a disallowing exception, whether the project still takes a parent project's rows.
+        kinds: The registered definition kinds it covers.
+        reason: Why, kept for audit and review.
+    """
+
+    __tablename__ = "governance_definition_exemptions"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "project_id", "allows", name="uq_governance_definition_exemptions"),
+    )
+
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), index=True
+    )
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    allows: Mapped[bool] = mapped_column(Boolean)
+    include_children: Mapped[bool] = mapped_column(Boolean, default=False)
+    inherit: Mapped[bool] = mapped_column(Boolean, default=False)
+    kinds: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    reason: Mapped[str] = mapped_column(String(EXEMPTION_REASON_MAX_LENGTH), default="")
+
+
 class GovernanceHealthSettings(UUIDPKMixin, TimestampMixin, Base):
     """A project's own choices about its governance health; an unset value follows the organisation's default.
 

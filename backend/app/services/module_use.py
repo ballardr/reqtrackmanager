@@ -30,6 +30,7 @@ from sqlalchemy.orm import Session
 
 from app.models.project import Project
 from app.modules import registry
+from app.modules.seams import ModuleHold
 
 
 def projects_using(db: Session, organization_id: uuid.UUID, module_key: str, subcomponent_key: str | None = None) -> list[uuid.UUID]:
@@ -62,36 +63,49 @@ def in_effect(db: Session, project_id: uuid.UUID, module_key: str, subcomponent_
 def kept_on_by(
     db: Session, organization_id: uuid.UUID, module_key: str, project_ids: Collection[uuid.UUID],
     subcomponent_key: str | None = None,
-) -> list[str]:
-    """The names of everything that keeps the module, or the part, on in any of the projects, in name order."""
+) -> tuple[list[str], str | None]:
+    """The names of everything that keeps the module, or the part, on in any of the projects, in name order, and what
+    those names are called (`None` when nothing does)."""
     definition = registry.get_module(module_key)
     if definition is None or definition.hold_provider is None or not project_ids:
-        return []
+        return [], None
     wanted = set(project_ids)
     names: set[str] = set()
+    own_label: str | None = None
     for project_id, hold in definition.hold_provider.for_organization(db, organization_id).items():
         if project_id not in wanted:
             continue
         if subcomponent_key is None or subcomponent_key in registry.with_required_sub_components(definition, hold.sub_components):
             names.update(hold.sources)
-    return sorted(names, key=str.casefold)
+            own_label = own_label or hold.source_label
+    if not names:
+        return [], None
+    return sorted(names, key=str.casefold), own_label or kept_on_label(module_key)
 
 
-def kept_on_label(module_key: str) -> str | None:
-    """What one source of a hold on the module is called, or `None` for a module that holds nothing."""
+def kept_on_label(module_key: str, hold: ModuleHold | None = None) -> str | None:
+    """What one source of a hold on the module is called, or `None` for a module that holds nothing.
+
+    Args:
+        module_key: The holding module.
+        hold: A particular hold, which may name its sources differently from the module's usual ones.
+    """
+    if hold is not None and hold.source_label is not None:
+        return hold.source_label
     definition = registry.get_module(module_key)
     return None if definition is None or definition.hold_provider is None else definition.hold_provider.source_label
 
 
-def kept_on_message(what: str, module_key: str, sources: Sequence[str]) -> str:
+def kept_on_message(what: str, module_key: str, sources: Sequence[str], label: str | None = None) -> str:
     """The reason a switch that a hold locks cannot be turned off.
 
     Args:
         what: The module's or part's display name.
         module_key: The holding module.
         sources: What holds it, by name.
+        label: What the sources are called, when not the module's usual name for them.
     """
-    label = kept_on_label(module_key) or "requirement"
+    label = label or kept_on_label(module_key) or "requirement"
     plural = label if len(sources) == 1 else f"{label}s"
     return f"{what} is kept on for this project by the {plural} {', '.join(sources)} and cannot be switched off here."
 

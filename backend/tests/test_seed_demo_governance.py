@@ -35,6 +35,7 @@ def seeded(client, admin_token, monkeypatch):
 
     seed_demo_data.seed_governance_profiles(
         headers, org["id"], exempt_project_id=exempt["id"], offered_project_id=project["id"], checks_runner_id=me,
+        restricted_project_id=exempt["id"],
     )
     seed_demo_data.seed_project_baseline_policy(headers, project["id"])
     seed_demo_data.transition_stage(headers, project["id"], stage["id"], "review")
@@ -42,7 +43,7 @@ def seeded(client, admin_token, monkeypatch):
     failing = seed_demo_data.seed_requirement_failing_checks(headers, project["id"], component["id"], category["id"])
     base = f"/api/v1/projects/{project['id']}/modules/traceability"
     return {"client": client, "headers": headers, "project": project, "stage": stage, "base": base,
-            "ready": ready, "failing": failing}
+            "ready": ready, "failing": failing, "org": org, "restricted": exempt}
 
 
 def _get(seeded, path: str, **params):
@@ -73,6 +74,16 @@ def test_the_preview_names_the_requirement_with_no_description_and_no_other_reco
     assert [(f["code"], f["check_key"]) for f in preview["failures"]] == [
         (seeded["failing"]["unique_code"], "traceability:required_fields"),
     ]
+
+
+def test_one_project_is_not_allowed_to_define_its_own_traceability_rules(seeded):
+    control = _get(seeded, f"/api/v1/orgs/{seeded['org']['id']}/modules/traceability/definition-control")
+
+    assert [(e["project_id"], e["allows"], e["kinds"]) for e in control["exemptions"]] == [
+        (seeded["restricted"]["id"], False, ["traceability_rule"]),
+    ]
+    status = _get(seeded, f"/api/v1/projects/{seeded['restricted']['id']}/definition-control")
+    assert [k["kind"] for k in status["kinds"] if not k["allowed"]] == ["traceability_rule"]
 
 
 def test_health_shows_a_passing_and_a_failing_check_without_a_refresh(seeded):

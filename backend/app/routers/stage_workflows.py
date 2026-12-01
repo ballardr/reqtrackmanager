@@ -38,7 +38,7 @@ from app.schemas.stage_workflow import (
     WorkflowUsageOut,
     WorkflowWrite,
 )
-from app.services import definition_suppression
+from app.services import definition_suppression, project_definitions
 from app.services.audit import log_event
 from app.services.lookups import project_or_404
 from app.services.rbac import require_org_role, require_project_manage, require_project_view
@@ -49,6 +49,7 @@ from app.services.stage_workflows import (
     delete_workflow,
     effective_workflows,
     phases_by_workflow,
+    unoffered_workflows,
     workflow_in_use,
     workflow_policy,
     workflow_usage,
@@ -152,9 +153,20 @@ def delete_org_workflow(
 def list_project_workflows(
     project_id: UUID, current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ):
-    """The workflows this project may use: the organisation's it has not hidden, then its own (or its nearest ancestor's)."""
+    """The workflows this project may use: the organisation's it has not hidden, then its own (or its nearest
+    ancestor's). Workflows it may not choose follow, flagged `offered: false`: those a stage or track still follows, and
+    its own while the organisation does not allow the project its own (`not_in_effect`)."""
     project = project_or_404(db, project_id)
-    outs = _out(db, effective_workflows(db, project), project_id)
+    usable = effective_workflows(db, project)
+    kept, followed = unoffered_workflows(db, project, usable)
+    outs = _out(db, [*usable, *kept, *followed], project_id)
+    kept_ids = {w.id for w in kept}
+    for position, out in enumerate(outs):
+        out.offered = position < len(usable)
+        out.not_in_effect = out.id in kept_ids
+    owners = {w.id: w.project_id for w in [*usable, *kept, *followed]}
+    for out in outs:
+        out.inherited = owners[out.id] not in (None, project_id)
     policy = workflow_policy(db, project)
     if policy is not None:
         for out in outs:
@@ -167,7 +179,8 @@ def create_project_workflow(
     payload: WorkflowWrite, project: Project = Depends(require_project_manage),
     current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):
-    """Creates a workflow for this project only."""
+    """Creates a workflow for this project only; 409 where the organisation does not allow the project its own."""
+    project_definitions.require_may_define(db, project, project_definitions.STAGE_WORKFLOW_KIND)
     workflow = _write(db, payload, organization_id=project.organization_id, project_id=project.id, actor=current_user)
     db.commit()
     return _out(db, [workflow], project.id)[0]
@@ -212,7 +225,9 @@ def replace_project_workflow(
     workflow_id: UUID, payload: WorkflowWrite, project: Project = Depends(require_project_manage),
     current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):
-    """Replaces one of this project's own workflows; an organisation workflow is read-only here."""
+    """Replaces one of this project's own workflows; an organisation workflow is read-only here. 409 where the
+    organisation does not allow the project its own workflows."""
+    project_definitions.require_may_define(db, project, project_definitions.STAGE_WORKFLOW_KIND)
     workflow = _own(db, workflow_id, project.organization_id, project.id)
     _write(db, payload, organization_id=project.organization_id, project_id=project.id, actor=current_user, workflow=workflow)
     db.commit()

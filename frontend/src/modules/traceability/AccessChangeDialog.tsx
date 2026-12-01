@@ -9,23 +9,13 @@
  * Design decisions: the list is the whole of what the server's preview returned, so nobody confirms a change to access
  * they have not been shown; the dialog scrolls rather than truncating it.
  *
- * Dependencies: `Modal`, `FormActions`.
+ * Dependencies: `Modal`, `FormActions`, `ProjectChangeList`, `changeLines`.
  */
 import { FormActions } from "../../components/FormActions";
 import { Modal } from "../../components/Modal";
+import { accessLines } from "./changeLines";
+import { ProjectChangeList } from "./ProjectChangeList";
 import type { ProjectAccessChange } from "./types";
-
-const WRAP = { overflowWrap: "anywhere" } as const;
-
-/** @param change One project's changes. @returns One sentence per group created, role granted, withdrawn or kept. */
-function lines(change: ProjectAccessChange): string[] {
-  return [
-    ...change.created_groups.map((name) => `New project group: ${name}`),
-    ...change.added.map((role) => `${role.group_name} gains ${role.role_label}`),
-    ...change.removed.map((role) => `${role.group_name} loses ${role.role_label}`),
-    ...change.kept.map((role) => `${role.group_name} keeps ${role.role_label}, so the project keeps a project manager`),
-  ];
-}
 
 /**
  * @param changes The projects whose access would change.
@@ -42,16 +32,10 @@ export function AccessChangeDialog({
         <p style={{ margin: 0 }}>
           This change alters who has access in {changes.length === 1 ? "1 project" : `${changes.length} projects`}.
         </p>
-        <ul className="stack" aria-label="Affected projects" style={{ margin: 0, paddingLeft: "1.25rem" }}>
-          {changes.map((change) => (
-            <li key={change.project_id} data-stress-row style={{ minWidth: 0 }}>
-              <strong style={WRAP}>{change.project_name}</strong>
-              <ul style={{ margin: 0, paddingLeft: "1.25rem" }}>
-                {lines(change).map((line, index) => <li key={index} style={WRAP}>{line}</li>)}
-              </ul>
-            </li>
-          ))}
-        </ul>
+        <ProjectChangeList
+          ariaLabel="Affected projects"
+          projects={changes.map((change) => ({ id: change.project_id, name: change.project_name, lines: accessLines(change) }))}
+        />
       </div>
     </Modal>
   );

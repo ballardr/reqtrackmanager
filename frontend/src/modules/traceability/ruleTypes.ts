@@ -194,6 +194,8 @@ export interface EffectiveRule extends Rule {
   can_hide: boolean;
   enforced_at: EnforcementPoint[];
   not_enforced_reason: NotEnforcedReason | null;
+  /** `false` for the project's own rule kept without effect while it may not define rules. */
+  in_effect?: boolean;
 }
 
 export interface ProjectRules {
@@ -419,6 +421,8 @@ export interface EffectiveMatrix extends Omit<Matrix, "created_at" | "updated_at
   can_edit: boolean;
   can_hide: boolean;
   grid_available: boolean;
+  /** `false` for the project's own matrix kept without effect while it may not define matrices. */
+  in_effect?: boolean;
 }
 
 export interface ProjectMatrices {

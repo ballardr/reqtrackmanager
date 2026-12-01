@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../../api/client";
+import { buildProjectDefinitions, buildRefusedStatus } from "../../testing/projectDefinitionFixtures";
 import { expectStressStable } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
 import { withRouter, withToast } from "../../testing/storybook-helpers";
@@ -147,5 +148,25 @@ export const LongText: Story = {
   play: async ({ canvasElement }) => {
     await waitFor(() => expect(within(canvasElement).getAllByRole("table")).toHaveLength(2));
     await expectStressStable(canvasElement);
+  },
+};
+
+/** A project that may not define its approval policy marks its own and offers only to remove it. */
+export const NotAllowedToDefineItsOwn: Story = {
+  beforeEach: () => {
+    spyOn(api, "get").mockImplementation(async (path: string) =>
+      path.endsWith("/definition-control") ? buildProjectDefinitions([buildRefusedStatus()]) : projectApproval(),
+    );
+    spyOn(api, "put").mockResolvedValue(projectApproval());
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText("Own (not in effect)")).toBeInTheDocument();
+    await expect(canvas.getByRole("status")).toHaveTextContent("does not allow this project to define its own approval policy");
+    await expect(canvas.queryByRole("button", { name: "Actions for Requirement approvers" })).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Actions for Decision approvers" }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Remove own approvers" }));
+    await userEvent.click(await within(document.body).findByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${URL.replace("approval-policies", "approval-policies/decision")}`, { roles: null }));
   },
 };

@@ -56,6 +56,7 @@ from sqlalchemy.orm import Session
 from app.models.project import Project
 from app.modules import registry
 from app.modules.seams import BaselinePolicy
+from app.modules.traceability._shared import BASELINE_DEFINITION_KIND
 from app.modules.traceability.enums import ApprovalCheckMode
 from app.modules.traceability.models import (
     GovernanceBaselineCheck,
@@ -64,7 +65,7 @@ from app.modules.traceability.models import (
     GovernanceProfile,
 )
 from app.modules.traceability.profile_resolution import applicable_profiles
-from app.services import governance_seams, lifecycles
+from app.services import governance_seams, lifecycles, project_definitions
 from app.services.audit import change_detail, log_event
 from app.services.baseline import REQUIREMENT_ITEM_TYPE
 from app.services.project_hierarchy import get_project_chain_ids
@@ -459,6 +460,8 @@ def set_project_settings(
     Raises:
         HTTPException: 422 for a baseline kind, check, type or field the project's organisation cannot use.
     """
+    if settings is not None:
+        project_definitions.require_may_define(db, project, BASELINE_DEFINITION_KIND)
     valid = None if settings is None else _validated(db, settings, organization_id=project.organization_id, project=project)
     before = _stored(db, None, project.id)
     _write(db, profile_id=None, project_id=project.id, settings=valid)
@@ -519,13 +522,12 @@ def _sources(
     sources: list[tuple[str, BaselineSettings]] = [(a.name, by_profile[a.profile_id]) for a in applied if a.profile_id in by_profile]
     own: BaselineSettings | None = None
     ancestor: uuid.UUID | None = None
-    for depth, owner in enumerate(chain):
+    own = by_project.get(project_id)
+    for owner in project_definitions.effective_chain(db, project_id, BASELINE_DEFINITION_KIND):
         if owner in by_project:
-            if depth == 0:
-                own = by_project[owner]
-            else:
+            if owner != project_id:
                 ancestor = owner
-            sources.append(("project" if depth == 0 else "parent_project", by_project[owner]))
+            sources.append(("project" if owner == project_id else "parent_project", by_project[owner]))
             break
     return sources, own, ancestor
 

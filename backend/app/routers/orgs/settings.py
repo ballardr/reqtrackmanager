@@ -420,11 +420,8 @@ def get_org_module_use(
     if subcomponent_key is not None and not any(s.key == subcomponent_key for s in definition.sub_components):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Sub-component not found.")
     using = module_use.projects_using(db, organization_id, module_key, subcomponent_key)
-    kept_on_by = module_use.kept_on_by(db, organization_id, module_key, using, subcomponent_key)
-    return ModuleUseOut(
-        project_count=len(using), kept_on_by=kept_on_by,
-        kept_on_label=module_use.kept_on_label(module_key) if kept_on_by else None,
-    )
+    kept_on_by, label = module_use.kept_on_by(db, organization_id, module_key, using, subcomponent_key)
+    return ModuleUseOut(project_count=len(using), kept_on_by=kept_on_by, kept_on_label=label)
 
 
 @router.get("/{organization_id}/modules/{module_key}/subcomponents", response_model=list[ModuleSubComponentOut])

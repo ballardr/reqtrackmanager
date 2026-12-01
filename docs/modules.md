@@ -373,7 +373,7 @@ work is needed here either.
 
 A module that must be on in some projects declares `ModuleDefinition.hold_provider` (`ModuleHoldProvider`,
 `modules/seams.py`). Traceability & Governance is the one user: an applying Enforced profile keeps the module and every
-part on (`modules/traceability/hold.py`). Core imports nothing from the module.
+part on, and the control of project policy keeps the part of each kind a project may not define on (`modules/traceability/hold.py`). Core imports nothing from the module.
 
 ```mermaid
 flowchart TD
@@ -388,7 +388,7 @@ flowchart TD
 | Member | Answers |
 |---|---|
 | `source_label` | What one source is called in messages |
-| `for_project(db, project_id)` | `ModuleHold(sources, sub_components)` or `None` |
+| `for_project(db, project_id)` | `ModuleHold(sources, sub_components, source_label)` or `None`; a hold's own `source_label` overrides the provider's |
 | `for_organization(db, organization_id)` | Every held project, in a number of reads independent of the project count |
 
 - **Resolution.** `is_module_enabled_for_project` and `is_module_subcomponent_enabled` apply the hold, so every gate,
@@ -429,6 +429,7 @@ class ModuleDefinition:
     profile_contributors: tuple[ProfileContributor, ...] = ()  # policy tables a governance profile can own (§4l17)
     managed_group_providers: tuple[ManagedGroupProvider, ...] = ()  # groups your module requires projects to hold (§4l18)
     hold_provider: ModuleHoldProvider | None = None  # projects the module stays switched on in (§2c)
+    definition_kinds: tuple[ProjectDefinitionKind, ...] = ()  # kinds of policy a project defines for itself, which the organisation may limit (§4l20)
     health_providers: tuple[HealthProvider, ...] = ()  # how your record types report progress to governance health (§4l17)
     record_list_filters: tuple[RecordListFilter, ...] = ()  # named filters every record list offers (§4l17)
     record_column_contributors: tuple[RecordColumnContributor, ...] = ()  # read-only columns on every record list, export and report (§4l17)
@@ -1964,6 +1965,39 @@ the trail alone.
   (`services.audit.project_detail`).
 - **Never personal data in `detail`** beyond opaque ids. A `ProfileContributor` whose bundle rows carry an address
   registers `audit_rows` for the deletion event.
+
+### 4l20. Kinds of policy a project defines for itself
+
+An organisation can decide, per kind of policy, whether its projects define their own. Core owns the question
+(`services/project_definitions.py`); a module answers it through `GovernanceSeam.PROJECT_DEFINITION` and names its kinds.
+Traceability & Governance is the one answerer (`modules/traceability/definition_control.py`).
+
+```mermaid
+flowchart TD
+    R["Resolver of a kind<br/>(lifecycle, approval, rules, workflows ...)"] --> E["project_definitions.effective_chain(db, project, kind)"]
+    E --> S["Seam: DefinitionPolicy<br/>restricted, excluded"]
+    S --> C["Organisation control:<br/>setting + exemptions"]
+    E --> W["project_definition_withheld<br/>(a parent's mark)"]
+    E --> O["Owners whose rows take effect"]
+```
+
+| Member | Role |
+|---|---|
+| `ProjectDefinitionKind(key, label, share_permission, owned, item_label)` | One kind; `owned(db, project_ids)` returns `{project: item keys}` of the rows a project holds, in a fixed number of reads |
+| `ModuleDefinition.definition_kinds` | A module's kinds (core registers lifecycle settings and stage workflows) |
+| `DefinitionPolicy(restricted, excluded)` | What the seam returns for one project: the kinds it may not define, with whether it inherits, and which members of its chain may not |
+| `effective_chain` | The projects whose own rows take effect, nearest first |
+| `require_may_define` | A write path of a project's own policy calls it first (409); removing a row is never refused |
+
+- **A new kind** registers a `ProjectDefinitionKind`, reads its project rows only along `effective_chain`, calls
+  `require_may_define` in every write path of the project's own rows (API, MCP, import) and decides whether its screen
+  lists a refused project's kept rows as not in effect.
+- **Rows are kept.** Nothing deletes a refused project's rows. A refused project inherits a parent's rows only where the
+  organisation's setting or exemption says so (`inherit`) and the parent has not withheld them
+  (`project_definition_withheld`, on by default).
+- **The hold.** `ModuleHold.source_label` lets a hold name its sources; the control keeps the part of each refused kind on.
+- **Bundles.** The project bundle carries each project's withheld kinds (`definition_withheld`), copied to a project
+  made from a template; the organisation bundle carries the setting and exemptions by project reference.
 
 ### 4l13. External references on every record
 

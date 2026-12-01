@@ -5,6 +5,8 @@
  * project's own or an ancestor's), one of them or an unsaved one generated on screen, and their management.
  *
  * Responsibilities:
+ * - Where the organisation does not allow the project its own matrices, say so, offer no new matrix and let the
+ *   project's own, marked as not in effect, only be deleted.
  * - List the matrices; open one (`?matrix=`), or generate a definition without saving it.
  * - Create (empty or from a built-in template), edit and delete the project's own; hide an optional one and show hidden
  *   ones again.
@@ -24,6 +26,7 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
 import { ListMenuItems } from "../../components/ListActions";
 import { LoadFailed } from "../../components/LoadFailed";
+import { ProjectDefinitionNotice } from "../../components/ProjectDefinitionNotice";
 import { RestoreOrgDefaultsButton } from "../../components/RestoreOrgDefaultsButton";
 import { cycleSort } from "../../components/sortState";
 import { Spinner } from "../../components/Spinner";
@@ -31,6 +34,7 @@ import { SplitButtonTrigger } from "../../components/SplitButtonTrigger";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useMutation } from "../../hooks/useMutation";
+import { useProjectDefinition } from "../../hooks/useProjectDefinition";
 import { useUrlSort, useUrlText } from "../../hooks/useUrlFilter";
 import { sortRows, type SortValue } from "../../utils/sortRows";
 import { MatrixFormModal } from "./MatrixFormModal";
@@ -68,6 +72,7 @@ export function MatricesTab({ projectId }: { projectId: string }) {
   const [adHoc, setAdHoc] = useState<MatrixDefinition | null>(null);
   const [openId, setOpenId] = useUrlText("matrix");
   const [sort, setSort] = useUrlSort(SORT_KEYS);
+  const definition = useProjectDefinition(projectId, "traceability_matrix");
 
   const load = useCallback(async () => {
     try {
@@ -88,7 +93,8 @@ export function MatricesTab({ projectId }: { projectId: string }) {
   if (failure && !data) return <LoadFailed message={failure} onRetry={() => void load()} />;
   if (!data || !options) return <Spinner />;
 
-  const open = data.matrices.find((matrix) => matrix.id === openId && !matrix.hidden);
+  const open = data.matrices.find((matrix) => matrix.id === openId && !matrix.hidden && matrix.in_effect !== false);
+  const mayAdd = data.can_manage && definition.allowed;
 
   async function save(values: MatrixValues) {
     if (dialog?.kind === "edit") {
@@ -101,6 +107,7 @@ export function MatricesTab({ projectId }: { projectId: string }) {
       setOpenId(created.id);
     }
     await load();
+    await definition.reload();
   }
 
   async function generate(values: MatrixValues) {
@@ -119,13 +126,16 @@ export function MatricesTab({ projectId }: { projectId: string }) {
     if (ok) {
       if (openId === matrix.id) setOpenId("");
       await load();
+      await definition.reload();
     }
   }
 
   const rowMenu = (matrix: EffectiveMatrix): ActionMenuItem[] => [
     ...(matrix.can_edit ? [{ label: "Edit matrix", onSelect: () => setDialog({ kind: "edit", matrix }) }] : []),
-    ...(data.can_manage ? [{ label: "Copy as a new matrix", onSelect: () => setDialog({ kind: "create", from: { definition: matrix.definition } }) }] : []),
-    ...(matrix.can_edit ? [{ label: "Delete matrix", danger: true, onSelect: () => setDialog({ kind: "delete", matrix }) }] : []),
+    ...(mayAdd ? [{ label: "Copy as a new matrix", onSelect: () => setDialog({ kind: "create", from: { definition: matrix.definition } }) }] : []),
+    ...(matrix.can_edit || (matrix.in_effect === false && data.can_manage)
+      ? [{ label: "Delete matrix", danger: true, onSelect: () => setDialog({ kind: "delete", matrix }) }]
+      : []),
     ...(matrix.can_hide ? [{ label: "Hide in this project", onSelect: () => setDialog({ kind: "hide", matrix }) }] : []),
   ];
 
@@ -142,6 +152,7 @@ export function MatricesTab({ projectId }: { projectId: string }) {
         <span className="row" style={{ gap: "var(--space-2)", flexWrap: "nowrap", minWidth: 0 }}>
           <CellText lines={2}>{matrix.name}</CellText>
           {matrix.problems.length > 0 && <Badge tone="warning">Unavailable</Badge>}
+          {matrix.in_effect === false && <Badge tone="warning">Not in effect</Badge>}
         </span>
       ),
     },
@@ -158,6 +169,7 @@ export function MatricesTab({ projectId }: { projectId: string }) {
 
   return (
     <div className="stack">
+      <ProjectDefinitionNotice definition={definition} />
       <div className="row" style={{ justifyContent: "flex-end" }}>
         <RestoreOrgDefaultsButton
           noun="matrices"
@@ -168,7 +180,7 @@ export function MatricesTab({ projectId }: { projectId: string }) {
             await load();
           }}
         />
-        {data.can_manage && (
+        {mayAdd && (
           <SplitButtonTrigger
             icon={<Plus size={16} aria-hidden="true" />} label="New matrix" onDefaultAction={() => setDialog({ kind: "create" })}
             menuTitle="Add a matrix" moreOptionsLabel="More ways to add a matrix"
@@ -181,7 +193,7 @@ export function MatricesTab({ projectId }: { projectId: string }) {
         <DirectoryTable
           ariaLabel="Traceability matrices" columns={columns} rows={sortRows(visible, sort, values)} rowKey={(m) => m.id}
           sort={sort} onSort={(key) => setSort(cycleSort(sort, key as (typeof SORT_KEYS)[number]))}
-          onRowClick={(matrix) => { setAdHoc(null); setOpenId(matrix.id); }}
+          onRowClick={(matrix) => { if (matrix.in_effect !== false) { setAdHoc(null); setOpenId(matrix.id); } }}
           emptyState={<p className="text-muted">No matrix is available for this project.</p>}
         />
       </div>
@@ -199,7 +211,7 @@ export function MatricesTab({ projectId }: { projectId: string }) {
         <section className="stack card" aria-label="Unsaved matrix">
           <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
             <h2 style={{ margin: 0 }}>Unsaved matrix</h2>
-            {data.can_manage && (
+            {mayAdd && (
               <button type="button" className="btn" onClick={() => setDialog({ kind: "create", from: { definition: adHoc } })}>Save as a matrix</button>
             )}
           </div>

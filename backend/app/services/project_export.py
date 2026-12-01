@@ -86,7 +86,15 @@ from app.models.requirement_alias import RequirementAlias
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.models.user import User
 from app.modules.registry import get_all_module_project_bundle_hooks, get_all_registered_artefact_types, get_module
-from app.services import approval_separation, code_prefixes, lifecycles, managed_grants, nav_labels, overview_widgets
+from app.services import (
+    approval_separation,
+    code_prefixes,
+    lifecycles,
+    managed_grants,
+    nav_labels,
+    overview_widgets,
+    project_definitions,
+)
 from app.services.audit import log_event, project_detail
 from app.services.bundle_approval_state import count_approval_state, strip_approval_state
 from app.services.bundle_common import (
@@ -607,6 +615,7 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
         "code_prefixes": code_prefixes.export_overrides(db, project),
         "lifecycles": lifecycles.export_project(db, project),
         "lifecycle_skip": lifecycles.export_project_skip(db, project),
+        "definition_withheld": project_definitions.export_project(db, project),
         "approval_separation": approval_separation.export_project(db, project),
         "external_systems": export_project_list(db, project, EXTERNAL_SYSTEMS),
         "requirement_types": export_project_list(db, project, REQUIREMENT_TYPES),
@@ -782,6 +791,7 @@ def _apply_project_data(
     code_prefixes.import_overrides(db, project, data.get("code_prefixes"), current_user.id, warnings.add)
     lifecycles.import_project(db, project, data.get("lifecycles"), current_user.id, warnings.add)
     lifecycles.import_project_skip(db, project, data.get("lifecycle_skip"))
+    project_definitions.import_project(db, project, data.get("definition_withheld"), warnings.add)
     approval_separation.import_project(db, project, data.get("approval_separation"), warnings.add)
     import_project_layouts(db, project, data, current_user, warnings, file_bytes_by_ref)
     import_project_packs(db, project, data, current_user, warnings)
@@ -1147,6 +1157,10 @@ def _apply_project_data(
     for _module_key, hooks in get_all_module_project_bundle_hooks():
         if hooks.import_late is not None:
             hooks.import_late(db, project, data, file_bytes_by_ref, current_user, users, warnings)
+    # Every module's own rows exist by now, so each kind the project may not define is reported once.
+    db.flush()
+    for message in project_definitions.inactive_warnings(db, project):
+        warnings.add(message)
     systems.hide(systems_data.get("hidden", []) if isinstance(systems_data, dict) else [])
     requirement_types.hide(types_data.get("hidden", []) if isinstance(types_data, dict) else [])
     # After every module: the project's custom scoring models and axes exist by now, and the configuration names them.

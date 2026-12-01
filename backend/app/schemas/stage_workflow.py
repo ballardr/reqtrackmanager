@@ -61,6 +61,13 @@ class WorkflowOut(BaseModel):
     used_by: WorkflowUsageOut
     # In a project's list, the names of the governance profiles that require the workflow (it cannot be hidden).
     required_by: list[str] = Field(default_factory=list)
+    # In a project's list, whether the workflow may be chosen for a stage or track. A workflow that may not is listed
+    # because a stage or track follows it, or because it is the project's own and not in effect.
+    offered: bool = True
+    # The project's own workflow, kept while the organisation does not allow the project its own; it can only be deleted.
+    not_in_effect: bool = False
+    # In a project's list, a parent project's workflow: it is changed there, not here.
+    inherited: bool = False
 
 
 class HiddenWorkflowOut(BaseModel):

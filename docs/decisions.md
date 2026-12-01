@@ -21227,3 +21227,68 @@ took 0.7 seconds to return nothing (3.5 seconds under load) and the Standards pa
 test's wait. Each now visits only the projects holding an assignment or evidence (0.06 seconds), with a statement count
 test. The latent mismatch in the change request scaling probe (a component and a category chosen independently) is
 corrected too.
+
+## Module 7 Phase 26: organisation control over project-defined policies (2026-12-01)
+
+An organisation decides, per kind of policy, whether its projects define their own. A kind is allowed unless the
+organisation says otherwise. The kinds are lifecycle settings, stage workflows, approval, review and baseline policy,
+traceability rules and traceability matrices. Contract in `docs/modules.md` §4l20.
+
+Choices made at the start of the phase:
+
+- **Decided by: User.** Seven kinds, stage workflows with a switch of their own and matrices included.
+- **Decided by: User.** A project may still hide an organisation default of a refused kind, but not one that is "required
+  as part of the policy".
+- **Decided by: User.** Whether a refused child takes a parent's rows is set in the policy, by both: the organisation's
+  setting or exemption (`inherit`) and the parent project's own mark, one per kind.
+- **Decided by: User.** While a project is refused a kind, the control keeps that part (and the module) switched on there.
+- **Decided by: User.** Organisation administrators, governance managers (the five governance kinds) and traceability
+  managers (rules and matrices) change the control; only a signed-in person saves.
+- **Decided by: User.** Opting out of a Default profile stays allowed for a refused kind.
+
+Built:
+
+- **Decided by: Agent.** "Required as part of the policy" is today's rule: a rule or matrix of an Enforced profile and a
+  workflow a profile requires cannot be hidden. Everything else stays hideable. To be confirmed with the User.
+- **Decided by: Agent.** The control is a core seam (`GovernanceSeam.PROJECT_DEFINITION`, `services/project_definitions.py`)
+  so lifecycle settings and stage workflows, which are core, are limited by the same rule; every resolver reads rows along
+  `effective_chain`, so a stored row of a refused kind never takes effect. Rows are kept, never deleted.
+- **Decided by: Agent.** An exemption stores whether it allows or disallows (one of each per project at most, no kind in
+  both), so changing the setting never reverses its meaning; the nearest one decides. The setting and exemptions are one
+  document, saved together after a preview.
+- **Decided by: Agent.** The hold is the module's: it keeps only the parts of the refused kinds on (an applying Enforced
+  profile still holds every part) and is named "Project policy control". An organisation switching a part off lifts the
+  control, as it lifts an Enforced hold.
+- **Decided by: Agent.** An import or template copy stores rows of a refused kind and warns that they are not in effect.
+  The organisation bundle's control applies only to an organisation that has none.
+- **Decided by: Agent.** Removing a project's own row stays accepted for a refused kind (a delete, or `null` for a
+  policy). A project left with no usable workflow sees every organisation workflow. Health settings, cross-project
+  settings and approval separation are not kinds.
+- **Decided by: Agent.** Two read-only MCP tools (`get_project_definition_control`, `get_project_definition_status`).
+- **Fixed on the way (Decided by: Agent).** A workflow a stage still followed but the project no longer offered had no
+  phase list for the stage table (the list now returns it, `offered: false`). A child project showed edit and delete on a
+  parent's workflow, which answered 404 (`inherited`).
+- Migrations: `0215` (sharing) and two tables in the unreleased `0210`; a local database that ran `0210` needs
+  `governance_definition_restrictions` and `governance_definition_exemptions` (created by hand in the local test database).
+- Preview on the largest local organisation (835 projects): 0.2 seconds.
+
+**Security review (identify, verify, remediate).** Authorization, tenant isolation, escalation, audit.
+
+| Identified | Verified and remedied |
+|---|---|
+| A governance manager changing a kind of the other half | Each changed kind needs its own organisation permission, for the setting and for every exemption that names it; refused as a whole (403 naming the kinds); tested |
+| A token, MCP tool or server administrator changing the control | Save refuses a personal access token; the server administrator holds no organisation permission; tools only read; tested |
+| An exemption naming a project of another organisation, or two exemptions that contradict | Validated (422): same organisation, one per effect, no kind both allowed and disallowed; tested |
+| Refusing a kind removing a control a project added (an "only these may approve" restriction, extra checks, rules) | Intended: the organisation decides. The preview lists each project and what stops applying, and a Required rule or approval restriction in the project's own rows is among them; nothing is deleted, so the policy returns when allowed |
+| A parent project's manager changing a child's effective policy by withholding sharing | Accepted: a parent could always delete its own policy, which children inherit; sharing only matters to a child the organisation refuses, and the organisation's `inherit` flag is the other half; audited with the project and the organisation flag |
+| A project escaping the control by switching a part off | The control keeps the refused kind's part on (409 naming it); tested |
+| The hold granting access: keeping a part on enables module roles and required groups | The preview lists the parts switched on and the required-group access that follows (`managed_grants.preview`); saving reconciles in the same transaction |
+| Disclosure through the project status route | Any project member reads their own project's position (kind, decider, sharing), never the organisation's exemptions or other projects |
+| A write path bypassing the check | API, MCP (same routes), import and template copy are covered; import stores rows without effect, so a stored row never takes effect; write refusal tested for every kind, import tested for rules |
+| Audit | One event per change with values before and after (project and organisation flagged), one per sharing change |
+
+Not covered: a project move under another parent changes which rows a refused child may inherit, with no confirmation
+(the same reach rule as every nested policy).
+
+Tests: `modules/traceability/tests/test_governance_definition_control.py` (27), stories of the new and changed screens,
+`governance.spec.ts` ("Project policy control").
