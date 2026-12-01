@@ -111,8 +111,10 @@ from app.modules.traceability import (
     status,
 )
 from app.modules.traceability._shared import (
+    APPROVAL_DEFINITION_KIND,
     APPROVAL_POLICIES,
     APPROVE_TRACEABILITY_EXCEPTIONS,
+    BASELINE_DEFINITION_KIND,
     BASELINE_POLICIES,
     CROSS_PROJECT_SETTING_ENTITY_TYPE,
     CROSS_PROJECT_TRACEABILITY,
@@ -127,8 +129,11 @@ from app.modules.traceability._shared import (
     MANAGE_ORG_TRACEABILITY,
     MANAGE_PROJECT_GOVERNANCE,
     MANAGE_PROJECT_TRACEABILITY,
+    MATRIX_DEFINITION_KIND,
     REQUIRED_GROUPS,
+    REVIEW_DEFINITION_KIND,
     REVIEW_POLICIES,
+    RULE_DEFINITION_KIND,
     TRACEABILITY_EXCEPTIONS,
     TRACEABILITY_MANAGER_ROLE,
     TRACEABILITY_MATRICES,
@@ -141,6 +146,7 @@ from app.modules.traceability.models import (
     GovernanceReviewPolicy,
     TraceabilityException,
 )
+from app.services.project_definitions import LIFECYCLE_KIND, STAGE_WORKFLOW_KIND
 
 # Hand-written agent usage guidance, embedded in the MCP skill (see ModuleDefinition.mcp_guidance).
 _MCP_GUIDANCE = (Path(__file__).parent / "mcp_guidance.md").read_text(encoding="utf-8")
@@ -279,38 +285,49 @@ MODULE_DEFINITION = ModuleDefinition(
         ProfileContributor(
             key=REQUIRED_GROUPS, name="Required groups", count_rows=required_groups.count_rows,
             export_rows=required_groups.export_rows, import_rows=required_groups.import_rows, sub_component=REQUIRED_GROUPS,
+            row_key=required_groups.row_key,
         ),
         ProfileContributor(
             key="lifecycle", name="Lifecycle policy", count_rows=lifecycle_policy.count_rows,
             export_rows=lifecycle_policy.export_rows, import_rows=lifecycle_policy.import_rows,
-            sub_component=LIFECYCLE_POLICIES,
+            sub_component=LIFECYCLE_POLICIES, row_key=lifecycle_policy.row_key, definition_kind=LIFECYCLE_KIND,
         ),
         ProfileContributor(
             key="stage_workflow", name="Stage workflow policy", count_rows=stage_workflow_policy.count_rows,
             export_rows=stage_workflow_policy.export_rows, import_rows=stage_workflow_policy.import_rows,
-            sub_component=LIFECYCLE_POLICIES,
+            sub_component=LIFECYCLE_POLICIES, row_key=stage_workflow_policy.row_key, definition_kind=STAGE_WORKFLOW_KIND,
         ),
         ProfileContributor(
             key="approval", name="Approval policy", count_rows=approval_policy.count_rows,
             export_rows=approval_policy.export_rows, import_rows=approval_policy.import_rows,
-            sub_component=APPROVAL_POLICIES,
+            sub_component=APPROVAL_POLICIES, row_key=approval_policy.row_key, definition_kind=APPROVAL_DEFINITION_KIND,
+            export_project=approval_policy.export_project, import_project=approval_policy.import_project_rows,
         ),
         ProfileContributor(
             key="review", name="Review policy", count_rows=review_policy.count_rows,
             export_rows=review_policy.export_rows, import_rows=review_policy.import_rows, sub_component=REVIEW_POLICIES,
-            audit_rows=review_policy.audit_rows,
+            audit_rows=review_policy.audit_rows, row_key=review_policy.row_key, definition_kind=REVIEW_DEFINITION_KIND,
+            export_project=review_policy.export_project, import_project=review_policy.import_project_rows,
         ),
         ProfileContributor(
             key="traceability_rules", name="Traceability rules", count_rows=rules.count_rows,
             export_rows=rules.export_rows, import_rows=rules.import_rows, sub_component=TRACEABILITY_RULES,
+            row_key=rules.row_key, definition_kind=RULE_DEFINITION_KIND, org_permission=MANAGE_ORG_TRACEABILITY,
+            project_permission=MANAGE_PROJECT_TRACEABILITY,
+            export_project=rules.export_project, import_project=rules.import_project_rows,
         ),
         ProfileContributor(
             key="traceability_matrices", name="Traceability matrices", count_rows=matrices.count_rows,
             export_rows=matrices.export_rows, import_rows=matrices.import_rows, sub_component=TRACEABILITY_MATRICES,
+            row_key=matrices.row_key, definition_kind=MATRIX_DEFINITION_KIND, org_permission=MANAGE_ORG_TRACEABILITY,
+            project_permission=MANAGE_PROJECT_TRACEABILITY,
+            export_project=matrices.export_project, import_project=matrices.import_project_rows,
         ),
         ProfileContributor(
             key="baseline", name="Baseline policy", count_rows=baseline_policy.count_rows,
             export_rows=baseline_policy.export_rows, import_rows=baseline_policy.import_rows, sub_component=BASELINE_POLICIES,
+            row_key=baseline_policy.row_key, definition_kind=BASELINE_DEFINITION_KIND,
+            export_project=baseline_policy.export_project, import_project=baseline_policy.import_project,
         ),
     ),
     artefact_types=(EXCEPTION_ARTEFACT_TYPE,),

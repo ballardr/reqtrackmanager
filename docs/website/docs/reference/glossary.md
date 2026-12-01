@@ -306,6 +306,10 @@ A written document published by a server administrator (a privacy policy or a da
 
 The recorded agreement of one person to the current version of a [policy](#policy) that requires it: the person, the version, a fingerprint of the text and the time. Until a person has accepted, they can read but cannot create or change records. A new version asks again. It records acceptance by an account, not a signature. See [Requiring acceptance](../workflows/administering-an-organisation.md#requiring-acceptance).
 
+#### Policy file
+
+One JSON file holding an organisation's governance profiles, or a project's own profiles and policy, with the projects they reach named by project code. It is imported with a preview that shows what would be created, changed, refused and skipped, and it never deletes or narrows anything. See [Exporting and importing policy](../modules/traceability-governance-module/profiles.md#exporting-and-importing-policy).
+
 #### Port
 
 A named point where a connection meets an element, one for each interface, for example "CAN bus" or "Power in". A port is optional; it lets a connection say which interface it uses. Each port has a direction (In, Out or Both) and, optionally, the connection type it expects. See [Elements, ports and connections](../modules/system-architecture-module/elements-ports-and-connections.md).

@@ -17,13 +17,14 @@
  *
  * Dependencies: `profileApi`, `DirectoryTable`, `ConfirmDialog`, `useMutation`.
  */
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { ActionMenu } from "../../components/ActionMenu";
 import { Badge } from "../../components/Badge";
 import { CellText } from "../../components/CellText";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import { ListActionsMenu, ListMenuItems } from "../../components/ListActions";
 import { LoadFailed } from "../../components/LoadFailed";
 import { Spinner } from "../../components/Spinner";
 import { cycleSort } from "../../components/sortState";
@@ -35,6 +36,8 @@ import { useOptionalColumns } from "../../hooks/useOptionalColumns";
 import { useUrlSort, useUrlText } from "../../hooks/useUrlFilter";
 import { sortRows, type SortValue } from "../../utils/sortRows";
 import { profileApi } from "./api";
+import { PolicyFileExportModal } from "./PolicyFileExportModal";
+import { PolicyFileImportModal } from "./PolicyFileImportModal";
 import { ProfileFormModal } from "./ProfileFormModal";
 import { ProfilePage } from "./ProfilePage";
 import { requiresGroups } from "./profileOptions";
@@ -70,6 +73,14 @@ export function OrgProfilesPanel({ orgId }: { orgId: string }) {
   const [failed, setFailed] = useState(false);
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<Profile | null>(null);
+  const [fileDialog, setFileDialog] = useState<"export" | "import" | null>(null);
+  const menuItems = useMemo(
+    () => [
+      { label: "Export policies…", onSelect: () => setFileDialog("export") },
+      { label: "Import policies…", onSelect: () => setFileDialog("import") },
+    ],
+    [],
+  );
 
   const columns: DirectoryColumn<Profile>[] = [
     { key: "name", label: "Name", sortable: true, minWidth: "12rem", render: (row) => <CellText lines={2}>{row.name}</CellText> },
@@ -120,6 +131,7 @@ export function OrgProfilesPanel({ orgId }: { orgId: string }) {
       <div className="row" style={{ justifyContent: "flex-end" }}>
         {shown.chooser}
         <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>New profile</button>
+        <ListActionsMenu><ListMenuItems items={menuItems} /></ListActionsMenu>
       </div>
       <DirectoryTable
         ariaLabel="Governance profiles"
@@ -156,6 +168,15 @@ export function OrgProfilesPanel({ orgId }: { orgId: string }) {
               { failure: "Could not delete the profile." },
             );
           }}
+        />
+      )}
+      {fileDialog === "export" && (
+        <PolicyFileExportModal scope={{ kind: "organisation", organizationId: orgId }} profiles={profiles} onClose={() => setFileDialog(null)} />
+      )}
+      {fileDialog === "import" && (
+        <PolicyFileImportModal
+          scope={{ kind: "organisation", organizationId: orgId }} existingNames={profiles.map((p) => p.name)}
+          onClose={() => setFileDialog(null)} onApplied={() => void load()}
         />
       )}
       {accessDialog}

@@ -188,6 +188,63 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
             method="GET", path_template=f"{_PROJECT}/own-profiles", params=[_PROJECT_ID],
         ),
         McpToolDefinition(
+            name="export_governance_policy_file",
+            description=(
+                "The organisation's governance profiles as one versioned policy file (profile mode, reach by project code, "
+                "exemptions and every kind of policy row). Pass `profile_id` for one profile, none for all. Read only; the "
+                "file can hold a person's email address (a review policy's default owner), so do not paste it into a "
+                "shared place."
+            ),
+            method="GET", path_template=f"{_ORG}/policy-files/export",
+            params=[_ORG_ID, _query("profile_id", "uuid", "One profile to export; all when omitted.")],
+        ),
+        McpToolDefinition(
+            name="preview_governance_policy_import",
+            description=(
+                "What importing a policy file into the organisation's profiles would create, change, leave unchanged, refuse "
+                "or skip, each changed row with its before and after, writing nothing. Applying is a person's act in the "
+                "application: a token cannot apply an import."
+            ),
+            method="POST", path_template=f"{_ORG}/policy-files/preview",
+            params=[
+                _ORG_ID,
+                _body("file", "object", "The policy file, as `export_governance_policy_file` or a project's export returns it.", required=True),
+                _body(
+                    "selections", "array",
+                    'Per file profile: `[{"file_name": ..., "target_name": an existing or new profile name, "include": false to '
+                    "leave it out}]`. A profile with none goes to the profile of its own name.",
+                ),
+            ],
+        ),
+        McpToolDefinition(
+            name="export_project_governance_policy_file",
+            description=(
+                "A project's own governance profiles and its own policy rows as one versioned policy file. Pass `profile_id` "
+                "for one profile and `include_own_policies` false to leave the project's own policy out. Read only; the "
+                "file can hold a person's email address."
+            ),
+            method="GET", path_template=f"{_PROJECT}/policy-files/export",
+            params=[
+                _PROJECT_ID, _query("profile_id", "uuid", "One of the project's profiles; all when omitted."),
+                _query("include_own_policies", "boolean", "Carry the project's own policy rows (default true)."),
+            ],
+        ),
+        McpToolDefinition(
+            name="preview_project_governance_policy_import",
+            description=(
+                "What importing a policy file into the project's own profiles and own policy would create, change, leave "
+                "unchanged, refuse or skip, writing nothing. A kind the organisation does not let the project define is "
+                "skipped with the reason. Applying is a person's act in the application."
+            ),
+            method="POST", path_template=f"{_PROJECT}/policy-files/preview",
+            params=[
+                _PROJECT_ID,
+                _body("file", "object", "The policy file.", required=True),
+                _body("selections", "array", 'Per file profile: `[{"file_name": ..., "target_name": ..., "include": false}]`.'),
+                _body("include_own_policies", "boolean", "Apply the file's own policy rows to the project (default true)."),
+            ],
+        ),
+        McpToolDefinition(
             name="create_project_governance_profile",
             description=(
                 "Creates a governance profile the project owns. It reaches the project and the projects nested in it, whose "

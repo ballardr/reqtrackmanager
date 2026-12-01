@@ -792,3 +792,111 @@ export type ProfileChange =
   | { exemption: ExemptionValues }
   | { remove_exemption_project_id: string }
   | { delete: true };
+
+// --- policy files --------------------------------------------------------------------------------
+
+/** A governance policy file as the server exports it; the browser only passes it back, so its rows stay opaque. */
+export interface PolicyFile {
+  format: string;
+  version: number;
+  source: { level: "organisation" | "project"; project_code: string | null };
+  profiles: Array<{ name: string } & Record<string, unknown>>;
+  own_policies?: Record<string, unknown[]> | null;
+}
+
+/** What an import does to one profile, field, target, exemption or policy row. */
+export type PolicyPlanState =
+  | "create" | "change" | "unchanged" | "refused" | "skipped" | "add" | "unmatched" | "update" | "left_out";
+
+export const POLICY_PLAN_STATE_LABEL: Record<PolicyPlanState, string> = {
+  create: "New",
+  change: "Changed",
+  unchanged: "Unchanged",
+  refused: "Refused",
+  skipped: "Skipped",
+  add: "Added",
+  unmatched: "Not found",
+  update: "Changed",
+  left_out: "Left out",
+};
+
+export const POLICY_PLAN_STATE_TONE: Record<PolicyPlanState, BadgeTone> = {
+  create: "accent",
+  change: "accent",
+  unchanged: "muted",
+  refused: "danger",
+  skipped: "warning",
+  add: "accent",
+  unmatched: "warning",
+  update: "accent",
+  left_out: "muted",
+};
+
+export interface PolicyFieldPlan {
+  field: string;
+  before: string | null;
+  after: string | null;
+  state: PolicyPlanState;
+  reason: string | null;
+}
+
+export interface PolicyReachPlan {
+  kind: "target" | "exemption";
+  project_code: string;
+  project_name: string | null;
+  include_children: boolean;
+  state: PolicyPlanState;
+  reason: string | null;
+}
+
+export interface PolicyRowPlan {
+  policy_key: string;
+  policy_name: string;
+  row_key: string;
+  state: PolicyPlanState;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  reason: string | null;
+}
+
+export interface PolicyProfilePlan {
+  file_name: string;
+  target_name: string;
+  owner: "organisation" | "project";
+  state: PolicyPlanState;
+  reason: string | null;
+  fields: PolicyFieldPlan[];
+  reach: PolicyReachPlan[];
+  rows: PolicyRowPlan[];
+  warnings: string[];
+}
+
+export interface PolicyOwnPlan {
+  state: PolicyPlanState;
+  reason: string | null;
+  rows: PolicyRowPlan[];
+  warnings: string[];
+}
+
+/** The preview or result of an import. `digest` is sent back with the apply. */
+export interface PolicyPlan {
+  profiles: PolicyProfilePlan[];
+  own_policies: PolicyOwnPlan | null;
+  warnings: string[];
+  counts: Record<string, number>;
+  digest: string;
+  can_apply: boolean;
+}
+
+/** Where one profile of the file goes and whether it is imported. */
+export interface PolicySelection {
+  file_name: string;
+  target_name: string | null;
+  include: boolean;
+}
+
+/** What the person chose besides the file. */
+export interface PolicyImportChoices {
+  selections: PolicySelection[];
+  include_own_policies: boolean;
+}

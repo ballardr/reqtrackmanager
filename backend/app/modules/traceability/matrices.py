@@ -277,9 +277,11 @@ def _owner(db: Session, row: GovernanceTraceabilityMatrix) -> tuple[uuid.UUID, P
 
 
 def update_matrix(
-    db: Session, *, row: GovernanceTraceabilityMatrix, actor_id: uuid.UUID, changes: Mapping[str, Any],
+    db: Session, *, row: GovernanceTraceabilityMatrix, actor_id: uuid.UUID | None, changes: Mapping[str, Any],
+    audited: bool = True,
 ) -> GovernanceTraceabilityMatrix:
     """Changes the fields named in `changes` (`name`, `description`, `definition`, `sort_order`); the others are kept.
+    `audited` is `False` for a file or bundle import, whose own event is the recorded act.
 
     Raises:
         HTTPException: As `create_matrix`.
@@ -299,7 +301,8 @@ def update_matrix(
         row.definition = matrix_definition.to_json(parsed)
         row.schema_version = matrix_definition.SCHEMA_VERSION
     db.flush()
-    _audit(db, row, "updated", actor_id, organization_id, before, _values(row))
+    if audited:
+        _audit(db, row, "updated", actor_id, organization_id, before, _values(row))
     return row
 
 
@@ -491,8 +494,9 @@ def _import_matrix(
     db: Session, entry: Mapping[str, Any], *, organization_id: uuid.UUID, profile: GovernanceProfile | None,
     project: Project | None, warn: Callable[[str], None],
 ) -> None:
-    """Writes one bundled definition, translating link type names to this organisation's ids. One that cannot be written
-    is reported and left out."""
+    """Writes one bundled definition, translating link type names to this organisation's ids. A definition of the same
+    name (ignoring case) that the owner already holds is updated in place. One that cannot be written is reported and
+    left out."""
     name = str(entry.get("name", ""))
     usable = rules.link_type_ids_for(db, organization_id, project)
     by_name = {n.casefold(): i for i, n in _link_type_names(db, usable).items()}
@@ -513,7 +517,20 @@ def _import_matrix(
     if missing:
         warn(f"The traceability matrix {name!r} was not imported: the link type {missing[0]!r} does not exist here.")
         return
+    owner_filter = (
+        GovernanceTraceabilityMatrix.profile_id == profile.id if profile is not None
+        else GovernanceTraceabilityMatrix.project_id == (project.id if project is not None else None)
+    )
+    existing = db.scalar(select(GovernanceTraceabilityMatrix).where(
+        func.lower(GovernanceTraceabilityMatrix.name) == name.strip().lower(), owner_filter,
+    ))
     try:
+        if existing is not None:
+            update_matrix(
+                db, row=existing, actor_id=None, audited=False,
+                changes={"description": str(entry.get("description") or ""), "definition": definition},
+            )
+            return
         create_matrix(
             db, profile=profile, project=project, actor_id=None, audited=False, name=name,
             description=str(entry.get("description") or ""), definition=definition,
@@ -605,3 +622,13 @@ def import_hidden(db: Session, project: Project, rows: Sequence[Mapping[str, Any
             warn(f"The traceability matrix {matrix_name!r} belongs to an enforced profile and was not hidden.")
         else:
             definition_suppression.hide_definition(db, project.id, MATRIX_KIND, found.id)
+
+
+def row_key(row: Mapping[str, Any]) -> str:
+    """`ProfileContributor.row_key`: a matrix is identified by its name, ignoring case."""
+    return str(row.get("name", "")).strip().casefold()
+
+
+def export_project(db: Session, project: Project) -> list[dict[str, Any]]:
+    """`ProfileContributor.export_project`: the project's own matrices in the profile row shape."""
+    return [{"kind": KIND_MATRICES, **entry} for entry in export_project_rows(db, project)]

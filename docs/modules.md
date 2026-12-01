@@ -2040,6 +2040,49 @@ flowchart LR
   template); the organisation bundle's profile list, its targets and exemptions and every project's hidden defaults name
   organisation profiles only.
 
+### 4l22. Policy files
+
+A governance policy file is the one portable form of an organisation's profiles, or of a project's own profiles and own policy
+(`modules/traceability/policy_file.py`, routes in `policy_file_router.py`). It is JSON because a policy is a tree.
+
+```mermaid
+flowchart LR
+    X["export<br/>GET policy-files/export"] --> FILE["{ format, version, source,<br/>profiles[], own_policies }"]
+    FILE --> PV["preview<br/>POST policy-files/preview"]
+    PV --> PLAN["plan + digest"]
+    PLAN --> AP["apply<br/>POST policy-files/apply<br/>(preview_digest)"]
+    PV -.->|savepoint rolled back| DB[(profiles and rows)]
+    AP -->|savepoint kept| DB
+```
+
+| Member | Role |
+|---|---|
+| `policy_file.export_file` | The file: each profile's name, description, mode, target kind, targets and exemptions by project code, and every contributor's rows by `module:kind` key; a project's file adds `own_policies` |
+| `policy_file.run(..., apply)` | One function for preview and apply: writes through the screens' functions in a savepoint, diffs `export_rows` before and after, returns the `Plan` with its `digest` |
+| `ProfileContributor.row_key` | The identity of a row within a profile, so a changed row is told from a new one |
+| `ProfileContributor.definition_kind` | The organisation's control of what a project defines, checked before a project's profile or own policy takes the kind |
+| `ProfileContributor.org_permission`, `project_permission` | The right a kind needs beside the right to manage the profile; a kind the importer lacks is skipped |
+| `ProfileContributor.export_project`, `import_project` | A project's own rows of the kind, in the profile row shape |
+| `policy_file_schemas.PolicyFile` | The file as untrusted input: format name, version, list and size limits |
+
+- **States.** Each profile, field, target, exemption and row is `create`, `change`, `unchanged`, `refused` or `skipped`
+  (a target or exemption may also be `unmatched`); a changed row carries its values before and after.
+- **Never applied.** On a profile that is Enforced before the import: a changed existing row, a mode change, an exemption.
+  For every profile: a narrower reach (`all_projects` to `selected_projects`) and anything that removes. A row the file lacks
+  is untouched and targets only grow.
+- **Matching.** A file profile goes to the owner's profile of the same name, a profile the person names, or a new one. A
+  project is matched by its code in the organisation (inside the project and its nested projects for a project's import); an
+  unmatched project is listed and left out, so a file never widens a profile. The source project's code in a project's file
+  stands for the destination project.
+- **Rights.** The route needs `manage_org_governance` or `manage_project_governance`. Per kind: the kind's own permission
+  (rules and matrices: the traceability right), the part being switched on, and for a project the organisation's control of
+  what it defines. Required groups are skipped for a project's profile. The right-to-grant check wraps the run and access is
+  reconciled after an apply. A token may export and preview, never apply.
+- **Audit.** `policy_imported` per profile changed (row keys, no values), `own_policy_imported`, and one `imported` and one
+  `exported` event with counts under entity `governance_policy_file`.
+- **A new kind** joins by registering a `ProfileContributor` with `row_key`; a test in `test_governance_policy_files.py` fails for a contributor without one
+  and the file engine names no kind.
+
 ### 4l13. External references on every record
 
 A record can point to the same work in an outside tool (a Jira epic, a ServiceNow ticket, a customer's register), and be found from either side. One core table, `external_references`, serves every registered artefact type, keyed by the type string like tags and placements, so a module adds a type with no per-module code. A module declares nothing for it; the only optional hook is a sub-component keyed `external_references` (`services.external_references.EXTERNAL_REFERENCES_SUBCOMPONENT_KEY`), which lets an administrator switch the feature off for that module's types (the endpoints then answer 404 and stored references are kept; Product Feedback declares it).

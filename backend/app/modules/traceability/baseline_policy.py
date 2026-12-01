@@ -761,3 +761,20 @@ def import_project_row(db: Session, project: Project, entry: Mapping[str, Any] |
         return
     settings = _import_settings(db, entry, project=project, warn=warn)
     _write(db, profile_id=None, project_id=project.id, settings=settings)
+
+
+def row_key(row: Mapping[str, Any]) -> str:
+    """`ProfileContributor.row_key`: a policy holds one baseline row."""
+    return KIND_BASELINE
+
+
+def export_project(db: Session, project: Project) -> list[dict[str, Any]]:
+    """`ProfileContributor.export_project`: the project's own row in the profile row shape, none when it has none."""
+    entry = export_project_row(db, project)
+    return [] if entry is None else [{"kind": KIND_BASELINE, **entry}]
+
+
+def import_project(db: Session, project: Project, rows: Sequence[dict[str, Any]], warn: Callable[[str], None]) -> None:
+    """`ProfileContributor.import_project`: writes the file's baseline row as the project's own."""
+    for entry in rows:
+        import_project_row(db, project, entry, warn)

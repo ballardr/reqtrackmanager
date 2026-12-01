@@ -110,6 +110,27 @@ flowchart TD
 
 A project's own profiles travel in its export and are copied to a project made from a template.
 
+## Exporting and importing policy
+
+An organisation's profiles, or a project's own profiles and its own policy, can be written to one file and read back at either level. Open **List actions** on the Profiles list (Project administration, Governance, Own profiles for a project) and choose **Export policies…** or **Import policies…**.
+
+```mermaid
+flowchart LR
+    E["Export policies…<br/>choose the profiles"] --> F["JSON file"]
+    F --> I["Import policies…<br/>choose the file"]
+    I --> V["Preview: what would be created,<br/>changed, refused and skipped"]
+    V --> A["Import"]
+```
+
+- **The file.** It holds each chosen profile's name, description, mode, the projects it reaches, its exemptions and every kind of policy it holds, naming projects by project code. A project's file can also carry the project's own approval, review and baseline policy, rules and matrices. It can hold a person's email address (the default owner of a review policy), so keep it where only people who may read policy can.
+- **Preview first.** Nothing is written until the changes shown have been read and **Import** is chosen. Each profile, field, project and policy row is shown as new, changed (with the value before and after), unchanged, refused or skipped, with the reason. If the policy changes between the preview and **Import**, the import is refused and the preview is read again.
+- **Where each profile goes.** A profile of the file goes to the profile of the same name, or to another existing profile or a new name that you choose, or is left out. An organisation's file can be imported by a project and a project's file by the organisation.
+- **What an import never does.** It deletes nothing: a row the file lacks is left as it is, the projects a profile reaches only grow, and a profile's reach is never narrowed. An **Enforced** profile that exists already takes additions only: a row it lacks is added, while a changed row, a new mode and an exemption are refused and listed, so that they are made on screen. A project that is not found by its code is listed and left out, and a file never widens a profile to every project.
+- **What is skipped.** A kind of policy the importer has no right to change (rules and matrices need the traceability right), a kind the organisation does not let a project define, and [required groups](./required-groups.md) in a project's profile, which grant access. A project's own policy in a file cannot be imported by the organisation, which has none outside its profiles.
+- **Who may.** The same people who manage the profiles: **Manage organisation governance** or **Manage project governance**. An assistant using a token can export and preview but not import.
+
+Every imported profile is recorded in the audit log with the rows created and changed (their names, not their values).
+
 ## Permissions
 
 | Action | Permission |
@@ -117,4 +138,5 @@ A project's own profiles travel in its export and are copied to a project made f
 | Create, change and delete an organisation's profile, set targets, add or remove an exemption | **Manage organisation governance**, with the module on. |
 | Create, change and delete a project's own profile, set its targets, add or remove an exemption | **Manage project governance** in the owning project (**Manage project traceability** for its rules and matrices). |
 | Opt a project in or out of a profile | **Manage project governance** |
+| Export policies, preview an import and import | **Manage organisation governance** (organisation) or **Manage project governance** (project), and the kind's own right for rules and matrices. |
 | Read the profiles that reach a project | Any project member |

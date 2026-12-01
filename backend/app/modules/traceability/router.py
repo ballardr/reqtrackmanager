@@ -50,6 +50,7 @@ from app.modules.traceability import (
     health_router,
     lifecycle_policy,
     matrix_router,
+    policy_file_router,
     profile_resolution,
     profiles,
     required_groups,
@@ -147,6 +148,7 @@ router.include_router(rules_router.org_routes)
 router.include_router(matrix_router.org_routes)
 router.include_router(cross_project_router.org_routes)
 router.include_router(definition_router.org_routes)
+router.include_router(policy_file_router.org_routes)
 
 _module_on = require_org_module_enabled(TRACEABILITY_MODULE_KEY)
 _manage = profile_manager(MANAGE_ORG_GOVERNANCE, MANAGE_PROJECT_GOVERNANCE)

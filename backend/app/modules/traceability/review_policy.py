@@ -555,3 +555,13 @@ def import_project_rows(db: Session, project: Project, rows: Sequence[dict[str, 
             what=registry.get_artefact_type_label(artefact_type),
         )
         _write(db, profile_id=None, project_id=project.id, artefact_type=artefact_type, settings=settings)
+
+
+def row_key(row: Mapping[str, Any]) -> str:
+    """`ProfileContributor.row_key`: a review policy row is identified by its record type."""
+    return str(row.get("artefact_type", ""))
+
+
+def export_project(db: Session, project: Project) -> list[dict[str, Any]]:
+    """`ProfileContributor.export_project`: the project's own rows in the profile row shape."""
+    return [{"kind": KIND_REVIEW, **entry} for entry in export_project_rows(db, project)]

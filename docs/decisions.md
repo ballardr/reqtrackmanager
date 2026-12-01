@@ -21386,3 +21386,95 @@ check of the importer's rights over them (the importer creates the project).
 
 Tests: `modules/traceability/tests/test_governance_project_profiles.py` (28), stories of the new and changed screens,
 `governance.spec.ts` ("Project-owned profiles").
+
+## Module 7 Phase 28: export and import of policies (2026-12-02)
+
+An organisation's governance profiles, or a project's own profiles and own policy, are written to one versioned JSON file and
+read back at either level, with a preview that lists what would be created, changed, left as it is, refused and skipped
+before anything is written. Contract in `docs/modules.md` §4l22.
+
+```mermaid
+flowchart TD
+    F["Policy file"] --> V["Validate: format, version, sizes"]
+    V --> M["Match each file profile<br/>(by name, or the person's choice)"]
+    M --> S["Savepoint: write through the<br/>screens' functions"]
+    S --> D["Diff rows before and after"]
+    D --> P["Plan: create, change, unchanged,<br/>refused, skipped + digest"]
+    P -->|preview| RB["Roll back"]
+    P -->|apply with the digest| CM["Commit + one event per profile"]
+```
+
+Choices made at the start of the phase:
+
+- **Decided by: User.** A change to an **existing Enforced profile** is limited to additions (as proposed): a row the profile lacks
+  is added, while an existing row that differs, a mode change, an exemption and a narrower reach are listed as refused, to be
+  made on screen. A Default or Opt-in profile takes every change the importer's rights allow.
+- **Decided by: User.** A project code the destination organisation lacks is **listed and left out**, and a file never widens a
+  profile to every project (as proposed).
+- **Decided by: User.** MCP tools **export and preview only** (as proposed); applying needs a signed-in person.
+- **Decided by: User.** Each file profile is matched to the destination profile of the same name, and the person may send it to
+  another existing profile, to a new name, or leave it out (as proposed).
+
+Built (**Decided by: Agent** unless stated):
+
+- **One plan for preview and apply.** `policy_file.run` writes through the screens' own functions (`profiles`, the contributors'
+  `import_rows`) inside a savepoint and diffs each contributor's `export_rows` before and after; a preview rolls the savepoint
+  back and an apply keeps it. The two cannot differ, a new policy kind needs no file code, and the plan names each changed row
+  with its values before and after. The apply carries the plan's fingerprint (`digest`); a policy that changed since the
+  preview is a 409 asking for a new preview.
+- **The seam grew by optional fields only** (`ProfileContributor`): `row_key` (identity of a row within its profile),
+  `definition_kind` (the organisation's control of what a project defines), `org_permission` and `project_permission`
+  (the right a kind needs beyond the right to manage the profile: rules and matrices need the traceability right), and
+  `export_project`/`import_project` (a project's own rows). The file engine names no kind (a test reads its source).
+- **Upsert by identity.** `import_rows` of rules, matrices and required groups now update a row of the same name or group in
+  place (they used to refuse a duplicate), so a file can change a rule without replacing it and its exceptions keep their
+  rule. Bundles import into fresh owners, so their behaviour is unchanged.
+- **Nothing is deleted.** A row the file lacks is untouched, targets only grow (an `include_children` is only raised), and
+  `all_projects` to `selected_projects` is refused for every mode because it narrows reach.
+- **Own policy at organisation level.** The own-policy rows of a project's file are skipped at organisation level (listed with
+  the reason): an organisation has no policy outside its profiles, and turning a project's policy into a profile would need a
+  mode and a reach the file does not hold.
+- **Project matching.** Codes resolve inside the destination organisation; for a project's import only inside that project and
+  its nested projects, so a project name outside it is never shown (a verified exposure, tested). The code of the file's
+  source project stands for the destination project, so a profile that reached its own project still does.
+- **Required groups** are skipped in a project's profile with the reason, as in the project bundle.
+- **Rights.** Export, preview and apply need `manage_org_governance` (organisation) or `manage_project_governance` (project); a
+  kind needing another right is skipped for an importer who lacks it, a kind the organisation does not let a project define
+  is skipped or refused with the control's reason, and the right-to-grant check of required groups wraps the whole run. A
+  personal access token may export and preview but not apply (`refuse_personal_access_token`).
+- **Audit.** One `policy_imported` event per profile created or changed (row keys and counts only: a row can hold an email
+  address), `own_policy_imported` for a project's own policy, one `imported` and one `exported` event for the file with
+  counts. A preview writes none. The reached projects' managers are told of a project's profile changed by an import (`announce`).
+- **Why JSON and not the record lists' CSV.** A policy is a tree (a rule's requirement tree, an approval policy's roles and
+  groups, a matrix definition) that a flat CSV cannot hold without a second format inside a cell, so the record export rule
+  (CSV, PDF and Word from a list) does not apply; a list of profiles is a settings page, not a record list.
+- **Time shapes.** None of the values in a policy file is a time or a date (intervals are days, reminder leads are days); no
+  boundary-hour test applies.
+- **Seeds.** No model field, table or enum value changed, so `seed_demo_data.py` and `seed_e2e_dataset.py` need no change.
+- **Nested projects.** No new project-scoped definition table: a project's own rows use the existing tables and their fallback.
+- MCP tools (56 in all): `export_governance_policy_file`, `preview_governance_policy_import`,
+  `export_project_governance_policy_file`, `preview_project_governance_policy_import`. The preview tools are `POST` calls, so
+  they need write mode. They are exercised with an AI client in the plan's MCP verification phase, which covers every tool.
+- Limits: 200 profiles, 20,000 policy rows and 8 MB of JSON per file, checked by the schema before any row is read; the
+  browser refuses a larger file early. The reverse proxy's own request limit applies first.
+
+**Security review (identify, verify, remediate).** Authorization, tenant isolation, escalation, audit, untrusted input.
+
+| Identified | Verified and remedied |
+|---|---|
+| An import loosening an Enforced profile | Additions only; mode, exemption, narrower reach and changed rows are refused and listed; tested |
+| A project manager learning the name of a project outside their subtree through an import preview | Found in review: a refused target named the project. Remedied: codes resolve only inside the destination's subtree and an unmatched one carries no name; tested |
+| A person without the right to a kind of policy writing it through a file | Each kind's own permission and the organisation's control are checked per kind, and the kind is skipped with the reason; tested |
+| A file importing access (required groups) | Skipped for a project's profile; at organisation level the run is inside the right-to-grant check and reconciles access afterwards; a token cannot apply |
+| A preview used to probe or write | A preview needs the same right as an apply, rolls everything back, sends no notice and writes no event; tested |
+| A stale preview applied after the policy changed | The digest comparison answers 409; tested |
+| Another organisation's profiles, projects or file | Profiles are looked up within the owner, an export naming a profile that is not the owner's is 422, a foreign organisation or project is 404 (not disclosed); tested |
+| An oversized or malformed file | Schema limits and version and format checks before any row is read; each kind's importer validates its own rows and reports what it cannot read; tested |
+| Personal data in a file | A review policy's default owner is an email address and is the only such value; the export is audited with counts, the dialog help and the MCP guidance warn that the file can hold it, and the right to export is the right to manage governance. Recorded as a known limitation, as for the bundles |
+| Audit values | Events hold keys and counts, never values |
+
+Not covered: the reverse proxy's request-size limit is not read by the application; an apply is a request that can take
+long on a very large file.
+
+Tests: `modules/traceability/tests/test_governance_policy_files.py` (33), stories of the three new components,
+`governance.spec.ts` ("Policy files"). The MCP verification with an AI client is Phase 31.

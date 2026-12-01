@@ -1,3 +1,5 @@
+import fs from "node:fs";
+
 import { expect, test } from "@playwright/test";
 
 import {
@@ -725,6 +727,75 @@ test.describe("Project-owned profiles", () => {
       await expect(page.getByText(/does not let this project define profiles/)).toBeVisible();
       await expect(page.getByRole("button", { name: "New profile" })).toHaveCount(0);
       await expect(page.getByRole("table", { name: "Profiles this project owns" }).getByText(profileName)).toBeVisible();
+    });
+  });
+});
+
+test.describe("Policy files", () => {
+  test("an organisation exports a profile to a file and imports it again after deleting it", async ({ page }) => {
+    test.setTimeout(120_000);
+    const { org } = await setUpOrg(page, "GovFile", false, MODULE_NAME);
+    const profileName = `Exported review ${Date.now()}`;
+    let saved = "";
+
+    await test.step("create a profile that holds a review policy", async () => {
+      await page.goto(orgAdminUrl(org.id));
+      await selectOrgAdminGroup(page, "Profiles", "Governance");
+      await createProfile(page, profileName, "Default");
+      await page.getByRole("tab", { name: "Review" }).click();
+      await page.getByRole("button", { name: "Actions for Requirement" }).click();
+      await page.getByRole("menuitem", { name: "Edit review settings" }).click();
+      const dialog = page.getByRole("dialog", { name: "Edit review settings: Requirement" });
+      await dialog.getByLabel("Review interval (days)").fill("45");
+      await dialog.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByRole("row", { name: /Requirement/ }).getByText("45")).toBeVisible();
+      await page.getByRole("button", { name: "Profiles" }).first().click();
+    });
+
+    await test.step("export the profile from the list actions menu", async () => {
+      await page.getByRole("button", { name: "List actions", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Export policies…" }).click();
+      const dialog = page.getByRole("dialog", { name: "Export policies" });
+      await expect(dialog.getByRole("checkbox", { name: profileName })).toBeChecked();
+      const downloaded = page.waitForEvent("download");
+      await dialog.getByRole("button", { name: "Export", exact: true }).click();
+      const download = await downloaded;
+      const path = await download.path();
+      saved = fs.readFileSync(path, "utf-8");
+      expect(JSON.parse(saved).profiles[0].name).toBe(profileName);
+      await expect(page.getByText("The policy file was exported.")).toBeVisible();
+    });
+
+    await test.step("delete the profile", async () => {
+      await page.getByRole("button", { name: `Actions for ${profileName}` }).click();
+      await page.getByRole("menuitem", { name: "Delete profile" }).click();
+      await page.getByRole("dialog", { name: "Delete profile" }).getByRole("button", { name: "Delete profile" }).click();
+      await expect(page.getByText("No governance profiles")).toBeVisible();
+    });
+
+    await test.step("preview the file and see the new profile and its review row", async () => {
+      await page.getByRole("button", { name: "List actions", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Import policies…" }).click();
+      const dialog = page.getByRole("dialog", { name: "Import policies" });
+      await expect(dialog.getByRole("button", { name: "Import", exact: true })).toBeDisabled();
+      await dialog.getByLabel("Policy file").setInputFiles({ name: "policies.json", mimeType: "application/json", buffer: Buffer.from(saved) });
+      await expect(dialog.getByText("Review policy").first()).toBeVisible();
+      await expect(dialog.getByText("interval_days: 45")).toBeVisible();
+      await dialog.getByRole("button", { name: "Import", exact: true }).click();
+    });
+
+    await test.step("the profile is back with its review interval", async () => {
+      await expect(page.getByText(/The policy file was imported: 1 new/)).toBeVisible();
+      await expect(page.getByRole("table", { name: "Governance profiles" }).getByText(profileName)).toBeVisible();
+    });
+
+    await test.step("importing the same file again has nothing to change", async () => {
+      await page.getByRole("button", { name: "List actions", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Import policies…" }).click();
+      const dialog = page.getByRole("dialog", { name: "Import policies" });
+      await dialog.getByLabel("Policy file").setInputFiles({ name: "policies.json", mimeType: "application/json", buffer: Buffer.from(saved) });
+      await expect(dialog.getByText("Nothing in this file would change anything here.")).toBeVisible();
+      await expect(dialog.getByRole("button", { name: "Import", exact: true })).toBeDisabled();
     });
   });
 });

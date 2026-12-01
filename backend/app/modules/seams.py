@@ -33,12 +33,15 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import Enum
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from sqlalchemy.orm import Session
 
 from app.models.enums import OrgRole, ProjectRole
 from app.schemas.principal import PrincipalRef
+
+if TYPE_CHECKING:
+    from app.models.project import Project
 
 _ATOM_KEY = re.compile(r"^[a-z][a-z0-9_]*$")
 
@@ -652,6 +655,18 @@ class ProfileContributor:
         sub_component: The sub-component of the registering module the rows belong to. The profile screens list the
             kind only while it is in effect for the organisation; the data is kept and still travels in bundles when
             it is off.
+        row_key: `row_key(row)` names one exported row within its profile (a type, a rule name), so a policy file can
+            tell a changed row from a new one. `None` identifies a row by its whole content, so any edit reads as a new row.
+        definition_kind: The project definition kind (`ProjectDefinitionKind.key`) an organisation may stop a project
+            defining, checked before a project's profile or own policy takes this kind of row. `None` is never restricted.
+        org_permission: The organisation permission that changes this kind of row on an organisation profile, held in
+            addition to the right to manage the profile; `None` needs nothing more.
+        project_permission: The project permission that changes this kind of row for a project (its own policy or its
+            profile); `None` needs nothing more.
+        export_project: `export_project(db, project)` returns the project's own rows of this kind in the same shape as
+            `export_rows`; `None` when a project holds no rows of its own of this kind.
+        import_project: `import_project(db, project, rows, warn)` writes rows as the project's own, reporting through
+            `warn`. It flushes and never commits.
     """
 
     key: str
@@ -661,6 +676,12 @@ class ProfileContributor:
     import_rows: Callable[[Session, uuid.UUID, Sequence[dict[str, Any]], Callable[[str], None]], None]
     sub_component: str | None = None
     audit_rows: Callable[[Session, uuid.UUID], list[dict[str, Any]]] | None = None
+    row_key: Callable[[Mapping[str, Any]], str] | None = None
+    definition_kind: str | None = None
+    org_permission: str | None = None
+    project_permission: str | None = None
+    export_project: Callable[[Session, Project], list[dict[str, Any]]] | None = None
+    import_project: Callable[[Session, Project, Sequence[dict[str, Any]], Callable[[str], None]], None] | None = None
 
 
 @dataclass(frozen=True)

@@ -50,6 +50,7 @@ from app.modules.traceability import (
     exception_router,
     health_router,
     matrix_router,
+    policy_file_router,
     profile_resolution,
     profiles,
     required_groups,
@@ -133,6 +134,7 @@ router.include_router(health_router.project_routes)
 router.include_router(rules_router.project_routes)
 router.include_router(exception_router.project_routes)
 router.include_router(matrix_router.project_routes)
+router.include_router(policy_file_router.project_routes)
 router.include_router(
     definition_router.project_routes, dependencies=[Depends(require_project_module_enabled(TRACEABILITY_MODULE_KEY))],
 )

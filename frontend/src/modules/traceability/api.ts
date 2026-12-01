@@ -24,6 +24,9 @@ import type {
   HealthSettings,
   HealthSettingsValues,
   OwnProfiles,
+  PolicyFile,
+  PolicyImportChoices,
+  PolicyPlan,
   Profile,
   ProfileApproval,
   ProfileBaseline,
@@ -172,3 +175,27 @@ export const projectGovernanceApi = {
   setHealthSettings: (projectId: string, values: HealthSettingsValues) =>
     api.put<HealthSettings>(`${projectBase(projectId)}/health/settings`, values),
 };
+
+/** Export and import of governance policy files, for the organisation's profiles and for a project's own profiles and policy. */
+export const policyFileApi = {
+  exportOrganization: (organizationId: string, profileIds: string[]) =>
+    api.get<PolicyFile>(`${orgBase(organizationId)}/policy-files/export${profileQuery(profileIds)}`),
+  previewOrganization: (organizationId: string, file: PolicyFile, choices: PolicyImportChoices) =>
+    api.post<PolicyPlan>(`${orgBase(organizationId)}/policy-files/preview`, { file, ...choices }),
+  applyOrganization: (organizationId: string, file: PolicyFile, choices: PolicyImportChoices, digest: string) =>
+    api.post<PolicyPlan>(`${orgBase(organizationId)}/policy-files/apply`, { file, ...choices, preview_digest: digest }),
+  exportProject: (projectId: string, profileIds: string[], includeOwnPolicies: boolean) =>
+    api.get<PolicyFile>(
+      `${projectBase(projectId)}/policy-files/export${profileQuery(profileIds, [`include_own_policies=${includeOwnPolicies}`])}`,
+    ),
+  previewProject: (projectId: string, file: PolicyFile, choices: PolicyImportChoices) =>
+    api.post<PolicyPlan>(`${projectBase(projectId)}/policy-files/preview`, { file, ...choices }),
+  applyProject: (projectId: string, file: PolicyFile, choices: PolicyImportChoices, digest: string) =>
+    api.post<PolicyPlan>(`${projectBase(projectId)}/policy-files/apply`, { file, ...choices, preview_digest: digest }),
+};
+
+/** @param profileIds The profiles to export (none exports all). @param extra More query parameters. @returns The query string. */
+function profileQuery(profileIds: string[], extra: string[] = []): string {
+  const parts = [...profileIds.map((id) => `profile_id=${id}`), ...extra];
+  return parts.length > 0 ? `?${parts.join("&")}` : "";
+}

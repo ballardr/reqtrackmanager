@@ -12,12 +12,12 @@ moved here from Module 5 Phase 1, and the requests in
 [issue #41](https://github.com/ballardr/reqtrackmanager/issues/41) (Q18). This plan replaces the former separate Module 7
 and Module 8 plans; Module 8 is no longer a separate number.
 
-**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28; Phases 15 and 16 done 2026-11-29; Phases 17 to 22 done 2026-11-30; Phases 23, 24, 24b, 24c, 25, 26 and 27 done 2026-12-01. Phases 20 to 28 added 2026-11-30 from a review of the built screens (Q32 to Q36); the local CI test review moved from Phase 20 to Phase 29. Phases 26 to 29 (project policy control, project-owned profiles, policy and setup files) added 2026-12-01 from a further review (Q37 to Q40); the UI review, MCP verification, security review and local CI test review moved to Phases 30 to 33. **Decision tags:** every
+**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28; Phases 15 and 16 done 2026-11-29; Phases 17 to 22 done 2026-11-30; Phases 23, 24, 24b, 24c, 25, 26 and 27 done 2026-12-01; Phase 28 done 2026-12-02. Phases 20 to 28 added 2026-11-30 from a review of the built screens (Q32 to Q36); the local CI test review moved from Phase 20 to Phase 29. Phases 26 to 29 (project policy control, project-owned profiles, policy and setup files) added 2026-12-01 from a further review (Q37 to Q40); the UI review, MCP verification, security review and local CI test review moved to Phases 30 to 33. **Decision tags:** every
 decision says `Decided by: User` or `Decided by: Agent`.
 
 ## Status / Resume Here
 
-32 / 38 phases complete. Phase 28 is next. Phases 20 to 30 are worked one at a time, each started on request; 31 to 33 close the plan.
+33 / 38 phases complete. Phase 29 is next. Phases 20 to 30 are worked one at a time, each started on request; 31 to 33 close the plan.
 
 | # | Phase | Half | Status |
 |---|-------|------|--------|
@@ -53,7 +53,7 @@ decision says `Decided by: User` or `Decided by: Agent`.
 | 25 | Groups as approvers, with an "only these may approve" option | Governance | [x] Done 2026-12-01 |
 | 26 | Organisation control over project-defined policies | both | [x] Done 2026-12-01 |
 | 27 | Project-owned governance profiles | Governance | [x] Done 2026-12-01 |
-| 28 | Export and import of policies | both | [ ] Not started |
+| 28 | Export and import of policies | both | [x] Done 2026-12-02 |
 | 29 | Export and import of the full module setup | both | [ ] Not started |
 | 30 | UI review of the configuration pages and forms | both | [ ] Not started |
 | 31 | MCP tools verified with an AI client | both | [ ] Not started |
@@ -1743,7 +1743,7 @@ administrator. Outcome: a parent project defines a policy set once for its subtr
 - **For Phase 32:** a project import creating an Enforced profile; the tombstones of a deleted project's hidden rules.
 - **For Phase 33:** the SSO browser tests need Keycloak, which the local stack does not start.
 
-## Phase 28 — Export and import of policies
+## Phase 28 — Export and import of policies (done 2026-12-02)
 
 **Today:** profiles and project policies move only inside the whole organisation or project bundle.
 
@@ -1773,6 +1773,30 @@ administrator. Outcome: a parent project defines a policy set once for its subtr
 **Why / risk / outcome:** a policy set cannot be reviewed outside the product, kept under version control or copied to
 another organisation without moving everything. Risk: an import that quietly changes many projects. Outcome: policies
 move as files, with the changes seen first.
+
+**Built (account in `docs/decisions.md`, "Module 7 Phase 28"; contract in `docs/modules.md` §4l22):**
+
+- **Decided by: User** at the start of the phase, all as proposed: an existing **Enforced profile takes additions only**
+  (changed rows, mode, exemptions and a narrower reach are refused and listed); a project code the destination lacks is
+  **listed and left out**; MCP tools **export and preview only**; each file profile goes to the profile of the same name,
+  another existing profile, a new name or nowhere. JSON, because a policy is a tree.
+- `policy_file.run` is one function for preview and apply (a savepoint rolled back or kept, each contributor's rows diffed
+  before and after, a fingerprint the apply must carry); `ProfileContributor` gained optional `row_key`,
+  `definition_kind`, `org_permission`, `project_permission` and `export_project`/`import_project`, so a new kind joins the
+  file by registering. The import of rules, matrices and required groups updates a row of the same name in place.
+- Routes `policy-files/export|preview|apply` at both levels, four MCP tools (56 in all, preview needs write mode), the
+  Export and Import rows of the Profiles and Own profiles list actions, `PolicyFileExportModal`, `PolicyFileImportModal`,
+  `PolicyPlanView`, stories (with `LongText`), a browser test, website, glossary, SOC 2 (item 19, Known Gap 19), style
+  guide and 33 backend tests.
+- **For Phase 29:** the project setup file carries each project's own profiles and policy through the same contributors
+  (`export_project`/`import_project`), so a section for "policy" is `policy_file.export_file` with its own-policy rows; the
+  hidden defaults, health settings, rules and matrices hidden by a project are not in the policy file.
+- **For Phase 30:** screenshots of the Export and Import dialogs and the plan view (a changed row, a refused row, a skipped
+  kind); the plan list is nested lists, as `ProjectChangeList`.
+- **For Phase 31:** exercise `export_governance_policy_file`, `preview_governance_policy_import` and the two project tools
+  (a 404 for a foreign organisation, a 403 without the right, a 422 for a file of another version).
+- **For Phase 32:** an import creating an Enforced profile in an organisation; the file size against the reverse proxy's
+  request limit; an apply on a very large file.
 
 ## Phase 29 — Export and import of the full module setup
 

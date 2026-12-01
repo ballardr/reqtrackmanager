@@ -447,8 +447,9 @@ def export_rows(db: Session, profile_id: uuid.UUID) -> list[dict[str, Any]]:
 
 
 def import_rows(db: Session, profile_id: uuid.UUID, rows: Sequence[dict[str, Any]], warn: Callable[[str], None]) -> None:
-    """`ProfileContributor.import_rows`: writes the bundle's required groups into the profile. An organisation group or
-    role the organisation does not have, and an unknown entry, are reported and skipped."""
+    """`ProfileContributor.import_rows`: writes the bundle's required groups into the profile; a group the profile already
+    requires takes the entry's roles. An organisation group or role the organisation does not have, and an unknown entry,
+    are reported and skipped."""
     profile = db.get(GovernanceProfile, profile_id)
     if profile is None:
         return
@@ -479,12 +480,24 @@ def import_rows(db: Session, profile_id: uuid.UUID, rows: Sequence[dict[str, Any
                 continue
             roles.append(offered[(kind, key)].role)
         spec = RequiredGroupSpec(org_group_id, None if name is None else str(name), tuple(roles))
+        existing_query = select(GovernanceRequiredGroup).where(GovernanceRequiredGroup.profile_id == profile.id)
+        existing = db.scalar(
+            existing_query.where(GovernanceRequiredGroup.org_group_id == org_group_id) if org_group_id is not None
+            else existing_query.where(func.lower(GovernanceRequiredGroup.group_name) == str(name or "").strip().lower())
+        )
         try:
-            org_group, group_name, valid = _validated(db, profile, spec, except_id=None)
+            org_group, group_name, valid = _validated(db, profile, spec, except_id=None if existing is None else existing.id)
         except HTTPException as error:
             warn(f"A group required by the profile {profile.name!r} was not imported: {error.detail}")
             continue
-        row = GovernanceRequiredGroup(profile_id=profile.id, org_group_id=org_group, group_name=group_name)
-        db.add(row)
-        db.flush()
-        _write_roles(db, row, valid)
+        if existing is None:
+            existing = GovernanceRequiredGroup(profile_id=profile.id, org_group_id=org_group, group_name=group_name)
+            db.add(existing)
+            db.flush()
+        _write_roles(db, existing, valid)
+
+
+def row_key(row: Mapping[str, Any]) -> str:
+    """`ProfileContributor.row_key`: a required group is identified by its organisation group or its project group name."""
+    org_group = row.get("org_group")
+    return f"org:{str(org_group).casefold()}" if org_group is not None else f"own:{str(row.get('group_name', '')).casefold()}"

@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import uuid
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -292,3 +292,7 @@ def import_rows(db: Session, profile_id: uuid.UUID, rows: Sequence[dict[str, Any
         else:
             warn("A lifecycle policy entry of an unknown kind was not imported.")
 
+
+def row_key(row: Mapping[str, Any]) -> str:
+    """`ProfileContributor.row_key`: a required-states row is identified by its record type; the skip row is one."""
+    return KIND_SKIP if row.get("kind") == KIND_SKIP else f"{KIND_REQUIRED}:{row.get('artefact_type', '')}"

@@ -2332,6 +2332,7 @@ Rules and gotchas:
 - Where the organisation checks the right to grant a required group's roles, a profile mode, target or project choice change that would widen one is refused with 403 naming the roles and projects. Report the message; no tool changes that setting.
 - A project's own profile is changed with the same profile tools as an organisation's, given the project's organisation id and the profile id; the caller needs the owning project's governance right, not the organisation's, and a refusal with 409 names what the organisation decided. Its changes tell the managers of the projects it reaches.
 - Changing an **Enforced** profile (creating one, editing its policy or targets, or setting its mode to Enforced) changes the rules for every project it reaches. It also keeps this module and all its parts switched on in those projects, including ones that had them off. Confirm with the user before doing it.
+- **Policy files.** `traceability_export_governance_policy_file` and `traceability_export_project_governance_policy_file` return a profile set (and a project's own policy) as one file; `traceability_preview_governance_policy_import` and `traceability_preview_project_governance_policy_import` show what importing a file would do, row by row with before and after, and write nothing (they are `POST` calls, so they need write mode). Applying is a person's act in the application. Read the preview's states to the user: `refused` rows (an Enforced profile takes only additions, a reach is never narrowed, a mode is never loosened by a file), `skipped` rows (a kind the importer has no right to, one the organisation does not let a project define, required groups in a project's profile) and `unmatched` projects (no project of that code here; a file never widens a profile). Do not paste a file into a shared place: a review policy's default owner is an email address.
 - There is no tool to delete a profile or to add or remove an exemption: those lift a control an organisation enforces and stay a person's act in the application. There is no tool to approve, reject or finalise a baseline.
 - A required stage workflow changes which workflow new stages start in and, in `restrict` mode, which workflows a project may use; existing stages are never moved. Removing the requirement is a person's act in the application.
 - A baseline policy's `approval_checks` extends its checks to approvals: `manual` (a person approving one record), `automated` (a stage approved at its review deadline) or `manual_and_automated`. The check `traceability:traceability_rules` makes the project's Required traceability rules refuse; without it a Required rule is not enforced.
@@ -2398,6 +2399,30 @@ Parameters: `project_id*` (uuid, in path)
 The governance profiles this project owns (each reaches the project and the projects nested in it), and whether the organisation lets the project define profiles. Needs the project's governance right.
 
 Parameters: `project_id*` (uuid, in path)
+
+#### `traceability_export_governance_policy_file` (read)
+
+The organisation's governance profiles as one versioned policy file (profile mode, reach by project code, exemptions and every kind of policy row). Pass `profile_id` for one profile, none for all. Read only; the file can hold a person's email address (a review policy's default owner), so do not paste it into a shared place.
+
+Parameters: `organization_id*` (uuid, in path), `profile_id` (uuid, in query)
+
+#### `traceability_preview_governance_policy_import` (write)
+
+What importing a policy file into the organisation's profiles would create, change, leave unchanged, refuse or skip, each changed row with its before and after, writing nothing. Applying is a person's act in the application: a token cannot apply an import.
+
+Parameters: `organization_id*` (uuid, in path), `file*` (object, in body), `selections` (array, in body)
+
+#### `traceability_export_project_governance_policy_file` (read)
+
+A project's own governance profiles and its own policy rows as one versioned policy file. Pass `profile_id` for one profile and `include_own_policies` false to leave the project's own policy out. Read only; the file can hold a person's email address.
+
+Parameters: `project_id*` (uuid, in path), `profile_id` (uuid, in query), `include_own_policies` (boolean, in query)
+
+#### `traceability_preview_project_governance_policy_import` (write)
+
+What importing a policy file into the project's own profiles and own policy would create, change, leave unchanged, refuse or skip, writing nothing. A kind the organisation does not let the project define is skipped with the reason. Applying is a person's act in the application.
+
+Parameters: `project_id*` (uuid, in path), `file*` (object, in body), `selections` (array, in body), `include_own_policies` (boolean, in body)
 
 #### `traceability_create_project_governance_profile` (write)
 

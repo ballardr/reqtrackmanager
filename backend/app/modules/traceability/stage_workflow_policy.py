@@ -35,7 +35,7 @@ Dependencies: `profile_resolution`, `models.stage_workflow`, `services.audit`.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -273,3 +273,8 @@ def import_rows(db: Session, profile_id: uuid.UUID, rows: Sequence[dict[str, Any
             warn(f"The mode of the required stage workflow {name} is not offered and was set to the default.")
             mode = StageWorkflowMode.DEFAULT
         _write(db, profile_id, workflow.id, mode)
+
+
+def row_key(row: Mapping[str, Any]) -> str:
+    """`ProfileContributor.row_key`: a profile requires one stage workflow."""
+    return KIND_STAGE_WORKFLOW

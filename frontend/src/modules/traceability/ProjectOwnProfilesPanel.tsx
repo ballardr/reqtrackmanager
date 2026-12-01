@@ -17,13 +17,14 @@
  *
  * Dependencies: `ownProfileApi`, `profileApi`, `DirectoryTable`, `ConfirmDialog`, `useMutation`, `ProfilePage`.
  */
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { ActionMenu } from "../../components/ActionMenu";
 import { Badge } from "../../components/Badge";
 import { CellText } from "../../components/CellText";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import { ListActionsMenu, ListMenuItems } from "../../components/ListActions";
 import { LoadFailed } from "../../components/LoadFailed";
 import { Spinner } from "../../components/Spinner";
 import { cycleSort } from "../../components/sortState";
@@ -35,6 +36,8 @@ import { useOptionalColumns } from "../../hooks/useOptionalColumns";
 import { useUrlSort, useUrlText } from "../../hooks/useUrlFilter";
 import { sortRows, type SortValue } from "../../utils/sortRows";
 import { ownProfileApi, profileApi } from "./api";
+import { PolicyFileExportModal } from "./PolicyFileExportModal";
+import { PolicyFileImportModal } from "./PolicyFileImportModal";
 import { ProfileFormModal } from "./ProfileFormModal";
 import { OWN_PROFILE_PARAM, ProfilePage } from "./ProfilePage";
 import { requiresGroups } from "./profileOptions";
@@ -76,6 +79,14 @@ export function ProjectOwnProfilesPanel({ projectId }: { projectId: string }) {
   const [failed, setFailed] = useState(false);
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<Profile | null>(null);
+  const [fileDialog, setFileDialog] = useState<"export" | "import" | null>(null);
+  const menuItems = useMemo(
+    () => [
+      { label: "Export policies…", onSelect: () => setFileDialog("export") },
+      { label: "Import policies…", onSelect: () => setFileDialog("import") },
+    ],
+    [],
+  );
 
   const columns: DirectoryColumn<Profile>[] = [
     { key: "name", label: "Name", sortable: true, minWidth: "12rem", render: (row) => <CellText lines={2} detail={row.description}>{row.name}</CellText> },
@@ -124,6 +135,7 @@ export function ProjectOwnProfilesPanel({ projectId }: { projectId: string }) {
       <div className="row" style={{ justifyContent: "flex-end" }}>
         {shown.chooser}
         {data.can_define && <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>New profile</button>}
+        <ListActionsMenu><ListMenuItems items={menuItems} /></ListActionsMenu>
       </div>
       <DirectoryTable
         ariaLabel="Profiles this project owns"
@@ -139,6 +151,15 @@ export function ProjectOwnProfilesPanel({ projectId }: { projectId: string }) {
         <ProfileFormModal
           orgId={data.organization_id} projectId={projectId} onClose={() => setCreating(false)}
           onCreated={(profile) => { setCreating(false); setProfileId(profile.id); }}
+        />
+      )}
+      {fileDialog === "export" && (
+        <PolicyFileExportModal scope={{ kind: "project", projectId }} profiles={data.profiles} onClose={() => setFileDialog(null)} />
+      )}
+      {fileDialog === "import" && (
+        <PolicyFileImportModal
+          scope={{ kind: "project", projectId }} existingNames={data.profiles.map((p) => p.name)}
+          onClose={() => setFileDialog(null)} onApplied={() => void load()}
         />
       )}
       {deleting && (

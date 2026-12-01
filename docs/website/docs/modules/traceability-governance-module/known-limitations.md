@@ -33,6 +33,9 @@ sidebar_position: 63
 - **Baseline checks in a snapshot need a runner.** Without one, only a person pressing Refresh now runs them.
 - **No tool deletes a profile, adds an exemption, changes or deletes a rule or matrix, or approves anything.** Each stays a person's act.
 
+- **A policy file can hold an email address.** A review policy's default owner is exported by email address so that it can be matched in another organisation. The export is recorded in the audit log with counts only.
+- **A file never deletes or narrows.** Removing a row, a project or a reach is made on screen, and an Enforced profile that exists takes only additions from a file.
+
 ## Where this fits
 
 See [Overview](./overview.md) for what the module does support.

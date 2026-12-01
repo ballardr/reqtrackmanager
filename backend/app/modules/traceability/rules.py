@@ -315,9 +315,12 @@ def _owner_project(db: Session, rule: GovernanceTraceabilityRule) -> tuple[uuid.
     return profile.organization_id, None
 
 
-def update_rule(db: Session, *, rule: GovernanceTraceabilityRule, actor_id: uuid.UUID, changes: Mapping[str, Any]) -> GovernanceTraceabilityRule:
+def update_rule(
+    db: Session, *, rule: GovernanceTraceabilityRule, actor_id: uuid.UUID | None, changes: Mapping[str, Any], audited: bool = True,
+) -> GovernanceTraceabilityRule:
     """Changes the fields named in `changes` (`name`, `description`, `source_type`, `source_subtype`, `level`, `enabled`,
     `sort_order`, `applies_when`, `requires`); a field left out is kept, and `applies_when` set to `None` removes the scope.
+    `audited` is `False` for a file or bundle import, whose own event is the recorded act.
 
     Raises:
         HTTPException: As `create_rule`.
@@ -353,7 +356,8 @@ def update_rule(db: Session, *, rule: GovernanceTraceabilityRule, actor_id: uuid
         rule.requires = rule_tree.to_json(requirement)
         rule.schema_version = rule_tree.SCHEMA_VERSION
     db.flush()
-    _audit(db, rule, "updated", actor_id, organization_id, before, _values(rule))
+    if audited:
+        _audit(db, rule, "updated", actor_id, organization_id, before, _values(rule))
     return rule
 
 
@@ -730,8 +734,9 @@ def _import_rule(
     db: Session, entry: Mapping[str, Any], *, organization_id: uuid.UUID, profile: GovernanceProfile | None,
     project: Project | None, warn: Callable[[str], None],
 ) -> None:
-    """Writes one bundled rule, translating link type names to this organisation's ids. A rule that cannot be written is
-    reported and left out."""
+    """Writes one bundled rule, translating link type names to this organisation's ids. A rule of the same name (ignoring
+    case) that the owner already holds is updated in place, so its exceptions keep their rule. A rule that cannot be
+    written is reported and left out."""
     name = str(entry.get("name", ""))
     by_name = {
         n.casefold(): i for i, n in _link_type_names(db, link_type_ids_for(db, organization_id, project)).items()
@@ -752,7 +757,23 @@ def _import_rule(
     if missing:
         warn(f"The traceability rule {name!r} was not imported: the link type {missing[0]!r} does not exist here.")
         return
+    owner_filter = (
+        GovernanceTraceabilityRule.profile_id == profile.id if profile is not None
+        else GovernanceTraceabilityRule.project_id == (project.id if project is not None else None)
+    )
+    existing = db.scalar(select(GovernanceTraceabilityRule).where(
+        func.lower(GovernanceTraceabilityRule.name) == name.strip().lower(), owner_filter,
+    ))
     try:
+        if existing is not None:
+            update_rule(
+                db, rule=existing, actor_id=None, audited=False, changes={
+                    "description": str(entry.get("description") or ""), "source_type": str(entry.get("source_type", "")),
+                    "source_subtype": entry.get("source_subtype"), "level": str(entry.get("level", "")),
+                    "enabled": bool(entry.get("enabled", True)), "applies_when": entry.get("applies_when"), "requires": requires,
+                },
+            )
+            return
         create_rule(
             db, profile=profile, project=project, actor_id=None, audited=False, name=name,
             description=str(entry.get("description") or ""),
@@ -842,3 +863,13 @@ def import_hidden(db: Session, project: Project, rows: Sequence[Mapping[str, Any
             warn(f"The traceability rule {rule_name!r} belongs to an enforced profile and was not hidden.")
         else:
             definition_suppression.hide_definition(db, project.id, RULE_KIND, found.id)
+
+
+def row_key(row: Mapping[str, Any]) -> str:
+    """`ProfileContributor.row_key`: a rule is identified by its name, ignoring case."""
+    return str(row.get("name", "")).strip().casefold()
+
+
+def export_project(db: Session, project: Project) -> list[dict[str, Any]]:
+    """`ProfileContributor.export_project`: the project's own rules in the profile row shape."""
+    return [{"kind": KIND_RULES, **entry} for entry in export_project_rows(db, project)]
