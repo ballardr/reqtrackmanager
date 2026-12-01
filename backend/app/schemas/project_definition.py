@@ -22,6 +22,8 @@ class DefinitionKindOut(BaseModel):
         has_own: Whether the project holds rows of its own (kept, and not in effect, when not allowed).
         shared: Whether child projects that may not define their own can inherit the project's rows.
         can_share: Whether the caller may change `shared`.
+        inheritable: Whether a project that may not define the kind can take a parent's rows; `False` for a kind that
+            reaches child projects by its own targets, which has no sharing choice.
     """
 
     kind: str
@@ -32,6 +34,7 @@ class DefinitionKindOut(BaseModel):
     has_own: bool
     shared: bool
     can_share: bool
+    inheritable: bool = True
 
 
 class ProjectDefinitionsOut(BaseModel):

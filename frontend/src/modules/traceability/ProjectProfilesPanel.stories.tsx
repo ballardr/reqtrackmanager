@@ -12,16 +12,16 @@ const PROJECT_ID = "project-1";
 const URL = `/api/v1/projects/${PROJECT_ID}/modules/traceability/profiles`;
 
 const ENFORCED: ProjectProfile = {
-  id: "p-1", name: "Safety critical", description: "Every project that ships to customers.", mode: "enforced",
+  id: "p-1", owner_project_id: null, owner_project_name: null, name: "Safety critical", description: "Every project that ships to customers.", mode: "enforced",
   outcome: "enforced", applies: true, choice: null, can_choose: false,
   required_groups: [{ name: "Safety", defined: false, roles: ["Stakeholder"] }],
 };
 const DEFAULT: ProjectProfile = {
-  id: "p-2", name: "Standard review", description: "Quarterly review of every record.", mode: "default",
+  id: "p-2", owner_project_id: null, owner_project_name: null, name: "Standard review", description: "Quarterly review of every record.", mode: "default",
   outcome: "default", applies: true, choice: null, can_choose: true, required_groups: [],
 };
 const OPT_IN: ProjectProfile = {
-  id: "p-3", name: "Audit ready", description: "Adds baseline checks.", mode: "opt_in",
+  id: "p-3", owner_project_id: null, owner_project_name: null, name: "Audit ready", description: "Adds baseline checks.", mode: "opt_in",
   outcome: "available", applies: false, choice: null, can_choose: true, required_groups: [],
 };
 
@@ -52,6 +52,24 @@ export const ListsProfiles: Story = {
     await expect(canvas.getByRole("switch", { name: "Audit ready applies to this project" })).toHaveAttribute("aria-checked", "false");
     await expect(canvas.queryByRole("switch", { name: "Safety critical applies to this project" })).toBeNull();
     await expect(canvas.getByRole("button", { name: /columns/i })).toBeInTheDocument();
+  },
+};
+
+const PARENT_OWNED: ProjectProfile = {
+  id: "p-4", owner_project_id: "proj-0", owner_project_name: "Harbour programme", name: "Programme review",
+  description: "", mode: "enforced", outcome: "enforced", applies: true, choice: null, can_choose: false, required_groups: [],
+};
+
+/** A profile a parent project owns is named for the project that defines it; an organisation's profile says Organisation. */
+export const NamesWhoDefinesEachProfile: Story = {
+  beforeEach: () => {
+    spyOn(api, "get").mockResolvedValue({ ...PROFILES, profiles: [ENFORCED, PARENT_OWNED] });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const table = await canvas.findByRole("table", { name: "Governance profiles that reach this project" });
+    await expect(within(table).getByText("Harbour programme")).toBeInTheDocument();
+    await expect(within(table).getByText("Organisation")).toBeInTheDocument();
   },
 };
 

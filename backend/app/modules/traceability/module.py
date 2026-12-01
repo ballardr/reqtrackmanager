@@ -101,6 +101,7 @@ from app.modules.traceability import (
     hold,
     lifecycle_policy,
     matrices,
+    profiles,
     record_lists,
     required_groups,
     review_policy,
@@ -201,7 +202,7 @@ MODULE_DEFINITION = ModuleDefinition(
         export=bundle.export_project_data, import_=bundle.import_project_data, import_late=bundle.import_late_project_data,
         template_record_keys=frozenset({bundle.EXCEPTIONS_KEY}), template_reset=bundle.reset_for_template,
         template_configuration_keys=frozenset({
-            bundle.CHOICES_KEY, bundle.APPROVAL_POLICIES_KEY, bundle.REVIEW_POLICIES_KEY, bundle.BASELINE_POLICY_KEY,
+            bundle.CHOICES_KEY, bundle.OWN_PROFILES_KEY, bundle.APPROVAL_POLICIES_KEY, bundle.REVIEW_POLICIES_KEY, bundle.BASELINE_POLICY_KEY,
             bundle.HEALTH_SETTINGS_KEY, bundle.RULES_KEY, bundle.HIDDEN_RULES_KEY, bundle.MATRICES_KEY,
             bundle.HIDDEN_MATRICES_KEY,
         }),
@@ -336,7 +337,7 @@ MODULE_DEFINITION = ModuleDefinition(
     lifecycles=exception_governance.LIFECYCLES,
     review_adapters=exception_governance.REVIEW_ADAPTERS,
     health_providers=exception_governance.HEALTH_PROVIDERS,
-    notification_types=exceptions.NOTIFICATION_TYPES,
+    notification_types=(*exceptions.NOTIFICATION_TYPES, *profiles.NOTIFICATION_TYPES),
     rule_condition_fields=rule_fields.FIELDS,
     stage_workflow_references=stage_workflow_policy.references,
     principal_references=(

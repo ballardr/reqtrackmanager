@@ -138,7 +138,7 @@ export function OrgProjectPolicyPanel({ orgId }: { orgId: string }) {
     },
     {
       key: "inherit", label: "When not allowed", sortable: true,
-      render: (row) => (row.allowed ? <span className="text-muted">—</span> : (
+      render: (row) => (row.allowed || !row.inheritable ? <span className="text-muted">—</span> : (
         <CheckboxField
           helpNotNeeded label="Takes a parent project's" ariaLabel={`Let projects take a parent project's ${row.label}`}
           checked={row.inherit} disabled={!row.can_change} onChange={(inherit) => set(row.kind, { inherit })}

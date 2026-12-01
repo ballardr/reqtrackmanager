@@ -64,6 +64,7 @@ from app.modules.traceability._shared import (
 )
 from app.modules.traceability.enums import RecordTraceabilityStatus, RuleLevel, TraceabilityState
 from app.modules.traceability.models import GovernanceProfile, GovernanceTraceabilityRule
+from app.modules.traceability.profile_access import announce, profile_manager, require_may_write
 from app.modules.traceability.rule_schemas import (
     EffectiveRuleOut,
     HierarchyEdgeOut,
@@ -109,7 +110,7 @@ _org_guards = [
     Depends(require_org_module_enabled(TRACEABILITY_MODULE_KEY)),
     Depends(require_org_subcomponent_enabled(TRACEABILITY_MODULE_KEY, TRACEABILITY_RULES)),
 ]
-_org_manage = require_permission(MANAGE_ORG_TRACEABILITY)
+_org_manage = profile_manager(MANAGE_ORG_TRACEABILITY, MANAGE_PROJECT_TRACEABILITY)
 _project_view = require_project_module_enabled(TRACEABILITY_MODULE_KEY)
 _project_part = require_project_subcomponent_enabled(TRACEABILITY_MODULE_KEY, TRACEABILITY_RULES)
 _project_manage = require_permission(MANAGE_PROJECT_TRACEABILITY)
@@ -276,11 +277,13 @@ def create_profile_rule(
 ) -> RuleOut:
     """Creates a rule owned by a profile."""
     profile = _profile_or_404(db, organization_id, profile_id)
+    require_may_write(db, profile, RULE_DEFINITION_KIND)
     rule = rules.create_rule(
         db, profile=profile, actor_id=current_user.id, name=payload.name, description=payload.description,
         source_type=payload.source_type, source_subtype=payload.source_subtype, level=payload.level.value, enabled=payload.enabled,
         applies_when=None if payload.applies_when is None else payload.applies_when.document(), requires=payload.requires.document(),
     )
+    announce(db, profile, current_user, "has a new traceability rule")
     db.commit()
     return _plain_outs(db, [rule], organization_id, None)[0]
 
@@ -300,8 +303,11 @@ def update_profile_rule(
     current_user: User = Depends(_org_manage), db: Session = Depends(get_db),
 ) -> RuleOut:
     """Changes a profile's rule."""
-    rule = _profile_rule_or_404(db, _profile_or_404(db, organization_id, profile_id), rule_id)
+    profile = _profile_or_404(db, organization_id, profile_id)
+    rule = _profile_rule_or_404(db, profile, rule_id)
+    require_may_write(db, profile, RULE_DEFINITION_KIND)
     rules.update_rule(db, rule=rule, actor_id=current_user.id, changes=_changes(payload))
+    announce(db, profile, current_user, "has a changed traceability rule")
     db.commit()
     return _plain_outs(db, [rule], organization_id, None)[0]
 
@@ -311,8 +317,10 @@ def delete_profile_rule(
     organization_id: UUID, profile_id: UUID, rule_id: UUID, current_user: User = Depends(_org_manage), db: Session = Depends(get_db),
 ) -> None:
     """Deletes a profile's rule; every project that hid it shows nothing for it."""
-    rule = _profile_rule_or_404(db, _profile_or_404(db, organization_id, profile_id), rule_id)
+    profile = _profile_or_404(db, organization_id, profile_id)
+    rule = _profile_rule_or_404(db, profile, rule_id)
     rules.delete_rule(db, rule=rule, actor_id=current_user.id)
+    announce(db, profile, current_user, "no longer has a traceability rule")
     db.commit()
 
 

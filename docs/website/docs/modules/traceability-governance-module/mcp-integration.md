@@ -18,8 +18,8 @@ The approval policy tools can name roles and groups and can set **Only these may
 
 | Category | Tools |
 | --- | --- |
-| Read a project | `get_governance_health`, `get_governance_health_settings`, `list_project_governance_profiles`, `get_project_approval_policies`, `get_project_review_policies`, `get_project_baseline_policy`, `preview_baseline_checks` |
-| Write a project | `set_governance_health_settings`, `refresh_governance_health`, `set_project_governance_profile_choice`, `set_project_approval_policy`, `set_project_review_policy`, `set_project_baseline_policy` |
+| Read a project | `get_governance_health`, `get_governance_health_settings`, `list_project_governance_profiles`, `list_project_owned_governance_profiles`, `get_project_approval_policies`, `get_project_review_policies`, `get_project_baseline_policy`, `preview_baseline_checks` |
+| Write a project | `set_governance_health_settings`, `refresh_governance_health`, `create_project_governance_profile`, `set_project_governance_profile_choice`, `set_project_approval_policy`, `set_project_review_policy`, `set_project_baseline_policy` |
 | Read the organisation | `list_governance_profiles`, `get_governance_profile`, `get_governance_health_defaults`, `get_profile_lifecycle_policy`, `get_profile_stage_workflow_policy`, `get_profile_approval_policy`, `get_profile_review_policy`, `get_profile_baseline_policy`, `list_profile_required_groups` |
 | Write the organisation | `create_governance_profile`, `update_governance_profile`, `set_governance_profile_targets`, `set_governance_health_defaults`, `set_profile_lifecycle_required`, `set_profile_lifecycle_skip`, `set_profile_stage_workflow_policy`, `set_profile_approval_policy`, `set_profile_review_policy`, `set_profile_baseline_policy` |
 | Read traceability | `list_traceability_rules`, `get_traceability_rule_options`, `get_traceability_status`, `list_traceability_matrices`, `get_traceability_matrix_options`, `get_traceability_matrix`, `generate_traceability_matrix`, `get_traceability_coverage`, `list_traceability_exceptions`, `list_profile_traceability_rules`, `list_profile_traceability_matrices` |

@@ -29,6 +29,7 @@ from tests.conftest import auth_headers, create_org_user, create_project, login
 
 ALL_KINDS = [
     "lifecycle", "stage_workflow", "approval", "review", "baseline", "traceability_rule", "traceability_matrix",
+    "governance_profile",
 ]
 REQ = "requirement"
 
@@ -410,7 +411,7 @@ def test_each_manager_changes_only_the_kinds_of_their_half(world):
     world.disallow("traceability_rule", "approval", headers=governance)
     mine = world.client.get(world.org_url(), headers=governance).json()
     changeable = [s["kind"] for s in mine["settings"] if s["can_change"]]
-    assert changeable == ["lifecycle", "stage_workflow", "approval", "review", "baseline"]
+    assert changeable == ["lifecycle", "stage_workflow", "approval", "review", "baseline", "governance_profile"]
 
 
 def test_a_member_a_token_and_a_server_administrator_cannot_change_it(world, admin_token):

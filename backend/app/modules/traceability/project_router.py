@@ -2,7 +2,8 @@
 Module: modules.traceability.project_router
 
 Project-scoped API of governance profiles, mounted at `/api/v1/projects/{project_id}/modules/traceability`: which
-profiles reach the project and what each does for it (with the groups each requires), the project's opt-out of a
+profiles reach the project and what each does for it (with the groups each requires), the profiles the project owns
+(listed and created here, then managed through the organisation-prefixed profile routes), the project's opt-out of a
 Default profile or opt-in to an Opt-in profile (with a preview of what a choice does to access), the project's approval
 policy (the roles that may also approve a record type, with where each comes from) and its
 review policy (the interval, reminder lead and default owner of a record type, with where each comes from) and its
@@ -14,7 +15,9 @@ Design decisions:
 - Reading is open to every member of a project the module is on for, because a person asking why a policy applies needs
   the answer; changing a choice needs `manage_project_governance` with no server-administrator bypass.
 - A project sees only the profiles that reach it; a profile that does not is not listed, so the organisation's other
-  profiles are not disclosed.
+  profiles and other projects' are not disclosed. A profile owned by a project outside the project's ancestry is a 404.
+- A project's own profiles are listed and created by its governance managers, and only while the organisation lets the
+  project define profiles; the list still shows them (and says why they are not in effect) when it does not.
 - An Enforced profile is listed with its outcome (`enforced` or `exempt`) and no choice: only the organisation lifts it.
 - A choice that would bring a required group's roles into the project, and its preview, run inside
   `managed_grants.grant_authority`: where the organisation asks for it, the person choosing must be able to grant them.
@@ -36,6 +39,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import used_personal_access_token
+from app.models.organization import Organization
 from app.models.project import Project
 from app.models.user import User
 from app.modules.registry import is_module_subcomponent_enabled
@@ -56,12 +60,14 @@ from app.modules.traceability._shared import (
     APPROVAL_POLICIES,
     BASELINE_POLICIES,
     MANAGE_PROJECT_GOVERNANCE,
+    PROFILE_DEFINITION_KIND,
     REQUIRED_GROUPS,
     REVIEW_POLICIES,
     TRACEABILITY_MODULE_KEY,
 )
 from app.modules.traceability.enums import ProfileMode, ProfileOutcome
 from app.modules.traceability.models import GovernanceProfile
+from app.modules.traceability.profile_access import announce
 from app.modules.traceability.router import (
     access_change_outs,
     approval_policy_out,
@@ -72,6 +78,8 @@ from app.modules.traceability.router import (
     baseline_types_out,
     group_option_outs,
     policy_spec,
+    profile_detail,
+    profile_outs,
     review_settings_out,
     role_option_outs,
 )
@@ -86,6 +94,9 @@ from app.modules.traceability.schemas import (
     EffectiveBaselineCheckOut,
     EffectiveBaselineFieldOut,
     EffectiveReviewOut,
+    OwnProfilesOut,
+    ProfileCreate,
+    ProfileDetailOut,
     ProjectApprovalOut,
     ProjectApprovalRolesSet,
     ProjectApprovalTypeOut,
@@ -100,9 +111,10 @@ from app.modules.traceability.schemas import (
 )
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.services import baseline as core_baseline
-from app.services import managed_grants
+from app.services import managed_grants, project_definitions
 from app.services.lookups import project_or_404
 from app.services.principals import principal_out
+from app.services.project_hierarchy import get_project_chain_ids
 from app.services.rbac import (
     get_effective_permissions,
     permission_satisfied,
@@ -153,11 +165,14 @@ def _response(db: Session, project: Project, user: User) -> ProjectProfilesOut:
     tier = {ProfileMode.ENFORCED.value: 0, ProfileMode.DEFAULT.value: 1, ProfileMode.OPT_IN.value: 2}
     states.sort(key=lambda s: (tier[s.profile.mode], s.profile.name.casefold(), str(s.profile.id)))
     groups = _required_summaries(db, project, [s.profile.id for s in states])
+    owner_names = profile_resolution.project_names(db, {s.profile.project_id for s in states if s.profile.project_id is not None})
     return ProjectProfilesOut(
         can_manage=permission_satisfied(held, MANAGE_PROJECT_GOVERNANCE),
         profiles=[
             ProjectProfileOut(
-                id=s.profile.id, name=s.profile.name, description=s.profile.description, mode=ProfileMode(s.profile.mode),
+                id=s.profile.id, owner_project_id=s.profile.project_id,
+                owner_project_name=None if s.profile.project_id is None else owner_names.get(s.profile.project_id),
+                name=s.profile.name, description=s.profile.description, mode=ProfileMode(s.profile.mode),
                 outcome=s.outcome, applies=s.outcome.applies, choice=s.choice,
                 can_choose=s.profile.mode != ProfileMode.ENFORCED.value, required_groups=groups.get(s.profile.id, []),
             )
@@ -172,6 +187,45 @@ def get_project_profiles(
 ) -> ProjectProfilesOut:
     """The governance profiles that reach the project and what each does for it."""
     return _response(db, project_or_404(db, project_id), current_user)
+
+
+def _own_response(db: Session, project: Project) -> OwnProfilesOut:
+    """The profiles the project owns, and whether the organisation lets it define profiles."""
+    found = project_definitions.restriction(db, project.id, PROFILE_DEFINITION_KIND)
+    return OwnProfilesOut(
+        organization_id=project.organization_id, can_define=found is None, decided_by=None if found is None else found.decided_by,
+        profiles=profile_outs(db, project.organization_id, profile_resolution.owned_profiles(db, project.id)),
+    )
+
+
+@router.get("/own-profiles", response_model=OwnProfilesOut, dependencies=[Depends(_view)])
+def get_own_profiles(
+    project_id: UUID, current_user: User = Depends(_manage), db: Session = Depends(get_db),
+) -> OwnProfilesOut:
+    """The governance profiles the project owns, each reaching the project and the projects nested in it."""
+    return _own_response(db, project_or_404(db, project_id))
+
+
+@router.post(
+    "/own-profiles", response_model=ProfileDetailOut, status_code=status.HTTP_201_CREATED, dependencies=[Depends(_view)],
+)
+def create_own_profile(
+    project_id: UUID, payload: ProfileCreate, current_user: User = Depends(_manage), db: Session = Depends(get_db),
+) -> ProfileDetailOut:
+    """Creates a profile the project owns. It reaches only the project and its nested projects, whose managers are told;
+    it needs the organisation to let the project define profiles."""
+    project = project_or_404(db, project_id)
+    project_definitions.require_may_define(db, project, PROFILE_DEFINITION_KIND)
+    organization = db.get_one(Organization, project.organization_id)
+    profile = profiles.create_profile(
+        db, organization=organization, project=project, name=payload.name, description=payload.description,
+        mode=payload.mode.value, target_kind=payload.target_kind.value,
+        targets=[profiles.TargetSpec(project_id=t.project_id, include_children=t.include_children) for t in payload.targets],
+        actor_id=current_user.id,
+    )
+    announce(db, profile, current_user, "was created")
+    db.commit()
+    return profile_detail(db, profile)
 
 
 @router.put("/profiles/{profile_id}/choice", response_model=ProjectProfilesOut, dependencies=[Depends(_view)])
@@ -195,9 +249,12 @@ def set_project_profile_choice(
 
 
 def _project_profile_or_404(db: Session, project: Project, profile_id: UUID) -> GovernanceProfile:
-    """A profile of the project's organisation, or 404."""
+    """A profile that can reach the project (the organisation's, or owned by the project or an ancestor), or 404."""
     profile = db.get(GovernanceProfile, profile_id)
-    if profile is None or profile.organization_id != project.organization_id:
+    if (
+        profile is None or profile.organization_id != project.organization_id
+        or (profile.project_id is not None and profile.project_id not in get_project_chain_ids(db, project.id))
+    ):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Profile not found.")
     return profile
 

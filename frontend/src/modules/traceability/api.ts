@@ -23,6 +23,7 @@ import type {
   HealthMode,
   HealthSettings,
   HealthSettingsValues,
+  OwnProfiles,
   Profile,
   ProfileApproval,
   ProfileBaseline,
@@ -106,6 +107,13 @@ export const profileApi = {
     api.put<ProfileBaseline>(`${profileUrl(organizationId, profileId)}/baseline`, settings),
   baselineFields: (organizationId: string, profileId: string, projectId: string) =>
     api.get<BaselineFields>(`${profileUrl(organizationId, profileId)}/baseline/fields?project_id=${projectId}`),
+};
+
+/** The profiles a project owns: listed and created through the project, managed through `profileApi`. */
+export const ownProfileApi = {
+  list: (projectId: string) => api.get<OwnProfiles>(`${projectBase(projectId)}/own-profiles`),
+  create: (projectId: string, values: ProfileCreateValues) =>
+    api.post<ProfileDetail>(`${projectBase(projectId)}/own-profiles`, values),
 };
 
 /** The organisation's choice of which links into parent and child projects status screens count. */

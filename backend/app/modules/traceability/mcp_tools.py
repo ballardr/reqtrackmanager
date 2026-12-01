@@ -180,6 +180,37 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
             method="GET", path_template=f"{_PROJECT}/profiles", params=[_PROJECT_ID],
         ),
         McpToolDefinition(
+            name="list_project_owned_governance_profiles",
+            description=(
+                "The governance profiles this project owns (each reaches the project and the projects nested in it), and whether "
+                "the organisation lets the project define profiles. Needs the project's governance right."
+            ),
+            method="GET", path_template=f"{_PROJECT}/own-profiles", params=[_PROJECT_ID],
+        ),
+        McpToolDefinition(
+            name="create_project_governance_profile",
+            description=(
+                "Creates a governance profile the project owns. It reaches the project and the projects nested in it, whose "
+                "managers are told. Manage it afterwards with the profile tools, giving the project's organisation id and the "
+                "profile id."
+            ),
+            method="POST", path_template=f"{_PROJECT}/own-profiles",
+            params=[
+                _PROJECT_ID,
+                _body("name", "string", "Unique among this project's profiles.", required=True),
+                _body("mode", "string", "`enforced`, `default` or `opt_in`.", required=True),
+                _body("description", "string", "A short summary."),
+                _body(
+                    "target_kind", "string",
+                    "`all_projects` (default: this project and every project nested in it) or `selected_projects`.",
+                ),
+                _body(
+                    "targets", "array",
+                    'For `selected_projects`: `[{"project_id": uuid, "include_children": bool}]`, each this project or one nested in it.',
+                ),
+            ],
+        ),
+        McpToolDefinition(
             name="set_project_governance_profile_choice",
             description="Opts the project out of a Default profile or in to an Opt-in profile (an Enforced profile cannot be chosen away).",
             method="PUT", path_template=f"{_PROJECT}/profiles/{{profile_id}}/choice",

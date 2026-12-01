@@ -10,14 +10,15 @@ import { ProfileTargetsField } from "./ProfileTargetsField";
 import type { ProfileTarget, ProfileTargetKind } from "./types";
 
 /** Holds the field's value so a story can edit it, and reports every change to `onChange`. */
-function Harness({ initialKind, initialTargets, onChange, projectName }: {
+function Harness({ initialKind, initialTargets, onChange, projectName, within: owner }: {
   initialKind: ProfileTargetKind; initialTargets: ProfileTarget[]; onChange: (kind: ProfileTargetKind, targets: ProfileTarget[]) => void; projectName?: string;
+  within?: string;
 }) {
   const [kind, setKind] = useState(initialKind);
   const [targets, setTargets] = useState(initialTargets);
   return (
     <ProfileTargetsField
-      orgId={ORG_ID} targetKind={kind} targets={targets} names={projectName ? { "proj-1": projectName } : {}}
+      orgId={ORG_ID} within={owner} targetKind={kind} targets={targets} names={projectName ? { "proj-1": projectName } : {}}
       onChange={(k, t) => { setKind(k); setTargets(t); onChange(k, t); }}
     />
   );
@@ -34,6 +35,24 @@ const meta: Meta<typeof Harness> = {
 export default meta;
 
 type Story = StoryObj<typeof Harness>;
+
+/** A project's own profile offers only the subtree: the kind reads as the project and its nested projects. */
+export const OwnedByAProject: Story = {
+  args: { within: "proj-2" },
+  beforeEach: () => {
+    spyOn(api, "get").mockResolvedValue([...ORG_PROJECTS, { id: "proj-4", name: "Nested", code: "NST", parent_project_id: "proj-2" }]);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("combobox", { name: "Reaches" })).toHaveDisplayValue("This project and its nested projects");
+    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Reaches" }), "selected_projects");
+    await userEvent.click(await canvas.findByRole("button", { name: "Projects" }));
+    const body = within(document.body);
+    await expect(await body.findByRole("checkbox", { name: "Reach SIG Signalling upgrade" })).toBeInTheDocument();
+    await expect(body.getByRole("checkbox", { name: "Reach NST Nested" })).toBeInTheDocument();
+    await expect(body.queryByRole("checkbox", { name: "Reach HBR Harbour crossing" })).toBeNull();
+  },
+};
 
 /** For every project no project picker is drawn. */
 export const AllProjects: Story = {

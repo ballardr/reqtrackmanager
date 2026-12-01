@@ -574,6 +574,7 @@ def export_hidden(db: Session, project: Project) -> list[dict[str, Any]]:
         .join(GovernanceTraceabilityMatrix, GovernanceTraceabilityMatrix.profile_id == GovernanceProfile.id)
         .where(
             GovernanceTraceabilityMatrix.id.in_(hidden), GovernanceProfile.organization_id == project.organization_id,
+            GovernanceProfile.project_id.is_(None),
         )
         .order_by(GovernanceProfile.name, GovernanceTraceabilityMatrix.name)
     ).tuples().all()
@@ -592,7 +593,7 @@ def import_hidden(db: Session, project: Project, rows: Sequence[Mapping[str, Any
             select(GovernanceTraceabilityMatrix)
             .join(GovernanceProfile, GovernanceProfile.id == GovernanceTraceabilityMatrix.profile_id)
             .where(
-                GovernanceProfile.organization_id == project.organization_id,
+                GovernanceProfile.organization_id == project.organization_id, GovernanceProfile.project_id.is_(None),
                 func.lower(GovernanceProfile.name) == profile_name.lower(),
                 func.lower(GovernanceTraceabilityMatrix.name) == matrix_name.lower(),
             )

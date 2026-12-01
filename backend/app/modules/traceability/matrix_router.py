@@ -62,6 +62,7 @@ from app.modules.traceability.matrix_schemas import (
     TypeCoverageOut,
 )
 from app.modules.traceability.models import GovernanceProfile, GovernanceTraceabilityMatrix
+from app.modules.traceability.profile_access import announce, profile_manager, require_may_write
 from app.modules.traceability.rule_tree import RuleTreeError
 from app.modules.traceability.rules_router import options_for
 from app.services import project_definitions, record_summaries
@@ -90,7 +91,7 @@ _org_guards = [
     Depends(require_org_module_enabled(TRACEABILITY_MODULE_KEY)),
     Depends(require_org_subcomponent_enabled(TRACEABILITY_MODULE_KEY, TRACEABILITY_MATRICES)),
 ]
-_org_manage = require_permission(MANAGE_ORG_TRACEABILITY)
+_org_manage = profile_manager(MANAGE_ORG_TRACEABILITY, MANAGE_PROJECT_TRACEABILITY)
 _project_view = require_project_module_enabled(TRACEABILITY_MODULE_KEY)
 _project_part = require_project_subcomponent_enabled(TRACEABILITY_MODULE_KEY, TRACEABILITY_MATRICES)
 _project_manage = require_permission(MANAGE_PROJECT_TRACEABILITY)
@@ -182,10 +183,13 @@ def create_profile_matrix(
     db: Session = Depends(get_db),
 ) -> MatrixOut:
     """Creates a matrix the profile gives its projects; it may name only organisation-wide link types."""
+    profile = _profile_or_404(db, organization_id, profile_id)
+    require_may_write(db, profile, MATRIX_DEFINITION_KIND)
     row = matrices.create_matrix(
-        db, profile=_profile_or_404(db, organization_id, profile_id), actor_id=current_user.id, name=payload.name,
+        db, profile=profile, actor_id=current_user.id, name=payload.name,
         description=payload.description, definition=payload.definition.document(),
     )
+    announce(db, profile, current_user, "has a new traceability matrix")
     db.commit()
     return _profile_outs(db, [row], organization_id)[0]
 
@@ -196,8 +200,11 @@ def update_profile_matrix(
     current_user: User = Depends(_org_manage), db: Session = Depends(get_db),
 ) -> MatrixOut:
     """Changes a profile's matrix."""
-    row = _profile_matrix_or_404(db, _profile_or_404(db, organization_id, profile_id), matrix_id)
+    profile = _profile_or_404(db, organization_id, profile_id)
+    row = _profile_matrix_or_404(db, profile, matrix_id)
+    require_may_write(db, profile, MATRIX_DEFINITION_KIND)
     matrices.update_matrix(db, row=row, actor_id=current_user.id, changes=_changes(payload))
+    announce(db, profile, current_user, "has a changed traceability matrix")
     db.commit()
     return _profile_outs(db, [row], organization_id)[0]
 
@@ -210,8 +217,10 @@ def delete_profile_matrix(
     db: Session = Depends(get_db),
 ) -> None:
     """Deletes a profile's matrix."""
-    row = _profile_matrix_or_404(db, _profile_or_404(db, organization_id, profile_id), matrix_id)
+    profile = _profile_or_404(db, organization_id, profile_id)
+    row = _profile_matrix_or_404(db, profile, matrix_id)
     matrices.delete_matrix(db, row=row, actor_id=current_user.id)
+    announce(db, profile, current_user, "no longer has a traceability matrix")
     db.commit()
 
 

@@ -805,14 +805,18 @@ def import_project_rows(db: Session, project: Project, rows: Sequence[Mapping[st
 
 
 def export_hidden(db: Session, project: Project) -> list[dict[str, str]]:
-    """The profile rules the project hides, by profile and rule name."""
+    """The organisation profile rules the project hides, by profile and rule name (a rule of a project's profile has no
+    portable name and is not carried)."""
     hidden = definition_suppression.get_suppressed_ids(db, project.id, RULE_KIND)
     if not hidden:
         return []
     rows = db.execute(
         select(GovernanceProfile.name, GovernanceTraceabilityRule.name)
         .join(GovernanceTraceabilityRule, GovernanceTraceabilityRule.profile_id == GovernanceProfile.id)
-        .where(GovernanceTraceabilityRule.id.in_(hidden), GovernanceProfile.organization_id == project.organization_id)
+        .where(
+            GovernanceTraceabilityRule.id.in_(hidden), GovernanceProfile.organization_id == project.organization_id,
+            GovernanceProfile.project_id.is_(None),
+        )
         .order_by(GovernanceProfile.name, GovernanceTraceabilityRule.name)
     ).tuples().all()
     return [{"profile": profile, "rule": rule} for profile, rule in rows]
@@ -826,7 +830,7 @@ def import_hidden(db: Session, project: Project, rows: Sequence[Mapping[str, Any
         found = db.scalar(
             select(GovernanceTraceabilityRule).join(GovernanceProfile, GovernanceProfile.id == GovernanceTraceabilityRule.profile_id)
             .where(
-                GovernanceProfile.organization_id == project.organization_id,
+                GovernanceProfile.organization_id == project.organization_id, GovernanceProfile.project_id.is_(None),
                 func.lower(GovernanceProfile.name) == profile_name.lower(),
                 func.lower(GovernanceTraceabilityRule.name) == rule_name.lower(),
             )

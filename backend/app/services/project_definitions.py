@@ -147,6 +147,20 @@ def restriction(db: Session, project_id: uuid.UUID, kind: str) -> DefinitionRest
     return None if policy is None else policy.restricted.get(kind)
 
 
+def excluded_owners(db: Session, project_id: uuid.UUID, kind: str) -> frozenset[uuid.UUID]:
+    """The members of the project's chain (itself and its parents) whose own rows of the kind take no effect, because
+    they may not define it. Unlike `effective_chain`, whether the project inherits is not asked: a kind that reaches
+    child projects by its own targets (a project's profiles) binds them whatever they may define.
+
+    Args:
+        db: Active session (read only).
+        project_id: The project.
+        kind: A registered kind key.
+    """
+    policy = _project_definition_policy(db, project_id)
+    return frozenset() if policy is None else policy.excluded.get(kind, frozenset())
+
+
 def may_define(db: Session, project_id: uuid.UUID, kind: str) -> bool:
     """Whether the project's own policy of the kind takes effect."""
     return restriction(db, project_id, kind) is None
@@ -309,7 +323,7 @@ def project_status(db: Session, project: Project) -> list[KindStatus]:
     return [
         KindStatus(
             kind=kind, restriction=restriction(db, project.id, key),
-            has_own=bool(kind.owned(db, [project.id]).get(project.id)), shared=key not in withheld,
+            has_own=bool(kind.owned(db, [project.id]).get(project.id)), shared=key not in withheld or not kind.inheritable,
         )
         for key, kind in registered.items()
     ]

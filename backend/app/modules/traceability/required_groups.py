@@ -62,8 +62,9 @@ from app.modules.traceability.models import (
 from app.modules.traceability.profile_resolution import (
     ancestors_by_project,
     applicable_profiles,
+    blocked_owners_by_project,
     outcome_for,
-    rows_for_profiles_with_choices,
+    rows_for_all_profiles,
 )
 from app.services import approval_policy as core_approval
 from app.services.audit import change_detail, log_event
@@ -303,17 +304,19 @@ def required_groups(db: Session, project: Project) -> list[RequiredGroup]:
 
 
 def reach(db: Session, organization_id: uuid.UUID) -> list[RequirementReach]:
-    """`ManagedGroupProvider.reach`: where each required group of the organisation's profiles gives its roles, by the
-    profiles' modes, targets, exemptions and the projects' choices alone.
+    """`ManagedGroupProvider.reach`: where each required group of the organisation's profiles, and of the profiles its
+    projects own, gives its roles, by the profiles' modes, targets, exemptions and the projects' choices alone.
 
     A profile that is Enforced or Default and reaches every project, or a project with its children, also reaches
-    projects created later; an Opt-in profile reaches one only once that project chooses it.
+    projects created later (a project's profile that reaches its whole subtree is keyed by its owner); an Opt-in
+    profile reaches one only once that project chooses it.
     """
-    rows = rows_for_profiles_with_choices(db, organization_id)
+    rows = rows_for_all_profiles(db, organization_id)
     requirements = rows_of(db, [p.id for p in rows.profiles])
     if not requirements:
         return []
     projects, ancestors = ancestors_by_project(db, organization_id)
+    blocked = blocked_owners_by_project(db, organization_id)
     out: list[RequirementReach] = []
     for profile in rows.profiles:
         own = [item for item in requirements if item.row.profile_id == profile.id]
@@ -321,12 +324,14 @@ def reach(db: Session, organization_id: uuid.UUID) -> list[RequirementReach]:
             continue
         reached = frozenset(
             project_id for project_id in projects
-            if outcome_for(rows, profile, project_id, ancestors[project_id]).applies
+            if outcome_for(rows, profile, project_id, ancestors[project_id], blocked.get(project_id, ())).applies
         )
         future: frozenset[str] = frozenset()
         excluded: frozenset[str] = frozenset()
         if profile.mode != ProfileMode.OPT_IN.value:
-            if profile.target_kind == ProfileTargetKind.ALL_PROJECTS.value:
+            if profile.target_kind == ProfileTargetKind.ALL_PROJECTS.value and profile.project_id is not None:
+                future = frozenset({str(profile.project_id)})
+            elif profile.target_kind == ProfileTargetKind.ALL_PROJECTS.value:
                 future = frozenset({EVERY_PROJECT})
             else:
                 future = frozenset(str(t.project_id) for t in rows.targets.get(profile.id, []) if t.include_children)
@@ -367,7 +372,7 @@ def resolve_ref(db: Session, project: Project, reference: Mapping[str, Any]) -> 
         select(GovernanceRequiredGroup)
         .join(GovernanceProfile, GovernanceProfile.id == GovernanceRequiredGroup.profile_id)
         .where(
-            GovernanceProfile.organization_id == project.organization_id,
+            GovernanceProfile.organization_id == project.organization_id, GovernanceProfile.project_id.is_(None),
             func.lower(GovernanceProfile.name) == str(reference.get("profile", "")).lower(),
             func.lower(GovernanceRequiredGroup.group_name) == str(reference.get("group", "")).lower(),
         )

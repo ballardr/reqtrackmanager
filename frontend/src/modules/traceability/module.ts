@@ -25,8 +25,8 @@ import { lazyComponent } from "../../utils/lazyComponent";
  *   exempt projects, the required groups in place with whether adding one needs the
  *   right to grant its roles, which links into parent and child projects status screens count and
  *   the default way of keeping governance health.
- * - `projectAdminSections`, all in the Governance group: the profiles that reach the project with its choices, the
- *   project's approval, review and baseline policy, its traceability rules and its health settings. Each section appears
+ * - `projectAdminSections`, all in the Governance group: the profiles that reach the project with its choices, the profiles
+ *   the project owns (each reaching it and the projects nested in it), the project's approval, review and baseline policy, its traceability rules and its health settings. Each section appears
  *   only while its sub-component is in effect. A profile's rules and matrices are tabs of the profile.
  * - `recordListColumns`: the Traceability status column on every record list.
  * - `recordDetailCards`: the Traceability and Exceptions cards on every record detail page.
@@ -44,6 +44,7 @@ const OrgGrantAuthorityPanel = lazyComponent(() => import("./OrgGrantAuthorityPa
 const ProjectApprovalPanel = lazyComponent(() => import("./ProjectApprovalPanel"), "ProjectApprovalPanel");
 const ProjectBaselinePanel = lazyComponent(() => import("./ProjectBaselinePanel"), "ProjectBaselinePanel");
 const ProjectHealthSettingsPanel = lazyComponent(() => import("./ProjectHealthSettingsPanel"), "ProjectHealthSettingsPanel");
+const ProjectOwnProfilesPanel = lazyComponent(() => import("./ProjectOwnProfilesPanel"), "ProjectOwnProfilesPanel");
 const ProjectProfilesPanel = lazyComponent(() => import("./ProjectProfilesPanel"), "ProjectProfilesPanel");
 const ProjectRulesPanel = lazyComponent(() => import("./ProjectRulesPanel"), "ProjectRulesPanel");
 const RecordExceptionsCard = lazyComponent(() => import("./RecordExceptionsCard"), "RecordExceptionsCard", { loading: () => null });
@@ -153,6 +154,12 @@ export const moduleDefinition: TierAModuleDefinition = {
       label: "Profiles",
       group: GOVERNANCE_ADMIN_GROUP,
       render: ({ projectId }) => inCard("governance-profiles", "Profiles", createElement(ProjectProfilesPanel, { projectId })),
+    },
+    {
+      key: "governance-own-profiles",
+      label: "Own profiles",
+      group: GOVERNANCE_ADMIN_GROUP,
+      render: ({ projectId }) => inCard("governance-own-profiles", "Own profiles", createElement(ProjectOwnProfilesPanel, { projectId })),
     },
     {
       key: "governance-approval",

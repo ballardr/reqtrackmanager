@@ -105,6 +105,7 @@ def _response(db: Session, organization_id: UUID, user: User) -> DefinitionContr
             DefinitionKindSettingOut(
                 kind=kind.key, label=labels[kind.key], allowed=kind.key not in control.restricted,
                 inherit=control.restricted.get(kind.key, False), can_change=kind.permission in held,
+                inheritable=kind.key not in definition_control.NOT_INHERITABLE,
             )
             for kind in definition_control.CONTROLLED_KINDS
         ],

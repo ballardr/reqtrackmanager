@@ -4,7 +4,7 @@ sidebar_position: 51.7
 
 # Project policies
 
-Projects can define their own policy: a [lifecycle setting](./lifecycle-and-approval-policies.md), an approval, review or baseline policy, [traceability rules](./traceability-rules.md), [matrices](./matrices-and-coverage.md) and stage workflows. An organisation can decide, for each **kind** of policy, whether its projects may do so. By default every kind is allowed.
+Projects can define their own policy: a [lifecycle setting](./lifecycle-and-approval-policies.md), an approval, review or baseline policy, [traceability rules](./traceability-rules.md), [matrices](./matrices-and-coverage.md), stage workflows and [governance profiles](./profiles.md#profiles-a-project-owns). An organisation can decide, for each **kind** of policy, whether its projects may do so. By default every kind is allowed.
 
 ```mermaid
 flowchart TD
@@ -16,7 +16,7 @@ flowchart TD
     I -->|no| ORG["Organisation profiles and built-in defaults only"]
 ```
 
-The settings are under **Organisation administration, Governance, Project policies**. A person who manages organisation governance changes the five governance kinds (lifecycle settings, stage workflows, approval, review and baseline); a person who manages organisation traceability changes rules and matrices. Only a signed-in person saves; an access token and an AI assistant read the settings and never change them.
+The settings are under **Organisation administration, Governance, Project policies**. A person who manages organisation governance changes the six governance kinds (lifecycle settings, stage workflows, approval, review, baseline and governance profiles); a person who manages organisation traceability changes rules and matrices. Only a signed-in person saves; an access token and an AI assistant read the settings and never change them.
 
 ## Settings and exemptions
 
@@ -27,6 +27,10 @@ The settings are under **Organisation administration, Governance, Project polici
 | **Exempt projects** | A named project, optionally with its nested projects, that the setting does not decide. An exemption either **allows** or **does not allow** the chosen kinds, and keeps that meaning when the setting changes. |
 
 The nearest exemption applies: the project's own, then that of a parent which includes nested projects, then the setting. The settings and exemptions are saved together, so a project about to be allowed never loses its policy in between.
+
+## Governance profiles are different
+
+A project's [governance profile](./profiles.md#profiles-a-project-owns) reaches the projects nested in it by its own targets. For that kind, **Takes a parent project's** and **Share with child projects** do not apply: a project that is not allowed to define profiles keeps its own and they do not apply, but it is still bound by the profiles of a parent project that is allowed to.
 
 ## What the project sees
 

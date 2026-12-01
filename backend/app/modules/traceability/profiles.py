@@ -1,13 +1,14 @@
 """
 Module: modules.traceability.profiles
 
-Changes to governance profiles: an organisation's profiles, the projects each reaches, the projects exempt from an
-Enforced profile and each project's opt-in or opt-out.
+Changes to governance profiles: the profiles an organisation or a project owns, the projects each reaches, the projects
+exempt from an Enforced profile and each project's opt-in or opt-out.
 
 Responsibilities:
 - Create, rename, change the mode of and delete a profile; replace its targets; add and remove exemptions
-  (organisation scope).
+  (organisation scope, or the owning project's for a project's profile).
 - Record a project's choice about a profile (project scope).
+- Tell the managers of the projects a project's profile reaches when it changes (`notify_reached`).
 - List the kinds of policy a profile owns through the registered `ProfileContributor`s, with their row counts.
 - Validate every input against the organisation and the profile's mode, and write one audit event per change with the
   values before and after.
@@ -21,9 +22,17 @@ Design decisions:
   `ON DELETE CASCADE`, so the deletion event records all of them: they have no events of their own.
 - An exemption's reason is recorded where only the organisation reads it: the event also appears in the project's
   change log, whose readers are not shown the reason elsewhere.
-- Names are unique within an organisation ignoring case, so the project's and the bundle's lookup by name is unambiguous.
+- Names are unique among the organisation's own profiles ignoring case, and separately among one project's, so a lookup
+  by name within an owner is unambiguous.
+- A project's profile reaches only that project and its nested children: its targets and exemptions must name projects
+  within that subtree. Whether its owner may define profiles is the routes' check (`profile_resolution.
+  require_owner_may_define`), so an import can still store a profile that takes no effect. Its events carry the owning
+  project, so they appear in that project's change log.
+- Changing a project's profile tells the project managers of every other project it reaches; the owner's own managers
+  are not told, nor is the actor.
 
-Dependencies: `modules.traceability.models`, `modules.registry` (contributors and availability), `services.audit`.
+Dependencies: `modules.traceability.models`, `modules.registry` (contributors and availability), `services.audit`,
+`services.notifications`, `services.rbac`.
 """
 
 from __future__ import annotations
@@ -38,7 +47,9 @@ from sqlalchemy.orm import Session
 
 from app.models.organization import Organization
 from app.models.project import Project
+from app.models.user import User
 from app.modules import registry
+from app.modules.registry import NotificationTypeDefinition
 from app.modules.seams import ProfileContributor
 from app.modules.traceability import matrices, rules
 from app.modules.traceability._shared import TRACEABILITY_MODULE_KEY
@@ -52,10 +63,26 @@ from app.modules.traceability.models import (
     GovernanceProfileExemption,
     GovernanceProfileTarget,
 )
-from app.modules.traceability.profile_resolution import outcome_for, project_names, rows_for_project
+from app.modules.traceability.profile_resolution import (
+    blocked_owners_of,
+    outcome_for,
+    profile_impact,
+    project_names,
+    rows_for_project,
+)
+from app.services import notifications
 from app.services.audit import ORGANIZATION_ONLY_KEY, change_detail, log_event
+from app.services.project_hierarchy import get_project_chain_ids
+from app.services.rbac import get_effective_project_managers
 
 AUDIT_ENTITY_TYPE = "governance_profile"
+#: The notification type sent to the managers of a project reached by another project's profile.
+PROFILE_CHANGED_TYPE = "governance_profile_changed"
+NOTIFICATION_TYPES: tuple[NotificationTypeDefinition, ...] = (
+    NotificationTypeDefinition(
+        PROFILE_CHANGED_TYPE, "Governance profile of a parent project changed", target_kinds=("project",),
+    ),
+)
 
 
 @dataclass(frozen=True)
@@ -99,10 +126,14 @@ def _clean_description(description: str) -> str:
     return cleaned
 
 
-def _require_unique_name(db: Session, organization_id: uuid.UUID, name: str, *, except_id: uuid.UUID | None = None) -> None:
-    """Raises 409 when another profile of the organisation has the name, ignoring case."""
+def _require_unique_name(
+    db: Session, organization_id: uuid.UUID, name: str, *, project_id: uuid.UUID | None = None,
+    except_id: uuid.UUID | None = None,
+) -> None:
+    """Raises 409 when another profile of the same owner (the organisation, or `project_id`) has the name, ignoring case."""
     query = select(GovernanceProfile.id).where(
-        GovernanceProfile.organization_id == organization_id, func.lower(GovernanceProfile.name) == name.lower()
+        GovernanceProfile.organization_id == organization_id, func.lower(GovernanceProfile.name) == name.lower(),
+        GovernanceProfile.project_id.is_(None) if project_id is None else GovernanceProfile.project_id == project_id,
     )
     if except_id is not None:
         query = query.where(GovernanceProfile.id != except_id)
@@ -119,6 +150,19 @@ def _project_in_org(db: Session, organization_id: uuid.UUID, project_id: uuid.UU
     project = db.get(Project, project_id)
     if project is None or project.organization_id != organization_id:
         raise _unprocessable("The project does not belong to this organisation.")
+    return project
+
+
+def _project_in_scope(db: Session, profile: GovernanceProfile, project_id: uuid.UUID) -> Project:
+    """The project, when a target or exemption of `profile` may name it: in the organisation and, for a project's
+    profile, the owner or nested within it.
+
+    Raises:
+        HTTPException: 422 otherwise.
+    """
+    project = _project_in_org(db, profile.organization_id, project_id)
+    if profile.project_id is not None and profile.project_id not in get_project_chain_ids(db, project.id):
+        raise _unprocessable("A project's profile can name only that project and the projects nested in it.")
     return project
 
 
@@ -183,14 +227,15 @@ def _removed_values(db: Session, profile: GovernanceProfile) -> dict[str, object
 
 def create_profile(
     db: Session, *, organization: Organization, name: str, description: str, mode: str, target_kind: str,
-    targets: Sequence[TargetSpec], actor_id: uuid.UUID,
+    targets: Sequence[TargetSpec], actor_id: uuid.UUID, project: Project | None = None,
 ) -> GovernanceProfile:
     """Creates a profile.
 
     Args:
         db: Active session (not committed).
         organization: The owning organisation.
-        name: Unique within the organisation, ignoring case.
+        project: The owning project for a project's profile, `None` for the organisation's.
+        name: Unique among the owner's profiles, ignoring case.
         description: A short summary.
         mode: A `ProfileMode` value.
         target_kind: A `ProfileTargetKind` value.
@@ -201,21 +246,21 @@ def create_profile(
         The new profile.
 
     Raises:
-        HTTPException: 409 duplicate name; 422 an invalid name, description, mode or target, or a project of another
-            organisation.
+        HTTPException: 409 duplicate name; 422 an invalid name, description, mode or target, a project of another
+            organisation, or (for a project's profile) a target outside the owner's subtree.
     """
     cleaned = _clean_name(name)
-    _require_unique_name(db, organization.id, cleaned)
+    _require_unique_name(db, organization.id, cleaned, project_id=None if project is None else project.id)
     profile = GovernanceProfile(
-        organization_id=organization.id, name=cleaned, description=_clean_description(description),
-        mode=_mode(mode).value, target_kind=_target_kind(target_kind).value,
+        organization_id=organization.id, project_id=None if project is None else project.id, name=cleaned,
+        description=_clean_description(description), mode=_mode(mode).value, target_kind=_target_kind(target_kind).value,
     )
     db.add(profile)
     db.flush()
     _replace_targets(db, profile, targets)
     log_event(
         db, entity_type=AUDIT_ENTITY_TYPE, entity_id=profile.id, action="created", actor_id=actor_id,
-        organization_id=organization.id,
+        organization_id=organization.id, project_id=profile.project_id,
         detail=change_detail(None, _profile_values(db, profile), name=profile.name),
     )
     return profile
@@ -237,7 +282,7 @@ def update_profile(
     after: dict[str, str] = {}
     if name is not None and name.strip() != profile.name:
         cleaned = _clean_name(name)
-        _require_unique_name(db, profile.organization_id, cleaned, except_id=profile.id)
+        _require_unique_name(db, profile.organization_id, cleaned, project_id=profile.project_id, except_id=profile.id)
         before["name"], after["name"] = profile.name, cleaned
         profile.name = cleaned
     if description is not None and description.strip() != profile.description:
@@ -250,7 +295,8 @@ def update_profile(
         db.flush()
         log_event(
             db, entity_type=AUDIT_ENTITY_TYPE, entity_id=profile.id, action="updated", actor_id=actor_id,
-            organization_id=profile.organization_id, detail=change_detail(before, after, name=profile.name),
+            organization_id=profile.organization_id, project_id=profile.project_id,
+            detail=change_detail(before, after, name=profile.name),
         )
     return profile
 
@@ -261,7 +307,7 @@ def _replace_targets(db: Session, profile: GovernanceProfile, targets: Sequence[
     wanted: dict[uuid.UUID, bool] = {}
     if profile.target_kind == ProfileTargetKind.SELECTED_PROJECTS.value:
         for spec in targets:
-            _project_in_org(db, profile.organization_id, spec.project_id)
+            _project_in_scope(db, profile, spec.project_id)
             wanted[spec.project_id] = spec.include_children
     existing = {t.project_id: t for t in db.scalars(select(GovernanceProfileTarget).where(GovernanceProfileTarget.profile_id == profile.id))}
     for project_id, row in existing.items():
@@ -288,14 +334,15 @@ def set_targets(
         actor_id: The acting user.
 
     Raises:
-        HTTPException: 422 an invalid target kind or a project of another organisation.
+        HTTPException: 422 an invalid target kind, a project of another organisation or, for a project's profile, outside
+            its subtree.
     """
     before = {"target_kind": profile.target_kind, "targets": _target_values(db, profile)}
     profile.target_kind = _target_kind(target_kind).value
     _replace_targets(db, profile, targets)
     log_event(
         db, entity_type=AUDIT_ENTITY_TYPE, entity_id=profile.id, action="targets_set", actor_id=actor_id,
-        organization_id=profile.organization_id,
+        organization_id=profile.organization_id, project_id=profile.project_id,
         detail=change_detail(
             before, {"target_kind": profile.target_kind, "targets": _target_values(db, profile)}, name=profile.name,
         ),
@@ -306,7 +353,7 @@ def delete_profile(db: Session, *, profile: GovernanceProfile, actor_id: uuid.UU
     """Deletes a profile with its targets, exemptions, choices and policy rows, and every project's hiding of its rules."""
     log_event(
         db, entity_type=AUDIT_ENTITY_TYPE, entity_id=profile.id, action="deleted", actor_id=actor_id,
-        organization_id=profile.organization_id,
+        organization_id=profile.organization_id, project_id=profile.project_id,
         detail=change_detail(_removed_values(db, profile), None, name=profile.name),
     )
     rules.forget_profile_rules(db, profile.id)
@@ -327,7 +374,7 @@ def add_exemption(
     """
     if profile.mode != ProfileMode.ENFORCED.value:
         raise HTTPException(status.HTTP_409_CONFLICT, "Only an Enforced profile has exemptions.")
-    project = _project_in_org(db, profile.organization_id, project_id)
+    project = _project_in_scope(db, profile, project_id)
     cleaned = reason.strip()
     if len(cleaned) > EXEMPTION_REASON_MAX_LENGTH:
         raise _unprocessable(f"A reason has at most {EXEMPTION_REASON_MAX_LENGTH} characters.")
@@ -411,7 +458,7 @@ def set_choice(
         )
     if require_reach:
         rows, ancestors = rows_for_project(db, project)
-        if outcome_for(rows, profile, project.id, ancestors) is ProfileOutcome.NOT_TARGETED:
+        if outcome_for(rows, profile, project.id, ancestors, blocked_owners_of(db, project.id)) is ProfileOutcome.NOT_TARGETED:
             raise HTTPException(status.HTTP_409_CONFLICT, "This profile does not reach the project.")
     row = db.scalar(
         select(GovernanceProfileChoice).where(
@@ -501,11 +548,65 @@ def effect_gaps(db: Session, profile_id: uuid.UUID, project_ids: Sequence[uuid.U
     return out
 
 
-def find_profile_by_name(db: Session, organization_id: uuid.UUID, name: str) -> GovernanceProfile | None:
-    """The organisation's profile with this name, ignoring case, or `None`."""
+def find_profile_by_name(
+    db: Session, organization_id: uuid.UUID, name: str, project_id: uuid.UUID | None = None,
+) -> GovernanceProfile | None:
+    """The organisation's own profile (or, with `project_id`, that project's) with this name, ignoring case, or `None`."""
     return db.scalar(
         select(GovernanceProfile).where(
-            GovernanceProfile.organization_id == organization_id, func.lower(GovernanceProfile.name) == name.strip().lower()
+            GovernanceProfile.organization_id == organization_id, func.lower(GovernanceProfile.name) == name.strip().lower(),
+            GovernanceProfile.project_id.is_(None) if project_id is None else GovernanceProfile.project_id == project_id,
         )
     )
+
+
+# --- telling the projects a profile reaches ----------------------------------------------------------
+
+
+def reached_projects(db: Session, profile: GovernanceProfile) -> list[Project]:
+    """The projects other than its owner that a project's profile reaches (also those where it is only offered), by name.
+    Empty for an organisation profile, whose reach the organisation administers."""
+    if profile.project_id is None:
+        return []
+    return [
+        project for project, outcome, _choice in profile_impact(db, profile)
+        if outcome is not ProfileOutcome.NOT_TARGETED and project.id != profile.project_id
+    ]
+
+
+def notify_reached(
+    db: Session, *, profile: GovernanceProfile, reached: Sequence[Project], actor: User, what: str,
+) -> None:
+    """Tells the project managers of the projects a project's profile reaches that it changed.
+
+    Args:
+        db: Active session (the notifications are added, not committed).
+        profile: The profile (an organisation profile, which has no `reached`, notifies nobody).
+        reached: The projects reached, as `reached_projects` returned them before a deletion or after any other change.
+        actor: The person who made the change; never told.
+        what: What happened, as a short past-tense phrase ("was created", "now binds these projects").
+
+    Side effects:
+        One notification per recipient, naming the profile, its owner and the recipient's own reached projects.
+    """
+    if profile.project_id is None or not reached:
+        return
+    owner = db.get(Project, profile.project_id)
+    owner_name = "" if owner is None else owner.name
+    managed: dict[uuid.UUID, list[Project]] = {}
+    for project in reached:
+        for user_id in get_effective_project_managers(db, project.id):
+            if user_id != actor.id:
+                managed.setdefault(user_id, []).append(project)
+    if not managed:
+        return
+    for user in db.scalars(select(User).where(User.id.in_(managed), User.is_active.is_(True)).order_by(User.id)):
+        projects = managed[user.id]
+        names = ", ".join(p.name for p in projects[:5]) + (f" and {len(projects) - 5} more" if len(projects) > 5 else "")
+        notifications.notify(
+            db, user, notification_type=PROFILE_CHANGED_TYPE,
+            title=f'The governance profile "{profile.name}" of {owner_name} {what}',
+            body=f"It reaches: {names}. Open Governance in the project to see what applies.",
+            project_id=projects[0].id, entity_type="project", entity_id=str(projects[0].id), actor_id=actor.id,
+        )
 

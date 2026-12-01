@@ -48,18 +48,24 @@ import {
   type ProjectProfiles,
 } from "./types";
 
-const SORT_KEYS = ["name", "mode", "outcome", "choice", "groups"] as const;
+const SORT_KEYS = ["name", "owner", "mode", "outcome", "choice", "groups"] as const;
 
 /** The order of the modes in the table: Enforced, then Default, then Opt-in. */
 const MODE_ORDER: Record<ProjectProfile["mode"], number> = { enforced: 0, default: 1, opt_in: 2 };
 
 const SORT_VALUES: Record<string, (row: ProjectProfile) => SortValue> = {
   name: (row) => row.name,
+  owner: (row) => ownerText(row),
   mode: (row) => MODE_ORDER[row.mode],
   outcome: (row) => PROFILE_OUTCOME_LABEL[row.outcome],
   choice: (row) => (row.can_choose ? (row.applies ? 1 : 0) : null),
   groups: (row) => groupsText(row),
 };
+
+/** @param profile A profile. @returns Who defines it: the organisation, or the project that owns it. */
+function ownerText(profile: ProjectProfile): string {
+  return profile.owner_project_name ?? "Organisation";
+}
 
 /** @param profile A profile. @returns The groups it requires with their roles, one per line, or "None". */
 function groupsText(profile: ProjectProfile): string {
@@ -132,6 +138,7 @@ export function ProjectProfilesPanel({ projectId }: { projectId: string }) {
       key: "name", label: "Profile", sortable: true, minWidth: "12rem",
       render: (row) => <CellText lines={2} detail={row.description}>{row.name}</CellText>,
     },
+    { key: "owner", label: "Defined by", sortable: true, optional: true, render: (row) => <CellText lines={2}>{ownerText(row)}</CellText> },
     {
       key: "mode", label: "Mode", sortable: true, optional: true,
       headerAction: <FieldHelp label="Mode" help={GOVERNANCE_HELP.profileMode} />,

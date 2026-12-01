@@ -8,7 +8,8 @@ Organisation policy sets with their targets, exemptions and per-project choices,
 project owns (including the stage workflow a profile requires), and governance health's defaults, settings and
 snapshots, the cross-project counting choice, the traceability rules and matrices a profile or a project owns, and a
 project's traceability exceptions with their comments and evidence files, and the groups a profile requires projects to
-hold, with the organisation's choice of whether widening one needs the right to grant its roles. Nothing is seeded:
+hold, with the organisation's choice of whether widening one needs the right to grant its roles. A profile is owned by
+the organisation or by a project (`project_id`), so a project defines a policy set for its own subtree. Nothing is seeded:
 with no profile every project's governance is unchanged. Guarded so a database built from the current models passes.
 """
 
@@ -32,13 +33,22 @@ def upgrade() -> None:
             description VARCHAR(500) NOT NULL DEFAULT '',
             mode VARCHAR(16) NOT NULL,
             target_kind VARCHAR(24) NOT NULL,
+            project_id UUID REFERENCES projects(id) ON DELETE CASCADE,
             created_at TIMESTAMPTZ NOT NULL,
-            updated_at TIMESTAMPTZ NOT NULL,
-            CONSTRAINT uq_governance_profiles_org_name UNIQUE (organization_id, name)
+            updated_at TIMESTAMPTZ NOT NULL
         )
         """
     )
     op.execute("CREATE INDEX IF NOT EXISTS ix_governance_profiles_organization_id ON governance_profiles (organization_id)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_governance_profiles_project_id ON governance_profiles (project_id)")
+    op.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS uq_governance_profiles_org_name ON governance_profiles (organization_id, name) "
+        "WHERE project_id IS NULL"
+    )
+    op.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS uq_governance_profiles_project_name ON governance_profiles (project_id, name) "
+        "WHERE project_id IS NOT NULL"
+    )
     for table, extra, unique in (
         ("governance_profile_targets", "include_children BOOLEAN NOT NULL DEFAULT FALSE", "uq_governance_profile_targets"),
         (

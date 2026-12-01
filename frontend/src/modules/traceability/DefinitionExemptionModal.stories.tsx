@@ -45,6 +45,19 @@ export const AddsAnExemption: Story = {
   },
 };
 
+/** Governance profiles reach child projects by their own targets, so a refusal of only that kind has no "takes a parent" choice. */
+export const OffersNoInheritanceForProfilesAlone: Story = {
+  play: async () => {
+    const form = await dialog();
+    await userEvent.selectOptions(form.getByRole("combobox", { name: "Defining their own" }), "disallows");
+    await expect(form.getByRole("checkbox", { name: "Takes a parent project's" })).toBeInTheDocument();
+    await userEvent.click(form.getByRole("checkbox", { name: "Governance profiles" }));
+    await expect(form.queryByRole("checkbox", { name: "Takes a parent project's" })).toBeNull();
+    await userEvent.click(form.getByRole("checkbox", { name: "Review policy" }));
+    await expect(form.getByRole("checkbox", { name: "Takes a parent project's" })).toBeInTheDocument();
+  },
+};
+
 export const RefusesASecondExemptionOfTheSameEffect: Story = {
   args: { exemptions: [DEFINITION_EXEMPTION] },
   play: async () => {

@@ -58,16 +58,21 @@ from app.modules.traceability import (
     stage_workflow_policy,
 )
 from app.modules.traceability._shared import (
+    APPROVAL_DEFINITION_KIND,
     APPROVAL_POLICIES,
+    BASELINE_DEFINITION_KIND,
     BASELINE_POLICIES,
     LIFECYCLE_POLICIES,
     MANAGE_ORG_GOVERNANCE,
+    MANAGE_PROJECT_GOVERNANCE,
     REQUIRED_GROUPS,
+    REVIEW_DEFINITION_KIND,
     REVIEW_POLICIES,
     TRACEABILITY_MODULE_KEY,
 )
 from app.modules.traceability.enums import ProfileMode, ProfileOutcome, ProfileTargetKind, StageWorkflowMode
 from app.modules.traceability.models import GovernanceProfile
+from app.modules.traceability.profile_access import announce, authority, profile_manager, require_may_write
 from app.modules.traceability.profiles import TargetSpec
 from app.modules.traceability.schemas import (
     AccessPreviewIn,
@@ -123,12 +128,12 @@ from app.modules.traceability.schemas import (
 from app.services import approval_policy as core_approval
 from app.services import managed_grants
 from app.services.principals import principal_out
+from app.services.project_definitions import LIFECYCLE_KIND, STAGE_WORKFLOW_KIND
 from app.services.rbac import (
     get_effective_org_roles,
     require_org_module_enabled,
     require_org_role,
     require_org_subcomponent_enabled,
-    require_permission,
 )
 from app.services.request_memo import memoized_reads
 
@@ -144,7 +149,7 @@ router.include_router(cross_project_router.org_routes)
 router.include_router(definition_router.org_routes)
 
 _module_on = require_org_module_enabled(TRACEABILITY_MODULE_KEY)
-_manage = require_permission(MANAGE_ORG_GOVERNANCE)
+_manage = profile_manager(MANAGE_ORG_GOVERNANCE, MANAGE_PROJECT_GOVERNANCE)
 _guards = [Depends(_module_on)]
 _lifecycle_guards = [Depends(_module_on), Depends(require_org_subcomponent_enabled(TRACEABILITY_MODULE_KEY, LIFECYCLE_POLICIES))]
 _approval_guards = [Depends(_module_on), Depends(require_org_subcomponent_enabled(TRACEABILITY_MODULE_KEY, APPROVAL_POLICIES))]
@@ -173,16 +178,24 @@ def _specs(targets: Sequence[ProfileTargetIn]) -> list[TargetSpec]:
     return [TargetSpec(project_id=t.project_id, include_children=t.include_children) for t in targets]
 
 
-def _profile_outs(db: Session, organization_id: UUID, wanted: Sequence[GovernanceProfile] | None = None) -> list[ProfileOut]:
-    """The organisation's profiles (or `wanted`) with targets, exemptions and policy-row counts, in bulk."""
-    rows = profile_resolution.rows_for_profiles(db, organization_id)
-    chosen = rows.profiles if wanted is None else [p for p in rows.profiles if p.id in {w.id for w in wanted}]
-    project_ids = {t.project_id for ts in rows.targets.values() for t in ts} | {e.project_id for es in rows.exemptions.values() for e in es}
+def profile_outs(db: Session, organization_id: UUID, wanted: Sequence[GovernanceProfile] | None = None) -> list[ProfileOut]:
+    """The organisation's own profiles (or `wanted`, of either owner) with targets, exemptions and policy-row counts, in
+    bulk."""
+    rows = (
+        profile_resolution.rows_for_profiles(db, organization_id) if wanted is None
+        else profile_resolution.rows_for_profile_list(db, wanted)
+    )
+    chosen = rows.profiles
+    project_ids = (
+        {t.project_id for ts in rows.targets.values() for t in ts} | {e.project_id for es in rows.exemptions.values() for e in es}
+        | {p.project_id for p in chosen if p.project_id is not None}
+    )
     names = profile_resolution.project_names(db, project_ids)
     contributions = profiles.contribution_counts(db, organization_id, [p.id for p in chosen])
     return [
         ProfileOut(
-            id=p.id, name=p.name, description=p.description, mode=ProfileMode(p.mode), target_kind=ProfileTargetKind(p.target_kind),
+            id=p.id, owner_project_id=p.project_id, owner_project_name=None if p.project_id is None else names.get(p.project_id),
+            name=p.name, description=p.description, mode=ProfileMode(p.mode), target_kind=ProfileTargetKind(p.target_kind),
             targets=sorted(
                 (
                     ProfileTargetOut(project_id=t.project_id, project_name=names.get(t.project_id, ""), include_children=t.include_children)
@@ -207,9 +220,9 @@ def _profile_outs(db: Session, organization_id: UUID, wanted: Sequence[Governanc
     ]
 
 
-def _detail(db: Session, profile: GovernanceProfile) -> ProfileDetailOut:
+def profile_detail(db: Session, profile: GovernanceProfile) -> ProfileDetailOut:
     """The profile with its effect on every project of the organisation it reaches."""
-    base = _profile_outs(db, profile.organization_id, [profile])[0]
+    base = profile_outs(db, profile.organization_id, [profile])[0]
     reached = [
         (project, outcome, choice) for project, outcome, choice in profile_resolution.profile_impact(db, profile)
         if outcome is not ProfileOutcome.NOT_TARGETED
@@ -229,7 +242,7 @@ def _detail(db: Session, profile: GovernanceProfile) -> ProfileDetailOut:
 def list_profiles(organization_id: UUID, current_user: User = Depends(_manage), db: Session = Depends(get_db)) -> list[ProfileOut]:
     """The organisation's governance profiles with their targets, exemptions and policy-row counts."""
     _org_or_404(db, organization_id)
-    return _profile_outs(db, organization_id)
+    return profile_outs(db, organization_id)
 
 
 @router.post("/profiles", response_model=ProfileDetailOut, status_code=status.HTTP_201_CREATED, dependencies=_guards)
@@ -243,7 +256,7 @@ def create_profile(
         target_kind=payload.target_kind.value, targets=_specs(payload.targets), actor_id=current_user.id,
     )
     db.commit()
-    return _detail(db, profile)
+    return profile_detail(db, profile)
 
 
 @router.get("/profiles/{profile_id}", response_model=ProfileDetailOut, dependencies=_guards)
@@ -251,7 +264,7 @@ def get_profile(
     organization_id: UUID, profile_id: UUID, current_user: User = Depends(_manage), db: Session = Depends(get_db),
 ) -> ProfileDetailOut:
     """One profile with its effect on each project it reaches."""
-    return _detail(db, _profile_or_404(db, organization_id, profile_id))
+    return profile_detail(db, _profile_or_404(db, organization_id, profile_id))
 
 
 @router.patch("/profiles/{profile_id}", response_model=ProfileDetailOut, dependencies=_guards)
@@ -262,17 +275,19 @@ def update_profile(
 ) -> ProfileDetailOut:
     """Renames a profile or changes its description or mode."""
     profile = _profile_or_404(db, organization_id, profile_id)
+    require_may_write(db, profile)
     with (
         approval_policy.loosening_guard(db, organization_id, by_token=by_token),
-        managed_grants.grant_authority(db, organization_id, current_user),
+        authority(db, profile, current_user),
     ):
         profiles.update_profile(
             db, profile=profile, name=payload.name, description=payload.description,
             mode=None if payload.mode is None else payload.mode.value, actor_id=current_user.id,
         )
     managed_grants.sync_organization(db, organization_id, actor=current_user, by_token=by_token)
+    announce(db, profile, current_user, "was changed")
     db.commit()
-    return _detail(db, profile)
+    return profile_detail(db, profile)
 
 
 @router.delete("/profiles/{profile_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=_guards)
@@ -282,9 +297,11 @@ def delete_profile(
 ) -> None:
     """Deletes a profile with its targets, exemptions, choices and policy rows."""
     profile = _profile_or_404(db, organization_id, profile_id)
+    reached = profiles.reached_projects(db, profile)
     with approval_policy.loosening_guard(db, organization_id, by_token=by_token):
         profiles.delete_profile(db, profile=profile, actor_id=current_user.id)
     managed_grants.sync_organization(db, organization_id, actor=current_user, by_token=by_token)
+    announce(db, profile, current_user, "was deleted", reached)
     db.commit()
 
 
@@ -296,17 +313,19 @@ def set_profile_targets(
 ) -> ProfileDetailOut:
     """Replaces the projects a profile reaches."""
     profile = _profile_or_404(db, organization_id, profile_id)
+    require_may_write(db, profile)
     with (
         approval_policy.loosening_guard(db, organization_id, by_token=by_token),
-        managed_grants.grant_authority(db, organization_id, current_user),
+        authority(db, profile, current_user),
     ):
         profiles.set_targets(
             db, profile=profile, target_kind=payload.target_kind.value, targets=_specs(payload.targets),
             actor_id=current_user.id,
         )
     managed_grants.sync_organization(db, organization_id, actor=current_user, by_token=by_token)
+    announce(db, profile, current_user, "now reaches different projects")
     db.commit()
-    return _detail(db, profile)
+    return profile_detail(db, profile)
 
 
 @router.post("/profiles/{profile_id}/exemptions", response_model=ProfileDetailOut, dependencies=_guards)
@@ -317,17 +336,19 @@ def add_profile_exemption(
 ) -> ProfileDetailOut:
     """Exempts a project from an Enforced profile."""
     profile = _profile_or_404(db, organization_id, profile_id)
+    require_may_write(db, profile)
     with (
         approval_policy.loosening_guard(db, organization_id, by_token=by_token),
-        managed_grants.grant_authority(db, organization_id, current_user),
+        authority(db, profile, current_user),
     ):
         profiles.add_exemption(
             db, profile=profile, project_id=payload.project_id, include_children=payload.include_children,
             reason=payload.reason, actor_id=current_user.id,
         )
     managed_grants.sync_organization(db, organization_id, actor=current_user, by_token=by_token)
+    announce(db, profile, current_user, "now exempts a project")
     db.commit()
-    return _detail(db, profile)
+    return profile_detail(db, profile)
 
 
 @router.delete("/profiles/{profile_id}/exemptions/{project_id}", response_model=ProfileDetailOut, dependencies=_guards)
@@ -340,12 +361,13 @@ def remove_profile_exemption(
     profile = _profile_or_404(db, organization_id, profile_id)
     with (
         approval_policy.loosening_guard(db, organization_id, by_token=by_token),
-        managed_grants.grant_authority(db, organization_id, current_user),
+        authority(db, profile, current_user),
     ):
         profiles.remove_exemption(db, profile=profile, project_id=project_id, actor_id=current_user.id)
     managed_grants.sync_organization(db, organization_id, actor=current_user, by_token=by_token)
+    announce(db, profile, current_user, "no longer exempts a project")
     db.commit()
-    return _detail(db, profile)
+    return profile_detail(db, profile)
 
 
 def _lifecycle_out(db: Session, profile: GovernanceProfile) -> ProfileLifecycleOut:
@@ -380,7 +402,9 @@ def set_profile_lifecycle_skip(
 ) -> ProfileLifecycleOut:
     """Sets whether a profile forbids skipping steps in the projects it applies to."""
     profile = _profile_or_404(db, organization_id, profile_id)
+    require_may_write(db, profile, LIFECYCLE_KIND)
     lifecycle_policy.set_skip_forbidden(db, profile=profile, forbidden=payload.forbidden, actor_id=current_user.id)
+    announce(db, profile, current_user, "has a changed lifecycle policy")
     db.commit()
     return _lifecycle_out(db, profile)
 
@@ -392,9 +416,11 @@ def set_profile_lifecycle_required(
 ) -> ProfileLifecycleOut:
     """Sets the states a profile requires of one record type (an empty list removes the requirement)."""
     profile = _profile_or_404(db, organization_id, profile_id)
+    require_may_write(db, profile, LIFECYCLE_KIND)
     lifecycle_policy.set_required(
         db, profile=profile, artefact_type=artefact_type, required=payload.required, actor_id=current_user.id,
     )
+    announce(db, profile, current_user, "has a changed lifecycle policy")
     db.commit()
     return _lifecycle_out(db, profile)
 
@@ -425,9 +451,11 @@ def set_profile_stage_workflow(
     """Makes a profile require an organisation workflow: new stages of the projects it applies to start in it and the
     project cannot hide it; in `restrict` mode the project may use only the workflows its profiles name."""
     profile = _profile_or_404(db, organization_id, profile_id)
+    require_may_write(db, profile, STAGE_WORKFLOW_KIND)
     stage_workflow_policy.set_requirement(
         db, profile=profile, workflow_id=payload.workflow_id, mode=StageWorkflowMode(payload.mode), actor_id=current_user.id,
     )
+    announce(db, profile, current_user, "has a changed stage workflow requirement")
     db.commit()
     return _stage_workflow_out(db, profile)
 
@@ -439,6 +467,7 @@ def clear_profile_stage_workflow(
     """Removes a profile's stage workflow requirement."""
     profile = _profile_or_404(db, organization_id, profile_id)
     stage_workflow_policy.clear_requirement(db, profile=profile, actor_id=current_user.id)
+    announce(db, profile, current_user, "no longer requires a stage workflow")
     db.commit()
     return _stage_workflow_out(db, profile)
 
@@ -485,9 +514,11 @@ def add_profile_required_group(
     """Requires a group of every project the profile applies to, and grants it there at once. Needs a signed-in person:
     it grants project access."""
     profile = _profile_or_404(db, organization_id, profile_id)
-    with managed_grants.grant_authority(db, organization_id, current_user):
+    require_may_write(db, profile)
+    with authority(db, profile, current_user):
         required_groups.add(db, profile=profile, spec=_spec(payload), actor_id=current_user.id)
     managed_grants.sync_organization(db, organization_id, actor=current_user)
+    announce(db, profile, current_user, "now requires a group")
     db.commit()
     return _required_groups_out(db, profile)
 
@@ -502,10 +533,12 @@ def update_profile_required_group(
 ) -> ProfileRequiredGroupsOut:
     """Changes a required group's name or roles in every project the profile applies to."""
     profile = _profile_or_404(db, organization_id, profile_id)
+    require_may_write(db, profile)
     row = required_groups.get_or_404(db, profile, required_group_id)
-    with managed_grants.grant_authority(db, organization_id, current_user):
+    with authority(db, profile, current_user):
         required_groups.update(db, profile=profile, row=row, spec=_spec(payload), actor_id=current_user.id)
     managed_grants.sync_organization(db, organization_id, actor=current_user)
+    announce(db, profile, current_user, "has a changed required group")
     db.commit()
     return _required_groups_out(db, profile)
 
@@ -523,6 +556,7 @@ def remove_profile_required_group(
     profile = _profile_or_404(db, organization_id, profile_id)
     required_groups.remove(db, profile=profile, row=required_groups.get_or_404(db, profile, required_group_id), actor_id=current_user.id)
     managed_grants.sync_organization(db, organization_id, actor=current_user)
+    announce(db, profile, current_user, "no longer requires a group")
     db.commit()
     return _required_groups_out(db, profile)
 
@@ -572,7 +606,7 @@ def preview_profile_access(
     profile = _profile_or_404(db, organization_id, profile_id)
 
     def change() -> None:
-        with managed_grants.grant_authority(db, organization_id, current_user):
+        with authority(db, profile, current_user):
             _apply_previewed(db, profile, payload, current_user.id)
 
     changes = managed_grants.preview(db, organization_id, change)
@@ -601,7 +635,7 @@ def _grant_authority_out(db: Session, organization_id: UUID, user: User) -> Gran
 
 
 @router.get("/required-group-authority", response_model=GrantAuthorityOut, dependencies=_required_group_guards)
-def get_required_group_authority(
+def get_required_groupauthority(
     organization_id: UUID, current_user: User = Depends(_manage), db: Session = Depends(get_db),
 ) -> GrantAuthorityOut:
     """Whether widening a required group needs the right to grant its roles, with the required groups in place."""
@@ -613,7 +647,7 @@ def get_required_group_authority(
     "/required-group-authority", response_model=GrantAuthorityOut,
     dependencies=[*_required_group_guards, Depends(refuse_personal_access_token)],
 )
-def set_required_group_authority(
+def set_required_groupauthority(
     organization_id: UUID, payload: GrantAuthoritySet,
     current_user: User = Depends(require_org_role(OrgRole.ORG_ADMIN)), db: Session = Depends(get_db),
 ) -> GrantAuthorityOut:
@@ -702,6 +736,7 @@ def set_profile_approval(
     without a restriction removes the profile's policy for the type. A personal access token cannot loosen a
     restriction."""
     profile = _profile_or_404(db, organization_id, profile_id)
+    require_may_write(db, profile, APPROVAL_DEFINITION_KIND)
     with approval_policy.loosening_guard(db, organization_id, by_token=by_token):
         approval_policy.set_profile_policy(
             db, profile=profile, artefact_type=artefact_type,
@@ -710,6 +745,7 @@ def set_profile_approval(
             ),
             actor_id=current_user.id,
         )
+    announce(db, profile, current_user, "has a changed approval policy")
     db.commit()
     return _approval_out(db, profile)
 
@@ -751,11 +787,13 @@ def set_profile_review(
 ) -> ProfileReviewOut:
     """Sets the review settings a profile gives one record type (settings with nothing set remove them)."""
     profile = _profile_or_404(db, organization_id, profile_id)
+    require_may_write(db, profile, REVIEW_DEFINITION_KIND)
     review_policy.set_profile_settings(
         db, profile=profile, artefact_type=artefact_type,
         settings=review_policy.ReviewSettings(payload.interval_days, payload.lead_days, payload.default_owner),
         actor_id=current_user.id,
     )
+    announce(db, profile, current_user, "has a changed review policy")
     db.commit()
     return _review_out(db, profile)
 
@@ -811,6 +849,7 @@ def set_profile_baseline(
 ) -> ProfileBaselineOut:
     """Sets a profile's baseline policy (one that enables no check and requires no field removes it)."""
     profile = _profile_or_404(db, organization_id, profile_id)
+    require_may_write(db, profile, BASELINE_DEFINITION_KIND)
     baseline_policy.set_profile_settings(
         db, profile=profile, actor_id=current_user.id,
         settings=baseline_policy.BaselineSettings(
@@ -819,6 +858,7 @@ def set_profile_baseline(
             payload.notify_managers, payload.approval_checks,
         ),
     )
+    announce(db, profile, current_user, "has a changed baseline policy")
     db.commit()
     return _baseline_out(db, profile)
 

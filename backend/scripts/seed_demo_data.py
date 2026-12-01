@@ -1797,7 +1797,8 @@ def seed_governance_profiles(
     The organisation keeps governance health as a snapshot refreshed every 12 hours, and the offered project keeps its own
     as a snapshot recomputed after a change, with `checks_runner_id` as the person its baseline checks run as, so their
     results show without anyone pressing Refresh now. The project `restricted_project_id` is not allowed to define its
-    own traceability rules, by a named exemption from the project policy control."""
+    own traceability rules, by a named exemption from the project policy control. The offered project owns a Default
+    profile of its own, reaching it and the projects nested in it, with a 60-day review interval for requirements."""
     enable_module(headers, org_id, "traceability")
     httpx.put(
         f"{BASE}/orgs/{org_id}/modules/traceability/definition-control",
@@ -1808,6 +1809,19 @@ def seed_governance_profiles(
         headers=headers, timeout=60,
     ).raise_for_status()
     base = f"{BASE}/orgs/{org_id}/modules/traceability/profiles"
+    owned = httpx.post(
+        f"{BASE}/projects/{offered_project_id}/modules/traceability/own-profiles",
+        json={
+            "name": "Programme review cadence", "description": "A shorter review interval for the programme's requirements.",
+            "mode": "default", "target_kind": "all_projects",
+        },
+        headers=headers, timeout=30,
+    )
+    owned.raise_for_status()
+    httpx.put(
+        f"{base}/{owned.json()['id']}/review/requirement", json={"interval_days": 60, "lead_days": 7},
+        headers=headers, timeout=30,
+    ).raise_for_status()
     enforced = httpx.post(
         base, json={
             "name": "Regulated programmes", "description": "Policy every project of the organisation follows.",
@@ -5228,7 +5242,8 @@ def main() -> None:
           " to the Enforced profile's, has a Preliminary Design baseline that passed its checks, and one draft requirement"
           " with no description that now fails the Required fields check (the Governance health tab of Project status, and the baseline preview"
           " under Project administration). The Solstice Cloud Platform may not define its own traceability rules"
-          " (Organisation administration, Governance, Project policies)")
+          " (Organisation administration, Governance, Project policies). Falcon-3 owns a Default profile, Programme review"
+          " cadence, which reaches it and its nested projects (Project administration, Governance, Own profiles)")
     print("  Compliance standards: ASA-1 (assigned to Falcon-3 only), EN 60529 (opt-in, unassigned),"
           " ISO/IEC 27001 (applies to all projects — auto-assigned to Falcon-3 and Solstice Cloud,"
           " Falcon-3 Avionics Subsystem excepted)")

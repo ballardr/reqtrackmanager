@@ -120,9 +120,16 @@ class ProfileContributionOut(BaseModel):
 
 
 class ProfileOut(BaseModel):
-    """A profile with what it reaches, who is exempt and what policy it holds."""
+    """A profile with what it reaches, who is exempt and what policy it holds.
+
+    Attributes:
+        owner_project_id: The project that owns the profile, or `None` for an organisation profile.
+        owner_project_name: The owning project's name.
+    """
 
     id: UUID
+    owner_project_id: UUID | None = None
+    owner_project_name: str | None = None
     name: str
     description: str
     mode: ProfileMode
@@ -201,9 +208,13 @@ class ProjectProfileOut(BaseModel):
         choice: The project's stored choice, or `None`.
         can_choose: Whether the project may record a choice (a Default or Opt-in profile that reaches it).
         required_groups: The groups the profile requires of the projects it applies to (empty while that part is off).
+        owner_project_id: The project that owns the profile, or `None` for an organisation profile.
+        owner_project_name: The owning project's name.
     """
 
     id: UUID
+    owner_project_id: UUID | None = None
+    owner_project_name: str | None = None
     name: str
     description: str
     mode: ProfileMode
@@ -212,6 +223,23 @@ class ProjectProfileOut(BaseModel):
     choice: bool | None
     can_choose: bool
     required_groups: list[RequiredGroupSummaryOut] = []
+
+
+class OwnProfilesOut(BaseModel):
+    """The profiles a project owns.
+
+    Attributes:
+        organization_id: The project's organisation, whose profile routes manage each profile.
+        can_define: Whether the organisation lets the project define profiles (they take no effect, and cannot be added or
+            changed, when it does not).
+        decided_by: What does not allow it, when it does not.
+        profiles: The project's profiles with their targets, exemptions and policy-row counts.
+    """
+
+    organization_id: UUID
+    can_define: bool
+    decided_by: str | None = None
+    profiles: list[ProfileOut]
 
 
 class ProjectProfilesOut(BaseModel):
@@ -1184,6 +1212,7 @@ class DefinitionKindSettingOut(DefinitionKindSetting):
 
     label: str
     can_change: bool
+    inheritable: bool = True
 
 
 class DefinitionExemptionOut(DefinitionExemptionIn):

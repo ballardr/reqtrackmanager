@@ -12,12 +12,12 @@ moved here from Module 5 Phase 1, and the requests in
 [issue #41](https://github.com/ballardr/reqtrackmanager/issues/41) (Q18). This plan replaces the former separate Module 7
 and Module 8 plans; Module 8 is no longer a separate number.
 
-**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28; Phases 15 and 16 done 2026-11-29; Phases 17 to 22 done 2026-11-30; Phases 23, 24, 24b, 24c, 25 and 26 done 2026-12-01. Phases 20 to 28 added 2026-11-30 from a review of the built screens (Q32 to Q36); the local CI test review moved from Phase 20 to Phase 29. Phases 26 to 29 (project policy control, project-owned profiles, policy and setup files) added 2026-12-01 from a further review (Q37 to Q40); the UI review, MCP verification, security review and local CI test review moved to Phases 30 to 33. **Decision tags:** every
+**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28; Phases 15 and 16 done 2026-11-29; Phases 17 to 22 done 2026-11-30; Phases 23, 24, 24b, 24c, 25, 26 and 27 done 2026-12-01. Phases 20 to 28 added 2026-11-30 from a review of the built screens (Q32 to Q36); the local CI test review moved from Phase 20 to Phase 29. Phases 26 to 29 (project policy control, project-owned profiles, policy and setup files) added 2026-12-01 from a further review (Q37 to Q40); the UI review, MCP verification, security review and local CI test review moved to Phases 30 to 33. **Decision tags:** every
 decision says `Decided by: User` or `Decided by: Agent`.
 
 ## Status / Resume Here
 
-31 / 38 phases complete. Phase 27 is next. Phases 20 to 30 are worked one at a time, each started on request; 31 to 33 close the plan.
+32 / 38 phases complete. Phase 28 is next. Phases 20 to 30 are worked one at a time, each started on request; 31 to 33 close the plan.
 
 | # | Phase | Half | Status |
 |---|-------|------|--------|
@@ -52,7 +52,7 @@ decision says `Decided by: User` or `Decided by: Agent`.
 | 24c | Auditable governance changes and authority over required groups | both | [x] Done 2026-12-01 |
 | 25 | Groups as approvers, with an "only these may approve" option | Governance | [x] Done 2026-12-01 |
 | 26 | Organisation control over project-defined policies | both | [x] Done 2026-12-01 |
-| 27 | Project-owned governance profiles | Governance | [ ] Not started |
+| 27 | Project-owned governance profiles | Governance | [x] Done 2026-12-01 |
 | 28 | Export and import of policies | both | [ ] Not started |
 | 29 | Export and import of the full module setup | both | [ ] Not started |
 | 30 | UI review of the configuration pages and forms | both | [ ] Not started |
@@ -1692,7 +1692,7 @@ Outcome: the organisation decides, per kind, where projects have a choice.
   once at 1.8 seconds and passed in four further runs, three with this phase's changes and one without. It touches no
   file of this phase; diagnose it there (the story waits the default one second for a lazily loaded tab).
 
-## Phase 27 — Project-owned governance profiles
+## Phase 27 — Project-owned governance profiles (done 2026-12-01)
 
 **Scope** (Q39), needs Phase 26:
 
@@ -1719,6 +1719,29 @@ subject; recorded with the SOC 2 Known Gaps updated.
 
 **Why / risk / outcome:** a programme with child projects must repeat the same policy in each, or ask an organisation
 administrator. Outcome: a parent project defines a policy set once for its subtree.
+
+**Built (account in `docs/decisions.md`, "Module 7 Phase 27"; contract in `docs/modules.md` §4l21):**
+
+- **Decided by: User** at the start of the phase: the kind is **allowed by default** and saving needs **only the owning
+  project's right** with the managers of the reached projects notified (both against the proposals above); required groups
+  need the right to grant their roles in every project reached; all three modes, an Enforced one holding the module on.
+- `governance_profiles.project_id` (the unreleased `0210`), owner-aware resolution (`profile_resolution`), the module hold,
+  the reach of required groups, the eighth kind `governance_profile` (not inheritable, `ProjectDefinitionKind.inheritable`),
+  one guard for the organisation-prefixed profile routes (`profile_access`), `own-profiles` routes, the notice
+  `governance_profile_changed`, bundles and template copy, two MCP tools (52 in all), the Own profiles screen (the
+  organisation's profile page reused), a Defined by column, demo data, stories, a browser test, website, glossary, SOC 2
+  (item 18, Known Gap 18) and tests.
+- A local database that ran `0210` needs `governance_profiles.project_id`, its index, and the two partial unique indexes in
+  place of `uq_governance_profiles_org_name` (applied by hand in the local test database).
+- **For Phase 28:** a project's profile exports by its own target and exemption only; a file naming other projects needs a
+  portable reference inside the subtree (project code).
+- **For Phase 29:** the project setup file carries the project's own profiles (without required groups).
+- **For Phase 30:** screenshots of the Own profiles list, its New profile dialog (target kind reads "This project and its
+  nested projects") and the Profiles section with the Defined by column.
+- **For Phase 31:** exercise `list_project_owned_governance_profiles`, `create_project_governance_profile` and the profile
+  tools on a project's profile (a 403 for the organisation's permission, a 409 when the kind is refused).
+- **For Phase 32:** a project import creating an Enforced profile; the tombstones of a deleted project's hidden rules.
+- **For Phase 33:** the SSO browser tests need Keycloak, which the local stack does not start.
 
 ## Phase 28 — Export and import of policies
 

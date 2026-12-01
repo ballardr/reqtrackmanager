@@ -326,6 +326,10 @@ A named group within a project that a role can be granted to as a whole, so onbo
 
 The organisation's setting, with named exemptions, of whether projects define their own policy of each kind (lifecycle settings, stage workflows, approval, review and baseline policy, traceability rules and matrices). A project that is not allowed keeps its own rows, not in effect. See [Project policies](../modules/traceability-governance-module/project-policies.md).
 
+#### Project-owned profile
+
+A governance profile that a project owns rather than the organisation. It has the modes and policy of an organisation profile and reaches only the project and the projects nested in it; the project managers of the projects it reaches are notified of its changes. See [Profiles](../modules/traceability-governance-module/profiles.md#profiles-a-project-owns).
+
 #### Project role
 
 A role governing what someone can do inside one specific project (`project_manager`, `project_administrator`, `stakeholder`, `member`) — distinct from an [organisation role](#organisation-role). See [Roles, groups, and access control](../concepts/roles-groups-and-access-control.md).

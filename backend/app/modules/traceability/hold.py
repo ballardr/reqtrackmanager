@@ -16,6 +16,8 @@ Design decisions:
   never meets a part the project has switched off.
 - A hold is not asked of an organisation with no Enforced profile and no refusal beyond two existence checks, because the question is
   put for every project that has the module off.
+- A project's Enforced profile holds the module on in the projects it reaches, as an organisation's does, and is named
+  with its owner.
 - Which profiles apply is `profile_resolution`'s decision (mode, targets, exemptions) and which kinds are refused
   `definition_control`'s; this file never asks whether the
   module is enabled, which would recurse into the resolution that is asking.
@@ -93,13 +95,17 @@ def organization_holds(db: Session, organization_id: uuid.UUID) -> dict[uuid.UUI
     controlled = definition_control.organization_held_parts(db, organization_id)
     names: dict[uuid.UUID, list[str]] = {}
     if _organization_has_enforced_profile(db, organization_id):
-        rows = profile_resolution.rows_for_profiles(db, organization_id)
+        rows = profile_resolution.rows_for_all_profiles(db, organization_id)
         projects, ancestors = profile_resolution.ancestors_by_project(db, organization_id)
+        blocked = profile_resolution.blocked_owners_by_project(db, organization_id)
         enforced = [p for p in rows.profiles if p.mode == ProfileMode.ENFORCED.value]
+        owner_names = profile_resolution.project_names(db, {p.project_id for p in enforced if p.project_id is not None})
         for project_id in projects:
             names[project_id] = [
-                p.name for p in enforced
-                if profile_resolution.outcome_for(rows, p, project_id, ancestors[project_id]) is ProfileOutcome.ENFORCED
+                profile_resolution.display_name(p, owner_names) for p in enforced
+                if profile_resolution.outcome_for(
+                    rows, p, project_id, ancestors[project_id], blocked.get(project_id, ()),
+                ) is ProfileOutcome.ENFORCED
             ]
     holds: dict[uuid.UUID, ModuleHold] = {}
     for project_id in names.keys() | controlled.keys():

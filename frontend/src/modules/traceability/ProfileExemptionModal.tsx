@@ -27,6 +27,7 @@ import { projectChoiceLabel, useOrgProjectChoices } from "./useOrgProjectChoices
 
 /**
  * @param orgId The organisation.
+ * @param within The project that owns the profile: only it and the projects nested in it can be exempted.
  * @param profileId The Enforced profile the project is exempted from.
  * @param taken Ids of the projects that are already exempt.
  * @param onAdded Called with the updated profile after the exemption is saved.
@@ -34,15 +35,15 @@ import { projectChoiceLabel, useOrgProjectChoices } from "./useOrgProjectChoices
  * @param requiresGroups Whether the profile requires groups, so the exemption can withdraw access.
  */
 export function ProfileExemptionModal({
-  orgId, profileId, taken, onAdded, onClose, requiresGroups = false,
+  orgId, within, profileId, taken, onAdded, onClose, requiresGroups = false,
 }: {
-  orgId: string; profileId: string; taken: ReadonlySet<string>; onAdded: (profile: ProfileDetail) => void; onClose: () => void;
+  orgId: string; within?: string; profileId: string; taken: ReadonlySet<string>; onAdded: (profile: ProfileDetail) => void; onClose: () => void;
   requiresGroups?: boolean;
 }) {
   const run = useMutation();
   const { showToast } = useToast();
   const { ask, dialog: accessDialog } = useAccessConfirm();
-  const { projects, failed } = useOrgProjectChoices(orgId);
+  const { projects, failed } = useOrgProjectChoices(orgId, within);
   const [projectId, setProjectId] = useState("");
   const [includeChildren, setIncludeChildren] = useState(false);
   const [reason, setReason] = useState("");

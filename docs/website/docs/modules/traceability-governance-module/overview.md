@@ -80,7 +80,7 @@ The module has ten independently switchable parts, called [sub-components](../ov
 | Traceability | Traceability matrices | [Matrices, coverage, orphans and link columns](./matrices-and-coverage.md) | |
 | Traceability | Cross-project traceability | Rules that count [links to parent and child projects](./cross-project-traceability.md) | Traceability rules |
 
-Within Governance, the organisation also decides [which kinds of policy projects define for themselves](./project-policies.md).
+Within Governance, the organisation also decides [which kinds of policy projects define for themselves](./project-policies.md). A project can also own [profiles](./profiles.md#profiles-a-project-owns) that set policy for itself and the projects nested in it.
 
 ## Enabling the module
 

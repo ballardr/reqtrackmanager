@@ -172,7 +172,7 @@ export function ProfileOverviewTab({
             onChange(await profileApi.setTargets(orgId, profile.id, targetKind, next));
           }}
         >
-          <ProfileTargetsField orgId={orgId} targetKind={targetKind} targets={targets} names={names} onChange={(kind, next) => { setTargetKind(kind); setTargets(next); }} />
+          <ProfileTargetsField orgId={orgId} within={profile.owner_project_id ?? undefined} targetKind={targetKind} targets={targets} names={names} onChange={(kind, next) => { setTargetKind(kind); setTargets(next); }} />
         </SettingsForm>
       </section>
 
@@ -217,7 +217,7 @@ export function ProfileOverviewTab({
 
       {exempting && (
         <ProfileExemptionModal
-          orgId={orgId} profileId={profile.id} taken={new Set(profile.exemptions.map((e) => e.project_id))}
+          orgId={orgId} within={profile.owner_project_id ?? undefined} profileId={profile.id} taken={new Set(profile.exemptions.map((e) => e.project_id))}
           requiresGroups={requiresGroups(profile)}
           onAdded={(updated) => { setExempting(false); onChange(updated); }} onClose={() => setExempting(false)}
         />

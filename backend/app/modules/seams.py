@@ -98,6 +98,9 @@ class ProjectDefinitionKind:
             itself. A project with several independent items (one per record type) returns one key per item; a kind that
             is inherited as a whole returns one fixed key. It reads in a fixed number of statements.
         item_label: `item_label(key)` returns the display name of an item, or `""` for a kind inherited as a whole.
+        inheritable: Whether a project that may not define the kind can take a parent's rows of it. `False` for a kind
+            that reaches child projects by its own targets (a project's profiles), where neither the organisation's
+            `inherit` choice nor a parent's sharing choice applies.
     """
 
     key: str
@@ -105,6 +108,7 @@ class ProjectDefinitionKind:
     share_permission: str | None
     owned: Callable[[Session, Collection[uuid.UUID]], Mapping[uuid.UUID, frozenset[str]]]
     item_label: Callable[[str], str]
+    inheritable: bool = True
 
 
 @dataclass(frozen=True)

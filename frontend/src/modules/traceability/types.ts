@@ -86,6 +86,9 @@ export interface ProfileContribution {
 
 export interface Profile {
   id: string;
+  /** The project that owns the profile; `null` for an organisation profile. */
+  owner_project_id: string | null;
+  owner_project_name: string | null;
   name: string;
   description: string;
   mode: ProfileMode;
@@ -138,6 +141,9 @@ export interface ExemptionValues {
 /** One profile as it concerns a project. */
 export interface ProjectProfile {
   id: string;
+  /** The project that owns the profile; `null` for an organisation profile. */
+  owner_project_id: string | null;
+  owner_project_name: string | null;
   name: string;
   description: string;
   mode: ProfileMode;
@@ -152,6 +158,16 @@ export interface ProjectProfile {
 export interface ProjectProfiles {
   can_manage: boolean;
   profiles: ProjectProfile[];
+}
+
+/** The profiles a project owns, and whether the organisation lets it define them. */
+export interface OwnProfiles {
+  /** The project's organisation, whose profile routes manage each profile. */
+  organization_id: string;
+  can_define: boolean;
+  /** What does not allow it, when it does not. */
+  decided_by: string | null;
+  profiles: Profile[];
 }
 
 // --- Lifecycle (a profile's requirements) -----------------------------------------------------------------------

@@ -40,6 +40,11 @@ export const GOVERNANCE_HELP = {
     "All projects: every project of the organisation.",
     "Selected projects: only the projects listed, each optionally with its nested child projects.",
   ].join("\n"),
+  projectProfileTargetKind: [
+    "Which projects the profile reaches. A project's profile reaches only that project and the projects nested in it.",
+    "This project and its nested projects: the whole subtree, including projects added to it later.",
+    "Selected projects: only the projects listed from the subtree, each optionally with its nested child projects.",
+  ].join("\n"),
   profileTargetChildren: "Reaches the project's nested child projects as well, so a programme and its sub-projects share one policy.",
   profileExemptionProject: "The project that the Enforced profile no longer binds. Its own choices and the organisation's other profiles still apply.",
   profileExemptionReason: "Why the project is exempt, kept for audit and review. Typically the approval or the risk that was accepted.",

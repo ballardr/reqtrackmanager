@@ -53,6 +53,7 @@ from app.modules.traceability._shared import (
     MANAGE_PROJECT_GOVERNANCE,
     MANAGE_PROJECT_TRACEABILITY,
     MATRIX_DEFINITION_KIND,
+    PROFILE_DEFINITION_KIND,
     REVIEW_DEFINITION_KIND,
     REVIEW_POLICIES,
     RULE_DEFINITION_KIND,
@@ -66,6 +67,7 @@ from app.modules.traceability.models import (
     GovernanceBaselinePolicy,
     GovernanceDefinitionExemption,
     GovernanceDefinitionRestriction,
+    GovernanceProfile,
     GovernanceReviewPolicy,
     GovernanceTraceabilityMatrix,
     GovernanceTraceabilityRule,
@@ -89,12 +91,13 @@ class ControlledKind:
     Attributes:
         key: The registered definition kind.
         sub_component: The module's part that holds the control of the kind: with it off for the organisation, the
-            kind is not restricted.
+            kind is not restricted. `None` for a kind no part holds (a project's profiles), which is restricted while the
+            module is on and keeps no part switched on.
         permission: The organisation permission that changes the kind's setting and exemptions.
     """
 
     key: str
-    sub_component: str
+    sub_component: str | None
     permission: str
 
 
@@ -107,8 +110,11 @@ CONTROLLED_KINDS = (
     ControlledKind(BASELINE_DEFINITION_KIND, BASELINE_POLICIES, MANAGE_ORG_GOVERNANCE),
     ControlledKind(RULE_DEFINITION_KIND, TRACEABILITY_RULES, MANAGE_ORG_TRACEABILITY),
     ControlledKind(MATRIX_DEFINITION_KIND, TRACEABILITY_MATRICES, MANAGE_ORG_TRACEABILITY),
+    ControlledKind(PROFILE_DEFINITION_KIND, None, MANAGE_ORG_GOVERNANCE),
 )
 _BY_KEY = {kind.key: kind for kind in CONTROLLED_KINDS}
+#: Kinds that reach child projects by their own targets, so "inherit" means nothing for them.
+NOT_INHERITABLE = frozenset({PROFILE_DEFINITION_KIND})
 
 
 @dataclass(frozen=True)
@@ -182,7 +188,8 @@ def kinds_in_effect(db: Session, organization_id: uuid.UUID) -> frozenset[str]:
     """The kinds whose part the organisation has switched on. Never asks about a project, so the hold can use it."""
     return frozenset(
         kind.key for kind in CONTROLLED_KINDS
-        if registry.is_org_module_subcomponent_enabled(db, organization_id, TRACEABILITY_MODULE_KEY, kind.sub_component)
+        if kind.sub_component is None
+        or registry.is_org_module_subcomponent_enabled(db, organization_id, TRACEABILITY_MODULE_KEY, kind.sub_component)
     )
 
 
@@ -265,7 +272,10 @@ def resolve_policy(db: Session, project_id: uuid.UUID) -> DefinitionPolicy | Non
 
 def _parts(control: Control, in_effect: Collection[str], chain: Sequence[uuid.UUID]) -> frozenset[str]:
     """The parts that hold the kinds the first project of `chain` is refused."""
-    return frozenset(_BY_KEY[kind].sub_component for kind in in_effect if _decide(control, kind, chain, {}) is not None)
+    return frozenset(
+        part for kind in in_effect
+        if (part := _BY_KEY[kind].sub_component) is not None and _decide(control, kind, chain, {}) is not None
+    )
 
 
 def held_parts(db: Session, project_id: uuid.UUID) -> frozenset[str]:
@@ -278,6 +288,21 @@ def held_parts(db: Session, project_id: uuid.UUID) -> frozenset[str]:
     if control is None:
         return frozenset()
     return _parts(control, kinds_in_effect(db, organization_id), get_project_chain_ids(db, project_id))
+
+
+def blocked_profile_owners(db: Session, organization_id: uuid.UUID) -> dict[uuid.UUID, frozenset[uuid.UUID]]:
+    """For each project of the organisation, the members of its chain that may not define profiles (whose own profiles
+    reach nothing). A project with none is absent; an organisation that refuses nothing returns `{}` after one read."""
+    control = _limiting_definition_control(db, organization_id)
+    if control is None or PROFILE_DEFINITION_KIND not in kinds_in_effect(db, organization_id):
+        return {}
+    names, chains = _project_tree(db, organization_id)
+    out: dict[uuid.UUID, frozenset[uuid.UUID]] = {}
+    for project_id, chain in chains.items():
+        policy = build_policy(control, {PROFILE_DEFINITION_KIND}, _chains_of(chain), chain, names)
+        if found := policy.excluded.get(PROFILE_DEFINITION_KIND):
+            out[project_id] = found
+    return out
 
 
 def _project_tree(db: Session, organization_id: uuid.UUID) -> tuple[dict[uuid.UUID, str], dict[uuid.UUID, list[uuid.UUID]]]:
@@ -326,6 +351,7 @@ def validated(db: Session, organization_id: uuid.UUID, control: Control) -> Cont
     for kind in control.restricted:
         if kind not in _BY_KEY:
             raise _unprocessable("Unknown kind of project policy.")
+    restricted = {kind: inherit and kind not in NOT_INHERITABLE for kind, inherit in control.restricted.items()}
     if len(control.exemptions) > MAX_EXEMPTIONS:
         raise _unprocessable(f"At most {MAX_EXEMPTIONS} exemptions can be held.")
     ids = {e.project_id for e in control.exemptions}
@@ -354,7 +380,7 @@ def validated(db: Session, organization_id: uuid.UUID, control: Control) -> Cont
             exemption.project_id, exemption.allows, exemption.include_children,
             exemption.inherit and not exemption.allows, exemption.kinds, reason,
         ))
-    return Control(dict(control.restricted), tuple(cleaned))
+    return Control(restricted, tuple(cleaned))
 
 
 def _kind_view(control: Control, kind: str) -> tuple[Any, ...]:
@@ -488,7 +514,11 @@ def _owners(
         members = {member: chains[member] for member in chain}
         policy = build_policy(control, in_effect, members, chain, names)
         for kind, by_project in owned.items():
-            for owner in project_definitions.chain_in_effect(chain, project_id, policy, kind, withheld.get(kind, set())):
+            if kind in NOT_INHERITABLE:
+                owners = [member for member in chain if member not in policy.excluded.get(kind, frozenset())]
+            else:
+                owners = project_definitions.chain_in_effect(chain, project_id, policy, kind, withheld.get(kind, set()))
+            for owner in owners:
                 for item in by_project.get(owner, ()):
                     found.setdefault((project_id, kind, item), owner)
     return found
@@ -523,7 +553,7 @@ def _effect_changes(db: Session, organization_id: uuid.UUID, before: Control, af
 
 def _parts_on(db: Session, project_ids: Collection[uuid.UUID]) -> set[tuple[uuid.UUID, str]]:
     """The parts the control covers that are in effect in each project."""
-    parts = sorted({kind.sub_component for kind in CONTROLLED_KINDS})
+    parts = sorted({kind.sub_component for kind in CONTROLLED_KINDS if kind.sub_component is not None})
     with registry.memoize_module_state():
         registry.prefetch_project_module_state(db, project_ids)
         return {
@@ -594,6 +624,22 @@ def _as_whole(model: Any) -> Callable[[Session, Collection[uuid.UUID]], dict[uui
     return owned
 
 
+def _profiles_owned(db: Session, project_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, frozenset[str]]:
+    """`ProjectDefinitionKind.owned` for a project's profiles: one item per profile, by name."""
+    found: dict[uuid.UUID, set[str]] = {}
+    for project_id, name in db.execute(
+        select(GovernanceProfile.project_id, GovernanceProfile.name).where(GovernanceProfile.project_id.in_(project_ids))
+    ).tuples():
+        if project_id is not None:
+            found.setdefault(project_id, set()).add(name)
+    return {project_id: frozenset(items) for project_id, items in found.items()}
+
+
+def _profile_label(item: str) -> str:
+    """The profile's own name is its item key."""
+    return item
+
+
 DEFINITION_KINDS = (
     ProjectDefinitionKind(
         key=APPROVAL_DEFINITION_KIND, label="approval policy", share_permission=MANAGE_PROJECT_GOVERNANCE,
@@ -614,6 +660,10 @@ DEFINITION_KINDS = (
     ProjectDefinitionKind(
         key=MATRIX_DEFINITION_KIND, label="traceability matrices", share_permission=MANAGE_PROJECT_TRACEABILITY,
         owned=_as_whole(GovernanceTraceabilityMatrix), item_label=project_definitions.whole_label,
+    ),
+    ProjectDefinitionKind(
+        key=PROFILE_DEFINITION_KIND, label="governance profiles", share_permission=None,
+        owned=_profiles_owned, item_label=_profile_label, inheritable=False,
     ),
 )
 

@@ -63,6 +63,7 @@ REVIEW_DEFINITION_KIND = "review"
 BASELINE_DEFINITION_KIND = "baseline"
 RULE_DEFINITION_KIND = "traceability_rule"
 MATRIX_DEFINITION_KIND = "traceability_matrix"
+PROFILE_DEFINITION_KIND = "governance_profile"
 
 #: The audit entity type of the organisation's control over what projects define.
 DEFINITION_CONTROL_ENTITY_TYPE = "governance_definition_control"

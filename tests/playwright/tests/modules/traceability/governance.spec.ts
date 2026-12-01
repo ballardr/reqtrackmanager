@@ -679,3 +679,52 @@ test.describe("Project policy control", () => {
     });
   });
 });
+
+test.describe("Project-owned profiles", () => {
+  test("a project defines a profile that reaches its nested project, then the organisation stops it", async ({ page }) => {
+    test.setTimeout(120_000);
+    const { org, project, child } = await setUpOrg(page, "GovOwn", true, MODULE_NAME);
+    const profileName = `Programme review ${Date.now()}`;
+
+    const openOwnProfiles = async () => {
+      await page.goto(projectAdminUrl(project.id));
+      await selectProjectAdminGroup(page, "Own profiles", "Governance");
+    };
+
+    await test.step("the project creates a profile of its own", async () => {
+      await openOwnProfiles();
+      await expect(page.getByText("owns no governance profile")).toBeVisible();
+      await createProfile(page, profileName, "Enforced");
+      await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
+      await page.getByRole("button", { name: "Own profiles" }).click();
+      await expect(page.getByRole("table", { name: "Profiles this project owns" }).getByText(profileName)).toBeVisible();
+    });
+
+    await test.step("the nested project sees it as defined by the project, and cannot choose it away", async () => {
+      await page.goto(projectAdminUrl(child!.id));
+      await selectProjectAdminGroup(page, "Profiles", "Governance");
+      const table = page.getByRole("table", { name: "Governance profiles that reach this project" });
+      const row = table.getByRole("row", { name: new RegExp(profileName) });
+      await expect(row.getByText(project.name)).toBeVisible();
+      await expect(row.getByText("Not a choice")).toBeVisible();
+    });
+
+    await test.step("the organisation stops projects defining profiles, after seeing what stops applying", async () => {
+      await page.goto(orgAdminUrl(org.id));
+      await selectOrgAdminGroup(page, "Project policies", "Governance");
+      await page.getByRole("checkbox", { name: "Allow projects to define their own governance profiles" }).uncheck();
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "What this change does" });
+      await expect(dialog.getByText(child!.name)).toBeVisible();
+      await dialog.getByRole("button", { name: "Save change" }).click();
+      await expect(page.getByText("The project policy control is saved.")).toBeVisible();
+    });
+
+    await test.step("the project keeps the profile, not in effect, and is offered no new one", async () => {
+      await openOwnProfiles();
+      await expect(page.getByText(/does not let this project define profiles/)).toBeVisible();
+      await expect(page.getByRole("button", { name: "New profile" })).toHaveCount(0);
+      await expect(page.getByRole("table", { name: "Profiles this project owns" }).getByText(profileName)).toBeVisible();
+    });
+  });
+});

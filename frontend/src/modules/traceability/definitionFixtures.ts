@@ -4,13 +4,13 @@ import type { DefinitionControl, DefinitionPreview } from "./definitionApi";
 const KINDS = [
   ["lifecycle", "lifecycle settings"], ["stage_workflow", "stage workflows"], ["approval", "approval policy"],
   ["review", "review policy"], ["baseline", "baseline policy"], ["traceability_rule", "traceability rules"],
-  ["traceability_matrix", "traceability matrices"],
+  ["traceability_matrix", "traceability matrices"], ["governance_profile", "governance profiles"],
 ] as const;
 
 /** Every kind allowed, with no exemption, for a person who manages every kind. */
 export function buildDefinitionControl(overrides: Partial<DefinitionControl> = {}): DefinitionControl {
   return {
-    settings: KINDS.map(([kind, label]) => ({ kind, label, allowed: true, inherit: false, can_change: true })),
+    settings: KINDS.map(([kind, label]) => ({ kind, label, allowed: true, inherit: false, can_change: true, inheritable: kind !== "governance_profile" })),
     exemptions: [],
     ...overrides,
   };

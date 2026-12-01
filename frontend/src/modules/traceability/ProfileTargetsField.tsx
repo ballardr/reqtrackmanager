@@ -24,7 +24,7 @@ import { IconAction } from "../../components/IconAction";
 import { LabeledSelect } from "../../components/LabeledSelect";
 import { MultiSelectDropdown } from "../../components/MultiSelectDropdown";
 import { GOVERNANCE_HELP } from "./help";
-import { PROFILE_TARGET_KIND_OPTIONS } from "./profileOptions";
+import { PROFILE_TARGET_KIND_OPTIONS, PROJECT_PROFILE_TARGET_KIND_OPTIONS } from "./profileOptions";
 import type { ProfileTarget, ProfileTargetKind } from "./types";
 import { projectChoiceLabel, useOrgProjectChoices } from "./useOrgProjectChoices";
 
@@ -32,21 +32,24 @@ const PROJECTS_HELP = "The projects the profile reaches. Tick Includes nested pr
 
 /**
  * @param orgId The organisation whose projects are offered.
+ * @param within The project that owns the profile: the profile reaches only it and the projects nested in it, so only those
+ *   are offered and "every project" reads as that subtree.
  * @param targetKind The chosen kind.
  * @param targets The chosen projects (used only for selected projects).
  * @param names Names of chosen projects by id, for a chosen project that the organisation's list does not hold.
  * @param onChange Called with the new kind and chosen projects after any edit.
  */
 export function ProfileTargetsField({
-  orgId, targetKind, targets, names = {}, onChange,
+  orgId, within, targetKind, targets, names = {}, onChange,
 }: {
   orgId: string;
+  within?: string;
   targetKind: ProfileTargetKind;
   targets: ProfileTarget[];
   names?: Record<string, string>;
   onChange: (targetKind: ProfileTargetKind, targets: ProfileTarget[]) => void;
 }) {
-  const { projects, failed } = useOrgProjectChoices(orgId);
+  const { projects, failed } = useOrgProjectChoices(orgId, within);
   const pickerId = useId();
   const chosen = new Set(targets.map((t) => t.project_id));
   const labelOf = (projectId: string): string => {
@@ -67,7 +70,7 @@ export function ProfileTargetsField({
   return (
     <div className="stack">
       <LabeledSelect
-        label="Reaches" help={GOVERNANCE_HELP.profileTargetKind} value={targetKind} placeholder={null} autoWidth options={PROFILE_TARGET_KIND_OPTIONS}
+        label="Reaches" help={within === undefined ? GOVERNANCE_HELP.profileTargetKind : GOVERNANCE_HELP.projectProfileTargetKind} value={targetKind} placeholder={null} autoWidth options={within === undefined ? PROFILE_TARGET_KIND_OPTIONS : PROJECT_PROFILE_TARGET_KIND_OPTIONS}
         onChange={(value) => onChange(value as ProfileTargetKind, targets)}
       />
       {targetKind === "selected_projects" && (

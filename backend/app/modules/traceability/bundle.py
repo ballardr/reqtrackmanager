@@ -11,7 +11,9 @@ Responsibilities:
 - Organisation import: create the profiles first (projects import afterwards and name them), then add their targets and
   exemptions when every project exists. A merge keeps the organisation's own profile of the same name and adds only the
   names it lacks.
-- Project export and import: the project's own choices, by profile name, its own traceability rules (link types by name) and
+- Project export and import: the profiles the project owns (name, description, mode, target kind, the policy rows of
+  every contributor but required groups, and its own target and exemption when it names itself), the project's own
+  choices, by organisation profile name, its own traceability rules (link types by name) and
   the profile rules it hides (by profile and rule name), its own approval policy rows (roles by kind
   and key, a custom role by name), its own review policy rows (the default owner by email or group name), its own
   baseline policy (check keys and required field keys) and its governance health settings (mode and interval, and the
@@ -26,6 +28,10 @@ Responsibilities:
 Design decisions:
 - An import never relaxes an Enforced profile: a project bundle carries no exemption (exemptions are organisation
   records), a choice for an Enforced profile is refused, and a merge never changes an existing profile.
+- A project's own profiles travel with that project, never with the organisation's profile list, so an organisation
+  import never mixes the two owners and a name may repeat across them. A target or exemption naming another project is not
+  carried (a project bundle holds no reference to one), and required groups are left out because they grant access and
+  need the right to grant it in each project reached.
 - A profile added by a merge arrives in the mode it was exported in; an Enforced one is reported in the import warnings
   because it begins to bind projects of the target organisation.
 - The profiles imported by the first phase are remembered on the session (`db.info`) so the second phase writes
@@ -63,10 +69,12 @@ from app.modules.traceability import (
     grant_authority,
     health,
     matrices,
+    profile_resolution,
     profiles,
     review_policy,
     rules,
 )
+from app.modules.traceability._shared import REQUIRED_GROUPS
 from app.modules.traceability.enums import (
     HEALTH_INTERVAL_HOURS,
     CrossProjectCounting,
@@ -86,6 +94,7 @@ PROFILES_KEY = "governance_profiles"
 TARGETS_KEY = "governance_profile_targets"
 EXEMPTIONS_KEY = "governance_profile_exemptions"
 CHOICES_KEY = "governance_profile_choices"
+OWN_PROFILES_KEY = "governance_own_profiles"
 APPROVAL_POLICIES_KEY = approval_policy.PROJECT_ROWS_KEY
 REVIEW_POLICIES_KEY = review_policy.PROJECT_ROWS_KEY
 BASELINE_POLICY_KEY = baseline_policy.PROJECT_ROW_KEY
@@ -103,8 +112,11 @@ _IMPORTED_INFO_KEY = "governance_profiles_imported"
 
 
 def _organization_profiles(db: Session, organization_id: uuid.UUID) -> list[GovernanceProfile]:
+    """The organisation's own profiles (those no project owns), by name."""
     return list(db.scalars(
-        select(GovernanceProfile).where(GovernanceProfile.organization_id == organization_id).order_by(GovernanceProfile.name)
+        select(GovernanceProfile).where(
+            GovernanceProfile.organization_id == organization_id, GovernanceProfile.project_id.is_(None),
+        ).order_by(GovernanceProfile.name)
     ))
 
 
@@ -279,13 +291,14 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
     rows = db.execute(
         select(GovernanceProfile.name, GovernanceProfileChoice.opted_in)
         .join(GovernanceProfileChoice, GovernanceProfileChoice.profile_id == GovernanceProfile.id)
-        .where(GovernanceProfileChoice.project_id == project.id)
+        .where(GovernanceProfileChoice.project_id == project.id, GovernanceProfile.project_id.is_(None))
         .order_by(GovernanceProfile.name)
     ).tuples().all()
     exception_entries, files = exception_bundle.export_exceptions(db, project)
     return {
         EXCEPTIONS_KEY: exception_entries,
         CHOICES_KEY: [{"profile": name, "opted_in": opted_in} for name, opted_in in rows],
+        OWN_PROFILES_KEY: _export_own_profiles(db, project),
         APPROVAL_POLICIES_KEY: approval_policy.export_project_rows(db, project),
         REVIEW_POLICIES_KEY: review_policy.export_project_rows(db, project),
         BASELINE_POLICY_KEY: baseline_policy.export_project_row(db, project),
@@ -295,6 +308,82 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
         HIDDEN_MATRICES_KEY: matrices.export_hidden(db, project),
         **_export_health_settings(db, project),
     }, files
+
+
+def _policy_contributors() -> list[tuple[str, Any]]:
+    """The profile contributors a project's own profile carries: every kind but required groups, which grant access."""
+    return [
+        (f"{module_key}:{c.key}", c) for module_key, c in registry.get_profile_contributors() if c.sub_component != REQUIRED_GROUPS
+    ]
+
+
+def _export_own_profiles(db: Session, project: Project) -> list[dict[str, Any]]:
+    """The profiles the project owns, with the policy rows of every contributor and the project's own target and exemption."""
+    contributors = _policy_contributors()
+    entries = []
+    for profile in profile_resolution.owned_profiles(db, project.id):
+        contributions = {key: c.export_rows(db, profile.id) for key, c in contributors}
+        own_target = db.scalar(select(GovernanceProfileTarget).where(
+            GovernanceProfileTarget.profile_id == profile.id, GovernanceProfileTarget.project_id == project.id,
+        ))
+        own_exemption = db.scalar(select(GovernanceProfileExemption).where(
+            GovernanceProfileExemption.profile_id == profile.id, GovernanceProfileExemption.project_id == project.id,
+        ))
+        entries.append({
+            "name": profile.name, "description": profile.description, "mode": profile.mode, "target_kind": profile.target_kind,
+            "own_target": None if own_target is None else {"include_children": own_target.include_children},
+            "own_exemption": (
+                None if own_exemption is None
+                else {"include_children": own_exemption.include_children, "reason": own_exemption.reason}
+            ),
+            "contributions": {key: rows for key, rows in contributions.items() if rows},
+        })
+    return entries
+
+
+def _import_own_profiles(
+    db: Session, project: Project, entries: Any, current_user: User, warnings: BundleImportWarnings,
+) -> None:
+    """Creates the profiles the bundle's project owned, owned by `project`. A name the project already has is kept as it
+    is; a profile that cannot be created, a kind of policy not available here and required groups are reported."""
+    contributors = dict(_policy_contributors())
+    organization = db.get_one(Organization, project.organization_id)
+    for entry in entries or []:
+        if not isinstance(entry, Mapping):
+            continue
+        name = str(entry.get("name", "")).strip()
+        if not name:
+            continue
+        if profiles.find_profile_by_name(db, project.organization_id, name, project.id) is not None:
+            warnings.add(f"The project already has a governance profile named {name!r}; it was kept unchanged.")
+            continue
+        own_target = entry.get("own_target")
+        targets = (
+            [profiles.TargetSpec(project.id, bool(own_target.get("include_children")))] if isinstance(own_target, Mapping) else []
+        )
+        try:
+            profile = profiles.create_profile(
+                db, organization=organization, project=project, name=name, description=str(entry.get("description") or ""),
+                mode=str(entry.get("mode", "")), target_kind=str(entry.get("target_kind", "")), targets=targets,
+                actor_id=current_user.id,
+            )
+            own_exemption = entry.get("own_exemption")
+            if isinstance(own_exemption, Mapping) and profile.mode == ProfileMode.ENFORCED.value:
+                profiles.add_exemption(
+                    db, profile=profile, project_id=project.id, include_children=bool(own_exemption.get("include_children")),
+                    reason=str(own_exemption.get("reason") or ""), actor_id=current_user.id,
+                )
+        except HTTPException as error:
+            warnings.add(f"The project's governance profile {name!r} was not imported: {error.detail}")
+            continue
+        if profile.mode == ProfileMode.ENFORCED.value:
+            warnings.add(f"The governance profile {name!r} is Enforced and binds the projects nested in this project.")
+        for key, rows in (entry.get("contributions") or {}).items():
+            contributor = contributors.get(key)
+            if contributor is None:
+                warnings.add(f"The {key!r} policy of the governance profile {name!r} was not imported: it is not available here.")
+                continue
+            contributor.import_rows(db, profile.id, rows, warnings.add)
 
 
 def _export_health_settings(db: Session, project: Project) -> dict[str, Any]:
@@ -354,6 +443,7 @@ def import_project_data(
     tighten (the shortest interval and longest lead apply). The baseline policy only adds checks and required fields. A project's
     own rules add expectations and a hidden rule is skipped for an Enforced profile, so neither relaxes what is enforced.
     Matrices only describe what to show and enforce nothing."""
+    _import_own_profiles(db, project, data.get(OWN_PROFILES_KEY), current_user, warnings)
     approval_policy.import_project_rows(db, project, data.get(APPROVAL_POLICIES_KEY) or [], warnings.add)
     review_policy.import_project_rows(db, project, data.get(REVIEW_POLICIES_KEY) or [], warnings.add)
     baseline_policy.import_project_row(db, project, data.get(BASELINE_POLICY_KEY), warnings.add)

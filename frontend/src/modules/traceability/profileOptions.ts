@@ -18,6 +18,12 @@ export const PROFILE_TARGET_KIND_OPTIONS = (Object.keys(PROFILE_TARGET_KIND_LABE
   value, label: PROFILE_TARGET_KIND_LABEL[value],
 }));
 
+/** The target kind select's options for a profile a project owns: the whole subtree is the project and the projects nested in it. */
+export const PROJECT_PROFILE_TARGET_KIND_OPTIONS = [
+  { value: "all_projects" as ProfileTargetKind, label: "This project and its nested projects" },
+  { value: "selected_projects" as ProfileTargetKind, label: PROFILE_TARGET_KIND_LABEL.selected_projects },
+];
+
 /**
  * @param profile A profile with its counts of policy rows.
  * @returns Whether the profile requires any group, so a change to it can alter project access.

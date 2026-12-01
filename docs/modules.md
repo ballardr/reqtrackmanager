@@ -1983,7 +1983,7 @@ flowchart TD
 
 | Member | Role |
 |---|---|
-| `ProjectDefinitionKind(key, label, share_permission, owned, item_label)` | One kind; `owned(db, project_ids)` returns `{project: item keys}` of the rows a project holds, in a fixed number of reads |
+| `ProjectDefinitionKind(key, label, share_permission, owned, item_label, inheritable)` | One kind; `owned(db, project_ids)` returns `{project: item keys}` of the rows a project holds, in a fixed number of reads |
 | `ModuleDefinition.definition_kinds` | A module's kinds (core registers lifecycle settings and stage workflows) |
 | `DefinitionPolicy(restricted, excluded)` | What the seam returns for one project: the kinds it may not define, with whether it inherits, and which members of its chain may not |
 | `effective_chain` | The projects whose own rows take effect, nearest first |
@@ -1998,6 +1998,47 @@ flowchart TD
 - **The hold.** `ModuleHold.source_label` lets a hold name its sources; the control keeps the part of each refused kind on.
 - **Bundles.** The project bundle carries each project's withheld kinds (`definition_withheld`), copied to a project
   made from a template; the organisation bundle carries the setting and exemptions by project reference.
+
+### 4l21. Governance profiles a project owns
+
+A governance profile (§4l17) is owned by the organisation or by a project (`governance_profiles.project_id`). A project's
+profile has the modes, targets, exemptions, choices and policy kinds of an organisation's, reaches only its owner and the
+projects nested in it, and is subject to the organisation's control over what projects define (§4l20), where it is the kind
+`governance_profile`.
+
+```mermaid
+flowchart LR
+    O["Organisation profile<br/>(project_id null)"] --> RES["profile_resolution"]
+    PP["Project profile<br/>(project_id = owner)"] --> RES
+    RES --> A["applicable_profiles(project):<br/>Enforced, Default, Opt-in;<br/>organisation first, then outermost owner"]
+    CTRL["definition_control:<br/>owners that may not define profiles"] --> RES
+    A --> POL["Every policy kind's resolver"]
+    A --> H["Module hold"]
+    A --> RG["Required groups reach"]
+```
+
+| Member | Role |
+|---|---|
+| `GovernanceProfile.project_id` | The owner; null for the organisation. Names are unique per owner (partial unique indexes) |
+| `profile_resolution.outcome_for(..., blocked)` | A project's profile reaches a project only when its owner is that project or an ancestor and not in `blocked` |
+| `profile_resolution.blocked_owners_of`, `blocked_owners_by_project` | The owners that may not define profiles, for one project or the organisation, from `project_definitions.excluded_owners` and `definition_control.blocked_profile_owners` |
+| `ProjectDefinitionKind.inheritable` | `False` for a kind that reaches children by its own targets: neither `inherit` nor a parent's sharing applies |
+| `profile_access.profile_manager` | The guard of the organisation-prefixed profile routes: the owning project's permission for a project's profile, the organisation's otherwise |
+| `profile_access.require_may_write`, `authority`, `announce` | The kind check, the right-to-grant check (`grant_authority(always=True)` for a project's profile) and the notice every profile write makes |
+| `profiles.notify_reached` | Notifies the project managers of the other projects reached (`governance_profile_changed`) |
+| `GET/POST /projects/{id}/modules/traceability/own-profiles` | A project lists and creates its profiles; every other action uses `/orgs/{org}/modules/traceability/profiles/{id}/...` |
+
+- **Reach.** `all_projects` of a project's profile is the owner and every project nested in it; selected targets and
+  exemptions must lie in that subtree. A moved project stops, or begins, being reached with no write.
+- **Order and naming.** Within a tier the organisation's profiles come first, then projects' with the outermost owner
+  first, then by name; `AppliedProfile.name` and every named source read `Name (Project)` for a project's profile.
+- **Refusal.** While an organisation does not let the owner define profiles, a write to its profile, or of a kind it may not
+  define in it, is a 409; its profiles are kept and never apply; deleting is allowed.
+- **Required groups.** Not carried by a project bundle. Adding one needs the right to grant its roles in every project reached;
+  a profile that reaches projects created later needs it organisation-wide.
+- **Bundles.** A project's own profiles are the project bundle's `governance_own_profiles` (copied to a project made from a
+  template); the organisation bundle's profile list, its targets and exemptions and every project's hidden defaults name
+  organisation profiles only.
 
 ### 4l13. External references on every record
 

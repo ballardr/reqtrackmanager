@@ -91,10 +91,30 @@ Every profile change, and every change to its policy, rules and matrices, is rec
 
 A profile travels in the organisation's export with its targets, exemptions and policy. A project's choices travel in its own export, and a project created from a [template](../../core-features/project-templates.md) copies them. An import never relaxes an Enforced profile: a project import carries no exemption and cannot choose away an Enforced profile.
 
+## Profiles a project owns
+
+A project can own profiles of its own, under **Project administration, Governance, Own profiles**. A project's profile has the same modes, policy, rules, matrices and tabs as an organisation's, and reaches only **the project and the projects nested in it**: its reach, its exemptions and its selected projects stay within that subtree, and a project moved out of it is no longer reached. A programme can therefore set a policy once for all its sub-projects.
+
+```mermaid
+flowchart TD
+    O["Organisation profiles"] --> A["Policy that applies to a project"]
+    P["Profiles of the project and of the projects it is nested in"] --> A
+    C["Organisation control:<br/>may the owner define profiles?"] --> P
+```
+
+- **Order.** Within a mode, the organisation's profiles apply before a project's, and a project's before those of a project nested in it. Pages name a project's profile as *Name (Project)*, and the project's **Profiles** section shows who defines each one.
+- **What a reached project can do.** The same as for an organisation's profile: nothing about an Enforced profile except to be exempted by its owner, a choice for a Default or Opt-in profile. The module and its parts stay on while an Enforced profile applies.
+- **Who may manage it.** The governance managers of the owning project (and its traceability managers for rules and matrices). An organisation governance manager does not manage a project's profile, and a project's manager does not manage the organisation's. The project's managers are not asked about the projects it reaches; instead **the project managers of every reached project are notified** when a profile is created, changed or deleted.
+- **Required groups.** A project's profile can require a group only where the person adding it may grant its roles in every project it reaches, and a profile that also reaches projects created later needs that right across the organisation. A project's export does not carry required groups.
+- **The organisation's control.** Defining profiles is one of the kinds in [Project policies](./project-policies.md), allowed unless the organisation disallows it. While it is not allowed for a project, its profiles are kept, do not apply and can only be removed.
+
+A project's own profiles travel in its export and are copied to a project made from a template.
+
 ## Permissions
 
 | Action | Permission |
 | --- | --- |
-| Create, change and delete a profile, set targets, add or remove an exemption | **Manage organisation governance**, with the module on. |
+| Create, change and delete an organisation's profile, set targets, add or remove an exemption | **Manage organisation governance**, with the module on. |
+| Create, change and delete a project's own profile, set its targets, add or remove an exemption | **Manage project governance** in the owning project (**Manage project traceability** for its rules and matrices). |
 | Opt a project in or out of a profile | **Manage project governance** |
 | Read the profiles that reach a project | Any project member |

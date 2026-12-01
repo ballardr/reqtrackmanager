@@ -16,6 +16,8 @@ export interface DefinitionSetting {
   /** When not allowed, whether a project still takes a parent project's. */
   inherit: boolean;
   can_change: boolean;
+  /** Whether a project that may not define the kind can take a parent's; `false` for a kind with no such choice. */
+  inheritable: boolean;
 }
 
 /** A project the setting does not decide, as it is sent. */

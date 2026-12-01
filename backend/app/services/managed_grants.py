@@ -643,9 +643,9 @@ def _require_authority(db: Session, organization_id: uuid.UUID, actor: User, bef
 
 
 @contextmanager
-def grant_authority(db: Session, organization_id: uuid.UUID, actor: User) -> Iterator[None]:
+def grant_authority(db: Session, organization_id: uuid.UUID, actor: User, *, always: bool = False) -> Iterator[None]:
     """Runs a change to what requirements demand and refuses it when it widens one beyond what `actor` may grant.
-    Does nothing for an organisation that does not ask for the check.
+    Does nothing for an organisation that does not ask for the check, unless `always` is set.
 
     Wrap the change itself, before it is reconciled: a refusal then leaves nothing granted and nobody notified.
 
@@ -653,13 +653,15 @@ def grant_authority(db: Session, organization_id: uuid.UUID, actor: User) -> Ite
         db: Active session (flushed, not committed; a refusal leaves the caller's transaction to be abandoned).
         organization_id: The organisation.
         actor: The person making the change.
+        always: Make the check whatever the organisation chose, for a change made by a person who holds no
+            organisation-wide right (a project's own profile).
 
     Raises:
         HTTPException: 403 on leaving the block, naming the roles and projects refused.
     """
     providers = [
         (key, provider) for key, provider in registry.get_managed_group_providers()
-        if provider.authority_checked(db, organization_id)
+        if always or provider.authority_checked(db, organization_id)
     ]
     if not providers:
         yield

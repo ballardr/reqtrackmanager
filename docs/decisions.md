@@ -21292,3 +21292,97 @@ Not covered: a project move under another parent changes which rows a refused ch
 
 Tests: `modules/traceability/tests/test_governance_definition_control.py` (27), stories of the new and changed screens,
 `governance.spec.ts` ("Project policy control").
+
+## Module 7 Phase 27: governance profiles a project owns (2026-12-01)
+
+A project can own named governance profiles, with the modes and policy kinds of an organisation profile, that reach the
+project and the projects nested in it. The organisation decides whether projects may define them, as the eighth kind of
+project policy. Contract in `docs/modules.md` §4l21.
+
+```mermaid
+flowchart TD
+    P["Project profile<br/>(owner, mode, targets)"] --> R{"Owner may define<br/>profiles?"}
+    R -->|no| K["Kept, not in effect"]
+    R -->|yes| S{"Project in owner's subtree?"}
+    S -->|no| N["Not reached"]
+    S -->|yes| M{"Mode"}
+    M -->|Enforced| E["Binds; module and parts held on"]
+    M -->|Default| D["Applies unless the project opts out"]
+    M -->|Opt-in| O["Applies where the project opts in"]
+```
+
+Choices made at the start of the phase:
+
+- **Decided by: User.** The kind is **allowed by default**, against the proposal of not allowed until switched on. Any
+  project holding `manage_project_governance` can define profiles that bind its subtree at once; an organisation that wants
+  otherwise disallows the kind in Project policies.
+- **Decided by: User.** A project's profile is **saved on the owning project's right alone**, and the project managers of
+  each project it reaches are notified, against the proposal of requiring the right in every reached project. Approval
+  policies name roles and groups and never people, so the owner's managers gain no approval right in a child; the
+  exposures are an "only these may approve" restriction that leaves a child unable to approve, and the module held on in the child (see
+  the review below).
+- **Decided by: User.** Required groups are allowed in a project's profile **only with the right to grant their roles in
+  every project reached** (as proposed): the change is refused as a whole, naming the roles and projects.
+- **Decided by: User.** A project's profile has **all three modes**. An Enforced one keeps the module and every part
+  switched on in the projects it reaches, as an organisation's does.
+
+Built:
+
+- **Decided by: Agent.** One table: `governance_profiles.project_id` (null for the organisation's own). Names are unique among
+  the organisation's profiles and, separately, among one project's (two partial unique indexes), so an organisation list
+  never shows a project's profile. The unreleased `0210` is edited; a local database needs the column and the indexes
+  (applied by hand in the local test database).
+- **Decided by: Agent.** Reach is the owner's subtree whatever the targets say: `all_projects` of a project's profile means the
+  project and every project nested in it, and a selected target or an exemption must lie in that subtree (422). Reach is
+  derived from ancestry, so a project moved out of the subtree stops being reached and one moved in begins to be.
+- **Decided by: Agent.** The existing organisation-prefixed profile routes serve both owners through one guard
+  (`profile_access.profile_manager`): a project's profile needs the owner's `manage_project_governance` (and
+  `manage_project_traceability` for rules and matrices), an organisation profile the organisation's permission, and neither
+  holds a right over the other's. The guard runs `require_permission` against the owner on a copy of the request, so a token's project
+  scope, two-factor and reading terms apply as on a project route. The profile page and every policy tab are the
+  organisation's, given the owner. The project lists and creates its own profiles under `own-profiles`.
+- **Decided by: Agent.** The eighth kind `governance_profile` is **not inheritable** (`ProjectDefinitionKind.inheritable`): a
+  profile reaches children by its own targets, so a refused child is still bound by an allowed parent's profile, and
+  neither the organisation's "takes a parent's" choice nor a parent's sharing choice applies. Only the owner's own ability
+  decides (`project_definitions.excluded_owners`). A write to a refused owner's profile, or of a kind the owner may not
+  define in it, is refused with 409; removal is allowed; rows are kept. The preview names each profile that stops applying.
+  The kind holds no part of the module on.
+- **Decided by: Agent.** Order: Enforced, then Default, then Opt-in; within a tier the organisation's profiles come first,
+  then projects' with the outermost owner first, then by name. A profile is named `Name (Project)` wherever a source is
+  named (approval, review, baseline and rule sources, the module hold).
+- **Decided by: Agent.** A required group can be added to a project's profile only where the actor may grant its roles; the
+  check is made whatever the organisation chose (`grant_authority(always=True)`) and a profile that also reaches projects
+  created later needs the organisation-wide right, as for an organisation profile. A profile of a whole subtree therefore
+  holds required groups only for a person with that right.
+- **Decided by: Agent.** One notification type, `governance_profile_changed`, goes to the project managers of every other
+  project a project's profile reaches (the actor and the owner's managers excluded, one per person, naming the projects they
+  manage) when the profile or any of its policy is created, changed or deleted. No audit event is written per reached
+  project: the profile's events carry the owning project.
+- **Decided by: Agent.** The project bundle carries a project's own profiles (modes, kind, policy rows of every
+  contributor, and the project's own target and exemption); required groups, targets and exemptions naming another project are
+  not carried, because they grant access or name a project a single-project bundle cannot refer to. A project made from a
+  template copies them (configuration). The organisation's profile list, hidden defaults and choices never name a project's
+  profile. An import into a project that may not define profiles stores them and warns.
+- Two MCP tools (52 in all), `list_project_owned_governance_profiles` and `create_project_governance_profile`; the
+  other profile tools take a project's profile by organisation and profile id.
+- Migrations: edits to the unreleased `0210` only.
+
+**Security review (identify, verify, remediate).** Authorization, tenant isolation, escalation, audit.
+
+| Identified | Verified and remedied |
+|---|---|
+| A manager of a parent project binding children they hold no role in | Accepted (User). Mitigated: policies name roles and groups, not people; required groups need the right to grant in each project reached; managers of reached projects are notified; the owner can exempt a child; the organisation can disallow the kind; every change is audited with the owner |
+| A parent's "only these may approve" restriction leaving a child unable to approve | Accepted. Health warns where nobody can approve, the owner can exempt or delete, and the organisation can disallow the kind |
+| An organisation manager managing a project's profile, or a project manager an organisation's | Neither holds a right over the other's (403); tested both ways |
+| A profile of another organisation or tree reached by id | The guard returns the organisation check for a profile of another organisation (the handler then answers 404); a project's choice route answers 404 for a profile outside its ancestry; targets and exemptions must lie in the subtree (422); tested |
+| Module-held-on in children giving access through required groups | The preview and the check of the right to grant apply; a project's bundle never carries required groups |
+| A token or frame token reaching a project through the organisation URL | `require_permission` runs against the owning project, so the token's project scope applies; creation through `own-profiles` is a project route |
+| Notification disclosing other projects | Each person is told only the reached projects they manage |
+| Audit | Created, updated, targets, exemptions and deleted events carry the owning project, with values before and after |
+
+Not covered: a project deleted takes its profiles with it, and the project tombstones that hid one of its rules or matrices
+remain as ids no read matches; a project import creates an Enforced profile that binds children created later without a
+check of the importer's rights over them (the importer creates the project).
+
+Tests: `modules/traceability/tests/test_governance_project_profiles.py` (28), stories of the new and changed screens,
+`governance.spec.ts` ("Project-owned profiles").

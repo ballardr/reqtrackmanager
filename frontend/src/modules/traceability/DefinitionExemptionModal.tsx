@@ -103,7 +103,7 @@ export function DefinitionExemptionModal({
           label="Includes nested projects" help={GOVERNANCE_HELP.definitionExemptionChildren} checked={includeChildren}
           onChange={setIncludeChildren} disabled={shared}
         />
-        {!allows && (
+        {!allows && (kinds.length === 0 || settings.some((s) => kinds.includes(s.kind) && s.inheritable)) && (
           <CheckboxField
             label="Takes a parent project's" help={GOVERNANCE_HELP.definitionInherit} checked={inherit}
             onChange={setInherit} disabled={shared}

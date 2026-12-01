@@ -41,6 +41,8 @@ router = APIRouter(prefix="/api/v1/projects/{project_id}/definition-control", ta
 
 def _may_share(db: Session, user: User, project: Project, held: set[str], kind: ProjectDefinitionKind) -> bool:
     """Whether the caller holds the right that manages the kind in the project."""
+    if not kind.inheritable:
+        return False
     if kind.share_permission is None:
         return can_manage_project_settings(db, user, project)
     return permission_satisfied(held, kind.share_permission)
@@ -58,6 +60,7 @@ def definitions_response(db: Session, project: Project, user: User) -> ProjectDe
                 decided_by=None if entry.restriction is None else entry.restriction.decided_by,
                 inherits=entry.restriction is not None and entry.restriction.inherit,
                 has_own=entry.has_own, shared=entry.shared, can_share=_may_share(db, user, project, held, entry.kind),
+                inheritable=entry.kind.inheritable,
             )
             for entry in project_definitions.project_status(db, project)
         ],

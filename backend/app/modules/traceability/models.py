@@ -11,6 +11,8 @@ traceability exceptions a project records against a rule, with their comments an
 profile requires projects to hold, with their roles.
 
 Design decisions:
+- A profile is owned by the organisation (`project_id` is null) or by a project, whose profile reaches only that project
+  and its nested children. Names are unique among the organisation's profiles and, separately, among one project's.
 - A profile holds no policy itself. Each policy table carries a `profile_id` (a `modules.seams.ProfileContributor`),
   so the profile mechanism needs no per-table code.
 - A profile's required lifecycle state is one row per `(profile, type, state)`, as an organisation's requirement is
@@ -66,7 +68,7 @@ import uuid
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -91,17 +93,32 @@ class GovernanceProfile(UUIDPKMixin, TimestampMixin, Base):
 
     Attributes:
         organization_id: The owning organisation.
-        name: Unique within the organisation, ignoring case.
+        project_id: The owning project, or `None` for an organisation profile. A project's profile reaches only that
+            project and its nested children, whatever its targets say.
+        name: Unique among the organisation's profiles, or among the owning project's, ignoring case.
         description: A short summary of what the profile is for.
         mode: A `ProfileMode` value.
-        target_kind: A `ProfileTargetKind` value; `selected_projects` uses `GovernanceProfileTarget` rows.
+        target_kind: A `ProfileTargetKind` value; `selected_projects` uses `GovernanceProfileTarget` rows, and
+            `all_projects` of a project's profile means that project and every project nested in it.
     """
 
     __tablename__ = "governance_profiles"
-    __table_args__ = (UniqueConstraint("organization_id", "name", name="uq_governance_profiles_org_name"),)
+    __table_args__ = (
+        Index(
+            "uq_governance_profiles_org_name", "organization_id", "name", unique=True,
+            postgresql_where=text("project_id IS NULL"),
+        ),
+        Index(
+            "uq_governance_profiles_project_name", "project_id", "name", unique=True,
+            postgresql_where=text("project_id IS NOT NULL"),
+        ),
+    )
 
     organization_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), index=True
+    )
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), index=True, nullable=True
     )
     name: Mapped[str] = mapped_column(String(PROFILE_NAME_MAX_LENGTH))
     description: Mapped[str] = mapped_column(String(PROFILE_DESCRIPTION_MAX_LENGTH), default="")
