@@ -11036,7 +11036,7 @@
   {
    "policy": "access-control-policy",
    "title": "An approval policy editor can admit themselves as an approver (accepted, Decided by: User, 2026-11-30)",
-   "statement": "Editing an approval policy needs `manage_project_governance` or `manage_org_governance`, not a role-granting right. A holder, including a Governance Manager who cannot assign roles, can name a role they hold and then approve records of that type and, for requirements, move stages into and out of locked phases (project managers and administrators gain nothing, since they can already assign roles). The compensating controls are that the permission is granted deliberately, the role description and documentation state the effect, every policy change writes an audit event naming the record type and roles, approval separation still applies after the policy, and a server administrator has no bypass. An organisation that needs the two duties apart grants the governance permissions only to people who are not expected to be independent of approval. Close it by refusing a policy change that adds a role its editor holds, unless the editor may assign roles. (CC6.1, CC6.3)",
+   "statement": "Editing an approval policy needs `manage_project_governance` or `manage_org_governance`, not a role-granting right. A holder, including a Governance Manager who cannot assign roles, can name a role they hold, or a group they belong to or manage, and then approve records of that type and, for requirements, move stages into and out of locked phases (project managers and administrators gain nothing, since they can already assign roles). The compensating controls are that the permission is granted deliberately, the role description and documentation state the effect, every policy change writes an audit event naming the record type, roles and groups with the values before and after, approval separation still applies after the policy, and a server administrator has no bypass. An organisation that needs the two duties apart grants the governance permissions only to people who are not expected to be independent of approval. Close it by refusing a policy change that adds a role its editor holds, unless the editor may assign roles. (CC6.1, CC6.3)",
    "type": "Security"
   },
   {
@@ -11049,6 +11049,12 @@
    "policy": "access-control-policy",
    "title": "The organisation and server switches still lift an Enforced governance profile (accepted, Decided by: User, 2026-12-01)",
    "statement": "A project cannot switch off what a profile keeps on, but an organisation administrator can switch the module or a part off for the whole organisation, and a server role can withdraw entitlement, close the entitlement policy or change a server default; none is refused, because the first is the organisation's own control and entitlement is licensing. The compensating controls are the confirmation before each, naming what is affected, and the audit event each writes. The confirmation is given by the user interface: a direct API call changes the switch without it. (CC6.1, CC8.1)",
+   "type": "Security"
+  },
+  {
+   "policy": "access-control-policy",
+   "title": "Who belongs to an approver group decides who approves, and the part switch lifts a restriction (accepted, Decided by: Agent, 2026-12-01)",
+   "statement": "An approval policy can name groups, and can let only its approvers approve a record type. Anyone who may add members to a named group, including a project manager for a project group and a personal access token with that right, therefore changes who approves; naming an organisation group keeps this with organisation administrators. Loosening a restriction through the governance routes needs a signed-in person, but switching the module or its approval part off above or in a project (where no Enforced profile holds it on) lifts it as it does every other policy. The compensating controls are the audit events on membership and switches, approval separation, and the warning where nobody can approve. (CC6.1, CC6.3)",
    "type": "Security"
   },
   {

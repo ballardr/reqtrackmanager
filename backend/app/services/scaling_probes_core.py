@@ -23,16 +23,16 @@ from app.modules.registry import ScalingProbe
 
 
 def _component_and_category(api: Any, project_id: str) -> tuple[str, str]:
-    """The project's first component and category, creating them when it has none."""
+    """A category of the project with the component it belongs to, creating them when the project has none."""
     base = f"/projects/{project_id}"
+    categories = api.get(f"{base}/categories")
+    if categories:
+        return categories[0]["component_id"], categories[0]["id"]
     components = api.get(f"{base}/components")
     component_id = components[0]["id"] if components else api.post(
         f"{base}/components", {"name": "Software", "prefix": "SW"}
     )["id"]
-    categories = api.get(f"{base}/categories")
-    category_id = categories[0]["id"] if categories else api.post(
-        f"{base}/categories", {"name": "Performance", "prefix": "PERF", "component_id": component_id}
-    )["id"]
+    category_id = api.post(f"{base}/categories", {"name": "Performance", "prefix": "PERF", "component_id": component_id})["id"]
     return component_id, category_id
 
 

@@ -569,5 +569,7 @@ def test_every_mode_returns_the_same_shape(client, admin_token, mode):
     _requirement(client, token, project["id"], "One")
     _put_settings(client, token, project["id"], mode=mode)
     view = _get_health(client, token, project["id"])
-    assert set(view) == {"mode", "source", "computed_at", "stale", "can_refresh", "categories", "reviews", "checks"}
+    assert set(view) == {
+        "mode", "source", "computed_at", "stale", "can_refresh", "categories", "reviews", "checks", "approval_warnings",
+    }
     assert view["mode"] == mode and _category(view, "requirement")["total"] == 1

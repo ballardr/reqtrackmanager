@@ -488,9 +488,10 @@ class PhaseMoves:
 def may_lock_phases(
     db: Session, user: User, project: Project, roles: Collection[ProjectRole],
 ) -> bool:
-    """Whether `user` may enter or leave a locked phase, which approves the stage's drafts: a project manager, or a holder
-    of a role the project's approval policy names for requirements (`services.approval_policy.policy_allows`). The
-    requirement `approve_baseline` permission atom alone does not admit them: only the policy extends this right.
+    """Whether `user` may enter or leave a locked phase, which approves the stage's drafts: a project manager, or someone
+    the project's approval policy names for requirements (`services.approval_policy.policy_allows`). The requirement
+    `approve_baseline` permission atom alone does not admit them. Where only the policy's approvers may approve
+    requirements, only they may, project managers included.
 
     Args:
         db: Active session (read only).
@@ -498,10 +499,12 @@ def may_lock_phases(
         project: The project.
         roles: The person's effective project roles.
     """
-    if ProjectRole.PROJECT_MANAGER in roles:
+    policy = approval_policy.project_policy(db, project.id, "requirement")
+    restricted = policy is not None and policy.only
+    if not restricted and ProjectRole.PROJECT_MANAGER in roles:
         return True
-    return approval_policy.policy_allows(
-        db, user, artefact_type="requirement", organization_id=project.organization_id, project_id=project.id,
+    return policy is not None and approval_policy.admits(
+        db, user, policy, organization_id=project.organization_id, project_id=project.id,
     )
 
 
@@ -570,7 +573,12 @@ def apply_phase_move(
     if old_kind is None:
         raise ValueError("The current phase no longer exists.")
     if (phase.kind == StagePhaseKind.LOCKED or old_kind == StagePhaseKind.LOCKED) and not can_lock:
-        raise PermissionError(f"Only a project manager can move a {what} into or out of a locked phase.")
+        restricted = approval_policy.restriction(db, project.id, "requirement")
+        raise PermissionError(
+            f"Only a project manager can move a {what} into or out of a locked phase." if restricted is None
+            else f"Moving a {what} into or out of a locked phase approves requirements. "
+            f"{approval_policy.restriction_message(db, project.organization_id, restricted)}"
+        )
     if phase.id == holder.phase_id:
         raise WorkflowConflict(f"The {what} is already in this phase.")
     if phase.kind != old_kind:

@@ -1,17 +1,19 @@
 /**
  * Module: modules/traceability/ProjectApprovalPanel
  *
- * The Approval policy section of Project Administration: for each record type with an approval gate, the roles that may
- * also approve it in the project, where each comes from, and a dialog for the project's own roles.
+ * The Approval policy section of Project Administration: for each record type with an approval gate, the roles and groups
+ * that may approve it in the project, where each comes from, whether only they may, and a dialog for the project's own
+ * policy.
  *
  * Responsibilities: load the project's approval policy, show the effective approvers with their sources (a profile, this
- * project or the parent project), say whether the project's own row, an ancestor's or only profiles supply them, and save
- * the project's own roles or return to the inherited value.
+ * project or the parent project), mark the approvers a restriction ignores and a type nobody can approve, say whether the
+ * project's own row, an ancestor's or only profiles supply them, and save the project's own policy or return to the
+ * inherited value.
  *
  * Design decisions: a person without `manage_project_governance` sees the same table with no row menu. A value inherited
  * from a tier names the tier (docs/ux-style-guide.md, Principle 2).
  *
- * Dependencies: `projectGovernanceApi` (`./api`), `PolicyTable`, `ApprovalRolesModal`.
+ * Dependencies: `projectGovernanceApi` (`./api`), `PolicyTable`, `ApprovalPolicyModal`.
  */
 import { useCallback, useState } from "react";
 
@@ -22,10 +24,10 @@ import { Spinner } from "../../components/Spinner";
 import { useToast } from "../../context/ToastContext";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { projectGovernanceApi } from "./api";
-import { ApprovalRolesModal } from "./ApprovalRolesModal";
-import { sourceLabel } from "./approverRoles";
+import { ApprovalPolicyModal } from "./ApprovalPolicyModal";
+import { APPROVAL_RULE_LABEL, EMPTY_APPROVAL_POLICY, groupId, roleId, sourceLabel } from "./approverRoles";
 import { PolicyTable } from "./PolicyTable";
-import type { ApproverRole, ProjectApproval, ProjectApprovalType } from "./types";
+import type { ApprovalPolicyValues, ApproverSource, ProjectApproval, ProjectApprovalType } from "./types";
 
 /**
  * @param type One record type's policy.
@@ -35,6 +37,23 @@ function typeSource(type: ProjectApprovalType): string {
   if (type.own !== null) return "Own";
   if (type.inherited_from) return `Inherited from ${type.inherited_from}`;
   return "Profiles only";
+}
+
+/** @param entry An effective approver. @returns Its group's or role's name. */
+function approverName(entry: ApproverSource): string {
+  return entry.group?.name ?? entry.role?.label ?? "";
+}
+
+/** @param entry An effective approver. @returns A key unique within one type's approvers. */
+function approverKey(entry: ApproverSource): string {
+  if (entry.group) return groupId(entry.group);
+  return entry.role ? roleId(entry.role) : "";
+}
+
+/** @param type One record type's policy. @returns Its rule in words, empty when no approver is named. */
+function ruleText(type: ProjectApprovalType): string {
+  if (type.only_these_may_approve) return APPROVAL_RULE_LABEL.only;
+  return type.effective.length > 0 ? APPROVAL_RULE_LABEL.also : "";
 }
 
 /** @param projectId The project whose approval policy is shown. */
@@ -54,9 +73,9 @@ export function ProjectApprovalPanel({ projectId }: { projectId: string }) {
   }, [projectId]);
   useLoadOnChange(load, [projectId]);
 
-  async function save(type: ProjectApprovalType, roles: ApproverRole[] | null) {
-    setData(await projectGovernanceApi.setApprovalRoles(projectId, type.artefact_type, roles));
-    showToast(roles === null ? `Approvers of ${type.label} now follow the inherited value.` : `Approvers of ${type.label} saved.`);
+  async function save(type: ProjectApprovalType, policy: ApprovalPolicyValues | null) {
+    setData(await projectGovernanceApi.setApprovalPolicy(projectId, type.artefact_type, policy));
+    showToast(policy === null ? `Approvers of ${type.label} now follow the inherited value.` : `Approvers of ${type.label} saved.`);
     setEditing(null);
   }
 
@@ -72,17 +91,35 @@ export function ProjectApprovalPanel({ projectId }: { projectId: string }) {
         columns={[
           {
             key: "effective", label: "Effective approvers",
-            sortValue: (row) => row.effective.map((e) => e.role.label).join(", "),
+            sortValue: (row) => row.effective.map(approverName).join(", "),
             render: (row) => row.effective.length === 0 ? <span className="text-muted">None</span> : (
               <div className="stack" style={{ gap: "var(--space-1)" }}>
-                {row.effective.map((e) => (
-                  <div key={`${e.role.kind}:${e.role.key}`} className="row" style={{ gap: "var(--space-2)" }}>
-                    <Badge>{e.role.label}</Badge>
-                    <CellText lines={2} maxWidth="14rem" className="text-muted" detail={`Given by: ${e.sources.map(sourceLabel).join(", ")}`}>
-                      {e.sources.map(sourceLabel).join(", ")}
-                    </CellText>
-                  </div>
-                ))}
+                {row.effective.map((e) => {
+                  const from = `${e.sources.map(sourceLabel).join(", ")}${e.applies ? "" : " (ignored)"}`;
+                  return (
+                    <div key={approverKey(e)} className="row" style={{ gap: "var(--space-2)" }}>
+                      <Badge className={e.applies ? undefined : "text-muted"}>{approverName(e)}</Badge>
+                      <CellText
+                        lines={2} maxWidth="14rem" className="text-muted"
+                        detail={e.applies ? `Given by: ${from}` : `Ignored: another source allows only its own approvers. Given by: ${e.sources.map(sourceLabel).join(", ")}`}
+                      >
+                        {from}
+                      </CellText>
+                    </div>
+                  );
+                })}
+              </div>
+            ),
+          },
+          {
+            key: "rule", label: "Rule", sortValue: ruleText,
+            render: (row) => ruleText(row) === "" ? <span className="text-muted">Not set</span> : (
+              <div className="stack" style={{ gap: "var(--space-1)" }}>
+                <span>{ruleText(row)}</span>
+                {row.restricted_by.length > 0 && (
+                  <CellText lines={2} maxWidth="12rem" className="text-muted">{`Set by ${row.restricted_by.map(sourceLabel).join(", ")}`}</CellText>
+                )}
+                {row.no_approver && <Badge tone="warning">Nobody can approve</Badge>}
               </div>
             ),
           },
@@ -92,9 +129,10 @@ export function ProjectApprovalPanel({ projectId }: { projectId: string }) {
         rowMenuLabel={(row) => `Actions for ${row.label} approvers`}
       />
       {editing && (
-        <ApprovalRolesModal
-          typeLabel={editing.label} options={data.role_options} initial={editing.own ?? []}
-          onSave={(roles) => save(editing, roles)} onClose={() => setEditing(null)}
+        <ApprovalPolicyModal
+          artefactType={editing.artefact_type} typeLabel={editing.label} options={data.role_options} groups={data.group_options}
+          initial={editing.own ?? EMPTY_APPROVAL_POLICY}
+          onSave={(policy) => save(editing, policy)} onClose={() => setEditing(null)}
           allowFollowParent own={editing.own !== null} inheritedFrom={editing.inherited_from}
         />
       )}

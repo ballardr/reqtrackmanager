@@ -2313,11 +2313,11 @@ Governance: lifecycle, approval, review and baseline policy per record type, set
 
 Configure a project's governance and read how healthy it is; configure traceability and read where it is missing.
 
-Model: an organisation sets policy for its projects as **profiles** (named policy sets). A profile is **Enforced** (binds every project it reaches; only a named exemption lifts it), **Default** (applies unless a project opts out) or **Opt-in** (applies only where a project chooses it). A profile can also require **groups** in the projects it applies to, with the roles they hold there. A policy has four kinds: **lifecycle** (states a profile requires, no skipping steps, and the organisation stage workflow it requires), **approval** (roles that may also approve a record type), **review** (interval, reminder lead, default owner) and **baseline** (checks that run before a baseline, and optionally before approvals, and fields a record must have filled). A project's effective policy is the profiles that apply plus its own settings, and every read names where each value comes from. A policy only adds: it never removes a default approver, and no source relaxes another.
+Model: an organisation sets policy for its projects as **profiles** (named policy sets). A profile is **Enforced** (binds every project it reaches; only a named exemption lifts it), **Default** (applies unless a project opts out) or **Opt-in** (applies only where a project chooses it). A profile can also require **groups** in the projects it applies to, with the roles they hold there. A policy has four kinds: **lifecycle** (states a profile requires, no skipping steps, and the organisation stage workflow it requires), **approval** (roles and groups that may approve a record type, beside the usual approvers or as the only ones), **review** (interval, reminder lead, default owner) and **baseline** (checks that run before a baseline, and optionally before approvals, and fields a record must have filled). A project's effective policy is the profiles that apply plus its own settings, and every read names where each value comes from. No source relaxes another. The one policy that takes approval away is an approval policy with `only_these_may_approve`: where any source sets it, only the approvers of those sources may approve and every other source is ignored.
 
 Read workflow:
 1. `traceability_list_project_governance_profiles` for the profiles reaching a project; `traceability_get_project_approval_policies`, `traceability_get_project_review_policies` and `traceability_get_project_baseline_policy` for the effective policy and its sources.
-2. `traceability_get_governance_health` for the project's standing: per record category the share complete (`percent`, rounded down) or the count outstanding, reviews due, and the enabled baseline checks (records checked, failing, share passing). Only the record types you may read appear, so a missing category is not zero.
+2. `traceability_get_governance_health` for the project's standing: per record category the share complete (`percent`, rounded down) or the count outstanding, reviews due, and the enabled baseline checks (records checked, failing, share passing). Only the record types you may read appear, so a missing category is not zero. `approval_warnings` names record types nobody can approve: report them.
 3. `traceability_preview_baseline_checks` lists the failing records and checks a baseline taken now would be refused over; it writes nothing.
 
 Health modes: `on_demand` computes for you at each call (with baseline checks enabled it is slow above `on_demand_record_limit` records, so prefer a snapshot mode there; the settings read gives the limit and `checks_enabled`); `snapshot_interval` and `snapshot_on_change` serve a stored snapshot labelled with `computed_at`. In a snapshot, the baseline check results are run as the configured check runner, or only when a person refreshes: `checks.status` says `current`, `carried_forward` (older than the snapshot; `run_by` and `run_at` say whose and when), `not_run` or `runner_unavailable`. Do not treat a carried-forward result as current.
@@ -2327,6 +2327,7 @@ Write workflow (needs write mode and the caller's own governance right):
 - Organisation: `traceability_create_governance_profile`, `traceability_update_governance_profile`, `traceability_set_governance_profile_targets`, `traceability_set_profile_lifecycle_required`, `traceability_set_profile_lifecycle_skip`, `traceability_set_profile_stage_workflow_policy`, `traceability_set_profile_approval_policy`, `traceability_set_profile_review_policy`, `traceability_set_profile_baseline_policy` and `traceability_set_governance_health_defaults`.
 
 Rules and gotchas:
+- An approval policy tool sends the whole policy of a type: read it first. Never set `only_these_may_approve` without confirming with the user, because people who approve today lose the right and a restriction naming an empty group lets nobody approve (`no_approver`). Loosening one (turning it off, naming more approvers) is refused with 403: a person does it in the application.
 - `traceability_list_profile_required_groups` shows the groups a profile requires. No tool changes them, and a profile change (targets, mode, a project's choice) that would grant or withdraw access through them is refused with 403: a person makes it in the application.
 - Where the organisation checks the right to grant a required group's roles, a profile mode, target or project choice change that would widen one is refused with 403 naming the roles and projects. Report the message; no tool changes that setting.
 - Changing an **Enforced** profile (creating one, editing its policy or targets, or setting its mode to Enforced) changes the rules for every project it reaches. It also keeps this module and all its parts switched on in those projects, including ones that had them off. Confirm with the user before doing it.
@@ -2386,15 +2387,15 @@ Parameters: `project_id*` (uuid, in path), `profile_id*` (uuid, in path), `opted
 
 #### `traceability_get_project_approval_policies` (read)
 
-The roles that may also approve each record type in the project, with where each comes from, and the roles a policy may name.
+The roles and groups that may approve each record type in the project, with where each comes from, whether only they may, whether nobody can, and the roles and groups a policy may name.
 
 Parameters: `project_id*` (uuid, in path)
 
 #### `traceability_set_project_approval_policy` (write)
 
-Sets the roles the project adds as approvers of one record type. This only adds approvers: it never removes a default approver and never performs an approval.
+Sets who may approve one record type in the project: roles and groups beside the usual approvers, or only these. Sends the whole policy, so read it first and repeat what must stay. Never performs an approval.
 
-Parameters: `project_id*` (uuid, in path), `artefact_type*` (string, in path), `roles` (array, in body)
+Parameters: `project_id*` (uuid, in path), `artefact_type*` (string, in path), `roles` (array, in body), `groups` (array, in body), `only_these_may_approve` (boolean, in body), `covers_change_requests` (boolean, in body)
 
 #### `traceability_get_project_review_policies` (read)
 
@@ -2500,15 +2501,15 @@ Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `
 
 #### `traceability_get_profile_approval_policy` (read)
 
-The roles a profile adds as approvers of each record type, with the roles a policy may name.
+The approvers a profile sets for each record type, with the roles and groups a policy may name.
 
 Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
 
 #### `traceability_set_profile_approval_policy` (write)
 
-Sets the roles a profile adds as approvers of one record type. This only adds approvers and never performs an approval.
+Sets who may approve one record type in every project the profile applies to: beside the usual approvers, or only these. Sends the whole policy. Never performs an approval.
 
-Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `artefact_type*` (string, in path), `roles*` (array, in body)
+Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `artefact_type*` (string, in path), `roles*` (array, in body), `groups` (array, in body), `only_these_may_approve` (boolean, in body), `covers_change_requests` (boolean, in body)
 
 #### `traceability_get_profile_review_policy` (read)
 

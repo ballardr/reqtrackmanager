@@ -63,7 +63,7 @@ There is no `Rejected` status; a Strategy sent back for rework from `Proposed`/`
 | **Organisation Strategy Owner** | Organisation | The organisation-scoped equivalent of Strategy Owner. |
 | **Organisation Strategy Approver** | Organisation | The organisation-scoped equivalent of Strategy Approver. |
 
-Both compose with roles that already carry equivalent authority elsewhere — a server admin, an org admin, or (for the project-scoped pair) that project's own Project Manager.
+Both compose with roles that already carry equivalent authority elsewhere — an org admin, or (for the project-scoped pair) that project's own Project Manager.
 
 ## Relationships
 

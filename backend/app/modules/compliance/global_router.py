@@ -12,7 +12,7 @@ The two Compliance endpoints with no single `organization_id` or `project_id` to
 
 Responsibilities: authorise internally, since no path parameter exists for a `require_org_module_enabled` dependency.
 `nav-visibility` iterates every organisation where the caller holds a `UserOrgRole` and applies "compliance effectively
-enabled AND (caller is `compliance_manager`, organisation admin or server admin, OR the organisation has at least one
+enabled AND (caller is `compliance_manager`, organisation admin, OR the organisation has at least one
 non-archived standard)" using `service.get_effective_compliance_managers`. `get_standard_by_id` looks the standard up,
 then calls `app.services.rbac.require_org_access_and_module_enabled`, giving the 404-not-403 posture of every compliance
 endpoint, so a standard of an invisible organisation looks absent. Both endpoints only read, so neither writes an audit
@@ -51,15 +51,14 @@ def get_nav_visibility(
 ) -> ComplianceNavVisibilityOut:
     """Whether the caller should see the "Compliance Standards" nav-rail tab.
 
-    `True` if, for any organisation the caller directly belongs to (a `UserOrgRole` row, not `is_server_admin`'s
-    server-wide bypass), compliance is effectively enabled (`app.modules.registry.is_module_enabled`) AND either the
-    caller is a server admin or that organisation's effective compliance manager
-    (`service.get_effective_compliance_managers`), or the organisation has at least one non-archived
+    `True` if, for any organisation the caller directly belongs to (a `UserOrgRole` row), compliance is effectively
+    enabled (`app.modules.registry.is_module_enabled`) AND either the caller is that organisation's effective compliance
+    manager (`service.get_effective_compliance_managers`), or the organisation has at least one non-archived
     `ComplianceStandard`. A caller with no organisation membership gets `False`.
 
     `status_organization_ids` lists the compliance-enabled organisations where the caller may read the organisation-wide
-    status views (the Compliance Manager gate: a manager, organisation administrator or server administrator); the
-    Standards page offers its By standard and Outstanding tabs and its Organisation filter from it.
+    status views (the Compliance Manager gate: a manager or organisation administrator); the Standards page offers its
+    By standard and Outstanding tabs and its Organisation filter from it.
 
     This is a UI-gating signal, not an authorization boundary: the `/standards` endpoints enforce their own access.
     """
@@ -72,7 +71,7 @@ def get_nav_visibility(
     for organization_id in org_ids:
         if not is_module_enabled(db, organization_id, _MODULE_KEY):
             continue
-        if current_user.is_server_admin or current_user.id in get_effective_compliance_managers(db, organization_id):
+        if current_user.id in get_effective_compliance_managers(db, organization_id):
             visible = True
             status_organization_ids.append(organization_id)
             continue

@@ -211,12 +211,16 @@ class GovernanceLifecycleSkipPolicy(UUIDPKMixin, TimestampMixin, Base):
 
 
 class GovernanceApprovalPolicy(UUIDPKMixin, TimestampMixin, Base):
-    """The roles that may also approve one record type, set by a profile or by a project.
+    """The roles and groups that may approve one record type, set by a profile or by a project.
 
     Attributes:
         profile_id: The owning profile, or `None` for a project's own policy.
         project_id: The owning project, or `None` for a profile's policy.
         artefact_type: The registered record type (one with an approval gate).
+        only_approvers: Only the named roles and groups may approve; otherwise they approve beside the type's own
+            approvers.
+        covers_change_requests: With `only_approvers`, approving a change request that changes records of the type also
+            needs one of them.
     """
 
     __tablename__ = "governance_approval_policies"
@@ -233,6 +237,44 @@ class GovernanceApprovalPolicy(UUIDPKMixin, TimestampMixin, Base):
         UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), index=True, nullable=True
     )
     artefact_type: Mapped[str] = mapped_column(String(64))
+    only_approvers: Mapped[bool] = mapped_column(Boolean, default=False)
+    covers_change_requests: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class GovernanceApprovalPolicyGroup(UUIDPKMixin, TimestampMixin, Base):
+    """One group an approval policy names. Exactly one of the three references is set.
+
+    Attributes:
+        policy_id: The policy.
+        org_group_id: An organisation group.
+        project_group_id: A project group (a project's own policy).
+        required_group_id: A group the same profile requires of its projects (a profile's policy); in each project it
+            stands for the group that requirement puts there.
+    """
+
+    __tablename__ = "governance_approval_policy_groups"
+    __table_args__ = (
+        CheckConstraint(
+            "num_nonnulls(org_group_id, project_group_id, required_group_id) = 1",
+            name="ck_governance_approval_policy_groups_one_kind",
+        ),
+        UniqueConstraint("policy_id", "org_group_id", name="uq_governance_approval_policy_groups_org_group"),
+        UniqueConstraint("policy_id", "project_group_id", name="uq_governance_approval_policy_groups_project_group"),
+        UniqueConstraint("policy_id", "required_group_id", name="uq_governance_approval_policy_groups_required_group"),
+    )
+
+    policy_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("governance_approval_policies.id", ondelete="CASCADE"), index=True
+    )
+    org_group_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("org_groups.id", ondelete="CASCADE"), index=True, nullable=True
+    )
+    project_group_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("project_groups.id", ondelete="CASCADE"), index=True, nullable=True
+    )
+    required_group_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("governance_required_groups.id", ondelete="CASCADE"), index=True, nullable=True
+    )
 
 
 class GovernanceApprovalPolicyRole(UUIDPKMixin, TimestampMixin, Base):

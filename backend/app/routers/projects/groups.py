@@ -24,7 +24,12 @@ from app.models.notification import NotificationType
 from app.models.organization import OrgGroup, OrgGroupMember
 from app.models.project import Project, ProjectGroup, ProjectGroupMember, ProjectGroupRole
 from app.models.user import User
-from app.modules.registry import get_module, is_module_enabled_for_project, list_enabled_module_roles
+from app.modules.registry import (
+    get_module,
+    is_module_enabled_for_project,
+    list_enabled_module_roles,
+    run_project_group_deletion_hooks,
+)
 from app.routers.projects.core import _require_user_in_org
 from app.schemas.org import ModuleRoleAssign, ModuleRoleGrantOut
 from app.schemas.principal import PrincipalRef, PrincipalUsageOut
@@ -546,6 +551,8 @@ def delete_project_group(
     """
     group = _get_group_in_project(db, project.id, group_id)
     require_group_not_required(db, project.id, group.id)
+    if (block_message := run_project_group_deletion_hooks(db, group.id)) is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, block_message)
     if (replacement_type is None) != (replacement_id is None):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "replacement_type and replacement_id go together.")
     handed_over = prepare_group_deletion(

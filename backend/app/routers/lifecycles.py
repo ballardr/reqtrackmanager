@@ -62,8 +62,8 @@ from app.services.rbac import (
 org_router = APIRouter(prefix="/api/v1/orgs/{organization_id}/lifecycles", tags=["lifecycles"])
 project_router = APIRouter(prefix="/api/v1/projects/{project_id}/lifecycles", tags=["lifecycles"])
 
-_manage_project = require_permission(MANAGE_PROJECT_LIFECYCLES, server_admin_bypass=False)
-_manage_org = require_permission(MANAGE_ORG_LIFECYCLES, server_admin_bypass=False)
+_manage_project = require_permission(MANAGE_PROJECT_LIFECYCLES)
+_manage_org = require_permission(MANAGE_ORG_LIFECYCLES)
 
 
 def _module_name(artefact_type: str) -> str:

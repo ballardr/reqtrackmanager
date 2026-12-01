@@ -5,7 +5,7 @@ The organisation's project-compliance assignments and the organisation-wide roll
 standard to a project (`create_project_compliance`), archive and unarchive an assignment, list every project-compliance
 row, and the non-compliant requirements, pending approvals, outstanding required actions, expiring evidence, reviews
 due, recent activity and report rollups across projects. They are one bucket because they share `_get_project_or_404`,
-`_get_project_compliance_or_404` and `_org_projects` and the `ProjectCompliance` resource the assignment mutations manage.
+`_get_project_compliance_or_404` and `_projects_with` and the `ProjectCompliance` resource the assignment mutations manage.
 """
 
 from datetime import UTC, datetime
@@ -13,7 +13,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from app.database import get_db
 from app.models.notification import NotificationType
@@ -21,7 +21,7 @@ from app.models.organization import Organization
 from app.models.project import Project
 from app.models.user import User
 from app.modules.compliance.enums import ComplianceStandardVersionStatus
-from app.modules.compliance.models import ProjectCompliance
+from app.modules.compliance.models import ComplianceEvidence, ProjectCompliance
 from app.modules.compliance.report_files import ComplianceReportFormat, org_report_response
 from app.modules.compliance.reports import collect_org_compliance_report, generate_org_compliance_csv, generate_org_compliance_pdf
 from app.modules.compliance.router._shared import _get_version_or_404, _require_manage
@@ -153,15 +153,26 @@ def list_all_project_compliance(
 
 # The organisation-wide listings below are `_require_manage`-gated like `list_all_project_compliance`, not
 # `_require_view`: §26 lists "View compliance across projects" under Compliance Manager, and §22's looser "Compliance
-# Managers and authorised users" does not override §26, the module's authoritative RBAC section. Each iterates every
-# project of the organisation (a project with no assignment returns an empty list) and calls the same per-project
-# computation as `project_router`, so no business logic is duplicated between scopes.
+# Managers and authorised users" does not override §26, the module's authoritative RBAC section. Each iterates the
+# organisation's projects that hold the rows it reads and calls the same per-project computation as `project_router`, so
+# no business logic is duplicated between scopes and a project with nothing to report costs nothing.
 
 
-def _org_projects(db: Session, organization_id: UUID) -> list[Project]:
-    """Every project in this organisation — the fixed iteration set every
-    org-wide aggregation below loops over."""
-    return list(db.scalars(select(Project).where(Project.organization_id == organization_id)).all())
+def _projects_with(db: Session, organization_id: UUID, project_id_column: InstrumentedAttribute) -> list[Project]:
+    """The organisation's projects that appear in `project_id_column`, in one query.
+
+    Args:
+        db: Active session (read only).
+        organization_id: The organisation.
+        project_id_column: The project column of the rows a listing reads (`ProjectCompliance.project_id` for what hangs
+            off a compliance assignment, `ComplianceEvidence.project_id` for evidence).
+
+    Returns:
+        The projects, so a listing never queries a project that has nothing to report.
+    """
+    return list(db.scalars(
+        select(Project).where(Project.organization_id == organization_id, Project.id.in_(select(project_id_column)))
+    ).all())
 
 
 @router.get("/non-compliant-requirements", response_model=list[OrgNonCompliantRequirementOut])
@@ -175,7 +186,7 @@ def list_org_non_compliant_requirements(
     results: list[OrgNonCompliantRequirementOut] = []
     cache = ComplianceVersionCache(db)
     cache.preload_organization(organization_id)
-    for project in _org_projects(db, organization_id):
+    for project in _projects_with(db, organization_id, ProjectCompliance.project_id):
         for row in list_non_compliant_requirements_for_project(db, project_id=project.id, cache=cache):
             results.append(OrgNonCompliantRequirementOut(**row.model_dump(), project_id=project.id, project_name=project.name))
     return results
@@ -191,7 +202,7 @@ def list_org_pending_approvals(
     results: list[OrgPendingApprovalOut] = []
     cache = ComplianceVersionCache(db)
     cache.preload_organization(organization_id)
-    for project in _org_projects(db, organization_id):
+    for project in _projects_with(db, organization_id, ProjectCompliance.project_id):
         for row in list_pending_approvals_for_project(db, project_id=project.id, cache=cache):
             results.append(OrgPendingApprovalOut(**row.model_dump(), project_id=project.id, project_name=project.name))
     return results
@@ -213,7 +224,7 @@ def list_org_outstanding_required_actions(
     results: list[OutstandingRequiredActionOut] = []
     cache = ComplianceVersionCache(db)
     cache.preload_organization(organization_id)
-    for project in _org_projects(db, organization_id):
+    for project in _projects_with(db, organization_id, ProjectCompliance.project_id):
         results.extend(list_outstanding_required_actions_for_project(db, project_id=project.id, cache=cache))
     return results
 
@@ -231,7 +242,7 @@ def list_org_expiring_evidence(
     state` already treats `EXPIRED`/`EXPIRING_SOON` as two values of one
     computed field, not two independently-queried concepts)."""
     results: list[OrgExpiringEvidenceOut] = []
-    for project in _org_projects(db, organization_id):
+    for project in _projects_with(db, organization_id, ComplianceEvidence.project_id):
         for evidence in list_expiring_or_expired_evidence(db, project_id=project.id):
             evidence_out = build_evidence_out(db, evidence)
             results.append(OrgExpiringEvidenceOut(**evidence_out.model_dump(), project_name=project.name))
@@ -252,7 +263,7 @@ def list_org_reviews_due(
     results: list[OrgReviewDueOut] = []
     cache = ComplianceVersionCache(db)
     cache.preload_organization(organization_id)
-    for project in _org_projects(db, organization_id):
+    for project in _projects_with(db, organization_id, ProjectCompliance.project_id):
         for review in list_reviews_due_for_project(
             db, project_id=project.id, include_upcoming=include_upcoming, cache=cache,
         ):

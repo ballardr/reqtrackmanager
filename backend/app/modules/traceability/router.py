@@ -71,7 +71,11 @@ from app.modules.traceability.profiles import TargetSpec
 from app.modules.traceability.schemas import (
     AccessPreviewIn,
     AccessPreviewOut,
+    ApprovalPolicyOut,
     ApprovalRolesSet,
+    ApproverGroupOut,
+    ApproverGroupRef,
+    ApproverRoleIn,
     ApproverRoleOptionOut,
     ApproverRoleOut,
     BaselineCheckOptionOut,
@@ -138,7 +142,7 @@ router.include_router(matrix_router.org_routes)
 router.include_router(cross_project_router.org_routes)
 
 _module_on = require_org_module_enabled(TRACEABILITY_MODULE_KEY)
-_manage = require_permission(MANAGE_ORG_GOVERNANCE, server_admin_bypass=False)
+_manage = require_permission(MANAGE_ORG_GOVERNANCE)
 _guards = [Depends(_module_on)]
 _lifecycle_guards = [Depends(_module_on), Depends(require_org_subcomponent_enabled(TRACEABILITY_MODULE_KEY, LIFECYCLE_POLICIES))]
 _approval_guards = [Depends(_module_on), Depends(require_org_subcomponent_enabled(TRACEABILITY_MODULE_KEY, APPROVAL_POLICIES))]
@@ -256,7 +260,10 @@ def update_profile(
 ) -> ProfileDetailOut:
     """Renames a profile or changes its description or mode."""
     profile = _profile_or_404(db, organization_id, profile_id)
-    with managed_grants.grant_authority(db, organization_id, current_user):
+    with (
+        approval_policy.loosening_guard(db, organization_id, by_token=by_token),
+        managed_grants.grant_authority(db, organization_id, current_user),
+    ):
         profiles.update_profile(
             db, profile=profile, name=payload.name, description=payload.description,
             mode=None if payload.mode is None else payload.mode.value, actor_id=current_user.id,
@@ -273,7 +280,8 @@ def delete_profile(
 ) -> None:
     """Deletes a profile with its targets, exemptions, choices and policy rows."""
     profile = _profile_or_404(db, organization_id, profile_id)
-    profiles.delete_profile(db, profile=profile, actor_id=current_user.id)
+    with approval_policy.loosening_guard(db, organization_id, by_token=by_token):
+        profiles.delete_profile(db, profile=profile, actor_id=current_user.id)
     managed_grants.sync_organization(db, organization_id, actor=current_user, by_token=by_token)
     db.commit()
 
@@ -286,7 +294,10 @@ def set_profile_targets(
 ) -> ProfileDetailOut:
     """Replaces the projects a profile reaches."""
     profile = _profile_or_404(db, organization_id, profile_id)
-    with managed_grants.grant_authority(db, organization_id, current_user):
+    with (
+        approval_policy.loosening_guard(db, organization_id, by_token=by_token),
+        managed_grants.grant_authority(db, organization_id, current_user),
+    ):
         profiles.set_targets(
             db, profile=profile, target_kind=payload.target_kind.value, targets=_specs(payload.targets),
             actor_id=current_user.id,
@@ -304,7 +315,10 @@ def add_profile_exemption(
 ) -> ProfileDetailOut:
     """Exempts a project from an Enforced profile."""
     profile = _profile_or_404(db, organization_id, profile_id)
-    with managed_grants.grant_authority(db, organization_id, current_user):
+    with (
+        approval_policy.loosening_guard(db, organization_id, by_token=by_token),
+        managed_grants.grant_authority(db, organization_id, current_user),
+    ):
         profiles.add_exemption(
             db, profile=profile, project_id=payload.project_id, include_children=payload.include_children,
             reason=payload.reason, actor_id=current_user.id,
@@ -322,7 +336,10 @@ def remove_profile_exemption(
 ) -> ProfileDetailOut:
     """Removes a project's exemption from a profile."""
     profile = _profile_or_404(db, organization_id, profile_id)
-    with managed_grants.grant_authority(db, organization_id, current_user):
+    with (
+        approval_policy.loosening_guard(db, organization_id, by_token=by_token),
+        managed_grants.grant_authority(db, organization_id, current_user),
+    ):
         profiles.remove_exemption(db, profile=profile, project_id=project_id, actor_id=current_user.id)
     managed_grants.sync_organization(db, organization_id, actor=current_user, by_token=by_token)
     db.commit()
@@ -618,18 +635,50 @@ def role_option_outs(db: Session, organization_id: UUID) -> tuple[list[ApproverR
     return outs, {(o.role.kind, o.role.key): o.label for o in options}
 
 
+def group_option_outs(options: Sequence[approval_policy.GroupOption]) -> list[ApproverGroupOut]:
+    """The groups a policy may name, as the API shape."""
+    return [
+        ApproverGroupOut(kind=o.ref.kind, id=o.ref.id, name=o.name, member_count=o.member_count) for o in options
+    ]
+
+
+def policy_spec(roles: Sequence[ApproverRoleIn], groups: Sequence[ApproverGroupRef], *, only: bool, covers: bool) -> approval_policy.PolicySpec:
+    """The request's approvers as the policy to store."""
+    return approval_policy.PolicySpec(
+        roles=tuple(ApproverRole(kind=r.kind, key=r.key) for r in roles),
+        groups=tuple(approval_policy.GroupRef(g.kind, g.id) for g in groups),
+        only=only, change_requests=covers,
+    )
+
+
+def approval_policy_out(
+    spec: approval_policy.PolicySpec, labels: dict[tuple[str, str], str], options: Sequence[ApproverGroupOut],
+) -> ApprovalPolicyOut:
+    """One owner's policy as the API shape, its groups named from the owner's group options."""
+    by_ref = {(o.kind, o.id): o for o in options}
+    groups = [
+        by_ref.get((g.kind, g.id)) or ApproverGroupOut(kind=g.kind, id=g.id, name=str(g.id)) for g in spec.groups
+    ]
+    return ApprovalPolicyOut(
+        roles=approver_role_outs(spec.roles, labels), groups=sorted(groups, key=lambda g: g.name.casefold()),
+        only_these_may_approve=spec.only, covers_change_requests=spec.change_requests,
+    )
+
+
 def _approval_out(db: Session, profile: GovernanceProfile) -> ProfileApprovalOut:
     """The profile's approval policy as the API shape."""
     options, labels = role_option_outs(db, profile.organization_id)
+    groups = group_option_outs(approval_policy.group_options(db, profile.organization_id, profile_id=profile.id))
     return ProfileApprovalOut(
         types=[
             ProfileApprovalTypeOut(
                 artefact_type=gate.artefact_type, label=gate.label, module_key=gate.module_key,
-                roles=approver_role_outs(roles, labels),
+                policy=None if spec is None else approval_policy_out(spec, labels, groups),
             )
-            for gate, roles in approval_policy.profile_policy(db, profile)
+            for gate, spec in approval_policy.profile_policy(db, profile)
         ],
         role_options=options,
+        group_options=groups,
     )
 
 
@@ -637,21 +686,28 @@ def _approval_out(db: Session, profile: GovernanceProfile) -> ProfileApprovalOut
 def get_profile_approval(
     organization_id: UUID, profile_id: UUID, current_user: User = Depends(_manage), db: Session = Depends(get_db),
 ) -> ProfileApprovalOut:
-    """The roles a profile adds as approvers of each record type, with the roles a policy may name."""
+    """The approvers a profile sets for each record type, with the roles and groups a policy may name."""
     return _approval_out(db, _profile_or_404(db, organization_id, profile_id))
 
 
 @router.put("/profiles/{profile_id}/approval/{artefact_type}", response_model=ProfileApprovalOut, dependencies=_approval_guards)
 def set_profile_approval(
     organization_id: UUID, profile_id: UUID, artefact_type: str, payload: ApprovalRolesSet,
-    current_user: User = Depends(_manage), db: Session = Depends(get_db),
+    current_user: User = Depends(_manage), by_token: bool = Depends(used_personal_access_token),
+    db: Session = Depends(get_db),
 ) -> ProfileApprovalOut:
-    """Sets the roles a profile adds as approvers of one record type (an empty list removes them)."""
+    """Sets the approvers a profile gives one record type: beside the type's usual approvers, or only these. Naming nobody
+    without a restriction removes the profile's policy for the type. A personal access token cannot loosen a
+    restriction."""
     profile = _profile_or_404(db, organization_id, profile_id)
-    approval_policy.set_profile_roles(
-        db, profile=profile, artefact_type=artefact_type,
-        roles=[ApproverRole(kind=r.kind, key=r.key) for r in payload.roles], actor_id=current_user.id,
-    )
+    with approval_policy.loosening_guard(db, organization_id, by_token=by_token):
+        approval_policy.set_profile_policy(
+            db, profile=profile, artefact_type=artefact_type,
+            spec=policy_spec(
+                payload.roles, payload.groups, only=payload.only_these_may_approve, covers=payload.covers_change_requests,
+            ),
+            actor_id=current_user.id,
+        )
     db.commit()
     return _approval_out(db, profile)
 

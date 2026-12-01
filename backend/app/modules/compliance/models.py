@@ -536,7 +536,7 @@ class ComplianceStandardDefaultExclusion(UUIDPKMixin, TimestampMixin, Base):
         project_id: The excluded project — must belong to the same
             organisation as `standard_id` (enforced at the API layer, this
             table carries no cross-table `CHECK`).
-        excluded_by: The user (a Compliance Manager, or org/server admin)
+        excluded_by: The user (a Compliance Manager or org admin)
             who added this exclusion.
         excluded_at: When the exclusion was added.
         reason: Mandatory justification (§16's established convention,

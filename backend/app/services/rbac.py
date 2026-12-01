@@ -2276,7 +2276,7 @@ def _enforce_module_frame_scope(
     rather than trusted from the token's own claims alone.
 
     Deliberately called *before* any admin-override bypass
-    (`is_server_admin`, `OrgRole.ORG_ADMIN`, `ProjectRole.PROJECT_MANAGER`)
+    (`OrgRole.ORG_ADMIN`, `ProjectRole.PROJECT_MANAGER`)
     in every caller below: a module-frame token is scoped narrower than the
     real user it names on purpose (the whole point of not handing the
     remote module the user's actual session token), so the fact that the
@@ -2776,7 +2776,6 @@ def user_satisfies_module_role(
 
     A caller is satisfied if **any** of the following hold, mirroring
     `require_module_role`'s own composition exactly:
-      - `current_user.is_server_admin`.
       - `OrgRole.ORG_ADMIN` on `organization_id`, for a `"org"`-scoped role
         and for any other (module-owned entity) scope alike — an org's own
         admin already outranks every role scoped inside that org, the same
@@ -2798,8 +2797,6 @@ def user_satisfies_module_role(
             failure `require_module_role` raises, just realised at call
             time here since this helper has no separate construction step.
     """
-    if current_user.is_server_admin:
-        return True
     definition = get_module(module_key)
     if definition is None:
         raise ValueError(f"user_satisfies_module_role: no module registered with key {module_key!r}.")
@@ -2883,7 +2880,7 @@ def user_holds_module_role(
     return False
 
 
-def require_module_role(module_key: str, role_key: str):
+def require_module_role(module_key: str, role_key: str, *, role_grant: bool = False):
     """FastAPI dependency factory requiring a specific module-contributed
     role, granted via `UserModuleRole`.
 
@@ -2914,8 +2911,7 @@ def require_module_role(module_key: str, role_key: str):
     later discovery, mirroring the same "a higher-tier admin
     already retains full access without needing every narrower role
     explicitly granted too" principle `require_server_role`/`require_org_
-    role` already rely on for `SERVER_ADMIN`/`ORG_ADMIN`:
-      - `current_user.is_server_admin` (always, at every scope).
+    role` already rely on for `ORG_ADMIN`. The server administrator role is not one of them (I-M-05):
       - For `scope == "org"`: `OrgRole.ORG_ADMIN` among the caller's
         effective roles on `organization_id`.
       - For `scope == "project"`: `ProjectRole.PROJECT_MANAGER` among the
@@ -2926,6 +2922,13 @@ def require_module_role(module_key: str, role_key: str):
         `_has_module_role_grant`, scoped to `organization_id`/`project_id`
         as appropriate.
     Otherwise, 403.
+
+    Args:
+        module_key: The module.
+        role_key: The role it declares.
+        role_grant: `True` only for a route that grants or revokes roles: a server administrator may then pass, since
+            giving roles is one of the few server administrator abilities inside an organisation. It never opens a route
+            that reads or writes content.
 
     This is generic module-system infrastructure with **no real caller
     yet** — the same position `require_org_module_enabled`/`require_
@@ -2979,7 +2982,7 @@ def require_module_role(module_key: str, role_key: str):
             _require_org_2fa(db, organization_id, current_user)
             if not is_module_enabled(db, organization_id, module_key):
                 raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found.")
-            if user_satisfies_module_role(
+            if (role_grant and current_user.is_server_admin) or user_satisfies_module_role(
                 db, current_user, module_key, role_key, organization_id=organization_id
             ):
                 return current_user
@@ -3012,7 +3015,7 @@ def require_module_role(module_key: str, role_key: str):
             # override must 404 a project-scoped module role check, as `require_project_module_enabled` does.
             if not is_module_enabled_for_project(db, project_id, module_key):
                 raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found.")
-            if user_satisfies_module_role(
+            if (role_grant and current_user.is_server_admin) or user_satisfies_module_role(
                 db, current_user, module_key, role_key, organization_id=organization_id, project_id=project_id
             ):
                 return current_user
@@ -3051,7 +3054,7 @@ def require_module_role(module_key: str, role_key: str):
         _require_org_2fa(db, organization_id, current_user)
         if not is_module_enabled(db, organization_id, module_key):
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found.")
-        if user_satisfies_module_role(
+        if (role_grant and current_user.is_server_admin) or user_satisfies_module_role(
             db, current_user, module_key, role_key, organization_id=organization_id, scope_entity_id=entity_id
         ):
             return current_user
@@ -3508,11 +3511,7 @@ def get_effective_permissions(
        reinvented). Sources 3 and 4 are both
        resolved by `_custom_role_permission_grants`.
 
-    Server admin is deliberately **not** special-cased here — every
-    existing `require_*` dependency in this module bypasses for server
-    admin itself, at its own call site, rather than baking the bypass into
-    the underlying resolution function; `require_permission` below follows
-    that same convention.
+    The server administrator role is not a source: it gives no access to data within an organisation (I-M-05).
 
     Args:
         entity_scope: A
@@ -3524,7 +3523,7 @@ def get_effective_permissions(
             every existing call site — behaviour is completely unchanged**:
             entity-scoped grants stay excluded exactly as before
             (additive-only). Every broader-tier grant that already
-            composes (server admin, the static org/project role mapping, an
+            composes (the static org/project role mapping, an
             org-scoped custom role's permissions applying org-wide) continues
             to satisfy an entity-scoped check too, without new code, since
             this parameter only ever adds sources, never removes one.
@@ -3623,7 +3622,7 @@ def permission_satisfied(held: set[str], required: str) -> bool:
     return encode_permission(ALL_ARTEFACT_TYPES, level) in held
 
 
-def require_permission(*allowed: str, entity_scope: str | None = None, server_admin_bypass: bool = True):
+def require_permission(*allowed: str, entity_scope: str | None = None):
     """FastAPI dependency factory requiring at least one of the given
     Fine-Grained Access Control permission atoms, resolved via
     `get_effective_permissions`/`permission_satisfied` — coexisting with,
@@ -3651,16 +3650,9 @@ def require_permission(*allowed: str, entity_scope: str | None = None, server_ad
     a construction-time contract violation, raised as a 500 rather than
     silently checking nothing.
 
-    Server admins bypass every check, consistent with every existing
-    `require_*` dependency in this module (unless `server_admin_bypass=False`, for
-    customer content a server admin must not reach: such a route treats them like any
-    other caller) — but only after `_enforce_
-    module_frame_scope` has already run for the resolved scope (see the inner `_dependency`'s own docstring): a mis-scoped
-    Tier B `<ModuleFrame>` token must never be rescued by the fact that
-    the underlying real user happens to be a server admin (or to hold a
-    broader permission at a *different* org/project/entity than the one
-    the token was minted for), the same invariant `require_module_role`
-    already holds elsewhere in this module.
+    The server administrator role grants nothing here: it gives no access to data within an organisation (I-M-05), so a
+    server administrator is resolved like any other caller. `_enforce_module_frame_scope` runs for the resolved scope
+    before the permission check (see the inner `_dependency`'s docstring).
 
     This factory only covers the *static*, path-parameter-derived case. A
     sub-type-scoped check where the sub-type is only known from a loaded
@@ -3687,9 +3679,6 @@ def require_permission(*allowed: str, entity_scope: str | None = None, server_ad
             module-gated dependency's "module disabled or entity absent ->
             404" posture. `None` (the default) is every existing call
             site's shape — completely unaffected.
-        server_admin_bypass: `False` makes a server admin subject to the same
-            permission resolution as everyone else (no data access inside an
-            organisation by virtue of the server role alone). Default `True`.
     """
 
     def _dependency(
@@ -3697,13 +3686,9 @@ def require_permission(*allowed: str, entity_scope: str | None = None, server_ad
     ) -> User:
         """See the enclosing `require_permission` factory's docstring.
 
-        Resolves scope and enforces `_enforce_module_frame_scope` **before**
-        the `is_server_admin` bypass, matching every other `require_*`
-        dependency's ordering (`require_module_role`/`require_org_module_
-        enabled`) — found necessary by the identify->verify->
-        remediate review: this dependency's own `Depends(get_current_user)`
-        default rejects a module-frame token outright (so ordinary FastAPI-
-        DI usage was never actually exposed), but two Compliance
+        Resolves scope and enforces `_enforce_module_frame_scope` **before** the permission check, matching every other
+        `require_*` dependency's ordering: this dependency's own `Depends(get_current_user)` default rejects a
+        module-frame token outright, but two Compliance
         call sites (`_require_evidence_manage`/`_require_standard_content_
         manage`) invoke this closure directly as a plain function with an
         already-resolved `current_user` from `get_current_user_or_module_
@@ -3758,11 +3743,6 @@ def require_permission(*allowed: str, entity_scope: str | None = None, server_ad
                 organization_id = raw_org_id if isinstance(raw_org_id, UUID) else UUID(str(raw_org_id))
                 _enforce_module_frame_scope(request, organization_id=organization_id)
                 check_pat_scope(request, organization_id)
-
-        if server_admin_bypass and current_user.is_server_admin:
-            if project_id is not None:
-                reading_terms.access_granted(db, project_id)
-            return current_user
 
         if organization_id is not None:
             _require_org_active(db, organization_id)
@@ -3829,7 +3809,8 @@ def require_org_admin_or_grant_roles(
 
 def may_grant_organization_roles(db: Session, user: User, organization_id: UUID) -> bool:
     """Whether a person may grant the organisation's roles: a server administrator, an organisation administrator or a
-    `grant_roles` holder. The predicate of `require_org_admin_or_grant_roles`, for a route whose path names no
+    `grant_roles` holder. Granting roles is one of the few server administrator abilities inside an organisation (a
+    tenancy action that opens no content). The predicate of `require_org_admin_or_grant_roles`, for a route whose path names no
     organisation (a project's custom role grant); the token, organisation and second factor checks stay with the
     route's own gate.
 

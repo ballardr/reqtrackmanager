@@ -101,7 +101,7 @@ def get_engagement_in_project(db: Session, project_id: uuid.UUID, engagement_id:
 
 def require_engagement_manage(db: Session, current_user: User, project: Project) -> None:
     """Gate for create/edit/erase/link/attachment actions: the project `engagement_owner` role (composing
-    with server admin, org admin and project manager) or an FGAC `(engagement, manage)` grant.
+    with org admin and project manager) or an FGAC `(engagement, manage)` grant.
 
     Raises:
         HTTPException: 403 if neither holds.

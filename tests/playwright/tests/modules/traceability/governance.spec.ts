@@ -119,6 +119,67 @@ test.describe("Governance", () => {
     });
   });
 
+  test("a project reserves approval of requirements to a group, which then alone is offered it", async ({ page }) => {
+    test.setTimeout(90_000);
+    const { suffix, org, project, adminHeaders } = await setUpOrg(page, "GovOnly", false, MODULE_NAME);
+    const base = `${API_BASE_URL}/api/v1/projects/${project.id}`;
+    const post = async (url: string, data: object) => {
+      const response = await page.request.post(url, { headers: adminHeaders, data });
+      expect(response.ok(), await response.text()).toBeTruthy();
+      const body = await response.text();
+      return body ? JSON.parse(body) : null;
+    };
+    const approverEmail = `e2e-govonly-approver-${suffix}@example.com`;
+    const approver = await post(`${API_BASE_URL}/api/v1/orgs/${org.id}/users`, {
+      email: approverEmail, display_name: "E2E Safety Approver", password: PASSWORD, role: "member",
+    });
+    await post(`${base}/roles`, { user_id: approver.user_id, role: "stakeholder" });
+    const groupName = `Safety board ${suffix}`;
+    const group = await post(`${API_BASE_URL}/api/v1/orgs/${org.id}/groups`, { name: groupName });
+    await post(`${API_BASE_URL}/api/v1/orgs/${org.id}/groups/${group.id}/members`, { user_id: approver.user_id });
+    const component = await post(`${base}/components`, { name: "Airframe", prefix: "AF" });
+    const category = await post(`${base}/categories`, { name: "Function", prefix: "FN", component_id: component.id });
+    const requirement = await post(`${base}/requirements`, {
+      name: "Hold altitude", component_id: component.id, category_id: category.id,
+    });
+
+    await test.step("set the project's approval policy to only the group, warned of what it takes away", async () => {
+      await page.goto(projectAdminUrl(project.id));
+      await selectProjectAdminGroup(page, "Approval policy", "Governance");
+      await page.getByRole("button", { name: "Actions for Requirement approvers" }).click();
+      await page.getByRole("menuitem", { name: "Edit approvers" }).click();
+      const dialog = page.getByRole("dialog", { name: "Approvers: Requirement" });
+      await dialog.getByRole("combobox", { name: /Rule/ }).selectOption({ label: "Only these may approve" });
+      await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+      await dialog.getByRole("button", { name: "Approver groups", exact: true }).click();
+      await page.getByRole("checkbox", { name: `Approver groups: ${groupName}` }).check();
+      await page.keyboard.press("Escape");
+      await expect(dialog.getByText(/loses that right/)).toBeVisible();
+      await dialog.getByRole("button", { name: "Save" }).click();
+      const row = page.getByRole("row", { name: /^Requirement/ });
+      await expect(row.getByText("Only these may approve")).toBeVisible();
+      await expect(row.getByText(groupName)).toBeVisible();
+    });
+
+    const requirementPage = `/projects/${project.id}/requirements/${requirement.id}`;
+    await test.step("the project manager sees why approval is unavailable", async () => {
+      await page.goto(requirementPage);
+      await expect(page.getByRole("img", { name: new RegExp(`allows only these to approve: ${groupName}`) })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Next step: Approved" })).toHaveCount(0);
+    });
+
+    await test.step("the group's member, who manages nothing, approves it", async () => {
+      await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+      await loginAs(page, approverEmail);
+      await page.goto(requirementPage);
+      await page.getByRole("button", { name: "Next step: Approved" }).click();
+      await page.getByRole("button", { name: "Promote to Approved" }).click();
+      const dialog = page.getByRole("dialog", { name: /^Approve this/ });
+      await dialog.getByRole("button", { name: "Approve", exact: true }).click();
+      await expect(page.getByRole("listitem").filter({ hasText: "Approved" }).first()).toHaveAttribute("aria-current", "step");
+    });
+  });
+
   test("a project opts in to an Opt-in profile and opts out of a Default profile", async ({ page }) => {
     const { org, project } = await setUpOrg(page, "GovChoice", false, MODULE_NAME);
     const optIn = `Opt-in profile ${Date.now()}`;

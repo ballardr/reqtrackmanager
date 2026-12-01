@@ -105,6 +105,8 @@ def upgrade() -> None:
             profile_id UUID REFERENCES governance_profiles(id) ON DELETE CASCADE,
             project_id UUID REFERENCES projects(id) ON DELETE CASCADE,
             artefact_type VARCHAR(64) NOT NULL,
+            only_approvers BOOLEAN NOT NULL,
+            covers_change_requests BOOLEAN NOT NULL,
             created_at TIMESTAMPTZ NOT NULL,
             updated_at TIMESTAMPTZ NOT NULL,
             CONSTRAINT ck_governance_approval_policies_one_owner CHECK ((profile_id IS NULL) <> (project_id IS NULL)),
@@ -506,8 +508,33 @@ def upgrade() -> None:
             f"ON governance_required_group_roles ({column})"
         )
 
+    op.execute(
+        """
+        CREATE TABLE IF NOT EXISTS governance_approval_policy_groups (
+            id UUID PRIMARY KEY,
+            policy_id UUID NOT NULL REFERENCES governance_approval_policies(id) ON DELETE CASCADE,
+            org_group_id UUID REFERENCES org_groups(id) ON DELETE CASCADE,
+            project_group_id UUID REFERENCES project_groups(id) ON DELETE CASCADE,
+            required_group_id UUID REFERENCES governance_required_groups(id) ON DELETE CASCADE,
+            created_at TIMESTAMPTZ NOT NULL,
+            updated_at TIMESTAMPTZ NOT NULL,
+            CONSTRAINT ck_governance_approval_policy_groups_one_kind
+                CHECK (num_nonnulls(org_group_id, project_group_id, required_group_id) = 1),
+            CONSTRAINT uq_governance_approval_policy_groups_org_group UNIQUE (policy_id, org_group_id),
+            CONSTRAINT uq_governance_approval_policy_groups_project_group UNIQUE (policy_id, project_group_id),
+            CONSTRAINT uq_governance_approval_policy_groups_required_group UNIQUE (policy_id, required_group_id)
+        )
+        """
+    )
+    for column in ("policy_id", "org_group_id", "project_group_id", "required_group_id"):
+        op.execute(
+            f"CREATE INDEX IF NOT EXISTS ix_governance_approval_policy_groups_{column} "
+            f"ON governance_approval_policy_groups ({column})"
+        )
+
 
 def downgrade() -> None:
+    op.execute("DROP TABLE IF EXISTS governance_approval_policy_groups")
     op.execute("DROP TABLE IF EXISTS governance_required_group_roles")
     op.execute("DROP TABLE IF EXISTS governance_required_groups")
     op.execute("DROP TABLE IF EXISTS governance_grant_authority_settings")

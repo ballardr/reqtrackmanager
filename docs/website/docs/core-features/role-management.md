@@ -16,10 +16,8 @@ A custom role never replaces or narrows the fixed and module roles — it only e
 
 ```mermaid
 flowchart TD
-    Check["Permission check: can this user do X?"] --> A{"Server administrator?"}
-    A -->|yes| Allow["Allowed"]
-    A -->|no| B{"Org or project role\nalready covers it?"}
-    B -->|yes| Allow
+    Check["Permission check: can this user do X?"] --> B{"Org or project role\nalready covers it?"}
+    B -->|yes| Allow["Allowed"]
     B -->|no| C{"A module-contributed role\ngrants it?"}
     C -->|yes| Allow
     C -->|no| D{"A custom role grants it?"}
@@ -27,7 +25,7 @@ flowchart TD
     D -->|no| Deny["Denied"]
 ```
 
-Each of these four paths — server admin, org/project role, module-contributed role, custom-role grant — resolves independently; a caller only needs to satisfy one of them. A custom role can be granted directly to a user, or to an organisation group so that everyone in the group holds it.
+Each of these three paths — org/project role, module-contributed role, custom-role grant — resolves independently; a caller only needs to satisfy one of them. The server administrator role is not one of them: it [gives no access inside an organisation](../workflows/server-administration.md#what-a-server-administrator-can-do-inside-an-organisation). A custom role can be granted directly to a user, or to an organisation group so that everyone in the group holds it.
 
 **The governing invariant: a custom role can never grant more than an organisation admin already has, and it is never usable outside the organisation that defined it.** Custom roles cannot be used to escalate beyond what already exists in the organisation, and one organisation's custom roles have no effect anywhere else.
 

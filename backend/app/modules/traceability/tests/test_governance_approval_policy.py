@@ -101,6 +101,11 @@ def _part(client, token, org_id, enabled: bool) -> None:
     assert resp.status_code == 200, resp.text
 
 
+def _recorded(*roles: dict) -> dict:
+    """A policy that only adds the given roles, as the audit trail records it."""
+    return {"roles": list(roles), "groups": [], "only_these_may_approve": False, "covers_change_requests": True}
+
+
 def _audit(entity_type: str, entity_id: str) -> list[AuditEvent]:
     db = SessionLocal()
     try:
@@ -224,11 +229,11 @@ def test_a_role_list_without_duplicates_is_stored_and_read_back_with_labels(clie
         client, token, org["id"], profile["id"], "requirement",
         [STAKEHOLDER, STAKEHOLDER, {"kind": "custom", "key": custom}],
     )
-    roles = next(t for t in result["types"] if t["artefact_type"] == "requirement")["roles"]
+    roles = _entry(result, "requirement")["policy"]["roles"]
     assert sorted((r["kind"], r["key"]) for r in roles) == sorted([("project", "stakeholder"), ("custom", custom)])
     assert {r["label"] for r in roles if r["kind"] == "project"} == {"Stakeholder"}
     cleared = _set_profile(client, token, org["id"], profile["id"], "requirement", [])
-    assert next(t for t in cleared["types"] if t["artefact_type"] == "requirement")["roles"] == []
+    assert _entry(cleared, "requirement")["policy"] is None
     db = SessionLocal()
     try:
         assert db.scalars(select(GovernanceApprovalPolicy).where(GovernanceApprovalPolicy.profile_id == uuid.UUID(profile["id"]))).all() == []
@@ -241,7 +246,7 @@ def test_deleting_a_custom_role_removes_it_from_a_policy(client, admin_token):
     custom = _custom_role(client, token, org["id"])
     _set_project(client, token, project["id"], "requirement", [{"kind": "custom", "key": custom}])
     assert client.delete(f"/api/v1/orgs/{org['id']}/custom-roles/{custom}", headers=auth_headers(token)).status_code == 204
-    assert _entry(_policy(client, token, project["id"]), "requirement")["own"] == []
+    assert _entry(_policy(client, token, project["id"]), "requirement")["own"]["roles"] == []
     assert _effective(client, token, project["id"], "requirement") == []
 
 
@@ -253,11 +258,11 @@ def test_every_change_writes_one_audit_event_with_the_values_before_and_after(cl
     _set_project(client, token, project["id"], "change_request", None)
     profile_events = [e for e in _audit("governance_profile", profile["id"]) if e.action == "approval_updated"]
     assert len(profile_events) == 1
-    stakeholder = [{"role": "project:stakeholder", "name": "Stakeholder"}]
+    stakeholder = _recorded({"role": "project:stakeholder", "name": "Stakeholder"})
     assert profile_events[0].detail == {
         "name": "Regulated", "artefact_type": "requirement", "before": None, "after": stakeholder,
     }
-    member = [{"role": "project:member", "name": "Member"}]
+    member = _recorded({"role": "project:member", "name": "Member"})
     project_events = _audit("governance_approval_policy", project["id"])
     assert [e.detail for e in project_events] == [
         {"artefact_type": "change_request", "before": None, "after": member},
@@ -592,7 +597,7 @@ def test_a_child_follows_its_parents_row_until_it_sets_its_own(client, admin_tok
 
     _set_project(client, token, child["id"], "requirement", [])  # a choice of no extra approvers
     entry = _entry(_policy(client, token, child["id"]), "requirement")
-    assert entry["own"] == [] and entry["inherited_from"] is None and entry["effective"] == []
+    assert entry["own"]["roles"] == [] and entry["inherited_from"] is None and entry["effective"] == []
     assert _approve_requirement(client, child_holder, child["id"], _requirement(client, token, child["id"], "Second")).status_code == 403
 
     _set_project(client, token, child["id"], "requirement", [MEMBER])
@@ -725,7 +730,7 @@ def test_a_projects_own_rows_travel_in_its_bundle_with_a_custom_role_by_name(cli
     assert sorted((r["role"]["kind"], r["role"]["key"]) for r in _entry(copied, "requirement")["effective"]) == sorted(
         [("project", "stakeholder"), ("custom", custom)]
     )
-    assert _entry(copied, "change_request")["own"] == []
+    assert _entry(copied, "change_request")["own"]["roles"] == []
 
 
 def test_a_project_import_leaves_out_a_role_the_organisation_cannot_use_and_says_so(client, admin_token):

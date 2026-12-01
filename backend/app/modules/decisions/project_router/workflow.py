@@ -46,14 +46,13 @@ def _require_approve_permission_for_decision(
     """Sub-type-scoped `(decision, approve_baseline, subtype=<this decision's own Decision Type name>)` check (Fine-Grained
     Access Control), made through `services.approval_policy` so a role the project's approval policy names also
     satisfies it. The sub-type is known only from the loaded row, so this is a direct call rather than a
-    `require_permission` `Depends`. A server administrator is admitted, consistent with the other `require_*` checks in
-    `rbac.py`."""
+    `require_permission` `Depends`."""
     decision_type = db.get(DecisionTypeDefinition, decision.decision_type_id)
     project = project_or_404(db, project_id)
     approval_policy.require_approver(
         db, current_user, artefact_type=DECISION_ARTEFACT_TYPE, organization_id=project.organization_id,
         project_id=project_id, subtype=decision_type.name if decision_type is not None else None,
-        default=current_user.is_server_admin, denied="Insufficient permissions.",
+        denied="Insufficient permissions.",
     )
 
 

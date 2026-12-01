@@ -54,7 +54,7 @@ class CustomRoleDefinition(UUIDPKMixin, TimestampMixin, Base):
             no core-file edit required per module. Validated at the service
             layer, the same "authorization is a router/service
             concern" split this module's own docstring notes.
-        created_by: The `ORG_ADMIN` (or server admin) who created this role,
+        created_by: The `ORG_ADMIN` who created this role,
             for audit attribution independent of `AuditEvent.actor_id`,
             mirroring `UserServerRole.granted_by`'s identical rationale.
     """

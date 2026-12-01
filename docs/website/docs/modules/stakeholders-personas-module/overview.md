@@ -60,7 +60,7 @@ The module defines eight roles of its own, rather than additions to the core rol
 | Stakeholder Need | **Stakeholder Need Owner** | Project | Creates, edits and retires the project's Needs and links them to Stakeholders, Personas and Requirements. |
 | Engagement | **Engagement Owner** | Project | Logs, edits and permanently deletes the project's Engagements and manages their participants, outcomes and, with the research extras, prompts, anonymous participants and findings. |
 
-Each composes with roles that already carry equivalent authority: a server admin, an org admin, or (for a project-scoped role) the project's Project Manager can do everything the module role can. The roles don't overlap — a Stakeholder Owner can't change a Persona, and neither can change a Need or an Engagement. Every other project member can read the module's content once it's enabled.
+Each composes with roles that already carry equivalent authority: an org admin, or (for a project-scoped role) the project's Project Manager can do everything the module role can. The roles don't overlap — a Stakeholder Owner can't change a Persona, and neither can change a Need or an Engagement. Every other project member can read the module's content once it's enabled.
 
 ## In this section
 

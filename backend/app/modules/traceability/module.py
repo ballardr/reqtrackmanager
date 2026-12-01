@@ -29,7 +29,7 @@ Registered contributions:
   `manage_project_traceability` and `approve_traceability_exceptions`.
 - `policy_resolvers` and `profile_contributors`: the lifecycle policy (`lifecycle_policy`) and, with its part, the stage
   workflow policy (`stage_workflow_policy`: the organisation workflow a profile requires of stages), the approval policy
-  (`approval_policy`: the roles that may also approve a record type), the review policy (`review_policy`: the interval,
+  (`approval_policy`: the roles and groups that may approve a record type), the review policy (`review_policy`: the interval,
   reminder lead and default owner of a record type) and the baseline policy (`baseline_policy`: the checks that run before
   a baseline and the fields a record must have filled) of governance profiles and projects, each in force while its
   sub-component is effective.
@@ -263,6 +263,8 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
     ),
     managed_group_providers=(required_groups.PROVIDER,),
+    validate_org_group_deletion=approval_policy.org_group_block_message,
+    validate_project_group_deletion=approval_policy.project_group_block_message,
     hold_provider=hold.PROVIDER,
     profile_contributors=(
         ProfileContributor(

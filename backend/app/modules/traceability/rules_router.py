@@ -108,10 +108,10 @@ _org_guards = [
     Depends(require_org_module_enabled(TRACEABILITY_MODULE_KEY)),
     Depends(require_org_subcomponent_enabled(TRACEABILITY_MODULE_KEY, TRACEABILITY_RULES)),
 ]
-_org_manage = require_permission(MANAGE_ORG_TRACEABILITY, server_admin_bypass=False)
+_org_manage = require_permission(MANAGE_ORG_TRACEABILITY)
 _project_view = require_project_module_enabled(TRACEABILITY_MODULE_KEY)
 _project_part = require_project_subcomponent_enabled(TRACEABILITY_MODULE_KEY, TRACEABILITY_RULES)
-_project_manage = require_permission(MANAGE_PROJECT_TRACEABILITY, server_admin_bypass=False)
+_project_manage = require_permission(MANAGE_PROJECT_TRACEABILITY)
 
 
 def _changes(payload: RuleUpdate) -> dict[str, Any]:

@@ -70,6 +70,8 @@ export function ChangeRequestDetailPage() {
   const canVote = myRoles.includes("stakeholder") || canDecide;
   const [cr, setCr] = useState<ChangeRequest | null>(null);
   const approval = useApprovalStatus(projectId ? { projectId } : null, "change_request", cr?.id, cr?.status);
+  // Who may decide: the project manager and the approval policy's approvers, or only the latter where it says so.
+  const mayDecide = approval.status?.restricted ? approval.status.policy_approver === true : canDecide || approval.status?.policy_approver === true;
   const [requirement, setRequirement] = useState<Requirement | null>(null);
   const [orgUsers, setOrgUsers] = useState<OrgUser[]>([]);
   const [comments, setComments] = useState<Comment[]>([]);
@@ -326,7 +328,7 @@ export function ChangeRequestDetailPage() {
   let nextPromotion: LifecyclePromote | undefined;
   if (cr.status === "draft") nextPromotion = { to: "submitted", onPromote: submit };
   else if (isDecidable) {
-    nextPromotion = canDecide
+    nextPromotion = approval.offered(canDecide)
       ? approval.approve("approved", () => approve(false))
       : { to: "approved", blockedReason: strings.lifecycle.notPermitted(CHANGE_REQUEST_STATUS_LABEL.approved) };
   }
@@ -355,10 +357,10 @@ export function ChangeRequestDetailPage() {
             icon: cr.is_subscribed ? <BellOff /> : <Bell />,
             onSelect: toggleSubscription,
           },
-          isDecidable && canDecide && cr.kind === "modify_requirement" && requirement?.is_completed && {
+          isDecidable && mayDecide && !approval.blockedReason && cr.kind === "modify_requirement" && requirement?.is_completed && {
             label: strings.changeRequests.approveAndClearCompletion, onSelect: () => approve(true),
           },
-          isDecidable && canDecide && { label: strings.changeRequests.reject, danger: true, onSelect: reject },
+          isDecidable && mayDecide && { label: strings.changeRequests.reject, danger: true, onSelect: reject },
           (cr.status === "draft" || cr.status === "submitted") && { label: strings.changeRequests.withdraw, onSelect: withdraw },
         ]}
         lifecycle={{
@@ -476,7 +478,7 @@ export function ChangeRequestDetailPage() {
           </div>
         )}
         {actionError && <div style={{ color: "var(--color-danger)" }}>{actionError}</div>}
-        {isDecidable && canDecide && (
+        {isDecidable && mayDecide && (
           <TextField helpNotNeeded
             label={strings.changeRequests.decisionNote}
             value={decisionNote}

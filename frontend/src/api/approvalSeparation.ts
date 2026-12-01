@@ -56,6 +56,12 @@ export interface ApprovalStatus {
   approved_at: string | null;
   /** The caller created the record and a separate approver is required, so approval is unavailable to them. */
   needs_other_approver: boolean;
+  /** Only the approvers of the project's approval policy may approve this record type. */
+  restricted?: boolean;
+  /** The approval policy names the caller (a role they hold or a group they belong to). */
+  policy_approver?: boolean;
+  /** Why the policy leaves approval unavailable to the caller, or `null`. */
+  restriction?: string | null;
 }
 
 /** Where a record lives: a project, or the organisation that owns it. */

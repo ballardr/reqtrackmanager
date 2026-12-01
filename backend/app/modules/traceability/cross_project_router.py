@@ -29,7 +29,7 @@ from app.services.rbac import require_org_module_enabled, require_org_subcompone
 
 org_routes = APIRouter()
 
-_org_manage = require_permission(MANAGE_ORG_TRACEABILITY, server_admin_bypass=False)
+_org_manage = require_permission(MANAGE_ORG_TRACEABILITY)
 _org_guards = [
     Depends(require_org_module_enabled(TRACEABILITY_MODULE_KEY)),
     Depends(require_org_subcomponent_enabled(TRACEABILITY_MODULE_KEY, CROSS_PROJECT_TRACEABILITY)),

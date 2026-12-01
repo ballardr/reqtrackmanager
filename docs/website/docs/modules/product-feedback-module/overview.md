@@ -58,7 +58,7 @@ Three [sub-components](../overview.md#sub-component-enablement-finer-grained-tha
 | **Organisation Feedback Triager** | Organisation | The same for the organisation's inbox, and edits the organisation's scoring scheme. |
 | **Feedback List Admin** | Organisation | Edits the organisation's request channel list. |
 
-Submitting a request needs no role: any project member can, unless a project administrator restricts submission to triagers (see [Who may submit](./enhancement-request.md#who-may-submit)). A server administrator, an organisation administrator, and for project roles the Project Manager, can do everything a module role can. Every other member can read the module once it is enabled.
+Submitting a request needs no role: any project member can, unless a project administrator restricts submission to triagers (see [Who may submit](./enhancement-request.md#who-may-submit)). An organisation administrator, and for project roles the Project Manager, can do everything a module role can. Every other member can read the module once it is enabled.
 
 ## Where this fits
 

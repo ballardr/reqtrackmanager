@@ -25,6 +25,7 @@ from app.modules.compliance.tests.test_project_compliance_api import (
     _setup_published_standard_with_tree,
 )
 from tests.conftest import auth_headers, create_org_user, create_project, login
+from tests.test_scaling_shapes import _Statements
 
 TODAY = datetime.now(UTC).date()
 
@@ -319,3 +320,28 @@ def test_org_dashboard_lists_cost_a_fixed_number_of_queries_per_extra_project(cl
     more = {p: count_queries(p) for p in paths}
     for path in paths:
         assert (more[path] - few[path]) / 4 <= 1, (path, few[path], more[path])
+
+
+def test_a_project_with_nothing_to_report_costs_the_organisation_listings_no_statements(client, admin_token, org_id):
+    """Each listing visits only the projects that hold an assignment or evidence, so an organisation's many other
+    projects do not slow it."""
+    _setup_two_projects(client, admin_token, org_id)
+    listings = (
+        "non-compliant-requirements", "pending-approvals", "outstanding-required-actions", "expiring-evidence",
+        "reviews-due",
+    )
+
+    def measure() -> dict[str, int]:
+        counts = {}
+        for listing in listings:
+            url = f"{_base(org_id)}/{listing}"
+            assert client.get(url, headers=auth_headers(admin_token)).status_code == 200
+            with _Statements() as statements:
+                assert client.get(url, headers=auth_headers(admin_token)).status_code == 200
+            counts[listing] = statements.count
+        return counts
+
+    before = measure()
+    for number in range(5):
+        create_project(client, admin_token, org_id, name=f"Org Dashboard Unrelated {number}")
+    assert measure() == before

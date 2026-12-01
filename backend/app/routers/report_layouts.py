@@ -127,8 +127,8 @@ from app.services.report_styles import font_warnings
 from app.services.report_variables import describe_variables
 from app.services.report_widgets import WidgetInfo, widgets_for_organization, widgets_for_project
 
-manage_org_layouts = require_permission(MANAGE_ORG_REPORT_LAYOUTS, server_admin_bypass=False)
-manage_project_layouts = require_permission(MANAGE_PROJECT_REPORT_LAYOUTS, server_admin_bypass=False)
+manage_org_layouts = require_permission(MANAGE_ORG_REPORT_LAYOUTS)
+manage_project_layouts = require_permission(MANAGE_PROJECT_REPORT_LAYOUTS)
 """Layouts are customer content: a server administrator holds no data access inside an organisation, so neither gate bypasses for them."""
 
 org_router = APIRouter(prefix="/api/v1/orgs/{organization_id}/report-layouts", tags=["report-layouts"])

@@ -990,7 +990,7 @@ class OrgOverviewStatsOut(BaseModel):
     """The "Organisation Overview" page's stats header: project/requirement/member counts and total uploaded
     file size.
 
-    `is_full_org_total` tells the frontend which meaning the numbers have: an org admin or server admin gets
+    `is_full_org_total` tells the frontend which meaning the numbers have: an org admin gets
     the organisation's real unfiltered totals; anyone else gets counts scoped to what they can see
     (`_accessible_project_ids`, the visibility `GET /projects` uses; docs/decisions.md's "Compliance module,
     human review follow-ups" entry: "a user can't see the number of all projects if they themselves can't see

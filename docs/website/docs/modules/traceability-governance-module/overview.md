@@ -21,7 +21,7 @@ For example, an organisation requires that every project passes a requirement th
 ## What Governance is, and is not
 
 - **It sets and enforces policy.** A policy states who may approve, which states a record must pass through, how often it is reviewed and what must be true before a baseline.
-- **It adds to the product's own rules and never removes one.** Without Governance, every record type behaves as it always has; a policy can only add approvers, require states, shorten a review interval or add a baseline check.
+- **It adds to the product's own rules.** Without Governance, every record type behaves as it always has; a policy can add approvers, require states, shorten a review interval or add a baseline check. The one restriction it can make is [Only these may approve](./lifecycle-and-approval-policies.md#approval-policy).
 - **It is not a second workflow engine.** Each record type keeps its own states, locks and permissions. Governance supplies the policy that the one shared engine applies, so a record type behaves identically whichever module owns it.
 - **It does not approve anything.** No policy, tool or setting approves a record on a person's behalf.
 
@@ -70,7 +70,7 @@ The module has ten independently switchable parts, called [sub-components](../ov
 | Half | Sub-component | What it provides | Needs |
 | --- | --- | --- | --- |
 | Governance | Lifecycle policies | Required states, a ban on skipping steps and a required stage workflow, in [profiles](./profiles.md) | |
-| Governance | Approval policies | Roles that may also approve a record type | |
+| Governance | Approval policies | Roles and groups that may approve a record type, also or only | |
 | Governance | Review policies | Review interval, reminder lead and default owner | |
 | Governance | Baseline policies | Checks that run before a baseline | |
 | Governance | Governance health | The Governance health tab of Project status, and its settings | |
@@ -110,7 +110,7 @@ The module contributes four roles and five permissions, in addition to the core 
 | **Organisation Traceability Manager** | Organisation | Manage organisation traceability (profile rules and matrices, what status screens count across projects), and manage project traceability in every project |
 | **Traceability Manager** | Project | Manages the project's traceability rules and matrices |
 
-A holder of either governance permission can add approvers through an approval policy, including a role they hold themselves: see [Approval policy](./lifecycle-and-approval-policies.md#approval-policy).
+A holder of either governance permission can add approvers through an approval policy, including a role or group that includes them: see [Approval policy](./lifecycle-and-approval-policies.md#approval-policy).
 
 Organisation administrators hold the organisation permissions, and project administrators and managers hold the two project management permissions within their project. Any project member can read a project's governance policy, health and traceability rules. Roles are described in [Roles, groups and access control](../../concepts/roles-groups-and-access-control.md) and [Role management](../../core-features/role-management.md).
 

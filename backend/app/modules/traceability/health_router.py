@@ -27,8 +27,10 @@ from app.database import get_db
 from app.models.organization import Organization
 from app.models.project import Project
 from app.models.user import User
-from app.modules.traceability import health
+from app.modules import registry
+from app.modules.traceability import approval_policy, health
 from app.modules.traceability._shared import (
+    APPROVAL_POLICIES,
     GOVERNANCE_HEALTH,
     MANAGE_ORG_GOVERNANCE,
     MANAGE_PROJECT_GOVERNANCE,
@@ -36,6 +38,7 @@ from app.modules.traceability._shared import (
 )
 from app.modules.traceability.enums import HEALTH_INTERVAL_HOURS
 from app.modules.traceability.schemas import (
+    HealthApprovalWarningOut,
     HealthCategoryOut,
     HealthCheckOut,
     HealthChecksOut,
@@ -64,10 +67,10 @@ org_routes = APIRouter()
 project_routes = APIRouter()
 
 _org_module_on = require_org_module_enabled(TRACEABILITY_MODULE_KEY)
-_org_manage = require_permission(MANAGE_ORG_GOVERNANCE, server_admin_bypass=False)
+_org_manage = require_permission(MANAGE_ORG_GOVERNANCE)
 _org_guards = [Depends(_org_module_on), Depends(require_org_subcomponent_enabled(TRACEABILITY_MODULE_KEY, GOVERNANCE_HEALTH))]
 _health_view = require_project_subcomponent_enabled(TRACEABILITY_MODULE_KEY, GOVERNANCE_HEALTH)
-_manage = require_permission(MANAGE_PROJECT_GOVERNANCE, server_admin_bypass=False)
+_manage = require_permission(MANAGE_PROJECT_GOVERNANCE)
 
 
 def _percent(done: int, total: int) -> int | None:
@@ -87,12 +90,26 @@ def _can_manage(db: Session, project: Project, user: User) -> bool:
     return permission_satisfied(get_effective_permissions(db, user.id, project_id=project.id), MANAGE_PROJECT_GOVERNANCE)
 
 
+def _approval_warnings(db: Session, project: Project) -> list[HealthApprovalWarningOut]:
+    """The record types nobody in the project can approve; none while the approval policy part is off."""
+    if not registry.is_module_subcomponent_enabled(db, project.id, TRACEABILITY_MODULE_KEY, APPROVAL_POLICIES):
+        return []
+    return [
+        HealthApprovalWarningOut(
+            artefact_type=gate.artefact_type, label=reading_terms.type_name(gate.artefact_type, gate.label),
+            approvers=names,
+        )
+        for gate, names in approval_policy.restrictions_without_approver(db, project)
+    ]
+
+
 def _view_out(
     db: Session, project: Project, user: User, settings: health.EffectiveSettings, view: health.HealthView,
 ) -> HealthOut:
     """A health view as the API shape."""
     checks = view.checks
     return HealthOut(
+        approval_warnings=_approval_warnings(db, project),
         mode=settings.mode, source=view.source, computed_at=view.computed_at, stale=view.stale,
         can_refresh=settings.mode.is_snapshot and _can_manage(db, project, user),
         categories=[

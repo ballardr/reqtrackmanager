@@ -38,8 +38,16 @@ from app.models.project import Project, ProjectStage, StageReviewResponse
 from app.models.requirement import Requirement, RequirementVersion
 from app.models.stage_workflow import ComponentStageState, StageWorkflowPhase
 from app.models.user import User
-from app.modules.seams import BaselinePolicy, DueReview, GovernanceSeam, ReminderMark, ReviewAdapter, ReviewReminder
-from app.services import governance_seams
+from app.modules.seams import (
+    ApprovalPolicy,
+    BaselinePolicy,
+    DueReview,
+    GovernanceSeam,
+    ReminderMark,
+    ReviewAdapter,
+    ReviewReminder,
+)
+from app.services import approval_policy, governance_seams
 from app.services.audit import log_event
 from app.services.baseline import BaselineRefused
 from app.services.codes import qualify
@@ -62,7 +70,9 @@ def auto_approve_overdue_stage_reviews(db: Session) -> None:
     resolve manually. A workflow with no locked phase has nothing to approve
     into, so its stages are left alone. A stage whose move is refused by a check of the project's baseline policy
     (`services.baseline.BaselineRefused`) is left in review with nothing approved, retried by the next sweep, and its
-    project managers are told once for each distinct set of failures (`_notify_baseline_refused`).
+    project managers are told once for each distinct set of failures (`_notify_baseline_refused`). Where only the
+    approval policy's approvers may approve requirements, nothing is approved automatically: the stage stays in review
+    and its project managers are told who may move it.
     """
     now = datetime.now(UTC)
     overdue_stages = db.scalars(
@@ -98,6 +108,11 @@ def auto_approve_overdue_stage_reviews(db: Session) -> None:
         target = first_phase_of_kind(phases, StagePhaseKind.LOCKED, current.sort_order if current else -1)
         if target is None:
             continue
+        restricted = approval_policy.restriction(db, project.id, "requirement")
+        if restricted is not None:
+            # The deadline passing is not an approval by a named approver, so one of them moves the stage.
+            _notify_awaiting_approver(db, project, stage, restricted, manager_ids)
+            continue
         try:
             with db.begin_nested():
                 move_stage(
@@ -122,6 +137,44 @@ def auto_approve_overdue_stage_reviews(db: Session) -> None:
                 )
 
     db.commit()
+
+
+def _notify_awaiting_approver(
+    db: Session, project: Project, stage: ProjectStage, restricted: ApprovalPolicy, manager_ids: set[UUID],
+) -> None:
+    """Tells a project's managers that `stage` passed its review deadline and waits for a named approver.
+
+    Sent once for each distinct list of approvers: the daily sweep stays silent while the stage already has a notice
+    with the same text. Flushed, not committed.
+
+    Args:
+        db: An active database session.
+        project: The project.
+        stage: The stage that stays in review.
+        restricted: The project's restriction on approving requirements.
+        manager_ids: The project's managers.
+    """
+    body = (
+        "The review deadline passed with no objections. The stage is not approved automatically. "
+        f"{approval_policy.restriction_message(db, project.organization_id, restricted)}"
+    )
+    already = db.scalar(
+        select(Notification.id).where(
+            Notification.type == NotificationType.STAGE_BASELINE_REFUSED.value,
+            Notification.entity_id == str(stage.id), Notification.body == body,
+        ).limit(1)
+    )
+    if already is not None:
+        return
+    for user_id in sorted(manager_ids):
+        manager = db.get(User, user_id)
+        if manager is not None:
+            notify(
+                db, manager, notification_type=NotificationType.STAGE_BASELINE_REFUSED,
+                title=f"{project.name}: {stage.name} awaits an approver", body=body,
+                project_id=project.id, entity_type="project_stage", entity_id=str(stage.id),
+            )
+    db.flush()
 
 
 def _managers_are_notified(db: Session, project: Project) -> bool:

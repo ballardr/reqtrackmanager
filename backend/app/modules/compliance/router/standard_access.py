@@ -19,7 +19,7 @@ from app.models.module_role import GroupModuleRole, UserModuleRole
 from app.models.notification import NotificationType
 from app.models.organization import OrgGroup
 from app.models.user import User
-from app.modules.compliance.router._shared import _get_standard_or_404, _require_standard_manage, _require_view
+from app.modules.compliance.router._shared import _get_standard_or_404, _require_standard_grant, _require_view
 from app.modules.compliance.schemas import (
     ComplianceStandardGroupMemberOut,
     ComplianceStandardGroupRoleAssign,
@@ -107,7 +107,7 @@ def list_standard_members(
 )
 def assign_standard_member_role(
     organization_id: UUID, standard_id: UUID, user_id: UUID, payload: ComplianceStandardMemberRoleAssign,
-    current_user: User = Depends(_require_standard_manage), db: Session = Depends(get_db),
+    current_user: User = Depends(_require_standard_grant), db: Session = Depends(get_db),
 ):
     """Grants a direct `standards_manager`/`standards_contributor` role on
     this standard — manager-tier-only, mirroring `assign_org_
@@ -158,7 +158,7 @@ def assign_standard_member_role(
 )
 def revoke_standard_member_role(
     organization_id: UUID, standard_id: UUID, user_id: UUID, role_key: str,
-    current_user: User = Depends(_require_standard_manage), db: Session = Depends(get_db),
+    current_user: User = Depends(_require_standard_grant), db: Session = Depends(get_db),
 ):
     """Revokes a direct standard-scoped role grant — blocks
     removing this standard's *last remaining* `standards_manager` grant
@@ -215,7 +215,7 @@ def revoke_standard_member_role(
 @router.post("/standards/{standard_id}/group-roles", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(refuse_personal_access_token)])
 def assign_standard_group_role(
     organization_id: UUID, standard_id: UUID, payload: ComplianceStandardGroupRoleAssign,
-    current_user: User = Depends(_require_standard_manage), db: Session = Depends(get_db),
+    current_user: User = Depends(_require_standard_grant), db: Session = Depends(get_db),
 ):
     """Grants a `standards_manager`/`standards_contributor` role on this
     standard to every (transitive) member of an org group (`GroupModuleRole`) — the group-grant counterpart to `assign_
@@ -255,7 +255,7 @@ def assign_standard_group_role(
 )
 def revoke_standard_group_role(
     organization_id: UUID, standard_id: UUID, org_group_id: UUID, role_key: str,
-    current_user: User = Depends(_require_standard_manage), db: Session = Depends(get_db),
+    current_user: User = Depends(_require_standard_grant), db: Session = Depends(get_db),
 ):
     """Revokes a `GroupModuleRole` grant on this standard — same "last standards_manager" floor guard as `revoke_
     standard_member_role`, extended one direction further: removing this

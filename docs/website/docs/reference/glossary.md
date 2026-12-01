@@ -32,7 +32,7 @@ A short plain-text message written by a server administrator (for the whole plat
 
 #### Approval policy
 
-A governance setting that names roles which may also approve a record type. It only adds approvers and never removes a default one. See [Lifecycle and approval policies](../modules/traceability-governance-module/lifecycle-and-approval-policies.md#approval-policy).
+A governance setting that names the roles and groups that may approve a record type, either beside its usual approvers (**May also approve**) or alone (**Only these may approve**). See [Lifecycle and approval policies](../modules/traceability-governance-module/lifecycle-and-approval-policies.md#approval-policy).
 
 #### Attach point
 

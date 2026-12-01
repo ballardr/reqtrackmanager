@@ -4,7 +4,7 @@ Module: routers.orgs.custom_roles
 Fine-Grained Access Control: the permission vocabulary listing, `CustomRoleDefinition` CRUD and its
 user/group grant endpoints.
 
-`CustomRoleDefinition` create/update/delete is `ORG_ADMIN`-only (`require_org_admin_or_server_admin`) and
+`CustomRoleDefinition` create/update/delete is `ORG_ADMIN`-only and
 never delegable through a permission atom (no "manage custom roles" atom exists); only the grant endpoints
 (assigning a defined role to a user or group) also accept a `grant_roles` holder, via
 `app.services.rbac.require_org_admin_or_grant_roles`.
@@ -43,14 +43,14 @@ from app.services.custom_role_presets import PRESETS
 from app.services.managed_grants import ORG_GROUP, require_role_change_allowed, requirements_naming_custom_role
 from app.services.notifications import notify
 from app.services.permissions import get_all_permissions, validate_permission_key
-from app.services.rbac import require_org_admin_or_grant_roles, require_org_admin_or_server_admin, require_org_role
+from app.services.rbac import require_org_admin_or_grant_roles, require_org_role
 
 router = APIRouter(tags=["organizations-custom-roles"])
 
 # Any real org role may see the permission vocabulary and the defined custom roles: the same "structure, not
 # content" gate as `list_org_module_roles` (`routers.orgs.membership`). A `grant_roles` holder needs it to know
 # what is grantable, and it is no more sensitive than the fixed/module role option lists;
-# `require_org_admin_or_server_admin` would block that holder from seeing what they can grant.
+# an administrator-only gate would block that holder from seeing what they can grant.
 _VIEW_ROLES = (OrgRole.ORG_ADMIN, OrgRole.PROJECT_CREATOR, OrgRole.MEMBER)
 
 
@@ -172,7 +172,7 @@ def list_org_permissions(
 @router.get("/{organization_id}/custom-role-presets", response_model=list[CustomRolePresetOut])
 def list_custom_role_presets(
     organization_id: UUID,
-    current_user: User = Depends(require_org_admin_or_server_admin),
+    current_user: User = Depends(require_org_role(OrgRole.ORG_ADMIN)),
     db: Session = Depends(get_db),
 ):
     """Lists the ready-made custom roles the Role Management form can start from
@@ -249,10 +249,10 @@ def get_custom_role(
 def create_custom_role(
     organization_id: UUID,
     payload: CustomRoleDefinitionCreate,
-    current_user: User = Depends(require_org_admin_or_server_admin),
+    current_user: User = Depends(require_org_role(OrgRole.ORG_ADMIN)),
     db: Session = Depends(get_db),
 ):
-    """Defines a new organisation-scoped custom role (`ORG_ADMIN`/server-admin only, never delegable via
+    """Defines a new organisation-scoped custom role (`ORG_ADMIN` only, never delegable via
     `grant_roles`; no "manage custom roles" permission atom exists).
 
     400 on an invalid `scope` or a permission key not valid for this organisation
@@ -303,11 +303,11 @@ def update_custom_role(
     organization_id: UUID,
     role_id: UUID,
     payload: CustomRoleDefinitionUpdate,
-    current_user: User = Depends(require_org_admin_or_server_admin),
+    current_user: User = Depends(require_org_role(OrgRole.ORG_ADMIN)),
     db: Session = Depends(get_db),
 ):
     """Partial update of a custom role's name/description/scope/permission
-    set — same `ORG_ADMIN`/server-admin-only gate and validation as
+    set — same `ORG_ADMIN`-only gate and validation as
     `create_custom_role`. `permissions`, when given, replaces the role's
     entire permission set (see `CustomRoleDefinitionUpdate`'s docstring).
     Audit-logged with only the fields that actually changed."""
@@ -379,10 +379,10 @@ def update_custom_role(
 def delete_custom_role(
     organization_id: UUID,
     role_id: UUID,
-    current_user: User = Depends(require_org_admin_or_server_admin),
+    current_user: User = Depends(require_org_role(OrgRole.ORG_ADMIN)),
     db: Session = Depends(get_db),
 ):
-    """Deletes a custom role definition, `ORG_ADMIN`/server-admin only.
+    """Deletes a custom role definition, `ORG_ADMIN` only.
     Cascades to its `CustomRolePermission`/`UserCustomRoleGrant`/
     `GroupCustomRoleGrant`/`ProjectGroupCustomRoleGrant` rows via their
     `ondelete="CASCADE"` foreign keys (`app.models.custom_role`) — no manual

@@ -83,7 +83,7 @@ A project's effective policy is built in this order, for each kind of policy:
 3. The project's **own** settings, or those of its nearest ancestor project when it has none.
 4. The built-in default of the record type.
 
-Policy only adds. Required states unite across every source, the shortest review interval and the longest reminder lead win, approver roles unite, baseline checks unite, required groups and their roles unite, and traceability rules and matrices accumulate. A project's own setting never relaxes a profile, and every page names the source of each value, as a profile name, *This project* or *Parent project*.
+Policy only adds. Required states unite across every source, the shortest review interval and the longest reminder lead win, approver roles and groups unite (where a source says only its approvers may approve, only those sources count), baseline checks unite, required groups and their roles unite, and traceability rules and matrices accumulate. A project's own setting never relaxes a profile, and every page names the source of each value, as a profile name, *This project* or *Parent project*.
 
 ## Changing and removing a profile
 
@@ -95,6 +95,6 @@ A profile travels in the organisation's export with its targets, exemptions and 
 
 | Action | Permission |
 | --- | --- |
-| Create, change and delete a profile, set targets, add or remove an exemption | **Manage organisation governance**, with the module on. A server administrator has no bypass |
+| Create, change and delete a profile, set targets, add or remove an exemption | **Manage organisation governance**, with the module on. |
 | Opt a project in or out of a profile | **Manage project governance** |
 | Read the profiles that reach a project | Any project member |

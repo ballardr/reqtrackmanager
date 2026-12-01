@@ -12,12 +12,12 @@ moved here from Module 5 Phase 1, and the requests in
 [issue #41](https://github.com/ballardr/reqtrackmanager/issues/41) (Q18). This plan replaces the former separate Module 7
 and Module 8 plans; Module 8 is no longer a separate number.
 
-**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28; Phases 15 and 16 done 2026-11-29; Phases 17 to 22 done 2026-11-30; Phases 23, 24, 24b and 24c done 2026-12-01. Phases 20 to 28 added 2026-11-30 from a review of the built screens (Q32 to Q36); the local CI test review moved from Phase 20 to Phase 29. Phases 26 to 29 (project policy control, project-owned profiles, policy and setup files) added 2026-12-01 from a further review (Q37 to Q40); the UI review, MCP verification, security review and local CI test review moved to Phases 30 to 33. **Decision tags:** every
+**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28; Phases 15 and 16 done 2026-11-29; Phases 17 to 22 done 2026-11-30; Phases 23, 24, 24b, 24c and 25 done 2026-12-01. Phases 20 to 28 added 2026-11-30 from a review of the built screens (Q32 to Q36); the local CI test review moved from Phase 20 to Phase 29. Phases 26 to 29 (project policy control, project-owned profiles, policy and setup files) added 2026-12-01 from a further review (Q37 to Q40); the UI review, MCP verification, security review and local CI test review moved to Phases 30 to 33. **Decision tags:** every
 decision says `Decided by: User` or `Decided by: Agent`.
 
 ## Status / Resume Here
 
-29 / 38 phases complete. Phase 25 is next. Phases 20 to 30 are worked one at a time, each started on request; 31 to 33 close the plan.
+30 / 38 phases complete. Phase 26 is next. Phases 20 to 30 are worked one at a time, each started on request; 31 to 33 close the plan.
 
 | # | Phase | Half | Status |
 |---|-------|------|--------|
@@ -50,7 +50,7 @@ decision says `Decided by: User` or `Decided by: Agent`.
 | 24 | Required groups in governance profiles (membership and access) | Governance | [x] Done 2026-12-01 |
 | 24b | Enforced profiles keep the module switched on | Governance | [x] Done 2026-12-01 |
 | 24c | Auditable governance changes and authority over required groups | both | [x] Done 2026-12-01 |
-| 25 | Groups as approvers, with an "only these may approve" option | Governance | [ ] Not started |
+| 25 | Groups as approvers, with an "only these may approve" option | Governance | [x] Done 2026-12-01 |
 | 26 | Organisation control over project-defined policies | both | [ ] Not started |
 | 27 | Project-owned governance profiles | Governance | [ ] Not started |
 | 28 | Export and import of policies | both | [ ] Not started |
@@ -1576,7 +1576,7 @@ readable, and access through required groups follows the right to grant it unles
 - **For Phase 32:** choices carried by a project bundle or template copy are not checked.
 - **For Phase 33:** the required groups browser test failed once in a combined run and was not reproduced.
 
-## Phase 25 — Groups as approvers, and "only these may approve"
+## Phase 25 — Groups as approvers, and "only these may approve" (done 2026-12-01)
 
 **Scope** (Q33), needs Phase 24:
 
@@ -1602,6 +1602,26 @@ that, and the screen's help says so. Identify, verify, remediate review recorded
 
 **Why / risk / outcome:** an additional approver cannot force sign-off by a specific team. Risk: records nobody can
 approve. Outcome: an organisation can reserve approval of a record type to a named group.
+
+**Built (account in `docs/decisions.md`, "Module 7 Phase 25"; contract in `docs/modules.md` §4l17):**
+
+- **Decided by: User** at the start of the phase: any "only" source wins, as proposed; a stage past its review deadline is
+  not approved automatically under a restriction; **no server administrator bypass** (against the proposal of leaving it);
+  loosening needs a signed-in person, so MCP only tightens; a change request that changes requirements needs a
+  requirement approver unless the policy's author switches that off.
+- **Added scope, done first (Decided by: User):** the server administrator flag gave write access inside organisations
+  the person did not belong to, against requirement I-M-05. Removed from every access and approval check; join as
+  administrator, disable and enable, and role granting kept. Account in `docs/decisions.md`, "Server administrator role
+  removed from every access check".
+- Groups in approval policies (organisation, project, a profile's required group), the restriction at every approval
+  path, a warning where nobody can approve, a block on deleting a named group, bundles, MCP tool fields, demo data,
+  stories, a browser test and documentation.
+- **For Phase 30:** screenshots of the approval dialog, the project's Approval policy with a restriction and the Health
+  warning; the profile Approval tab has a new Rule column.
+- **For Phase 31:** exercise the four approval policy tools with their new fields, including a refused loosening.
+- **For Phase 32:** switching the approval part or module off with a token is not guarded (Known Gap 16); membership of
+  a named group changed with a token changes who approves.
+- **For Phase 33:** the server administrator isolation walk takes about five minutes.
 
 ## Phase 26 — Organisation control over project-defined policies
 

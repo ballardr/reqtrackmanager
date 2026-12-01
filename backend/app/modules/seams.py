@@ -236,17 +236,39 @@ class ManagedGroupProvider:
 
 
 @dataclass(frozen=True)
+class ApproverGroup:
+    """A group named by an approval policy: its effective members may approve.
+
+    Attributes:
+        kind: `org_group` (an organisation group) or `project_group` (a project's group).
+        group_id: The group.
+        name: Its name, for messages and screens.
+    """
+
+    kind: Literal["org_group", "project_group"]
+    group_id: uuid.UUID
+    name: str
+
+
+@dataclass(frozen=True)
 class ApprovalPolicy:
-    """What governance policy adds to the approval check of one record type in one project: the answer of
+    """What governance policy says about the approval check of one record type in one project: the answer of
     `GovernanceSeam.APPROVAL` (`services.approval_policy` reads it at every approval path).
 
     Attributes:
-        roles: Roles whose holders may also approve the type, beside whoever the type's own check already admits. A
-            policy only adds ways to satisfy the check: it never removes the type's default approvers, and the approval
-            separation rule still applies to everyone it admits. The roles of several sources are merged by union.
+        roles: Roles whose holders may approve the type.
+        groups: Groups whose effective members may approve the type.
+        only: `False`: the roles and groups are more approvers beside whoever the type's own check admits. `True`: nobody
+            else may approve, so the type's own check and its `approve_baseline` permission no longer admit anyone; with no
+            role and no group, nobody may. The approval separation rule applies either way.
+        change_requests: With `only`, whether approving a change request that changes records of the type also needs the
+            person to be one of these approvers.
     """
 
     roles: tuple[ApproverRole, ...] = ()
+    groups: tuple[ApproverGroup, ...] = ()
+    only: bool = False
+    change_requests: bool = False
 
 
 @dataclass(frozen=True)

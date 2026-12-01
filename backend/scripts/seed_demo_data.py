@@ -1876,6 +1876,11 @@ def seed_governance_profiles(
         json={"org_group_id": assurance.json()["id"], "roles": [{"kind": "project", "key": "member"}]},
         headers=headers, timeout=60,
     ).raise_for_status()
+    # The group may accept risks beside the Risk Acceptors.
+    httpx.put(
+        f"{base}/{enforced.json()['id']}/approval/risk",
+        json={"groups": [{"kind": "org_group", "id": assurance.json()["id"]}]}, headers=headers, timeout=30,
+    ).raise_for_status()
     httpx.post(
         f"{base}/{engineering.json()['id']}/required-groups",
         json={"group_name": "Engineering review board", "roles": [{"kind": "project", "key": "member"}]},
@@ -1890,6 +1895,12 @@ def seed_governance_profiles(
     safety.raise_for_status()
     httpx.put(
         f"{base}/{safety.json()['id']}/lifecycle/skip", json={"forbidden": True}, headers=headers, timeout=30,
+    ).raise_for_status()
+    # Where a project takes up the safety case, only Safety Assurance may approve its decisions.
+    httpx.put(
+        f"{base}/{safety.json()['id']}/approval/decision",
+        json={"groups": [{"kind": "org_group", "id": assurance.json()["id"]}], "only_these_may_approve": True},
+        headers=headers, timeout=30,
     ).raise_for_status()
     httpx.post(
         f"{base}/{safety.json()['id']}/rules",
@@ -5201,7 +5212,8 @@ def main() -> None:
     print("    - Its own 'Stakeholders' group is defined as Falcon-3's direct members"
           " (the project-referencing group mechanism, see docs/decisions.md)")
     print("  Traceability & Governance (enabled org-wide): three governance profiles. The Enforced one requires the"
-          " organisation group Safety Assurance and the Default one gives every project an Engineering review board group."
+          " organisation group Safety Assurance (which may also accept risks, and alone approves decisions under the opt-in"
+          " Safety case profile) and the Default one gives every project an Engineering review board group."
           " Falcon-3 adds its own baseline policy"
           " to the Enforced profile's, has a Preliminary Design baseline that passed its checks, and one draft requirement"
           " with no description that now fails the Required fields check (the Governance health tab of Project status, and the baseline preview"

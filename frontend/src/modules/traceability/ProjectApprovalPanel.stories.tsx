@@ -5,7 +5,7 @@ import { api } from "../../api/client";
 import { expectStressStable } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
 import { withRouter, withToast } from "../../testing/storybook-helpers";
-import { projectApproval } from "./approvalFixtures";
+import { projectApproval, restrictedProjectApproval } from "./approvalFixtures";
 import { ProjectApprovalPanel } from "./ProjectApprovalPanel";
 
 const PROJECT_ID = "project-1";
@@ -36,6 +36,20 @@ export const ShowsEffectiveApproversAndSources: Story = {
   },
 };
 
+/** A restriction names who set it, marks the approvers it ignores and warns when nobody can approve. */
+export const ShowsARestriction: Story = {
+  beforeEach: () => {
+    spyOn(api, "get").mockResolvedValue(restrictedProjectApproval());
+  },
+  play: async ({ canvasElement }) => {
+    const table = within(await within(canvasElement).findByRole("table", { name: "Approval policy by record type" }));
+    await expect(table.getByText("Only these may approve")).toBeInTheDocument();
+    await expect(table.getByText("Set by Regulated work")).toBeInTheDocument();
+    await expect(table.getByText("This project (ignored)")).toBeInTheDocument();
+    await expect(table.getByText("Nobody can approve")).toBeInTheDocument();
+  },
+};
+
 /** Saving the project's own roles sends them and shows the response. */
 export const SavesTheProjectsOwnRoles: Story = {
   beforeEach: () => {
@@ -47,10 +61,13 @@ export const SavesTheProjectsOwnRoles: Story = {
     await userEvent.click(await within(canvasElement).findByRole("button", { name: "Actions for Strategy approvers" }));
     await userEvent.click(await body.findByRole("menuitem", { name: "Edit approvers" }));
     const dialog = within(await body.findByRole("dialog", { name: "Approvers: Strategy" }));
-    await userEvent.click(dialog.getByRole("button", { name: "Additional approvers" }));
-    await userEvent.click(await body.findByRole("checkbox", { name: "Additional approvers: Governance Manager" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Approver roles" }));
+    await userEvent.click(await body.findByRole("checkbox", { name: "Approver roles: Governance Manager" }));
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${URL}/strategy`, { roles: [{ kind: "module", key: "traceability:governance_manager" }] }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${URL}/strategy`, {
+      roles: [{ kind: "module", key: "traceability:governance_manager" }], groups: [], only_these_may_approve: false,
+      covers_change_requests: true,
+    }));
     await expect(await body.findByText("Approvers of Strategy saved.")).toBeInTheDocument();
   },
 };
@@ -116,8 +133,12 @@ export const LongText: Story = {
       return projectApproval({
         types: ["Risk", "Decision", "Requirement"].map((label, i) => ({
           artefact_type: `type-${i}`, label: isLong ? `${long} ${i}` : label, module_key: "", own: null,
+          only_these_may_approve: true, restricted_by: [isLong ? long : "Profile"], covers_change_requests: false, no_approver: true,
           inherited_from: isLong ? `Programme ${word}` : "Alpha",
-          effective: [{ role: { kind: "custom" as const, key: `r${i}`, label: isLong ? word : "Lead" }, sources: [isLong ? long : "Profile"] }],
+          effective: [{
+            role: { kind: "custom" as const, key: `r${i}`, label: isLong ? word : "Lead" }, group: null,
+            sources: [isLong ? long : "Profile"], applies: true,
+          }],
         })),
       });
     });

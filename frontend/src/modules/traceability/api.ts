@@ -9,7 +9,7 @@
 import { api } from "../../api/client";
 import type {
   AccessPreview,
-  ApproverRole,
+  ApprovalPolicyValues,
   BaselineFields,
   BaselineKind,
   BaselinePreview,
@@ -92,8 +92,8 @@ export const profileApi = {
 
   approval: (organizationId: string, profileId: string) =>
     api.get<ProfileApproval>(`${profileUrl(organizationId, profileId)}/approval`),
-  setApprovalRoles: (organizationId: string, profileId: string, artefactType: string, roles: ApproverRole[]) =>
-    api.put<ProfileApproval>(`${profileUrl(organizationId, profileId)}/approval/${artefactType}`, { roles }),
+  setApprovalPolicy: (organizationId: string, profileId: string, artefactType: string, policy: ApprovalPolicyValues) =>
+    api.put<ProfileApproval>(`${profileUrl(organizationId, profileId)}/approval/${artefactType}`, policy),
 
   review: (organizationId: string, profileId: string) =>
     api.get<ProfileReview>(`${profileUrl(organizationId, profileId)}/review`),
@@ -140,9 +140,9 @@ export const projectGovernanceApi = {
     api.post<AccessPreview>(`${projectBase(projectId)}/profiles/${profileId}/access-preview`, { opted_in: optedIn }),
 
   approval: (projectId: string) => api.get<ProjectApproval>(`${projectBase(projectId)}/approval-policies`),
-  /** Sets the project's own roles for a type; `null` follows the nearest ancestor project. */
-  setApprovalRoles: (projectId: string, artefactType: string, roles: ApproverRole[] | null) =>
-    api.put<ProjectApproval>(`${projectBase(projectId)}/approval-policies/${artefactType}`, { roles }),
+  /** Sets the project's own approvers of a type; `null` follows the nearest ancestor project. */
+  setApprovalPolicy: (projectId: string, artefactType: string, policy: ApprovalPolicyValues | null) =>
+    api.put<ProjectApproval>(`${projectBase(projectId)}/approval-policies/${artefactType}`, policy ?? { roles: null }),
 
   review: (projectId: string) => api.get<ProjectReview>(`${projectBase(projectId)}/review-policies`),
   /** Sets the project's own review settings for a type; `null` follows the nearest ancestor project. */

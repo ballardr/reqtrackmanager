@@ -182,7 +182,7 @@ def get_risk_in_project(db: Session, project_id: uuid.UUID, risk_id: uuid.UUID) 
 
 def require_risk_manage(db: Session, current_user: User, project: Project) -> None:
     """Gate for edit/archive/attachment/project-type actions: the project
-    `risk_manager` role (composing with server admin, org admin and project
+    `risk_manager` role (composing with org admin and project
     manager) or an FGAC `(risk, manage)` grant.
 
     Raises:
@@ -200,7 +200,7 @@ def require_risk_manage(db: Session, current_user: User, project: Project) -> No
 
 def require_risk_accept(db: Session, current_user: User, project: Project) -> None:
     """Gate for moving a risk to `ACCEPTED`, made through `services.approval_policy`: the project `risk_acceptor` role
-    (composing with server admin, org admin and project manager), an FGAC `(risk, approve_baseline)` grant or a role the
+    (composing with org admin and project manager), an FGAC `(risk, approve_baseline)` grant or a role the
     project's approval policy names. `risk_manager` alone does not suffice: accepting residual risk is a separate
     sign-off from managing the risk.
 
@@ -218,7 +218,7 @@ def require_risk_accept(db: Session, current_user: User, project: Project) -> No
 
 def require_risk_type_admin(db: Session, current_user: User, *, organization_id: uuid.UUID) -> None:
     """Gate for org-level Risk type CRUD (`risk_type_admin`, composing with
-    server admin and org admin).
+    org admin).
 
     Raises:
         HTTPException: 403 if the caller lacks it.

@@ -6,7 +6,7 @@ model in `test_custom_roles.py`.
 Covers: the static fixed-role mapping (no behaviour change for an org without
 custom roles), direct and group custom-role grants at `"org"` and `"project"`
 scope (with tenant isolation), `ModuleRoleDefinition.permissions`, the sub-type
-wildcard rule, and `require_permission` (server-admin bypass, path-derived scope
+wildcard rule, and `require_permission` (no server-admin bypass, path-derived scope
 resolution, 403 on insufficient permission).
 """
 
@@ -425,30 +425,24 @@ def test_permission_satisfied_wildcard_composition():
 # --- `require_permission` dependency ------------------------------------------
 
 
-def test_require_permission_server_admin_bypasses(client, admin_token):
-    """A route declaring an `organization_id` path parameter, as every real
-    caller does, still needs one even for a server admin (scope resolution runs
-    ahead of the `is_server_admin` check, so the "no scope
-    path parameter at all" construction error below now fires for every
-    caller, not only a non-admin — see `test_require_permission_raises_
-    construction_error_without_scope_path_param`); the admin bypass itself
-    is unaffected once a scope resolves."""
+def test_require_permission_gives_a_server_admin_no_bypass(client, admin_token):
+    """The server administrator role gives no access to data within an organisation (I-M-05): without a role there, a
+    server admin is refused like anyone else."""
+    org, _ = create_org_admin_in(client, admin_token, "Require Permission Server Admin Org")
     db = SessionLocal()
     try:
         admin_user = db.query(User).filter(User.email == "admin@example.com").first()
         dependency = require_permission("grant_roles")
-        result = dependency(
-            request=_FakeRequest(path_params={"organization_id": str(uuid_lib.uuid4())}),
-            current_user=admin_user, db=db,
-        )
-        assert result.id == admin_user.id
+        with pytest.raises(HTTPException) as refused:
+            dependency(request=_FakeRequest(path_params={"organization_id": org["id"]}), current_user=admin_user, db=db)
+        assert refused.value.status_code == 403
     finally:
         db.close()
 
 
 def test_require_permission_module_frame_scope_mismatch_403s_even_for_server_admin(client, admin_token):
     """`_enforce_module_frame_
-    scope` must run, and 403, before the `is_server_admin` bypass — the
+    scope` must run, and 403, before the permission check — the
     same invariant `test_require_module_role_scope_mismatch_403s_even_for_
     server_admin` (test_module_frontend_integration.py) already pins for
     `require_module_role`. `require_permission`'s own `Depends(get_current_

@@ -12,7 +12,7 @@ sidebar_position: 63
 - **Traceability columns are not sortable.** The **Traceability** and link columns on a record list cannot be sorted by; use the record status view on the Traceability page's **Coverage** tab to order records by status.
 - **A project's lifecycle policy has no Governance screen of its own.** It is set on the existing [Lifecycles](../../core-features/lifecycles.md) page, which names the profile behind each required state.
 - **Custom record states.** An organisation cannot define its own states for a record type. Each type keeps its states, locks and checks; a project's stage and component phases are the one exception, because they follow the kind of phase a [workflow](../../core-features/stages-and-baselining.md) defines.
-- **No minimum number of approvers.** An approval policy adds roles that may approve; it cannot require two approvals.
+- **No minimum number of approvers.** An approval policy says who may approve; it cannot require two approvals.
 - **Review interval is applied to Requirements, Risks and Traceability exceptions.** For the other record types with a review schedule, the interval has no effect; the reminder lead and default owner do.
 
 ## By design
@@ -20,10 +20,10 @@ sidebar_position: 63
 - **Disabling traceability never disables links.** Linking is core; the module only reads links.
 - **Rules and matrices count what exists now.** Nothing is stored for a past date.
 - **Exceptions take no links.** An exception names its record and rule in its own fields.
-- **An approval policy editor can make themselves an approver.** A holder of a governance permission can name a role they hold. Approval separation still applies, and each change is audited.
-- **Policy only adds.** A project cannot relax an organisation's profile, and a profile cannot remove a default approver.
+- **An approval policy editor can make themselves an approver.** A holder of a governance permission can name a role they hold or a group they belong to. Approval separation still applies, and each change is audited.
+- **A project cannot relax an organisation's profile.** Policy otherwise only adds; the one restriction is **Only these may approve** on an approval policy.
 - **The right to grant a required group's roles is not checked by default.** An organisation administrator [switches it on](./required-groups.md#the-right-to-grant-a-groups-roles).
-- **A project cannot lift an Enforced profile.** Within a project it is lifted only by an exemption, which an organisation administrator or Organisation Governance Manager adds. A server administrator has no bypass.
+- **A project cannot lift an Enforced profile.** Within a project it is lifted only by an exemption, which an organisation administrator or Organisation Governance Manager adds.
 - **Switching the module off above the project lifts every profile.** An organisation administrator, or a server administrator through entitlement, can switch it off after a confirmation. The confirmation is part of the screens; a direct API call changes the switch without it.
 - **An import never relaxes an Enforced profile.** A project import carries no exemption and cannot choose away an Enforced profile.
 - **A project's choice does not reach its nested projects.** Reach down the hierarchy is the organisation's decision.

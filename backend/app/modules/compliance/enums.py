@@ -153,8 +153,8 @@ class ComplianceStandardApplicabilityDefault(str, enum.Enum):
     self-service or a Compliance Manager acting for the project), one project at a time. `APPLIES_TO_ALL_PROJECTS` is the
     centrally mandated case: switching a standard to it creates a `ProjectCompliance` row for every current non-archived,
     non-excluded project of the organisation (`service.reconcile_standard_applicability`), and a project created later
-    gets the same at creation (`ModuleDefinition.on_project_created`). Only a Compliance Manager (or organisation or
-    server admin) may set it; a Project Manager acts only on their own project's assignment row (§3).
+    gets the same at creation (`ModuleDefinition.on_project_created`). Only a Compliance Manager (or organisation
+    admin) may set it; a Project Manager acts only on their own project's assignment row (§3).
     """
 
     OPT_IN = "opt_in"

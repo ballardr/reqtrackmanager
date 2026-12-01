@@ -54,15 +54,32 @@ _MODE = (
 _INTERVAL = "Snapshot interval in hours: 1, 6, 12, 24, 48, 72, 120, 168, 240 or 336."
 _POLICY_ROLES = _body(
     "roles", "array",
-    'Roles that may also approve the type: `[{"kind": "project" | "module" | "custom", "key": ...}]` (the read lists the '
-    "role options). `[]` adds none.",
+    'Roles that may approve the type: `[{"kind": "project" | "module" | "custom", "key": ...}]` (the read lists the '
+    "`role_options`). `[]` names none.",
     required=True,
 )
 _PROJECT_POLICY_ROLES = _body(
     "roles", "array",
-    'Roles the project adds as approvers of the type: `[{"kind": "project" | "module" | "custom", "key": ...}]`; `[]` adds none; '
-    "null follows the nearest ancestor project.",
+    'Roles that may approve the type in the project: `[{"kind": "project" | "module" | "custom", "key": ...}]`; `[]` names '
+    "none; null removes the project's own policy so it follows the nearest ancestor project's.",
 )
+_POLICY_GROUPS = _body(
+    "groups", "array",
+    'Groups that may approve the type, by effective membership: `[{"kind": ..., "id": uuid}]` taken from the read\'s '
+    "`group_options`. Default `[]`.",
+)
+_POLICY_ONLY = _body(
+    "only_these_may_approve", "boolean",
+    "true: nobody but the named roles and groups may approve the type (name at least one). Default false: they approve "
+    "beside the type's usual approvers. Turning it off again, or naming more approvers of a restricted type, needs a "
+    "signed-in person and is refused here.",
+)
+_POLICY_CHANGE_REQUESTS = _body(
+    "covers_change_requests", "boolean",
+    "With `only_these_may_approve` on requirements: approving a change request also needs one of these approvers. Default "
+    "true.",
+)
+_APPROVAL_EXTRA = [_POLICY_GROUPS, _POLICY_ONLY, _POLICY_CHANGE_REQUESTS]
 _REVIEW_SETTINGS = [
     _body("interval_days", "integer", "Longest gap between reviews, 1 to 3650 days."),
     _body("lead_days", "integer", "Days before the due date the reminder is sent, 0 to 365."),
@@ -151,19 +168,19 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
         McpToolDefinition(
             name="get_project_approval_policies",
             description=(
-                "The roles that may also approve each record type in the project, with where each comes from, and the roles a "
-                "policy may name."
+                "The roles and groups that may approve each record type in the project, with where each comes from, whether "
+                "only they may, whether nobody can, and the roles and groups a policy may name."
             ),
             method="GET", path_template=f"{_PROJECT}/approval-policies", params=[_PROJECT_ID],
         ),
         McpToolDefinition(
             name="set_project_approval_policy",
             description=(
-                "Sets the roles the project adds as approvers of one record type. This only adds approvers: it never removes a "
-                "default approver and never performs an approval."
+                "Sets who may approve one record type in the project: roles and groups beside the usual approvers, or only "
+                "these. Sends the whole policy, so read it first and repeat what must stay. Never performs an approval."
             ),
             method="PUT", path_template=f"{_PROJECT}/approval-policies/{{artefact_type}}",
-            params=[_PROJECT_ID, _TYPE, _PROJECT_POLICY_ROLES],
+            params=[_PROJECT_ID, _TYPE, _PROJECT_POLICY_ROLES, *_APPROVAL_EXTRA],
         ),
         McpToolDefinition(
             name="get_project_review_policies",
@@ -318,14 +335,17 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
         ),
         McpToolDefinition(
             name="get_profile_approval_policy",
-            description="The roles a profile adds as approvers of each record type, with the roles a policy may name.",
+            description="The approvers a profile sets for each record type, with the roles and groups a policy may name.",
             method="GET", path_template=f"{_ORG}/profiles/{{profile_id}}/approval", params=[_ORG_ID, _PROFILE_ID],
         ),
         McpToolDefinition(
             name="set_profile_approval_policy",
-            description="Sets the roles a profile adds as approvers of one record type. This only adds approvers and never performs an approval.",
+            description=(
+                "Sets who may approve one record type in every project the profile applies to: beside the usual approvers, "
+                "or only these. Sends the whole policy. Never performs an approval."
+            ),
             method="PUT", path_template=f"{_ORG}/profiles/{{profile_id}}/approval/{{artefact_type}}",
-            params=[_ORG_ID, _PROFILE_ID, _TYPE, _POLICY_ROLES],
+            params=[_ORG_ID, _PROFILE_ID, _TYPE, _POLICY_ROLES, *_APPROVAL_EXTRA],
         ),
         McpToolDefinition(
             name="get_profile_review_policy",

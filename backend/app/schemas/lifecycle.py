@@ -248,7 +248,7 @@ class OrgSeparationSet(BaseModel):
 
 
 class ApprovalStatusOut(BaseModel):
-    """What a record's page shows about approval separation.
+    """What a record's page shows about approval separation and the approval policy.
 
     Attributes:
         self_approved: Whether the record's latest approval was given by the person who created it.
@@ -256,9 +256,15 @@ class ApprovalStatusOut(BaseModel):
         approved_at: When (UTC).
         needs_other_approver: Whether the caller created the record and a separate approver is required, so approval
             is unavailable to them.
+        restricted: Whether only the approvers of the project's approval policy may approve this record type.
+        policy_approver: Whether the approval policy names the caller (a role they hold or a group they belong to).
+        restriction: Why the policy leaves approval unavailable to the caller, `null` when it does not.
     """
 
     self_approved: bool
     approved_by_name: str | None = None
     approved_at: datetime | None = None
     needs_other_approver: bool
+    restricted: bool = False
+    policy_approver: bool = False
+    restriction: str | None = None

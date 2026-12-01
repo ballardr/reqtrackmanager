@@ -265,6 +265,7 @@ def decide_change_request(
         raise HTTPException(status.HTTP_409_CONFLICT, "Only submitted change requests can be decided.")
     _check_move(db, cr, ChangeRequestStatus.APPROVED if payload.approve else ChangeRequestStatus.REJECTED)
     if payload.approve:
+        approval_policy.require_change_request_approver(db, current_user, project_or_404(db, project_id))
         approval_separation.enforce_approval(
             db, user=current_user, artefact_type="change_request", record_id=cr.id, creator_id=cr.creator_id,
             organization_id=project_or_404(db, project_id).organization_id, project_id=project_id, comment=payload.note,

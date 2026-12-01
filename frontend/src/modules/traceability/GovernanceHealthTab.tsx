@@ -24,6 +24,7 @@ import { Badge } from "../../components/Badge";
 import { CellText } from "../../components/CellText";
 import { CollapsibleSection } from "../../components/CollapsibleSection";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import { InlineMessage } from "../../components/InlineMessage";
 import { LoadFailed } from "../../components/LoadFailed";
 import { ProgressMeter } from "../../components/ProgressMeter";
 import { Spinner } from "../../components/Spinner";
@@ -224,6 +225,11 @@ export function GovernanceHealthTab({ projectId }: { projectId: string }) {
           <button type="button" className="btn" disabled={refreshing} onClick={() => void refresh()}>{refreshing ? "Refreshing…" : "Refresh now"}</button>
         )}
       </div>
+      {(health.approval_warnings ?? []).map((warning) => (
+        <InlineMessage key={warning.artefact_type} tone="warning">
+          {`Nobody can approve ${warning.label}: only ${warning.approvers.join(", ") || "named approvers"} may, and none of them is in this project.`}
+        </InlineMessage>
+      ))}
       <CollapsibleSection sectionKey="governance-health-categories" title="Categories" collapsible={false}>
         <CategoriesTable categories={health.categories} />
       </CollapsibleSection>

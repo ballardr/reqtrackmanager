@@ -678,11 +678,9 @@ def test_require_project_module_enabled_accepts_a_token_scoped_to_the_matching_p
 
 
 def test_require_module_role_scope_mismatch_403s_even_for_server_admin(client, admin_token, org_id):
-    """The scope check runs before the `is_server_admin` bypass — a
-    mis-scoped module-frame token must not be rescued by the fact that the
-    underlying real user happens to be a server admin (the whole point of
-    handing a remote module a narrower token instead of the real session
-    token)."""
+    """The scope check runs before any role check — a mis-scoped module-frame token must not be rescued by whatever
+    the underlying real user is or holds (the whole point of handing a remote module a narrower token instead of the
+    real session token)."""
     from app.modules.registry import ModuleRoleDefinition
 
     role_module_key = "fake_role_scope_module"

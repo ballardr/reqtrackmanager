@@ -177,7 +177,7 @@ class ModuleRoleDefinition:
         overridden_by: Further `(scope, role_key)` pairs of this same module
             whose grant also satisfies a check for this role (an org-wide
             `compliance_manager` needs no per-standard grant). Checked in
-            addition to the core `is_server_admin`, `OrgRole.ORG_ADMIN` and
+            addition to the core `OrgRole.ORG_ADMIN` and
             `ProjectRole.PROJECT_MANAGER` overrides. Empty by default.
         resolve_entity_organization_id: Required for a scope other than
             `"org"`/`"project"`: resolves the entity id (read from the path
@@ -2492,6 +2492,8 @@ class ModuleDefinition:
             `OrgGroup`; returns a block message (the endpoint answers 400) or `None`.
         validate_org_group_deletion: Optional `(db, org_group_id)` hook run
             before an organisation group is deleted; same return contract.
+        validate_project_group_deletion: Optional `(db, project_group_id)` hook run before a project group is deleted;
+            returns a block message (the endpoint answers 409) or `None`.
         artefact_ids_in_organization: Optional `(db, organization_id)` returning
             the ids of this module's artefacts in the organisation, so
             `services.org_deletion` removes their polymorphic links, comments
@@ -2667,6 +2669,7 @@ class ModuleDefinition:
     on_project_created: Callable[[Session, Project, uuid.UUID], None] | None = None
     validate_org_group_member_removal: Callable[[Session, uuid.UUID, uuid.UUID], str | None] | None = None
     validate_org_group_deletion: Callable[[Session, uuid.UUID], str | None] | None = None
+    validate_project_group_deletion: Callable[[Session, uuid.UUID], str | None] | None = None
     artefact_types: tuple[str, ...] = field(default=())
     artefact_ids_in_organization: Callable[[Session, uuid.UUID], set[uuid.UUID]] | None = None
     subtype_providers: dict[str, Callable[[Session, uuid.UUID], list[str]]] = field(default_factory=dict)
@@ -3942,6 +3945,25 @@ def run_org_group_deletion_hooks(db: Session, org_group_id: uuid.UUID) -> str | 
         if definition.validate_org_group_deletion is None:
             continue
         message = definition.validate_org_group_deletion(db, org_group_id)
+        if message is not None:
+            return message
+    return None
+
+
+def run_project_group_deletion_hooks(db: Session, project_group_id: uuid.UUID) -> str | None:
+    """Calls every registered module's `validate_project_group_deletion` hook, stopping at the first block message.
+
+    Args:
+        db: An active database session (read-only use).
+        project_group_id: The group about to be deleted.
+
+    Returns:
+        The first module's block message, or `None` if every module allows it.
+    """
+    for definition in get_module_registry().values():
+        if definition.validate_project_group_deletion is None:
+            continue
+        message = definition.validate_project_group_deletion(db, project_group_id)
         if message is not None:
             return message
     return None

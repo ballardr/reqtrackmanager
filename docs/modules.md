@@ -713,9 +713,7 @@ flowchart TD
     MODCHECK{"Module effectively enabled for this org?"}
     START --> MODCHECK
     MODCHECK -->|no| N404["404"]
-    MODCHECK -->|yes| SA{"Caller is a server admin?"}
-    SA -->|yes| OK["Allowed"]
-    SA -->|no| ADMIN{"Org-scoped role: caller is ORG_ADMIN? Project-scoped role: caller is PROJECT_MANAGER?"}
+    MODCHECK -->|yes| ADMIN{"Org-scoped role: caller is ORG_ADMIN? Project-scoped role: caller is PROJECT_MANAGER?"}
     ADMIN -->|yes| OK
     ADMIN -->|no| GRANT{"Caller holds the specific module role grant?"}
     GRANT -->|yes| OK
@@ -723,7 +721,9 @@ flowchart TD
 ```
 
 In other words: a higher-tier admin never needs the narrower module role
-explicitly granted too — the same principle already applied to core roles.
+explicitly granted too — the same principle already applied to core roles. The server administrator role is not such a
+tier: it gives no access inside an organisation. A route that only grants or revokes a module's roles may pass
+`role_grant=True` to `require_module_role` to admit it; a route that reads or writes content never does.
 
 **UI convention:** a module's roles are never rendered as a bespoke
 grant/revoke control. The existing `MultiSelectDropdown` roles column on the
@@ -768,7 +768,7 @@ path parameters at `f"{scope}_id"` (e.g. `standard_id` for `scope=
 organisation it belongs to (the same role `_project_organization_id` plays
 for `"project"`-scoped roles), then applies the identical module-enabled /
 2FA / frame-scope checks every other scope gets, before checking (in order)
-`is_server_admin`, `OrgRole.ORG_ADMIN` on that organisation, the caller's
+`OrgRole.ORG_ADMIN` on that organisation, the caller's
 own direct grant at this exact entity, and finally each role named in
 `overridden_by`. Grant rows use the same `user_module_roles` table, with one
 more nullable column: `scope_entity_id` (the generalised sibling of
@@ -835,7 +835,7 @@ deletable), is called by `delete_org_group` through `run_org_group_deletion_
 hooks` in the same way. Compliance uses it to block deleting the fallback
 group while a standard relies on it, since its setting is
 `ON DELETE SET NULL` and the floor would otherwise vanish silently (see
-`validate_fallback_group_deletion`).
+`validate_fallback_group_deletion`). `ModuleDefinition.validate_project_group_deletion` is the same for a project group (the endpoint answers 409).
 
 `ModuleDefinition.artefact_ids_in_organization: Callable[[Session, UUID],
 set[UUID]]` (2026-10-05) returns the ids of a module's own artefacts (of its
@@ -1642,7 +1642,28 @@ flowchart LR
     EN --> D
 ```
 
-- **Approval policy (Phase 3).** One core check, `services/approval_policy.require_approver`, which every approval path calls: the Requirement (`approve`, the edit with status Approved, and the stage baseline's lock), the Change Request decision, a Decision, a Strategy, Future State or Guiding Principle, and a Risk acceptance. The caller passes its own default (what it admitted before the seam, so each type's rule and its 403 message are unchanged); the seam then admits a holder of the type's `approve_baseline` permission atom (new for Requirements and Change Requests: only project managers hold it among the fixed roles) and a holder of a role an approval policy names. A policy **only adds approvers**: it never removes a default approver, and approval separation, the MCP gate (`require_ai_approvals_enabled`), `APPROVAL_ACTION_ROUTE_EXTRA` and the row lock stay at their call sites. Tables (in migration `0210`): `governance_approval_policies` (one row per owner and type; the owner is a profile or a project, one of the two by a check constraint) and `governance_approval_policy_roles` (kind `project`, `module` or `custom`; a custom role also carries a cascading foreign key, so deleting the role removes it from every policy). A role is **held, never composed**: `rbac.user_holds_module_role` is a direct or group grant (or a role the module declares as overriding it), so a server, organisation or project administrator is not admitted by a role they merely compose with elsewhere; a role of a module that is off for the project, or unknown, admits nobody. Roles are held through groups by effective membership (`get_effective_project_roles`, `held_custom_role_ids`). The `approval` contributor and the `GovernanceSeam.APPROVAL` resolver return an `ApprovalPolicy(roles)`: the union of the roles of the profiles that apply (Enforced, Default not opted out, opted in) and the project's own row, else the nearest ancestor project's (an empty own row is a choice of none and stops the ancestor's applying; it never removes a profile's role). API (module on, `approval_policies` part on): organisation `GET /profiles/{id}/approval`, `PUT /profiles/{id}/approval/{type}` (`manage_org_governance`); project `GET /approval-policies` (any member; each effective role names its sources: profile names, `project`, `parent_project`), `PUT /approval-policies/{type}` (`manage_project_governance`; `roles: null` follows the ancestor). A type's role options (`role_options`) are the fixed project roles, the organisation- and project-scoped roles of the modules on for the organisation, and its custom roles of those scopes. One `approval_updated` (profile) or `governance_approval_policy` `updated` (project) event per change, with the type and role keys only. A project's own rows travel in its bundle (`governance_approval_policies`, a custom role by name; template configuration); a profile's rows travel as the `traceability:approval` contribution. **Stage locking:** a holder of a role the policy names for `requirement` may also enter or leave a locked phase of a stage or a component track (`stage_workflows.may_lock_phases`), and only those moves; completing the stage's requirements during one (`cascade_to_requirements`) still needs project management. The permission atom alone does not admit them. A stage response carries `can_lock` and `can_manage` so a screen offers each person only the moves they may make.
+- **Approval policy.** One core check, `services/approval_policy.require_approver`, which every approval path calls: the Requirement (`approve`, the edit with status Approved), the Change Request decision, a Decision, a Strategy, Future State, Guiding Principle or Pain Point acceptance, a Risk acceptance, a traceability exception and a Compliance assessment. The caller passes its own default (so each type keeps its own rule and 403 message); `GovernanceSeam.APPROVAL` answers `ApprovalPolicy(roles, groups, only, change_requests)`:
+
+```mermaid
+flowchart TD
+    C["require_approver"] --> O{"policy.only?"}
+    O -->|yes| N{"role held or<br/>group member?"}
+    N -->|yes| A["admitted"]
+    N -->|no| R["403 naming who may"]
+    O -->|no| D{"default, approve_baseline<br/>atom, or named?"}
+    D -->|yes| A
+    D -->|no| X["403 with the type's message"]
+```
+
+  - **Restriction.** `only` binds the paths that do not pass through `require_approver` too: `stage_workflows.may_lock_phases`, the stage and track lifecycle entry guards, `component_stages.may_move_locked`, the review deadline sweep (`services/stages.py`, which then approves nothing and notifies the managers), a change request that changes requirements (`require_change_request_approver`, off with `change_requests`) and an exception to an Enforced rule. A server administrator is admitted by nothing.
+  - **Merge (`modules/traceability/approval_policy.py`).** Sources are the applicable profiles, then the project's own row or else the nearest ancestor's. With any `only` source the approvers are the union of the `only` sources; otherwise of all.
+  - **Tables** (migration `0210`): `governance_approval_policies` (owner and type; `only_approvers`, `covers_change_requests`), `governance_approval_policy_roles`, `governance_approval_policy_groups` (one of `org_group_id`, `project_group_id`, `required_group_id`; a required group stands for the group it puts in each project, through `managed_project_groups`).
+  - **Roles.** A role is **held, never composed**: `rbac.user_holds_module_role` is a direct or group grant (or a role the module declares as overriding it), so a server, organisation or project administrator is not admitted by a role they merely compose with elsewhere; a role of a module that is off for the project, or unknown, admits nobody. Roles are held through groups by effective membership (`get_effective_project_roles`, `held_custom_role_ids`).
+  - **Groups** count by effective membership; a policy names no individual. A named group cannot be deleted (`ModuleDefinition.validate_org_group_deletion`, `validate_project_group_deletion`), nor a required group removed while its profile's policy names it.
+  - **Loosening.** `loosening_guard` refuses a personal access token a change that removes a restriction, admits someone new to one or stops it covering change requests, across profile and project routes.
+  - **API** (module and `approval_policies` part on): organisation `GET /profiles/{id}/approval`, `PUT /profiles/{id}/approval/{type}` (`manage_org_governance`); project `GET /approval-policies` (any member; effective approvers with sources, `only_these_may_approve`, `no_approver`), `PUT /approval-policies/{type}` (`manage_project_governance`; `roles: null` follows the ancestor). The record status route (`GET .../approval-separation/status/{type}/{id}`) tells a page whether approval is restricted and why the caller may not. Governance health lists `approval_warnings`.
+  - **Bundles.** A project's rows (`governance_approval_policies`; template configuration) and a profile's (`traceability:approval`) carry custom roles and groups by name. A restriction whose approvers cannot be found is kept, with a warning.
+  - **Stage locking:** a holder of a role the policy names for `requirement` may also enter or leave a locked phase of a stage or a component track (`stage_workflows.may_lock_phases`), and only those moves; completing the stage's requirements during one (`cascade_to_requirements`) still needs project management. The permission atom alone does not admit them. A stage response carries `can_lock` and `can_manage` so a screen offers each person only the moves they may make.
 
 ```mermaid
 flowchart TD
@@ -1771,7 +1792,7 @@ stateDiagram-v2
     revoked --> requested: resubmit
 ```
 
-  - **Who.** Anyone who may read the record's type may request. Approve and reject need `approve_traceability_exceptions`, the type's `approve_baseline` atom or an approval policy role; a rule of an Enforced profile needs an organisation-level grant (`approve_traceability_exceptions` or `manage_org_traceability` held for the organisation). Of the person who raised it, the requester and the members of a requester group, only an organisation administrator may approve, with a comment and a self-approval mark, and not where approval separation requires another person (`LifecycleDefinition.self_approval_org_admins_only`). Approve, reject and revoke are marked `APPROVAL_ACTION_ROUTE_EXTRA`.
+  - **Who.** Anyone who may read the record's type may request. Approve and reject need `approve_traceability_exceptions`, the type's `approve_baseline` atom or being named by an approval policy (only the last where the policy restricts); a rule of an Enforced profile needs an organisation-level grant (`approve_traceability_exceptions` or `manage_org_traceability` held for the organisation). Of the person who raised it, the requester and the members of a requester group, only an organisation administrator may approve, with a comment and a self-approval mark, and not where approval separation requires another person (`LifecycleDefinition.self_approval_org_admins_only`). Approve, reject and revoke are marked `APPROVAL_ACTION_ROUTE_EXTRA`.
   - **Cover.** Computed on read: approved, not archived, not past its expiry date on the caller's day, the rule in effect and, for an enforced rule, approved at organisation level. An edit to the rule's logic keeps the cover and reports `rule_changed`; deleting the rule ends it. A covered rule reads `excepted`, never `met`, on record statuses, rule evaluation counts and baseline checks.
   - **Locks.** An approved exception changes only its nominated approver and review date; its evidence cannot be removed; one in force cannot be archived.
   - **Import and bundles.** An import raises requests and never approves. The project bundle carries exceptions (`traceability_exceptions`, template records); the record is matched by type, code and title and the rule by profile and name. The organisation-level approval mark is kept only when the importing person holds that right.

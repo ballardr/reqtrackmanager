@@ -8,7 +8,7 @@
  * - `ApproverRolesField`: list the roles the organisation offers under their kind (project, module, custom), with
  *   where each is granted, and report the chosen set; a chosen role that is no longer offered stays listed under its key
  *   so it can be removed.
- * - `ApproverRoleChips`: show a set of roles as pills, or a muted "None".
+ * - `ApproverRoleChips`: show a set of roles, and any groups, as pills, or a muted "None".
  *
  * Design decisions: a role's identity is its kind and key, never its label (two kinds can share a label). The field takes
  * the whole option list and does not know which record type it edits.
@@ -20,8 +20,8 @@ import { useId } from "react";
 import { Badge } from "../../components/Badge";
 import { FieldShell } from "../../components/FieldHelp";
 import { MultiSelectDropdown, type MultiSelectOption } from "../../components/MultiSelectDropdown";
-import { APPROVER_ROLE_KIND_LABEL, APPROVER_ROLE_KIND_ORDER, APPROVER_ROLE_SCOPE_LABEL, roleId } from "./approverRoles";
-import type { ApproverRole, ApproverRoleOption, ApproverRoleOut } from "./types";
+import { APPROVER_ROLE_KIND_LABEL, APPROVER_ROLE_KIND_ORDER, APPROVER_ROLE_SCOPE_LABEL, groupId, roleId } from "./approverRoles";
+import type { ApproverGroupOut, ApproverRole, ApproverRoleOption, ApproverRoleOut } from "./types";
 
 const NO_LONGER_OFFERED = "No longer offered";
 
@@ -80,12 +80,14 @@ export function ApproverRolesField({
 
 /**
  * @param roles The roles to show.
- * @returns The roles as pills in a row that wraps, or a muted "None" when there are none.
+ * @param groups Groups shown before the roles.
+ * @returns The groups and roles as pills in a row that wraps, or a muted "None" when there are none.
  */
-export function ApproverRoleChips({ roles }: { roles: ApproverRoleOut[] }) {
-  if (roles.length === 0) return <span className="text-muted">None</span>;
+export function ApproverRoleChips({ roles, groups = [] }: { roles: ApproverRoleOut[]; groups?: ApproverGroupOut[] }) {
+  if (roles.length === 0 && groups.length === 0) return <span className="text-muted">None</span>;
   return (
     <div className="row" style={{ gap: "var(--space-1)" }}>
+      {groups.map((group) => <Badge key={groupId(group)}>{group.name}</Badge>)}
       {roles.map((role) => <Badge key={roleId(role)}>{role.label}</Badge>)}
     </div>
   );

@@ -5,6 +5,8 @@
  * project's approval and lifecycle policy built from them.
  */
 import type {
+  ApprovalPolicyOut,
+  ApproverGroupOut,
   ApproverRoleOption,
   ProfileApproval,
   ProfileLifecycle,
@@ -19,15 +21,26 @@ export const ROLE_OPTIONS: ApproverRoleOption[] = [
   { kind: "custom", key: "role-qa", label: "Quality Lead", scope: "org" },
 ];
 
+export const GROUP_OPTIONS: ApproverGroupOut[] = [
+  { kind: "org_group", id: "group-safety", name: "Safety team", member_count: 3 },
+  { kind: "org_group", id: "group-empty", name: "Review board", member_count: 0 },
+];
+
+/** One owner's approval policy, naming nobody unless overridden. */
+export function approvalPolicy(overrides: Partial<ApprovalPolicyOut> = {}): ApprovalPolicyOut {
+  return { roles: [], groups: [], only_these_may_approve: false, covers_change_requests: true, ...overrides };
+}
+
 /** A profile's approval policy: the Decision has one added approver, the Requirement none. */
 export function profileApproval(overrides: Partial<ProfileApproval> = {}): ProfileApproval {
   return {
     role_options: ROLE_OPTIONS,
+    group_options: GROUP_OPTIONS,
     types: [
-      { artefact_type: "requirement", label: "Requirement", module_key: "", roles: [] },
+      { artefact_type: "requirement", label: "Requirement", module_key: "", policy: null },
       {
         artefact_type: "decision", label: "Decision", module_key: "decisions",
-        roles: [{ kind: "custom", key: "role-qa", label: "Quality Lead" }],
+        policy: approvalPolicy({ roles: [{ kind: "custom", key: "role-qa", label: "Quality Lead" }] }),
       },
     ],
     ...overrides,
@@ -36,25 +49,46 @@ export function profileApproval(overrides: Partial<ProfileApproval> = {}): Profi
 
 /** A project's approval policy: its own row for the Decision, the parent's for the Requirement. */
 export function projectApproval(overrides: Partial<ProjectApproval> = {}): ProjectApproval {
+  const open = { only_these_may_approve: false, restricted_by: [], covers_change_requests: false, no_approver: false };
   return {
     can_manage: true,
     role_options: ROLE_OPTIONS,
+    group_options: GROUP_OPTIONS,
     types: [
       {
-        artefact_type: "requirement", label: "Requirement", module_key: "", own: null, inherited_from: "Programme Alpha",
+        artefact_type: "requirement", label: "Requirement", module_key: "", own: null, inherited_from: "Programme Alpha", ...open,
         effective: [
-          { role: { kind: "project", key: "project_manager", label: "Project Manager" }, sources: ["parent_project", "Regulated work"] },
+          {
+            role: { kind: "project", key: "project_manager", label: "Project Manager" }, group: null,
+            sources: ["parent_project", "Regulated work"], applies: true,
+          },
         ],
       },
       {
-        artefact_type: "decision", label: "Decision", module_key: "decisions",
-        own: [{ kind: "custom", key: "role-qa", label: "Quality Lead" }], inherited_from: null,
-        effective: [{ role: { kind: "custom", key: "role-qa", label: "Quality Lead" }, sources: ["project"] }],
+        artefact_type: "decision", label: "Decision", module_key: "decisions", ...open,
+        own: approvalPolicy({ roles: [{ kind: "custom", key: "role-qa", label: "Quality Lead" }] }), inherited_from: null,
+        effective: [{ role: { kind: "custom", key: "role-qa", label: "Quality Lead" }, group: null, sources: ["project"], applies: true }],
       },
-      { artefact_type: "strategy", label: "Strategy", module_key: "context_strategy", own: null, inherited_from: null, effective: [] },
+      { artefact_type: "strategy", label: "Strategy", module_key: "context_strategy", own: null, inherited_from: null, effective: [], ...open },
     ],
     ...overrides,
   };
+}
+
+/** A project whose Risk may be approved only by an empty group a profile names, so nobody can. */
+export function restrictedProjectApproval(): ProjectApproval {
+  return projectApproval({
+    types: [
+      {
+        artefact_type: "risk", label: "Risk", module_key: "risk_management", own: null, inherited_from: null,
+        only_these_may_approve: true, restricted_by: ["Regulated work"], covers_change_requests: false, no_approver: true,
+        effective: [
+          { role: null, group: GROUP_OPTIONS[1], sources: ["Regulated work"], applies: true },
+          { role: { kind: "custom", key: "role-qa", label: "Quality Lead" }, group: null, sources: ["project"], applies: false },
+        ],
+      },
+    ],
+  });
 }
 
 /** A profile's lifecycle policy: the Requirement requires Reviewed, the Risk requires nothing. */

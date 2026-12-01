@@ -97,8 +97,8 @@ export function RequirementDetailPage() {
   const myRoles = useMyProjectRoles(projectId);
   const orgLabelCap = useOrgLabelCapitalized();
   const canArchive = myRoles.includes("project_manager") || myRoles.includes("project_administrator");
-  // Approval is a Project Manager privilege, not shared with Administrator;
-  // mirrors the server-side split in `decide_change_request` and `update_requirement`.
+  // The usual approver is the Project Manager, not the Administrator; the approval policy can add approvers or restrict
+  // approval to its own (`approval.offered`), and the server enforces either way.
   const canApprove = myRoles.includes("project_manager");
   const canEdit = canArchive || myRoles.includes("stakeholder");
   const [requirement, setRequirement] = useState<Requirement | null>(null);
@@ -574,7 +574,7 @@ export function RequirementDetailPage() {
   // completion of an approved requirement. Reverting completion is a row of the actions menu.
   let nextPromotion: LifecyclePromote | undefined;
   if (requirement.requires_approval) {
-    nextPromotion = canApprove
+    nextPromotion = approval.offered(canApprove)
       ? approval.approve("approved", () => setApproving(true))
       : { to: "approved", blockedReason: strings.lifecycle.notPermitted(REQUIREMENT_STATUS_LABEL.approved) };
   } else if (requirement.status === "approved" && !requirement.is_completed) {

@@ -4,7 +4,8 @@ an organisation or project id to key a permission dependency off (see `global_ro
 `docs/soc2/policies/access-control-policy.md`: 404, not 403, for a non-member, so an inaccessible resource looks absent.
 
 - `nav-visibility`: `False` for a plain member with no role and no standards; `True` in isolation for a
-  `compliance_manager` grant, `org_admin` and `is_server_admin`; `False` for a user with no organisation membership.
+  `compliance_manager` grant and `org_admin`; the server administrator flag adds nothing to a membership; `False` for a
+  user with no organisation membership.
 - `standards/{id}`: 404 for a member of a different organisation (cross-organisation leak check), for a member whose
   organisation has the module disabled and for a nonexistent id; 200 with the right `organization_id` for a member.
 """
@@ -97,22 +98,16 @@ def test_nav_visibility_true_for_org_admin(client, admin_token, org_id):
     assert resp.json() == {"visible": True, "status_organization_ids": [str(org_id)]}
 
 
-def test_nav_visibility_true_for_server_admin_via_plain_membership(client, admin_token, org_id):
-    """Isolates the `is_server_admin` branch from the `org_admin` branch:
-    the bootstrap server admin is *also* `org_admin` on the seeded `org_id`
-    fixture (see `test_compliance_standards_api.py`'s own comment on
-    `admin_token`), so this test gives it only a plain `member` role on a
-    second, freshly created org instead, and confirms visibility is still
-    `True` there purely on `is_server_admin`."""
+def test_the_server_admin_flag_gives_a_plain_member_no_status_views(client, admin_token, org_id):
+    """The bootstrap server admin is also `org_admin` of the seeded organisation, so it is given only a plain `member`
+    role on a second one: the flag alone does not open that organisation's status views (I-M-05)."""
     second_org, _second_org_admin_token = create_org_admin_in(client, admin_token, "Nav Visibility Server Admin Org")
     admin_user_id = _get_current_user_id(client, admin_token)
     _grant_plain_membership_directly(admin_user_id, second_org["id"])
 
     resp = client.get("/api/v1/compliance/nav-visibility", headers=auth_headers(admin_token))
     assert resp.status_code == 200, resp.text
-    body = resp.json()
-    assert body["visible"] is True
-    assert str(second_org["id"]) in body["status_organization_ids"]
+    assert str(second_org["id"]) not in resp.json()["status_organization_ids"]
 
 
 def test_nav_visibility_false_for_user_with_no_org_memberships_at_all(client, admin_token, org_id):

@@ -345,7 +345,7 @@ def get_request_in_scope(db: Session, holder: RecordOwner, request_id: uuid.UUID
 
 
 def can_manage(db: Session, current_user: User, holder: RecordOwner) -> bool:
-    """Whether `current_user` holds the tier's triager role (composing with server admin, org admin and project
+    """Whether `current_user` holds the tier's triager role (composing with org admin and project
     manager) or an FGAC `(enhancement_request, manage)` grant."""
     if user_satisfies_module_role(
         db, current_user, PRODUCT_FEEDBACK_MODULE_KEY, TRIAGER_ROLE_KEY[holder.scope],

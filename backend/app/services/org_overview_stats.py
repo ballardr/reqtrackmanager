@@ -50,7 +50,7 @@ def org_overview_stats(db: Session, current_user: User, organization_id: UUID) -
         The figures and `is_full_org_total`, which says which of the two meanings they have.
     """
     org_roles = get_effective_org_roles(db, current_user.id, organization_id)
-    sees_full_totals = current_user.is_server_admin or OrgRole.ORG_ADMIN in org_roles
+    sees_full_totals = OrgRole.ORG_ADMIN in org_roles
 
     member_count = db.scalar(
         select(func.count(func.distinct(User.id)))

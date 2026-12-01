@@ -5,7 +5,7 @@ import { api } from "../../api/client";
 import { expectStressStable } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
 import { withRouter, withToast } from "../../testing/storybook-helpers";
-import { profileApproval } from "./approvalFixtures";
+import { approvalPolicy, profileApproval } from "./approvalFixtures";
 import { ProfileApprovalTab } from "./ProfileApprovalTab";
 
 const ORG_ID = "org-1";
@@ -31,6 +31,7 @@ export const ListsTheTypes: Story = {
     const table = await canvas.findByRole("table", { name: "Approval policy by record type" });
     await expect(within(table).getByText("Quality Lead")).toBeInTheDocument();
     await expect(within(table).getByText("None")).toBeInTheDocument();
+    await expect(within(table).getByText("May also approve")).toBeInTheDocument();
   },
 };
 
@@ -39,7 +40,10 @@ export const EditsOneTypesApprovers: Story = {
   beforeEach: () => {
     spyOn(api, "get").mockResolvedValue(profileApproval());
     spyOn(api, "put").mockResolvedValue(profileApproval({
-      types: [{ artefact_type: "requirement", label: "Requirement", module_key: "", roles: [{ kind: "project", key: "project_manager", label: "Project Manager" }] }],
+      types: [{
+        artefact_type: "requirement", label: "Requirement", module_key: "",
+        policy: approvalPolicy({ roles: [{ kind: "project", key: "project_manager", label: "Project Manager" }] }),
+      }],
     }));
   },
   play: async ({ canvasElement }) => {
@@ -48,10 +52,12 @@ export const EditsOneTypesApprovers: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: "Actions for Requirement approvers" }));
     await userEvent.click(await body.findByRole("menuitem", { name: "Edit approvers" }));
     const dialog = within(await body.findByRole("dialog", { name: "Approvers: Requirement" }));
-    await userEvent.click(dialog.getByRole("button", { name: "Additional approvers" }));
-    await userEvent.click(await body.findByRole("checkbox", { name: "Additional approvers: Project Manager" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Approver roles" }));
+    await userEvent.click(await body.findByRole("checkbox", { name: "Approver roles: Project Manager" }));
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${URL}/requirement`, { roles: [{ kind: "project", key: "project_manager" }] }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${URL}/requirement`, {
+      roles: [{ kind: "project", key: "project_manager" }], groups: [], only_these_may_approve: false, covers_change_requests: true,
+    }));
     await expect(await body.findByText("Approvers of Requirement saved.")).toBeInTheDocument();
   },
 };
@@ -88,7 +94,10 @@ export const LongText: Story = {
     spyOn(api, "get").mockImplementation(async (path: string) => profileApproval({
       types: ["Risk", "Decision", "Requirement"].map((label, i) => ({
         artefact_type: `type-${i}`, label: path.includes("p-long") ? `${long} ${i}` : label, module_key: "",
-        roles: [{ kind: "custom" as const, key: `r${i}`, label: path.includes("p-long") ? role : "Lead" }],
+        policy: approvalPolicy({
+          roles: [{ kind: "custom" as const, key: `r${i}`, label: path.includes("p-long") ? role : "Lead" }],
+          groups: [{ kind: "org_group" as const, id: `g${i}`, name: path.includes("p-long") ? long : "Team", member_count: 1 }],
+        }),
       })),
     }));
   },

@@ -31,7 +31,7 @@ from app.services.rbac import VIEW_ORG_AUDIT_LOG, require_permission
 
 router = APIRouter(tags=["orgs-audit-log"])
 
-_view = require_permission(VIEW_ORG_AUDIT_LOG, server_admin_bypass=False)
+_view = require_permission(VIEW_ORG_AUDIT_LOG)
 
 _SORT = Query("time", description="The column that orders the log.")
 _ORDER = Query("desc", description="`desc` (the default, newest first by time) or `asc`.")

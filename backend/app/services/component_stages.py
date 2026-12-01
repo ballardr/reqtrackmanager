@@ -43,6 +43,7 @@ from app.models.requirement import Baseline, Requirement, RequirementVersion
 from app.models.stage_workflow import ComponentStageState, StageWorkflowPhase
 from app.models.user import User
 from app.schemas.principal import PrincipalRef
+from app.services import approval_policy
 from app.services.audit import log_event
 from app.services.principals import is_principal_member, principal_columns, principal_ref, validate_principal
 from app.services.project_hierarchy import get_project_chain_ids
@@ -341,11 +342,14 @@ def may_move_locked(
     db: Session, state: ComponentStageState | None, user: User, project: Project,
     roles: set[ProjectRole] | frozenset[ProjectRole],
 ) -> bool:
-    """True when the user may move the track into or out of a locked phase: a project manager, a holder of a role the
-    project's approval policy names for requirements (`stage_workflows.may_lock_phases`), or a member of the track's
-    owner (a user, or a group by effective membership)."""
+    """True when the user may move the track into or out of a locked phase: a project manager, someone the project's
+    approval policy names for requirements (`stage_workflows.may_lock_phases`), or a member of the track's owner (a user,
+    or a group by effective membership). Where only the policy's approvers may approve requirements, ownership of the
+    track does not admit: moving into a locked phase approves."""
     if may_lock_phases(db, user, project, roles):
         return True
+    if approval_policy.restriction(db, project.id, "requirement") is not None:
+        return False
     return is_principal_member(db, owner_of(state), user.id)
 
 

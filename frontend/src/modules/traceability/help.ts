@@ -42,8 +42,14 @@ export const GOVERNANCE_HELP = {
     "Start new stages in it and allow only the named workflows: the project can use only the workflows its profiles name.",
   ].join("\n"),
 
-  approvalRoles: "Roles that may also approve this record type. They are another way to be granted the approval right; they never replace the right the type already requires.",
-  approvalProjectRoles: "Roles the project adds as approvers of this record type. Leave unset to follow the nearest ancestor project.",
+  approvalMode: [
+    "How the roles and groups chosen below count.",
+    "May also approve: they approve beside whoever may approve this record type already.",
+    "Only these may approve: nobody else may, project managers included, unless they are chosen. The creator of a record may still be barred by approval separation.",
+  ].join("\n"),
+  approvalRoles: "Roles whose holders may approve this record type, for example Quality Lead.",
+  approvalGroups: "Groups whose members may approve this record type, nested groups included. A project manager who manages a project group's members thereby controls who approves; an organisation group avoids that. Individual people are not named.",
+  approvalChangeRequests: "A change request can change an approved requirement. On: approving one also needs one of these approvers. Off: whoever may decide change requests can do so.",
 
   reviewInterval: "The longest gap, in days, between reviews of a record of this type. A review date set further ahead is brought back to this limit.",
   reviewLead: "How many days before a review is due the reminder is sent.",

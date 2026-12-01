@@ -203,7 +203,7 @@ def require_stakeholder_manage(
     project_id: uuid.UUID | None,
 ) -> None:
     """Gate for create/edit/archive/retire/erase/attachment actions: the
-    scope's owner role (which composes with server admin, org admin and, for
+    scope's owner role (which composes with org admin and, for
     project scope, project manager) or an FGAC `(stakeholder, manage)` grant.
 
     Raises:
@@ -222,7 +222,7 @@ def require_stakeholder_manage(
 
 def require_stakeholder_type_admin(db: Session, current_user: User, *, organization_id: uuid.UUID) -> None:
     """Gate for org-level Stakeholder type CRUD (`stakeholder_type_admin`,
-    composing with server admin and org admin)."""
+    composing with org admin)."""
     if not user_satisfies_module_role(
         db, current_user, STAKEHOLDERS_MODULE_KEY, "stakeholder_type_admin", organization_id=organization_id,
         project_id=None,

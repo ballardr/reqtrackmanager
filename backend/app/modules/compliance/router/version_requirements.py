@@ -225,7 +225,7 @@ def clarify_requirement(
     - 400 if `clarification_note` is blank. A text diff cannot show whether a change is substantive, so the mandatory
       note makes the distinction accountable.
     - Gated to `standards_manager` or an override (`_require_standard_manage`, composing with `compliance_manager`,
-      `OrgRole.ORG_ADMIN`, `is_server_admin`), not `_require_standard_manage_or_contribute`: a `standards_contributor`
+      `OrgRole.ORG_ADMIN`), not `_require_standard_manage_or_contribute`: a `standards_contributor`
       authors drafts only.
     - Every call stamps `last_clarified_at`, `last_clarified_by` and `last_clarification_note`, increments
       `clarification_count` and logs `services.audit.log_event` (action `"clarified"`, before and after values).

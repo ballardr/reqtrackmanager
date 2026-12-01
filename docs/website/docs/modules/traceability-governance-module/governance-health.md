@@ -29,6 +29,8 @@ A project uses its stages once it has more than the default stage, or that stage
 | **Reviews due** | The number of records past their review date, for each type with a [review schedule](./review-policies.md). |
 | **Baseline checks** | For each enabled [baseline check](./baseline-policies.md) and record type, the records checked, how many fail and the share passing. |
 
+A warning above the figures names each record type that [only named approvers may approve](./lifecycle-and-approval-policies.md#when-nobody-can-approve) and that nobody in the project can approve. It reflects the policy and group membership as they stand, not a stored snapshot.
+
 | Baseline check results |
 | --- |
 | Required fields fails for one requirement; Required approvals passes |

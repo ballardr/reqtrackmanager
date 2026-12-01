@@ -167,9 +167,16 @@ def has_org_authority(db: Session, user_id: uuid.UUID, organization_id: uuid.UUI
 
 
 def may_decide(db: Session, user: User, project: Project, entry: rules.EffectiveRule | None) -> bool:
-    """Whether the person may approve, reject or revoke exceptions to the rule, before the requester bar is applied."""
+    """Whether the person may approve, reject or revoke exceptions to the rule, before the requester bar is applied. An
+    Enforced rule's exception needs the organisation's authority, and where only an approval policy's approvers may
+    approve exceptions it needs both."""
     if entry is not None and entry.enforced:
-        return has_org_authority(db, user.id, project.organization_id)
+        if not has_org_authority(db, user.id, project.organization_id):
+            return False
+        restricted = approval_policy.restriction(db, project.id, EXCEPTION_ARTEFACT_TYPE)
+        return restricted is None or approval_policy.admits(
+            db, user, restricted, organization_id=project.organization_id, project_id=project.id,
+        )
     return approval_policy.may_approve(
         db, user, artefact_type=EXCEPTION_ARTEFACT_TYPE, organization_id=project.organization_id, project_id=project.id,
         default=permission_satisfied(_held(db, user, project), APPROVE_TRACEABILITY_EXCEPTIONS),

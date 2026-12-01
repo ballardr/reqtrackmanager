@@ -21155,3 +21155,75 @@ Built:
 Tests: `modules/traceability/tests/test_governance_grant_authority.py`, `tests/test_org_audit_log.py`, the updated audit
 tests, stories of the new and changed screens and `governance.spec.ts`. One existing browser test (the required groups
 journey) failed once in a combined run and passed in 44 further runs; not reproduced.
+
+## Server administrator role removed from every access check inside organisations (2026-12-01)
+
+Requirement I-M-05 says the server administrator role gives no access to data within organisations. A walk of every
+organisation- and project-scoped route as a server administrator with no membership showed writes succeeding (Decision
+Types, compliance evidence and standards, organisation resource files, custom roles), through the flag's pass in
+`user_satisfies_module_role`, `require_module_role`, `require_permission` and `require_org_admin_or_server_admin`; and a
+server administrator who was an ordinary member gained approval of Decisions, Strategies, Pain Points and other types.
+
+- **Decided by: User.** Fix all of it before Phase 25 rather than the approval checks alone.
+- **Decided by: User.** Kept: join as organisation administrator, disable and enable an organisation, and granting and
+  revoking roles without membership.
+- **Decided by: Agent.** Kept as before because requirements or tenancy need them: creating organisations and users, the
+  organisation directory, module entitlements, storage limits, deleting an organisation. Granting a Compliance
+  standard's roles is part of role granting (`require_module_role(..., role_grant=True)`).
+- **Decided by: Agent.** Removed beyond the listed defects: custom role *definition* (not a grant), the Compliance status
+  views and unfiltered overview totals for a member who is a server administrator. `require_permission` has no bypass
+  parameter any more.
+
+| Identified | Verified and remedied |
+|---|---|
+| Writes in an organisation by a non-member | Reproduced (201 for a Decision Type, evidence, a resource file); the flag removed from those checks; the walk requires identical answers with and without it |
+| Approval gained by a member holding the flag | Removed from every default; tested with a member who is a server administrator |
+| A later route or handler reintroducing it | `tests/test_server_admin_isolation.py` walks the routes for an outsider and a member and fixes which files may read the flag |
+| Role granting by a server administrator | Kept by decision: it can lead to access through a visible, audited grant, as joining does |
+
+## Module 7 Phase 25: groups as approvers, and "only these may approve" (2026-12-01)
+
+Choices made at the start of the phase:
+
+- **Decided by: User.** Where any source says only its approvers may approve, the approvers are those sources' union and
+  additive sources are ignored, so a project cannot widen an organisation's restriction.
+- **Decided by: User.** A stage past its review deadline is not approved automatically while requirements are
+  restricted: it stays in Review and the managers are told.
+- **Decided by: User.** No server administrator bypass (the entry above).
+- **Decided by: User.** Loosening a restriction needs a signed-in person; tokens and MCP tools may only tighten.
+- **Decided by: User.** Approving a change request that changes requirements also needs a requirement approver, and the
+  policy's author can switch that off.
+
+Built (contract in `docs/modules.md` §4l17):
+
+- **Decided by: Agent.** A restriction is also applied where approval does not pass the shared check: stage and component
+  track locks (project managers and track owners included), the lifecycle entry guards, and an exception to an Enforced
+  rule, which needs both the organisation authority and being named.
+- **Decided by: Agent.** Rejecting a change request needs no requirement approver, as it changes nothing approved.
+- **Decided by: Agent.** No individual users in a policy. This is a deliberate exception to users and groups parity:
+  the overview requires policies to name roles, not individuals, and a group of one is available where needed.
+- **Decided by: Agent.** A named group cannot be deleted, and a profile's required group cannot be removed while its
+  policy names it. A restriction that loses its last approver (a deleted custom role, an import) stays a restriction.
+- **Decided by: Agent.** A parent project's own policy reaches a child as before (the child's own row replaces it); a
+  profile's restriction cannot be replaced by any project.
+- **Decided by: Agent.** The module's approval tables are in the unreleased migration `0210`, edited in place: a local
+  database that already ran it needs the two new columns and the group table.
+
+| Identified | Verified and remedied |
+|---|---|
+| A project manager approving around a restriction by a stage lock, track move, lifecycle move, edit, change request or the review deadline | Each path checks the restriction; tested |
+| A record type whose gate bypasses the shared check | A test restricts every registered gate and requires the manager to be refused |
+| A project widening an organisation's restriction | Restrictions are united and additive sources ignored; tested |
+| A token or MCP tool lifting a restriction | Refused for approver changes, mode, targets, exemption, choice and deletion; tested |
+| An import loosening a restriction | Unresolved approvers are dropped, the restriction kept, with a warning; tested |
+| Records nobody can approve | Refusal names the approvers; policy screen and Health warn; tested |
+| A group of another organisation or project named | Refused (422); tested |
+| Membership of a named group deciding who approves | Accepted and recorded (access-control policy, Known Gap 16) |
+| Switching the approval part or module off lifting a restriction | Accepted with Known Gaps 15 and 16; an Enforced profile holds the module on in its projects |
+
+**Fixed on the way (Decided by: Agent).** The five organisation Compliance listings queried every project of the
+organisation, including those with nothing to report. In an organisation with 834 projects the expiring-evidence listing
+took 0.7 seconds to return nothing (3.5 seconds under load) and the Standards page's status tabs exceeded a browser
+test's wait. Each now visits only the projects holding an assignment or evidence (0.06 seconds), with a statement count
+test. The latent mismatch in the change request scaling probe (a component and a category chosen independently) is
+corrected too.

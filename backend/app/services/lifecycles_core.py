@@ -141,8 +141,9 @@ STAGE_PHASE_KIND_LABEL: dict[str, str] = {
 
 
 def _stage_entry_guard(db: Session, user: User, project: Project, record_id: uuid.UUID, state: str) -> None:
-    """Refuses (403) when `user` may not move a stage into `state`: a locked phase needs the project manager role or a role
-    the project's approval policy names for requirements, any other kind the right to manage the project.
+    """Refuses (403) when `user` may not move a stage into `state`: a locked phase needs the project manager role or being
+    named by the project's approval policy for requirements (only the latter where the policy allows only its approvers),
+    any other kind the right to manage the project.
 
     Args:
         db: Active session.
@@ -154,15 +155,23 @@ def _stage_entry_guard(db: Session, user: User, project: Project, record_id: uui
     Raises:
         HTTPException: 403 when the person lacks the right.
     """
+    from app.services import approval_policy
     from app.services.rbac import can_manage_project_settings
     from app.services.stage_workflows import may_lock_phases
 
     roles = get_effective_project_roles(db, user.id, project.id)
-    if can_manage_project_settings(db, user, project):
+    restricted = (
+        approval_policy.restriction(db, project.id, REQUIREMENT_TYPE) if state == StagePhaseKind.LOCKED.value else None
+    )
+    if restricted is None and can_manage_project_settings(db, user, project):
         return
     if state == StagePhaseKind.LOCKED.value and may_lock_phases(db, user, project, roles):
         return
-    raise HTTPException(status.HTTP_403_FORBIDDEN, "Insufficient project permissions.")
+    raise HTTPException(
+        status.HTTP_403_FORBIDDEN,
+        "Insufficient project permissions." if restricted is None
+        else approval_policy.restriction_message(db, project.organization_id, restricted),
+    )
 
 
 def _track_entry_guard(db: Session, user: User, project: Project, record_id: uuid.UUID, state: str) -> None:
@@ -180,10 +189,16 @@ def _track_entry_guard(db: Session, user: User, project: Project, record_id: uui
         HTTPException: 403 when the person lacks the right.
     """
     from app.models.stage_workflow import ComponentStageState
+    from app.services import approval_policy
     from app.services.component_stages import owner_of
     from app.services.principals import is_principal_member
 
-    if is_principal_member(db, owner_of(db.get(ComponentStageState, record_id)), user.id):
+    # Owning the track does not admit to a locked phase that only named approvers may enter.
+    restricted = (
+        state == StagePhaseKind.LOCKED.value
+        and approval_policy.restriction(db, project.id, REQUIREMENT_TYPE) is not None
+    )
+    if not restricted and is_principal_member(db, owner_of(db.get(ComponentStageState, record_id)), user.id):
         return
     _stage_entry_guard(db, user, project, record_id, state)
 

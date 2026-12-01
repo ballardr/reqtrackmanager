@@ -335,21 +335,65 @@ class ApproverRoleOptionOut(ApproverRoleOut):
     scope: Literal["org", "project"]
 
 
-class ApprovalRolesSet(BaseModel):
-    """The roles a profile adds as approvers of one record type; an empty list removes the profile's policy for it."""
+class ApproverGroupRef(BaseModel):
+    """A group an approval policy names.
+
+    Attributes:
+        kind: `org_group` (an organisation group), `project_group` (a project's group, for a project's own policy) or
+            `required_group` (a group the same profile requires of its projects, for a profile's policy).
+        id: The group, or the required group.
+    """
+
+    kind: Literal["org_group", "project_group", "required_group"]
+    id: UUID
+
+
+class ApproverGroupOut(ApproverGroupRef):
+    """A group with its name.
+
+    Attributes:
+        name: The group's name.
+        member_count: Its effective members, `null` where members differ by project or were not counted.
+    """
+
+    name: str
+    member_count: int | None = None
+
+
+class ApprovalPolicyIn(BaseModel):
+    """The approvers of one record type.
+
+    Attributes:
+        roles: The roles.
+        groups: The groups.
+        only_these_may_approve: Nobody else may approve; at least one role or group is then needed. Otherwise the roles
+            and groups approve beside the type's usual approvers.
+        covers_change_requests: With `only_these_may_approve` on requirements, approving a change request also needs one of
+            these approvers.
+    """
 
     roles: list[ApproverRoleIn] = Field(default_factory=list, max_length=100)
+    groups: list[ApproverGroupRef] = Field(default_factory=list, max_length=100)
+    only_these_may_approve: bool = False
+    covers_change_requests: bool = True
+
+
+class ApprovalRolesSet(ApprovalPolicyIn):
+    """A profile's approval policy for one record type; naming nobody, without a restriction, removes it."""
 
 
 class ProjectApprovalRolesSet(BaseModel):
-    """The roles a project adds as approvers of one record type.
+    """A project's approval policy for one record type (the fields of `ApprovalPolicyIn`).
 
     Attributes:
-        roles: The roles; an empty list is a choice of no extra approvers (the nearest ancestor project's roles stop
-            applying); `null` removes the project's row so it follows the nearest ancestor's.
+        roles: The roles; with no group either and no restriction, a choice of no extra approvers (the nearest ancestor
+            project's policy stops applying); `null` removes the project's row so it follows the nearest ancestor's.
     """
 
     roles: list[ApproverRoleIn] | None = Field(default=None, max_length=100)
+    groups: list[ApproverGroupRef] = Field(default_factory=list, max_length=100)
+    only_these_may_approve: bool = False
+    covers_change_requests: bool = True
 
 
 class ApprovalTypeOut(BaseModel):
@@ -366,10 +410,19 @@ class ApprovalTypeOut(BaseModel):
     module_key: str
 
 
-class ProfileApprovalTypeOut(ApprovalTypeOut):
-    """A profile's roles for one record type."""
+class ApprovalPolicyOut(BaseModel):
+    """One owner's approvers of a record type (as `ApprovalPolicyIn`, with names)."""
 
     roles: list[ApproverRoleOut]
+    groups: list[ApproverGroupOut]
+    only_these_may_approve: bool
+    covers_change_requests: bool
+
+
+class ProfileApprovalTypeOut(ApprovalTypeOut):
+    """A profile's policy for one record type, `null` when it sets none."""
+
+    policy: ApprovalPolicyOut | None
 
 
 class ProfileApprovalOut(BaseModel):
@@ -378,51 +431,67 @@ class ProfileApprovalOut(BaseModel):
     Attributes:
         types: Every record type with an approval gate that the organisation can use.
         role_options: The roles the policy may name.
+        group_options: The groups the policy may name: the organisation's, then those the profile requires.
     """
 
     types: list[ProfileApprovalTypeOut]
     role_options: list[ApproverRoleOptionOut]
+    group_options: list[ApproverGroupOut]
 
 
-class RoleSourceOut(BaseModel):
-    """An effective role with where it comes from.
+class ApproverSourceOut(BaseModel):
+    """An effective approver with where it comes from. Exactly one of `role` and `group` is set.
 
     Attributes:
         role: The role.
+        group: The group as it stands in the project.
         sources: Names of the profiles that give it, then `project` and `parent_project` when the project's own or the
             nearest ancestor's row does.
+        applies: `false` when another source allows only its own approvers, so this one is ignored.
     """
 
-    role: ApproverRoleOut
+    role: ApproverRoleOut | None
+    group: ApproverGroupOut | None
     sources: list[str]
+    applies: bool
 
 
 class ProjectApprovalTypeOut(ApprovalTypeOut):
     """A project's approval policy for one record type.
 
     Attributes:
-        own: The project's own roles, `null` when it has no row.
+        own: The project's own policy, `null` when it has no row.
         inherited_from: Name of the ancestor project whose row applies, `null` when none does.
-        effective: Every role that applies, with its sources.
+        effective: Every approver named, with its sources.
+        only_these_may_approve: Nobody but the applying approvers may approve the type here.
+        restricted_by: The sources that say so.
+        covers_change_requests: With a restriction, change requests need one of the approvers too.
+        no_approver: Nobody in the project may approve the type.
     """
 
-    own: list[ApproverRoleOut] | None
+    own: ApprovalPolicyOut | None
     inherited_from: str | None
-    effective: list[RoleSourceOut]
+    effective: list[ApproverSourceOut]
+    only_these_may_approve: bool
+    restricted_by: list[str]
+    covers_change_requests: bool
+    no_approver: bool
 
 
 class ProjectApprovalOut(BaseModel):
     """A project's approval policy.
 
     Attributes:
-        can_manage: Whether the caller may change the project's own roles.
+        can_manage: Whether the caller may change the project's own policy.
         types: Every record type with an approval gate that the project's organisation can use.
         role_options: The roles the policy may name.
+        group_options: The groups the policy may name: the organisation's, then the project's own.
     """
 
     can_manage: bool
     types: list[ProjectApprovalTypeOut]
     role_options: list[ApproverRoleOptionOut]
+    group_options: list[ApproverGroupOut]
 
 
 class ReviewSettingsIn(BaseModel):
@@ -893,6 +962,20 @@ class HealthChecksOut(BaseModel):
     checks: list[HealthCheckOut]
 
 
+class HealthApprovalWarningOut(BaseModel):
+    """A record type that only named approvers may approve and that nobody in the project can approve.
+
+    Attributes:
+        artefact_type: The record type.
+        label: Its name.
+        approvers: The groups and roles the policy names.
+    """
+
+    artefact_type: str
+    label: str
+    approvers: list[str]
+
+
 class HealthOut(BaseModel):
     """A project's governance health as one viewer may see it.
 
@@ -903,6 +986,7 @@ class HealthOut(BaseModel):
         stale: A change is not yet reflected because another refresh is running.
         can_refresh: Whether the caller may press Refresh now (a snapshot mode and `manage_project_governance`).
         categories, reviews, checks: Only the types the viewer may read.
+        approval_warnings: Record types nobody can approve, as the approval policy stands now (never from a snapshot).
     """
 
     mode: HealthMode
@@ -913,6 +997,7 @@ class HealthOut(BaseModel):
     categories: list[HealthCategoryOut]
     reviews: list[HealthReviewOut]
     checks: HealthChecksOut
+    approval_warnings: list[HealthApprovalWarningOut] = Field(default_factory=list)
 
 
 class RequiredGroupIn(BaseModel):

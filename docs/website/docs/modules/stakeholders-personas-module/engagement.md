@@ -92,7 +92,7 @@ Deletion is available only in the app, never through an AI assistant.
 
 ## Who can do what
 
-The project role **Engagement Owner** logs, edits, links and permanently deletes Engagements, and manages their prompts, anonymous participants and findings. The Project Manager, an organisation admin or a server admin can do the same. Every other project member can read Engagements while the module is on. Like the module's other roles, this one covers Engagements only: it grants nothing over Stakeholders, Personas or Needs.
+The project role **Engagement Owner** logs, edits, links and permanently deletes Engagements, and manages their prompts, anonymous participants and findings. The Project Manager or an organisation admin can do the same. Every other project member can read Engagements while the module is on. Like the module's other roles, this one covers Engagements only: it grants nothing over Stakeholders, Personas or Needs.
 
 ## Where this fits
 

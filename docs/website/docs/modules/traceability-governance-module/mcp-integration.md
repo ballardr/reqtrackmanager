@@ -10,6 +10,8 @@ Writes follow the usual MCP write mode: the server must have writes enabled, and
 
 Generating a matrix without saving it stores nothing, but it sends the definition, so it needs write mode too.
 
+The approval policy tools can name roles and groups and can set **Only these may approve**. Loosening that restriction is refused for a tool, as for every personal access token, so a person does it in the application.
+
 **No tool approves a record or an exception, or finalises a baseline.** Deleting a profile, adding or removing an exemption, and changing or deleting a rule or matrix also have no tool, because each can lift a control and stays a person's act in the application.
 
 ## What's covered

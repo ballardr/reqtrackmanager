@@ -48,7 +48,7 @@ Any project member can **propose** a Risk: they create it, and it starts as *Ide
 | **Risk Acceptor** | Project | Moves a Risk to **Accepted**, which means signing off its residual risk. Kept separate from Risk Manager on purpose: the person who manages a Risk should not also be the only one who can decide it is acceptable. |
 | **Risk Type Admin** | Organisation | Manages the organisation's Risk types, and the scoring levels, default model, rating bands and cell ratings. |
 
-Each composes with roles that already carry equivalent authority: a server admin, an org admin, or (for project roles) the project's Project Manager can do what the module role can. A Risk Manager cannot accept a Risk unless they also hold Risk Acceptor (or are a Project Manager or admin). Every other project member can read Risks once the module is enabled, and comment on them.
+Each composes with roles that already carry equivalent authority: an org admin, or (for project roles) the project's Project Manager can do what the module role can. A Risk Manager cannot accept a Risk unless they also hold Risk Acceptor (or are a Project Manager or admin). Every other project member can read Risks once the module is enabled, and comment on them.
 
 ## Groups as owners
 

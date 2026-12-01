@@ -237,7 +237,18 @@ def update(
 
 
 def remove(db: Session, *, profile: GovernanceProfile, row: GovernanceRequiredGroup, actor_id: uuid.UUID) -> None:
-    """Removes a required group from its profile (flushed, not committed)."""
+    """Removes a required group from its profile (flushed, not committed).
+
+    Raises:
+        HTTPException: 409 while the profile's approval policy names the group as an approver.
+    """
+    from app.modules.traceability.approval_policy import types_naming_required_group
+
+    if named_by := types_naming_required_group(db, row.id):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"The profile's approval policy names this group as an approver of: {', '.join(named_by)}. Remove it there first.",
+        )
     _audit(db, profile, row.id, "required_group_removed", values_of(db, row), None, actor_id)
     db.delete(row)
     db.flush()

@@ -198,8 +198,8 @@ def require_manage_role(
     project_id: uuid.UUID | None,
 ) -> None:
     """Gate for create/edit/archive-type actions — satisfied by the scope's
-    own `..._owner` module role, which itself composes with server admin
-    and `OrgRole.ORG_ADMIN`/`ProjectRole.PROJECT_MANAGER` via
+    own `..._owner` module role, which itself composes with
+    `OrgRole.ORG_ADMIN`/`ProjectRole.PROJECT_MANAGER` via
     `user_satisfies_module_role`. Mirrors Decision Management's
     `_require_edit_role` (manage-tier actions there stay flat-role-gated
     only, no Fine-Grained Access Control permission-atom fallback — this
@@ -223,7 +223,7 @@ def require_approve_permission(
     narrow against."""
     approval_policy.require_approver(
         db, current_user, artefact_type=STRATEGY_ARTEFACT_TYPE, organization_id=organization_id, project_id=project_id,
-        default=current_user.is_server_admin or user_satisfies_module_role(
+        default=user_satisfies_module_role(
             db, current_user, MODULE_KEY, _APPROVER_ROLE_KEY[scope], organization_id=organization_id, project_id=project_id,
         ),
         denied="Insufficient permissions.",
@@ -326,7 +326,7 @@ def require_future_state_approve_permission(
     mirror of `require_approve_permission`."""
     approval_policy.require_approver(
         db, current_user, artefact_type=FUTURE_STATE_ARTEFACT_TYPE, organization_id=organization_id, project_id=project_id,
-        default=current_user.is_server_admin or user_satisfies_module_role(
+        default=user_satisfies_module_role(
             db, current_user, MODULE_KEY, _FS_APPROVER_ROLE_KEY[scope], organization_id=organization_id, project_id=project_id,
         ),
         denied="Insufficient permissions.",
@@ -415,7 +415,7 @@ def get_pain_point_in_scope(db: Session, *, project_id: uuid.UUID, pain_point_id
 def require_pain_point_type_admin_role(db: Session, current_user: User, *, organization_id: uuid.UUID) -> None:
     """Gate for organisation-scoped `PainPointTypeDefinition` CRUD —
     satisfied by the `pain_point_type_admin` module role alone (which
-    itself composes with server admin and `OrgRole.ORG_ADMIN` via `user_
+    itself composes with `OrgRole.ORG_ADMIN` via `user_
     satisfies_module_role`), mirroring `require_manage_role`'s flat-role-
     only shape."""
     if not user_satisfies_module_role(
@@ -426,7 +426,7 @@ def require_pain_point_type_admin_role(db: Session, current_user: User, *, organ
 
 def can_manage_pain_points(db: Session, current_user: User, *, organization_id: uuid.UUID, project_id: uuid.UUID) -> bool:
     """True when `current_user` holds the Pain Point manager tier (the `pain_point_manager` module
-    role, composed with server admin and project manager); the non-raising form of
+    role, composed with project manager); the non-raising form of
     `require_pain_point_manage_role`, for a form that must hide what the user may not do."""
     return user_satisfies_module_role(
         db, current_user, MODULE_KEY, "pain_point_manager", organization_id=organization_id, project_id=project_id,
@@ -437,7 +437,7 @@ def require_pain_point_manage_role(db: Session, current_user: User, *, organizat
     """Gate for Pain Point type-vocabulary CRUD (`ProjectPainPointType`
     create/override/delete), direct content updates (`PUT`) and scoring — satisfied
     by the `pain_point_manager` module role alone (which itself composes
-    with server admin and `ProjectRole.PROJECT_MANAGER` via `user_
+    with `ProjectRole.PROJECT_MANAGER` via `user_
     satisfies_module_role`), no Fine-Grained Access Control fallback —
     mirrors `require_manage_role`. Pain Point's broad-creation model
     (§6.5) grants create/comment/evidence to any project member, not a
@@ -450,10 +450,8 @@ def require_pain_point_manage_role(db: Session, current_user: User, *, organizat
 def pain_point_decide_allowed(
     db: Session, current_user: User, *, organization_id: uuid.UUID, project_id: uuid.UUID
 ) -> bool:
-    """Whether `current_user` holds the "decide"-tier right over Pain Points: a server admin, the `pain_point_manager` module
+    """Whether `current_user` holds the "decide"-tier right over Pain Points: the `pain_point_manager` module
     role, or a Fine-Grained Access Control custom-role grant of the unscoped `(pain_point, approve_baseline)` permission atom."""
-    if current_user.is_server_admin:
-        return True
     if user_satisfies_module_role(
         db, current_user, MODULE_KEY, "pain_point_manager", organization_id=organization_id, project_id=project_id,
     ):
@@ -608,7 +606,7 @@ def require_guiding_principle_approve_permission(
     approve_permission`."""
     approval_policy.require_approver(
         db, current_user, artefact_type=GUIDING_PRINCIPLE_ARTEFACT_TYPE, organization_id=organization_id, project_id=project_id,
-        default=current_user.is_server_admin or user_satisfies_module_role(
+        default=user_satisfies_module_role(
             db, current_user, MODULE_KEY, _GP_APPROVER_ROLE_KEY[scope], organization_id=organization_id, project_id=project_id,
         ),
         denied="Insufficient permissions.",
@@ -657,7 +655,7 @@ def require_open_question_manage_role(
     """Gate for direct content updates (`PUT`), archive, and the "change
     status"-tier lifecycle transitions (`investigate`/`mark-ready-for-
     decision`/`withdraw`) — satisfied by the `open_question_owner` module
-    role alone (which itself composes with server admin and `ProjectRole.
+    role alone (which itself composes with `ProjectRole.
     PROJECT_MANAGER` via `user_satisfies_module_role`), no Fine-Grained
     Access Control fallback — mirrors `require_pain_point_manage_role`.
     §9.4's "Question Owner / Project Manager" tier: assign, prioritise,
@@ -672,14 +670,12 @@ def require_open_question_resolve_permission(
     db: Session, current_user: User, *, organization_id: uuid.UUID, project_id: uuid.UUID
 ) -> None:
     """Gate for the `resolve` transition only — satisfied by (in order):
-    server admin; the `open_question_resolver` module role (deliberately
+    the `open_question_resolver` module role (deliberately
     *separate* from `open_question_owner` — §9.4 names "Decision Maker" as
     its own tier, distinct from "Question Owner / Project Manager"); or a
     Fine-Grained Access Control custom-role grant of the unscoped
     `(open_question, approve_baseline)` permission atom — mirrors
     `require_pain_point_decide_permission`/`require_approve_permission`."""
-    if current_user.is_server_admin:
-        return
     if user_satisfies_module_role(
         db, current_user, MODULE_KEY, "open_question_resolver", organization_id=organization_id, project_id=project_id,
     ):

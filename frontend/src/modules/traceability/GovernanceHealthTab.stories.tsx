@@ -170,6 +170,20 @@ export const EmptyCategories: Story = {
   },
 };
 
+/** A record type nobody can approve is named above the figures with who the policy allows. */
+export const WarnsThatNobodyCanApprove: Story = {
+  beforeEach: () => {
+    spyOn(api, "get").mockResolvedValue({
+      ...LIVE, approval_warnings: [{ artefact_type: "risk", label: "Risk", approvers: ["Review board"] }],
+    });
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      await within(canvasElement).findByText("Nobody can approve Risk: only Review board may, and none of them is in this project."),
+    ).toBeInTheDocument();
+  },
+};
+
 /** A project that has no governance health shows a not-found message. */
 export const NotFound: Story = {
   beforeEach: () => {

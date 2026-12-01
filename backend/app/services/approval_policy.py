@@ -5,36 +5,39 @@ The one check every approval path calls to decide whether a person may approve a
 vocabulary of roles an approval policy can name.
 
 Responsibilities:
-- Answer "may this person approve this record type here" (`may_approve`, `require_approver`): the type's own default
-  check (computed by the caller from what it did before the seam existed), then the `approve_baseline` permission atom of
-  the type, then the roles an approval policy adds (`policy_allows`).
-- Decide whether a person holds a role a policy names (`holds_role`): a fixed project role, a module role or an
-  organisation's custom role, each by effective membership (a group counts).
+- Answer "may this person approve this record type here" (`may_approve`, `require_approver`): under a policy that says
+  only its approvers may, whether the person is one of them; otherwise the type's own default check (computed by the
+  caller), then the `approve_baseline` permission atom of the type, then the roles and groups a policy adds.
+- Decide whether a person holds a role a policy names (`holds_role`) or belongs to a group it names (`holds_group`),
+  each by effective membership.
+- Answer what a restriction means for a project: its approvers' names (`approver_names`), whether anybody can approve
+  (`has_any_approver`), and the second check a change request needs (`require_change_request_approver`).
 - Describe and validate the roles a policy may name (`role_options`, `validate_roles`).
 
 Design decisions:
 - The seam lives in core and the type's current behaviour is its default: with no policy and no atom the answer is the
-  default the caller passed, so a project with Governance off, or with nothing configured, behaves as before. The policy
-  arrives through the registered `GovernanceSeam.APPROVAL` resolver, so no core file imports a module.
-- A policy only adds approvers. It never removes a default approver and never skips the approval separation rule, the
-  AI-approval gate for the MCP channel or the record lock, which stay at their call sites.
-- A role is held, not composed: naming a module role admits the people who were given it, not every server, organisation
-  or project administrator that composes with it elsewhere (`rbac.user_holds_module_role`). A policy therefore cannot hand
-  a server administrator an approval right that the type withholds from them.
-- The `approve_baseline` atom of a type is consulted for every governed type. Requirements and change requests did not
-  consult it before, so a custom role holding it could not approve; the atom is held by project managers only among the
-  fixed roles, so no fixed role gains approval.
+  default the caller passed, so a project with Governance off, or with nothing configured, keeps it. The policy arrives
+  through the registered `GovernanceSeam.APPROVAL` resolver, so no core file imports a module.
+- A restricted type (`ApprovalPolicy.only`) ignores the default, the permission atom and every other route to approval.
+  The approval separation rule, the AI-approval gate for the MCP channel and the record lock stay at their call sites and
+  apply either way.
+- The server administrator role never admits anyone: it gives no access to data within an organisation (I-M-05).
+- A role is held, not composed: naming a module role admits the people who were given it, not every organisation or
+  project administrator that composes with it elsewhere (`rbac.user_holds_module_role`).
+- The `approve_baseline` atom of a type is consulted for every governed type; of the fixed roles only project managers
+  hold it.
 - A role of a module that is off for the project, or no longer registered, admits nobody; the policy row is kept.
 - A record owned by an organisation (no project) has no project policy; only the default and the atom apply.
+- A policy names no individual people: it holds roles and groups, so approval does not rest on one account.
 
-Dependencies: `services.governance_seams` (the registered resolver), `services.rbac` (roles and permissions),
+Dependencies: `services.governance_seams` (the registered resolver), `services.rbac` (roles, groups and permissions),
 `services.permissions` (atom encoding), `modules.registry` (module roles and availability).
 """
 
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Final, Literal
 
@@ -44,9 +47,11 @@ from sqlalchemy.orm import Session
 
 from app.models.custom_role import CustomRoleDefinition
 from app.models.enums import PermissionLevel, ProjectRole
+from app.models.organization import OrgGroup
+from app.models.project import Project, ProjectGroup
 from app.models.user import User
 from app.modules import registry
-from app.modules.seams import ApprovalPolicy, ApproverRole, GovernanceSeam
+from app.modules.seams import ApprovalPolicy, ApproverGroup, ApproverRole, GovernanceSeam
 from app.services import governance_seams, rbac
 from app.services.permissions import encode_permission
 
@@ -62,6 +67,12 @@ PROJECT_ROLE_LABELS: dict[ProjectRole, str] = {
 }
 
 _ROLE_SCOPES = ("org", "project")
+
+GROUP_ORG: Final = "org_group"
+GROUP_PROJECT: Final = "project_group"
+
+#: Record types whose approved records a change request can change, by the type of the request.
+CHANGE_REQUEST_TARGETS: Final = {"change_request": "requirement"}
 
 
 @dataclass(frozen=True)
@@ -129,16 +140,57 @@ def holds_role(
     return False
 
 
-def policy_roles(db: Session, project_id: uuid.UUID, artefact_type: str) -> Sequence[ApproverRole]:
-    """The roles the project's approval policy adds for a record type (empty when Governance is off or none is set)."""
+def holds_group(db: Session, user: User, group: ApproverGroup, *, organization_id: uuid.UUID) -> bool:
+    """Whether `user` is an effective member of a group a policy names (nested groups count).
+
+    Args:
+        db: Active session (read only).
+        user: The person.
+        group: The group.
+        organization_id: The project's organisation; a group of another organisation admits nobody.
+
+    Returns:
+        `True` when the person belongs to the group.
+    """
+    if group.kind == GROUP_ORG:
+        found = db.get(OrgGroup, group.group_id)
+        if found is None or found.organization_id != organization_id:
+            return False
+        return user.id in rbac.effective_org_group_member_ids(db, group.group_id)
+    project_organization = db.scalar(
+        select(Project.organization_id).join(ProjectGroup, ProjectGroup.project_id == Project.id)
+        .where(ProjectGroup.id == group.group_id)
+    )
+    if project_organization != organization_id:
+        return False
+    return user.id in rbac.effective_project_group_member_ids(db, group.group_id)
+
+
+def project_policy(db: Session, project_id: uuid.UUID, artefact_type: str) -> ApprovalPolicy | None:
+    """The project's approval policy for a record type (`None` when Governance is off or nothing is set)."""
     policy = governance_seams.resolve_policy(db, project_id, GovernanceSeam.APPROVAL, artefact_type)
-    return policy.roles if isinstance(policy, ApprovalPolicy) else ()
+    return policy if isinstance(policy, ApprovalPolicy) else None
+
+
+def restriction(db: Session, project_id: uuid.UUID, artefact_type: str) -> ApprovalPolicy | None:
+    """The project's policy for a record type when only its approvers may approve it, else `None`."""
+    policy = project_policy(db, project_id, artefact_type)
+    return policy if policy is not None and policy.only else None
+
+
+def admits(
+    db: Session, user: User, policy: ApprovalPolicy, *, organization_id: uuid.UUID, project_id: uuid.UUID,
+) -> bool:
+    """Whether the policy names a role `user` holds or a group they belong to."""
+    return any(
+        holds_role(db, user, role, organization_id=organization_id, project_id=project_id) for role in policy.roles
+    ) or any(holds_group(db, user, group, organization_id=organization_id) for group in policy.groups)
 
 
 def policy_allows(
     db: Session, user: User, *, artefact_type: str, organization_id: uuid.UUID, project_id: uuid.UUID | None,
 ) -> bool:
-    """Whether the project's approval policy admits `user` as an approver of the record type.
+    """Whether the project's approval policy names `user` as an approver of the record type.
 
     Args:
         db: Active session (read only).
@@ -148,14 +200,12 @@ def policy_allows(
         project_id: The project, `None` for a record the organisation owns (it has no project policy).
 
     Returns:
-        `True` when the user holds any role the policy names.
+        `True` when the user holds a role or belongs to a group the policy names.
     """
     if project_id is None:
         return False
-    return any(
-        holds_role(db, user, role, organization_id=organization_id, project_id=project_id)
-        for role in policy_roles(db, project_id, artefact_type)
-    )
+    policy = project_policy(db, project_id, artefact_type)
+    return policy is not None and admits(db, user, policy, organization_id=organization_id, project_id=project_id)
 
 
 def may_approve(
@@ -171,19 +221,59 @@ def may_approve(
         organization_id: The record's organisation.
         project_id: The record's project, `None` for a record the organisation owns.
         default: Whether the type's own check already admits the person (computed by the caller, so each type keeps its
-            current rule).
+            own rule).
         subtype: The record's sub-type (a Decision Type name) when its approval permission is scoped to one.
 
     Returns:
-        `True` when the default admits the person, they hold the type's `approve_baseline` permission atom (for the
-        sub-type, or the sub-type wildcard) or an approval policy names a role they hold.
+        Under a restriction, `True` only when the policy names the person. Otherwise `True` when the default admits them,
+        they hold the type's `approve_baseline` permission atom (for the sub-type, or the sub-type wildcard) or the policy
+        names them.
     """
+    policy = None if project_id is None else project_policy(db, project_id, artefact_type)
+    if policy is not None and policy.only:
+        assert project_id is not None
+        return admits(db, user, policy, organization_id=organization_id, project_id=project_id)
     if default:
         return True
     held = rbac.get_effective_permissions(db, user.id, organization_id=organization_id, project_id=project_id)
     if rbac.permission_satisfied(held, encode_permission(artefact_type, PermissionLevel.APPROVE_BASELINE.value, subtype)):
         return True
-    return policy_allows(db, user, artefact_type=artefact_type, organization_id=organization_id, project_id=project_id)
+    return policy is not None and project_id is not None and admits(
+        db, user, policy, organization_id=organization_id, project_id=project_id,
+    )
+
+
+def approver_names(db: Session, organization_id: uuid.UUID, policy: ApprovalPolicy) -> list[str]:
+    """The display names of a policy's groups, then of its roles."""
+    labels = {(o.role.kind, o.role.key): o.label for o in role_options(db, organization_id)}
+    return [group.name for group in policy.groups] + [labels.get((r.kind, r.key), r.key) for r in policy.roles]
+
+
+def restriction_message(db: Session, organization_id: uuid.UUID, policy: ApprovalPolicy) -> str:
+    """The sentence that tells a person who may approve under a restriction, naming the groups and roles."""
+    names = approver_names(db, organization_id, policy)
+    if not names:
+        return "Nobody may approve this: the approval policy allows only its approvers and names none."
+    return f"The approval policy allows only these to approve: {', '.join(names)}."
+
+
+def has_any_approver(db: Session, project: Project, policy: ApprovalPolicy) -> bool:
+    """Whether anybody with a role in the project may approve under a restriction.
+
+    Args:
+        db: Active session (read only).
+        project: The project.
+        policy: The restriction.
+
+    Returns:
+        `False` when every group is empty and nobody holds a named role, so no record of the type can be approved.
+    """
+    return any(
+        (user := db.get(User, user_id)) is not None and user.is_active and admits(
+            db, user, policy, organization_id=project.organization_id, project_id=project.id,
+        )
+        for user_id in sorted(rbac.get_project_member_user_ids(db, project.id))
+    )
 
 
 def require_approver(
@@ -193,17 +283,58 @@ def require_approver(
     """`may_approve` that refuses.
 
     Args:
-        denied: The 403 message, unchanged from the type's own check before the seam.
+        denied: The 403 message of the type's own check; under a restriction the message names who may approve instead.
         (others as `may_approve`)
 
     Raises:
-        HTTPException: 403 with `denied` when the person may not approve.
+        HTTPException: 403 when the person may not approve.
     """
-    if not may_approve(
+    if may_approve(
         db, user, artefact_type=artefact_type, organization_id=organization_id, project_id=project_id,
         default=default, subtype=subtype,
     ):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, denied)
+        return
+    restricted = None if project_id is None else restriction(db, project_id, artefact_type)
+    raise HTTPException(
+        status.HTTP_403_FORBIDDEN, denied if restricted is None else restriction_message(db, organization_id, restricted),
+    )
+
+
+def change_request_refusal(db: Session, user: User, project: Project, artefact_type: str) -> str | None:
+    """Why `user` may not approve a change request of the project because of a restriction on the records it changes.
+
+    Args:
+        db: Active session (read only).
+        user: The person deciding.
+        project: The project.
+        artefact_type: The type of the request (`change_request`).
+
+    Returns:
+        The reason, or `None` when the restriction (if any) does not cover change requests or names the person.
+    """
+    target = CHANGE_REQUEST_TARGETS.get(artefact_type)
+    if target is None:
+        return None
+    policy = restriction(db, project.id, target)
+    if policy is None or not policy.change_requests:
+        return None
+    if admits(db, user, policy, organization_id=project.organization_id, project_id=project.id):
+        return None
+    return (
+        f"Approving this change needs an approver of {target.replace('_', ' ')}s. "
+        f"{restriction_message(db, project.organization_id, policy)}"
+    )
+
+
+def require_change_request_approver(db: Session, user: User, project: Project) -> None:
+    """Refuses approving a change request when a restriction on the records it changes does not name the person.
+
+    Raises:
+        HTTPException: 403 naming who may approve.
+    """
+    reason = change_request_refusal(db, user, project, "change_request")
+    if reason is not None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, reason)
 
 
 # --- the role vocabulary -------------------------------------------------------------------------------------

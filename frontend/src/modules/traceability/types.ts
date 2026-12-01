@@ -213,38 +213,79 @@ export interface ApproverRoleOption extends ApproverRoleOut {
   scope: "org" | "project";
 }
 
+/** An organisation group, a project's group (a project's policy) or a group the profile requires (a profile's). */
+export type ApproverGroupKind = "org_group" | "project_group" | "required_group";
+
+export interface ApproverGroupRef {
+  kind: ApproverGroupKind;
+  id: string;
+}
+
+export interface ApproverGroupOut extends ApproverGroupRef {
+  name: string;
+  /** Effective members; `null` where members differ by project or were not counted. */
+  member_count: number | null;
+}
+
+/** The approvers of one record type, as sent. */
+export interface ApprovalPolicyValues {
+  roles: ApproverRole[];
+  groups: ApproverGroupRef[];
+  /** Nobody but these may approve; otherwise they approve beside the type's usual approvers. */
+  only_these_may_approve: boolean;
+  /** With `only_these_may_approve` on requirements: approving a change request also needs one of these. */
+  covers_change_requests: boolean;
+}
+
+export interface ApprovalPolicyOut extends ApprovalPolicyValues {
+  roles: ApproverRoleOut[];
+  groups: ApproverGroupOut[];
+}
+
 export interface ProfileApprovalType {
   artefact_type: string;
   label: string;
   module_key: string;
-  roles: ApproverRoleOut[];
+  /** `null` when the profile sets nothing for the type. */
+  policy: ApprovalPolicyOut | null;
 }
 
 export interface ProfileApproval {
   types: ProfileApprovalType[];
   role_options: ApproverRoleOption[];
+  group_options: ApproverGroupOut[];
 }
 
-export interface RoleSource {
-  role: ApproverRoleOut;
-  /** Names of the profiles that give the role, then `project` and `parent_project`. */
+/** One effective approver with where it comes from; exactly one of `role` and `group` is set. */
+export interface ApproverSource {
+  role: ApproverRoleOut | null;
+  group: ApproverGroupOut | null;
+  /** Names of the profiles that give it, then `project` and `parent_project`. */
   sources: string[];
+  /** `false` when another source allows only its own approvers, so this one is ignored. */
+  applies: boolean;
 }
 
 export interface ProjectApprovalType {
   artefact_type: string;
   label: string;
   module_key: string;
-  /** The project's own roles; `null` when it has no row (it follows the nearest ancestor project). */
-  own: ApproverRoleOut[] | null;
+  /** The project's own policy; `null` when it has no row (it follows the nearest ancestor project). */
+  own: ApprovalPolicyOut | null;
   inherited_from: string | null;
-  effective: RoleSource[];
+  effective: ApproverSource[];
+  only_these_may_approve: boolean;
+  restricted_by: string[];
+  covers_change_requests: boolean;
+  /** Nobody in the project may approve the type. */
+  no_approver: boolean;
 }
 
 export interface ProjectApproval {
   can_manage: boolean;
   types: ProjectApprovalType[];
   role_options: ApproverRoleOption[];
+  group_options: ApproverGroupOut[];
 }
 
 // --- Review -----------------------------------------------------------------------------------------------------
@@ -533,6 +574,15 @@ export interface Health {
   categories: HealthCategory[];
   reviews: HealthReview[];
   checks: HealthChecks;
+  /** Record types nobody in the project can approve, as the approval policy stands now. */
+  approval_warnings?: HealthApprovalWarning[];
+}
+
+/** A record type only named approvers may approve, and the names the policy gives. */
+export interface HealthApprovalWarning {
+  artefact_type: string;
+  label: string;
+  approvers: string[];
 }
 
 /** The label of a snapshot interval in hours: hours up to a day, then whole days. */

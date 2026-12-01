@@ -31,34 +31,72 @@ A required state unites with the states the organisation requires under **Organi
 
 ## Approval policy
 
-Each record type with an approval step has a default rule for who may approve: Requirements and Change requests need a project manager, a Decision needs the permission of its type, a Risk acceptance needs the Risk Acceptor role, and so on. An approval policy **adds approvers**; it never removes one.
+Each record type with an approval step has a default rule for who may approve: Requirements and Change requests need a project manager, a Decision needs the permission of its type, a Risk acceptance needs the Risk Acceptor role, and so on. An approval policy names further **roles** and **groups**, and follows one of two rules:
+
+| Rule | Who may approve |
+| --- | --- |
+| **May also approve** (the default) | Whoever the record type already admits, and everyone the policy names. |
+| **Only these may approve** | Only the people the policy names. The record type's own approvers, project managers included, lose the right unless they are named. |
 
 ```mermaid
 flowchart TD
-    A["A person approves a record"] --> D{"The record type's own rule admits them?"}
-    D -->|yes| OK["Admitted"]
-    D -->|no| T{"They hold the type's approve permission?"}
-    T -->|yes| OK
-    T -->|no| P{"They hold a role the policy names?"}
+    A["A person approves a record"] --> O{"Does any source say<br/>only these may approve?"}
+    O -->|yes| N{"Named by one of<br/>those sources?"}
+    N -->|yes| OK["Admitted"]
+    N -->|no| NO["Refused, naming who may approve"]
+    O -->|no| D{"The record type's own rule<br/>or approve permission admits them?"}
+    D -->|yes| OK
+    D -->|no| P{"Named by the policy?"}
     P -->|yes| OK
-    P -->|no| NO["Refused, with the record type's own message"]
+    P -->|no| NO2["Refused, with the record type's own message"]
     OK --> S["Then: approval separation, the AI approval setting, the record lock"]
 ```
 
-A policy names **roles**, never people: a project role, a role contributed by a module, or a custom role. A person holds a role directly or through a group, by effective membership; a role merely composed into a wider one does not count, so an administrator is not admitted by a role they only inherit elsewhere. A role of a module that is off for the project admits nobody.
+### What a policy can name
 
-The Approval policy page lists every record type that has an approval step, the **effective approvers** and their **source**. A person with **Manage project governance** selects **Edit approvers** on a row to name roles for the project. Leaving the value unset follows the nearest ancestor project; setting no roles stops the ancestor's roles applying, but never removes a role a profile names.
+- **Roles:** a project role, a role contributed by a module, or a custom role. A person holds a role directly or through a group; a role merely composed into a wider one does not count, so an administrator is not admitted by a role they only inherit elsewhere. A role of a module that is off for the project admits nobody.
+- **Groups:** an organisation group; in a project's own policy, a project group; in a profile, one of the groups the profile [requires](./required-groups.md). Members of nested groups count.
+- **Never individual people.** Approval must not depend on one account.
 
-Approval policy has these properties:
+A project manager who manages a project group's members thereby controls who approves through it. Naming an organisation group avoids this. A group named by a policy cannot be deleted until it is removed from the policy.
 
-- **Separation still applies.** [Approval separation](../../core-features/lifecycles.md#who-may-approve-the-creator-or-another-person) (whether the creator may approve), the setting that allows AI approval, and the record lock are applied after the policy and are not changed by it.
-- **Requirements and Change requests honour the permission.** A role holding the `approve_baseline` permission for the type is admitted, in addition to project managers.
-- **Stage locking.** A holder of a role the policy names for Requirements may also move a stage or a component track into or out of a locked phase, and make no other move; marking the requirements completed while moving still needs project management. The permission alone does not admit it.
-- **Compliance.** The Compliance requirement assessment uses the same policy, in addition to Compliance Officers.
+### How sources combine
+
+Profiles, the project's own policy and (when the project has none of its own) the nearest ancestor's are combined for each record type:
+
+- With no **Only these may approve**, the approvers of every source are added together.
+- With one or more, the approvers are those of the sources that say so, together. Sources that only add are ignored, so a project cannot widen an organisation's restriction.
+
+The Approval policy page lists every record type with an approval step, the **effective approvers**, their **source**, the **rule** and who set it. An ignored approver is marked. A person with **Manage project governance** selects **Edit approvers** on a row. Leaving the value unset follows the nearest ancestor project; a policy that names nobody stops the ancestor's applying, but never removes anything a profile names.
+
+### Where a restriction applies
+
+- Every approval action of the record type, in the application, the API and the MCP server. A record page offers approval only to those who may use it, and otherwise states who may.
+- **Stages and component tracks** (Requirements): only the named approvers may move into or out of a locked phase. Managing the project or owning the track is not enough.
+- **Review deadlines** (Requirements): a stage is not approved automatically. It stays in review and the project managers are told who may move it.
+- **Change requests** (Requirements): approving one also needs a named approver of requirements, unless the policy's **Change requests also need one of these approvers** is cleared. Rejecting is unaffected.
+- **Traceability exceptions** to an Enforced rule need both the organisation's authority and, where restricted, to be named.
+
+The server administrator role admits nobody to any approval.
+
+### When nobody can approve
+
+A restriction can name only empty groups, or roles nobody holds. The project's Approval policy page then shows **Nobody can approve**, [Governance health](./governance-health.md) shows a warning, and an attempt to approve is refused with the names the policy gives. Add a member to a named group, or change the policy.
+
+### Loosening a restriction
+
+Turning **Only these may approve** off, removing the policy, naming more approvers of a restricted type, or a profile change that does any of these (mode, targets, exemptions, a project's choice, deletion) needs a signed-in person. A personal access token, and therefore an MCP tool, can make a restriction stricter but not looser.
+
+Other properties:
+
+- **Separation still applies.** [Approval separation](../../core-features/lifecycles.md#who-may-approve-the-creator-or-another-person) (whether the creator may approve), the setting that allows AI approval, and the record lock apply after the policy.
+- **Requirements and Change requests honour the permission.** Where nothing restricts them, a role holding the `approve_baseline` permission for the type is admitted, in addition to project managers.
+- **Stage locking.** Someone named for Requirements may move a stage or a component track into or out of a locked phase, and make no other move; marking the requirements completed while moving still needs project management. The permission alone does not admit it.
+- **Compliance.** The Compliance requirement assessment uses the same policy.
 
 :::caution[Whoever edits the approval policy decides who approves]
 
-A person with **Manage project governance** or **Manage organisation governance** can name a role they hold themselves, and then approve with it. This includes a **Governance Manager**, who cannot assign roles. Grant these permissions only to people trusted to decide who approves. Where a record must be approved by someone other than its creator, [require a separate approver](../../core-features/lifecycles.md#who-may-approve-the-creator-or-another-person); an approval policy does not remove that requirement. Every change to an approval policy is recorded in the audit history.
+A person with **Manage project governance** or **Manage organisation governance** can name a role or a group that includes them, and then approve with it. This includes a **Governance Manager**, who cannot assign roles. Grant these permissions only to people trusted to decide who approves. Where a record must be approved by someone other than its creator, [require a separate approver](../../core-features/lifecycles.md#who-may-approve-the-creator-or-another-person); an approval policy does not remove that requirement. Every change to an approval policy is recorded in the audit history, with the values before and after.
 
 :::
 
@@ -67,5 +105,5 @@ A person with **Manage project governance** or **Manage organisation governance*
 | Action | Permission |
 | --- | --- |
 | Set a profile's lifecycle or approval policy | **Manage organisation governance** |
-| Set a project's approver roles | **Manage project governance** |
+| Set a project's approvers | **Manage project governance** |
 | Read either | Any project member |

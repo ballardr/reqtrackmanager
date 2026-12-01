@@ -39,7 +39,6 @@ from app.deps import used_personal_access_token
 from app.models.project import Project
 from app.models.user import User
 from app.modules.registry import is_module_subcomponent_enabled
-from app.modules.seams import ApproverRole
 from app.modules.traceability import (
     approval_policy,
     baseline_policy,
@@ -64,16 +63,21 @@ from app.modules.traceability.enums import ProfileMode, ProfileOutcome
 from app.modules.traceability.models import GovernanceProfile
 from app.modules.traceability.router import (
     access_change_outs,
+    approval_policy_out,
+    approver_role_outs,
     baseline_check_options_out,
     baseline_fields_out,
     baseline_settings_out,
     baseline_types_out,
+    group_option_outs,
+    policy_spec,
     review_settings_out,
+    role_option_outs,
 )
 from app.modules.traceability.schemas import (
     AccessPreviewOut,
-    ApproverRoleOptionOut,
-    ApproverRoleOut,
+    ApproverGroupOut,
+    ApproverSourceOut,
     BaselineFailureOut,
     BaselinePreviewOut,
     BaselineSettingsIn,
@@ -92,10 +96,8 @@ from app.modules.traceability.schemas import (
     ProjectReviewSettingsSet,
     ProjectReviewTypeOut,
     RequiredGroupSummaryOut,
-    RoleSourceOut,
 )
 from app.schemas.principal import PrincipalOut, PrincipalRef
-from app.services import approval_policy as core_approval
 from app.services import baseline as core_baseline
 from app.services import managed_grants
 from app.services.lookups import project_or_404
@@ -120,7 +122,7 @@ router.include_router(exception_router.project_routes)
 router.include_router(matrix_router.project_routes)
 
 _view = require_project_module_enabled(TRACEABILITY_MODULE_KEY)
-_manage = require_permission(MANAGE_PROJECT_GOVERNANCE, server_admin_bypass=False)
+_manage = require_permission(MANAGE_PROJECT_GOVERNANCE)
 _approval_view = require_project_subcomponent_enabled(TRACEABILITY_MODULE_KEY, APPROVAL_POLICIES)
 _review_view = require_project_subcomponent_enabled(TRACEABILITY_MODULE_KEY, REVIEW_POLICIES)
 _baseline_view = require_project_subcomponent_enabled(TRACEABILITY_MODULE_KEY, BASELINE_POLICIES)
@@ -178,7 +180,10 @@ def set_project_profile_choice(
     would grant or withdraw access through required groups needs a signed-in person."""
     project = project_or_404(db, project_id)
     profile = _project_profile_or_404(db, project, profile_id)
-    with managed_grants.grant_authority(db, project.organization_id, current_user):
+    with (
+        approval_policy.loosening_guard(db, project.organization_id, by_token=by_token),
+        managed_grants.grant_authority(db, project.organization_id, current_user),
+    ):
         profiles.set_choice(db, profile=profile, project=project, opted_in=payload.opted_in, actor_id=current_user.id)
     managed_grants.sync_project(db, project, actor=current_user, by_token=by_token)
     db.commit()
@@ -211,27 +216,45 @@ def preview_project_profile_choice(
 
 
 def _approval_response(db: Session, project: Project, user: User) -> ProjectApprovalOut:
-    """The project's approval policy for each record type, with the roles a policy may name."""
+    """The project's approval policy for each record type, with the roles and groups a policy may name."""
     held = get_effective_permissions(db, user.id, project_id=project.id)
-    options = core_approval.role_options(db, project.organization_id)
-    labels = {(o.role.kind, o.role.key): o.label for o in options}
+    options, labels = role_option_outs(db, project.organization_id)
+    groups = group_option_outs(approval_policy.group_options(db, project.organization_id, project_id=project.id))
+    entries = approval_policy.project_policy(db, project)
+    # A policy can name a group that is not one of this project's options (an ancestor's or a required group).
+    names = approval_policy.group_name_map(db, [p.own for p in entries if p.own is not None])
+    known = {(g.kind, g.id) for g in groups}
+    own_groups = groups + [
+        ApproverGroupOut(kind=ref.kind, id=ref.id, name=name) for ref, name in names.items() if (ref.kind, ref.id) not in known
+    ]
 
-    def outs(roles: list[ApproverRole]) -> list[ApproverRoleOut]:
-        return [ApproverRoleOut(kind=r.kind, key=r.key, label=labels.get((r.kind, r.key), r.key)) for r in roles]
+    def source(entry: approval_policy.ApproverSource) -> ApproverSourceOut:
+        group = None
+        if entry.group is not None:
+            group = next(
+                (g for g in groups if g.id == entry.group.group_id),
+                ApproverGroupOut(kind=entry.group.kind, id=entry.group.group_id, name=entry.group.name),
+            )
+        return ApproverSourceOut(
+            role=None if entry.role is None else approver_role_outs([entry.role], labels)[0], group=group,
+            sources=list(entry.sources), applies=entry.applies,
+        )
 
     return ProjectApprovalOut(
         can_manage=permission_satisfied(held, MANAGE_PROJECT_GOVERNANCE),
         types=[
             ProjectApprovalTypeOut(
                 artefact_type=p.gate.artefact_type, label=p.gate.label, module_key=p.gate.module_key,
-                own=None if p.own is None else outs(p.own), inherited_from=p.inherited_from,
-                effective=[RoleSourceOut(role=outs([e.role])[0], sources=list(e.sources)) for e in p.effective],
+                own=None if p.own is None else approval_policy_out(p.own, labels, own_groups),
+                inherited_from=p.inherited_from,
+                effective=[source(e) for e in p.effective.approvers],
+                only_these_may_approve=p.effective.only, restricted_by=list(p.effective.restricted_by),
+                covers_change_requests=p.effective.only and p.effective.change_requests, no_approver=p.no_approver,
             )
-            for p in approval_policy.project_policy(db, project)
+            for p in entries
         ],
-        role_options=[
-            ApproverRoleOptionOut(kind=o.role.kind, key=o.role.key, label=o.label, scope=o.scope) for o in options
-        ],
+        role_options=options,
+        group_options=groups,
     )
 
 
@@ -248,16 +271,21 @@ def get_project_approval_policies(
 )
 def set_project_approval_policy(
     project_id: UUID, artefact_type: str, payload: ProjectApprovalRolesSet,
-    current_user: User = Depends(_manage), db: Session = Depends(get_db),
+    current_user: User = Depends(_manage), by_token: bool = Depends(used_personal_access_token),
+    db: Session = Depends(get_db),
 ) -> ProjectApprovalOut:
-    """Sets the roles the project adds as approvers of one record type: a list (empty for none), or `null` to follow the
-    nearest ancestor project."""
+    """Sets the project's own approvers of one record type: beside the type's usual approvers or only these; naming
+    nobody without a restriction means no extra approvers, and `roles: null` follows the nearest ancestor project. A
+    personal access token cannot loosen a restriction."""
     project = project_or_404(db, project_id)
-    approval_policy.set_project_roles(
-        db, project=project, artefact_type=artefact_type,
-        roles=None if payload.roles is None else [ApproverRole(kind=r.kind, key=r.key) for r in payload.roles],
-        actor_id=current_user.id,
-    )
+    with approval_policy.loosening_guard(db, project.organization_id, by_token=by_token):
+        approval_policy.set_project_policy(
+            db, project=project, artefact_type=artefact_type,
+            spec=None if payload.roles is None else policy_spec(
+                payload.roles, payload.groups, only=payload.only_these_may_approve, covers=payload.covers_change_requests,
+            ),
+            actor_id=current_user.id,
+        )
     db.commit()
     return _approval_response(db, project, current_user)
 

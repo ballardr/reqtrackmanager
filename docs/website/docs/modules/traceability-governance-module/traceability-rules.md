@@ -129,7 +129,7 @@ The rules table names each rule's record type, level, requirement, source, what 
 | Action | Permission |
 | --- | --- |
 | Create, change, delete, hide and restore a project's rules | **Manage project traceability** (project administrators, project managers and the Traceability Manager role) |
-| Create, change and delete a profile's rules | **Manage organisation traceability** (organisation administrators and the Organisation Traceability Manager role). A server administrator has no bypass |
+| Create, change and delete a profile's rules | **Manage organisation traceability** (organisation administrators and the Organisation Traceability Manager role). |
 | Read the rules in force | Any project member |
 | See a record type's results and statuses | **View** on that record type |
 
