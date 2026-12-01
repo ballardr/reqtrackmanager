@@ -5,7 +5,9 @@ The groups a governance profile requires projects to hold: an existing organisat
 profile defines and project managers populate, each with its project, module or custom roles.
 
 Responsibilities:
-- Add, change and remove a profile's required groups, validating the group and roles and writing one audit event each.
+- Add, change and remove a profile's required groups, validating the group and roles and writing one audit event each
+  with the group's name and roles before and after.
+- Say where each requirement reaches, for the check of the author's right to grant its roles.
 - Answer the core `managed_group_providers` contract (`services.managed_grants`): what a project must hold from the
   profiles that apply to it, and the references a project bundle carries.
 - Count, export and import a profile's rows for the profile screens and the organisation bundle.
@@ -19,8 +21,9 @@ Design decisions:
   refused.
 - A bundle carries a role by kind and key (a custom role by name) and an organisation group by name.
 
-Dependencies: `modules.traceability.models`, `profile_resolution`, `services.approval_policy` (the role vocabulary),
-`services.audit`, `modules.registry`, `modules.seams`.
+Dependencies: `modules.traceability.models`, `profile_resolution`, `grant_authority`, `services.approval_policy` (the
+role vocabulary), `services.audit`, `modules.registry`, `modules.seams`. It is imported while the module registers, so it
+never imports `services.managed_grants`, which reaches the notification service and so back into the registry.
 """
 
 from __future__ import annotations
@@ -39,17 +42,31 @@ from app.models.custom_role import CustomRoleDefinition
 from app.models.organization import OrgGroup
 from app.models.project import Project
 from app.modules import registry
-from app.modules.seams import ApproverRole, ManagedGroupProvider, RequiredGroup, ResolvedRequirement
+from app.modules.seams import (
+    EVERY_PROJECT,
+    ApproverRole,
+    ManagedGroupProvider,
+    RequiredGroup,
+    RequirementReach,
+    ResolvedRequirement,
+)
+from app.modules.traceability import grant_authority
 from app.modules.traceability._shared import REQUIRED_GROUPS, TRACEABILITY_MODULE_KEY
+from app.modules.traceability.enums import ProfileMode, ProfileTargetKind
 from app.modules.traceability.models import (
     REQUIRED_GROUP_NAME_MAX_LENGTH,
     GovernanceProfile,
     GovernanceRequiredGroup,
     GovernanceRequiredGroupRole,
 )
-from app.modules.traceability.profile_resolution import applicable_profiles
+from app.modules.traceability.profile_resolution import (
+    ancestors_by_project,
+    applicable_profiles,
+    outcome_for,
+    rows_for_profiles_with_choices,
+)
 from app.services import approval_policy as core_approval
-from app.services.audit import log_event
+from app.services.audit import change_detail, log_event
 
 AUDIT_ENTITY_TYPE = "governance_profile"
 KIND_REQUIRED_GROUP = "required_group"
@@ -145,18 +162,29 @@ def _write_roles(db: Session, row: GovernanceRequiredGroup, roles: Sequence[Appr
     db.flush()
 
 
+def values_of(db: Session, row: GovernanceRequiredGroup) -> dict[str, Any]:
+    """A required group as the audit trail records it: its group by id and name and its roles by key and name."""
+    labels = {(o.role.kind, o.role.key): o.label for o in role_options(db, db.get_one(GovernanceProfile, row.profile_id).organization_id)}
+    org_group = None if row.org_group_id is None else db.get(OrgGroup, row.org_group_id)
+    return {
+        "group_type": "org_group" if row.org_group_id else "project_group",
+        "org_group_id": None if row.org_group_id is None else str(row.org_group_id),
+        "group_name": row.group_name if org_group is None else org_group.name,
+        "roles": [
+            {"role": f"{r.kind}:{r.key}", "name": labels.get((r.kind, r.key), r.key)}
+            for r in _roles_by_group(db, [row.id]).get(row.id, [])
+        ],
+    }
+
+
 def _audit(
-    db: Session, profile: GovernanceProfile, row: GovernanceRequiredGroup, action: str, roles: Sequence[ApproverRole],
-    actor_id: uuid.UUID,
+    db: Session, profile: GovernanceProfile, required_group_id: uuid.UUID, action: str, before: dict[str, Any] | None,
+    after: dict[str, Any] | None, actor_id: uuid.UUID,
 ) -> None:
     log_event(
         db, entity_type=AUDIT_ENTITY_TYPE, entity_id=profile.id, action=action, actor_id=actor_id,
         organization_id=profile.organization_id,
-        detail={
-            "required_group_id": str(row.id), "group_type": "org_group" if row.org_group_id else "project_group",
-            "org_group_id": None if row.org_group_id is None else str(row.org_group_id),
-            "roles": [f"{r.kind}:{r.key}" for r in roles],
-        },
+        detail=change_detail(before, after, name=profile.name, required_group_id=str(required_group_id)),
     )
 
 
@@ -171,7 +199,7 @@ def add(db: Session, *, profile: GovernanceProfile, spec: RequiredGroupSpec, act
     db.add(row)
     db.flush()
     _write_roles(db, row, roles)
-    _audit(db, profile, row, "required_group_added", roles, actor_id)
+    _audit(db, profile, row.id, "required_group_added", None, values_of(db, row), actor_id)
     return row
 
 
@@ -201,15 +229,16 @@ def update(
     ):
         raise _unprocessable("Remove the requirement and add another to require a different group.")
     _, name, roles = _validated(db, profile, spec, except_id=row.id)
+    before = values_of(db, row)
     row.group_name = name
     db.flush()
     _write_roles(db, row, roles)
-    _audit(db, profile, row, "required_group_updated", roles, actor_id)
+    _audit(db, profile, row.id, "required_group_updated", before, values_of(db, row), actor_id)
 
 
 def remove(db: Session, *, profile: GovernanceProfile, row: GovernanceRequiredGroup, actor_id: uuid.UUID) -> None:
     """Removes a required group from its profile (flushed, not committed)."""
-    _audit(db, profile, row, "required_group_removed", [], actor_id)
+    _audit(db, profile, row.id, "required_group_removed", values_of(db, row), None, actor_id)
     db.delete(row)
     db.flush()
 
@@ -260,6 +289,45 @@ def required_groups(db: Session, project: Project) -> list[RequiredGroup]:
         )
         for item in rows_of(db, list(names))
     ]
+
+
+def reach(db: Session, organization_id: uuid.UUID) -> list[RequirementReach]:
+    """`ManagedGroupProvider.reach`: where each required group of the organisation's profiles gives its roles, by the
+    profiles' modes, targets, exemptions and the projects' choices alone.
+
+    A profile that is Enforced or Default and reaches every project, or a project with its children, also reaches
+    projects created later; an Opt-in profile reaches one only once that project chooses it.
+    """
+    rows = rows_for_profiles_with_choices(db, organization_id)
+    requirements = rows_of(db, [p.id for p in rows.profiles])
+    if not requirements:
+        return []
+    projects, ancestors = ancestors_by_project(db, organization_id)
+    out: list[RequirementReach] = []
+    for profile in rows.profiles:
+        own = [item for item in requirements if item.row.profile_id == profile.id]
+        if not own:
+            continue
+        reached = frozenset(
+            project_id for project_id in projects
+            if outcome_for(rows, profile, project_id, ancestors[project_id]).applies
+        )
+        future: frozenset[str] = frozenset()
+        excluded: frozenset[str] = frozenset()
+        if profile.mode != ProfileMode.OPT_IN.value:
+            if profile.target_kind == ProfileTargetKind.ALL_PROJECTS.value:
+                future = frozenset({EVERY_PROJECT})
+            else:
+                future = frozenset(str(t.project_id) for t in rows.targets.get(profile.id, []) if t.include_children)
+        if profile.mode == ProfileMode.ENFORCED.value:
+            excluded = frozenset(str(e.project_id) for e in rows.exemptions.get(profile.id, []) if e.include_children)
+        out.extend(
+            RequirementReach(
+                requirement_id=item.row.id, roles=item.roles, project_ids=reached, future=future, future_excluded=excluded,
+            )
+            for item in own
+        )
+    return out
 
 
 def has_requirements(db: Session, organization_id: uuid.UUID) -> bool:
@@ -321,7 +389,7 @@ def names_requiring_custom_role(db: Session, custom_role_id: uuid.UUID) -> list[
 PROVIDER = ManagedGroupProvider(
     key=REQUIRED_GROUPS, required_groups=required_groups, has_requirements=has_requirements,
     portable_ref=portable_ref, resolve_ref=resolve_ref, names_requiring_org_group=names_requiring_org_group,
-    names_requiring_custom_role=names_requiring_custom_role,
+    names_requiring_custom_role=names_requiring_custom_role, reach=reach, authority_checked=grant_authority.is_required,
 )
 
 

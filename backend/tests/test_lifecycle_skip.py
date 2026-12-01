@@ -219,14 +219,20 @@ def test_an_exemption_may_cover_nested_projects(client, admin_token):
     assert _get_lifecycles(client, token, child["id"])["skip"]["allowed"] is True
 
 
-def test_settings_changes_are_audited_with_keys_only(client, admin_token):
+def test_settings_changes_are_audited_with_the_values_before_and_after(client, admin_token):
     org, project, token = _setup(client, admin_token, "Skip Audit Co")
     _put_skip(client, token, project["id"], True)
     _put_org_skip(client, token, org["id"], True)
     _add_org_exemption(client, token, org["id"], project["id"], include_children=True)
-    assert [e.detail for e in _events(project["id"], "skip_updated")] == [{"skip_allowed": True, "inherits": False}]
-    assert [e.detail for e in _events(org["id"], "skip_forbidden_updated")] == [{"forbidden": True}]
-    assert [e.detail for e in _events(org["id"], "skip_exemption_added")] == [{"include_children": True}]
+    assert [e.detail for e in _events(project["id"], "skip_updated")] == [{
+        "skip_allowed": True, "inherits": False, "before": {"skip_allowed": None}, "after": {"skip_allowed": True},
+    }]
+    assert [e.detail for e in _events(org["id"], "skip_forbidden_updated")] == [
+        {"forbidden": True, "before": {"forbidden": False}, "after": {"forbidden": True}},
+    ]
+    assert [e.detail for e in _events(org["id"], "skip_exemption_added")] == [
+        {"include_children": True, "before": None, "after": {"include_children": True}},
+    ]
 
 
 # --- skipping a record's steps -------------------------------------------------------------------

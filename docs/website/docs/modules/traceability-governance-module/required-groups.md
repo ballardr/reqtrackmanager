@@ -49,6 +49,29 @@ A project cannot switch off Traceability & Governance, or its Required groups pa
 Switching the module, or its Required groups part, off for the whole organisation, or withdrawing it at server level, withdraws the required groups' roles in every affected project, whatever the profile's mode.
 :::
 
+## The right to grant a group's roles
+
+By default, anyone who manages organisation governance can require any group with any role. An organisation can instead require the person to be able to grant those roles themselves: **Organisation administration, Governance, Required groups**, **Require the right to grant a group's roles**.
+
+```mermaid
+flowchart TD
+    C["A change that adds access"] --> S{"Setting on?"}
+    S -->|"no (default)"| A["Saved"]
+    S -->|yes| R{"May the person grant each added role<br/>in every project it adds?"}
+    R -->|yes| A
+    R -->|no| X["Refused, naming the roles and projects.<br/>Nothing changes."]
+```
+
+| With the setting on | Rule |
+| --- | --- |
+| Changes checked | Adding a required group, adding roles to one, and a mode, target, exemption or project choice change that makes a profile holding one reach more projects |
+| Not checked | Removing a group or a role, and any change that narrows where a profile applies |
+| A role in a project | The project's manager or administrator, an organisation administrator, or a holder of **Grant Roles** |
+| A custom role | An organisation administrator or a holder of **Grant Roles** |
+| A profile reaching projects created later (all projects, or a project with its children) | An organisation administrator or a holder of **Grant Roles** for the organisation |
+
+Only a signed-in organisation administrator can change the setting. Switching it on withdraws nothing already granted; the same screen lists the required groups in place. The setting travels in the organisation export, and an import can switch it on but never off. Choices carried by a project export or a template are not checked: they reach only the new project, which its creator manages.
+
 ## Names, deletion and copies
 
 - A project that already has a group with the name of a defined group keeps it unchanged. The profile's group is created beside it, with the profile's name after it, for example `Safety team (Regulated)`.
@@ -62,6 +85,7 @@ Switching the module, or its Required groups part, off for the whole organisatio
 | --- | --- |
 | Add, change and remove a required group | **Manage organisation governance**, signed in. A personal access token can list required groups and cannot change them |
 | Change targets, mode, exemptions or choices in a way that alters access | The permission for that change, signed in |
+| Switch the right-to-grant setting | Organisation administrator, signed in |
 | Add and remove members of a defined group | Whoever manages the project's groups |
 
-A holder of **Manage organisation governance** can give themselves access to a project by requiring a group they belong to, so grant that permission accordingly. Every grant and withdrawal is recorded in the audit log, and a project's managers are notified when someone else changes its access this way.
+With [the setting](#the-right-to-grant-a-groups-roles) off, a holder of **Manage organisation governance** can give themselves access to a project by requiring a group they belong to, so grant that permission accordingly or switch the setting on. Every grant and withdrawal is recorded in the [audit log](../../workflows/administering-an-organisation.md#audit-log), and a project's managers are notified when someone else changes its access this way.

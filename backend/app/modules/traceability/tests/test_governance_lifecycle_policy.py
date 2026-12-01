@@ -145,14 +145,17 @@ def test_a_profile_requires_only_optional_states_of_a_registered_type(client, ad
     assert next(t for t in cleared["types"] if t["artefact_type"] == "requirement")["required"] == []
 
 
-def test_every_change_writes_one_audit_event_with_keys_only(client, admin_token):
+def test_every_change_writes_one_audit_event_with_the_values_before_and_after(client, admin_token):
     org, token = _setup(client, admin_token, "Lifecycle Policy Audit Org")
     profile = _create(client, token, org["id"], "Regulated")
     _require(client, token, org["id"], profile["id"], "requirement", ["reviewed"])
     _forbid_skip(client, token, org["id"], profile["id"])
     events = {e.action: e.detail for e in _audit(profile["id"])}
-    assert events["lifecycle_updated"] == {"artefact_type": "requirement", "required_states": ["reviewed"]}
-    assert events["lifecycle_skip_updated"] == {"forbidden": True}
+    assert events["lifecycle_updated"] == {
+        "name": "Regulated", "artefact_type": "requirement",
+        "before": {"required_states": []}, "after": {"required_states": ["reviewed"]},
+    }
+    assert events["lifecycle_skip_updated"] == {"name": "Regulated", "before": {"forbidden": False}, "after": {"forbidden": True}}
 
 
 # --- how it binds projects ------------------------------------------------------------------

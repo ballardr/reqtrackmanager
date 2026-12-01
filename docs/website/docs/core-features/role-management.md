@@ -66,6 +66,10 @@ An installed module can add permission atoms of its own to the same list (Tracea
 
 `publish_organization_templates` is another permission atom in the list. It lets its holder make a project both a template and visible to the whole organisation; a project manager can set either alone but not both. Organisation admins hold it, and it can be given to others through a custom role.
 
+## The audit log permission
+
+`view_org_audit_log` (**View Organisation Audit Log**) lets its holder read and export the [organisation audit log](../workflows/administering-an-organisation.md#audit-log). Organisation admins hold it; give it to an auditor, as a person or an organisation group, through a custom role.
+
 ## The shared resource permission
 
 `manage_org_resources` is a permission atom in the same list. It lets its holder upload and delete the organisation's shared resources on the organisation **Files** page. Every member can list and download them without it. Organisation admins hold it; give it to a person or to an organisation group (nested groups count) through a custom role to let a team look after the resources without the administrator role.

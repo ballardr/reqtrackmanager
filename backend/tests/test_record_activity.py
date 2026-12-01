@@ -16,7 +16,7 @@ import uuid
 import pytest
 
 from app.modules.registry import get_all_registered_artefact_types
-from app.services.record_activity import _scrub
+from app.services.audit import scrub_secrets
 from tests.conftest import auth_headers, create_org_admin_in
 from tests.link_world import ACTION, REQ, World
 
@@ -203,8 +203,8 @@ def test_requirement_reorder_is_audited(world):
     assert "moved" in _actions(_activity(world, project, (REQ, first)))
 
 
-def test_scrub_removes_secret_looking_keys_recursively():
-    cleaned = _scrub({"name": "x", "password_hash": "h", "nested": {"api_key": "k", "keep": 1}, "list": [{"token": "t", "ok": 2}]})
+def test_scrub_secrets_removes_secret_looking_keys_recursively():
+    cleaned = scrub_secrets({"name": "x", "password_hash": "h", "nested": {"api_key": "k", "keep": 1}, "list": [{"token": "t", "ok": 2}]})
     assert cleaned == {"name": "x", "nested": {"keep": 1}, "list": [{"ok": 2}]}
 
 

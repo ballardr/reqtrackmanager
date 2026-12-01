@@ -52,7 +52,7 @@ from app.modules.traceability.models import GovernanceProfile, GovernanceReviewP
 from app.modules.traceability.profile_resolution import applicable_profiles
 from app.schemas.principal import PrincipalRef
 from app.services import lifecycles
-from app.services.audit import log_event
+from app.services.audit import change_detail, log_event
 from app.services.principals import principal_from_bundle, principal_ref, principal_to_bundle, validate_principal
 from app.services.project_hierarchy import get_project_chain_ids
 
@@ -224,17 +224,27 @@ def _write(
     return changed
 
 
-def _detail(artefact_type: str, settings: ReviewSettings | None) -> dict[str, Any]:
-    """Audit detail: the type and the settings given (the owner as a type only, never a name or an id)."""
+def _values(settings: ReviewSettings | None) -> dict[str, Any] | None:
+    """Settings as the audit trail records them (the default owner by type and id, never a name); `None` for no row."""
     if settings is None:
-        return {"artefact_type": artefact_type, "settings": None}
+        return None
+    owner = settings.default_owner
     return {
-        "artefact_type": artefact_type,
-        "settings": {
-            "interval_days": settings.interval_days, "lead_days": settings.lead_days,
-            "default_owner": None if settings.default_owner is None else settings.default_owner.type.value,
-        },
+        "interval_days": settings.interval_days, "lead_days": settings.lead_days,
+        "default_owner": None if owner is None else {"type": owner.type.value, "id": str(owner.id)},
     }
+
+
+def _stored(
+    db: Session, *, profile_id: uuid.UUID | None, project_id: uuid.UUID | None, artefact_type: str,
+) -> ReviewSettings | None:
+    """The owner's stored settings for a type, or `None` when it has no row."""
+    query = select(GovernanceReviewPolicy).where(GovernanceReviewPolicy.artefact_type == artefact_type)
+    row = db.scalar(query.where(
+        GovernanceReviewPolicy.profile_id == profile_id if profile_id is not None
+        else GovernanceReviewPolicy.project_id == project_id
+    ))
+    return None if row is None else _settings(row)
 
 
 def set_profile_settings(
@@ -255,10 +265,13 @@ def set_profile_settings(
     """
     _review_type(artefact_type)
     valid = _validated(db, settings, organization_id=profile.organization_id, project_id=None)
-    _write(db, profile_id=profile.id, project_id=None, artefact_type=artefact_type, settings=None if valid.is_empty else valid)
+    before = _stored(db, profile_id=profile.id, project_id=None, artefact_type=artefact_type)
+    stored = None if valid.is_empty else valid
+    _write(db, profile_id=profile.id, project_id=None, artefact_type=artefact_type, settings=stored)
     log_event(
         db, entity_type=PROFILE_AUDIT_ENTITY_TYPE, entity_id=profile.id, action="review_updated", actor_id=actor_id,
-        organization_id=profile.organization_id, detail=_detail(artefact_type, valid),
+        organization_id=profile.organization_id,
+        detail=change_detail(_values(before), _values(stored), name=profile.name, artefact_type=artefact_type),
     )
 
 
@@ -283,10 +296,12 @@ def set_project_settings(
     valid = None if settings is None else _validated(
         db, settings, organization_id=project.organization_id, project_id=project.id,
     )
+    before = _stored(db, profile_id=None, project_id=project.id, artefact_type=artefact_type)
     _write(db, profile_id=None, project_id=project.id, artefact_type=artefact_type, settings=valid)
     log_event(
         db, entity_type=PROJECT_AUDIT_ENTITY_TYPE, entity_id=project.id, action="updated", actor_id=actor_id,
-        organization_id=project.organization_id, project_id=project.id, detail=_detail(artefact_type, valid),
+        organization_id=project.organization_id, project_id=project.id,
+        detail=change_detail(_values(before), _values(valid), artefact_type=artefact_type),
     )
 
 
@@ -448,6 +463,15 @@ def _export(db: Session, policies: Sequence[GovernanceReviewPolicy]) -> list[dic
         }
         for row in sorted(policies, key=lambda r: r.artefact_type)
     ]
+
+
+def audit_rows(db: Session, profile_id: uuid.UUID) -> list[dict[str, Any]]:
+    """`ProfileContributor.audit_rows`: the profile's settings by type, the default owner by type and id."""
+    rows = db.scalars(
+        select(GovernanceReviewPolicy).where(GovernanceReviewPolicy.profile_id == profile_id)
+        .order_by(GovernanceReviewPolicy.artefact_type)
+    )
+    return [{"artefact_type": row.artefact_type, **(_values(_settings(row)) or {})} for row in rows]
 
 
 def export_rows(db: Session, profile_id: uuid.UUID) -> list[dict[str, Any]]:

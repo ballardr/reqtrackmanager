@@ -1027,6 +1027,10 @@ flowchart LR
   Risk Management (Module 3) follows the same pattern with six level columns (inherent and residual
   Likelihood, Consequence and Detectability) and derives each risk's rating at read time
   (`modules/risk_management/ratings.py`), so nothing about a rating is stored.
+- **Delegates.** An `orgAdminSections` entry that someone other than an organisation administrator may use declares
+  `delegates: { permission }` or `delegates: { moduleRole }`; the page reads `GET /orgs/{id}/my-access` and offers a
+  non-administrator only those sections. The section's reads must work for that delegate: use
+  `GET /orgs/{id}/enabled-modules`, not the administrator-only module lists.
 - **UI:** embed `ScoringSchemeEditor` (org) and `ProjectScoringSettings`
   (project) in your own `orgAdminSections`/`projectAdminSections`, passing
   your scheme key. `ScoringLevelPicker`, `ScoringModelSwitcher` and
@@ -1623,7 +1627,7 @@ flowchart TD
 
 `enforced`, `default` and `opted_in` mean the profile's policy applies. `profile_resolution.outcome_for` is the one rule behind the project view, the organisation's impact view and `applicable_profiles(db, project_id)`, which returns the applying profiles Enforced first, then Default, then Opt-in, each by name. A policy kind's resolver reads that list, then the project's own rows, then the nearest ancestor project's, then the built-in default, and states its own merge rule where two profiles set the same policy. A choice or exemption left from an earlier mode is ignored and kept.
 
-- **`ProfileContributor(key, name, count_rows, export_rows, import_rows, sub_component)`** (`modules/seams.py`, `ModuleDefinition.profile_contributors`, read through `registry.get_profile_contributors`): a policy table with a `profile_id` foreign key (`ON DELETE CASCADE`). The profile screens, row counts and bundles call it, so a policy table needs no per-table profile code. A kind whose sub-component is off for the organisation is not listed, its rows are kept and still travel in bundles.
+- **`ProfileContributor(key, name, count_rows, export_rows, import_rows, sub_component, audit_rows)`** (`modules/seams.py`, `ModuleDefinition.profile_contributors`, read through `registry.get_profile_contributors`): a policy table with a `profile_id` foreign key (`ON DELETE CASCADE`). The profile screens, row counts and bundles call it, so a policy table needs no per-table profile code. A kind whose sub-component is off for the organisation is not listed, its rows are kept and still travel in bundles.
 - **API.** Organisation, `/api/v1/orgs/{organization_id}/modules/traceability/profiles` (list, create, read, rename and change mode, delete, `PUT .../targets`, `POST` and `DELETE .../exemptions`): the module on and `manage_org_governance`, with no server-administrator bypass. Project, `/api/v1/projects/{project_id}/modules/traceability/profiles` (the profiles reaching the project and what each does; `PUT .../{profile_id}/choice`): reading for any member, choosing needs `manage_project_governance`. A project is told only about profiles that reach it.
 - **Audit.** One `governance_profile` event per change (`created`, `updated`, `targets_set`, `deleted`, `exemption_added`, `exemption_removed`, `choice_set`, `choice_cleared`) carrying keys, modes and counts, never a description, reason or policy content.
 - **Bundles.** The organisation bundle carries profiles, targets and exemptions (by project reference) and every contributor's rows; the project bundle carries the project's choices by profile name (template configuration). An import never relaxes an Enforced profile: a project bundle holds no exemption, a choice for an Enforced profile is refused, and a merge keeps the organisation's own profile of the same name. A profile a merge adds keeps its mode, and an Enforced one is reported in the warnings.
@@ -1891,6 +1895,25 @@ flowchart LR
 | `has_requirements(db, organization_id)` | Whether reconciliation has anything to do |
 | `portable_ref` / `resolve_ref` | The requirement behind a defined group, in project bundles |
 | `names_requiring_org_group` / `_custom_role` | What blocks deleting an organisation group or custom role |
+| `reach(db, organization_id)` | Where each requirement gives roles: the existing projects, and the open-ended part that brings in later ones (`RequirementReach`) |
+| `authority_checked(db, organization_id)` | Whether the organisation has a person widen a requirement only where they may grant its roles |
+
+**The right to grant.** A route that can widen a requirement, and its preview, run the change inside
+`with managed_grants.grant_authority(db, organization_id, actor):`. Core compares `reach` before and after, ignoring
+what is switched off, and refuses (403) naming the roles and projects the actor may not grant:
+`rbac.may_grant_project_role`, the rule of the project role routes. A change that newly reaches projects created later
+needs `rbac.may_grant_organization_roles`. Narrowing is never checked.
+
+```mermaid
+flowchart LR
+    B["reach before"] --> C["the change"] --> A["reach after"]
+    A --> W{"Roles gained?"}
+    B --> W
+    W -->|no| OK["Saved"]
+    W -->|yes| R{"Actor may grant<br/>each of them?"}
+    R -->|yes| OK
+    R -->|no| X["403, nothing changed"]
+```
 
 - **A module reconciles after its own changes.** Call `sync_organization` or `sync_project` before committing, passing
   whether a personal access token made the request: a token's change is refused when it would alter access. `preview`
@@ -1904,6 +1927,22 @@ flowchart LR
   resolved by `services/rbac.py`. To list the holders of a project-scoped module role (a notification's recipients), use
   `rbac.module_role_holder_ids`, which includes both kinds of group; reading `UserModuleRole` alone misses them.
 - **Bundles and template copies** carry a defined group with its requirement and its own roles, never a granted one.
+
+### 4l19. Configuration audit and the organisation audit log
+
+A configuration change writes one audit event whose `detail` holds the values before and after
+(`services.audit.change_detail(before, after, **context)`), so what a control required at a past time can be read from
+the trail alone.
+
+- **Organisation audit log** (`services/org_audit_log.py`, `GET /api/v1/orgs/{id}/audit-log`, permission
+  `view_org_audit_log`): every event of the organisation with no project, plus every event written with
+  `log_event(..., organization_control=True)`. Core names no module.
+- **A module marks an organisation control that names a project** with `organization_control=True`: an exemption, a
+  project's choice, a hidden or restored default, access a requirement gives. Pass `organization_id` too.
+- **A value only the organisation may read** goes under `detail[ORGANIZATION_ONLY_KEY]`; project-level readers strip it
+  (`services.audit.project_detail`).
+- **Never personal data in `detail`** beyond opaque ids. A `ProfileContributor` whose bundle rows carry an address
+  registers `audit_rows` for the deletion event.
 
 ### 4l13. External references on every record
 

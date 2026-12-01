@@ -1330,6 +1330,24 @@ def assign_compliance_standard(headers: dict, org_id: str, project_id: str, stan
     return r.json()
 
 
+def create_auditor_role(headers: dict, org_id: str, user_id: str) -> None:
+    """Creates the "Auditor" organisation role (View Organisation Audit Log) and grants it to one person, so the
+    organisation audit log can be read without an administrator role."""
+    role = httpx.post(
+        f"{BASE}/orgs/{org_id}/custom-roles",
+        json={
+            "name": "Auditor", "description": "Reads and exports the organisation audit log.", "scope": "org",
+            "permissions": ["view_org_audit_log"],
+        },
+        headers=headers, timeout=30,
+    )
+    role.raise_for_status()
+    r = httpx.post(
+        f"{BASE}/orgs/{org_id}/custom-roles/{role.json()['id']}/users/{user_id}", json={}, headers=headers, timeout=30,
+    )
+    r.raise_for_status()
+
+
 def grant_custom_role(headers: dict, org_id: str, role_name: str, user_id: str, project_id: str) -> None:
     """Grants an organisation's project-scoped custom role (looked up by name, e.g. the seeded
     "Link editor" preset) to a user on one project."""
@@ -3852,6 +3870,7 @@ def main() -> None:
     # The seeded "Link editor" preset (View + Link on every record type) lets Priya trace the Drone project's
     # records without being a manager.
     grant_custom_role(h_pm, org["id"], "Link editor", demo_engineer["user_id"], drone["id"])
+    create_auditor_role(h_pm, org["id"], demo_stakeholder["user_id"])
     # A requirement traces to the standard clause it derives from as an ordinary link:
     # visible in the requirement's Links panel, found with the "Add a link" finder.
     create_artefact_link(

@@ -2167,6 +2167,32 @@ export interface LinkedRecord {
   project_name: string | null;
 }
 
+/** One event of the organisation audit log (`GET /orgs/{id}/audit-log`). */
+export interface OrgAuditEntry {
+  id: string;
+  /** ISO 8601 UTC instant. */
+  timestamp: string;
+  entity_type: string;
+  entity_id: string;
+  action: string;
+  actor_id: string | null;
+  actor_display_name: string | null;
+  /** The project an organisation control names, else `null`. */
+  project_id: string | null;
+  project_name: string | null;
+  /** The name of what changed, where the event records one. */
+  subject: string | null;
+  /** The event's recorded values; a configuration change holds `before` and `after`. */
+  detail: Record<string, unknown>;
+}
+
+/** What the organisation audit log's filters offer. */
+export interface OrgAuditFacets {
+  entity_types: string[];
+  actions: string[];
+  total: number;
+}
+
 export interface ChangeEntry {
   timestamp: string;
   entity_type: string;
@@ -2569,6 +2595,14 @@ export interface OrgModuleSubComponent {
   /** Display names of the sub-components it requires that are not in effect for the organisation; empty when
    * nothing blocks it. While any is listed this one has no effect, and its own switch is kept. */
   blocked_by: string[];
+}
+
+/** What the caller may manage in an organisation (`GET /orgs/{id}/my-access`). */
+export interface OrgAccess {
+  is_org_admin: boolean;
+  /** Administrative permissions held at organisation scope. */
+  permissions: string[];
+  module_roles: { module_key: string; role_key: string }[];
 }
 
 /** A module an organisation can use (`GET /orgs/{id}/enabled-modules`, readable by every member): its key and the

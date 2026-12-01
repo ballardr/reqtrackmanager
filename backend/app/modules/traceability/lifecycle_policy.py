@@ -52,7 +52,7 @@ from app.modules.traceability.models import (
 )
 from app.modules.traceability.profile_resolution import applicable_profiles
 from app.services import lifecycles
-from app.services.audit import log_event
+from app.services.audit import change_detail, log_event
 
 AUDIT_ENTITY_TYPE = "governance_profile"
 KIND_REQUIRED = "required_states"
@@ -160,10 +160,14 @@ def set_required(
     """
     _, definition = lifecycles.validated_type(artefact_type)
     states = lifecycles.validated_states(definition, required)
+    before = sorted(_required_rows(db, profile.id).get(artefact_type, ()))
     _write_required(db, profile.id, artefact_type, states)
     log_event(
         db, entity_type=AUDIT_ENTITY_TYPE, entity_id=profile.id, action="lifecycle_updated", actor_id=actor_id,
-        organization_id=profile.organization_id, detail={"artefact_type": artefact_type, "required_states": states},
+        organization_id=profile.organization_id,
+        detail=change_detail(
+            {"required_states": before}, {"required_states": sorted(states)}, name=profile.name, artefact_type=artefact_type,
+        ),
     )
 
 
@@ -179,10 +183,14 @@ def _write_skip(db: Session, profile_id: uuid.UUID, forbidden: bool) -> None:
 
 def set_skip_forbidden(db: Session, *, profile: GovernanceProfile, forbidden: bool, actor_id: uuid.UUID) -> None:
     """Sets whether a profile forbids skipping steps in the projects it applies to."""
+    before = bool(db.scalar(
+        select(GovernanceLifecycleSkipPolicy.forbidden).where(GovernanceLifecycleSkipPolicy.profile_id == profile.id)
+    ))
     _write_skip(db, profile.id, forbidden)
     log_event(
         db, entity_type=AUDIT_ENTITY_TYPE, entity_id=profile.id, action="lifecycle_skip_updated", actor_id=actor_id,
-        organization_id=profile.organization_id, detail={"forbidden": forbidden},
+        organization_id=profile.organization_id,
+        detail=change_detail({"forbidden": before}, {"forbidden": forbidden}, name=profile.name),
     )
 
 

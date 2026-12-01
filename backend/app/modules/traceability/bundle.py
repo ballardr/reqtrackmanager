@@ -17,8 +17,8 @@ Responsibilities:
   baseline policy (check keys and required field keys) and its governance health settings (mode and interval, and the
   baseline check runner by email), and its traceability exceptions with their comments and evidence
   (`exception_bundle`; imported last, once every module's records exist).
-- Organisation export and import also carry the organisation's default health mode and interval and its cross-project
-  counting choice.
+- Organisation export and import also carry the organisation's default health mode and interval, its cross-project
+  counting choice and, when on, its check of the right to grant a required group's roles.
 - Template copy: the choices and approval, review, baseline and health settings rows are project configuration, copied
   unchanged to a project made from a template. The check runner is a named person and is not copied: it is excluded from
   a template and the project that is made from it names its own.
@@ -35,6 +35,7 @@ Design decisions:
   a role in the project; anyone else is reported and skipped, so an import never nominates an identity to run checks as.
 - A merge keeps the organisation's own health default and adds one only where it has none; the cross-project counting
   choice likewise, with a warning when the one added counts every link for everyone.
+- An import switches the required group authority check on when the bundle has it on, and never switches it off.
 
 Dependencies: `modules.traceability.profiles` (writes, audit), `modules.registry` (contributors), `services.bundle_common`.
 """
@@ -58,6 +59,7 @@ from app.modules.traceability import (
     baseline_policy,
     cross_project,
     exception_bundle,
+    grant_authority,
     health,
     matrices,
     profiles,
@@ -94,6 +96,7 @@ HEALTH_SETTINGS_KEY = "governance_health_settings"
 HEALTH_RUNNER_KEY = "governance_health_runner"
 HEALTH_DEFAULT_KEY = "governance_health_default"
 CROSS_PROJECT_KEY = "governance_cross_project_setting"
+GRANT_AUTHORITY_KEY = "governance_grant_authority"
 EXCEPTIONS_KEY = exception_bundle.KEY
 _IMPORTED_INFO_KEY = "governance_profiles_imported"
 
@@ -125,6 +128,7 @@ def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
     counting = cross_project.setting_row(db, org.id)
     return {
         CROSS_PROJECT_KEY: None if counting is None else {"counting": counting.counting},
+        GRANT_AUTHORITY_KEY: {"required": True} if grant_authority.is_required(db, org.id) else None,
         PROFILES_KEY: entries,
         HEALTH_DEFAULT_KEY: {"mode": mode.value, "interval_hours": interval} if has_default else None,
     }
@@ -159,6 +163,7 @@ def import_org_data(
     contributors = {f"{module_key}:{c.key}": c for module_key, c in registry.get_profile_contributors()}
     _import_health_default(db, org, data.get(HEALTH_DEFAULT_KEY), users, warnings)
     _import_cross_project_setting(db, org, data.get(CROSS_PROJECT_KEY), users, warnings)
+    _import_grant_authority(db, org, data.get(GRANT_AUTHORITY_KEY), users)
     imported: dict[str, uuid.UUID] = db.info.setdefault(_IMPORTED_INFO_KEY, {})
     imported.clear()
     for entry in data.get(PROFILES_KEY) or []:
@@ -186,6 +191,12 @@ def import_org_data(
                 warnings.add(f"The {key!r} policy of the governance profile {name!r} was not imported: it is not available here.")
                 continue
             contributor.import_rows(db, profile.id, rows, warnings.add)
+
+
+def _import_grant_authority(db: Session, org: Organization, entry: Any, users: UserResolver) -> None:
+    """Switches the authority check on when the bundle has it on; never switches it off."""
+    if isinstance(entry, Mapping) and entry.get("required") is True:
+        grant_authority.set_required(db, organization_id=org.id, required=True, actor_id=users.importing_user_id)
 
 
 def _import_health_default(

@@ -46,7 +46,7 @@ from app.modules.traceability._shared import (
 )
 from app.modules.traceability.enums import CrossProjectCounting
 from app.modules.traceability.models import GovernanceCrossProjectSetting
-from app.services.audit import log_event
+from app.services.audit import change_detail, log_event
 from app.services.link_nesting import ProjectRelation, can_open_along_chain, project_relation
 from app.services.permissions import encode_permission
 from app.services.rbac import get_effective_permissions, permission_satisfied
@@ -85,13 +85,14 @@ def set_counting_mode(
         actor_id: The acting user.
     """
     row = setting_row(db, organization.id)
+    before = None if row is None else {"counting": row.counting}
     if row is None:
         db.add(GovernanceCrossProjectSetting(organization_id=organization.id, counting=counting.value))
     else:
         row.counting = counting.value
     log_event(
         db, entity_type=CROSS_PROJECT_SETTING_ENTITY_TYPE, entity_id=organization.id, action="updated", actor_id=actor_id,
-        organization_id=organization.id, detail={"counting": counting.value},
+        organization_id=organization.id, detail=change_detail(before, {"counting": counting.value}),
     )
     db.flush()
 

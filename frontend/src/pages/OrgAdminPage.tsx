@@ -1,4 +1,5 @@
 import { useMutation } from "../hooks/useMutation";
+import { useOrgDelegate } from "../hooks/useOrgDelegate";
 import { useOptionalColumns } from "../hooks/useOptionalColumns";
 import { useTableSort } from "../hooks/useTableSort";
 import { instantOf, type SortValue } from "../utils/sortRows";
@@ -74,6 +75,7 @@ import { FilterSelect } from "../components/FilterSelect";
 import { ImportConflictPanel } from "../components/ImportConflictPanel";
 import { StageWorkflowsPanel } from "../components/StageWorkflowsPanel";
 import { LinkTypesPanel } from "../components/LinkTypesPanel";
+import { OrgAuditLogPanel } from "../components/OrgAuditLogPanel";
 import { Modal } from "../components/Modal";
 import { OrganisationDetailsPanel } from "../components/OrganisationDetailsPanel";
 import { OrgUsageTable } from "../components/OrgUsageTable";
@@ -149,6 +151,8 @@ const CORE_ORG_ADMIN_GROUP_KEYS = [
   "policies",
   // Fine-Grained Access Control (core): custom-role definition (ORG_ADMIN-only) and the broader `grant_roles` assignment surface, "Role Management".
   "role-management",
+  // Listed only for a person who may read it (`view_org_audit_log`).
+  "audit-log",
 ] as const;
 type CoreOrgAdminGroupKey = (typeof CORE_ORG_ADMIN_GROUP_KEYS)[number];
 
@@ -234,6 +238,10 @@ export function OrgAdminPage() {
   const orgLabelCap = useOrgLabelCapitalized();
   const orgLabelPlural = useOrgLabelPlural();
   const [org, setOrg] = useState<Organization | null>(null);
+  // What the caller may manage, and for someone who is not an administrator the modules the organisation can use: a
+  // delegate is offered the sections their rights reach (`useOrgDelegate`).
+  const delegate = useOrgDelegate(orgId);
+  const canReadAuditLog = delegate.access?.permissions?.includes("view_org_audit_log") ?? false;
   const [loadError, setLoadError] = useState<string | null>(null);
   const [degradedOrgName, setDegradedOrgName] = useState<string | null>(null);
   const [joinError, setJoinError] = useState<string | null>(null);
@@ -1676,11 +1684,15 @@ export function OrgAdminPage() {
   // Every enabled installed module's `orgAdminSections` (`modules/types.ts`), flattened: the dynamic tail merged onto the ten core groups.
   // Filtered by this organisation's module enablement (`modules`, from `GET /orgs/{id}/modules`), not merely installed, so disabling a module
   // removes its navigation entries.
-  const enabledModuleKeys = new Set(modules.filter((m) => m.enabled).map((m) => m.module_key));
+  // The administrator's module list is theirs alone; a delegate's comes from the member-readable one.
+  const enabledModuleKeys = new Set(
+    delegate.active ? delegate.moduleKeys : modules.filter((m) => m.enabled).map((m) => m.module_key),
+  );
   const coreGroupKeys: readonly string[] = CORE_ORG_ADMIN_GROUP_KEYS;
   const moduleAdminSections = installedModules
     .filter((m) => enabledModuleKeys.has(m.key))
     .flatMap((m) => (m.orgAdminSections ?? []).filter((section) => {
+      if (delegate.active) return delegate.offers(m.key, section);
       // A section tied to a sub-component is left out once that sub-component is known to be off for the organisation.
       const subs = orgModuleSubComponents[m.key];
       return !section.subComponent || !subs || subs.some((s) => s.subcomponent_key === section.subComponent && s.enabled);
@@ -1713,6 +1725,9 @@ export function OrgAdminPage() {
     { key: "messages", label: strings.announcements.heading, href: `/orgs/${orgId}/admin/messages` },
     { key: "policies", label: strings.policies.heading, href: `/orgs/${orgId}/admin/policies` },
     { key: "role-management", label: strings.orgAdmin.groupRoleManagement, href: `/orgs/${orgId}/admin/role-management` },
+    ...(canReadAuditLog
+      ? [{ key: "audit-log", label: strings.orgAuditLog.heading, href: `/orgs/${orgId}/admin/audit-log` }]
+      : []),
     ...buildAdminMenuEntries(moduleAdminSections, adminBasePath),
   ];
   // The active entry is a core group key or a module section key; the menu opens the group holding a section.
@@ -3059,6 +3074,12 @@ export function OrgAdminPage() {
               />
             )}
           </div>
+        )}
+
+        {activeGroup === "audit-log" && orgId && (
+          <CollapsibleSection sectionKey="orgAdmin.auditLog" collapsible={false} title={strings.orgAuditLog.heading} help={strings.orgAuditLog.headingHelp}>
+            <OrgAuditLogPanel orgId={orgId} />
+          </CollapsibleSection>
         )}
 
         {activeGroup === "role-management" && (

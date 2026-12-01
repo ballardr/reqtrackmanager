@@ -65,7 +65,7 @@ from app.modules.traceability.models import (
 from app.modules.traceability.profile_resolution import applicable_profiles
 from app.modules.traceability.rule_tree import LinkProject, Node, RuleTreeError
 from app.services import definition_suppression, record_summaries, requirement_types
-from app.services.audit import log_event
+from app.services.audit import change_detail, log_event
 from app.services.link_type_scope import usable_type_ids
 from app.services.project_hierarchy import get_project_chain_ids
 
@@ -211,21 +211,35 @@ def _owner_count(db: Session, *, profile_id: uuid.UUID | None, project_id: uuid.
 # --- writes ----------------------------------------------------------------------------------------
 
 
-def _detail(rule: GovernanceTraceabilityRule, **extra: Any) -> dict[str, Any]:
-    """Audit detail: the rule's name, type, level and state (never record content)."""
+def _values(rule: GovernanceTraceabilityRule) -> dict[str, Any]:
+    """A rule's whole definition as the audit trail records it, so what it required at a past time can be read back."""
     return {
-        "name": rule.name, "source_type": rule.source_type, "source_subtype": rule.source_subtype, "level": rule.level,
-        "enabled": rule.enabled, **extra,
+        "name": rule.name, "description": rule.description, "source_type": rule.source_type,
+        "source_subtype": rule.source_subtype, "level": rule.level, "enabled": rule.enabled,
+        "sort_order": rule.sort_order, "applies_when": rule.applies_when, "requires": rule.requires,
     }
 
 
 def _audit(
-    db: Session, rule: GovernanceTraceabilityRule, action: str, actor_id: uuid.UUID | None, organization_id: uuid.UUID, **extra: Any,
+    db: Session, rule: GovernanceTraceabilityRule, action: str, actor_id: uuid.UUID | None, organization_id: uuid.UUID,
+    before: dict[str, Any] | None, after: dict[str, Any] | None,
 ) -> None:
+    """Records a change to a rule, in the owning project's change log when a project owns it."""
     log_event(
         db, entity_type=RULE_AUDIT_ENTITY_TYPE, entity_id=rule.id, action=action, actor_id=actor_id,
         organization_id=organization_id, project_id=rule.project_id,
-        detail=_detail(rule, owner="profile" if rule.profile_id is not None else "project", **extra),
+        detail=change_detail(before, after, name=rule.name, owner="profile" if rule.profile_id is not None else "project"),
+    )
+
+
+def _audit_visibility(
+    db: Session, rule: GovernanceTraceabilityRule, project: Project, *, hidden: bool, actor_id: uuid.UUID,
+) -> None:
+    """Records a project hiding or restoring a profile's rule, in that project's change log."""
+    log_event(
+        db, entity_type=RULE_AUDIT_ENTITY_TYPE, entity_id=rule.id, action="hidden" if hidden else "restored",
+        actor_id=actor_id, organization_id=project.organization_id, project_id=project.id, organization_control=True,
+        detail=change_detail({"hidden": not hidden}, {"hidden": hidden}, name=rule.name, owner="profile"),
     )
 
 
@@ -284,7 +298,7 @@ def create_rule(
     db.add(rule)
     db.flush()
     if audited:
-        _audit(db, rule, "created", actor_id, organization_id)
+        _audit(db, rule, "created", actor_id, organization_id, None, _values(rule))
     return rule
 
 
@@ -309,6 +323,7 @@ def update_rule(db: Session, *, rule: GovernanceTraceabilityRule, actor_id: uuid
         HTTPException: As `create_rule`.
     """
     organization_id, project = _owner_project(db, rule)
+    before = _values(rule)
     new_type = changes.get("source_type", rule.source_type)
     if "source_type" in changes:
         _check_source(new_type)
@@ -338,14 +353,14 @@ def update_rule(db: Session, *, rule: GovernanceTraceabilityRule, actor_id: uuid
         rule.requires = rule_tree.to_json(requirement)
         rule.schema_version = rule_tree.SCHEMA_VERSION
     db.flush()
-    _audit(db, rule, "updated", actor_id, organization_id, changed=sorted(changes))
+    _audit(db, rule, "updated", actor_id, organization_id, before, _values(rule))
     return rule
 
 
 def delete_rule(db: Session, *, rule: GovernanceTraceabilityRule, actor_id: uuid.UUID) -> None:
     """Deletes a rule and every project's hiding of it."""
     organization_id, _project = _owner_project(db, rule)
-    _audit(db, rule, "deleted", actor_id, organization_id)
+    _audit(db, rule, "deleted", actor_id, organization_id, _values(rule), None)
     _keep_rule_names(db, [rule.id])
     definition_suppression.forget_definition(db, RULE_KIND, rule.id)
     db.delete(rule)
@@ -523,7 +538,7 @@ def hide_rule(db: Session, *, project: Project, rule_id: uuid.UUID, actor_id: uu
     if entry.enforced:
         raise HTTPException(status.HTTP_409_CONFLICT, "A rule of an enforced profile cannot be hidden by a project.")
     if definition_suppression.hide_definition(db, project.id, RULE_KIND, rule_id):
-        _audit(db, entry.rule, "hidden", actor_id, project.organization_id, hidden_in=str(project.id))
+        _audit_visibility(db, entry.rule, project, hidden=True, actor_id=actor_id)
 
 
 def restore_rules(db: Session, *, project: Project, rule_ids: set[uuid.UUID] | None, actor_id: uuid.UUID) -> int:
@@ -539,7 +554,7 @@ def restore_rules(db: Session, *, project: Project, rule_ids: set[uuid.UUID] | N
     for rule_id in sorted(restored, key=str):
         rule = db.get(GovernanceTraceabilityRule, rule_id)
         if rule is not None:
-            _audit(db, rule, "restored", actor_id, project.organization_id, restored_in=str(project.id))
+            _audit_visibility(db, rule, project, hidden=False, actor_id=actor_id)
     return len(restored)
 
 

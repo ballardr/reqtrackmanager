@@ -200,7 +200,8 @@ def restore_hidden_workflows(
     if restored:
         for workflow in db.scalars(select(StageWorkflow).where(StageWorkflow.id.in_(restored)).order_by(StageWorkflow.name)).all():
             log_event(db, entity_type="stage_workflow", entity_id=workflow.id, action="restored", actor_id=current_user.id,
-                      project_id=project.id, organization_id=project.organization_id, detail={"name": workflow.name})
+                      project_id=project.id, organization_id=project.organization_id, detail={"name": workflow.name},
+                      organization_control=True)
             out.append(HiddenWorkflowOut(id=workflow.id, name=workflow.name))
     db.commit()
     return out
@@ -243,7 +244,8 @@ def delete_project_workflow(
     if workflow.project_id is None:
         if definition_suppression.hide_definition(db, project.id, WORKFLOW_KIND, workflow.id):
             log_event(db, entity_type="stage_workflow", entity_id=workflow.id, action="hidden", actor_id=current_user.id,
-                      project_id=project.id, organization_id=project.organization_id, detail={"name": workflow.name})
+                      project_id=project.id, organization_id=project.organization_id, detail={"name": workflow.name},
+                      organization_control=True)
     else:
         try:
             delete_workflow(db, workflow, current_user.id)

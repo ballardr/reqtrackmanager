@@ -53,7 +53,7 @@ from app.modules.traceability.models import (
 from app.modules.traceability.profile_resolution import applicable_profiles
 from app.services import approval_policy as core
 from app.services import approval_separation, lifecycles
-from app.services.audit import log_event
+from app.services.audit import change_detail, log_event
 from app.services.project_hierarchy import get_project_chain_ids
 
 PROFILE_AUDIT_ENTITY_TYPE = "governance_profile"
@@ -194,9 +194,29 @@ def _write(
     return created or set(existing) != set(wanted)
 
 
-def _detail(artefact_type: str, roles: Sequence[ApproverRole] | None) -> dict[str, Any]:
-    """Audit detail: the type and the role keys (never names or people)."""
-    return {"artefact_type": artefact_type, "roles": None if roles is None else [f"{r.kind}:{r.key}" for r in roles]}
+def _values(
+    db: Session, organization_id: uuid.UUID, roles: Sequence[ApproverRole] | None,
+) -> list[dict[str, str]] | None:
+    """Roles as the audit trail records them, by key and display name; `None` for no policy row."""
+    if roles is None:
+        return None
+    labels = {_key(o.role): o.label for o in core.role_options(db, organization_id)}
+    return sorted(
+        ({"role": f"{r.kind}:{r.key}", "name": labels.get(_key(r), r.key)} for r in roles), key=lambda value: value["role"],
+    )
+
+
+def _stored_roles(
+    db: Session, *, profile_id: uuid.UUID | None, project_id: uuid.UUID | None, artefact_type: str,
+) -> list[ApproverRole] | None:
+    """The roles of the owner's policy row for a type, or `None` when it has no row."""
+    query = select(GovernanceApprovalPolicy.id).where(GovernanceApprovalPolicy.artefact_type == artefact_type)
+    query = query.where(
+        GovernanceApprovalPolicy.profile_id == profile_id if profile_id is not None
+        else GovernanceApprovalPolicy.project_id == project_id
+    )
+    policy_id = db.scalar(query)
+    return None if policy_id is None else _roles_by_policy(db, [policy_id]).get(policy_id, [])
 
 
 def set_profile_roles(
@@ -216,10 +236,15 @@ def set_profile_roles(
     """
     _gate(artefact_type)
     valid = core.validate_roles(db, profile.organization_id, roles)
+    before = _stored_roles(db, profile_id=profile.id, project_id=None, artefact_type=artefact_type)
     _write(db, profile_id=profile.id, project_id=None, artefact_type=artefact_type, roles=valid or None)
     log_event(
         db, entity_type=PROFILE_AUDIT_ENTITY_TYPE, entity_id=profile.id, action="approval_updated", actor_id=actor_id,
-        organization_id=profile.organization_id, detail=_detail(artefact_type, valid),
+        organization_id=profile.organization_id,
+        detail=change_detail(
+            _values(db, profile.organization_id, before), _values(db, profile.organization_id, valid or None),
+            name=profile.name, artefact_type=artefact_type,
+        ),
     )
 
 
@@ -241,10 +266,15 @@ def set_project_roles(
     """
     _gate(artefact_type)
     valid = None if roles is None else core.validate_roles(db, project.organization_id, roles)
+    before = _stored_roles(db, profile_id=None, project_id=project.id, artefact_type=artefact_type)
     _write(db, profile_id=None, project_id=project.id, artefact_type=artefact_type, roles=valid)
     log_event(
         db, entity_type=PROJECT_AUDIT_ENTITY_TYPE, entity_id=project.id, action="updated", actor_id=actor_id,
-        organization_id=project.organization_id, project_id=project.id, detail=_detail(artefact_type, valid),
+        organization_id=project.organization_id, project_id=project.id,
+        detail=change_detail(
+            _values(db, project.organization_id, before), _values(db, project.organization_id, valid),
+            artefact_type=artefact_type,
+        ),
     )
 
 

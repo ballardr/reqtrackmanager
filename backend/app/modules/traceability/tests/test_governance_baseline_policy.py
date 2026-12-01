@@ -243,20 +243,23 @@ def test_settings_are_stored_read_back_and_an_empty_profile_row_is_removed(clien
         assert db.scalars(select(GovernanceBaselinePolicy).where(GovernanceBaselinePolicy.profile_id == uuid.UUID(profile["id"]))).all() == []
 
 
-def test_every_change_writes_one_audit_event_with_keys_only(client, admin_token):
+def test_every_change_writes_one_audit_event_with_the_values_before_and_after(client, admin_token):
     org, project, token = _world(client, admin_token, "Baseline Audit Org")
     profile = _create(client, token, org["id"], "Regulated")
     _set_profile(client, token, org["id"], profile["id"], _settings(checks=[FIELDS], fields=[DESCRIPTION], manual=True))
     events = [e for e in _audit("governance_profile", profile["id"]) if e.action == "baseline_updated"]
     assert len(events) == 1
     assert events[0].detail == {
-        "applies_to_stage": True, "applies_to_manual": True, "approval_checks": "off", "notify_managers": True,
-        "checks": [FIELDS], "required_fields": {"requirement": ["description"]},
+        "name": "Regulated", "before": None,
+        "after": {
+            "applies_to_stage": True, "applies_to_manual": True, "approval_checks": "off", "notify_managers": True,
+            "checks": [FIELDS], "required_fields": {"requirement": ["description"]},
+        },
     }
     _set_project(client, token, project["id"], _settings(checks=[APPROVALS]))
     project_events = _audit("governance_baseline_policy", project["id"])
     assert [e.action for e in project_events] == ["updated"]
-    assert (project_events[0].detail or {}).get("checks") == [APPROVALS]
+    assert (project_events[0].detail or {})["after"]["checks"] == [APPROVALS]
 
 
 # --- merging --------------------------------------------------------------------------------------
@@ -309,7 +312,7 @@ def test_the_notify_flag_is_stored_audited_and_defaults_on(client, admin_token):
     stored = _set_profile(client, token, org["id"], profile["id"], _settings(checks=[FIELDS], notify=False))
     assert stored["settings"]["notify_managers"] is False
     event = [e for e in _audit("governance_profile", profile["id"]) if e.action == "baseline_updated"][-1]
-    assert (event.detail or {}).get("notify_managers") is False
+    assert (event.detail or {})["after"]["notify_managers"] is False
     omitted = client.put(
         _profile_url(org["id"], profile["id"]), json={"checks": [FIELDS]}, headers=auth_headers(token),
     )

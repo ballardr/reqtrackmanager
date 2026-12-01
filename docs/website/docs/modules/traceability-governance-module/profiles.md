@@ -87,7 +87,7 @@ Policy only adds. Required states unite across every source, the shortest review
 
 ## Changing and removing a profile
 
-Every profile change is recorded as one audit event carrying keys, modes and counts, never a description or a reason. Deleting a profile removes its policy from every project it reached, so an Enforced profile is deleted with a confirmation. Where the profile [requires groups](./required-groups.md), every change that would alter who has access first lists the affected projects.
+Every profile change, and every change to its policy, rules and matrices, is recorded as one audit event with the values before and after, so what a profile required on a past date can be read from the [audit log](../../workflows/administering-an-organisation.md#audit-log). An exemption's reason is shown there and not in the project's history. A project hiding or restoring a profile's rule or matrix appears in that project's history. Deleting a profile removes its policy from every project it reached, so an Enforced profile is deleted with a confirmation. Where the profile [requires groups](./required-groups.md), every change that would alter who has access first lists the affected projects.
 
 A profile travels in the organisation's export with its targets, exemptions and policy. A project's choices travel in its own export, and a project created from a [template](../../core-features/project-templates.md) copies them. An import never relaxes an Enforced profile: a project import carries no exemption and cannot choose away an Enforced profile.
 

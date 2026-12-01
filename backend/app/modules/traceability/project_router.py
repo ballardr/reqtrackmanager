@@ -16,6 +16,8 @@ Design decisions:
 - A project sees only the profiles that reach it; a profile that does not is not listed, so the organisation's other
   profiles are not disclosed.
 - An Enforced profile is listed with its outcome (`enforced` or `exempt`) and no choice: only the organisation lifts it.
+- A choice that would bring a required group's roles into the project, and its preview, run inside
+  `managed_grants.grant_authority`: where the organisation asks for it, the person choosing must be able to grant them.
 - The approval, review and baseline policy routes also need their part (`approval_policies`, `review_policies`,
   `baseline_policies`) to be in effect for the project (404 otherwise).
 - The baseline preview names records by code and check, so it needs `manage_project_governance` like a change; it runs the
@@ -176,7 +178,8 @@ def set_project_profile_choice(
     would grant or withdraw access through required groups needs a signed-in person."""
     project = project_or_404(db, project_id)
     profile = _project_profile_or_404(db, project, profile_id)
-    profiles.set_choice(db, profile=profile, project=project, opted_in=payload.opted_in, actor_id=current_user.id)
+    with managed_grants.grant_authority(db, project.organization_id, current_user):
+        profiles.set_choice(db, profile=profile, project=project, opted_in=payload.opted_in, actor_id=current_user.id)
     managed_grants.sync_project(db, project, actor=current_user, by_token=by_token)
     db.commit()
     return _response(db, project, current_user)
@@ -200,7 +203,8 @@ def preview_project_profile_choice(
     profile = _project_profile_or_404(db, project, profile_id)
 
     def choose() -> None:
-        profiles.set_choice(db, profile=profile, project=project, opted_in=payload.opted_in, actor_id=current_user.id)
+        with managed_grants.grant_authority(db, project.organization_id, current_user):
+            profiles.set_choice(db, profile=profile, project=project, opted_in=payload.opted_in, actor_id=current_user.id)
 
     changes = managed_grants.preview(db, project.organization_id, choose)
     return AccessPreviewOut(projects=access_change_outs([c for c in changes if c.project_id == project.id]))

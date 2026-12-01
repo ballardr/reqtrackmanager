@@ -512,6 +512,23 @@ class GovernanceCrossProjectSetting(UUIDPKMixin, TimestampMixin, Base):
     counting: Mapped[str] = mapped_column(String(16))
 
 
+class GovernanceGrantAuthoritySetting(UUIDPKMixin, TimestampMixin, Base):
+    """The organisation's choice of whether widening a required group needs the right to grant its roles.
+
+    Attributes:
+        organization_id: The organisation (one row at most; none means the check is off).
+        required: Whether the check is made.
+    """
+
+    __tablename__ = "governance_grant_authority_settings"
+    __table_args__ = (UniqueConstraint("organization_id", name="uq_governance_grant_authority_settings_org"),)
+
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), index=True
+    )
+    required: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
 class GovernanceHealthSettings(UUIDPKMixin, TimestampMixin, Base):
     """A project's own choices about its governance health; an unset value follows the organisation's default.
 

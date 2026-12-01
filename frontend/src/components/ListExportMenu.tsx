@@ -24,13 +24,15 @@ const strings = t();
  * @param label The list's name (for the file name and the messages), e.g. `Project history`.
  * @param exportFile Fetches the filtered rows in the format; the server writes the file.
  * @param note One muted line under the items (for example that personal data was left out); omit for none.
+ * @param kinds The formats the list's server writes; every record list format unless the list offers fewer.
  */
 export function ListExportMenu({
-  label, exportFile, note,
+  label, exportFile, note, kinds = RECORD_LIST_EXPORT_KINDS,
 }: {
   label: string;
   exportFile: (kind: ReportDownloadKind) => Promise<Blob>;
   note?: string;
+  kinds?: readonly ReportDownloadKind[];
 }) {
   const { showToast } = useToast();
   const [busy, setBusy] = useState(false);
@@ -49,7 +51,7 @@ export function ListExportMenu({
     key: "download-shown",
     label: strings.recordTables.downloadShownItems,
     onSelect: () => undefined,
-    children: RECORD_LIST_EXPORT_KINDS.map((kind): ActionMenuItem => ({
+    children: kinds.map((kind): ActionMenuItem => ({
       key: `export:${kind}`,
       label: REPORT_FORMAT[kind].label,
       title: REPORT_FORMAT[kind].title,

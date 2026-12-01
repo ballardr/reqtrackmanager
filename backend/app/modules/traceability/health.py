@@ -66,7 +66,7 @@ from app.modules.traceability.enums import DEFAULT_HEALTH_INTERVAL_HOURS, HEALTH
 from app.modules.traceability.models import GovernanceHealthDefault, GovernanceHealthSettings, GovernanceHealthSnapshot
 from app.services import baseline as core_baseline
 from app.services import governance_seams
-from app.services.audit import log_event
+from app.services.audit import change_detail, log_event
 from app.services.rbac import get_effective_permissions, get_effective_project_roles
 from app.services.record_counts import readable_provider
 from app.services.review_engine import due_reviews
@@ -175,6 +175,7 @@ def set_organization_default(
     """
     validated_interval(interval_hours)
     row = org_default_row(db, organization.id)
+    before = None if row is None else {"mode": row.mode, "interval_hours": row.interval_hours}
     if row is None:
         db.add(GovernanceHealthDefault(organization_id=organization.id, mode=mode.value, interval_hours=interval_hours))
     else:
@@ -182,7 +183,8 @@ def set_organization_default(
         row.interval_hours = interval_hours
     log_event(
         db, entity_type=DEFAULT_AUDIT_ENTITY_TYPE, entity_id=organization.id, action="updated", actor_id=actor_id,
-        organization_id=organization.id, detail={"mode": mode.value, "interval_hours": interval_hours},
+        organization_id=organization.id,
+        detail=change_detail(before, {"mode": mode.value, "interval_hours": interval_hours}),
     )
     db.flush()
 
@@ -225,6 +227,14 @@ def runner_problem(db: Session, project: Project, user_id: uuid.UUID | None) -> 
     return None
 
 
+def _settings_values(row: GovernanceHealthSettings) -> dict[str, Any]:
+    """A project's health settings as the audit trail records them (the check runner by id)."""
+    return {
+        "mode": row.mode, "interval_hours": row.interval_hours,
+        "checks_runner_id": None if row.checks_runner_id is None else str(row.checks_runner_id),
+    }
+
+
 def set_project_settings(
     db: Session, *, project: Project, mode: HealthMode | None, interval_hours: int | None, checks_runner_id: uuid.UUID | None,
     actor_id: uuid.UUID,
@@ -248,6 +258,7 @@ def set_project_settings(
     if problem is not None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"The baseline check runner is not valid. {problem}")
     row = project_settings_row(db, project.id)
+    before = None if row is None else _settings_values(row)
     if row is None:
         row = GovernanceHealthSettings(project_id=project.id)
         db.add(row)
@@ -257,10 +268,7 @@ def set_project_settings(
     log_event(
         db, entity_type=SETTINGS_AUDIT_ENTITY_TYPE, entity_id=project.id, action="updated", actor_id=actor_id,
         organization_id=project.organization_id, project_id=project.id,
-        detail={
-            "mode": None if mode is None else mode.value, "interval_hours": interval_hours,
-            "runner_set": checks_runner_id is not None,
-        },
+        detail=change_detail(before, _settings_values(row)),
     )
     db.flush()
 

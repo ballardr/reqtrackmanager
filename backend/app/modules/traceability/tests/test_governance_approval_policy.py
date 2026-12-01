@@ -245,7 +245,7 @@ def test_deleting_a_custom_role_removes_it_from_a_policy(client, admin_token):
     assert _effective(client, token, project["id"], "requirement") == []
 
 
-def test_every_change_writes_one_audit_event_with_keys_only(client, admin_token):
+def test_every_change_writes_one_audit_event_with_the_values_before_and_after(client, admin_token):
     org, project, token, _, _ = _world(client, admin_token, "Approval Audit Org")
     profile = _create(client, token, org["id"], "Regulated")
     _set_profile(client, token, org["id"], profile["id"], "requirement", [STAKEHOLDER])
@@ -253,11 +253,15 @@ def test_every_change_writes_one_audit_event_with_keys_only(client, admin_token)
     _set_project(client, token, project["id"], "change_request", None)
     profile_events = [e for e in _audit("governance_profile", profile["id"]) if e.action == "approval_updated"]
     assert len(profile_events) == 1
-    assert profile_events[0].detail == {"artefact_type": "requirement", "roles": ["project:stakeholder"]}
+    stakeholder = [{"role": "project:stakeholder", "name": "Stakeholder"}]
+    assert profile_events[0].detail == {
+        "name": "Regulated", "artefact_type": "requirement", "before": None, "after": stakeholder,
+    }
+    member = [{"role": "project:member", "name": "Member"}]
     project_events = _audit("governance_approval_policy", project["id"])
     assert [e.detail for e in project_events] == [
-        {"artefact_type": "change_request", "roles": ["project:member"]},
-        {"artefact_type": "change_request", "roles": None},
+        {"artefact_type": "change_request", "before": None, "after": member},
+        {"artefact_type": "change_request", "before": member, "after": None},
     ]
     assert all(e.project_id is not None and e.action == "updated" for e in project_events)
 

@@ -3,7 +3,7 @@ import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api, ApiError } from "../../api/client";
 import { withRouter, withToast } from "../../testing/storybook-helpers";
-import { DEFAULT_PROFILE, ENFORCED_PROFILE, ORG_ID, profileScreenResponse, SUB_COMPONENTS } from "./profileFixtures";
+import { DEFAULT_PROFILE, ENFORCED_PROFILE, enabledModules, ORG_ID, profileScreenResponse } from "./profileFixtures";
 import { ProfilePage } from "./ProfilePage";
 
 const meta: Meta<typeof ProfilePage> = {
@@ -16,10 +16,10 @@ export default meta;
 
 type Story = StoryObj<typeof ProfilePage>;
 
-/** Reads the profile and the sub-components; every policy part is on so every tab is offered. */
-function mockProfile(subComponents = SUB_COMPONENTS) {
+/** Reads the profile and the parts that are off; by default every policy part is on, so every tab is offered. */
+function mockProfile(disabled = ["traceability_rules", "traceability_matrices"]) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
-    if (path.endsWith("/modules/traceability/subcomponents")) return subComponents;
+    if (path.endsWith("/enabled-modules")) return enabledModules(disabled);
     if (path.endsWith("/approval")) return { types: [], role_options: [] };
     if (path.endsWith("/modules/traceability/profiles")) return [ENFORCED_PROFILE, DEFAULT_PROFILE];
     const found = profileScreenResponse(path, ENFORCED_PROFILE);
@@ -68,7 +68,9 @@ export const BackIsALink: Story = {
 
 /** A part that is switched off for the organisation has no tab. */
 export const LeavesOutTabsOfPartsThatAreOff: Story = {
-  beforeEach: () => mockProfile(SUB_COMPONENTS.map((s) => ({ ...s, enabled: s.subcomponent_key === "approval_policies" }))),
+  beforeEach: () => mockProfile([
+    "lifecycle_policies", "review_policies", "baseline_policies", "required_groups", "traceability_rules", "traceability_matrices",
+  ]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByRole("tab", { name: "Approval" });
@@ -116,7 +118,7 @@ export const LoadFailure: Story = {
 export const DefaultProfile: Story = {
   args: { profileId: DEFAULT_PROFILE.id },
   beforeEach: () => {
-    spyOn(api, "get").mockImplementation(async (path: string) => profileScreenResponse(path, DEFAULT_PROFILE) ?? SUB_COMPONENTS);
+    spyOn(api, "get").mockImplementation(async (path: string) => profileScreenResponse(path, DEFAULT_PROFILE) ?? {});
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

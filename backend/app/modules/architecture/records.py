@@ -36,7 +36,7 @@ from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, TypedDict
 
 from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.orm import Session
@@ -126,6 +126,13 @@ class VersionConflict(RuleError):
         super().__init__("This record was changed by someone else. Reload it and apply your change again.", 409)
 
 
+class AuditPlace(TypedDict, total=False):
+    """The `services.audit.log_event` argument that places an event, one of the two."""
+
+    project_id: uuid.UUID
+    organization_id: uuid.UUID
+
+
 @dataclass(frozen=True)
 class ElementOwner:
     """Who owns an element being created or changed: a project, or (without `project`) the organisation.
@@ -167,7 +174,7 @@ class ElementOwner:
         return {"project_id": self.project_id, "organization_id": None if self.project is not None else self.organization_id}
 
     @property
-    def place(self) -> dict[str, uuid.UUID]:
+    def place(self) -> AuditPlace:
         """The audit-event field that places the record: its project, or its organisation."""
         return {"project_id": self.project.id} if self.project is not None else {"organization_id": self.organization_id}
 

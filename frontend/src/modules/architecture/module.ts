@@ -124,14 +124,17 @@ export const moduleDefinition: TierAModuleDefinition = {
   orgAdminSections: [
     {
       key: "architecture-element-types", label: "Element Types", group: ARCHITECTURE_ADMIN_GROUP,
+      delegates: { moduleRole: "architecture_org_admin" },
       render: ({ orgId }) => createElement(ArchitectureTypesPanel, { scope: { kind: "org", organizationId: orgId }, kind: "element" }),
     },
     {
       key: "architecture-connection-types", label: "Connection Types", group: ARCHITECTURE_ADMIN_GROUP,
+      delegates: { moduleRole: "architecture_org_admin" },
       render: ({ orgId }) => createElement(ArchitectureTypesPanel, { scope: { kind: "org", organizationId: orgId }, kind: "connection" }),
     },
     {
       key: "architecture-domains", label: "Domains", group: ARCHITECTURE_ADMIN_GROUP,
+      delegates: { moduleRole: "architecture_org_admin" },
       render: ({ orgId }) => createElement(ArchitectureTypesPanel, { scope: { kind: "org", organizationId: orgId }, kind: "domain" }),
     },
   ],

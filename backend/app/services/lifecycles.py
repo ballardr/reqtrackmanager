@@ -74,7 +74,7 @@ from app.modules.registry import (
     subcomponent_serving,
 )
 from app.modules.seams import GovernanceSeam, LifecyclePolicy
-from app.services.audit import log_event
+from app.services.audit import change_detail, log_event
 from app.services.governance_seams import resolve_project_policy
 from app.services.project_hierarchy import get_project_chain_ids
 
@@ -589,6 +589,7 @@ def set_project_disabled(
             ProjectLifecycleSetting.project_id == project.id, ProjectLifecycleSetting.artefact_type == artefact_type
         )
     )
+    previous = None if row is None else list(row.disabled_states)
     if disabled is None:
         if row is not None:
             db.delete(row)
@@ -608,7 +609,10 @@ def set_project_disabled(
     log_event(
         db, entity_type=AUDIT_ENTITY_TYPE, entity_id=project.id, action="updated", actor_id=actor_id,
         organization_id=project.organization_id, project_id=project.id,
-        detail={"artefact_type": artefact_type, "disabled_states": states, "inherits": states is None},
+        detail=change_detail(
+            {"disabled_states": previous}, {"disabled_states": states},
+            artefact_type=artefact_type, disabled_states=states, inherits=states is None,
+        ),
     )
     db.flush()
 
@@ -638,6 +642,7 @@ def set_org_required(
             )
         )
     }
+    previous = sorted(rows)
     for state, row in rows.items():
         if state not in states:
             db.delete(row)
@@ -646,7 +651,11 @@ def set_org_required(
             db.add(OrganizationLifecycleRequirement(organization_id=organization.id, artefact_type=artefact_type, state=state))
     log_event(
         db, entity_type=AUDIT_ENTITY_TYPE, entity_id=organization.id, action="updated", actor_id=actor_id,
-        organization_id=organization.id, detail={"artefact_type": artefact_type, "required_states": states},
+        organization_id=organization.id,
+        detail=change_detail(
+            {"required_states": previous}, {"required_states": states},
+            artefact_type=artefact_type, required_states=states,
+        ),
     )
     db.flush()
 
@@ -670,6 +679,7 @@ def add_exemption(
             OrganizationLifecycleExemption.project_id == project.id,
         )
     )
+    previous = None if row is None else {"include_children": row.include_children}
     if row is None:
         db.add(OrganizationLifecycleExemption(
             organization_id=organization.id, artefact_type=artefact_type, project_id=project.id,
@@ -679,8 +689,11 @@ def add_exemption(
         row.include_children = include_children
     log_event(
         db, entity_type=AUDIT_ENTITY_TYPE, entity_id=organization.id, action="exemption_added", actor_id=actor_id,
-        organization_id=organization.id, project_id=project.id,
-        detail={"artefact_type": artefact_type, "include_children": include_children},
+        organization_id=organization.id, project_id=project.id, organization_control=True,
+        detail=change_detail(
+            previous, {"include_children": include_children},
+            artefact_type=artefact_type, include_children=include_children,
+        ),
     )
     db.flush()
 
@@ -702,10 +715,12 @@ def remove_exemption(
     )
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "That project has no exemption.")
+    previous = {"include_children": row.include_children}
     db.delete(row)
     log_event(
         db, entity_type=AUDIT_ENTITY_TYPE, entity_id=organization.id, action="exemption_removed", actor_id=actor_id,
-        organization_id=organization.id, project_id=project_id, detail={"artefact_type": artefact_type},
+        organization_id=organization.id, project_id=project_id, organization_control=True,
+        detail=change_detail(previous, None, artefact_type=artefact_type),
     )
     db.flush()
 
@@ -725,6 +740,7 @@ def set_project_skip(db: Session, *, project: Project, allowed: bool | None, act
     row = db.scalar(select(ProjectLifecycleSkipSetting).where(ProjectLifecycleSkipSetting.project_id == project.id))
     if allowed and resolve_skip_policy(db, project).enforced:
         raise HTTPException(status.HTTP_409_CONFLICT, "The organisation does not allow skipping steps.")
+    previous = None if row is None else row.allowed
     if allowed is None:
         if row is not None:
             db.delete(row)
@@ -735,7 +751,9 @@ def set_project_skip(db: Session, *, project: Project, allowed: bool | None, act
     log_event(
         db, entity_type=AUDIT_ENTITY_TYPE, entity_id=project.id, action="skip_updated", actor_id=actor_id,
         organization_id=project.organization_id, project_id=project.id,
-        detail={"skip_allowed": allowed, "inherits": allowed is None},
+        detail=change_detail(
+            {"skip_allowed": previous}, {"skip_allowed": allowed}, skip_allowed=allowed, inherits=allowed is None,
+        ),
     )
     db.flush()
 
@@ -745,13 +763,15 @@ def set_org_skip_forbidden(db: Session, *, organization: Organization, forbidden
     row = db.scalar(
         select(OrganizationLifecycleSkipPolicy).where(OrganizationLifecycleSkipPolicy.organization_id == organization.id)
     )
+    previous = row is not None and row.forbidden
     if row is None:
         db.add(OrganizationLifecycleSkipPolicy(organization_id=organization.id, forbidden=forbidden))
     else:
         row.forbidden = forbidden
     log_event(
         db, entity_type=AUDIT_ENTITY_TYPE, entity_id=organization.id, action="skip_forbidden_updated", actor_id=actor_id,
-        organization_id=organization.id, detail={"forbidden": forbidden},
+        organization_id=organization.id,
+        detail=change_detail({"forbidden": previous}, {"forbidden": forbidden}, forbidden=forbidden),
     )
     db.flush()
 
@@ -772,6 +792,7 @@ def add_skip_exemption(
             OrganizationLifecycleSkipExemption.project_id == project.id,
         )
     )
+    previous = None if row is None else {"include_children": row.include_children}
     if row is None:
         db.add(OrganizationLifecycleSkipExemption(
             organization_id=organization.id, project_id=project.id, include_children=include_children,
@@ -780,7 +801,8 @@ def add_skip_exemption(
         row.include_children = include_children
     log_event(
         db, entity_type=AUDIT_ENTITY_TYPE, entity_id=organization.id, action="skip_exemption_added", actor_id=actor_id,
-        organization_id=organization.id, project_id=project.id, detail={"include_children": include_children},
+        organization_id=organization.id, project_id=project.id, organization_control=True,
+        detail=change_detail(previous, {"include_children": include_children}, include_children=include_children),
     )
     db.flush()
 
@@ -801,10 +823,12 @@ def remove_skip_exemption(
     )
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "That project has no exemption.")
+    previous = {"include_children": row.include_children}
     db.delete(row)
     log_event(
         db, entity_type=AUDIT_ENTITY_TYPE, entity_id=organization.id, action="skip_exemption_removed", actor_id=actor_id,
-        organization_id=organization.id, project_id=project_id, detail={},
+        organization_id=organization.id, project_id=project_id, organization_control=True,
+        detail=change_detail(previous, None),
     )
     db.flush()
 

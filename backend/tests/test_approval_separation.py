@@ -408,7 +408,7 @@ def test_the_record_status_stays_inside_its_project(client, admin_token):
     assert missing.status_code == 404
 
 
-def test_changes_are_audited_with_keys_only(client, admin_token):
+def test_changes_are_audited_with_the_values_before_and_after(client, admin_token):
     org, project, token = _setup(client, admin_token, "Separation Audit Co")
     assert _put_project(client, token, project["id"], "risk", True).status_code == 200
     assert _put_org(client, token, org["id"], "risk", True).status_code == 200
@@ -418,8 +418,14 @@ def test_changes_are_audited_with_keys_only(client, admin_token):
         events = db.query(AuditEvent).filter(AuditEvent.entity_type == "approval_separation").all()
         by_action = {e.action: e for e in events if e.organization_id == uuid.UUID(org["id"])}
         assert set(by_action) >= {"project_updated", "organization_updated", "exemption_added"}
-        assert by_action["project_updated"].detail == {"artefact_type": "risk", "from": None, "to": True, "inherits": False}
-        assert by_action["organization_updated"].detail == {"artefact_type": "risk", "required": True}
+        assert by_action["project_updated"].detail == {
+            "artefact_type": "risk", "from": None, "to": True, "inherits": False,
+            "before": {"separate_approver": None}, "after": {"separate_approver": True},
+        }
+        assert by_action["organization_updated"].detail == {
+            "artefact_type": "risk", "required": True, "before": {"required": False}, "after": {"required": True},
+        }
+        assert by_action["exemption_added"].organization_control is True
     finally:
         db.close()
 

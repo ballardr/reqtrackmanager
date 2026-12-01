@@ -69,6 +69,12 @@ export const GOVERNANCE_HELP = {
   baselineFieldKey: "The field the record must have filled. Custom fields appear for the project chosen above.",
   baselineFieldsProject: "The project whose fields are offered. A profile's fields are not checked against a project, because custom fields differ between projects.",
 
+  grantAuthority: [
+    "Whether a person must be able to grant a required group's roles themselves before they can add the group, give it more roles or make it reach more projects.",
+    "Off: anyone who manages organisation governance can do so.",
+    "On: they also need to be able to grant each role in every project it adds: a project's manager or administrator, an organisation administrator or a holder of Grant Roles. A change that reaches projects created later needs the right for the whole organisation, and a custom role always does.",
+    "Switching it on withdraws nothing already granted. Only an organisation administrator can change it.",
+  ].join("\n"),
   crossProjectCounting: [
     "Which links into parent and child projects traceability status screens count. Baseline and approval checks always count every link.",
     "Projects the person can open: a person sees only the links into projects they have access to, so two people can see different results.",

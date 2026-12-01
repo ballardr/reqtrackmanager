@@ -227,7 +227,7 @@ def test_only_project_administrators_may_change_it(client, admin_token):
     assert _entry(_get_project(client, member, project["id"]), "pain_point")["disabled"] == ["triaged"]
 
 
-def test_the_change_is_audited_with_keys_only(client, admin_token):
+def test_the_change_is_audited_with_the_values_before_and_after(client, admin_token):
     _, project, token = _setup(client, admin_token, "Lifecycle Audit Co")
     _put_project(client, token, project["id"], "pain_point", ["triaged"])
     db = SessionLocal()
@@ -236,7 +236,10 @@ def test_the_change_is_audited_with_keys_only(client, admin_token):
             AuditEvent.entity_type == "lifecycle_settings", AuditEvent.project_id == project["id"]
         ).one()
         assert event.action == "updated"
-        assert event.detail == {"artefact_type": "pain_point", "disabled_states": ["triaged"], "inherits": False}
+        assert event.detail == {
+            "artefact_type": "pain_point", "disabled_states": ["triaged"], "inherits": False,
+            "before": {"disabled_states": None}, "after": {"disabled_states": ["triaged"]},
+        }
     finally:
         db.close()
 
@@ -356,7 +359,10 @@ def test_required_state_changes_are_audited(client, admin_token):
         event = db.query(AuditEvent).filter(
             AuditEvent.entity_type == "lifecycle_settings", AuditEvent.organization_id == org["id"]
         ).one()
-        assert event.detail == {"artefact_type": "pain_point", "required_states": ["triaged"]}
+        assert event.detail == {
+            "artefact_type": "pain_point", "required_states": ["triaged"],
+            "before": {"required_states": []}, "after": {"required_states": ["triaged"]},
+        }
     finally:
         db.close()
 

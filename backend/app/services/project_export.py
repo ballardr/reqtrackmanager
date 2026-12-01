@@ -87,7 +87,7 @@ from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.models.user import User
 from app.modules.registry import get_all_module_project_bundle_hooks, get_all_registered_artefact_types, get_module
 from app.services import approval_separation, code_prefixes, lifecycles, managed_grants, nav_labels, overview_widgets
-from app.services.audit import log_event
+from app.services.audit import log_event, project_detail
 from app.services.bundle_approval_state import count_approval_state, strip_approval_state
 from app.services.bundle_common import (
     LEGACY_REPORT_CONTENT_KEYS,
@@ -627,7 +627,7 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
         "audit_events": [
             {
                 "entity_type": ev.entity_type, "entity_id": ev.entity_id, "action": ev.action,
-                "actor_email": email(ev.actor_id), "detail": ev.detail, "created_at": _j(ev.created_at),
+                "actor_email": email(ev.actor_id), "detail": project_detail(ev.detail), "created_at": _j(ev.created_at),
             }
             for ev in audit_events
         ],

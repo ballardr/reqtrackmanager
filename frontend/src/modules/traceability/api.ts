@@ -18,6 +18,7 @@ import type {
   Health,
   CrossProjectCounting,
   CrossProjectSettings,
+  GrantAuthority,
   HealthDefault,
   HealthMode,
   HealthSettings,
@@ -112,6 +113,13 @@ export const crossProjectApi = {
   get: (organizationId: string) => api.get<CrossProjectSettings>(`${orgBase(organizationId)}/cross-project-settings`),
   set: (organizationId: string, counting: CrossProjectCounting) =>
     api.put<CrossProjectSettings>(`${orgBase(organizationId)}/cross-project-settings`, { counting }),
+};
+
+/** Whether widening a required group needs the right to grant its roles. */
+export const grantAuthorityApi = {
+  get: (organizationId: string) => api.get<GrantAuthority>(`${orgBase(organizationId)}/required-group-authority`),
+  set: (organizationId: string, required: boolean) =>
+    api.put<GrantAuthority>(`${orgBase(organizationId)}/required-group-authority`, { required }),
 };
 
 /** The organisation's default way of keeping governance health. */

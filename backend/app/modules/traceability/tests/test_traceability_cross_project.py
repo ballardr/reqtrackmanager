@@ -355,7 +355,7 @@ def test_the_counting_setting_defaults_to_the_viewer_is_gated_and_audited(client
         events = db.scalars(select(AuditEvent).where(
             AuditEvent.entity_type == "governance_cross_project_setting", AuditEvent.entity_id == nest.org_id,
         )).all()
-        assert [(e.action, e.detail) for e in events] == [("updated", {"counting": "everyone"})]
+        assert [(e.action, e.detail) for e in events] == [("updated", {"before": None, "after": {"counting": "everyone"}})]
 
     off = client.put(
         ORG.format(org=nest.org_id) + "/subcomponents/cross_project_traceability", json={"enabled": False},

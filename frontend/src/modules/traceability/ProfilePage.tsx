@@ -18,7 +18,7 @@
 import { useCallback, useId, useState } from "react";
 
 import { api, ApiError } from "../../api/client";
-import type { OrgModuleSubComponent } from "../../api/types";
+import type { OrgEnabledModule } from "../../api/types";
 import { Badge } from "../../components/Badge";
 import { EntitySwitcher, type EntitySwitcherOption } from "../../components/EntitySwitcher";
 import { LoadFailed } from "../../components/LoadFailed";
@@ -70,12 +70,14 @@ export function ProfilePage({ orgId, profileId, onBack }: { orgId: string; profi
 
   const load = useCallback(async () => {
     try {
-      const [loaded, parts] = await Promise.all([
+      // The member-readable module list: a governance delegate cannot read the administrator's sub-component list.
+      const [loaded, modules] = await Promise.all([
         profileApi.get(orgId, profileId),
-        api.get<OrgModuleSubComponent[]>(`/api/v1/orgs/${orgId}/modules/traceability/subcomponents`),
+        api.get<OrgEnabledModule[]>(`/api/v1/orgs/${orgId}/enabled-modules`),
       ]);
       setProfile(loaded);
-      setEnabled(new Set(parts.filter((p) => p.enabled).map((p) => p.subcomponent_key)));
+      const off = new Set(modules.find((m) => m.module_key === "traceability")?.disabled_sub_components);
+      setEnabled(new Set(TABS.flatMap((tab) => (tab.subComponent && !off.has(tab.subComponent) ? [tab.subComponent] : []))));
       setState("ready");
     } catch (err) {
       setState(err instanceof ApiError && err.status === 404 ? "missing" : "failed");

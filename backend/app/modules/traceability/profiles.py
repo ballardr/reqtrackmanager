@@ -9,8 +9,8 @@ Responsibilities:
   (organisation scope).
 - Record a project's choice about a profile (project scope).
 - List the kinds of policy a profile owns through the registered `ProfileContributor`s, with their row counts.
-- Validate every input against the organisation and the profile's mode, and write one audit event per change (keys,
-  modes and counts, never policy content).
+- Validate every input against the organisation and the profile's mode, and write one audit event per change with the
+  values before and after.
 
 Design decisions:
 - Functions flush and never commit; the router commits so a request is one transaction.
@@ -18,7 +18,9 @@ Design decisions:
   may lift it" is stated in one place, so no path lets a project relax what the organisation enforces. Rows left from
   an earlier mode are kept and ignored (`profile_resolution`).
 - A profile is deleted by deleting its row; its targets, exemptions, choices and policy rows go with it through
-  `ON DELETE CASCADE`.
+  `ON DELETE CASCADE`, so the deletion event records all of them: they have no events of their own.
+- An exemption's reason is recorded where only the organisation reads it: the event also appears in the project's
+  change log, whose readers are not shown the reason elsewhere.
 - Names are unique within an organisation ignoring case, so the project's and the bundle's lookup by name is unambiguous.
 
 Dependencies: `modules.traceability.models`, `modules.registry` (contributors and availability), `services.audit`.
@@ -50,8 +52,8 @@ from app.modules.traceability.models import (
     GovernanceProfileExemption,
     GovernanceProfileTarget,
 )
-from app.modules.traceability.profile_resolution import outcome_for, rows_for_project
-from app.services.audit import log_event
+from app.modules.traceability.profile_resolution import outcome_for, project_names, rows_for_project
+from app.services.audit import ORGANIZATION_ONLY_KEY, change_detail, log_event
 
 AUDIT_ENTITY_TYPE = "governance_profile"
 
@@ -134,6 +136,51 @@ def _target_kind(value: str) -> ProfileTargetKind:
         raise _unprocessable("The target must be all_projects or selected_projects.") from None
 
 
+def _target_values(db: Session, profile: GovernanceProfile) -> list[dict[str, object]]:
+    """The profile's targets as the audit trail records them, by project id and name."""
+    rows = list(db.scalars(select(GovernanceProfileTarget).where(GovernanceProfileTarget.profile_id == profile.id)))
+    names = project_names(db, [row.project_id for row in rows])
+    return sorted(
+        (
+            {"project_id": str(r.project_id), "project_name": names.get(r.project_id), "include_children": r.include_children}
+            for r in rows
+        ),
+        key=lambda value: (str(value["project_name"]).casefold(), str(value["project_id"])),
+    )
+
+
+def _profile_values(db: Session, profile: GovernanceProfile) -> dict[str, object]:
+    """The profile itself as the audit trail records it."""
+    return {
+        "name": profile.name, "description": profile.description, "mode": profile.mode, "target_kind": profile.target_kind,
+        "targets": _target_values(db, profile),
+    }
+
+
+def _removed_values(db: Session, profile: GovernanceProfile) -> dict[str, object]:
+    """Everything that goes with a deleted profile: itself, its exemptions and every kind of policy row it owns."""
+    exemptions = list(db.scalars(
+        select(GovernanceProfileExemption).where(GovernanceProfileExemption.profile_id == profile.id)
+    ))
+    names = project_names(db, [row.project_id for row in exemptions])
+    policies = {
+        f"{module_key}:{c.key}": rows
+        for module_key, c in registry.get_profile_contributors()
+        if (rows := (c.audit_rows or c.export_rows)(db, profile.id))
+    }
+    return {
+        **_profile_values(db, profile),
+        "exemptions": [
+            {
+                "project_id": str(r.project_id), "project_name": names.get(r.project_id),
+                "include_children": r.include_children, "reason": r.reason,
+            }
+            for r in sorted(exemptions, key=lambda r: str(r.project_id))
+        ],
+        "policies": policies,
+    }
+
+
 def create_profile(
     db: Session, *, organization: Organization, name: str, description: str, mode: str, target_kind: str,
     targets: Sequence[TargetSpec], actor_id: uuid.UUID,
@@ -169,7 +216,7 @@ def create_profile(
     log_event(
         db, entity_type=AUDIT_ENTITY_TYPE, entity_id=profile.id, action="created", actor_id=actor_id,
         organization_id=organization.id,
-        detail={"name": profile.name, "mode": profile.mode, "target_kind": profile.target_kind},
+        detail=change_detail(None, _profile_values(db, profile), name=profile.name),
     )
     return profile
 
@@ -186,31 +233,31 @@ def update_profile(
     Raises:
         HTTPException: 409 duplicate name; 422 an invalid value.
     """
-    changed: dict[str, str] = {}
+    before: dict[str, str] = {}
+    after: dict[str, str] = {}
     if name is not None and name.strip() != profile.name:
         cleaned = _clean_name(name)
         _require_unique_name(db, profile.organization_id, cleaned, except_id=profile.id)
-        changed["name"] = cleaned
+        before["name"], after["name"] = profile.name, cleaned
         profile.name = cleaned
     if description is not None and description.strip() != profile.description:
-        profile.description = _clean_description(description)
-        changed["description"] = "changed"
+        before["description"] = profile.description
+        profile.description = after["description"] = _clean_description(description)
     if mode is not None and mode != profile.mode:
-        changed["mode_from"] = profile.mode
-        profile.mode = _mode(mode).value
-        changed["mode_to"] = profile.mode
-    if changed:
+        before["mode"] = profile.mode
+        profile.mode = after["mode"] = _mode(mode).value
+    if after:
         db.flush()
         log_event(
             db, entity_type=AUDIT_ENTITY_TYPE, entity_id=profile.id, action="updated", actor_id=actor_id,
-            organization_id=profile.organization_id, detail=changed,
+            organization_id=profile.organization_id, detail=change_detail(before, after, name=profile.name),
         )
     return profile
 
 
-def _replace_targets(db: Session, profile: GovernanceProfile, targets: Sequence[TargetSpec]) -> tuple[set[uuid.UUID], set[uuid.UUID]]:
-    """Makes the profile's target rows equal `targets` (none for `all_projects`); returns the project ids added and
-    removed. A repeated project keeps its last entry."""
+def _replace_targets(db: Session, profile: GovernanceProfile, targets: Sequence[TargetSpec]) -> None:
+    """Makes the profile's target rows equal `targets` (none for `all_projects`). A repeated project keeps its last
+    entry."""
     wanted: dict[uuid.UUID, bool] = {}
     if profile.target_kind == ProfileTargetKind.SELECTED_PROJECTS.value:
         for spec in targets:
@@ -226,7 +273,6 @@ def _replace_targets(db: Session, profile: GovernanceProfile, targets: Sequence[
         if project_id not in existing:
             db.add(GovernanceProfileTarget(profile_id=profile.id, project_id=project_id, include_children=include_children))
     db.flush()
-    return set(wanted) - set(existing), set(existing) - set(wanted)
 
 
 def set_targets(
@@ -244,15 +290,15 @@ def set_targets(
     Raises:
         HTTPException: 422 an invalid target kind or a project of another organisation.
     """
+    before = {"target_kind": profile.target_kind, "targets": _target_values(db, profile)}
     profile.target_kind = _target_kind(target_kind).value
-    added, removed = _replace_targets(db, profile, targets)
+    _replace_targets(db, profile, targets)
     log_event(
         db, entity_type=AUDIT_ENTITY_TYPE, entity_id=profile.id, action="targets_set", actor_id=actor_id,
         organization_id=profile.organization_id,
-        detail={
-            "target_kind": profile.target_kind, "added_project_ids": sorted(str(i) for i in added),
-            "removed_project_ids": sorted(str(i) for i in removed),
-        },
+        detail=change_detail(
+            before, {"target_kind": profile.target_kind, "targets": _target_values(db, profile)}, name=profile.name,
+        ),
     )
 
 
@@ -260,7 +306,8 @@ def delete_profile(db: Session, *, profile: GovernanceProfile, actor_id: uuid.UU
     """Deletes a profile with its targets, exemptions, choices and policy rows, and every project's hiding of its rules."""
     log_event(
         db, entity_type=AUDIT_ENTITY_TYPE, entity_id=profile.id, action="deleted", actor_id=actor_id,
-        organization_id=profile.organization_id, detail={"name": profile.name, "mode": profile.mode},
+        organization_id=profile.organization_id,
+        detail=change_detail(_removed_values(db, profile), None, name=profile.name),
     )
     rules.forget_profile_rules(db, profile.id)
     matrices.forget_profile_matrices(db, profile.id)
@@ -289,6 +336,8 @@ def add_exemption(
             GovernanceProfileExemption.profile_id == profile.id, GovernanceProfileExemption.project_id == project.id
         )
     )
+    before = None if row is None else {"include_children": row.include_children}
+    reason_before = None if row is None else row.reason
     if row is None:
         row = GovernanceProfileExemption(
             profile_id=profile.id, project_id=project.id, include_children=include_children, reason=cleaned
@@ -298,9 +347,11 @@ def add_exemption(
         row.include_children = include_children
         row.reason = cleaned
     db.flush()
+    detail = change_detail(before, {"include_children": include_children}, name=profile.name)
+    detail[ORGANIZATION_ONLY_KEY] = {"reason_before": reason_before, "reason_after": cleaned}
     log_event(
         db, entity_type=AUDIT_ENTITY_TYPE, entity_id=profile.id, action="exemption_added", actor_id=actor_id,
-        organization_id=profile.organization_id, project_id=project.id, detail={"include_children": include_children},
+        organization_id=profile.organization_id, project_id=project.id, detail=detail, organization_control=True,
     )
     return row
 
@@ -318,11 +369,13 @@ def remove_exemption(db: Session, *, profile: GovernanceProfile, project_id: uui
     )
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "That project has no exemption from this profile.")
+    detail = change_detail({"include_children": row.include_children}, None, name=profile.name)
+    detail[ORGANIZATION_ONLY_KEY] = {"reason_before": row.reason, "reason_after": None}
     db.delete(row)
     db.flush()
     log_event(
         db, entity_type=AUDIT_ENTITY_TYPE, entity_id=profile.id, action="exemption_removed", actor_id=actor_id,
-        organization_id=profile.organization_id, project_id=project_id, detail={},
+        organization_id=profile.organization_id, project_id=project_id, detail=detail, organization_control=True,
     )
 
 
@@ -365,6 +418,7 @@ def set_choice(
             GovernanceProfileChoice.profile_id == profile.id, GovernanceProfileChoice.project_id == project.id
         )
     )
+    before = None if row is None else row.opted_in
     if opted_in is None:
         if row is not None:
             db.delete(row)
@@ -384,7 +438,8 @@ def set_choice(
         action = "choice_set"
     log_event(
         db, entity_type=AUDIT_ENTITY_TYPE, entity_id=profile.id, action=action, actor_id=actor_id,
-        organization_id=profile.organization_id, project_id=project.id, detail={"opted_in": opted_in},
+        organization_id=profile.organization_id, project_id=project.id, organization_control=True,
+        detail=change_detail({"opted_in": before}, {"opted_in": opted_in}, name=profile.name),
     )
 
 

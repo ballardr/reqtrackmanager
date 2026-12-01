@@ -3124,6 +3124,9 @@ MANAGE_ORG_REPORT_LAYOUTS = "manage_org_report_layouts"
 MANAGE_ORG_RESOURCES = "manage_org_resources"
 """The administrative permission that lets a person upload and delete the organisation's shared resources."""
 
+VIEW_ORG_AUDIT_LOG = "view_org_audit_log"
+"""The administrative permission that lets a person read and export the organisation audit log."""
+
 MANAGE_PROJECT_REPORT_LAYOUTS = "manage_project_report_layouts"
 """The administrative permission that lets a person manage a project's custom report layouts."""
 
@@ -3883,9 +3886,27 @@ def require_project_manage_or_grant_roles(
     check_pat_project_scope(request, project.id)
     _require_org_active(db, project.organization_id)
     _require_org_2fa(db, project.organization_id, current_user)
-    if can_manage_project_settings(db, current_user, project):
-        return project
-    held = get_effective_permissions(db, current_user.id, project_id=project.id)
-    if permission_satisfied(held, "grant_roles"):
+    if may_grant_project_role(db, current_user, project):
         return project
     raise HTTPException(status.HTTP_403_FORBIDDEN, "Insufficient project permissions.")
+
+
+def may_grant_project_role(db: Session, user: User, project: Project, *, custom_role: bool = False) -> bool:
+    """Whether a person may give a role in a project: who can manage the project's settings or holds `grant_roles`
+    there; a custom role also needs the right to grant the organisation's roles (`may_grant_organization_roles`). The
+    one role-granting rule: the project role routes and every change that grants roles through a requirement ask it.
+    Token, organisation and second factor checks stay with the route's own gate.
+
+    Args:
+        db: Active session (read only).
+        user: The person.
+        project: The project the role is held in.
+        custom_role: Whether the role is a custom role of the organisation.
+
+    Returns:
+        `True` when the person may grant it.
+    """
+    may = can_manage_project_settings(db, user, project) or permission_satisfied(
+        get_effective_permissions(db, user.id, project_id=project.id), "grant_roles",
+    )
+    return may and (not custom_role or may_grant_organization_roles(db, user, project.organization_id))

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import {
-  installCleanupHook, loginAs, PASSWORD, SERVER_ADMIN_LOGIN, selectOrgAdminGroup, selectProjectAdminGroup, selectServerManagementGroup,
+  installCleanupHook, loginAs, logout, PASSWORD, SERVER_ADMIN_LOGIN, selectOrgAdminGroup, selectProjectAdminGroup, selectServerManagementGroup,
 } from "../../e2e-workflows/helpers";
 import { API_BASE_URL, setUpOrg } from "../stakeholders/helpers";
 
@@ -470,6 +470,91 @@ test.describe("Enforced profiles keep the module on", () => {
       expect(changed.ok(), await changed.text()).toBeTruthy();
       const off = await page.request.put(`${projectModule}/enablement`, { headers: adminHeaders, data: { enabled: false } });
       expect(off.ok(), await off.text()).toBeTruthy();
+    });
+  });
+});
+
+test.describe("Authority over required groups and the organisation audit log", () => {
+  test("a governance holder is refused access they may not grant, and the change is read in the audit log", async ({ page }) => {
+    test.setTimeout(120_000);
+    const { suffix, org, project, adminHeaders } = await setUpOrg(page, "GovAuthority", false, MODULE_NAME);
+    const profileName = `Guarded delivery ${suffix}`;
+    const delegateEmail = `e2e-delegate-${suffix}@example.com`;
+    const auditorEmail = `e2e-auditor-${suffix}@example.com`;
+    const orgApi = `${API_BASE_URL}/api/v1/orgs/${org.id}`;
+
+    const post = async (path: string, data: unknown) => {
+      const response = await page.request.post(`${orgApi}${path}`, { headers: adminHeaders, data });
+      expect(response.ok(), await response.text()).toBeTruthy();
+      return response.status() === 204 ? null : response.json();
+    };
+    const addMember = (email: string, displayName: string) =>
+      post("/users", { email, display_name: displayName, password: PASSWORD, role: "member" });
+
+    await test.step("a governance holder, an auditor and a profile reaching one project", async () => {
+      const delegate = await addMember(delegateEmail, "E2E Governance Holder");
+      await post(`/users/${delegate.user_id}/module-roles`, { module_key: "traceability", role_key: "governance_org_manager" });
+      const auditor = await addMember(auditorEmail, "E2E Auditor");
+      const role = await post("/custom-roles", {
+        name: `Auditor ${suffix}`, description: "", scope: "org", permissions: ["view_org_audit_log"],
+      });
+      await post(`/custom-roles/${role.id}/users/${auditor.user_id}`, {});
+      await post("/modules/traceability/profiles", {
+        name: profileName, mode: "enforced", target_kind: "selected_projects",
+        targets: [{ project_id: project.id, include_children: false }],
+      });
+    });
+
+    await test.step("the organisation administrator switches the check on", async () => {
+      await page.goto(orgAdminUrl(org.id));
+      await selectOrgAdminGroup(page, "Required groups", "Governance");
+      await page.getByRole("switch", { name: "Require the right to grant a group's roles" }).click();
+      await page.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByText("The required group setting is saved.")).toBeVisible();
+    });
+
+    await test.step("the governance holder cannot require a group with a role they may not grant", async () => {
+      await logout(page);
+      await loginAs(page, delegateEmail, PASSWORD);
+      await page.goto(orgAdminUrl(org.id));
+      await selectOrgAdminGroup(page, "Profiles", "Governance");
+      await page.getByRole("row", { name: new RegExp(profileName) }).getByText(profileName).click();
+      await page.getByRole("tab", { name: "Required groups" }).click();
+      await page.getByRole("button", { name: "Add required group" }).click();
+      const dialog = page.getByRole("dialog", { name: "Add required group" });
+      await dialog.getByLabel("Group type").selectOption({ label: "New project group" });
+      await dialog.getByLabel("Group name").fill("Reviewers");
+      await dialog.getByRole("button", { name: "Roles", exact: true }).click();
+      await page.getByRole("checkbox", { name: "Roles: Project Manager", exact: true }).check();
+      await page.keyboard.press("Escape");
+      await dialog.getByRole("button", { name: "Save" }).click();
+      await expect(dialog.getByText(`Project Manager in ${project.name}`)).toBeVisible();
+      await dialog.getByRole("button", { name: "Close" }).click();
+      // The form holds typed values, so closing it asks before discarding them.
+      const discard = page.getByRole("button", { name: "Discard changes" });
+      if (await discard.isVisible()) await discard.click();
+      await expect(dialog).toBeHidden();
+    });
+
+    await test.step("an auditor with no administrator role reads the change with its values and exports it", async () => {
+      await logout(page);
+      await loginAs(page, auditorEmail, PASSWORD);
+      await page.goto(orgAdminUrl(org.id));
+      await selectOrgAdminGroup(page, "Audit log");
+      const table = page.getByRole("table", { name: "Organisation audit log" });
+      const row = table.getByRole("row", { name: /Governance grant authority/ });
+      await expect(row).toBeVisible();
+      await row.getByRole("button").first().click();
+      const event = page.getByRole("dialog", { name: "Audit event" });
+      await expect(event.getByRole("region", { name: "Before" })).toContainText("No");
+      await expect(event.getByRole("region", { name: "After" })).toContainText("Yes");
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "List actions" }).click();
+      const download = page.waitForEvent("download");
+      await page.getByRole("menuitem", { name: /CSV/ }).click();
+      expect((await download).suggestedFilename()).toBe("organisation-audit-log-export.csv");
+      await page.reload();
+      await expect(table.getByRole("row", { name: /Audit log exported/i })).toBeVisible();
     });
   });
 });

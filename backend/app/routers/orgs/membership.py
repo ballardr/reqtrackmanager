@@ -26,7 +26,7 @@ from app.models.organization import Organization, OrgGroup, OrgGroupMember, Pend
 from app.models.project import Project, ProjectGroup, ProjectGroupMember, UserProjectRole
 from app.models.service_user import ServiceUserProfile
 from app.models.user import User
-from app.modules.registry import get_module_registry, list_enabled_module_roles
+from app.modules.registry import get_module_administrative_permissions, get_module_registry, list_enabled_module_roles
 from app.routers.orgs.core import _now
 from app.schemas.org import (
     CustomRoleGrantOut,
@@ -35,6 +35,8 @@ from app.schemas.org import (
     ModuleRoleAssign,
     ModuleRoleDefinitionOut,
     ModuleRoleGrantOut,
+    OrgAccessOut,
+    OrgModuleRoleKey,
     OrgPendingInviteCreate,
     OrgPendingInviteOut,
     OrgRoleAssign,
@@ -58,9 +60,11 @@ from app.services.org_membership import (
     remove_member_from_organization,
     sole_managed_projects,
 )
+from app.services.permissions import ADMINISTRATIVE_PERMISSIONS
 from app.services.rbac import (
     can_manage_project_settings,
     get_effective_org_roles,
+    get_effective_permissions,
     get_effective_project_managers,
     get_effective_project_roles,
     lock_projects_for_update,
@@ -70,6 +74,7 @@ from app.services.rbac import (
     require_org_admin_or_grant_roles,
     require_org_admin_or_server_admin,
     require_org_role,
+    user_satisfies_module_role,
 )
 from app.services.user_provisioning import create_native_user, invite_user
 
@@ -757,6 +762,27 @@ def revoke_org_role(
             organization_id=organization_id, detail={"role": role.value},
         )
         db.commit()
+
+
+@router.get("/{organization_id}/my-access", response_model=OrgAccessOut)
+def get_my_org_access(
+    organization_id: UUID,
+    current_user: User = Depends(require_org_role(OrgRole.ORG_ADMIN, OrgRole.PROJECT_CREATOR, OrgRole.MEMBER)),
+    db: Session = Depends(get_db),
+) -> OrgAccessOut:
+    """The caller's own administrative permissions and organisation-level module roles in this organisation. It only
+    shapes which screens are offered: every route checks its own gate."""
+    administrative = {*ADMINISTRATIVE_PERMISSIONS, *(atom.key for _, atom in get_module_administrative_permissions())}
+    held = get_effective_permissions(db, current_user.id, organization_id=organization_id)
+    return OrgAccessOut(
+        is_org_admin=OrgRole.ORG_ADMIN in get_effective_org_roles(db, current_user.id, organization_id),
+        permissions=sorted(administrative & held),
+        module_roles=[
+            OrgModuleRoleKey(module_key=module_key, role_key=role.role_key)
+            for module_key, role in list_enabled_module_roles(db, organization_id, "org")
+            if user_satisfies_module_role(db, current_user, module_key, role.role_key, organization_id=organization_id)
+        ],
+    )
 
 
 @router.get("/{organization_id}/module-roles", response_model=list[ModuleRoleDefinitionOut])

@@ -107,7 +107,7 @@ def create_organization(
     run_on_org_created_hooks(db, org.id, selected_keys)
     add_starter_layouts(db, org.id, actor_id=None)
     log_event(
-        db, entity_type="organization", entity_id=org.id, action="created", actor_id=current_user.id,
+        db, entity_type="organization", entity_id=org.id, action="created", actor_id=current_user.id, organization_id=org.id,
         detail={"role_used": server_role_used(db, current_user, ServerRole.SUBSCRIPTION_MANAGER)},
     )
     db.commit()
@@ -284,7 +284,7 @@ def disable_organization(
     org.disabled_at = _now()
     org.disabled_by = current_user.id
     log_event(
-        db, entity_type="organization", entity_id=org.id, action="disabled", actor_id=current_user.id,
+        db, entity_type="organization", entity_id=org.id, action="disabled", actor_id=current_user.id, organization_id=org.id,
         detail={"role_used": server_role_used(db, current_user, ServerRole.SUBSCRIPTION_MANAGER)},
     )
     db.commit()
@@ -308,7 +308,7 @@ def enable_organization(
     org.disabled_at = None
     org.disabled_by = None
     log_event(
-        db, entity_type="organization", entity_id=org.id, action="enabled", actor_id=current_user.id,
+        db, entity_type="organization", entity_id=org.id, action="enabled", actor_id=current_user.id, organization_id=org.id,
         detail={"role_used": server_role_used(db, current_user, ServerRole.SUBSCRIPTION_MANAGER)},
     )
     db.commit()

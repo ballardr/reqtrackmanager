@@ -239,7 +239,7 @@ def test_settings_are_stored_read_back_with_labels_and_an_empty_profile_row_is_r
         db.close()
 
 
-def test_every_change_writes_one_audit_event_with_keys_only(client, admin_token):
+def test_every_change_writes_one_audit_event_with_the_values_before_and_after(client, admin_token):
     org, project, token = _world(client, admin_token, "Review Audit Org")
     member = create_org_user(client, token, org["id"], "review_audit_owner@example.com")
     profile = _create(client, token, org["id"], "Regulated")
@@ -250,14 +250,16 @@ def test_every_change_writes_one_audit_event_with_keys_only(client, admin_token)
     events = [e for e in _audit("governance_profile", profile["id"]) if e.action == "review_updated"]
     assert len(events) == 1
     assert events[0].detail == {
-        "artefact_type": "requirement", "settings": {"interval_days": 30, "lead_days": None, "default_owner": "user"},
+        "name": "Regulated", "artefact_type": "requirement", "before": None,
+        "after": {"interval_days": 30, "lead_days": None, "default_owner": {"type": "user", "id": member}},
     }
-    assert member not in json.dumps(events[0].detail)
+    assert "review_audit_owner@example.com" not in json.dumps(events[0].detail)
     _set_project(client, token, project["id"], "requirement", {"lead_days": 3})
     project_events = _audit("governance_review_policy", project["id"])
     assert [e.action for e in project_events] == ["updated"]
     assert project_events[0].detail == {
-        "artefact_type": "requirement", "settings": {"interval_days": None, "lead_days": 3, "default_owner": None},
+        "artefact_type": "requirement", "before": None,
+        "after": {"interval_days": None, "lead_days": 3, "default_owner": None},
     }
 
 

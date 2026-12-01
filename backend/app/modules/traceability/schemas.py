@@ -946,6 +946,48 @@ class ProfileRequiredGroupsOut(BaseModel):
     role_options: list[ApproverRoleOptionOut]
 
 
+class GrantAuthorityGroupOut(BaseModel):
+    """One required group in place.
+
+    Attributes:
+        required_group_id: The requirement.
+        profile_id: The profile requiring it.
+        profile_name: Its name.
+        mode: The profile's mode.
+        group_name: The organisation group's name, or the name the profile gives the project group it defines.
+        defined: Whether the profile defines a project group.
+        roles: The display names of the roles it holds.
+    """
+
+    required_group_id: UUID
+    profile_id: UUID
+    profile_name: str
+    mode: ProfileMode
+    group_name: str
+    defined: bool
+    roles: list[str]
+
+
+class GrantAuthorityOut(BaseModel):
+    """Whether widening a required group needs the right to grant its roles.
+
+    Attributes:
+        required: Whether the check is made.
+        can_change: Whether the caller may switch it (an organisation administrator).
+        groups: The required groups in place; switching the check on withdraws none of them.
+    """
+
+    required: bool
+    can_change: bool
+    groups: list[GrantAuthorityGroupOut]
+
+
+class GrantAuthoritySet(BaseModel):
+    """Switches the check of a person's right to grant a required group's roles."""
+
+    required: bool
+
+
 class RequiredGroupChange(BaseModel):
     """A required group to add (`required_group_id` left out) or change."""
 

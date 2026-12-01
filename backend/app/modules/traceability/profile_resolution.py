@@ -261,6 +261,11 @@ def rows_for_profiles(db: Session, organization_id: uuid.UUID) -> ProfileRows:
     return ProfileRows(rows.profiles, [t for ts in rows.targets.values() for t in ts], [e for es in rows.exemptions.values() for e in es], [])
 
 
+def rows_for_profiles_with_choices(db: Session, organization_id: uuid.UUID) -> ProfileRows:
+    """The organisation's profiles with every target, exemption and project choice."""
+    return _load_rows(db, organization_id)
+
+
 def project_names(db: Session, project_ids: Collection[uuid.UUID]) -> Mapping[uuid.UUID, str]:
     """The names of the given projects in one read."""
     if not project_ids:

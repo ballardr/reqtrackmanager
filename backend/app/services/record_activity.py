@@ -18,7 +18,6 @@ Dependencies: `services.changes`, `services.link_graph`, `services.audit`.
 
 from __future__ import annotations
 
-import re
 import uuid
 from typing import Any
 
@@ -33,6 +32,7 @@ from app.modules.registry import get_all_registered_artefact_types, get_artefact
 from app.schemas.changes import ChangeEntryOut, RecordActivityOut
 from app.services.activity_kinds import AUDIT_TRAIL_ONLY_ACTIONS, AUDIT_TRAIL_ONLY_ENTITY_TYPES, action_kinds, kind_of
 from app.services.activity_link_ends import attach_link_ends
+from app.services.audit import scrub_secrets
 from app.services.changes import attach_actor_names, get_project_changes
 from app.services.link_graph import ArtefactResolver
 
@@ -41,17 +41,7 @@ MAX_PAGE_SIZE = 100
 
 #: Types whose edits are versions: their timeline comes from `get_project_changes`.
 _VERSIONED_TYPES = frozenset({"requirement", "change_request"})
-_SECRET_KEY = re.compile(r"password|secret|token|hash|api_key|totp", re.IGNORECASE)
 _GENERIC_LINK = "artefact_link"
-
-
-def _scrub(value: Any) -> Any:
-    """Returns `value` with every dict key that looks like a secret removed, recursively."""
-    if isinstance(value, dict):
-        return {k: _scrub(v) for k, v in value.items() if not _SECRET_KEY.search(str(k))}
-    if isinstance(value, list):
-        return [_scrub(v) for v in value]
-    return value
 
 
 def _entry(event: AuditEvent, *, detail: dict[str, Any] | None) -> ChangeEntryOut:
@@ -70,7 +60,7 @@ def _own_events(db: Session, artefact_type: str, artefact_id: uuid.UUID) -> list
         )
     ).all()
     return [
-        _entry(e, detail=_scrub(e.detail) if e.detail else None)
+        _entry(e, detail=scrub_secrets(e.detail) if e.detail else None)
         for e in events
         if not (artefact_type in AUDIT_TRAIL_ONLY_ENTITY_TYPES and e.action in AUDIT_TRAIL_ONLY_ACTIONS)
     ]
@@ -114,7 +104,7 @@ def _generic_link_entries(
         other = resolver.visible((other_type, other_id))
         if other is None:
             continue
-        detail = _scrub(event.detail or {})
+        detail = scrub_secrets(event.detail or {})
         detail.update({
             "other_type": other_type, "other_type_label": get_artefact_type_label(other_type),
             "other_label": other.label, "direction": direction,
@@ -145,7 +135,7 @@ def _legacy_link_entries(
             cast(AuditEvent.detail, String).contains(str(artefact_id)),
         )
     ).all()
-    return [_entry(e, detail=_scrub(e.detail) if e.detail else None) for e in events]
+    return [_entry(e, detail=scrub_secrets(e.detail) if e.detail else None) for e in events]
 
 
 def get_record_activity(
@@ -187,7 +177,7 @@ def get_record_activity(
         )
         for entry in entries:
             if entry.detail:
-                entry.detail = _scrub(entry.detail)
+                entry.detail = scrub_secrets(entry.detail)
     else:
         entries = _own_events(db, artefact_type, artefact_id)
     entries += _generic_link_entries(db, resolver, project, artefact_type, artefact_id)

@@ -57,7 +57,7 @@ from app.modules.traceability.models import (
 from app.modules.traceability.profile_resolution import applicable_profiles
 from app.modules.traceability.rule_tree import RuleTreeError
 from app.services import definition_suppression, reading_terms
-from app.services.audit import log_event
+from app.services.audit import change_detail, log_event
 from app.services.project_hierarchy import get_project_chain_ids
 
 MATRIX_AUDIT_ENTITY_TYPE = "governance_traceability_matrix"
@@ -186,13 +186,31 @@ def _require_unique_name(
 # --- writes ----------------------------------------------------------------------------------------
 
 
+def _values(row: GovernanceTraceabilityMatrix) -> dict[str, Any]:
+    """A matrix definition as the audit trail records it."""
+    return {"name": row.name, "description": row.description, "sort_order": row.sort_order, "definition": row.definition}
+
+
 def _audit(
-    db: Session, matrix_id: uuid.UUID, name: str, action: str, actor_id: uuid.UUID | None, organization_id: uuid.UUID,
-    project_id: uuid.UUID | None, **extra: Any,
+    db: Session, row: GovernanceTraceabilityMatrix, action: str, actor_id: uuid.UUID | None, organization_id: uuid.UUID,
+    before: dict[str, Any] | None, after: dict[str, Any] | None,
 ) -> None:
+    """Records a change to a definition, in the owning project's change log when a project owns it."""
     log_event(
-        db, entity_type=MATRIX_AUDIT_ENTITY_TYPE, entity_id=matrix_id, action=action, actor_id=actor_id,
-        organization_id=organization_id, project_id=project_id, detail={"name": name, **extra},
+        db, entity_type=MATRIX_AUDIT_ENTITY_TYPE, entity_id=row.id, action=action, actor_id=actor_id,
+        organization_id=organization_id, project_id=row.project_id,
+        detail=change_detail(before, after, name=row.name),
+    )
+
+
+def _audit_visibility(
+    db: Session, matrix_id: uuid.UUID, name: str, project: Project, *, hidden: bool, actor_id: uuid.UUID,
+) -> None:
+    """Records a project hiding or restoring a definition it did not write, in that project's change log."""
+    log_event(
+        db, entity_type=MATRIX_AUDIT_ENTITY_TYPE, entity_id=matrix_id, action="hidden" if hidden else "restored",
+        actor_id=actor_id, organization_id=project.organization_id, project_id=project.id, organization_control=True,
+        detail=change_detail({"hidden": not hidden}, {"hidden": hidden}, name=name),
     )
 
 
@@ -241,7 +259,7 @@ def create_matrix(
     db.add(row)
     db.flush()
     if audited:
-        _audit(db, row.id, row.name, "created", actor_id, organization_id, row.project_id)
+        _audit(db, row, "created", actor_id, organization_id, None, _values(row))
     return row
 
 
@@ -267,6 +285,7 @@ def update_matrix(
         HTTPException: As `create_matrix`.
     """
     organization_id, project = _owner(db, row)
+    before = _values(row)
     if "name" in changes:
         cleaned = _clean_name(changes["name"])
         _require_unique_name(db, profile_id=row.profile_id, project_id=row.project_id, name=cleaned, except_id=row.id)
@@ -280,14 +299,14 @@ def update_matrix(
         row.definition = matrix_definition.to_json(parsed)
         row.schema_version = matrix_definition.SCHEMA_VERSION
     db.flush()
-    _audit(db, row.id, row.name, "updated", actor_id, organization_id, row.project_id, changed=sorted(changes))
+    _audit(db, row, "updated", actor_id, organization_id, before, _values(row))
     return row
 
 
 def delete_matrix(db: Session, *, row: GovernanceTraceabilityMatrix, actor_id: uuid.UUID) -> None:
     """Deletes a definition and every project's hiding of it."""
     organization_id, _project = _owner(db, row)
-    _audit(db, row.id, row.name, "deleted", actor_id, organization_id, row.project_id)
+    _audit(db, row, "deleted", actor_id, organization_id, _values(row), None)
     definition_suppression.forget_definition(db, MATRIX_KIND, row.id)
     db.delete(row)
     db.flush()
@@ -405,7 +424,7 @@ def hide_matrix(db: Session, *, project: Project, matrix_id: uuid.UUID, actor_id
     if entry.enforced:
         raise HTTPException(status.HTTP_409_CONFLICT, "A matrix of an enforced profile cannot be hidden by a project.")
     if definition_suppression.hide_definition(db, project.id, MATRIX_KIND, matrix_id):
-        _audit(db, matrix_id, entry.name, "hidden", actor_id, project.organization_id, None, hidden_in=str(project.id))
+        _audit_visibility(db, matrix_id, entry.name, project, hidden=True, actor_id=actor_id)
 
 
 def restore_matrices(db: Session, *, project: Project, matrix_ids: set[uuid.UUID] | None, actor_id: uuid.UUID) -> int:
@@ -419,7 +438,7 @@ def restore_matrices(db: Session, *, project: Project, matrix_ids: set[uuid.UUID
         row = db.get(GovernanceTraceabilityMatrix, matrix_id)
         name = BUILT_IN_NAME if matrix_id == BUILT_IN_ID else None if row is None else row.name
         if name is not None:
-            _audit(db, matrix_id, name, "restored", actor_id, project.organization_id, None, restored_in=str(project.id))
+            _audit_visibility(db, matrix_id, name, project, hidden=False, actor_id=actor_id)
     return len(restored)
 
 

@@ -21097,3 +21097,61 @@ after an interrupted run.
 
 Tests: `tests/test_module_hold.py`, `modules/traceability/tests/test_governance_enforced_hold.py`, stories of the changed
 screens and `governance.spec.ts` ("Enforced profiles keep the module on").
+
+## Module 7 Phase 24c: auditable governance changes and authority over required groups (2026-12-01)
+
+Choices made at the start of the phase:
+
+- **Decided by: User.** The right-to-grant check is **off by default** and an organisation administrator switches it on.
+  This reverses the "on by default" of the earlier answer (Q42): a governance holder was authorised to write the policy,
+  so an organisation that wants that to be insufficient opts in.
+- **Decided by: User.** With the check on, a change is refused as a whole when the person may not grant one of the added
+  roles in any project it adds (no partial application), and a change that newly reaches projects created later needs the
+  right for the whole organisation.
+- **Decided by: User.** The organisation audit log is read by organisation administrators and by holders of a new
+  `view_org_audit_log` permission, which a custom role gives to a user or a group.
+- **Decided by: User.** The log holds organisation-level events only: events naming no project, and the organisation
+  controls that name one. Project record activity is not in it.
+
+Built:
+
+- **Decided by: Agent.** The check is core (`services/managed_grants.grant_authority`): it compares each requirement's
+  reach (`ManagedGroupProvider.reach`) before and after a change, ignoring switched-off modules, and asks
+  `rbac.may_grant_project_role`, which the project role route gate uses too. The setting is the module's
+  (`governance_grant_authority_settings`, in the unreleased migration `0210`; a local database that already ran it needs
+  the table created).
+- **Decided by: Agent.** Project choices about profiles count as changes that widen. Choices carried by a project bundle
+  or a template copy are not checked: they reach only the new project, which its creator manages. Moving a project under
+  a targeted parent is not checked at the move: the open-ended reach was checked when the profile gained it.
+- **Decided by: Agent.** Every configuration event records `before` and `after` (`services.audit.change_detail`):
+  profiles, each policy kind, rules, matrices, health and cross-project settings, lifecycle and approval-separation
+  settings, stage workflows and type vocabularies. Core events keep their earlier keys beside them. A deleted profile's
+  event records everything that went with it. People are recorded by id only.
+- **Decided by: Agent.** `audit_events.organization_control` (migration `0214`, with an index) marks a control that names
+  a project; it cannot be set from a bundle. Existing exemption events are flagged by the migration. An exemption's
+  reason is stored where only the organisation log shows it.
+- **Decided by: Agent.** The log's export is CSV only, follows the record exports' personal-data rule (so the Person
+  column is absent until the organisation allows personal data), and is audited.
+- **Decided by: Agent.** Fixed on the way: organisation administration offered **no** module section to anyone but an
+  administrator, so an Organisation Governance Manager, an Architecture Org Admin and a Feedback List Admin had rights
+  with no screens. A section now declares its delegates (`OrgAdminSectionDef.delegates`), the page reads
+  `GET /orgs/{id}/my-access`, and the profile page reads the member-readable module list. Organisation events written
+  without an organisation id (created, disabled, enabled) now carry it.
+- **Decided by: User.** The full backend and Storybook suites are not run in this phase; the closing phases run them.
+
+**Security review (identify, verify, remediate).** Authorization, tenant isolation, disclosure, audit.
+
+| Identified | Verified and remedied |
+|---|---|
+| A route that widens a required group without the check | Mode, targets, exemption add and remove, required group add and change, project choice and both previews run inside it; tested. Bundle merge needs an organisation administrator, who passes the rule |
+| A governance holder switching the check off | Needs a signed-in organisation administrator; a token, an MCP tool and a server administrator are refused; an import only switches it on; tested |
+| A refusal disclosing projects | It names projects the same person already sees on the profile screens |
+| The audit log read across tenants or by a server administrator | Filtered by organisation, no server-administrator bypass, another organisation's group refused as a filter, actors outside the log not named; tested |
+| Organisation-only values reaching project readers | Stripped from the project history, its export and the project bundle; tested for the history |
+| Secrets or personal data in `detail` or the export | Secret-like keys removed on read; without the personal-data right, names and addresses are removed from the export; formula guard; tested |
+| Project record content in the organisation log | Only events with no project or flagged controls; projects are deleted only with their organisation, so an event cannot lose its project and move into the log |
+| `my-access` or the delegate screens granting anything | Reports the caller's own rights; every route keeps its own gate |
+
+Tests: `modules/traceability/tests/test_governance_grant_authority.py`, `tests/test_org_audit_log.py`, the updated audit
+tests, stories of the new and changed screens and `governance.spec.ts`. One existing browser test (the required groups
+journey) failed once in a combined run and passed in 44 further runs; not reproduced.

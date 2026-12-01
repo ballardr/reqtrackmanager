@@ -105,7 +105,7 @@ The module contributes four roles and five permissions, in addition to the core 
 
 | Role | Scope | Permission granted |
 | --- | --- | --- |
-| **Organisation Governance Manager** | Organisation | Manage organisation governance (profiles and organisation-level policy), and manage project governance in every project |
+| **Organisation Governance Manager** | Organisation | Manage organisation governance (profiles and organisation-level policy), and manage project governance in every project. Its holder is offered the Governance sections of organisation administration |
 | **Governance Manager** | Project | Manage project governance (a project's approval, review and baseline policy, its profile choices and its health settings) |
 | **Organisation Traceability Manager** | Organisation | Manage organisation traceability (profile rules and matrices, what status screens count across projects), and manage project traceability in every project |
 | **Traceability Manager** | Project | Manages the project's traceability rules and matrices |

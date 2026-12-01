@@ -442,6 +442,28 @@ class OrgModuleOut(BaseModel):
     frontend_manifest: ModuleFrontendManifestOut | None = None
 
 
+class OrgModuleRoleKey(BaseModel):
+    """An organisation-level module role, by module and role key."""
+
+    module_key: str
+    role_key: str
+
+
+class OrgAccessOut(BaseModel):
+    """What the caller may manage in an organisation (`GET /orgs/{id}/my-access`), so organisation administration can
+    offer a person who is not an administrator the sections their delegated rights reach.
+
+    Attributes:
+        is_org_admin: Whether the caller is an organisation administrator.
+        permissions: The administrative permissions the caller holds at organisation scope.
+        module_roles: The organisation-level module roles the caller holds or satisfies.
+    """
+
+    is_org_admin: bool
+    permissions: list[str]
+    module_roles: list[OrgModuleRoleKey]
+
+
 class OrgEnabledModuleOut(BaseModel):
     """One module the organisation can currently use (`GET /orgs/{id}/enabled-modules`): the lean, read-only shape any
     organisation member uses to decide which module sections to offer, as `ModuleNavEntryOut` does for a project.

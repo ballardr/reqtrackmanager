@@ -273,8 +273,13 @@ def test_a_rule_is_created_changed_and_deleted_with_an_audit_event_for_each(clie
     assert _names(client, world.token, project["id"]) == ["Second"]
     events = _audit(rule["id"])
     assert [e.action for e in events] == ["created", "updated", "updated", "deleted"]
-    assert events[1].detail is not None and events[1].detail["changed"] == ["applies_when", "enabled", "level", "name"]
-    assert "requires" not in json.dumps(events[0].detail)
+    created, changed_event, cleared_event, deleted = (e.detail or {} for e in events)
+    # The whole definition travels with each event, so what the rule required at any past time can be read back.
+    assert created["before"] is None and created["after"]["requires"] and created["after"]["name"] == "First"
+    assert (changed_event["before"]["name"], changed_event["after"]["name"]) == ("First", "Renamed")
+    assert changed_event["before"]["applies_when"] is None and changed_event["after"]["applies_when"]["field"] == "subtype"
+    assert (cleared_event["before"]["applies_when"]["field"], cleared_event["after"]["applies_when"]) == ("subtype", None)
+    assert deleted["after"] is None and deleted["before"]["requires"] == created["after"]["requires"]
 
 
 def test_an_update_that_removes_a_required_field_is_refused(client, admin_token):

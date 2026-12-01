@@ -287,6 +287,7 @@ MODULE_DEFINITION = ModuleDefinition(
         ProfileContributor(
             key="review", name="Review policy", count_rows=review_policy.count_rows,
             export_rows=review_policy.export_rows, import_rows=review_policy.import_rows, sub_component=REVIEW_POLICIES,
+            audit_rows=review_policy.audit_rows,
         ),
         ProfileContributor(
             key="traceability_rules", name="Traceability rules", count_rows=rules.count_rows,
@@ -387,7 +388,7 @@ MODULE_DEFINITION = ModuleDefinition(
             description=(
                 "Manages the organisation's governance profiles and policy, and the governance policy of every project. "
                 "Editing an approval policy can make the holder an approver, and requiring a group in projects can give "
-                "the holder access to them."
+                "the holder access to them unless the organisation requires the right to grant a group's roles."
             ),
             scope="org", permissions=(MANAGE_ORG_GOVERNANCE, MANAGE_PROJECT_GOVERNANCE),
         ),

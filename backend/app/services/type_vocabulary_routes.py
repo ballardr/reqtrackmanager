@@ -50,7 +50,9 @@ def remove_project_type(
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"{vocabulary.label} not found.") from exc
     except ValueError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
-    log_event(db, entity_type=entity_type, entity_id=entity_id, action=action, actor_id=actor.id, project_id=project.id)
+    # Hiding an organisation default is also part of the organisation's audit log; deleting a project's own row is not.
+    log_event(db, entity_type=entity_type, entity_id=entity_id, action=action, actor_id=actor.id, project_id=project.id,
+              organization_id=project.organization_id, organization_control=action == "hidden")
     db.commit()
 
 
@@ -68,6 +70,6 @@ def restore_hidden_types(
     restored = vocabulary.restore_hidden(db, project.id, project.organization_id, wanted)
     for org_type in restored:
         log_event(db, entity_type=entity_type, entity_id=org_type.id, action="restored", actor_id=actor.id,
-                  project_id=project.id)
+                  project_id=project.id, organization_id=project.organization_id, organization_control=True)
     db.commit()
     return RestoreTypesOut(restored=[HiddenTypeOut.model_validate(t) for t in restored])

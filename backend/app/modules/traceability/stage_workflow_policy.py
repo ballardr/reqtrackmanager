@@ -48,7 +48,7 @@ from app.modules.seams import StageWorkflowPolicy
 from app.modules.traceability.enums import StageWorkflowMode
 from app.modules.traceability.models import GovernanceProfile, GovernanceStageWorkflowPolicy
 from app.modules.traceability.profile_resolution import applicable_profiles
-from app.services.audit import log_event
+from app.services.audit import change_detail, log_event
 
 AUDIT_ENTITY_TYPE = "governance_profile"
 KIND_STAGE_WORKFLOW = "stage_workflow"
@@ -118,6 +118,17 @@ def profile_policy(db: Session, profile: GovernanceProfile) -> ProfileWorkflowPo
     )
 
 
+def _values(db: Session, row: GovernanceStageWorkflowPolicy | None) -> dict[str, str | None] | None:
+    """A profile's workflow requirement as the audit trail records it; `None` when it has none."""
+    if row is None:
+        return None
+    workflow = db.get(StageWorkflow, row.workflow_id)
+    return {
+        "workflow_id": str(row.workflow_id), "workflow_name": None if workflow is None else workflow.name,
+        "mode": row.mode,
+    }
+
+
 def set_requirement(
     db: Session, *, profile: GovernanceProfile, workflow_id: uuid.UUID, mode: StageWorkflowMode, actor_id: uuid.UUID,
 ) -> None:
@@ -136,10 +147,12 @@ def set_requirement(
     workflow = db.get(StageWorkflow, workflow_id)
     if workflow is None or workflow.organization_id != profile.organization_id or workflow.project_id is not None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Workflow not found.")
+    before = _values(db, _row(db, profile.id))
     _write(db, profile.id, workflow.id, mode)
     log_event(
         db, entity_type=AUDIT_ENTITY_TYPE, entity_id=profile.id, action="stage_workflow_updated", actor_id=actor_id,
-        organization_id=profile.organization_id, detail={"workflow_id": str(workflow.id), "mode": mode.value},
+        organization_id=profile.organization_id,
+        detail=change_detail(before, _values(db, _row(db, profile.id)), name=profile.name),
     )
 
 
@@ -148,11 +161,12 @@ def clear_requirement(db: Session, *, profile: GovernanceProfile, actor_id: uuid
     row = _row(db, profile.id)
     if row is None:
         return
+    before = _values(db, row)
     db.delete(row)
     db.flush()
     log_event(
         db, entity_type=AUDIT_ENTITY_TYPE, entity_id=profile.id, action="stage_workflow_cleared", actor_id=actor_id,
-        organization_id=profile.organization_id, detail={},
+        organization_id=profile.organization_id, detail=change_detail(before, None, name=profile.name),
     )
 
 

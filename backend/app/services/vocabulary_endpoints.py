@@ -16,6 +16,7 @@ Neither registrar commits outside its own endpoint bodies; the gates are the cal
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from enum import Enum
 from types import GenericAlias
 from typing import Any, TypeVar
 from uuid import UUID
@@ -41,7 +42,7 @@ from app.schemas.type_vocabulary import (
     RestoreTypesOut,
     RestoreTypesRequest,
 )
-from app.services.audit import log_event
+from app.services.audit import change_detail, log_event
 from app.services.ordering import move_ordered
 from app.services.type_vocabulary import EffectiveType, TypeVocabulary
 from app.services.type_vocabulary_routes import list_hidden_types, remove_project_type, restore_hidden_types
@@ -69,6 +70,21 @@ def _extras_of(vocabulary: TypeVocabulary, payload: BaseModel) -> dict[str, Any]
     """The `extra_columns` a request body sets (only those it actually sent)."""
     sent = payload.model_dump(exclude_unset=True)
     return {c: sent[c] for c in vocabulary.extra_columns if c in sent}
+
+
+def _audit_values(vocabulary: TypeVocabulary, row: Any) -> dict[str, Any]:
+    """An organisation or project entry's own values as the audit trail records them (an unset value is `None`)."""
+    columns = ("name", "display_order", "sort_order", "is_active", "is_enabled", *vocabulary.extra_columns)
+    return {c: _plain(getattr(row, c)) for c in columns if hasattr(row, c)}
+
+
+def _plain(value: Any) -> Any:
+    """`value` as JSON can hold it."""
+    if isinstance(value, Enum):
+        return value.value
+    if value is None or isinstance(value, bool | int | float | str | list | dict):
+        return value
+    return str(value)
 
 
 def _effective_out(schemas: VocabularySchemas, entry: EffectiveType) -> BaseModel:
@@ -180,6 +196,7 @@ def register_org_vocabulary(
         """Renames and/or activates / deactivates an entry (records reference it by id, so a rename reaches them all)."""
         require_admin(db, current_user, organization_id)
         row = _get(db, organization_id, type_id)
+        before = _audit_values(vocabulary, row)
         if payload.name is not None:
             clash = db.scalar(select(org_model.id).where(
                 org_model.organization_id == organization_id, org_model.name == payload.name, org_model.id != type_id,
@@ -192,7 +209,8 @@ def register_org_vocabulary(
         for column, value in _extras_of(vocabulary, payload).items():
             setattr(row, column, value)
         log_event(db, entity_type=entity_type, entity_id=row.id, action="updated", actor_id=current_user.id,
-                  organization_id=organization_id)
+                  organization_id=organization_id,
+                  detail=change_detail(before, _audit_values(vocabulary, row), name=row.name))
         db.commit()
         db.refresh(row)
         return row
@@ -204,9 +222,10 @@ def register_org_vocabulary(
         """Deletes an entry; 409 while any record or project still uses it (deactivate it instead)."""
         require_admin(db, current_user, organization_id)
         row = _get(db, organization_id, type_id)
+        before = _audit_values(vocabulary, row)
         _as_conflict(vocabulary.delete_org_type, db, row)
         log_event(db, entity_type=entity_type, entity_id=type_id, action="deleted", actor_id=current_user.id,
-                  organization_id=organization_id)
+                  organization_id=organization_id, detail=change_detail(before, None, name=before.get("name")))
         db.commit()
 
 
@@ -285,12 +304,13 @@ def register_project_vocabulary(
             row = vocabulary.get_or_create_project_type(db, project_id, project.organization_id, type_ref_id)
         except ValueError as exc:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+        before = _audit_values(vocabulary, row)
         vocabulary.set_override(
             db, row, name=payload.name, display_order=payload.display_order, is_enabled=payload.is_enabled,
             extras=_extras_of(vocabulary, payload),
         )
         log_event(db, entity_type=f"project_{entity_type}", entity_id=row.id, action="updated", actor_id=current_user.id,
-                  project_id=project_id)
+                  project_id=project_id, detail=change_detail(before, _audit_values(vocabulary, row)))
         db.commit()
         db.refresh(row)
         return row

@@ -21,7 +21,8 @@ import { lazyComponent } from "../../utils/lazyComponent";
  * - `artefactPaths`, `artefactListPaths`, `artefactStatusLabels`, `artefactInactiveStatuses`: where a link, search result
  *   or notification about a `traceability_exception` opens and how its status reads.
  * - `orgAdminSections`, all in the Governance group: the organisation's governance profiles (with each profile's
- *   lifecycle, approval, review and baseline policy), which links into parent and child projects status screens count and
+ *   lifecycle, approval, review and baseline policy), the required groups in place with whether adding one needs the
+ *   right to grant its roles, which links into parent and child projects status screens count and
  *   the default way of keeping governance health.
  * - `projectAdminSections`, all in the Governance group: the profiles that reach the project with its choices, the
  *   project's approval, review and baseline policy, its traceability rules and its health settings. Each section appears
@@ -37,6 +38,7 @@ const GovernanceHealthTab = lazyComponent(() => import("./GovernanceHealthTab"),
 const OrgCrossProjectPanel = lazyComponent(() => import("./OrgCrossProjectPanel"), "OrgCrossProjectPanel");
 const OrgHealthDefaultsPanel = lazyComponent(() => import("./OrgHealthDefaultsPanel"), "OrgHealthDefaultsPanel");
 const OrgProfilesPanel = lazyComponent(() => import("./OrgProfilesPanel"), "OrgProfilesPanel");
+const OrgGrantAuthorityPanel = lazyComponent(() => import("./OrgGrantAuthorityPanel"), "OrgGrantAuthorityPanel");
 const ProjectApprovalPanel = lazyComponent(() => import("./ProjectApprovalPanel"), "ProjectApprovalPanel");
 const ProjectBaselinePanel = lazyComponent(() => import("./ProjectBaselinePanel"), "ProjectBaselinePanel");
 const ProjectHealthSettingsPanel = lazyComponent(() => import("./ProjectHealthSettingsPanel"), "ProjectHealthSettingsPanel");
@@ -105,13 +107,24 @@ export const moduleDefinition: TierAModuleDefinition = {
       key: "governance-profiles",
       label: "Profiles",
       group: GOVERNANCE_ADMIN_GROUP,
+      delegates: { permission: "manage_org_governance" },
       render: ({ orgId }) => inCard("governance-profiles", "Profiles", createElement(OrgProfilesPanel, { orgId })),
+    },
+    {
+      key: "governance-required-groups",
+      label: "Required groups",
+      subComponent: "required_groups",
+      group: GOVERNANCE_ADMIN_GROUP,
+      delegates: { permission: "manage_org_governance" },
+      render: ({ orgId }) =>
+        inCard("governance-required-groups", "Required groups", createElement(OrgGrantAuthorityPanel, { orgId })),
     },
     {
       key: "traceability-cross-project",
       label: "Cross-project traceability",
       subComponent: "cross_project_traceability",
       group: GOVERNANCE_ADMIN_GROUP,
+      delegates: { permission: "manage_org_traceability" },
       render: ({ orgId }) =>
         inCard("traceability-cross-project", "Cross-project traceability", createElement(OrgCrossProjectPanel, { orgId })),
     },
@@ -120,6 +133,7 @@ export const moduleDefinition: TierAModuleDefinition = {
       label: "Health",
       subComponent: "governance_health",
       group: GOVERNANCE_ADMIN_GROUP,
+      delegates: { permission: "manage_org_governance" },
       render: ({ orgId }) => inCard("governance-health", "Health", createElement(OrgHealthDefaultsPanel, { orgId })),
     },
   ],

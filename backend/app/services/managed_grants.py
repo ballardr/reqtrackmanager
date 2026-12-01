@@ -9,6 +9,8 @@ Responsibilities:
   requirements define, grant their roles, withdraw what is not required, and report each access change.
 - Preview a change: apply it and the reconciliation inside a savepoint that is rolled back.
 - Answer what is locked, so the group and role routes refuse to alter what a requirement owns.
+- Refuse a change that widens a requirement beyond the roles its author may grant, where the organisation asks for
+  that check (`grant_authority`).
 - Carry a requirement's project group through project bundles and template copies.
 
 Design decisions:
@@ -17,6 +19,9 @@ Design decisions:
   unchanged and cannot disagree with this file. `ManagedGrant` only records who owns each row.
 - A role granted before a requirement named it is marked `preexisting` and is kept on withdrawal.
 - Withdrawing never leaves a project without a project manager: that one role stays as an ordinary grant.
+- The authority check compares what a requirement reaches before and after a change, whatever is switched off in a
+  project, so a role cannot be arranged now and take effect once a module is switched on. The right itself is
+  `services.rbac`'s role-granting rule. Narrowing is never checked.
 - A requirement never takes over a project group it did not create: a taken name gets a suffix.
 - Core names no module: providers are read from the registry.
 - Every grant and withdrawal writes an audit event, and the project's managers are told when the actor is not one of
@@ -30,7 +35,8 @@ Dependencies: `modules.registry` (providers, module availability), `services.rba
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -46,7 +52,7 @@ from app.models.organization import Organization, OrgGroup
 from app.models.project import OrgGroupProjectRole, Project, ProjectGroup, ProjectGroupRole
 from app.models.user import User
 from app.modules import registry
-from app.modules.seams import ApproverRole, RequiredGroup
+from app.modules.seams import EVERY_PROJECT, ApproverRole, ManagedGroupProvider, RequiredGroup, RequirementReach
 from app.services import engagement, rbac
 from app.services.audit import log_event
 from app.services.membership_notifications import (
@@ -60,6 +66,9 @@ PRESENCE = "group"
 AUDIT_ENTITY_TYPE = "managed_group_access"
 
 _PROJECT_GROUP_NAME_MAX_LENGTH = 255
+
+#: How many project names a refusal lists for one role before counting the rest.
+_NAMES_IN_REFUSAL = 5
 
 
 @dataclass(frozen=True)
@@ -356,7 +365,7 @@ def reconcile_project(
             return
         log_event(
             db, entity_type=AUDIT_ENTITY_TYPE, entity_id=row.group_id, action=action, actor_id=actor_id,
-            organization_id=project.organization_id, project_id=project.id,
+            organization_id=project.organization_id, project_id=project.id, organization_control=True,
             detail={
                 "group_type": row.group_type, "group_name": entry.group_name, "kind": row.kind,
                 "role_key": row.role_key, "required_by": row.source_name,
@@ -549,6 +558,117 @@ def refuse_access_change_by_token(changes: Iterable[ProjectAccessChange], *, by_
             "This change would grant or withdraw project access through required groups, which a personal access token "
             "cannot do. Sign in to make it.",
         )
+
+
+# --- Authority ----------------------------------------------------------------------------------
+
+
+Reaches = dict[tuple[str, uuid.UUID], RequirementReach]
+
+
+def _reaches(db: Session, providers: Sequence[tuple[str, ManagedGroupProvider]], organization_id: uuid.UUID) -> Reaches:
+    return {
+        (source_key, reach.requirement_id): reach
+        for source_key, provider in providers for reach in provider.reach(db, organization_id)
+    }
+
+
+def _future_widened(before: RequirementReach | None, after: RequirementReach) -> bool:
+    """Whether `after` brings in a later project that `before` did not."""
+    if not after.future:
+        return False
+    if before is None:
+        return True
+    if EVERY_PROJECT not in before.future and after.future - before.future:
+        return True
+    return bool(before.future_excluded - after.future_excluded)
+
+
+def _widening(before: Reaches, after: Reaches) -> tuple[dict[ApproverRole, set[uuid.UUID]], set[ApproverRole]]:
+    """The roles `after` gives that `before` did not: per role the existing projects, and the roles newly given to
+    projects created later."""
+    existing: dict[ApproverRole, set[uuid.UUID]] = {}
+    later: set[ApproverRole] = set()
+    for key, now in after.items():
+        old = before.get(key)
+        old_roles = set(old.roles) if old is not None else set()
+        old_projects: frozenset[uuid.UUID] = old.project_ids if old is not None else frozenset()
+        for role in now.roles:
+            gained = now.project_ids - old_projects if role in old_roles else now.project_ids
+            if gained:
+                existing.setdefault(role, set()).update(gained)
+        if _future_widened(old, now):
+            later.update(now.roles)
+        elif now.future:
+            later.update(set(now.roles) - old_roles)
+    return existing, later
+
+
+def _require_authority(db: Session, organization_id: uuid.UUID, actor: User, before: Reaches, after: Reaches) -> None:
+    """Refuses unless `actor` may grant every role the change adds.
+
+    Raises:
+        HTTPException: 403 naming each role refused and where.
+    """
+    existing, later = _widening(before, after)
+    if (not existing and not later) or rbac.may_grant_organization_roles(db, actor, organization_id):
+        return
+    labels = role_labels(db, organization_id)
+
+    def label(role: ApproverRole) -> str:
+        return labels.get((role.kind, role.key), role.key)
+
+    wanted = {project_id for ids in existing.values() for project_id in ids}
+    projects = {p.id: p for p in db.scalars(select(Project).where(Project.id.in_(wanted)))}
+    refused: list[str] = []
+    for role, project_ids in sorted(existing.items(), key=lambda item: label(item[0]).casefold()):
+        names = sorted(
+            (
+                projects[i].name for i in project_ids
+                if not rbac.may_grant_project_role(db, actor, projects[i], custom_role=role.kind == "custom")
+            ),
+            key=str.casefold,
+        )
+        if names:
+            more = len(names) - _NAMES_IN_REFUSAL
+            rest = f" and {more} more" if more > 0 else ""
+            refused.append(f"{label(role)} in {', '.join(names[:_NAMES_IN_REFUSAL])}{rest}")
+    refused.extend(f"{label(role)} in projects created later" for role in sorted(later, key=lambda r: label(r).casefold()))
+    if refused:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            f"Nothing was changed. You may not grant these roles: {'; '.join(refused)}. An organisation administrator, "
+            "or a person who may grant these roles, can make this change.",
+        )
+
+
+@contextmanager
+def grant_authority(db: Session, organization_id: uuid.UUID, actor: User) -> Iterator[None]:
+    """Runs a change to what requirements demand and refuses it when it widens one beyond what `actor` may grant.
+    Does nothing for an organisation that does not ask for the check.
+
+    Wrap the change itself, before it is reconciled: a refusal then leaves nothing granted and nobody notified.
+
+    Args:
+        db: Active session (flushed, not committed; a refusal leaves the caller's transaction to be abandoned).
+        organization_id: The organisation.
+        actor: The person making the change.
+
+    Raises:
+        HTTPException: 403 on leaving the block, naming the roles and projects refused.
+    """
+    providers = [
+        (key, provider) for key, provider in registry.get_managed_group_providers()
+        if provider.authority_checked(db, organization_id)
+    ]
+    if not providers:
+        yield
+        return
+    db.flush()
+    before = _reaches(db, providers, organization_id)
+    yield
+    db.flush()
+    _require_authority(db, organization_id, actor, before, _reaches(db, providers, organization_id))
 
 
 # --- Locks --------------------------------------------------------------------------------------

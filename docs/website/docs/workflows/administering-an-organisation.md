@@ -18,7 +18,7 @@ An organisation's pages are split by what they hold, so a person looking for a s
 
 | Page | Holds | Who opens it |
 | --- | --- | --- |
-| **Organisation settings** (this page) | Configuration: people, groups and access, security, single sign-on, email, branding, modules, lifecycles, and the vocabularies and defaults that govern how projects behave (link types, stage workflows, navigation names, project statuses, code policy, scoring) | Organisation administrators |
+| **Organisation settings** (this page) | Configuration: people, groups and access, security, single sign-on, email, branding, modules, lifecycles, and the vocabularies and defaults that govern how projects behave (link types, stage workflows, navigation names, project statuses, code policy, scoring); the [audit log](#audit-log) | Organisation administrators; [delegates](#delegated-sections) for their own sections |
 | **Organisation resources** | What the organisation owns and shares with its projects: the record lists of the enabled modules (Strategies, Future States, Guiding Principles, Personas, Stakeholders, Stakeholder Groups, the Request inbox, Architecture Elements and Collections, the symbol library, Decision Templates), **Reports** (layouts, packs, snippets and report configuration) and **Tags** | Every member, each section within the access its records have |
 | **Organisation overview** | Dashboards of figures | Every member |
 
@@ -226,6 +226,28 @@ Under **Role management**, define custom roles and grant fixed, module, or custo
 - Whether every member is **required to have 2FA enabled** — a member who hasn't enrolled can still sign in but can't use anything else in the organisation until they do.
 - Whether **self-signup** is allowed for an accepted email domain, on top of the server-wide sign-up mode a server admin controls (see [Server administration](./server-administration.md)).
 - Whether and how **external users** can be added to the organisation's projects — see [Administering a project → Adding external users](./administering-a-project.md#adding-external-users).
+
+## Audit log
+
+**Audit log** lists the organisation's configuration and control changes: profiles and their policy, settings, roles, groups and membership, modules, and the exemptions, project choices, hidden defaults and required-group access that name a project. A project's record activity is not part of it; that is in the project's own history.
+
+```mermaid
+flowchart LR
+    O["Organisation changes"] --> L["Audit log"]
+    C["Controls naming a project"] --> L
+    C --> H["Project history"]
+    R["Project record activity"] --> H
+```
+
+- **Filter** by period, type, action, and person or group; every column sorts.
+- **Open an event** to read the values **before** and **after** the change.
+- **Export** the filtered log as CSV (**List actions, Download shown items**). The export is itself recorded. The **Person** column, and names and addresses in the details, are included only where [personal data in exports](#personal-data-in-exports-and-imports) is allowed.
+
+Organisation administrators can read it. To give an auditor access without the administrator role, create a [custom role](../core-features/role-management.md) with **View Organisation Audit Log** and grant it to a person or a group.
+
+## Delegated sections
+
+Someone who is not an administrator is offered only the sections their rights reach: for example the Governance sections to an Organisation Governance Manager, the architecture types to an Architecture Org Admin, the request channels to a Feedback List Admin, and the audit log to an auditor.
 
 ## Personal data in exports and imports
 

@@ -177,6 +177,31 @@ class ResolvedRequirement:
     group_name: str
 
 
+#: The key of `RequirementReach.future` that stands for every project and so covers any other key.
+EVERY_PROJECT = "all"
+
+
+@dataclass(frozen=True)
+class RequirementReach:
+    """Where a requirement gives its group roles, whatever is switched on or off today
+    (`services.managed_grants.grant_authority` compares it before and after a change).
+
+    Attributes:
+        requirement_id: The requirement.
+        roles: The roles the group holds.
+        project_ids: The existing projects it reaches.
+        future: Opaque keys of its open-ended reach, each of which brings in projects created later (`EVERY_PROJECT`
+            covers the others); empty when no later project is reached without a further choice.
+        future_excluded: Opaque keys of the parts of that open-ended reach that are left out.
+    """
+
+    requirement_id: uuid.UUID
+    roles: tuple[ApproverRole, ...]
+    project_ids: frozenset[uuid.UUID]
+    future: frozenset[str] = frozenset()
+    future_excluded: frozenset[str] = frozenset()
+
+
 @dataclass(frozen=True)
 class ManagedGroupProvider:
     """Registers the groups a module requires projects to hold.
@@ -194,6 +219,9 @@ class ManagedGroupProvider:
             group, which cannot be deleted while any does.
         names_requiring_custom_role: `(db, custom_role_id)` returns the names of the sources whose required groups hold
             the custom role, which cannot be deleted while any does.
+        reach: `reach(db, organization_id)` returns where each requirement of the organisation gives roles.
+        authority_checked: `authority_checked(db, organization_id)` says whether the organisation has a person widen a
+            requirement only where they may grant its roles themselves.
     """
 
     key: str
@@ -203,6 +231,8 @@ class ManagedGroupProvider:
     resolve_ref: Callable[[Session, Any, Mapping[str, Any]], ResolvedRequirement | None]
     names_requiring_org_group: Callable[[Session, uuid.UUID], list[str]]
     names_requiring_custom_role: Callable[[Session, uuid.UUID], list[str]]
+    reach: Callable[[Session, uuid.UUID], Sequence[RequirementReach]]
+    authority_checked: Callable[[Session, uuid.UUID], bool]
 
 
 @dataclass(frozen=True)
@@ -537,6 +567,9 @@ class ProfileContributor:
             ordered stably, referring to other records by portable key.
         import_rows: `import_rows(db, profile_id, rows, warn)` writes bundle entries into the profile, reporting an
             entry it cannot apply through `warn` and never failing the import for one. It flushes and never commits.
+        audit_rows: `audit_rows(db, profile_id)` returns the rows as the audit trail records them when the profile is
+            deleted; given only where `export_rows` carries personal data (an email address), which an audit event
+            never holds. `None` records `export_rows`.
         sub_component: The sub-component of the registering module the rows belong to. The profile screens list the
             kind only while it is in effect for the organisation; the data is kept and still travels in bundles when
             it is off.
@@ -548,6 +581,7 @@ class ProfileContributor:
     export_rows: Callable[[Session, uuid.UUID], list[dict[str, Any]]]
     import_rows: Callable[[Session, uuid.UUID, Sequence[dict[str, Any]], Callable[[str], None]], None]
     sub_component: str | None = None
+    audit_rows: Callable[[Session, uuid.UUID], list[dict[str, Any]]] | None = None
 
 
 @dataclass(frozen=True)

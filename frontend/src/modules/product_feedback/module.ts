@@ -82,6 +82,7 @@ export const moduleDefinition: TierAModuleDefinition = {
       key: "product-feedback-request-channels",
       label: "Request Channels",
       group: PRODUCT_FEEDBACK_ADMIN_GROUP,
+      delegates: { moduleRole: "feedback_list_admin" },
       render: ({ orgId }) => createElement(OrgRequestChannelsPanel, { orgId }),
     },
   ],

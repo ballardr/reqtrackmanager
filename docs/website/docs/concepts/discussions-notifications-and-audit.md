@@ -26,7 +26,7 @@ In-app and email notifications tell people what changed without forcing them to 
 
 ## Audit
 
-Security- and administration-relevant events — logins, permission grants, password changes — are recorded to an audit trail independent of any one requirement's own change log, giving a project or organisation a record of *who did what* across the system, not just *what changed on this item*.
+Security- and administration-relevant events — logins, permission grants, password changes — are recorded to an audit trail independent of any one requirement's own change log, giving a project or organisation a record of *who did what* across the system, not just *what changed on this item*. A configuration change to a control records the values before and after, and organisation administrators and auditors read the organisation's events in the [organisation audit log](../workflows/administering-an-organisation.md#audit-log).
 
 ## Why the separation
 

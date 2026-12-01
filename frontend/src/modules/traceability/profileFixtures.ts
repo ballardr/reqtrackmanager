@@ -16,10 +16,10 @@ export const ORG_PROJECTS = [
 ];
 
 /** The sub-components of the module, all on for the organisation. */
-export const SUB_COMPONENTS = ["lifecycle_policies", "approval_policies", "review_policies", "baseline_policies", "governance_health", "required_groups"].map((key) => ({
-  module_key: "traceability", subcomponent_key: key, name: key, default_enabled: true, enabled: true, default_project_enabled: true,
-  has_org_override: false, blocked_by: [],
-}));
+/** The member-readable module list with the traceability parts that are off. */
+export function enabledModules(disabled: string[] = []) {
+  return [{ module_key: "traceability", disabled_sub_components: disabled }];
+}
 
 const STAMP = "2026-11-26T09:00:00Z";
 
@@ -64,7 +64,7 @@ export const OPT_IN_PROFILE: ProfileDetail = {
  */
 export function profileScreenResponse(path: string, detail: ProfileDetail): unknown {
   if (path.startsWith("/api/v1/projects?organization_id=")) return ORG_PROJECTS;
-  if (path.endsWith("/modules/traceability/subcomponents")) return SUB_COMPONENTS;
+  if (path.endsWith("/enabled-modules")) return enabledModules(["traceability_rules", "traceability_matrices"]);
   if (path.endsWith(`/profiles/${detail.id}`)) return detail;
   return undefined;
 }

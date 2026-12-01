@@ -274,6 +274,10 @@ A record with no [link](#link) to any record that exists and is not archived, wh
 
 The top-level container, owning users, groups, branding, SSO configuration, and every project underneath it. See [Organisations and projects](../concepts/organisations-and-projects.md).
 
+#### Organisation audit log
+
+The part of the [audit trail](#audit-trail) an organisation reads in the product: its configuration and control changes, with the values before and after, and not project record activity. See [Administering an organisation → Audit log](../workflows/administering-an-organisation.md#audit-log).
+
 #### Organisation code
 
 A short upper-case code (letters and digits, no hyphen) that goes in front of the codes of records the organisation itself owns, such as `ACME-PER-001`. It never equals a project code in the organisation. See [Administering an organisation → Organisation code](../workflows/administering-an-organisation.md#organisation-code).

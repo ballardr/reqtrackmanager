@@ -84,7 +84,10 @@ def test_a_profile_reads_and_sets_its_required_workflow_and_clears_it(client, ad
     kinds = [e.action for e in _audit(profile["id"])]
     assert "stage_workflow_updated" in kinds and "stage_workflow_cleared" in kinds
     detail = next(e.detail for e in _audit(profile["id"]) if e.action == "stage_workflow_updated")
-    assert detail == {"workflow_id": regulated["id"], "mode": "restrict"}
+    values = {"workflow_id": regulated["id"], "workflow_name": "Regulated delivery", "mode": "restrict"}
+    assert detail == {"name": "Regulated", "before": None, "after": values}
+    cleared_detail = next(e.detail for e in _audit(profile["id"]) if e.action == "stage_workflow_cleared")
+    assert cleared_detail == {"name": "Regulated", "before": values, "after": None}
 
 
 def test_a_workflow_of_another_organisation_or_a_project_is_not_found_and_only_a_manager_may_set_it(client, admin_token):

@@ -41,7 +41,7 @@ from app.models.stage_workflow import MAX_WORKFLOW_NAME_LENGTH, ComponentStageSt
 from app.models.user import User
 from app.modules.seams import GovernanceSeam, StageWorkflowPolicy
 from app.services import approval_policy, definition_suppression, governance_seams
-from app.services.audit import log_event
+from app.services.audit import change_detail, log_event
 from app.services.project_hierarchy import get_project_chain_ids
 
 #: Registered `definition_suppression` kind for hiding an organisation workflow in a project.
@@ -300,6 +300,14 @@ def _validate_phases(phases: Sequence[PhaseInput]) -> list[PhaseInput]:
     return cleaned
 
 
+def _audit_values(db: Session, workflow: StageWorkflow) -> dict[str, object]:
+    """A workflow's name and phases in order, as the audit trail records them."""
+    return {
+        "name": workflow.name,
+        "phases": [{"name": p.name, "kind": p.kind.value} for p in phases_of(db, workflow.id)],
+    }
+
+
 def write_workflow(
     db: Session, *, organization_id: uuid.UUID, project_id: uuid.UUID | None, name: str, phases: Sequence[PhaseInput],
     workflow: StageWorkflow | None = None, actor_id: uuid.UUID | None = None,
@@ -324,6 +332,7 @@ def write_workflow(
         raise WorkflowConflict(f"A workflow named {clean_name!r} already exists here.")
 
     created = workflow is None
+    previous = None if workflow is None else _audit_values(db, workflow)
     if workflow is None:
         count = db.scalar(select(func.count(StageWorkflow.id)).where(*scope)) or 0
         workflow = StageWorkflow(organization_id=organization_id, project_id=project_id, name=clean_name, sort_order=count)
@@ -361,7 +370,8 @@ def write_workflow(
     db.flush()
     log_event(
         db, entity_type="stage_workflow", entity_id=workflow.id, action="created" if created else "updated",
-        actor_id=actor_id, project_id=project_id, organization_id=organization_id, detail={"name": clean_name},
+        actor_id=actor_id, project_id=project_id, organization_id=organization_id,
+        detail=change_detail(previous, _audit_values(db, workflow), name=clean_name),
     )
     return workflow
 
@@ -384,7 +394,8 @@ def delete_workflow(db: Session, workflow: StageWorkflow, actor_id: uuid.UUID | 
         definition_suppression.forget_definition(db, WORKFLOW_KIND, workflow.id)
     log_event(
         db, entity_type="stage_workflow", entity_id=workflow.id, action="deleted", actor_id=actor_id,
-        project_id=workflow.project_id, organization_id=workflow.organization_id, detail={"name": workflow.name},
+        project_id=workflow.project_id, organization_id=workflow.organization_id,
+        detail=change_detail(_audit_values(db, workflow), None, name=workflow.name),
     )
     db.delete(workflow)
     db.flush()

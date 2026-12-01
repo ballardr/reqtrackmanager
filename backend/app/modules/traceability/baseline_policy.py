@@ -65,7 +65,7 @@ from app.modules.traceability.models import (
 )
 from app.modules.traceability.profile_resolution import applicable_profiles
 from app.services import governance_seams, lifecycles
-from app.services.audit import log_event
+from app.services.audit import change_detail, log_event
 from app.services.baseline import REQUIREMENT_ITEM_TYPE
 from app.services.project_hierarchy import get_project_chain_ids
 
@@ -398,10 +398,11 @@ def _write(
     return changed
 
 
-def _detail(settings: BaselineSettings | None) -> dict[str, Any]:
-    """Audit detail: the baseline kinds, the check keys and the required field keys by type (never record content)."""
+def _values(settings: BaselineSettings | None) -> dict[str, Any] | None:
+    """A policy as the audit trail records it: the baseline kinds, the check keys and the required field keys by type;
+    `None` for no policy row."""
     if settings is None:
-        return {"settings": None}
+        return None
     by_type: dict[str, list[str]] = defaultdict(list)
     for field in settings.required_fields:
         by_type[field.artefact_type].append(field.field_key)
@@ -410,6 +411,12 @@ def _detail(settings: BaselineSettings | None) -> dict[str, Any]:
         "approval_checks": settings.approval_checks.value,
         "notify_managers": settings.notify_managers, "checks": list(settings.checks), "required_fields": dict(by_type),
     }
+
+
+def _stored(db: Session, profile_id: uuid.UUID | None, project_id: uuid.UUID | None) -> BaselineSettings | None:
+    """The owner's stored policy, or `None` when it has no row."""
+    policy = _find(db, profile_id, project_id)
+    return None if policy is None else _settings_by_policy(db, [policy])[policy.id]
 
 
 def set_profile_settings(
@@ -427,10 +434,13 @@ def set_profile_settings(
         HTTPException: 422 for a baseline kind, check, type or field key the organisation cannot use.
     """
     valid = _validated(db, settings, organization_id=profile.organization_id, project=None)
-    _write(db, profile_id=profile.id, project_id=None, settings=None if valid.is_empty else valid)
+    before = _stored(db, profile.id, None)
+    stored = None if valid.is_empty else valid
+    _write(db, profile_id=profile.id, project_id=None, settings=stored)
     log_event(
         db, entity_type=PROFILE_AUDIT_ENTITY_TYPE, entity_id=profile.id, action="baseline_updated", actor_id=actor_id,
-        organization_id=profile.organization_id, detail=_detail(valid),
+        organization_id=profile.organization_id,
+        detail=change_detail(_values(before), _values(stored), name=profile.name),
     )
 
 
@@ -450,10 +460,12 @@ def set_project_settings(
         HTTPException: 422 for a baseline kind, check, type or field the project's organisation cannot use.
     """
     valid = None if settings is None else _validated(db, settings, organization_id=project.organization_id, project=project)
+    before = _stored(db, None, project.id)
     _write(db, profile_id=None, project_id=project.id, settings=valid)
     log_event(
         db, entity_type=PROJECT_AUDIT_ENTITY_TYPE, entity_id=project.id, action="updated", actor_id=actor_id,
-        organization_id=project.organization_id, project_id=project.id, detail=_detail(valid),
+        organization_id=project.organization_id, project_id=project.id,
+        detail=change_detail(_values(before), _values(valid)),
     )
 
 

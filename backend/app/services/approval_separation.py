@@ -66,7 +66,7 @@ from app.modules.registry import (
     get_module_approval_gates,
     is_module_enabled_for_project,
 )
-from app.services.audit import log_event
+from app.services.audit import change_detail, log_event
 from app.services.lifecycles import enabled_for_organization
 from app.services.project_hierarchy import get_project_chain_ids
 from app.services.rbac import get_effective_org_roles
@@ -504,7 +504,10 @@ def set_project_separation(
     log_event(
         db, entity_type=AUDIT_ENTITY_TYPE, entity_id=project.id, action="project_updated", actor_id=actor_id,
         organization_id=project.organization_id, project_id=project.id,
-        detail={"artefact_type": artefact_type, "from": before, "to": separate, "inherits": separate is None},
+        detail=change_detail(
+            {"separate_approver": before}, {"separate_approver": separate},
+            artefact_type=artefact_type, inherits=separate is None, **{"from": before, "to": separate},
+        ),
     )
     db.flush()
 
@@ -522,13 +525,17 @@ def set_org_required(
         OrganizationApprovalSeparationRequirement.organization_id == organization.id,
         OrganizationApprovalSeparationRequirement.artefact_type == artefact_type,
     ))
+    previous = row is not None
     if required and row is None:
         db.add(OrganizationApprovalSeparationRequirement(organization_id=organization.id, artefact_type=artefact_type))
     elif not required and row is not None:
         db.delete(row)
     log_event(
         db, entity_type=AUDIT_ENTITY_TYPE, entity_id=organization.id, action="organization_updated", actor_id=actor_id,
-        organization_id=organization.id, detail={"artefact_type": artefact_type, "required": required},
+        organization_id=organization.id,
+        detail=change_detail(
+            {"required": previous}, {"required": required}, artefact_type=artefact_type, required=required,
+        ),
     )
     db.flush()
 
@@ -550,6 +557,7 @@ def add_exemption(
         OrganizationApprovalSeparationExemption.artefact_type == artefact_type,
         OrganizationApprovalSeparationExemption.project_id == project.id,
     ))
+    previous = None if row is None else {"include_children": row.include_children}
     if row is None:
         db.add(OrganizationApprovalSeparationExemption(
             organization_id=organization.id, artefact_type=artefact_type, project_id=project.id,
@@ -559,8 +567,11 @@ def add_exemption(
         row.include_children = include_children
     log_event(
         db, entity_type=AUDIT_ENTITY_TYPE, entity_id=organization.id, action="exemption_added", actor_id=actor_id,
-        organization_id=organization.id, project_id=project.id,
-        detail={"artefact_type": artefact_type, "include_children": include_children},
+        organization_id=organization.id, project_id=project.id, organization_control=True,
+        detail=change_detail(
+            previous, {"include_children": include_children},
+            artefact_type=artefact_type, include_children=include_children,
+        ),
     )
     db.flush()
 
@@ -580,10 +591,12 @@ def remove_exemption(
     ))
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "That project has no exemption.")
+    previous = {"include_children": row.include_children}
     db.delete(row)
     log_event(
         db, entity_type=AUDIT_ENTITY_TYPE, entity_id=organization.id, action="exemption_removed", actor_id=actor_id,
-        organization_id=organization.id, project_id=project_id, detail={"artefact_type": artefact_type},
+        organization_id=organization.id, project_id=project_id, organization_control=True,
+        detail=change_detail(previous, None, artefact_type=artefact_type),
     )
     db.flush()
 

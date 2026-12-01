@@ -205,15 +205,18 @@ def test_a_check_runner_must_be_an_active_member_of_the_project(client, admin_to
     assert out["runner_problem"] == "The person is not an active user."
 
 
-def test_settings_changes_are_audited_with_keys_only(client, admin_token):
+def test_settings_changes_are_audited_with_the_values_before_and_after(client, admin_token):
     org, project, token = _world(client, admin_token, "Health Audit Org")
     runner_id, _ = _member(client, token, org["id"], project["id"], role="project_manager")
     _put_default(client, token, org["id"], "snapshot_interval", interval=6)
     _put_settings(client, token, project["id"], mode="snapshot_interval", interval=24, runner=runner_id)
     [default] = _audit("governance_health_default", org["id"])
-    assert default.action == "updated" and default.detail == {"mode": "snapshot_interval", "interval_hours": 6}
+    assert default.action == "updated"
+    assert default.detail == {"before": None, "after": {"mode": "snapshot_interval", "interval_hours": 6}}
     [changed] = _audit("governance_health_settings", project["id"])
-    assert changed.detail == {"mode": "snapshot_interval", "interval_hours": 24, "runner_set": True}
+    assert changed.detail == {
+        "before": None, "after": {"mode": "snapshot_interval", "interval_hours": 24, "checks_runner_id": runner_id},
+    }
 
 
 # --- the live view ---------------------------------------------------------------------------------

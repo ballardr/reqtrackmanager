@@ -668,6 +668,27 @@ export interface ProfileRequiredGroups {
 }
 
 /** What a required group is saved as: exactly one of `org_group_id` and `group_name`. */
+/** One required group in place, as the organisation's authority setting lists it. */
+export interface GrantAuthorityGroup {
+  required_group_id: string;
+  profile_id: string;
+  profile_name: string;
+  mode: ProfileMode;
+  group_name: string;
+  /** The profile defines a project group (otherwise it names an organisation group). */
+  defined: boolean;
+  /** The display names of the roles the group holds. */
+  roles: string[];
+}
+
+/** Whether widening a required group needs the right to grant its roles. */
+export interface GrantAuthority {
+  required: boolean;
+  /** The caller may switch it: an organisation administrator. */
+  can_change: boolean;
+  groups: GrantAuthorityGroup[];
+}
+
 export interface RequiredGroupValues {
   org_group_id: string | null;
   group_name: string | null;

@@ -147,7 +147,7 @@ def test_create_rename_change_mode_and_delete_a_profile(client, admin_token):
     assert client.get(url, headers=h).status_code == 404
 
 
-def test_every_change_writes_one_audit_event_without_policy_content(client, admin_token):
+def test_every_change_writes_one_audit_event_with_the_values_before_and_after(client, admin_token):
     org, token = _setup(client, admin_token, "Profiles Audit Org")
     project = create_project(client, token, org["id"], "Audited")
     profile = _create(client, token, org["id"], "Audited profile", description="Secret-sounding description")
@@ -166,9 +166,24 @@ def test_every_change_writes_one_audit_event_without_policy_content(client, admi
     assert [e.action for e in sorted(events, key=lambda e: e.created_at)] == [
         "created", "updated", "targets_set", "updated", "exemption_added", "exemption_removed", "deleted",
     ]
-    dumped = " ".join(str(e.detail) for e in events)
-    assert "Secret-sounding description" not in dumped and "Pilot with its own controls" not in dumped
     assert all(str(e.organization_id) == org["id"] for e in events)
+    ordered = sorted(events, key=lambda e: e.created_at)
+    created, moded, targeted, enforced, exempted, restored, deleted = (e.detail or {} for e in ordered)
+    assert created["before"] is None and created["after"]["description"] == "Secret-sounding description"
+    assert (moded["before"], moded["after"]) == ({"mode": created["after"]["mode"]}, {"mode": "default"})
+    assert targeted["after"]["targets"] == [
+        {"project_id": project["id"], "project_name": "Audited", "include_children": False}
+    ]
+    assert (enforced["before"], enforced["after"]) == ({"mode": "default"}, {"mode": "enforced"})
+    # The reason is where only the organisation reads it, and the project's change log leaves it out.
+    assert (exempted["before"], exempted["after"]) == (None, {"include_children": False})
+    assert exempted["organization_only"]["reason_after"] == "Pilot with its own controls"
+    assert restored["organization_only"]["reason_before"] == "Pilot with its own controls" and restored["after"] is None
+    assert [e.organization_control for e in ordered] == [False, False, False, False, True, True, False]
+    assert deleted["after"] is None and deleted["before"]["name"] == "Audited profile"
+    history = client.get(f"/api/v1/projects/{project['id']}/changes?limit=100", headers=auth_headers(token))
+    assert history.status_code == 200, history.text
+    assert "exemption_added" in history.text and "Pilot with its own controls" not in history.text
 
 
 # --- targets --------------------------------------------------------------------------------

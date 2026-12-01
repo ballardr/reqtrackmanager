@@ -14,11 +14,15 @@ Design decisions:
   `manage_org_governance` permission, with no server-administrator bypass: the policy belongs to the customer's process.
 - A change that grants or withdraws project access through required groups reconciles the organisation in the same
   transaction; a personal access token may not make one (`services.managed_grants`).
+- A change that can widen a required group (the group itself, or a profile's mode, targets or exemptions) and its
+  preview run inside `managed_grants.grant_authority`, which refuses it where the organisation asks for the author's
+  right to grant the roles. The setting is changed only by a signed-in organisation administrator.
 - A profile of another organisation is a 404, never a 403, so its existence is not disclosed.
 - Responses assemble targets, exemptions and policy-row counts in bulk, so the list costs a fixed number of statements
   however many profiles exist.
 
-Dependencies: `modules.traceability.profiles` (changes), `profile_resolution` (effects), `services.rbac` (gates).
+Dependencies: `modules.traceability.profiles` (changes), `profile_resolution` (effects), `grant_authority` (the
+setting), `services.rbac` (gates).
 """
 
 from __future__ import annotations
@@ -32,6 +36,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import refuse_personal_access_token, used_personal_access_token
+from app.models.enums import OrgRole
 from app.models.organization import Organization
 from app.models.project import Project
 from app.models.user import User
@@ -40,6 +45,7 @@ from app.modules.traceability import (
     approval_policy,
     baseline_policy,
     cross_project_router,
+    grant_authority,
     health_router,
     lifecycle_policy,
     matrix_router,
@@ -75,6 +81,9 @@ from app.modules.traceability.schemas import (
     BaselineSettingsOut,
     BaselineTypeOut,
     ExemptionSet,
+    GrantAuthorityGroupOut,
+    GrantAuthorityOut,
+    GrantAuthoritySet,
     LifecycleRequiredSet,
     LifecycleSkipSet,
     LifecycleStateOut,
@@ -109,7 +118,13 @@ from app.modules.traceability.schemas import (
 from app.services import approval_policy as core_approval
 from app.services import managed_grants
 from app.services.principals import principal_out
-from app.services.rbac import require_org_module_enabled, require_org_subcomponent_enabled, require_permission
+from app.services.rbac import (
+    get_effective_org_roles,
+    require_org_module_enabled,
+    require_org_role,
+    require_org_subcomponent_enabled,
+    require_permission,
+)
 from app.services.request_memo import memoized_reads
 
 router = APIRouter(
@@ -241,10 +256,11 @@ def update_profile(
 ) -> ProfileDetailOut:
     """Renames a profile or changes its description or mode."""
     profile = _profile_or_404(db, organization_id, profile_id)
-    profiles.update_profile(
-        db, profile=profile, name=payload.name, description=payload.description,
-        mode=None if payload.mode is None else payload.mode.value, actor_id=current_user.id,
-    )
+    with managed_grants.grant_authority(db, organization_id, current_user):
+        profiles.update_profile(
+            db, profile=profile, name=payload.name, description=payload.description,
+            mode=None if payload.mode is None else payload.mode.value, actor_id=current_user.id,
+        )
     managed_grants.sync_organization(db, organization_id, actor=current_user, by_token=by_token)
     db.commit()
     return _detail(db, profile)
@@ -270,10 +286,11 @@ def set_profile_targets(
 ) -> ProfileDetailOut:
     """Replaces the projects a profile reaches."""
     profile = _profile_or_404(db, organization_id, profile_id)
-    profiles.set_targets(
-        db, profile=profile, target_kind=payload.target_kind.value, targets=_specs(payload.targets),
-        actor_id=current_user.id,
-    )
+    with managed_grants.grant_authority(db, organization_id, current_user):
+        profiles.set_targets(
+            db, profile=profile, target_kind=payload.target_kind.value, targets=_specs(payload.targets),
+            actor_id=current_user.id,
+        )
     managed_grants.sync_organization(db, organization_id, actor=current_user, by_token=by_token)
     db.commit()
     return _detail(db, profile)
@@ -287,10 +304,11 @@ def add_profile_exemption(
 ) -> ProfileDetailOut:
     """Exempts a project from an Enforced profile."""
     profile = _profile_or_404(db, organization_id, profile_id)
-    profiles.add_exemption(
-        db, profile=profile, project_id=payload.project_id, include_children=payload.include_children,
-        reason=payload.reason, actor_id=current_user.id,
-    )
+    with managed_grants.grant_authority(db, organization_id, current_user):
+        profiles.add_exemption(
+            db, profile=profile, project_id=payload.project_id, include_children=payload.include_children,
+            reason=payload.reason, actor_id=current_user.id,
+        )
     managed_grants.sync_organization(db, organization_id, actor=current_user, by_token=by_token)
     db.commit()
     return _detail(db, profile)
@@ -304,7 +322,8 @@ def remove_profile_exemption(
 ) -> ProfileDetailOut:
     """Removes a project's exemption from a profile."""
     profile = _profile_or_404(db, organization_id, profile_id)
-    profiles.remove_exemption(db, profile=profile, project_id=project_id, actor_id=current_user.id)
+    with managed_grants.grant_authority(db, organization_id, current_user):
+        profiles.remove_exemption(db, profile=profile, project_id=project_id, actor_id=current_user.id)
     managed_grants.sync_organization(db, organization_id, actor=current_user, by_token=by_token)
     db.commit()
     return _detail(db, profile)
@@ -447,7 +466,8 @@ def add_profile_required_group(
     """Requires a group of every project the profile applies to, and grants it there at once. Needs a signed-in person:
     it grants project access."""
     profile = _profile_or_404(db, organization_id, profile_id)
-    required_groups.add(db, profile=profile, spec=_spec(payload), actor_id=current_user.id)
+    with managed_grants.grant_authority(db, organization_id, current_user):
+        required_groups.add(db, profile=profile, spec=_spec(payload), actor_id=current_user.id)
     managed_grants.sync_organization(db, organization_id, actor=current_user)
     db.commit()
     return _required_groups_out(db, profile)
@@ -464,7 +484,8 @@ def update_profile_required_group(
     """Changes a required group's name or roles in every project the profile applies to."""
     profile = _profile_or_404(db, organization_id, profile_id)
     row = required_groups.get_or_404(db, profile, required_group_id)
-    required_groups.update(db, profile=profile, row=row, spec=_spec(payload), actor_id=current_user.id)
+    with managed_grants.grant_authority(db, organization_id, current_user):
+        required_groups.update(db, profile=profile, row=row, spec=_spec(payload), actor_id=current_user.id)
     managed_grants.sync_organization(db, organization_id, actor=current_user)
     db.commit()
     return _required_groups_out(db, profile)
@@ -527,10 +548,62 @@ def preview_profile_access(
     organization_id: UUID, profile_id: UUID, payload: AccessPreviewIn,
     current_user: User = Depends(_manage), db: Session = Depends(get_db),
 ) -> AccessPreviewOut:
-    """Which projects' access a change to the profile would alter, without making the change."""
+    """Which projects' access a change to the profile would alter, without making the change. A change the caller may
+    not make is refused here as it is when saved."""
     profile = _profile_or_404(db, organization_id, profile_id)
-    changes = managed_grants.preview(db, organization_id, lambda: _apply_previewed(db, profile, payload, current_user.id))
+
+    def change() -> None:
+        with managed_grants.grant_authority(db, organization_id, current_user):
+            _apply_previewed(db, profile, payload, current_user.id)
+
+    changes = managed_grants.preview(db, organization_id, change)
     return AccessPreviewOut(projects=access_change_outs(changes))
+
+
+def _grant_authority_out(db: Session, organization_id: UUID, user: User) -> GrantAuthorityOut:
+    """The setting with the required groups in place."""
+    options = required_groups.role_options(db, organization_id)
+    labels = {(o.role.kind, o.role.key): o.label for o in options}
+    owners = {p.id: p for p in profile_resolution.rows_for_profiles(db, organization_id).profiles}
+    items = required_groups.rows_of(db, list(owners))
+    return GrantAuthorityOut(
+        required=grant_authority.is_required(db, organization_id),
+        can_change=OrgRole.ORG_ADMIN in get_effective_org_roles(db, user.id, organization_id),
+        groups=[
+            GrantAuthorityGroupOut(
+                required_group_id=item.row.id, profile_id=item.row.profile_id,
+                profile_name=owners[item.row.profile_id].name, mode=ProfileMode(owners[item.row.profile_id].mode),
+                group_name=item.org_group_name or item.row.group_name or "", defined=item.row.group_name is not None,
+                roles=[labels.get((r.kind, r.key), r.key) for r in item.roles],
+            )
+            for item in items
+        ],
+    )
+
+
+@router.get("/required-group-authority", response_model=GrantAuthorityOut, dependencies=_required_group_guards)
+def get_required_group_authority(
+    organization_id: UUID, current_user: User = Depends(_manage), db: Session = Depends(get_db),
+) -> GrantAuthorityOut:
+    """Whether widening a required group needs the right to grant its roles, with the required groups in place."""
+    _org_or_404(db, organization_id)
+    return _grant_authority_out(db, organization_id, current_user)
+
+
+@router.put(
+    "/required-group-authority", response_model=GrantAuthorityOut,
+    dependencies=[*_required_group_guards, Depends(refuse_personal_access_token)],
+)
+def set_required_group_authority(
+    organization_id: UUID, payload: GrantAuthoritySet,
+    current_user: User = Depends(require_org_role(OrgRole.ORG_ADMIN)), db: Session = Depends(get_db),
+) -> GrantAuthorityOut:
+    """Switches the check on or off. Needs a signed-in organisation administrator. Switching it on withdraws nothing
+    already granted."""
+    _org_or_404(db, organization_id)
+    grant_authority.set_required(db, organization_id=organization_id, required=payload.required, actor_id=current_user.id)
+    db.commit()
+    return _grant_authority_out(db, organization_id, current_user)
 
 
 def approver_role_outs(roles: Sequence[ApproverRole], labels: dict[tuple[str, str], str]) -> list[ApproverRoleOut]:

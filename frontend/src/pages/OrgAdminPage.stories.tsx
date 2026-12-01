@@ -3,7 +3,7 @@ import { expect, screen, spyOn, userEvent, waitFor, within } from "storybook/tes
 
 import { ApiError, api } from "../api/client";
 import type { ServiceUser } from "../api/serviceUsers";
-import type { ArtefactLinkRule, ArtefactTypeOption, CustomRoleDefinition, CustomRolePreset, EntityScope, LinkTypeDefinition, ModuleRoleDefinition, ModuleUse, OrgAdvancedSettings, OrgGroup, OrgModule, OrgModuleSubComponent, OrgPendingInvite, OrgPersonalAccessToken, OrgRole, OrgSsoConfig, OrgUser, Organization, OutsideDomainUser, Permission, ProjectStatusDefinition, UserAccess } from "../api/types";
+import type { ArtefactLinkRule, ArtefactTypeOption, CustomRoleDefinition, CustomRolePreset, EntityScope, LinkTypeDefinition, ModuleRoleDefinition, ModuleUse, OrgAccess, OrgAdvancedSettings, OrgGroup, OrgModule, OrgModuleSubComponent, OrgPendingInvite, OrgPersonalAccessToken, OrgRole, OrgSsoConfig, OrgUser, Organization, OutsideDomainUser, Permission, ProjectStatusDefinition, UserAccess } from "../api/types";
 import { installedModules } from "../modules/registry";
 import { buildServiceUser } from "../testing/serviceUserFixtures";
 import { buildLinkType, buildProjectStatus, buildUser, withRouter, withStatefulAuth, withToast, openAddDialog } from "../testing/storybook-helpers";
@@ -86,6 +86,8 @@ function mockOrgAdminApis(overrides: {
   /** Simulates a non-ORG_ADMIN caller (e.g. a plain `grant_roles` holder) for whom `GET .../advanced-settings` 403s, the signal the
    * Role Management role-definition half is gated on, so the definition half hides while the assignment half stays visible. */
   advancedForbidden?: boolean;
+  /** What the caller may manage (`GET .../my-access`); by default an organisation administrator. */
+  access?: OrgAccess;
   /** The admin header's `EntitySwitcher` sibling-organisation list (`GET /api/v1/orgs?mine=true`); defaults to empty because every
    * render of the header calls it. */
   orgs?: Organization[];
@@ -100,6 +102,9 @@ function mockOrgAdminApis(overrides: {
   const orgGroups = overrides.groups ?? groups;
   spyOn(api, "get").mockImplementation(async (path: string) => {
     if (path === "/api/v1/system/branding") return PLATFORM_BRANDING;
+    if (path.endsWith("/my-access")) return overrides.access ?? { is_org_admin: true, permissions: ["view_org_audit_log"], module_roles: [] };
+    if (path.endsWith("/enabled-modules")) return [{ module_key: "traceability", disabled_sub_components: ["required_groups"] }];
+    if (path.includes("/audit-log/facets")) return { entity_types: [], actions: [], total: 0 };
     if (path === `/api/v1/orgs/${ORG_ID}`) return overrides.org ?? org;
     if (path === "/api/v1/orgs?mine=true") return overrides.orgs ?? [];
     if (path.includes("/project-statuses")) return statuses;
@@ -2545,5 +2550,40 @@ export const ProjectsAndWorkflowAreSeparateGroups: Story = {
     await userEvent.click(canvas.getByRole("link", { name: /^Projects$/ }));
     await expect(await canvas.findByRole("heading", { name: "Project statuses" })).toBeInTheDocument();
     await expect(canvas.queryByRole("heading", { name: "Stage workflows" })).toBeNull();
+  },
+};
+
+/** A person who is not an administrator is offered the module sections their delegated right reaches, leaving out a
+ * switched-off part, and the audit log only if they may read it. */
+export const ADelegateIsOfferedTheirSections: Story = {
+  beforeEach: () => {
+    mockOrgAdminApis({
+      advancedForbidden: true,
+      access: { is_org_admin: false, permissions: ["manage_org_governance"], module_roles: [] },
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Governance" }));
+    await expect(canvas.getByRole("link", { name: "Profiles" })).toBeInTheDocument();
+    await expect(canvas.getByRole("link", { name: "Health" })).toBeInTheDocument();
+    await expect(canvas.queryByRole("link", { name: "Required groups" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("link", { name: "Cross-project traceability" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("link", { name: "Audit log" })).not.toBeInTheDocument();
+  },
+};
+
+/** The audit log is listed for a person who may read it and opens as its own section. */
+export const AuditLogSection: Story = {
+  beforeEach: () => {
+    mockOrgAdminApis();
+    spyOn(api, "getPage").mockImplementation(async (path: string): Promise<never> => (
+      { items: path.includes("/audit-log") ? [] : [orgUser], total: path.includes("/audit-log") ? 0 : 1 } as never
+    ));
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("link", { name: "Audit log" }));
+    await expect(await canvas.findByText("No events recorded.")).toBeInTheDocument();
   },
 };
