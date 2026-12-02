@@ -377,7 +377,8 @@ async def import_project(
     request: Request,
     organization_id: UUID = Form(...), name: str = Form(...), summary: str | None = Form(None),
     file: UploadFile = File(...), skip_files: bool = Form(False), people: str | None = Form(None),
-    current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user), by_token: bool = Depends(used_personal_access_token),
+    db: Session = Depends(get_db),
 ):
     """Creates a brand-new project in `organization_id` from an uploaded project export bundle
     (`GET /{project_id}/export`; see `services.project_export` for the contents: structure, custom field
@@ -407,7 +408,7 @@ async def import_project(
     with memoize_user_lookups(), tag_service.reuse_offered_tags():
         project, warnings = import_project_bundle(
             db, organization_id=organization_id, name=name, summary=summary, zip_bytes=zip_bytes,
-            current_user=current_user, skip_files=skip_files, choices=_people_choices(people),
+            current_user=current_user, skip_files=skip_files, choices=_people_choices(people), by_token=by_token,
         )
     return ProjectImportResult(project=ProjectOut.model_validate(project), warnings=warnings)
 

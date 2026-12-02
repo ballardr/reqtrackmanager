@@ -21728,3 +21728,50 @@ profile choice it could not undo (fix 2) were restored.
 
 Tests: `mcp-server/tests/test_module_tools.py` (schema types, nullable send and drop), `backend/tests/test_module_mcp_tool_params.py`,
 `backend/tests/test_module_mcp_tools.py` (manifest shape), `backend/tests/test_mcp_skill_reference.py` (regenerated reference).
+
+
+## Module 7 (Traceability & Governance) Phase 32: security review of Phases 20 to 31 (2026-12-02)
+
+Scope: the repository's scans, then an identify, verify, remediate review of what Phases 20 to 31 added (required groups and the right to grant them, the organisation audit log, group approvers and "only these may approve", project policy control, project-owned profiles, policy and setup files, the module-tab extension point, MCP writes). **Decided by: Agent** for the method and each finding unless marked otherwise.
+
+### Scans
+
+Each is the command `ci.yml` runs, run locally.
+
+| Check | Result |
+|---|---|
+| Dependabot alerts (open, GitHub API) | 3, all in `frontend/package-lock.json`: `minimatch` (high), `react-router` and `glob` (medium). The branch already held patched `react-router` 7.18.7 and `glob` 14.0.7; `minimatch` 11.0.4 is now 11.0.10. The alerts close when the branch is merged and rescanned (`main` still locks the old versions) |
+| Code scanning and secret scanning alerts (open) | 0 and 0 |
+| `pip-audit` (backend, mcp-server, converter) | No known vulnerabilities |
+| `npm audit` (frontend, Playwright, documentation site; with and without development dependencies) | Frontend: `cross-spawn` (critical, development only). Documentation site: `cross-spawn`, `http-proxy-middleware`, `terser`, `ws` and `websocket-driver` (new advisories since Phase 19). All fixed; 0 after |
+| Bandit (high severity), Semgrep (the CI rule packs, error severity) | 0 findings, 0 findings |
+| Gitleaks, whole history | No leaks |
+| Gitleaks, working tree | No leaks in the tracked files. A scan of the developer's working directory reports 21 in git-ignored folders (`node_modules`, build output), which a CI checkout does not contain |
+| Image scan (Trivy 0.75.0, fixable HIGH and CRITICAL; backend, backup, frontend, mcp-server, converter, production documentation) | Clean for all six. The frontend and documentation images first reported four OpenSSL findings because the local build reused a cached `apk upgrade` layer; both are clean when built without the cache, as CI builds them |
+
+### Dependency updates
+
+- **Taken (Decided by: User, 2026-12-02: fix what Dependabot reports).** Frontend: the `minimatch` override raised to `^11.0.7` (locks 11.0.10), `cross-spawn` and `@isaacs/nonrecursive-glob-match` by `npm audit fix`. Documentation site: `npm audit fix` for `cross-spawn`, `http-proxy-middleware`, `terser` and `ws`, and a `websocket-driver` override to `^0.8.3` (the only fixed range; its dependants are the development server's `sockjs`, so the documentation image does not run it, but the gate audits the lockfile). The lockfiles were rewritten under Node 26, as CI does.
+- **Not taken:** minor and major releases, as listed under Phase 19.
+
+### Review findings
+
+| # | Finding | Outcome |
+|---|---|---|
+| 1 | A project import made with a personal access token applied the bundle's governance profile choices and then reconciled required groups, so a token could give an organisation group roles on the new project by choosing an opt-in profile. The profile's own screen refuses a token for the same change (confirmed by a test: the group member held the Stakeholder role on the imported project). | **Fixed.** The import route passes `by_token` to the bundle import, which records it on the session (`bundle_common.IMPORT_BY_TOKEN_INFO_KEY`); the Traceability hook then imports no choices and adds a warning that names the reason. A signed-in import is unchanged. `test_governance_token_import.py` pins both. Access-control policy item 15 and the required groups page say so |
+| 2 | A project created from a template by a token copies the template's profile choices, and so may grant required-group access. | **Accepted.** The choices were made by the template's managers, not by the token holder, and the same grants follow from any Default or Enforced profile at project creation, so the token chooses nothing |
+| 3 | Gates that sit inside a handler or service after request validation would not show in a route walk by status alone (exception moves, reviews and archive; the sharing of a project's definitions). | Verified separately: `exceptions.require_may_move`, `record_exception_review` and `set_archived` check the requester, manager or approver (existing exception tests); a member's valid sharing request is refused (403) for every kind (new test) |
+
+Walks added as a standing guard (`test_governance_route_gates.py`): every route of the module, the organisation audit log and the project definition-control screens (128 routes) is refused with 401 for nobody signed in and with 401, 403 or 404 for an administrator of another organisation; a plain project member is refused on every mutating route except a listed few, each with its reason (exception requests and comments, two POSTs that only read a matrix); an organisation's address never reaches a profile of another organisation (no 2xx, no 5xx on any `{profile_id}` route).
+
+No finding in the remaining areas:
+
+- **Access control.** Every call that can change access passes the token to `managed_grants` (`refuse_access_change_by_token`) or refuses a token outright; the callers were listed one by one. Group approvers are validated against the organisation, the project or the profile that owns them, at write time and again at use. A project's own profile reaches only its subtree and its author is checked for the right to grant the roles in every project reached. A profile is managed through the permission of its owner only, and what exists is never disclosed (a 404 for another organisation's).
+- **File surfaces.** A policy file and a setup file are bounded by sections, rows and characters (and by the request body limit), are applied only from a signed-in session with the destination's rights, and carry the preview's fingerprint; export, preview and apply write one event with counts and keys.
+- **Audit and logging.** The mutating-route audit test and the session-only route test pass; the new code logs nothing but a failed health refresh's project id.
+- **Injection and unsafe constructs.** No new `innerHTML`, `eval`, shell, `pickle` or unsafe YAML; the one string-built SQL is a migration over fixed table names.
+- **Module boundary.** No core file imports `modules/traceability/` other than the module list.
+
+### SOC 2 (identify, verify, remediate)
+
+Identify: token reach through bundle import; the new route surface; dependency advisories published since Phase 19. Verify: the tests above, the scans and the caller-by-caller read. Remediate: finding 1 fixed with its policy and website text; dependencies updated. No Known Gap opened or closed.

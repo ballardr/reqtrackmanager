@@ -98,6 +98,7 @@ from app.services import (
 from app.services.audit import log_event, project_detail
 from app.services.bundle_approval_state import count_approval_state, strip_approval_state
 from app.services.bundle_common import (
+    IMPORT_BY_TOKEN_INFO_KEY,
     LEGACY_REPORT_CONTENT_KEYS,
     BundleImportWarnings,
     UserResolver,
@@ -1250,7 +1251,7 @@ def _import_group_roles(
 
 def import_project_bundle(
     db: Session, *, organization_id: UUID, name: str, summary: str | None, zip_bytes: bytes, current_user: User,
-    skip_files: bool = False, choices: PeopleChoices | None = None,
+    skip_files: bool = False, choices: PeopleChoices | None = None, by_token: bool = False,
 ) -> tuple[Project, list[str]]:
     """Creates a brand-new project in `organization_id` from an exported
     project bundle. Never merges into an existing project — a fresh project
@@ -1258,6 +1259,8 @@ def import_project_bundle(
 
     Args:
         choices: The importer's decisions about the people the bundle names (`services.imported_people`).
+        by_token: Whether the request used a personal access token; module import hooks then leave out what a token
+            may not change (`bundle_common.IMPORT_BY_TOKEN_INFO_KEY`).
         skip_files: Import without the bundle's files; honoured only while files cannot be stored
             (`services.files.resolve_bundle_files`).
 
@@ -1281,7 +1284,11 @@ def import_project_bundle(
     db.add(project)
     db.flush()
 
-    apply_project_data(db, project, data, file_bytes_by_ref, current_user, users, warnings)
+    db.info[IMPORT_BY_TOKEN_INFO_KEY] = by_token
+    try:
+        apply_project_data(db, project, data, file_bytes_by_ref, current_user, users, warnings)
+    finally:
+        db.info.pop(IMPORT_BY_TOKEN_INFO_KEY, None)
     managed_grants.reconcile_project(db, project, actor=current_user)
 
     db.commit()

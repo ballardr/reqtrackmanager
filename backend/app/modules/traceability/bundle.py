@@ -37,6 +37,8 @@ Design decisions:
 - The profiles imported by the first phase are remembered on the session (`db.info`) so the second phase writes
   targets only for those, never for a profile the merge kept.
 - Policy rows travel with their contributor; one it does not know (a module not installed here) is reported and skipped.
+- A project import made with a personal access token carries no profile choice: a choice can grant access through a
+  required group, which a token may not do through the profile's own screen.
 - A health check runner is applied only to a person who is a member of the organisation (never an imported stand-in) and holds
   a role in the project; anyone else is reported and skipped, so an import never nominates an identity to run checks as.
 - A merge keeps the organisation's own health default and adds one only where it has none; the cross-project counting
@@ -88,7 +90,7 @@ from app.modules.traceability.models import (
     GovernanceProfileExemption,
     GovernanceProfileTarget,
 )
-from app.services.bundle_common import BundleImportWarnings, UserResolver
+from app.services.bundle_common import IMPORT_BY_TOKEN_INFO_KEY, BundleImportWarnings, UserResolver
 
 PROFILES_KEY = "governance_profiles"
 TARGETS_KEY = "governance_profile_targets"
@@ -452,7 +454,13 @@ def import_project_data(
     matrices.import_project_rows(db, project, data.get(MATRICES_KEY) or [], warnings.add)
     matrices.import_hidden(db, project, data.get(HIDDEN_MATRICES_KEY) or [], warnings.add)
     _import_health_settings(db, project, data, current_user, warnings)
-    for entry in data.get(CHOICES_KEY) or []:
+    by_token = bool(db.info.get(IMPORT_BY_TOKEN_INFO_KEY))
+    if by_token and data.get(CHOICES_KEY):
+        warnings.add(
+            "The project's governance profile choices were not imported: a personal access token cannot choose a "
+            "profile, as a choice can grant access. Choose them in the project's governance settings."
+        )
+    for entry in [] if by_token else data.get(CHOICES_KEY) or []:
         name = str(entry.get("profile", ""))
         profile = profiles.find_profile_by_name(db, project.organization_id, name)
         if profile is None:

@@ -10332,13 +10332,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/cross-spawn/v/7.0.6",
+   "link": "https://www.npmjs.com/package/cross-spawn/v/7.1.2",
    "name": "cross-spawn",
    "review": "none",
    "texts": [
     "aaa78451b6fe"
    ],
-   "version": "7.0.6"
+   "version": "7.1.2"
   },
   {
    "components": [
@@ -14547,13 +14547,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/http-proxy-middleware/v/2.0.10",
+   "link": "https://www.npmjs.com/package/http-proxy-middleware/v/2.0.12",
    "name": "http-proxy-middleware",
    "review": "none",
    "texts": [
     "1c50e6cb3d44"
    ],
-   "version": "2.0.10"
+   "version": "2.0.12"
   },
   {
    "components": [
@@ -22889,13 +22889,13 @@
    "ecosystem": "npm",
    "licence": "BSD-2-Clause",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/terser/v/5.51.2",
+   "link": "https://www.npmjs.com/package/terser/v/5.51.4",
    "name": "terser",
    "review": "none",
    "texts": [
     "901d0a7fcacc"
    ],
-   "version": "5.51.2"
+   "version": "5.51.4"
   },
   {
    "components": [
@@ -24022,13 +24022,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/webpack-dev-server/v/5.2.6",
+   "link": "https://www.npmjs.com/package/webpack-dev-server/v/5.2.7",
    "name": "webpack-dev-server",
    "review": "none",
    "texts": [
     "9068a8782d2f"
    ],
-   "version": "5.2.6"
+   "version": "5.2.7"
   },
   {
    "components": [
@@ -24102,13 +24102,13 @@
    "ecosystem": "npm",
    "licence": "Apache-2.0",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/websocket-driver/v/0.7.5",
+   "link": "https://www.npmjs.com/package/websocket-driver/v/0.8.3",
    "name": "websocket-driver",
    "review": "none",
    "texts": [
     "2fbd9092e779"
    ],
-   "version": "0.7.5"
+   "version": "0.8.3"
   },
   {
    "components": [
@@ -24118,13 +24118,13 @@
    "ecosystem": "npm",
    "licence": "Apache-2.0",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/websocket-extensions/v/0.1.4",
+   "link": "https://www.npmjs.com/package/websocket-extensions/v/0.3.0",
    "name": "websocket-extensions",
    "review": "none",
    "texts": [
-    "218ce71e2fb8"
+    "79fee01f66f7"
    ],
-   "version": "0.1.4"
+   "version": "0.3.0"
   },
   {
    "components": [
@@ -24278,13 +24278,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/ws/v/7.5.13",
+   "link": "https://www.npmjs.com/package/ws/v/7.5.14",
    "name": "ws",
    "review": "none",
    "texts": [
     "3de284c8e6fa"
    ],
-   "version": "7.5.13"
+   "version": "7.5.14"
   },
   {
    "components": [
@@ -24294,13 +24294,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/ws/v/8.21.3",
+   "link": "https://www.npmjs.com/package/ws/v/8.23.1",
    "name": "ws",
    "review": "none",
    "texts": [
     "2b29dcfe0d64"
    ],
-   "version": "8.21.3"
+   "version": "8.23.1"
   },
   {
    "components": [
@@ -24683,13 +24683,13 @@
    "ecosystem": "python",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/cachetools/8.0.4/",
+   "link": "https://pypi.org/project/cachetools/8.0.5/",
    "name": "cachetools",
    "review": "none",
    "texts": [
     "28c000b52b0e"
    ],
-   "version": "8.0.4"
+   "version": "8.0.5"
   },
   {
    "components": [
@@ -24793,8 +24793,7 @@
   },
   {
    "components": [
-    "backend",
-    "mcp-server"
+    "backend"
    ],
    "direct": true,
    "ecosystem": "python",
@@ -24809,6 +24808,24 @@
     "aac73b3148f6"
    ],
    "version": "50.0.2"
+  },
+  {
+   "components": [
+    "mcp-server"
+   ],
+   "direct": false,
+   "ecosystem": "python",
+   "licence": "Apache-2.0 OR BSD-3-Clause",
+   "licence_source": "metadata",
+   "link": "https://pypi.org/project/cryptography/51.0.0/",
+   "name": "cryptography",
+   "review": "none",
+   "texts": [
+    "3e0c7c091a94",
+    "602c4c7482de",
+    "aac73b3148f6"
+   ],
+   "version": "51.0.0"
   },
   {
    "components": [
@@ -24834,13 +24851,13 @@
    "ecosystem": "python",
    "licence": "Apache-2.0",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/cyclopts/5.5.3/",
+   "link": "https://pypi.org/project/cyclopts/5.6.0/",
    "name": "cyclopts",
    "review": "none",
    "texts": [
     "f14b20048c12"
    ],
-   "version": "5.5.3"
+   "version": "5.6.0"
   },
   {
    "components": [
@@ -25072,8 +25089,7 @@
   },
   {
    "components": [
-    "backend",
-    "mcp-server"
+    "backend"
    ],
    "direct": false,
    "ecosystem": "python",
@@ -25086,6 +25102,22 @@
     "c4df125c807b"
    ],
    "version": "2.16.2"
+  },
+  {
+   "components": [
+    "mcp-server"
+   ],
+   "direct": false,
+   "ecosystem": "python",
+   "licence": "BSD-3-Clause",
+   "licence_source": "metadata",
+   "link": "https://pypi.org/project/httpcore2/2.17.0/",
+   "name": "httpcore2",
+   "review": "none",
+   "texts": [
+    "c4df125c807b"
+   ],
+   "version": "2.17.0"
   },
   {
    "components": [
@@ -25139,8 +25171,7 @@
   },
   {
    "components": [
-    "backend",
-    "mcp-server"
+    "backend"
    ],
    "direct": true,
    "ecosystem": "python",
@@ -25153,6 +25184,22 @@
     "7e7d6dbaf7fe"
    ],
    "version": "2.16.2"
+  },
+  {
+   "components": [
+    "mcp-server"
+   ],
+   "direct": false,
+   "ecosystem": "python",
+   "licence": "BSD-3-Clause",
+   "licence_source": "metadata",
+   "link": "https://pypi.org/project/httpx2/2.17.0/",
+   "name": "httpx2",
+   "review": "none",
+   "texts": [
+    "7e7d6dbaf7fe"
+   ],
+   "version": "2.17.0"
   },
   {
    "components": [
@@ -25616,13 +25663,13 @@
    "ecosystem": "python",
    "licence": "Apache-2.0",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/opentelemetry-api/1.45.2/",
+   "link": "https://pypi.org/project/opentelemetry-api/1.45.3/",
    "name": "opentelemetry-api",
    "review": "none",
    "texts": [
     "c71d239df917"
    ],
-   "version": "1.45.2"
+   "version": "1.45.3"
   },
   {
    "components": [

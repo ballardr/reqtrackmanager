@@ -91,6 +91,7 @@ Only a signed-in organisation administrator can change the setting. Switching it
 | --- | --- |
 | Add, change and remove a required group | **Manage organisation governance**, signed in. A personal access token can list required groups and cannot change them |
 | Change targets, mode, exemptions or choices in a way that alters access | The permission for that change, signed in |
+| Import a project with governance profile choices | Whoever may create projects. A project import made with a personal access token leaves the choices out and says so in its warnings, because a choice can grant access |
 | Switch the right-to-grant setting | Organisation administrator, signed in |
 | Add and remove members of a defined group | Whoever manages the project's groups |
 
