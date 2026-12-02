@@ -1,23 +1,23 @@
 # Module 7 — Traceability & Governance — Implementation Plan
 
-See [future-modules-2026-09-index.md](future-modules-2026-09-index.md) for the
+See [future-modules-2026-09-index.md](../future-modules-2026-09-index.md) for the
 cross-cutting architecture referenced throughout, especially the
 relationship-vs-traceability-vs-governance distinction table. The relationship
-model comes from [Module 0 — Platform Foundations](completed/module-00-platform-foundations-plan.md);
+model comes from [Module 0 — Platform Foundations](module-00-platform-foundations-plan.md);
 this module is its heaviest *consumer*.
 
-**Source:** [future-modules-2026-09-overview.md](completed/future-modules-2026-09-overview.md)
+**Source:** [future-modules-2026-09-overview.md](future-modules-2026-09-overview.md)
 §17–28 (Traceability) and §29–36 (Governance), plus §14/11.1 (Requirement Types),
 moved here from Module 5 Phase 1, and the requests in
 [issue #41](https://github.com/ballardr/reqtrackmanager/issues/41) (Q18). This plan replaces the former separate Module 7
 and Module 8 plans; Module 8 is no longer a separate number.
 
-**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28; Phases 15 and 16 done 2026-11-29; Phases 17 to 22 done 2026-11-30; Phases 23, 24, 24b, 24c, 25, 26 and 27 done 2026-12-01; Phases 28, 29, 30, 31 and 32 done 2026-12-02. Phases 20 to 28 added 2026-11-30 from a review of the built screens (Q32 to Q36); the local CI test review moved from Phase 20 to Phase 29. Phases 26 to 29 (project policy control, project-owned profiles, policy and setup files) added 2026-12-01 from a further review (Q37 to Q40); the UI review, MCP verification, security review and local CI test review moved to Phases 30 to 33. **Decision tags:** every
+**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28; Phases 15 and 16 done 2026-11-29; Phases 17 to 22 done 2026-11-30; Phases 23, 24, 24b, 24c, 25, 26 and 27 done 2026-12-01; Phases 28, 29, 30, 31, 32 and 33 done 2026-12-02. Phases 20 to 28 added 2026-11-30 from a review of the built screens (Q32 to Q36); the local CI test review moved from Phase 20 to Phase 29. Phases 26 to 29 (project policy control, project-owned profiles, policy and setup files) added 2026-12-01 from a further review (Q37 to Q40); the UI review, MCP verification, security review and local CI test review moved to Phases 30 to 33. **Decision tags:** every
 decision says `Decided by: User` or `Decided by: Agent`.
 
 ## Status / Resume Here
 
-37 / 38 phases complete. Phase 33 is next. Phases 20 to 33 are worked one at a time, each started on request; 33 closes the plan.
+38 / 38 phases complete. The plan is closed and ready for its pull request.
 
 | # | Phase | Half | Status |
 |---|-------|------|--------|
@@ -58,7 +58,7 @@ decision says `Decided by: User` or `Decided by: Agent`.
 | 30 | UI review of the configuration pages and forms | both | [x] Done 2026-12-02 |
 | 31 | MCP tools verified with an AI client | both | [x] Done 2026-12-02 |
 | 32 | Security review of Phases 20 to 31 | both | [x] Done 2026-12-02 |
-| 33 | Local CI test review (last; before the pull request) | both | [ ] Not started |
+| 33 | Local CI test review (last; before the pull request) | both | [x] Done 2026-12-02 |
 
 The Governance half comes first because the baseline policy's check-provider
 extension point (Phase 5) is what Traceability's "Required" level plugs into
@@ -68,7 +68,7 @@ extension point (Phase 5) is what Traceability's "Required" level plugs into
 
 Merging the two modules is **Decided by: User** (2026-11-09: combine, "use
 sub-modules to allow only using some parts"). The existing sub-component tier
-([docs/modules.md](../modules.md) §2a) gives "use only some parts" without a second
+([docs/modules.md](../../modules.md) §2a) gives "use only some parts" without a second
 module. The two halves share a vocabulary (enforcement level, baseline, exception
 approval), one registry of governable types, one settings area and one docs section.
 
@@ -538,7 +538,7 @@ result sets the guidance threshold shown in settings.
 
 **MCP tools** (the MCP and docs-website treatment for every unbuilt module is **Decided by:
 User**, 2026-09-21; placement and names **Decided by: Agent**): policy configuration and "get
-governance health", per [docs/modules.md](../modules.md) §6, write-enabled per Q17. **No tool
+governance health", per [docs/modules.md](../../modules.md) §6, write-enabled per Q17. **No tool
 may execute an approval:** a content module's `approve`/`reject` route, or any override that
 finalises a blocked baseline or transition, is marked
 `openapi_extra=APPROVAL_ACTION_ROUTE_EXTRA`, which excludes it from the manifest wherever
@@ -809,7 +809,7 @@ that turns the submit step off.
 
 - **7.5a to 7.5d.** Stage and track Health providers (`open_to_members`, `measure` may return `None`); `unavailable_phases` on stage and track responses with `stage_workflows.PhaseMoves` and the shared `utils/phaseOptions.ts`; `stage_phase` and `stage_review` as core review adapters (contract: `ReviewReminder.kind` and `detail`, `ReviewAdapter.reminder_day` and `project_lead_days`), `STAGE_REVIEW_DEADLINE`, migration `0211`; the module's own phase sweep and its scheduler job are gone.
 - **7.5e (Decided by: User).** `GovernanceSeam.STAGE_WORKFLOW`, `StageWorkflowPolicy`, `stage_workflow_policy.py`, the `stage_workflow` profile contributor in the `lifecycle_policies` part, `default` and `restrict` modes, `ModuleDefinition.stage_workflow_references`, routes and MCP tools; the table is in the unreleased migration `0210`.
-- **7.5f (Decided by: User): design only.** [custom-record-states-plan.md](custom-record-states-plan.md): pilot Persona, Stakeholder and Stakeholder Need, with a role per state, a rule before a move, time in a state and a scheduled move in the first release.
+- **7.5f (Decided by: User): design only.** [custom-record-states-plan.md](../custom-record-states-plan.md): pilot Persona, Stakeholder and Stakeholder Need, with a role per state, a rule before a move, time in a state and a scheduled move in the first release.
 - **7.5g (Decided by: User).** The Compliance assessment approval state is a registered lifecycle; the plan's path was corrected to include Not assessed and Requires re-assessment.
 - **Deviations from this phase's wording:** `unavailable_phases` instead of `allowed_phase_ids`; the workflow policy is profile-only and uses the lifecycle part; the policy's default owner joins the phase reminder recipients.
 - Tests: `modules/traceability/tests/test_governance_health_stages.py`, `test_governance_stage_phase_review.py`, `test_governance_stage_workflow_policy.py`; `tests/test_stage_allowed_phases.py`, `test_stage_review_deadline_reminder.py`, `test_review_engine.py`; `modules/compliance/tests/test_compliance_approval_lifecycle.py`; stories for the unavailable phase and the Playwright spec `stage-allowed-phases.spec.ts`.
@@ -1025,7 +1025,7 @@ separately maintained structure; saved definitions and ad hoc views (Q12); cover
 **Aliases and carried-over links (cross-reference).** A requirement can sit in several components
 with an alias code each, and making an alias independent copies the original's links onto a new
 draft with `ArtefactLink.note` set to "Copied from REQ-001"
-([platform-review-2026-11-19-plan.md](completed/platform-review-2026-11-19-plan.md), phase 20; **Decided by:
+([platform-review-2026-11-19-plan.md](platform-review-2026-11-19-plan.md), phase 20; **Decided by:
 User**, 2026-11-21). Coverage counts a record once under all its codes, and a record whose
 verification links all carry that note reads "verification inherited", not verified, until a person
 confirms or replaces them: a status input registered through this module's own extension point,
@@ -1145,8 +1145,8 @@ measurement; the performance docs are current.
 ### Phase 17 results
 
 Measured on Docker Desktop on a developer Mac (**Decided by: User**), one repeat. Figures and findings F24 to F34 are in
-[docs/performance.md](../performance.md), "Traceability and governance"; the decisions are in
-[docs/decisions.md](../decisions.md).
+[docs/performance.md](../../performance.md), "Traceability and governance"; the decisions are in
+[docs/decisions.md](../../decisions.md).
 
 - **Scenarios.** Eight added (`perf/README.md`, "Traceability and governance"); `traceability_cross_project` needs a nested
   breadth. Defects found in the tooling and fixed: the generator could not create its people, a nested tier of 1,000 failed
@@ -1947,6 +1947,13 @@ Storybook, Playwright, lint, type-check, docs, security scans).
   diagnosed to its root cause (never a timeout bump or a re-run as the fix), and a failure unrelated to the plan is fixed too.
 
 **Exit criteria:** every runnable check passes; the close-out note lists the skipped jobs and why.
+
+**Done 2026-12-02** (results per job, the six defects found and the skipped jobs: `docs/decisions.md`, "Module 7 Phase 33"). Every job
+that can run locally passes. Fixed in this phase: the credential recovery command line (`python -m app.cli.credentials`) failed to start
+on a circular import, a date-dependent evidence test, a route-name collision in the profiling test, an import statement-count test that
+included fixed cost, a Storybook preload now done in the preview for every story, and a Playwright test split in two. Skipped, with
+reasons in the decisions entry: the Playwright specs this branch did not touch (by the user's choice), `cla`, `publish-badges`,
+`docker-build`, `docker-publish`, `images-gate`, `docs-deploy`, `version`, and the two scheduled workflows.
 
 ## Standing checklist per phase
 

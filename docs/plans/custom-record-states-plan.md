@@ -2,7 +2,7 @@
 
 **Status:** Planned, 2026-11-26. Design signed off by the user for the pilot types and the wider flexibility (see Decisions); nothing is built. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
 
-Follows [Module 7 Phase 7.5f](module-07-traceability-and-governance-plan.md) and `docs/decisions.md` "Custom record states". Builds on the governance engine (`docs/modules.md` §4l15 to §4l17) and copies the pattern project stages already use: a free **name** over a closed **kind** that carries the behaviour.
+Follows [Module 7 Phase 7.5f](completed/module-07-traceability-and-governance-plan.md) and `docs/decisions.md` "Custom record states". Builds on the governance engine (`docs/modules.md` §4l15 to §4l17) and copies the pattern project stages already use: a free **name** over a closed **kind** that carries the behaviour.
 
 ## Status / Resume Here
 

@@ -444,24 +444,30 @@ def test_creating_a_requirement_does_not_read_the_projects_requirement_ids(clien
 
 
 def test_project_import_statements_per_requirement_stay_small(client, admin_token):
-    """Importing a bundle reads each organisation role and each tag list once, so statements per requirement
-    stay at the few the import must write (versions, audit events, tags), not a dozen."""
+    """Importing a bundle reads each organisation role and each tag list once, so the statements each further
+    requirement adds stay at the few the import must write (versions, audit events, tags), not a dozen. The cost of
+    the import itself (module and project set-up, shared by every bundle) is the same for a small and a large bundle
+    and is left out by comparing the two."""
     org, token = create_org_admin_in(client, admin_token, "Import Cost Co")
-    project = create_project(client, token, org["id"], "Import Cost Project")
-    component_id, category_id = create_component_and_category(client, token, project["id"])
     headers = auth_headers(token)
-    _create_requirements(client, token, project["id"], component_id, category_id, 30, "Bundled")
-    exported = client.get(f"/api/v1/projects/{project['id']}/export", headers=headers)
-    assert exported.status_code == 200
 
-    with _QueryCounter() as counter:
-        resp = client.post("/api/v1/projects/import", data={"organization_id": org["id"], "name": "Copy"},
-                           files={"file": ("bundle.zip", exported.content, "application/zip")}, headers=headers)
-    assert resp.status_code == 201, resp.text
-    imported = client.get(f"/api/v1/projects/{resp.json()['project']['id']}/requirements", headers=headers).json()
-    assert sorted(r["name"] for r in imported) == sorted(f"Bundled {i}" for i in range(30))
-    assert all(sorted(r["keywords"]) == sorted(["shared", f"kw{r['name'].split()[1]}"]) for r in imported)
-    assert counter.count / 30 < 9, counter.count
+    def import_cost(count: int) -> int:
+        project = create_project(client, token, org["id"], f"Import Cost Project {count}")
+        component_id, category_id = create_component_and_category(client, token, project["id"])
+        _create_requirements(client, token, project["id"], component_id, category_id, count, "Bundled")
+        exported = client.get(f"/api/v1/projects/{project['id']}/export", headers=headers)
+        assert exported.status_code == 200
+        with _QueryCounter() as counter:
+            resp = client.post("/api/v1/projects/import", data={"organization_id": org["id"], "name": f"Copy {count}"},
+                               files={"file": ("bundle.zip", exported.content, "application/zip")}, headers=headers)
+        assert resp.status_code == 201, resp.text
+        imported = client.get(f"/api/v1/projects/{resp.json()['project']['id']}/requirements", headers=headers).json()
+        assert sorted(r["name"] for r in imported) == sorted(f"Bundled {i}" for i in range(count))
+        assert all(sorted(r["keywords"]) == sorted(["shared", f"kw{r['name'].split()[1]}"]) for r in imported)
+        return counter.count
+
+    small, large = import_cost(5), import_cost(30)
+    assert (large - small) / 25 < 9, (small, large)
 
 
 def test_requirements_total_count_is_right_for_every_page_shape(client, admin_token):

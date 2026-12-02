@@ -585,3 +585,18 @@ def test_switching_two_factor_off_revokes_tokens(client, member, org_id, mail):
     )
     assert off.status_code == 204, off.text
     assert client.get("/api/v1/auth/me", headers=auth_headers(pat)).status_code == 401
+
+
+def test_the_command_line_starts_in_a_fresh_interpreter():
+    """`python -m app.cli.credentials` loads from nothing but its own imports, as an operator runs it on a host
+    whose administrators are locked out; a service import cycle would stop it before it parses an argument."""
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    proc = subprocess.run(  # noqa: S603 - fixed argv
+        [sys.executable, "-m", "app.cli.credentials", "--help"],
+        capture_output=True, text=True, timeout=120, check=False, cwd=Path(__file__).resolve().parents[1],
+    )
+    assert proc.returncode == 0, proc.stderr[-600:]
+    assert "issue-link" in proc.stdout

@@ -2,7 +2,6 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import type { OrgUser, Principal } from "../api/types";
-import { loadMarkdownEditors } from "../testing/lazyEditors";
 import { RecordField, RecordFieldGroup, RecordPrincipalField, VersionHistoryTable } from "./RecordDetailParts";
 
 const ORG_USERS: OrgUser[] = [
@@ -12,7 +11,7 @@ const ORG_USERS: OrgUser[] = [
   },
 ];
 
-const meta: Meta = { title: "Components/RecordDetailParts", loaders: [loadMarkdownEditors] };
+const meta: Meta = { title: "Components/RecordDetailParts" };
 export default meta;
 
 type Story = StoryObj;

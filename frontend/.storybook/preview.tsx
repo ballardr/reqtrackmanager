@@ -2,6 +2,7 @@ import type { Decorator, Preview } from "@storybook/react-vite";
 import { useEffect } from "react";
 
 import { ToastProvider } from "../src/context/ToastContext";
+import { loadMarkdownEditors } from "../src/testing/lazyEditors";
 import "../src/styles/theme.css";
 
 /**
@@ -58,6 +59,9 @@ function clearProductStorage(): void {
 }
 
 const preview: Preview = {
+  // Every story starts with the Markdown editor code the product fetches on first use already loaded, so none waits on
+  // that download inside its play function.
+  loaders: [loadMarkdownEditors],
   beforeEach: () => {
     clearProductStorage();
     try {

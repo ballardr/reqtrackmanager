@@ -2,7 +2,6 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../../api/client";
-import { loadMarkdownEditors } from "../../testing/lazyEditors";
 import { buildRecordColumns } from "../../testing/recordTablesFixtures";
 import { expectHeaderOrdersText } from "../../testing/sortHelpers";
 import { buildProject, buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
@@ -40,7 +39,6 @@ const QUESTIONS = [
 
 const meta: Meta<typeof ProjectOpenQuestionsPage> = {
   title: "Modules/ContextStrategy/ProjectOpenQuestionsPage",
-  loaders: [loadMarkdownEditors],
   component: ProjectOpenQuestionsPage,
   decorators: [
     // `parameters.query` opens the page the way a report figure's link does (`?open=1&overdue=1`).

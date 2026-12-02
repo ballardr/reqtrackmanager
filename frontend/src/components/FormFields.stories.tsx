@@ -2,12 +2,11 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
-import { loadMarkdownEditors } from "../testing/lazyEditors";
 import { chooseMarkdownView, markdownField, markdownViewState } from "../testing/markdownViews";
 import { requiredCaptions } from "../testing/requiredMarkers";
 import { CheckboxField, ColorField, DateField, FileField, InlineTextInput, TextAreaField, TextField, ToggleField } from "./FormFields";
 
-const meta: Meta = { title: "Components/FormFields", loaders: [loadMarkdownEditors] };
+const meta: Meta = { title: "Components/FormFields" };
 export default meta;
 
 type Story = StoryObj;

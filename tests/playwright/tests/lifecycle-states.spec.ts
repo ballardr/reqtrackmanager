@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 import {
   deleteOrgOnCleanup, expectCurrentStep, installCleanupHook, loginAs, PASSWORD, promoteTo, selectOrgAdminGroup,
@@ -18,37 +18,43 @@ const API_BASE_URL = "http://localhost:8000";
  * Uses a disposable org, admin and project created through the API, with Context & Strategy and Decision Management
  * enabled for the organisation.
  */
+/** A disposable organisation with its administrator, signed in, and a project in it; `label` keeps the names of tests that run at once apart. */
+async function createOrgAndProject(page: Page, label: string) {
+  const suffix = Date.now();
+  const adminEmail = `e2e-lifecycle-admin-${label}-${suffix}@example.com`;
+  const projectName = `E2E Lifecycle Project ${label} ${suffix}`;
+
+  const serverAdminToken = (await (await page.request.post(`${API_BASE_URL}/api/v1/auth/login`, {
+    data: { email: "admin@example.com", password: "ChangeMe123!" },
+  })).json()).access_token;
+  const serverAdminHeaders = { Authorization: `Bearer ${serverAdminToken}` };
+  const org = await (await page.request.post(`${API_BASE_URL}/api/v1/orgs`, {
+    headers: serverAdminHeaders, data: { name: `E2E Lifecycle Org ${label} ${suffix}` },
+  })).json();
+  deleteOrgOnCleanup({ id: org.id });
+  await page.request.post(`${API_BASE_URL}/api/v1/orgs/${org.id}/users`, {
+    headers: serverAdminHeaders,
+    data: { email: adminEmail, display_name: "E2E Lifecycle Admin", password: PASSWORD, role: "org_admin" },
+  });
+
+  await loginAs(page, adminEmail, PASSWORD);
+  const adminToken = await page.evaluate(() => localStorage.getItem("reqtrack_token"));
+  const headers = { Authorization: `Bearer ${adminToken}` };
+  for (const key of ["context_strategy", "decisions"]) {
+    const enabled = await page.request.put(`${API_BASE_URL}/api/v1/orgs/${org.id}/modules/${key}`, { headers, data: { enabled: true } });
+    expect(enabled.ok()).toBeTruthy();
+  }
+  const project = await (await page.request.post(`${API_BASE_URL}/api/v1/projects`, {
+    headers, data: { organization_id: org.id, name: projectName, summary: "" },
+  })).json();
+  return { suffix, org, project, projectName, headers };
+}
+
 test.describe("Lifecycles: project configuration and organisation requirement", () => {
-  test("a project turns Triaged off, the organisation requires it, and an exemption lifts the requirement", async ({ page }) => {
-    const suffix = Date.now();
-    const adminEmail = `e2e-lifecycle-admin-${suffix}@example.com`;
-    const projectName = `E2E Lifecycle Project ${suffix}`;
+  test("a project turns optional states off and a record moves past them in one Promote", async ({ page }) => {
+    const { suffix, project, headers } = await createOrgAndProject(page, "config");
     const painPointTitle = `Slow export ${suffix}`;
     const decisionTitle = `Use Postgres ${suffix}`;
-
-    const serverAdminToken = (await (await page.request.post(`${API_BASE_URL}/api/v1/auth/login`, {
-      data: { email: "admin@example.com", password: "ChangeMe123!" },
-    })).json()).access_token;
-    const serverAdminHeaders = { Authorization: `Bearer ${serverAdminToken}` };
-    const org = await (await page.request.post(`${API_BASE_URL}/api/v1/orgs`, {
-      headers: serverAdminHeaders, data: { name: `E2E Lifecycle Org ${suffix}` },
-    })).json();
-    deleteOrgOnCleanup({ id: org.id });
-    await page.request.post(`${API_BASE_URL}/api/v1/orgs/${org.id}/users`, {
-      headers: serverAdminHeaders,
-      data: { email: adminEmail, display_name: "E2E Lifecycle Admin", password: PASSWORD, role: "org_admin" },
-    });
-
-    await loginAs(page, adminEmail, PASSWORD);
-    const adminToken = await page.evaluate(() => localStorage.getItem("reqtrack_token"));
-    const headers = { Authorization: `Bearer ${adminToken}` };
-    for (const key of ["context_strategy", "decisions"]) {
-      const enabled = await page.request.put(`${API_BASE_URL}/api/v1/orgs/${org.id}/modules/${key}`, { headers, data: { enabled: true } });
-      expect(enabled.ok()).toBeTruthy();
-    }
-    const project = await (await page.request.post(`${API_BASE_URL}/api/v1/projects`, {
-      headers, data: { organization_id: org.id, name: projectName, summary: "" },
-    })).json();
 
     const types = await (await page.request.get(`${API_BASE_URL}/api/v1/projects/${project.id}/modules/context_strategy/pain-point-types`, { headers })).json();
     const painPoint = await (await page.request.post(`${API_BASE_URL}/api/v1/projects/${project.id}/modules/context_strategy/pain-points`, {
@@ -92,6 +98,10 @@ test.describe("Lifecycles: project configuration and organisation requirement", 
       await page.getByRole("dialog", { name: "Approve this Decision?" }).getByRole("button", { name: "Approve" }).click();
       await expectCurrentStep(page, "Approved");
     });
+  });
+
+  test("the organisation requires Triaged, which locks the project's row until an exemption lifts it", async ({ page }) => {
+    const { org, project, projectName } = await createOrgAndProject(page, "requirement");
 
     await test.step("the organisation requires Triaged, which locks the project's row", async () => {
       await page.goto(`/orgs/${org.id}/admin`);

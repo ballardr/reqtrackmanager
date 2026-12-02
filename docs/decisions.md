@@ -17002,7 +17002,7 @@ A project created from a template now receives everything the template is config
 
 **Decided by: User** — combine the Module 7 (Traceability) and Module 8 (Governance) plans into one module with sub-components so a project can use only some parts. The earlier "should Governance and Traceability be one module" question was settled as separate; this reverses it. The user then answered the plan's open questions one by one; every answer is tabulated in the plan's Decisions section.
 
-- **Plan.** `docs/plans/module-07-traceability-and-governance-plan.md` replaces both former plans (18 phases; Governance half first, each half releasable alone). Module key `traceability`, display name "Traceability & Governance"; Module 8 is no longer a separate number. The index, the Module 4, 5, 6 and 9 plans and the docs website roadmap point to it.
+- **Plan.** `docs/plans/completed/module-07-traceability-and-governance-plan.md` replaces both former plans (18 phases; Governance half first, each half releasable alone). Module key `traceability`, display name "Traceability & Governance"; Module 8 is no longer a separate number. The index, the Module 4, 5, 6 and 9 plans and the docs website roadmap point to it.
 - **Dependency narrowed.** "Traceability requires Governance" is now only: the "Required" enforcement level is enforced while `baseline_policies` is enabled and is labelled "not enforced" otherwise. A generic `requires` field on `ModuleSubComponentDefinition` carries the hard edges that remain inside the module.
 - **Engine extracted from existing code (User).** A first read found approval implemented in five places (Requirements, Decisions, Context & Strategy, Compliance, Risk) and review in two (Requirements, Risk). The engine generalises them and each type moves onto it in its own verified step, the default policy being today's behaviour; Compliance approval stays with the Compliance module unless Phase 0 decides otherwise (overview §37).
 - **One hierarchy mechanism (User).** Requirement types are an ordered vocabulary only; hierarchy of any depth is traceability rules. Module 5 Phase 1 (Requirement Types) moved into this module as the `requirement_types` sub-component.
@@ -20383,7 +20383,7 @@ No timeout was raised, no retry or database reseed was used as a fix, and no che
 
 ## Module 7 (Traceability & Governance) Phase 0: audit and design decisions (2026-11-25)
 
-Read-only audit of the existing approval, review, lifecycle and baseline code. No code changed. The full results are in `docs/plans/module-07-traceability-and-governance-plan.md` (Phase 0, Results 1 to 7).
+Read-only audit of the existing approval, review, lifecycle and baseline code. No code changed. The full results are in `docs/plans/completed/module-07-traceability-and-governance-plan.md` (Phase 0, Results 1 to 7).
 
 - **Lifecycle and approval separation already exist (Decided by: User).** Phase 2 extends `LifecycleDefinition` and `services/lifecycles.py` (registering Requirement and Change Request) and adds no second transition table and no custom states. Phase 3 is one approval check seam plus approver roles, with no quorum.
 - **Engine seams are core services (Decided by: Agent).** Requirements and baselining are core and Governance can be off, so each seam lives in `services/` with today's behaviour as the default and the module registers resolvers; no core file imports from the module.
@@ -21775,3 +21775,50 @@ No finding in the remaining areas:
 ### SOC 2 (identify, verify, remediate)
 
 Identify: token reach through bundle import; the new route surface; dependency advisories published since Phase 19. Verify: the tests above, the scans and the caller-by-caller read. Remediate: finding 1 fixed with its policy and website text; dependencies updated. No Known Gap opened or closed.
+
+## Module 7 (Traceability & Governance) Phase 33: local CI test review (2026-12-02)
+
+Scope: every job in `.github/workflows/` run locally against the branch, never by pushing and reading GitHub runs. **Decided by: Agent** for the method (the commands each job runs, run directly, because `act` cannot run the Docker-in-Docker jobs on a Mac and the `type=gha` build cache does not exist locally). **Decided by: User** for the Playwright scope (2026-12-02, asked mid-phase: run the specs this branch added or changed, not the whole suite).
+
+### Results
+
+| Job | Result |
+|---|---|
+| `static-analysis` (Bandit high, Semgrep error packs) | 0 findings, 0 findings |
+| `secret-scan` (Gitleaks, history and a copy of the tracked and untracked files) | No leaks (892 commits) |
+| `frontend-shard` and `frontend` (lint, type-check and build, Mermaid lazy check, Storybook merged from three shards) | Pass: 742 files, 5,995 stories. Two earlier full runs each failed one to two stories (below) |
+| `backend-tests` (pytest `-n 4` shuffled, 95.96% coverage, ruff, mypy, converter tests, backup tool tests, promtool, perf scrub) | Pass after four fixes (below): 10,025 passed first run, the four failures then passed; ruff and mypy clean; converter 31 passed; backup tests 446 passed; alert rules pass |
+| `e2e-tests` (Playwright) | Serial project 30 passed. The 33 spec files this branch added or changed: 111 tests passed with CI's retry setting (none flaky). The MCP server suite (68 passed, 5 skipped) and its lint pass |
+| `dependency-scan` | `pip-audit` (three requirement files) and `npm audit` (frontend, Playwright, documentation site): no findings |
+| `licences` | 1,677 packages and 16 system components pass |
+| `docs` | Links, comment style, health probes, type-check, skill download build and the site build pass |
+| `image-scan` | Docs image smoke test passes (home, nested page, 404 for a missing page); Trivy 0.75.0, fixable HIGH and CRITICAL, all six images clean |
+| `restore-test` | Pass on the second run: positive restore, recovery without the key, forced credential reset (a locked-out administrator let back in from the command line), and the five injected faults (deleted row, deleted object, wrong key, damaged repository, unmarked account) each caught. The first run failed one case only because the Docker disk was full |
+
+### Skipped, with the reason
+
+- **E2E, the specs this branch did not touch (about 730 tests).** By the user's choice; CI's three shards run them.
+- **`cla`**: pull requests only, and it reads the GitHub API for the pull request's authors.
+- **`publish-badges`, `docker-publish`, `docs-deploy`, `images-gate`**: push to `main` or registry and Pages credentials.
+- **`version` and `docker-build`**: GitVersion and the arm64 legs need the registry and a native arm64 runner; the images themselves were built and scanned above.
+- **`flake-hunt` and `dynamic-scan`**: scheduled workflows, not part of the pull request pipeline.
+
+### Defects found and fixed
+
+| # | Finding | Fix |
+|---|---|---|
+| 1 | **The credential recovery command line failed to start** (`python -m app.cli.credentials`): the services import each other in a cycle through the module registry, and the command's first import was a service. An operator whose administrators were locked out could not issue a link. `test_dr_verify` caught it; the restore test's credential-recovery check passes with the fix. | `app/cli/credentials.py` imports `app.modules` first. A test starts the command in a fresh interpreter. |
+| 2 | `test_profiling` listed the project-owned profile API (`/modules/traceability/own-profiles`) as developer profiling. | The test exempts the module's own routes by their prefix. |
+| 3 | `test_create_evidence_linked_to_requirement_and_action` used the fixed expiry date 2027-01-01, which became "expiring soon" within 30 days of the test run. | Dates are relative to today. |
+| 4 | `test_project_import_statements_per_requirement_stay_small` divided the import's total statements, including its fixed set-up cost (about 200, one lookup per module and project setting), by the number of requirements; the module set had grown the fixed part past the limit. The marginal cost is 4 statements per requirement. | The test imports a 5-requirement and a 30-requirement bundle and bounds the added statements per added requirement (the limit stays 9). |
+| 5 | Storybook: three stories (two in the decision form with group pickers, one in the decision template form, across two full runs) timed out at 15 s in full runs and passed alone in about 1.4 s, including under full CPU load. Full runs were five to seven times slower than isolated runs; the stories open Markdown editors, whose code is fetched on first use, and only nine story files preloaded it. | The preview preloads the editor code for every story; the nine per-file declarations are removed. After this change the full suite passed. A cause beyond the host's load was not isolated, so this is recorded as the most probable remedy rather than a proven one |
+| 6 | Playwright `lifecycle-states`: one test of four sequential steps used 25 of its 30 s and timed out in a loaded run. | Split into two independent tests (about 15 s and 12 s) with a shared set-up; the administrator email and project name carry the test's label so two tests started together cannot collide. |
+
+### Not fixed, with the reason
+
+- Two Playwright specs (`traceability-sub-component-requires`, `project-admin-structural`) each failed once in a run at two workers and passed on every re-run, alone and in the full set, with no change. The two `project-admin-structural` failures were at the same moment on both workers, which is the host-wide connection stall the Playwright configuration documents and CI answers with two retries. No code defect was found; they are named here so a repeat is recognised.
+- The first image scan failed because the local Docker disk filled during parallel `--no-cache` builds (`no space left on device`, which also failed one restore-test case). After pruning the build cache, the scan and the restore test were run again, one at a time.
+
+### SOC 2
+
+No control changed. Finding 1 restores the credential recovery command line, the way back in after a restore or a lockout, on the current code.

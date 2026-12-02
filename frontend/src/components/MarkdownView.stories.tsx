@@ -1,11 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fireEvent, waitFor, within } from "storybook/test";
 
-import { loadMarkdownEditors } from "../testing/lazyEditors";
 import { MarkdownView } from "./MarkdownView";
 
 /** Markdown text as read-only content: what it formats, what it refuses, and how a diagram is drawn. */
-const meta: Meta<typeof MarkdownView> = { title: "Components/MarkdownView", component: MarkdownView, loaders: [loadMarkdownEditors] };
+const meta: Meta<typeof MarkdownView> = { title: "Components/MarkdownView", component: MarkdownView };
 export default meta;
 
 type Story = StoryObj<typeof MarkdownView>;

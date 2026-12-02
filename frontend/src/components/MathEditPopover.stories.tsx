@@ -2,11 +2,10 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
-import { loadMarkdownEditors } from "../testing/lazyEditors";
 import { MathToolbarButton } from "./MathEditPopover";
 
 /** The equation panel and the toolbar buttons that open it. */
-const meta: Meta = { title: "Components/MathEditPopover", loaders: [loadMarkdownEditors] };
+const meta: Meta = { title: "Components/MathEditPopover" };
 export default meta;
 
 type Story = StoryObj;

@@ -43,6 +43,7 @@ from collections.abc import Sequence
 
 from sqlalchemy import select
 
+import app.modules  # noqa: F401  # registers every module before the services load; the services import each other in a cycle that only resolves from this order
 from app.database import SessionLocal
 from app.models.organization import Organization
 from app.services import credential_reset
