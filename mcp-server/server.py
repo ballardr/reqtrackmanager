@@ -3236,6 +3236,8 @@ class _ModuleToolParam:
     description: str
     location: str  # "path" | "query" | "body" — the backend manifest's "in" key.
     nullable: bool = False  # a body parameter that accepts an explicit JSON null (clears a field, follows an ancestor).
+    enum: tuple = ()  # the closed set of values the backend's request model accepts, when it has one.
+    items: dict | None = None  # the schema of an array parameter's elements, when the backend's model states it.
 
 
 @dataclass(frozen=True)
@@ -3266,11 +3268,16 @@ _SCHEMA_FOR_DECLARED_TYPE: dict[str, dict] = {
 def _property_schema(param: _ModuleToolParam) -> dict:
     """The JSON Schema of one declared parameter: a JSON Schema type passes through, a known alias (`uuid`, `date`,
     `datetime`) becomes a formatted string and any other value leaves the type unconstrained, so a tool is never
-    rejected by a client for a type name it does not know. A nullable body parameter also accepts `null`."""
+    rejected by a client for a type name it does not know. The backend's closed vocabulary becomes `enum` and an
+    array's element shape `items`. A nullable body parameter also accepts `null`."""
     if param.type in _JSON_SCHEMA_TYPES:
         schema: dict = {"type": param.type}
     else:
         schema = dict(_SCHEMA_FOR_DECLARED_TYPE.get(param.type, {}))
+    if param.enum:
+        schema["enum"] = list(param.enum)
+    if param.type == "array" and param.items:
+        schema["items"] = param.items
     if param.nullable and param.location == "body":
         schema = {"anyOf": [schema, {"type": "null"}]}
     schema["description"] = param.description
@@ -3282,10 +3289,12 @@ def _json_schema_for_params(params: tuple[_ModuleToolParam, ...]) -> dict:
     its manifest-declared params — a JSON Schema object whose property types
     are all valid JSON Schema, since real validation happens at the backend
     endpoint this tool proxies to (the same single source of truth every
-    other request already goes through), not here."""
+    other request already goes through), not here. No other property is
+    accepted (`additionalProperties: false`): `_DeclarativeModuleTool.run`
+    refuses an argument the schema does not name instead of dropping it."""
     properties = {param.name: _property_schema(param) for param in params}
     required = [param.name for param in params if param.required]
-    return {"type": "object", "properties": properties, "required": required}
+    return {"type": "object", "properties": properties, "required": required, "additionalProperties": False}
 
 
 class _DeclarativeModuleTool(Tool):
@@ -3301,6 +3310,13 @@ class _DeclarativeModuleTool(Tool):
         path = self.spec.path_template
         query: dict = {}
         body: dict = {}
+        unknown = sorted(set(arguments) - {param.name for param in self.spec.params})
+        if unknown:
+            accepted = ", ".join(param.name for param in self.spec.params) or "none"
+            raise ValueError(
+                f"Unknown argument(s) {', '.join(repr(name) for name in unknown)} for tool {self.name!r}; "
+                f"it accepts: {accepted}."
+            )
         for param in self.spec.params:
             value = arguments.get(param.name)
             if value is None:
@@ -3348,6 +3364,7 @@ def _parse_module_tool_manifest(entries: list[dict]) -> list[_ModuleToolSpec]:
                 _ModuleToolParam(
                     name=p["name"], type=p["type"], required=bool(p["required"]),
                     description=p.get("description", ""), location=p["in"], nullable=bool(p.get("nullable", False)),
+                    enum=tuple(p.get("enum") or ()), items=p.get("items") or None,
                 )
                 for p in entry.get("params", [])
             )

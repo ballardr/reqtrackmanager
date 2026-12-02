@@ -21822,3 +21822,21 @@ Scope: every job in `.github/workflows/` run locally against the branch, never b
 ### SOC 2
 
 No control changed. Finding 1 restores the credential recovery command line, the way back in after a restore or a lockout, on the current code.
+
+## Platform review December 2026, Phase 1: valid MCP input schemas
+
+**Status:** done. **Decided by:** Agent, within the plan's phase 1 scope.
+
+| # | Decision | Reason | Decided by |
+| --- | --- | --- | --- |
+| 1 | The `uuid`, `date` and `datetime` aliases and the `nullable` flag were already on `main`; this phase adds the rest of the contract: `enum`, `items`, model-derived `null`, closed objects and refused unknown arguments | The first two were fixed when the traceability tools were verified with an AI client; the remainder is what a validating client and a careless caller still hit | Agent |
+| 2 | `enum`, `items` and body `nullable` are read from the route's request models (`modules/mcp_param_schema.py`), never added to a declaration | A second copy drifts from the model; 66 enums, 32 array shapes and 248 nullable parameters resolve today without editing any module | Agent |
+| 3 | A model-derived `null` widens what a client is told, not what the backend accepts. A body field the model types `X \| None` now accepts an explicit `null`, which the proxy sends instead of dropping | Omitting and sending `null` are the same to a create route; for a route that treats an omitted field as unchanged, `null` is the only way to clear it | Agent |
+| 4 | `enum` is attached only where every member has the declared scalar kind; a union of several non-null branches yields no hint | A client is never told something narrower than the model accepts | Agent |
+| 5 | Every module tool schema is closed (`additionalProperties: false`) and `_DeclarativeModuleTool.run` raises an error naming the unknown arguments and the accepted ones | A misspelt optional argument (`stauts`) was dropped silently and the call succeeded without the change | Agent |
+| 6 | A tool declaring a parameter type outside `MCP_PARAM_TYPES` is excluded (logged); `test_every_declared_tool_resolves_into_the_manifest` fails for any declared tool the manifest drops | A missing tool gives a client no signal; a failing test does | Agent |
+| 7 | The meta-schema test (2020-12) lives in `mcp-server/tests/test_input_schemas.py` and covers the hand-written tools and a fixture of every parameter shape; the backend tests cover the manifest the schemas are built from. `jsonschema` is used through `mcp`'s own dependency, not added to the backend | The schema is built in `mcp-server`, where FastMCP is installed; the backend image needs no new package | Agent |
+
+Files: `backend/app/modules/mcp_param_schema.py`, `backend/app/modules/registry.py`, `mcp-server/server.py`, `backend/tests/test_module_mcp_tool_params.py`, `mcp-server/tests/test_input_schemas.py`, `docs/modules.md`, `docs/mcp-server.md`.
+
+**Security (identify, verify, remediate):** the change only describes the proxied routes' own models and refuses more input, so no authorization, scope or audit path changes. The proxy still forwards only declared parameters, and the route validates every value. No control in `docs/soc2/policies/` changes.

@@ -32,6 +32,7 @@ from sqlalchemy.orm import DeclarativeBase, Session
 
 from app.config import get_settings
 from app.models.enums import LinkFlow, LinkNestingScope
+from app.modules.mcp_param_schema import MCP_PARAM_TYPES, apply_hints, derive_param_hints
 from app.modules.seams import (
     ApprovalGateDefinition,
     BaselineCheckProvider,
@@ -430,9 +431,12 @@ class McpToolDefinition:
             and `nullable` may be omitted). A body parameter declared
             `nullable` accepts an explicit JSON `null` (a value that clears a
             field or follows an ancestor); any other parameter given `null` is
-            treated as left out. `type` is a JSON-Schema display hint, not a security
-            boundary; the proxied endpoint validates. A malformed entry
-            excludes only that parameter (logged).
+            treated as left out. `type` is one of `MCP_PARAM_TYPES` (a tool with
+            another type is excluded, logged); it is a JSON-Schema display hint,
+            not a security boundary, and the proxied endpoint validates. The
+            `enum`, `items` and `nullable` details are read from the route's own
+            request models (`mcp_param_schema`), never declared here. A malformed
+            entry excludes only that parameter (logged).
     """
 
     name: str
@@ -738,6 +742,8 @@ def build_mcp_tool_manifest() -> list[ResolvedMcpTool]:
                 continue
 
             valid_params: list[dict] = []
+            unknown_type = False
+            hints = derive_param_hints(route)
             for param in tool.params:
                 try:
                     param_name = str(param["name"])
@@ -751,6 +757,13 @@ def build_mcp_tool_manifest() -> list[ResolvedMcpTool]:
                         definition.key, tool.name, param,
                     )
                     continue
+                if param_type not in MCP_PARAM_TYPES:
+                    logger.warning(
+                        "Module %r's MCP tool %r declares param %r with the unknown type %r; excluding the tool",
+                        definition.key, tool.name, param_name, param_type,
+                    )
+                    unknown_type = True
+                    break
                 if location not in _VALID_MCP_TOOL_PARAM_LOCATIONS:
                     logger.warning(
                         "Module %r's MCP tool %r declares param %r with an unrecognised "
@@ -759,12 +772,17 @@ def build_mcp_tool_manifest() -> list[ResolvedMcpTool]:
                     )
                     continue
                 valid_params.append(
-                    {
-                        "name": param_name, "type": param_type, "required": required,
-                        "in": location, "description": str(param.get("description", "")),
-                        "nullable": bool(param.get("nullable", False)),
-                    }
+                    apply_hints(
+                        {
+                            "name": param_name, "type": param_type, "required": required,
+                            "in": location, "description": str(param.get("description", "")),
+                            "nullable": bool(param.get("nullable", False)),
+                        },
+                        hints.get((location, param_name)),
+                    )
                 )
+            if unknown_type:
+                continue
 
             resolved.append(
                 ResolvedMcpTool(
