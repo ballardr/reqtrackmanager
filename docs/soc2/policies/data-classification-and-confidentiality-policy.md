@@ -65,7 +65,7 @@ flowchart LR
 - **Personal data in record files**: `backend/app/services/record_policy.py` (policy resolution and audited changes), `backend/app/services/record_tables.py::resolve_export_columns` (the single column filter), `backend/app/routers/system/record_policy.py` and `backend/app/routers/orgs/record_policy.py` (admin APIs), `backend/app/routers/org_record_tables.py` (the organisation-level export and import, same resolver); tested by `backend/tests/test_record_policy.py` (server default x organisation override x permission), `backend/app/modules/stakeholders/tests/test_stakeholders_record_tables.py` (the Stakeholder and Engagement columns stay tagged; a fresh install leaks none of them), `backend/tests/test_org_record_tables.py` (the same rule on the organisation-level lists, with the organisation-level grant) and `tests/playwright/tests/e2e-workflows/personal-data-policy.spec.ts`.
 - **Performance results**: `perf/lib/scrub.py` (allowlist and pattern scan), `perf/lib/hostinfo.py` (generic host fields only), `perf/lib/bundle.py` (archive with owners and times normalised); tested by `backend/tests/test_perf_runner.py`.
 - **Secret redaction**: `backend/app/main.py::redact_sensitive_validation_errors`.
-- **Password hashing**: `backend/app/security.py` (bcrypt via `passlib`).
+- **Password hashing**: `backend/app/security.py` (bcrypt).
 - **Tested confidentiality boundary**: `backend/tests/test_permission_matrix.py`, `backend/tests/test_rbac.py`, and the negative-path cross-org tests in `backend/tests/test_access_review.py` (a non-admin gets 403; an admin of a *different* org gets 403).
 
 ## Known Gaps / Exceptions

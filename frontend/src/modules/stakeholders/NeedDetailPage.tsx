@@ -161,6 +161,7 @@ export function NeedDetailPage() {
 
   return (
     <DetailLayout
+      record={projectId ? { projectId, artefactType: "stakeholder_need", artefactId: need.id } : undefined}
       activity={projectId ? <RecordActivity projectId={projectId} artefactType="stakeholder_need" artefactId={need.id} refreshToken={recordActivityKey(need)} /> : undefined}
       aside={
         <ArtefactLinksPanel

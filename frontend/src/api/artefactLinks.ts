@@ -13,6 +13,7 @@
  * end in its own project, so nothing here decides what a user may see.
  */
 import { api } from "./client";
+import { notifyRecordRelationsChanged } from "./recordChanges";
 
 export type LinkFlow = "none" | "forward_is_upstream" | "forward_is_downstream";
 export type LinkGraphFlow = "upstream" | "downstream" | "related";
@@ -178,6 +179,8 @@ export interface ArtefactLinksApi {
   /** Creates every link or none (a create form's quick-link chips); a refusal names which link failed. */
   createMany(projectId: string, type: string, id: string, links: NewArtefactLink[]): Promise<void>;
   remove(projectId: string, type: string, id: string, linkId: string): Promise<void>;
+  /** Confirms a carried-over link: removes its note, so it counts as a link a person stands behind. */
+  confirm(projectId: string, type: string, id: string, linkId: string): Promise<void>;
 }
 
 function base(projectId: string, type: string, id: string): string {
@@ -221,11 +224,18 @@ export const artefactLinksApi: ArtefactLinksApi = {
   projects: (projectId) => api.get<LinkCandidateProjects>(`/api/v1/projects/${projectId}/link-candidate-projects`),
   create: async (projectId, type, id, link) => {
     await api.post(`${base(projectId, type, id)}/links`, link);
+    notifyRecordRelationsChanged();
   },
   createMany: async (projectId, type, id, links) => {
     await api.post(`${base(projectId, type, id)}/links/bulk`, { links });
+    notifyRecordRelationsChanged();
   },
   remove: async (projectId, type, id, linkId) => {
     await api.delete(`${base(projectId, type, id)}/links/${linkId}`);
+    notifyRecordRelationsChanged();
+  },
+  confirm: async (projectId, type, id, linkId) => {
+    await api.post(`${base(projectId, type, id)}/links/${linkId}/confirm`);
+    notifyRecordRelationsChanged();
   },
 };

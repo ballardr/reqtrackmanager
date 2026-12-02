@@ -224,7 +224,7 @@ export function ProjectPainPointsPage() {
     },
   ];
 
-  const shown = useOptionalColumns("context_pain_points", columns);
+  const shown = useOptionalColumns("context_pain_points", columns, { projectId, artefactType: "pain_point", rows: painPoints, rowId: (p) => p.id });
 
   if (!projectId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;
@@ -329,7 +329,7 @@ export function ProjectPainPointsPage() {
               onChange={(next) => setIntentional(next ? "only" : "")}
             />
             <ProjectScopeFilter scope={projectScope} />
-            {projectId && <TagFilterField projectId={projectId} filter={tagFilter} />}
+            {projectId && <TagFilterField projectId={projectId} artefactType="pain_point" filter={tagFilter} />}
             <SortField list={listSort} columns={columns} />
             <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
           </FilterPanel>

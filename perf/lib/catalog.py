@@ -97,6 +97,15 @@ CATALOG: dict = {
         ScenarioSpec("export_by_type", "heavy", "each other record type's list as a CSV", users_quick=(1,), users_full=(1,), min_requests=3, heavy=True),
         ScenarioSpec("import_preview_by_type", "heavy", "preview of a CSV import of each other importable type's own export", users_quick=(1,), users_full=(1,), min_requests=2, heavy=True, max_requirements=IMPORT_ROW_LIMIT),
         ScenarioSpec("org_bundle_export", "heavy", "the whole organisation's export bundle (every project, with the links)", users_quick=(1,), users_full=(1,), min_requests=1, max_seconds=1800, heavy=True),
+        ScenarioSpec("governance_health", "read", "a project's governance health computed on demand, and its settings", users_quick=(2,), users_full=(1, 4)),
+        ScenarioSpec("traceability_status", "read", "a list page's traceability statuses and link columns, a record's results, the orphan filter and a whole type's status", users_quick=(2,), users_full=(1, 4)),
+        ScenarioSpec("traceability_matrix", "read", "matrix views at depth and across types, a grid and the coverage view", users_quick=(1,), users_full=(1, 4), min_requests=10),
+        ScenarioSpec("traceability_matrix_export", "heavy", "matrix files, which enumerate every row", users_quick=(1,), users_full=(1,), min_requests=3, heavy=True),
+        ScenarioSpec("traceability_changes", "write", "link then status, an exception request and a checked approval", users_quick=(2,), users_full=(1, 4)),
+        ScenarioSpec("traceability_baseline", "heavy", "baseline check previews and refused manual and stage baselines", users_quick=(1,), users_full=(1,), min_requests=4, heavy=True),
+        ScenarioSpec("governance_health_checks", "read", "on-demand governance health with every baseline check enabled", users_quick=(1,), users_full=(1, 4), min_requests=3),
+        ScenarioSpec("governance_health_snapshot", "read", "reading and recomputing a stored governance health snapshot", users_quick=(2,), users_full=(1, 4)),
+        ScenarioSpec("traceability_cross_project", "read", "a parent's traceability over its descendants", users_quick=(1,), users_full=(1, 4), min_requests=8, needs_nested=True),
         ScenarioSpec("project_scope", "read", "a parent's widened list and dashboard over its descendants", users_quick=(2,), users_full=(1, 4), needs_nested=True),
         ScenarioSpec(
             "capacity", "capacity", "steps the number of simulated connections up until the stack saturates or fails (one tier)",
@@ -145,8 +154,8 @@ def scenarios_for(mode: str, *, allow_heavy: bool, nested: bool, soak: bool) -> 
         chosen.append(name)
     if mode == "full" and soak and allow_heavy:
         chosen.append("soak")
-    if mode == "quick" and nested and "project_scope" not in chosen:
-        chosen.append("project_scope")
+    if mode == "quick" and nested:
+        chosen.extend(n for n in ("project_scope", "traceability_cross_project") if n not in chosen)
     return chosen
 
 

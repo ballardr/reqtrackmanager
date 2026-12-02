@@ -7,8 +7,8 @@ import { useAuth } from "../context/AuthContext";
  * (`column_choice_<key>`), so the choice follows them between browsers.
  *
  * The stored value is the list of shown column ids; no stored value means the list's defaults. A stored id that
- * is no longer a column (one removed in a later release) is ignored rather than trusted, and a column added
- * later is shown only if the defaults show it.
+ * is no longer a column (one removed in a later release) is ignored rather than trusted. With a stored value, a column
+ * added later is not shown until the person chooses it.
  *
  * @param key Names the list, e.g. `report_setup_project`.
  * @param allIds Every optional column the list offers now.

@@ -22,6 +22,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.orm.exc import ObjectDeletedError, StaleDataError
 
 from app import profiling
 from app.body_limit import BodySizeLimitMiddleware
@@ -58,6 +59,7 @@ from app.routers import (
     pats,
     placements,
     policies,
+    project_definitions,
     project_link_types,
     projects,
     record_comments,
@@ -76,6 +78,7 @@ from app.routers import (
     report_snippets,
     reports,
     requirement_aliases,
+    requirement_types,
     requirements,
     reviews,
     scim,
@@ -85,7 +88,7 @@ from app.routers import (
     tags,
     ws,
 )
-from app.services import markdown_fields, pubsub, report_font_catalogue, secret_keys
+from app.services import markdown_fields, pubsub, reading_terms, report_font_catalogue, secret_keys
 from app.services.bootstrap import run_bootstrap
 from app.services.client_date import reset_client_date, set_client_date
 from app.services.disk_monitor import run_disk_monitor_loop
@@ -259,6 +262,37 @@ async def redact_sensitive_validation_errors(request: Request, exc: RequestValid
     return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, content={"detail": jsonable_encoder(errors)})
 
 
+@app.exception_handler(ObjectDeletedError)
+async def record_deleted_during_request(request: Request, exc: ObjectDeletedError) -> JSONResponse:
+    """Answers a request whose record another request deleted while it ran.
+
+    Args:
+        request: The request that lost the record.
+        exc: The failed reload of the deleted row.
+
+    Returns:
+        A 404 response. The occurrence is logged, as the same error from one request's own deletion is a defect.
+    """
+    logger.warning("Record deleted during a request: %s %s: %s", request.method, request.scope["route"].path, exc)
+    return JSONResponse(status_code=status.HTTP_404_NOT_FOUND, content={"detail": "The record no longer exists."})
+
+
+@app.exception_handler(StaleDataError)
+async def record_changed_during_request(request: Request, exc: StaleDataError) -> JSONResponse:
+    """Answers a write to a row another request changed or deleted while this one ran.
+
+    Args:
+        request: The request whose write matched no row.
+        exc: The failed update or delete.
+
+    Returns:
+        A 409 response; nothing of the request is stored.
+    """
+    logger.warning("Stale write: %s %s: %s", request.method, request.scope["route"].path, exc)
+    detail = "The record was changed or removed by another request. Reload and try again."
+    return JSONResponse(status_code=status.HTTP_409_CONFLICT, content={"detail": detail})
+
+
 @app.exception_handler(InvalidTokenError)
 async def invalid_token_response(request: Request, exc: InvalidTokenError) -> JSONResponse:
     """Answers a dead-token 401 with the usual `detail` text plus the stable `code` the client reads as "session over".
@@ -321,6 +355,19 @@ async def client_date_middleware(request: Request, call_next):
         return await call_next(request)
     finally:
         reset_client_date(token)
+
+
+@app.middleware("http")
+async def reading_terms_middleware(request: Request, call_next):
+    """Gives each request its own record type terminology, empty until an access check for the path's project passes.
+
+    See `services.reading_terms`.
+    """
+    token = reading_terms.begin_request(request.url.path)
+    try:
+        return await call_next(request)
+    finally:
+        reading_terms.end_request(token)
 
 
 #: The HTTP methods the metrics label by name; any other request method is recorded as `OTHER`.
@@ -396,6 +443,7 @@ app.include_router(artefact_links.router)
 app.include_router(placements.router)
 app.include_router(lifecycles.org_router)
 app.include_router(lifecycles.project_router)
+app.include_router(project_definitions.router)
 app.include_router(approval_separation.org_router)
 app.include_router(approval_separation.project_router)
 app.include_router(requirement_aliases.org_router)
@@ -404,6 +452,8 @@ app.include_router(code_prefixes.org_router)
 app.include_router(code_prefixes.project_router)
 app.include_router(external_systems.org_router)
 app.include_router(external_systems.project_router)
+app.include_router(requirement_types.org_router)
+app.include_router(requirement_types.project_router)
 app.include_router(external_references.router)
 app.include_router(external_references.project_router)
 app.include_router(stage_workflows.org_router)

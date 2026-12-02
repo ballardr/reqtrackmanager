@@ -72,12 +72,15 @@ test.describe("System Architecture: a diagram opened from a comment link", () =>
       await expect(thread(page)).toBeVisible();
       // The view moves to the thread (an animation), so it settles on a different pan from the fit.
       await expect.poll(() => viewport(page)).not.toBe(fitted);
-      const marker = await page.getByRole("button", { name: /Comment thread by/ }).boundingBox();
-      const pane = await page.locator(".react-flow__pane").boundingBox();
-      expect(marker!.x).toBeGreaterThan(pane!.x);
-      expect(marker!.x + marker!.width).toBeLessThan(pane!.x + pane!.width);
-      expect(marker!.y).toBeGreaterThan(pane!.y);
-      expect(marker!.y + marker!.height).toBeLessThan(pane!.y + pane!.height);
+      // Polled until the animation has brought the thread's symbol wholly inside the drawing area.
+      await expect(async () => {
+        const marker = await page.getByRole("button", { name: /Comment thread by/ }).boundingBox();
+        const pane = await page.locator(".react-flow__pane").boundingBox();
+        expect(marker!.x).toBeGreaterThan(pane!.x);
+        expect(marker!.x + marker!.width).toBeLessThan(pane!.x + pane!.width);
+        expect(marker!.y).toBeGreaterThan(pane!.y);
+        expect(marker!.y + marker!.height).toBeLessThan(pane!.y + pane!.height);
+      }).toPass({ timeout: 5000 });
     });
 
     await test.step("Escape closes it and clears the link, so a reload keeps it closed", async () => {

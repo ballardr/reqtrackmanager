@@ -43,8 +43,8 @@ from app.services.rbac import (
 )
 from app.services.report_placements import Candidate, Resolved
 
-manage_org = require_permission(MANAGE_ORG_REPORT_LAYOUTS, server_admin_bypass=False)
-manage_project = require_permission(MANAGE_PROJECT_REPORT_LAYOUTS, server_admin_bypass=False)
+manage_org = require_permission(MANAGE_ORG_REPORT_LAYOUTS)
+manage_project = require_permission(MANAGE_PROJECT_REPORT_LAYOUTS)
 
 org_router = APIRouter(prefix="/api/v1/orgs/{organization_id}/report-placements", tags=["report-placements"])
 project_router = APIRouter(prefix="/api/v1/projects/{project_id}/report-placements", tags=["report-placements"])

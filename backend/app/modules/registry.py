@@ -32,6 +32,26 @@ from sqlalchemy.orm import DeclarativeBase, Session
 
 from app.config import get_settings
 from app.models.enums import LinkFlow, LinkNestingScope
+from app.modules.seams import (
+    ApprovalGateDefinition,
+    BaselineCheckProvider,
+    GovernanceSeam,
+    HealthProvider,
+    ManagedGroupProvider,
+    ModuleAdministrativePermission,
+    ModuleHold,
+    ModuleHoldProvider,
+    PolicyResolver,
+    ProfileContributor,
+    ProjectDefinitionKind,
+    RecordColumnContributor,
+    RecordListFilter,
+    RecordSubtypeResolver,
+    ReviewAdapter,
+    RuleConditionField,
+    SetupFileDefinition,
+)
+from app.services import reading_terms
 
 if TYPE_CHECKING:
     from alembic.config import Config
@@ -83,8 +103,12 @@ def scoped_memo(fn: Callable) -> Callable:
 
 @contextmanager
 def memoize_module_state() -> Iterator[None]:
-    """Caches module-availability lookups for the duration of the block. Use only around read-only code:
-    nothing inside may change module, entitlement or project settings and then rely on re-reading them."""
+    """Caches module-availability lookups, and the record summaries and links a read judges, for the duration of the
+    block. Use only around read-only code: nothing inside may change module, entitlement or project settings, records or
+    links and then rely on re-reading them. A block inside another shares the outer block's cache."""
+    if _module_state_memo.get() is not None:
+        yield
+        return
     token = _module_state_memo.set({})
     try:
         yield
@@ -155,7 +179,7 @@ class ModuleRoleDefinition:
         overridden_by: Further `(scope, role_key)` pairs of this same module
             whose grant also satisfies a check for this role (an org-wide
             `compliance_manager` needs no per-standard grant). Checked in
-            addition to the core `is_server_admin`, `OrgRole.ORG_ADMIN` and
+            addition to the core `OrgRole.ORG_ADMIN` and
             `ProjectRole.PROJECT_MANAGER` overrides. Empty by default.
         resolve_entity_organization_id: Required for a scope other than
             `"org"`/`"project"`: resolves the entity id (read from the path
@@ -228,6 +252,10 @@ class ModuleSubComponentDefinition:
             and its states). A key equal to a type name serves it implicitly.
             Core reads of a record (link graph, tags, search, record tables,
             overview) treat a type as switched off when its sub-component is.
+        requires: Keys of other sub-components of the same module this one needs. While any of them is not in effect
+            (switched off, or itself waiting on one that is) this one is not in effect either, at every tier, and
+            its own switch and stored rows are kept. The settings lists name what it is waiting on.
+            `ModuleDefinition` rejects an unknown key, a reference to itself and a cycle.
     """
 
     key: str
@@ -235,6 +263,7 @@ class ModuleSubComponentDefinition:
     default_enabled: bool = True
     organization_only: bool = False
     artefact_types: tuple[str, ...] = ()
+    requires: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -397,8 +426,11 @@ class McpToolDefinition:
             (logged). It must name an explicit `{organization_id}` or
             `{project_id}`: there is no implicit current organisation.
         params: One dict per parameter: `{"name", "type", "required", "in":
-            "path" | "query" | "body", "description"}` (`description` may be
-            omitted). `type` is a JSON-Schema display hint, not a security
+            "path" | "query" | "body", "description", "nullable"}` (`description`
+            and `nullable` may be omitted). A body parameter declared
+            `nullable` accepts an explicit JSON `null` (a value that clears a
+            field or follows an ancestor); any other parameter given `null` is
+            treated as left out. `type` is a JSON-Schema display hint, not a security
             boundary; the proxied endpoint validates. A malformed entry
             excludes only that parameter (logged).
     """
@@ -472,14 +504,15 @@ class ModuleScheduledJob:
         job_id: Short module-unique identifier; `start_scheduler` prefixes it
             with the module's `key` for APScheduler, so ids never collide.
         hour / minute: When the job runs, in the container's local time. Stagger
-            against existing jobs to avoid a load spike (not enforced).
+            against existing jobs to avoid a load spike (not enforced). An `hour` of `None` runs the job every hour,
+            at `minute` past, for a sweep that decides for itself which rows are due.
         run: A callable taking one open `Session` and performing the sweep, as
             `services.reviews.send_due_review_reminders` does;
             `start_scheduler` opens and closes the session.
     """
 
     job_id: str
-    hour: int
+    hour: int | None
     minute: int
     run: Callable[[Session], None]
 
@@ -518,6 +551,17 @@ class ModuleOrgBundleHooks:
             warnings) -> None`, called just before `import_` with the embedded
             bytes (keyed by `file_ref`). It treats every file it stores as
             untrusted input.
+        export_with_projects: Optional `(db, org, project_ref_by_id) -> dict` for
+            content that names the organisation's projects (a profile's targets
+            and exemptions): `project_ref_by_id` maps each project id to the
+            bundle's portable reference (`P-1`), and the returned sections are
+            merged into `org_json` after `export`.
+        import_with_projects: Optional `(db, org, data, project_id_by_ref, users,
+            warnings, resolutions) -> None`, called after every project of the
+            bundle has been imported, with the new project id of each bundle
+            reference (a project skipped by a merge is absent). `resolutions` is
+            `None` for a fresh organisation and a conflict-id -> value map for a
+            merge, so a hook can tell the two apart.
     """
 
     export: Callable[[Session, Organization], dict[str, Any]]
@@ -529,6 +573,14 @@ class ModuleOrgBundleHooks:
     summarize_merge: Callable[[dict[str, Any], list[dict[str, Any]], dict[str, str]], dict[str, int]] | None = None
     export_files: Callable[[Session, Organization, dict[uuid.UUID, FileAsset]], dict[str, Any]] | None = None
     import_files: Callable[[Session, Organization, dict[str, Any], dict[str, bytes], User, BundleImportWarnings], None] | None = None
+    export_with_projects: Callable[[Session, Organization, Mapping[uuid.UUID, str]], dict[str, Any]] | None = None
+    import_with_projects: (
+        Callable[
+            [Session, Organization, dict[str, Any], Mapping[str, uuid.UUID], UserResolver, BundleImportWarnings, dict[str, str] | None],
+            None,
+        ]
+        | None
+    ) = None
 
 
 @dataclass(frozen=True)
@@ -710,6 +762,7 @@ def build_mcp_tool_manifest() -> list[ResolvedMcpTool]:
                     {
                         "name": param_name, "type": param_type, "required": required,
                         "in": location, "description": str(param.get("description", "")),
+                        "nullable": bool(param.get("nullable", False)),
                     }
                 )
 
@@ -1815,6 +1868,9 @@ class LifecycleDefinition:
         record_model: The SQLAlchemy model of the type (an `id`, a `creator_id` and a `project_id`), so the approval
             separation rule can read who created a record (`services.approval_separation`). Required for a type with
             a gated state.
+        self_approval_org_admins_only: Of the people who submitted a record, only an organisation administrator may
+            approve it, always with a comment. The project and organisation approval separation settings still apply, and
+            can require another person even of an administrator.
     """
 
     label: str
@@ -1825,6 +1881,7 @@ class LifecycleDefinition:
     gated: tuple[str, ...] = ()
     entry_guard: Callable[[Session, User, Project, uuid.UUID, str], None] | None = None
     record_model: Any = None
+    self_approval_org_admins_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -1888,12 +1945,16 @@ class BaselineSnapshotProvider:
         snapshot: `snapshot(db, project, context)` returns the project's records of this type as they stand, one
             `BaselineSnapshotRecord` each, in a stable order. It reads through the module's own visibility rules and
             never flushes or commits; it runs inside the caller's transaction, so a failure stores no baseline.
+        ids: `ids(db, project, context)` returns the `item_id` of every record `snapshot` would return, without building
+            any content. The baseline checks, their preview and the governance health view read only this, so it must
+            cost a query, not a capture.
         permission: The permission atom (`services.permissions.encode_permission`) a person needs to put this type in a
             manual baseline. An automatic stage baseline is written for the person who moved the stage and is not
             subject to it.
     """
 
     snapshot: Callable[[Session, Any, BaselineSnapshotContext], list[BaselineSnapshotRecord]]
+    ids: Callable[[Session, Any, BaselineSnapshotContext], list[uuid.UUID]]
     permission: str
 
 
@@ -2437,6 +2498,8 @@ class ModuleDefinition:
             `OrgGroup`; returns a block message (the endpoint answers 400) or `None`.
         validate_org_group_deletion: Optional `(db, org_group_id)` hook run
             before an organisation group is deleted; same return contract.
+        validate_project_group_deletion: Optional `(db, project_group_id)` hook run before a project group is deleted;
+            returns a block message (the endpoint answers 409) or `None`.
         artefact_ids_in_organization: Optional `(db, organization_id)` returning
             the ids of this module's artefacts in the organisation, so
             `services.org_deletion` removes their polymorphic links, comments
@@ -2508,6 +2571,8 @@ class ModuleDefinition:
             so its records are captured in project baselines; none means not part of baselines.
         not_placeable: `{type: reason}` for a type that cannot sit in the
             component/category tree; every other type uses `artefact_placements`.
+        not_linkable: `{type: reason}` for a type whose records take no part in links: no link can be created to or
+            from one, the finder never offers it, no link type or traceability rule can name it and it has no link graph.
         not_creatable_from_links: `{type: reason}` for a type a person cannot
             author, so the Links panel never offers "Create new" for it.
         perf_generators / no_perf_generator: `PerfDatasetGenerator`s scaling a
@@ -2543,6 +2608,46 @@ class ModuleDefinition:
         mcp_guidance: Markdown guidance for AI agents on this module's MCP tools,
             embedded in the generated `module-tools.md`; required when the module
             declares MCP tools. Omit per-tool parameter lists.
+        administrative_permissions: `ModuleAdministrativePermission`s: bare permission atoms the module adds to the
+            vocabulary, held by the organisation and project roles each names (`get_module_administrative_permissions`).
+            Core's `ADMINISTRATIVE_PERMISSIONS` never names a module's atom.
+        record_subtypes: Maps an artefact type (any registered type, including a core one the module gives a sub-type)
+            to a `RecordSubtypeResolver` returning each record's sub-type key, so a rule or policy can say "a
+            Verification action" without core knowing the module (`resolve_record_subtypes`).
+        review_adapters: Maps an artefact type to the `ReviewAdapter` the review engine reads its schedule through.
+        lifecycles / no_lifecycle: `LifecycleDefinition`s for the record types that move through states, or `{type: reason}`
+            for a registered type that does not (it has no status path, or the path is a part of another record). A backend
+            test fails for a registered type with neither.
+        approval_gates: Maps a record type that has an approval gate but no lifecycle with a gated state (a record whose
+            approval state is its own column) to its `ApprovalGateDefinition`. The type then takes part in approval
+            separation and approval policy like every gated type; its endpoints call `services.approval_policy` and
+            `services.approval_separation` themselves.
+        baseline_check_providers: `BaselineCheckProvider`s run before a baseline is taken
+            (`services.governance_seams.baseline_checks_for_project`).
+        policy_resolvers: `PolicyResolver`s answering which policy applies at each core `GovernanceSeam`
+            (`services.governance_seams.resolve_policy`).
+        profile_contributors: `ProfileContributor`s: tables of policy rows a governance profile can own, counted, exported
+            and imported by the profile mechanism without per-table code (`get_profile_contributors`).
+        setup_file: `SetupFileDefinition`: the module's setup file (its configuration as named sections, exported and
+            imported with a preview by `services.setup_files`, `get_setup_files`). `None` for a module with none.
+        health_providers: `HealthProvider`s: how each of the module's record types reports its progress to the
+            governance health view (`get_health_providers`; core registers the Requirement's and the Change Request's).
+        rule_condition_fields: `RuleConditionField`s: record properties a traceability rule's "applies when" condition may
+            test (`get_rule_condition_fields`); a module adds its own (a status, a classification) with no edit to the
+            rule code.
+        record_list_filters: `RecordListFilter`s: named filters every record list offers over any record type
+            (`get_record_list_filters`, applied by `services.record_extensions`).
+        record_column_contributors: `RecordColumnContributor`s: read-only columns added to every record type's list,
+            export and record-list report (`get_record_column_contributors`).
+        stage_workflow_references: `references(db, workflow_id)` returns the names of what refers to an organisation stage
+            workflow (a governance profile that requires it), so the workflow cannot be deleted while it is referenced
+            (`get_stage_workflow_references`). `None` for a module that refers to none.
+        managed_group_providers: `ManagedGroupProvider`s: groups the module requires projects to hold, with their roles
+            (`get_managed_group_providers`; granted and locked by `services.managed_grants`).
+        hold_provider: A `ModuleHoldProvider` naming the projects in which the module stays switched on, with why
+            (`project_module_hold`).
+        definition_kinds: `ProjectDefinitionKind`s: the kinds of policy a project defines for itself that this module owns,
+            so what limits project definitions covers them (`services.project_definitions`).
     """
 
     key: str
@@ -2574,6 +2679,7 @@ class ModuleDefinition:
     on_project_created: Callable[[Session, Project, uuid.UUID], None] | None = None
     validate_org_group_member_removal: Callable[[Session, uuid.UUID, uuid.UUID], str | None] | None = None
     validate_org_group_deletion: Callable[[Session, uuid.UUID], str | None] | None = None
+    validate_project_group_deletion: Callable[[Session, uuid.UUID], str | None] | None = None
     artefact_types: tuple[str, ...] = field(default=())
     artefact_ids_in_organization: Callable[[Session, uuid.UUID], set[uuid.UUID]] | None = None
     subtype_providers: dict[str, Callable[[Session, uuid.UUID], list[str]]] = field(default_factory=dict)
@@ -2613,6 +2719,7 @@ class ModuleDefinition:
     report_snippets: tuple[ReportSnippet, ...] = field(default=())
     record_tables: dict[str, RecordTableProvider] = field(default_factory=dict)
     not_importable: dict[str, str] = field(default_factory=dict)
+    not_linkable: dict[str, str] = field(default_factory=dict)
     not_creatable_from_links: dict[str, str] = field(default_factory=dict)
     not_placeable: dict[str, str] = field(default_factory=dict)
     record_comments: dict[str, RecordCommentProvider] = field(default_factory=dict)
@@ -2626,6 +2733,84 @@ class ModuleDefinition:
     overview_widgets: dict[str, OverviewWidgetType] = field(default_factory=dict)
     org_overview_metrics: dict[str, OverviewMetric] = field(default_factory=dict)
     org_overview_widgets: dict[str, OverviewWidgetType] = field(default_factory=dict)
+    administrative_permissions: tuple[ModuleAdministrativePermission, ...] = field(default=())
+    record_subtypes: dict[str, RecordSubtypeResolver] = field(default_factory=dict)
+    review_adapters: dict[str, ReviewAdapter] = field(default_factory=dict)
+    approval_gates: dict[str, ApprovalGateDefinition] = field(default_factory=dict)
+    no_lifecycle: dict[str, str] = field(default_factory=dict)
+    baseline_check_providers: tuple[BaselineCheckProvider, ...] = field(default=())
+    policy_resolvers: tuple[PolicyResolver, ...] = field(default=())
+    profile_contributors: tuple[ProfileContributor, ...] = field(default=())
+    health_providers: tuple[HealthProvider, ...] = field(default=())
+    rule_condition_fields: tuple[RuleConditionField, ...] = field(default=())
+    record_list_filters: tuple[RecordListFilter, ...] = field(default=())
+    record_column_contributors: tuple[RecordColumnContributor, ...] = field(default=())
+    stage_workflow_references: Callable[[Session, uuid.UUID], list[str]] | None = None
+    managed_group_providers: tuple[ManagedGroupProvider, ...] = field(default=())
+    hold_provider: ModuleHoldProvider | None = None
+    definition_kinds: tuple[ProjectDefinitionKind, ...] = field(default=())
+    setup_file: SetupFileDefinition | None = None
+
+    def __post_init__(self) -> None:
+        """Rejects a sub-component `requires` list that names an unknown key, the sub-component itself or forms a cycle,
+        and a registration that names a sub-component the module does not declare.
+
+        Raises:
+            ValueError: On the first problem found, naming the module and key.
+        """
+        for artefact_type, reason in self.not_linkable.items():
+            if artefact_type not in self.artefact_types or not reason.strip():
+                raise ValueError(
+                    f"Module {self.key!r}: not_linkable {artefact_type!r} needs a type of this module and a reason."
+                )
+        declared = {sub.key: sub for sub in self.sub_components}
+        for sub in self.sub_components:
+            for needed in sub.requires:
+                if needed == sub.key:
+                    raise ValueError(f"Module {self.key!r}: sub-component {sub.key!r} cannot require itself.")
+                if needed not in declared:
+                    raise ValueError(f"Module {self.key!r}: sub-component {sub.key!r} requires unknown {needed!r}.")
+        for sub in self.sub_components:
+            if _requires_cycle(declared, sub.key):
+                raise ValueError(f"Module {self.key!r}: sub-component {sub.key!r} is part of a requires cycle.")
+        named = [(p.sub_component, "policy resolver") for p in self.policy_resolvers]
+        named += [(c.sub_component, f"baseline check {c.key!r}") for c in self.baseline_check_providers]
+        named += [(c.sub_component, f"profile contributor {c.key!r}") for c in self.profile_contributors]
+        named += [(h.sub_component, f"health provider {h.key!r}") for h in self.health_providers]
+        named += [(f.sub_component, f"rule condition field {f.key!r}") for f in self.rule_condition_fields]
+        for sub_key, what in named:
+            if sub_key is not None and sub_key not in declared:
+                raise ValueError(f"Module {self.key!r}: {what} names undeclared sub-component {sub_key!r}.")
+        check_keys = [c.key for c in self.baseline_check_providers]
+        if len(set(check_keys)) != len(check_keys):
+            raise ValueError(f"Module {self.key!r}: duplicate baseline check key.")
+        health_keys = [h.key for h in self.health_providers]
+        if len(set(health_keys)) != len(health_keys):
+            raise ValueError(f"Module {self.key!r}: duplicate health provider key.")
+        field_keys = [f.key for f in self.rule_condition_fields]
+        if len(set(field_keys)) != len(field_keys):
+            raise ValueError(f"Module {self.key!r}: duplicate rule condition field key.")
+        contributor_keys = [c.key for c in self.profile_contributors]
+        if len(set(contributor_keys)) != len(contributor_keys):
+            raise ValueError(f"Module {self.key!r}: duplicate profile contributor key.")
+        atom_keys = [a.key for a in self.administrative_permissions]
+        if len(set(atom_keys)) != len(atom_keys):
+            raise ValueError(f"Module {self.key!r}: duplicate administrative permission key.")
+
+
+def _requires_cycle(declared: Mapping[str, ModuleSubComponentDefinition], start: str) -> bool:
+    """Whether following `requires` from `start` returns to `start`."""
+    seen: set[str] = set()
+    stack = list(declared[start].requires)
+    while stack:
+        key = stack.pop()
+        if key == start:
+            return True
+        if key in seen or key not in declared:
+            continue
+        seen.add(key)
+        stack.extend(declared[key].requires)
+    return False
 
 
 # First-party modules, always loaded regardless of `allow_external_modules`.
@@ -2981,6 +3166,9 @@ def is_module_enabled_for_project(db: Session, project_id: uuid.UUID, module_key
        a module registered after the project was created reaches this tier
        (projects get rows at creation, `snapshot_project_module_state`, and
        before an org default changes, `freeze_projects_module_default`).
+    4. A module whose stored state is off is still on while a hold applies
+       (`project_module_hold`). The stored row is kept and decides again once
+       the hold is released.
 
     Write-time validation (`routers.projects.module_roles.update_project_module_enablement`)
     rejects `enabled=True` only when tier 1 is `False`. A stale override row is
@@ -3016,13 +3204,50 @@ def is_module_enabled_for_project(db: Session, project_id: uuid.UUID, module_key
         return False
 
     project_override = _project_module_override(db, project_id, module_key)
-    if project_override is not None:
-        # Floor already confirmed True above — a project's own choice is
-        # symmetric from here: it may widen past the organisation's own
-        # `default_project_enabled`, or narrow below it, either way.
-        return project_override.enabled
+    # Floor already confirmed True above — a project's own choice is
+    # symmetric from here: it may widen past the organisation's own
+    # `default_project_enabled`, or narrow below it, either way.
+    own = project_override.enabled if project_override is not None else resolve_default_project_enabled(db, organization_id, module_key)
+    # The hold is asked only when the stored state is off, so a project with the module on costs nothing more.
+    return own or project_module_hold(db, project_id, module_key) is not None
 
-    return resolve_default_project_enabled(db, organization_id, module_key)
+
+@scoped_memo
+def project_module_hold(db: Session, project_id: uuid.UUID, module_key: str) -> ModuleHold | None:
+    """What keeps `module_key` switched on in the project (`ModuleDefinition.hold_provider`), with the sub-components
+    kept on and everything they require.
+
+    The organisation's floor is not judged here: a caller that needs the effective state asks
+    `is_module_enabled_for_project`, which applies the floor first.
+
+    Args:
+        db: An active database session.
+        project_id: The project.
+        module_key: The module's registry key.
+
+    Returns:
+        The hold, or `None` when nothing keeps the module on or it declares no `hold_provider`.
+    """
+    definition = get_module(module_key)
+    if definition is None or definition.hold_provider is None:
+        return None
+    hold = definition.hold_provider.for_project(db, project_id)
+    if hold is None:
+        return None
+    return ModuleHold(hold.sources, with_required_sub_components(definition, hold.sub_components), hold.source_label)
+
+
+def with_required_sub_components(definition: ModuleDefinition, keys: Collection[str]) -> frozenset[str]:
+    """`keys` with every sub-component they `requires`, directly or indirectly."""
+    declared = {sub.key: sub for sub in definition.sub_components}
+    found: set[str] = set()
+    stack = [key for key in keys if key in declared]
+    while stack:
+        key = stack.pop()
+        if key not in found:
+            found.add(key)
+            stack.extend(declared[key].requires)
+    return frozenset(found)
 
 
 def _find_subcomponent_definition(module_key: str, subcomponent_key: str) -> ModuleSubComponentDefinition | None:
@@ -3086,12 +3311,15 @@ def is_module_subcomponent_enabled(
        -> `False`; a disabled module cascades to every sub-component.
     2. The organisation's hard floor (`resolve_org_subcomponent_state`'s
        `enabled`) is `False` -> `False`; no project value can cross it.
-    2b. The sub-component is `organization_only` -> `True`; no project row or
+    2b. The sub-component is `organization_only` -> the organisation's state; no project row or
         default is consulted.
     3. The project's own `ProjectModuleSubComponentEnablement` row. Projects
        get one at creation (`snapshot_project_module_state`) and before an org
        default changes (`freeze_projects_subcomponent_default`).
-    4. No project row -> the organisation's `default_project_enabled`.
+    4. No project row -> the organisation's `default_project_enabled`. A
+       sub-component a hold names (`project_module_hold`) is on where 3 or 4
+       would leave it off.
+    5. Whatever the result of 2b to 4, `False` while any sub-component it `requires` is not in effect.
 
     Unregistered keys resolve to `False`, not an error.
 
@@ -3104,6 +3332,16 @@ def is_module_subcomponent_enabled(
     Returns:
         The effective enabled state.
     """
+    if not is_module_enabled_for_project(db, project_id, module_key):
+        return False
+    return _project_subcomponent_in_effect(db, project_id, module_key, subcomponent_key)
+
+
+def _project_subcomponent_in_effect(
+    db: Session, project_id: uuid.UUID, module_key: str, subcomponent_key: str,
+) -> bool:
+    """Steps 2 to 5 of `is_module_subcomponent_enabled`: a sub-component's state in a project whose module is on, with
+    the module-level switch left out so a requirement can be reported separately from it."""
     # Deferred import: `app.services.rbac` imports this module at load time;
     # reuses its project -> organisation resolution helper.
     from app.services.rbac import _project_organization_id
@@ -3111,22 +3349,49 @@ def is_module_subcomponent_enabled(
     organization_id = _project_organization_id(db, project_id)
     if organization_id is None:
         return False
-    if not is_module_enabled_for_project(db, project_id, module_key):
-        return False
-
+    definition = _find_subcomponent_definition(module_key, subcomponent_key)
     org_state = resolve_org_subcomponent_state(db, organization_id, module_key, subcomponent_key)
-    if org_state is None:
+    if definition is None or org_state is None:
         return False
     org_enabled, org_default_project_enabled = org_state
     if not org_enabled:
         return False
 
-    if (definition := _find_subcomponent_definition(module_key, subcomponent_key)) and definition.organization_only:
-        return True
-    project_override = _project_subcomponent_override(db, project_id, module_key, subcomponent_key)
-    if project_override is not None:
-        return project_override.enabled
-    return org_default_project_enabled
+    if definition.organization_only:
+        own = True
+    else:
+        project_override = _project_subcomponent_override(db, project_id, module_key, subcomponent_key)
+        own = project_override.enabled if project_override is not None else org_default_project_enabled
+        if not own:
+            hold = project_module_hold(db, project_id, module_key)
+            own = hold is not None and subcomponent_key in hold.sub_components
+    return own and not unmet_subcomponent_requirements(db, project_id, module_key, subcomponent_key)
+
+
+def unmet_subcomponent_requirements(
+    db: Session, project_id: uuid.UUID, module_key: str, subcomponent_key: str,
+) -> list[ModuleSubComponentDefinition]:
+    """The sub-components `subcomponent_key` `requires` that are not in effect in the project, in declaration order.
+    The module-level switch is not counted, so a switched-off module reports none.
+
+    Args:
+        db: An active database session.
+        project_id: The project to resolve for.
+        module_key: The declaring module's registry key.
+        subcomponent_key: The sub-component whose requirements are checked.
+
+    Returns:
+        The unmet requirements; empty when it requires nothing, all are in effect or the key is unregistered.
+    """
+    definition = _find_subcomponent_definition(module_key, subcomponent_key)
+    if definition is None:
+        return []
+    unmet: list[ModuleSubComponentDefinition] = []
+    for key in definition.requires:
+        needed = _find_subcomponent_definition(module_key, key)
+        if needed is not None and not _project_subcomponent_in_effect(db, project_id, module_key, key):
+            unmet.append(needed)
+    return unmet
 
 
 def is_org_module_subcomponent_enabled(
@@ -3136,7 +3401,8 @@ def is_org_module_subcomponent_enabled(
     sub-component of an **org-scoped** artefact (e.g. Context & Strategy's
     org-level Strategy records), which has no project tier at all. The
     organisation's own hard `enabled` lever is the effective value; its
-    `default_project_enabled` only matters for projects.
+    `default_project_enabled` only matters for projects. A sub-component it `requires` that is not in effect
+    makes it not in effect.
 
     Args:
         db: An active database session.
@@ -3151,8 +3417,36 @@ def is_org_module_subcomponent_enabled(
     """
     if not is_module_enabled(db, organization_id, module_key):
         return False
+    return _org_subcomponent_in_effect(db, organization_id, module_key, subcomponent_key)
+
+
+def _org_subcomponent_in_effect(
+    db: Session, organization_id: uuid.UUID, module_key: str, subcomponent_key: str,
+) -> bool:
+    """The organisation tier of a sub-component with the module-level switch left out: its `enabled` lever and every
+    requirement in effect."""
     org_state = resolve_org_subcomponent_state(db, organization_id, module_key, subcomponent_key)
-    return org_state is not None and org_state[0]
+    return (
+        org_state is not None
+        and org_state[0]
+        and not unmet_org_subcomponent_requirements(db, organization_id, module_key, subcomponent_key)
+    )
+
+
+def unmet_org_subcomponent_requirements(
+    db: Session, organization_id: uuid.UUID, module_key: str, subcomponent_key: str,
+) -> list[ModuleSubComponentDefinition]:
+    """The organisation-tier counterpart of `unmet_subcomponent_requirements`: the requirements of `subcomponent_key`
+    that the organisation has switched off or that are themselves waiting on one."""
+    definition = _find_subcomponent_definition(module_key, subcomponent_key)
+    if definition is None:
+        return []
+    unmet: list[ModuleSubComponentDefinition] = []
+    for key in definition.requires:
+        needed = _find_subcomponent_definition(module_key, key)
+        if needed is not None and not _org_subcomponent_in_effect(db, organization_id, module_key, key):
+            unmet.append(needed)
+    return unmet
 
 
 def report_enabled_for_project(db: Session, project_id: uuid.UUID, module_key: str, report: ReportDefinition) -> bool:
@@ -3592,6 +3886,7 @@ def run_on_org_created_hooks(
             not an empty set, means "not specified").
     """
     from app.services.external_references import seed_org_defaults as seed_external_systems
+    from app.services.requirement_types import seed_org_defaults as seed_requirement_types
     from app.services.scoring import seed_missing_scoring_levels
 
     resolved_keys = (
@@ -3599,6 +3894,7 @@ def run_on_org_created_hooks(
     )
     seed_missing_scoring_levels(db, organization_id)
     seed_external_systems(db, organization_id)
+    seed_requirement_types(db, organization_id)
     for definition in get_module_registry().values():
         if definition.on_org_created is not None:
             definition.on_org_created(db, organization_id)
@@ -3663,6 +3959,25 @@ def run_org_group_deletion_hooks(db: Session, org_group_id: uuid.UUID) -> str | 
         if definition.validate_org_group_deletion is None:
             continue
         message = definition.validate_org_group_deletion(db, org_group_id)
+        if message is not None:
+            return message
+    return None
+
+
+def run_project_group_deletion_hooks(db: Session, project_group_id: uuid.UUID) -> str | None:
+    """Calls every registered module's `validate_project_group_deletion` hook, stopping at the first block message.
+
+    Args:
+        db: An active database session (read-only use).
+        project_group_id: The group about to be deleted.
+
+    Returns:
+        The first module's block message, or `None` if every module allows it.
+    """
+    for definition in get_module_registry().values():
+        if definition.validate_project_group_deletion is None:
+            continue
+        message = definition.validate_project_group_deletion(db, project_group_id)
         if message is not None:
             return message
     return None
@@ -4237,10 +4552,23 @@ def get_baseline_snapshot_providers() -> dict[str, tuple[str, BaselineSnapshotPr
     return providers
 
 
+def get_not_linkable_types() -> dict[str, str]:
+    """`{artefact type: reason}` for every type a module declared takes no part in links (no core type is among them)."""
+    reasons: dict[str, str] = {}
+    for definition in get_module_registry().values():
+        reasons.update(definition.not_linkable)
+    return reasons
+
+
+def get_linkable_artefact_types() -> set[str]:
+    """Every registered artefact type a link may name: all of them but the `not_linkable` ones."""
+    return get_all_registered_artefact_types() - set(get_not_linkable_types())
+
+
 def get_not_creatable_from_links_types() -> dict[str, str]:
     """`{artefact type: reason}` for every type the Links panel cannot offer "Create new" for: each module's
-    `not_creatable_from_links` (no core type is among them)."""
-    reasons: dict[str, str] = {}
+    `not_creatable_from_links` and every type that takes no links at all (no core type is among them)."""
+    reasons: dict[str, str] = get_not_linkable_types()
     for definition in get_module_registry().values():
         reasons.update(definition.not_creatable_from_links)
     return reasons
@@ -4279,12 +4607,33 @@ def get_scaling_probes() -> dict[str, ScalingProbe]:
 
 
 def get_lifecycles() -> dict[str, tuple[str, LifecycleDefinition]]:
-    """`{artefact type: (module key, LifecycleDefinition)}` for every type a module gave a lifecycle. A type claimed
-    twice keeps the first registration."""
-    merged: dict[str, tuple[str, LifecycleDefinition]] = {}
+    """`{artefact type: (module key, LifecycleDefinition)}` for every type with a lifecycle: the core types' (module key
+    `""`, `services.lifecycles_core`) and each module's `lifecycles`. A type claimed twice keeps the first."""
+    from app.services.lifecycles_core import CORE_LIFECYCLES
+
+    merged: dict[str, tuple[str, LifecycleDefinition]] = {t: ("", d) for t, d in CORE_LIFECYCLES.items()}
     for key, definition in get_module_registry().items():
         for artefact_type, lifecycle in definition.lifecycles.items():
             merged.setdefault(artefact_type, (key, lifecycle))
+    return merged
+
+
+def get_no_lifecycle_types() -> dict[str, str]:
+    """`{artefact type: reason}` for every type a module or core declared has no lifecycle."""
+    from app.services.lifecycles_core import CORE_NO_LIFECYCLE
+
+    reasons: dict[str, str] = dict(CORE_NO_LIFECYCLE)
+    for definition in get_module_registry().values():
+        reasons.update(definition.no_lifecycle)
+    return reasons
+
+
+def get_module_approval_gates() -> dict[str, tuple[str, ApprovalGateDefinition]]:
+    """`{record type: (module key, gate)}` for every module's `approval_gates`. A type claimed twice keeps the first."""
+    merged: dict[str, tuple[str, ApprovalGateDefinition]] = {}
+    for key, definition in get_module_registry().items():
+        for artefact_type, gate in definition.approval_gates.items():
+            merged.setdefault(artefact_type, (key, gate))
     return merged
 
 
@@ -4361,13 +4710,27 @@ _CORE_ARTEFACT_TYPE_LABELS = {
 }
 
 
+def artefact_type_enabled_for_org(db: Session, artefact_type: str, organization_id: uuid.UUID) -> bool:
+    """Organisation-level sibling of `artefact_type_enabled_for_project`, for configuration that no single project owns:
+    whether the module (and the sub-component serving the type, where there is one) is in effect for the organisation.
+    A core type is always enabled."""
+    definition = artefact_type_module(artefact_type)
+    if definition is None:
+        return True
+    serving = subcomponent_serving(definition, artefact_type)
+    if serving is not None:
+        return is_org_module_subcomponent_enabled(db, organization_id, definition.key, serving.key)
+    return is_module_enabled(db, organization_id, definition.key)
+
+
 def get_artefact_type_label(artefact_type: str) -> str:
     """The singular display name of `artefact_type`: a core type's built-in
     label, else the owning module's `artefact_type_labels` entry, else the
-    type string title-cased (`"open_question"` -> `"Open question"`)."""
+    type string title-cased (`"open_question"` -> `"Open question"`). A type the
+    project being read renames takes its name there (`services.reading_terms`)."""
     label = _CORE_ARTEFACT_TYPE_LABELS.get(artefact_type)
     if label is not None:
-        return label
+        return reading_terms.type_name(artefact_type, label)
     for definition in get_module_registry().values():
         label = definition.artefact_type_labels.get(artefact_type)
         if label is not None:
@@ -4548,11 +4911,23 @@ def get_artefact_summaries_in_project(
     definition, provider = found
     if not ids or not _artefact_type_enabled_for_project(db, definition, artefact_type, project_id):
         return {}
+    memo = _module_state_memo.get()
+    if memo is None:
+        return {s.id: s for s in _read_in_project(db, provider, project_id, ids)}
+    # A memoised read asks about the same records from several places (link columns, the orphan filter, rules).
+    known = memo.setdefault(("artefact_summaries", project_id, artefact_type), {})
+    missing = [i for i in dict.fromkeys(ids) if i not in known]
+    if missing:
+        read = {s.id: s for s in _read_in_project(db, provider, project_id, missing)}
+        known.update({i: read.get(i) for i in missing})
+    return {i: s for i, s in ((i, known[i]) for i in ids) if s is not None}
+
+
+def _read_in_project(db: Session, provider: Any, project_id: uuid.UUID, ids: Sequence[uuid.UUID]) -> list[ArtefactSummary]:
+    """The provider's summaries of the `ids` that `project_id` may see."""
     if provider.get_many_in_project is not None:
-        summaries = provider.get_many_in_project(db, project_id, list(ids))
-    else:
-        summaries = [s for s in (provider.get(db, i) for i in ids) if s is not None and s.project_id == project_id]
-    return {s.id: s for s in summaries}
+        return provider.get_many_in_project(db, project_id, list(ids))
+    return [s for s in (provider.get(db, i) for i in ids) if s is not None and s.project_id == project_id]
 
 
 def get_subtype_providers() -> dict[str, Callable[[Session, uuid.UUID], list[str]]]:
@@ -4606,6 +4981,149 @@ def get_subtypes(db: Session, organization_id: uuid.UUID, artefact_type: str) ->
     if provider is None:
         return []
     return provider(db, organization_id)
+
+
+def get_module_administrative_permissions() -> list[tuple[str, ModuleAdministrativePermission]]:
+    """Every module's `administrative_permissions` as `(module_key, atom)` in registry order. An atom whose key is
+    already claimed (by core's `ADMINISTRATIVE_PERMISSIONS` or an earlier module) is skipped, so a duplicate can never
+    widen who holds a core atom."""
+    from app.services.permissions import ADMINISTRATIVE_PERMISSIONS
+
+    taken = set(ADMINISTRATIVE_PERMISSIONS)
+    atoms: list[tuple[str, ModuleAdministrativePermission]] = []
+    for key, definition in get_module_registry().items():
+        for atom in definition.administrative_permissions:
+            if atom.key in taken:
+                logger.warning("Module %r administrative permission %r is already claimed; skipped", key, atom.key)
+                continue
+            taken.add(atom.key)
+            atoms.append((key, atom))
+    return atoms
+
+
+def get_record_subtype_resolvers() -> dict[str, tuple[str | None, RecordSubtypeResolver]]:
+    """`{artefact type: (module key or None, resolver)}` for every type whose records have a sub-type: core's own
+    (`services.record_subtypes_core`, module key `None`) plus each module's `record_subtypes`. A type claimed twice keeps
+    the first registration."""
+    from app.services.record_subtypes_core import CORE_RECORD_SUBTYPES
+
+    merged: dict[str, tuple[str | None, RecordSubtypeResolver]] = {
+        artefact_type: (None, resolver) for artefact_type, resolver in CORE_RECORD_SUBTYPES.items()
+    }
+    for key, definition in get_module_registry().items():
+        for artefact_type, resolver in definition.record_subtypes.items():
+            merged.setdefault(artefact_type, (key, resolver))
+    return merged
+
+
+def resolve_record_subtypes(
+    db: Session, project_id: uuid.UUID, artefact_type: str, record_ids: Sequence[uuid.UUID],
+) -> dict[uuid.UUID, str]:
+    """Each of `record_ids`' sub-type key (`RecordSubtypeResolver`), in bulk; a record with none is absent.
+
+    A type with no resolver, or whose owning module is not enabled for the project, gives `{}`.
+    """
+    entry = get_record_subtype_resolvers().get(artefact_type)
+    if entry is None or not record_ids:
+        return {}
+    module_key, resolver = entry
+    if module_key is not None and not is_module_enabled_for_project(db, project_id, module_key):
+        return {}
+    return resolver(db, project_id, record_ids)
+
+
+def get_review_adapters() -> dict[str, tuple[str, ReviewAdapter]]:
+    """`{artefact type: (module key, ReviewAdapter)}` for every type with a review schedule: the core types' (module key
+    `""`, `services.reviews`) and each module's `review_adapters`. A type claimed twice keeps the first."""
+    from app.services.reviews import CORE_REVIEW_ADAPTERS
+
+    merged: dict[str, tuple[str, ReviewAdapter]] = {t: ("", a) for t, a in CORE_REVIEW_ADAPTERS.items()}
+    for key, definition in get_module_registry().items():
+        for artefact_type, adapter in definition.review_adapters.items():
+            merged.setdefault(artefact_type, (key, adapter))
+    return merged
+
+
+def get_baseline_check_providers() -> list[tuple[str, BaselineCheckProvider]]:
+    """Every module's `baseline_check_providers` as `(module_key, provider)` in registry order."""
+    return [(key, provider) for key, definition in get_module_registry().items() for provider in definition.baseline_check_providers]
+
+
+def get_health_providers() -> list[tuple[str, HealthProvider]]:
+    """The health providers of every record type as `(module_key, provider)`: the core types' (module key `""`,
+    `services.health_core`) first, then each module's `health_providers` in registry order."""
+    from app.services.health_core import CORE_HEALTH_PROVIDERS
+
+    providers: list[tuple[str, HealthProvider]] = [("", p) for p in CORE_HEALTH_PROVIDERS]
+    providers.extend((key, p) for key, definition in get_module_registry().items() for p in definition.health_providers)
+    return providers
+
+
+def get_rule_condition_fields() -> dict[str, tuple[str, RuleConditionField]]:
+    """`{field key: (module key, field)}` for every `RuleConditionField` a module registers; a key claimed twice keeps the
+    first registration."""
+    merged: dict[str, tuple[str, RuleConditionField]] = {}
+    for key, definition in get_module_registry().items():
+        for condition_field in definition.rule_condition_fields:
+            if condition_field.key in merged:
+                logger.warning("Module %r rule condition field %r is already claimed; skipped", key, condition_field.key)
+                continue
+            merged[condition_field.key] = (key, condition_field)
+    return merged
+
+
+def get_record_list_filters() -> dict[str, tuple[str, RecordListFilter]]:
+    """`{filter key: (module key, filter)}` for every `RecordListFilter` a module registers; a key claimed twice keeps
+    the first registration."""
+    merged: dict[str, tuple[str, RecordListFilter]] = {}
+    for key, definition in get_module_registry().items():
+        for record_filter in definition.record_list_filters:
+            if record_filter.key in merged:
+                logger.warning("Module %r record list filter %r is already claimed; skipped", key, record_filter.key)
+                continue
+            merged[record_filter.key] = (key, record_filter)
+    return merged
+
+
+def get_record_column_contributors() -> list[tuple[str, RecordColumnContributor]]:
+    """Every module's `record_column_contributors` as `(module_key, contributor)` in registry order."""
+    return [(key, c) for key, definition in get_module_registry().items() for c in definition.record_column_contributors]
+
+
+def get_profile_contributors() -> list[tuple[str, ProfileContributor]]:
+    """Every module's `profile_contributors` as `(module_key, contributor)` in registry order."""
+    return [(key, c) for key, definition in get_module_registry().items() for c in definition.profile_contributors]
+
+
+def get_setup_files() -> list[tuple[str, SetupFileDefinition]]:
+    """Every module's `setup_file` as `(module_key, definition)` in registry order."""
+    return [(key, d.setup_file) for key, d in get_module_registry().items() if d.setup_file is not None]
+
+
+def get_module_definition_kinds() -> list[tuple[str, ProjectDefinitionKind]]:
+    """Every module's `definition_kinds` as `(module_key, kind)` in registry order (core's own kinds are
+    `services.project_definitions.CORE_KINDS`)."""
+    return [(key, k) for key, definition in get_module_registry().items() for k in definition.definition_kinds]
+
+
+def get_stage_workflow_references(db: Session, workflow_id: uuid.UUID) -> list[str]:
+    """The names of everything that refers to the organisation stage workflow, from every module that declares a
+    `stage_workflow_references` hook, in registry order."""
+    names: list[str] = []
+    for definition in get_module_registry().values():
+        if definition.stage_workflow_references is not None:
+            names.extend(definition.stage_workflow_references(db, workflow_id))
+    return names
+
+
+def get_policy_resolvers(seam: GovernanceSeam) -> list[tuple[str, PolicyResolver]]:
+    """Every module's `PolicyResolver` for `seam` as `(module_key, resolver)` in registry order."""
+    return [
+        (key, resolver)
+        for key, definition in get_module_registry().items()
+        for resolver in definition.policy_resolvers
+        if resolver.seam == seam
+    ]
 
 
 def get_all_registered_entity_scopes() -> dict[str, EntityScopeDefinition]:
@@ -4714,3 +5232,12 @@ def list_enabled_module_roles(
             if role.scope == scope:
                 result.append((definition.key, role))
     return result
+
+
+def get_managed_group_providers() -> list[tuple[str, ManagedGroupProvider]]:
+    """Every module's `managed_group_providers` as `("<module_key>:<key>", provider)` in registry order."""
+    return [
+        (f"{key}:{provider.key}", provider)
+        for key, definition in get_module_registry().items()
+        for provider in definition.managed_group_providers
+    ]

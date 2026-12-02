@@ -44,6 +44,7 @@ from app.schemas.lifecycle import (
     ProjectSeparationSet,
     ProjectSeparationsOut,
 )
+from app.services import approval_policy
 from app.services import approval_separation as separation
 from app.services.lookups import project_or_404
 from app.services.rbac import (
@@ -59,8 +60,8 @@ from app.services.rbac import (
 org_router = APIRouter(prefix="/api/v1/orgs/{organization_id}/approval-separation", tags=["approval-separation"])
 project_router = APIRouter(prefix="/api/v1/projects/{project_id}/approval-separation", tags=["approval-separation"])
 
-_manage_project = require_permission(MANAGE_PROJECT_LIFECYCLES, server_admin_bypass=False)
-_manage_org = require_permission(MANAGE_ORG_LIFECYCLES, server_admin_bypass=False)
+_manage_project = require_permission(MANAGE_PROJECT_LIFECYCLES)
+_manage_org = require_permission(MANAGE_ORG_LIFECYCLES)
 _org_member = require_org_role(*OrgRole)
 
 
@@ -81,6 +82,7 @@ def _project_response(db: Session, project: Project, user: User) -> ProjectSepar
                 artefact_type=r.gate.artefact_type, label=r.gate.label, module_key=r.gate.module_key,
                 module_name=_module_name(r.gate.artefact_type), own=r.own, chosen=r.chosen, source=r.source,
                 required=r.enforced, exempt=r.required and r.exempt, separate=r.separate,
+                self_approval_org_admins_only=r.gate.org_admins_only,
             )
             for r in separation.resolve_project_separations(db, project)
         ],
@@ -104,6 +106,7 @@ def _org_response(db: Session, org: Organization) -> list[OrgSeparationOut]:
         OrgSeparationOut(
             artefact_type=row["gate"].artefact_type, label=row["gate"].label, module_key=row["gate"].module_key,
             module_name=_module_name(row["gate"].artefact_type), required=row["required"],
+            self_approval_org_admins_only=row["gate"].org_admins_only,
             exemptions=[
                 ExemptionOut(
                     project_id=pid, project_name=projects[pid].name, project_code=projects[pid].code,
@@ -141,15 +144,26 @@ def get_project_record_status(
     project_id: UUID, artefact_type: str, record_id: UUID,
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ) -> ApprovalStatusOut:
-    """A project record's self-approval mark and whether the caller must find another approver."""
+    """A project record's self-approval mark, whether the caller must find another approver and what the project's
+    approval policy allows them."""
     project = project_or_404(db, project_id)
     context = separation.record_context(db, artefact_type, record_id)
     if context is None or context[1] != project_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Record not found.")
-    return _status_out(db, separation.approval_status(
+    out = _status_out(db, separation.approval_status(
         db, user=current_user, artefact_type=artefact_type, record_id=record_id, creator_id=context[0],
         organization_id=project.organization_id, project_id=project_id,
     ))
+    restricted = approval_policy.restriction(db, project_id, artefact_type)
+    out.restricted = restricted is not None
+    out.policy_approver = approval_policy.policy_allows(
+        db, current_user, artefact_type=artefact_type, organization_id=project.organization_id, project_id=project_id,
+    )
+    if restricted is not None and not out.policy_approver:
+        out.restriction = approval_policy.restriction_message(db, project.organization_id, restricted)
+    else:
+        out.restriction = approval_policy.change_request_refusal(db, current_user, project, artefact_type)
+    return out
 
 
 @project_router.put("/{artefact_type}", response_model=ProjectSeparationsOut)

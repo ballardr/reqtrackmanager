@@ -47,9 +47,17 @@ from app.schemas.requirement import (
     RequirementUpdate,
     RequirementVersionOut,
 )
-from app.services import approval_separation, component_stages, engagement, pubsub
+from app.services import (
+    approval_policy,
+    approval_separation,
+    component_stages,
+    engagement,
+    pubsub,
+    record_extensions,
+)
 from app.services import requirement_aliases as alias_service
 from app.services.audit import log_event
+from app.services.baseline import check_record_approval
 from app.services.changes import get_project_changes
 from app.services.custom_fields import validate_custom_field_values
 from app.services.external_reference_surfaces import reference_texts
@@ -60,7 +68,9 @@ from app.services.principals import label_of, validate_principal
 from app.services.project_scope import ProjectScope
 from app.services.rbac import get_effective_project_roles, require_project_view
 from app.services.requirement_aliases import active_aliases
+from app.services.requirement_types import type_names as requirement_type_names
 from app.services.requirements import (
+    CAN_EDIT_ROLES,
     OPEN_CR_STATUSES,
     ROW_ORDER_COLUMNS,
     ROW_TEXT_SORTS,
@@ -85,8 +95,6 @@ from app.services.stage_workflows import current_stage_kind
 
 router = APIRouter(tags=["requirements-core"])
 
-CAN_EDIT_ROLES = (ProjectRole.PROJECT_MANAGER, ProjectRole.PROJECT_ADMINISTRATOR, ProjectRole.STAKEHOLDER)
-
 
 def _require_edit_role(db: Session, user: User, project_id: UUID) -> None:
     """Raises 403 unless `user` holds a requirement-editing role on the project.
@@ -99,6 +107,21 @@ def _require_edit_role(db: Session, user: User, project_id: UUID) -> None:
 
 
 REQUIRES_APPROVAL_STATUSES = {RequirementStatus.DRAFT, RequirementStatus.REVIEWED}
+
+
+def require_requirement_approver(db: Session, user: User, project: Project) -> None:
+    """403 unless `user` may approve requirements of the project: a project manager, a holder of the requirement
+    `approve_baseline` permission, or a holder of a role the project's approval policy names
+    (`services.approval_policy`). Shared by every direct approval path of a requirement.
+
+    Raises:
+        HTTPException: 403 when the person may not approve.
+    """
+    approval_policy.require_approver(
+        db, user, artefact_type="requirement", organization_id=project.organization_id, project_id=project.id,
+        default=ProjectRole.PROJECT_MANAGER in get_effective_project_roles(db, user.id, project.id),
+        denied="Only a project manager can approve a requirement.",
+    )
 
 
 def _has_open_change_request(db: Session, requirement_id: UUID) -> bool:
@@ -128,6 +151,7 @@ def _to_out(
         subscribed = requirement.id in prefetch.subscribed
         comment_count = prefetch.comment_counts.get(requirement.id, 0)
         open_cr = requirement.id in prefetch.open_change_request
+        type_names = prefetch.type_names
     else:
         people = version_people(db, [version])
         keywords = get_keywords(db, requirement.id)
@@ -135,12 +159,14 @@ def _to_out(
         subscribed = engagement.is_subscribed(db, current_user_id, "requirement", requirement.id)
         comment_count = engagement.get_comment_count(db, ReviewTargetType.REQUIREMENT, requirement.id)
         open_cr = _has_open_change_request(db, requirement.id)
+        type_names = requirement_type_names(db, [version.project_type_id])
     return RequirementOut(
         id=requirement.id, project_id=requirement.project_id, unique_code=requirement.unique_code,
         name=version.name, reasoning=version.reasoning, clarification=version.clarification,
         description=version.description,
         status=version.status, owner=people[(version.owner_type, version.owner_id)], component_id=requirement.component_id,
         category_id=requirement.category_id, target_stage_id=version.target_stage_id, level=version.level,
+        type_id=version.project_type_id, type_name=type_names.get(version.project_type_id) if version.project_type_id else None,
         sort_order=version.sort_order, creator_id=requirement.creator_id,
         is_archived=requirement.is_archived, is_locked=is_locked(version),
         is_completed=requirement.is_completed, completed_at=requirement.completed_at,
@@ -217,7 +243,7 @@ def create_requirement_endpoint(
         name=payload.name, reasoning=payload.reasoning, clarification=payload.clarification,
         description=payload.description,
         owner=payload.owner, keywords=payload.keywords, sort_order=count,
-        target_stage_id=target_stage_id, level=payload.level,
+        target_stage_id=target_stage_id, level=payload.level, type_id=payload.type_id,
         custom_fields=custom_fields, creator_override_id=creator_override_id,
         review_date=payload.review_date, review_lead_days=payload.review_lead_days, reviewer=payload.reviewer,
     )
@@ -249,6 +275,7 @@ def list_requirements(
     tag_mode: Literal["any", "all"] = Query("any", description="Whether a requirement needs any or all of the `tag`s."),
     external_system: list[str] = Query([], description="Only requirements with an external reference in these systems (by name)."),
     external_key: str | None = Query(None, description="Only requirements with an external reference whose key contains this text."),
+    type_name: list[str] = Query([], alias="type", description="Only requirements of these requirement types (by name)."),
     search: str | None = None,
     status_filter: RequirementStatus | None = Query(None, alias="status"),
     is_completed: bool | None = None,
@@ -259,8 +286,9 @@ def list_requirements(
     only_watched: bool | None = None,
     phase: str | None = Query(None, description="Only requirements whose governing phase (their component's track, else the stage's) has this name."),
     include_archived: bool = False,
+    record_filter: list[str] = Query([], description="Only requirements matching these named list filters (for example `orphans`)."),
     sort: str | None = Query(
-        None, pattern="^(unique_code|code|name|title|status|created_at|created|updated_at|modified|target|placement|references)$",
+        None, pattern="^(unique_code|code|name|title|status|created_at|created|updated_at|modified|target|placement|type|references)$",
     ),
     order: str = Query("asc", pattern="^(asc|desc)$"),
     limit: int | None = Query(None, ge=1),
@@ -284,8 +312,9 @@ def list_requirements(
 
     `sort` overrides the default component/category/manual-order sort with a single-column sort by
     `unique_code` (`code`), `name` (`title`), `status`, `created_at` (`created`), `updated_at` (`modified`),
-    `target` (the target stage's position, then the level), `placement` (the component's then the category's name)
-    or `references` (the first external reference's system and key); `order` picks `asc` (default) or `desc`.
+    `target` (the target stage's position, then the level), `placement` (the component's then the category's name),
+    `type` (the requirement type's rank, then its place in the list; untyped last) or `references`
+    (the first external reference's system and key); `order` picks `asc` (default) or `desc`.
     A code orders by its prefix and then its number (`REQ-2` before `REQ-10`). Without `sort` the default ordering applies.
 
     `X-Total-Unfiltered-Count` is the count within only the mandatory project + default archived-visibility
@@ -304,9 +333,13 @@ def list_requirements(
         include_archived=include_archived, is_completed=is_completed, component_ids=tuple(component_id), category_ids=tuple(category_id),
         tag_names=tuple(tag), tag_match_all=tag_mode == "all", keyword=keyword,
         external_systems=tuple(s.strip() for s in external_system if s.strip()), external_key=external_key, search=search, status=status_filter,
+        type_names=tuple(t.strip() for t in type_name if t.strip()),
         target_stage_id=target_stage_id, target_stage_from_id=target_stage_from_id, target_stage_to_id=target_stage_to_id,
         has_comments=has_comments, only_watched=only_watched, phase=phase,
+        record_filters=tuple(k for k in record_filter if k.strip()),
     )
+    # Refused for the request project's list; related projects of a widened scope are filtered by the same definition.
+    record_extensions.require_filters(db, project_id, "requirement", filters.record_filters)
 
     # One project, or a scope widened over related projects. With one project the database sorts and pages,
     # so only the returned page is read; a widened scope needs every project's rows to order and page them
@@ -382,8 +415,7 @@ def update_requirement(
         # approval of project requirements"), as `decide_change_request` enforces for change requests. Without
         # this check any of the CAN_EDIT_ROLES (including a plain Stakeholder) could set status="approved"
         # here, become the requirement's approval_authority, and self-approve and lock it.
-        if ProjectRole.PROJECT_MANAGER not in get_effective_project_roles(db, current_user.id, project_id):
-            raise HTTPException(status.HTTP_403_FORBIDDEN, "Only a project manager can approve a requirement.")
+        require_requirement_approver(db, current_user, project_or_404(db, project_id))
     # `COMPLETED` is not a `RequirementStatus` value (C-G-11: completion is the `Requirement.is_completed`
     # overlay marker), so enum validation rejects it before this handler runs.
     requirement = db.get(Requirement, requirement_id)
@@ -394,7 +426,7 @@ def update_requirement(
         approval_separation.enforce_approval(
             db, user=current_user, artefact_type="requirement", record_id=requirement.id,
             creator_id=requirement.creator_id, organization_id=project.organization_id, project_id=project_id,
-            comment=payload.change_note,
+            comment=payload.change_note, check_record=False,
         )
     new_version = edit_requirement(
         db, project, requirement, current_user,
@@ -410,11 +442,15 @@ def update_requirement(
         reviewer=payload.reviewer, reviewer_explicitly_set=True,
         component_id=payload.component_id, category_id=payload.category_id,
         keywords=payload.keywords,
+        type_id=payload.type_id, type_explicitly_set="type_id" in payload.model_fields_set,
         additional_places=(
             None if payload.additional_places is None
             else [PlacementPair(p.component_id, p.category_id) for p in payload.additional_places]
         ),
     )
+    if payload.status == RequirementStatus.APPROVED:
+        # After the edit, so the checks read the record as it is approved (a change of type changes the rules that apply).
+        check_record_approval(db, project, current_user, "requirement", requirement.id)
     log_event(db, entity_type="requirement", entity_id=requirement.id, action="updated",
               actor_id=current_user.id, project_id=project_id, detail={"change_note": payload.change_note})
     requirements_updated_total.inc()
@@ -489,12 +525,14 @@ def requirement_history(
         .order_by(RequirementVersion.version_number)
     ).all()
     people = version_people(db, versions)
+    type_names = requirement_type_names(db, [v.project_type_id for v in versions])
     return [
         RequirementVersionOut(
             version_number=v.version_number, name=v.name, reasoning=v.reasoning,
             clarification=v.clarification, description=v.description, status=v.status,
             owner=people[(v.owner_type, v.owner_id)],
             target_stage_id=v.target_stage_id, level=v.level,
+            type_name=type_names.get(v.project_type_id) if v.project_type_id else None,
             change_note=v.change_note, change_request_id=v.change_request_id,
             custom_fields=v.custom_fields,
             created_by=v.created_by, created_at=v.created_at, valid_to=v.valid_to,

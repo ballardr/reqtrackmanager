@@ -169,6 +169,7 @@ export function ElementDetailPage() {
 
   return (
     <DetailLayout
+      record={{ projectId, artefactType: "architecture_element", artefactId: element.id }}
       activity={<RecordActivity projectId={projectId} artefactType="architecture_element" artefactId={element.id} refreshToken={recordActivityKey(element)} />}
       aside={<ArtefactLinksPanel projectId={projectId} artefactType="architecture_element" artefactId={element.id} onChanged={reload} />}
     >

@@ -11,7 +11,7 @@ import { expectLabelInName } from "../../testing/labelInName";
 import { buildComment, buildPin } from "../../testing/recordCommentsFake";
 import { buildUser, withAuth, withRouter, withThemeProvider, withToast } from "../../testing/storybook-helpers";
 import {
-  buildElement, buildLeader, buildNote, buildState, buildStateMachine, buildStateMachineModel, buildTransition, captureDownloads, mockArchitectureReads, PROJECT_ID,
+  buildElement, buildLeader, buildNote, buildState, buildStateMachine, buildStateMachineModel, buildTransition, captureDownloads, nextDownload, mockArchitectureReads, PROJECT_ID,
 } from "./architectureFixtures";
 import { StateMachineEditorPage } from "./StateMachineEditorPage";
 import { chooseMenuRow } from "../../testing/menuTree";
@@ -109,7 +109,8 @@ export const DrawsStatesMarkersAndTransitionsFromTheModel: Story = {
     // The markers are named for their kind and drawn as shapes with no text inside.
     await expect(canvas.getByLabelText("Initial state, node")).toBeInTheDocument();
     await expect(canvas.getByLabelText("Final state, node")).toBeInTheDocument();
-    await expect(canvas.getByLabelText("start [ready], connection from Idle to Running")).toBeInTheDocument();
+    // Lines are drawn after the canvas has measured the state boxes, so they follow the nodes.
+    await expect(await canvas.findByLabelText("start [ready], connection from Idle to Running")).toBeInTheDocument();
     // A transition from a state to itself is a loop on that state.
     await expect(canvas.getByLabelText("tick / adjust, connection from Running to Running")).toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: "Save diagram" })).toBeDisabled();
@@ -979,11 +980,11 @@ export const ExportingPngDrawsTheServersSvgAndCopyingPutsTheMermaidOnTheClipboar
     Object.defineProperty(navigator, "clipboard", { value: { writeText: fn().mockResolvedValue(undefined) }, configurable: true });
   },
   play: async ({ canvasElement }) => {
-    const names = captureDownloads();
+    const download = nextDownload();
     const canvas = within(canvasElement);
     await canvas.findByLabelText("Idle, node");
     await exportAs(canvas, "PNG image");
-    await waitFor(() => expect(names).toEqual(["SMD-001-gateway-modes.png"]));
+    await expect(await download).toBe("SMD-001-gateway-modes.png");
     await exportAs(canvas, "Copy Mermaid text");
     await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledWith("stateDiagram-v2\n"));
   },

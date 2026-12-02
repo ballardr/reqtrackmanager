@@ -1,20 +1,22 @@
 import { expect, test } from "@playwright/test";
 
-import { createDisposableProject, installCleanupHook, loginAs, PERSONAS } from "./helpers";
+import { createDisposableAdmin, createDisposableProject, installCleanupHook, loginAs } from "./helpers";
 
 /**
  * Job to be done: put a record I have just created or changed at the top of a list. Every record list has a Sort by
  * and an Order field in its filter panel (Code, Title, Created, Modified and the table's own columns), the column
  * headers and the fields are one state, the choice is kept in the address, and the list's Export follows it.
  *
- * Works in its own disposable project so the spec never depends on or alters seeded data.
+ * Each test works as the administrator of its own disposable organisation: the chosen sort is remembered per account,
+ * and signing in to a shared persona forgets it.
  */
 test.describe("record lists: sort by code, title, created and modified", () => {
   installCleanupHook();
   const API = "http://localhost:8000/api/v1";
 
   test("the requirements list sorts by created and code, keeps the choice in the address and returns to the default", async ({ page }) => {
-    const project = await createDisposableProject(page.request, PERSONAS.orgAdminAlphaBeta.email, "E2E List Sort");
+    const { adminEmail } = await createDisposableAdmin(page.request, "list-sort");
+    const project = await createDisposableProject(page.request, adminEmail, "E2E List Sort");
     const { headers, projectId } = project;
     const [component] = project.components;
     const [category] = project.categories;
@@ -27,7 +29,7 @@ test.describe("record lists: sort by code, title, created and modified", () => {
       expect(made.ok(), await made.text()).toBeTruthy();
     }
 
-    await loginAs(page, PERSONAS.orgAdminAlphaBeta.email);
+    await loginAs(page, adminEmail);
     await page.goto(`/projects/${projectId}/requirements`);
     // The column headers and rows are the list view's; the filter panel's fields are the same in either view.
     await page.getByRole("button", { name: "List view" }).click();
@@ -91,7 +93,8 @@ test.describe("record lists: sort by code, title, created and modified", () => {
   });
 
   test("the actions list sorts by title and offers Modified", async ({ page }) => {
-    const project = await createDisposableProject(page.request, PERSONAS.orgAdminAlphaBeta.email, "E2E Action Sort");
+    const { adminEmail } = await createDisposableAdmin(page.request, "action-sort");
+    const project = await createDisposableProject(page.request, adminEmail, "E2E Action Sort");
     const { headers, projectId } = project;
     const types: { id: string }[] = await (await page.request.get(`${API}/projects/${projectId}/action-types`, { headers })).json();
     const stamp = Date.now();
@@ -101,7 +104,7 @@ test.describe("record lists: sort by code, title, created and modified", () => {
       expect(made.ok(), await made.text()).toBeTruthy();
     }
 
-    await loginAs(page, PERSONAS.orgAdminAlphaBeta.email);
+    await loginAs(page, adminEmail);
     await page.goto(`/projects/${projectId}/actions`);
     await expect(page.getByText(titles[0])).toBeVisible();
     const sortBy = page.getByRole("combobox", { name: "Sort by" });

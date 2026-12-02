@@ -56,6 +56,7 @@ from app.models.user import User
 from app.modules.registry import PrincipalReference, get_module_principal_references, scoped_memo
 from app.schemas.principal import PrincipalOut, PrincipalRef, PrincipalUsageItem, PrincipalUsageOut
 from app.services.audit import log_event
+from app.services.imported_people import is_imported_person
 from app.services.rbac import (
     effective_org_group_ids_for_user,
     effective_org_group_member_ids,
@@ -296,7 +297,7 @@ def principal_labels(
         user = users.get(i)
         out[(PrincipalType.USER.value, i)] = PrincipalOut(
             type=PrincipalType.USER, id=i, label=user.display_name if user else UNKNOWN_USER_LABEL,
-            exists=user is not None, imported=user is not None and user.imported_organization_id is not None,
+            exists=user is not None, imported=is_imported_person(user),
             service=user is not None and user.is_service_account,
         )
 

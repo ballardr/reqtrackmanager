@@ -145,7 +145,7 @@ from sqlalchemy import (
     UniqueConstraint,
 )
 from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, synonym
 
 from app.database import Base
 from app.models.base import TimestampMixin, UUIDPKMixin, str_enum
@@ -536,7 +536,7 @@ class ComplianceStandardDefaultExclusion(UUIDPKMixin, TimestampMixin, Base):
         project_id: The excluded project — must belong to the same
             organisation as `standard_id` (enforced at the API layer, this
             table carries no cross-table `CHECK`).
-        excluded_by: The user (a Compliance Manager, or org/server admin)
+        excluded_by: The user (a Compliance Manager or org admin)
             who added this exclusion.
         excluded_at: When the exclusion was added.
         reason: Mandatory justification (§16's established convention,
@@ -648,6 +648,9 @@ class ProjectComplianceRequirement(UUIDPKMixin, TimestampMixin, Base):
         UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
     )
     decision_note: Mapped[str] = mapped_column(Text, default="")
+    # The person approval must be separate from (`approval.record_context`): the lifecycle engine reads a gated type's
+    # creator through this name.
+    creator_id = synonym("assessed_by")
 
 
 class ComplianceRequiredActionAssessment(UUIDPKMixin, TimestampMixin, Base):

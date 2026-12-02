@@ -46,7 +46,10 @@ def fake_module():
     module_registry.INSTALLED_MODULES.append(ModuleDefinition(
         key=FAKE_KEY, name="Baseline Fake", description="A fixture module for the baseline tests.", version="0.0.1",
         default_enabled=True, implemented=False, get_router=lambda: None, artefact_types=(WIDGET,),
-        baseline_snapshots={WIDGET: BaselineSnapshotProvider(snapshot=_snapshot, permission=encode_permission(WIDGET, "manage"))},
+        baseline_snapshots={WIDGET: BaselineSnapshotProvider(
+            snapshot=_snapshot, ids=lambda db, project, context: list(WIDGET_IDS),
+            permission=encode_permission(WIDGET, "manage"),
+        )},
     ))
     build_registry(force=True)
     yield FAKE_KEY

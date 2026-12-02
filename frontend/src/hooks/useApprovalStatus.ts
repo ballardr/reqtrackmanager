@@ -1,13 +1,16 @@
 /**
  * Module: hooks/useApprovalStatus
  *
- * What a record page shows about approval separation: whether the record's latest approval was a self-approval, and
- * whether the viewer must find another approver (`GET .../approval-separation/status/{type}/{id}`, one read per page).
+ * What a record page shows about approval: whether the record's latest approval was a self-approval, whether the viewer
+ * must find another approver, and what the approval policy allows them (`GET .../approval-separation/status/{type}/{id}`,
+ * one read per page).
  *
  * Responsibilities:
  * - Load the status for a project record or an organisation-owned record, and again when `reloadKey` changes (after a
  *   move that may approve the record).
- * - Offer the Promote step's refusal reason (`blockedReason`) when the viewer may not approve their own record.
+ * - Offer the Promote step's refusal reason (`blockedReason`) when the viewer may not approve: their own record, or a
+ *   record type only named approvers may approve.
+ * - Answer whether to offer approval to a viewer (`offered`) given the page's own rule for the type's usual approvers.
  *
  * Design decisions: until the status is loaded, or when it cannot be (no scope, a failed request), nothing is marked and
  * nothing is blocked, so a page behaves as before and never waits on this read; the server stays the authority and
@@ -28,8 +31,10 @@ export interface RecordApprovalStatus {
   selfApproved: boolean;
   /** The reason approval is unavailable to the viewer, or `undefined` when it is not. */
   blockedReason: string | undefined;
-  /** The Promote move to an approval step: blocked with the reason when the viewer may not approve their own record. */
+  /** The Promote move to an approval step: blocked with the reason when the viewer may not approve. */
   approve(to: string, onPromote: () => void): LifecyclePromote;
+  /** Whether the viewer is offered approval: `usual` is the type's own rule; the approval policy can add or restrict. */
+  offered(usual: boolean): boolean;
 }
 
 /**
@@ -62,11 +67,13 @@ export function useApprovalStatus(
   }, [api, scopeKey, artefactType, recordId]);
   useLoadOnChange(load, [scopeKey, artefactType, recordId, reloadKey]);
 
-  const blockedReason = status?.needs_other_approver ? strings.approvalSeparation.needsOtherApprover : undefined;
+  const blockedReason = status?.restriction
+    ?? (status?.needs_other_approver ? strings.approvalSeparation.needsOtherApprover : undefined);
   return {
     status,
     selfApproved: status?.self_approved ?? false,
     blockedReason,
     approve: (to, onPromote) => (blockedReason ? { to, blockedReason } : { to, onPromote }),
+    offered: (usual) => (status?.restricted ? true : usual || (status?.policy_approver ?? false)),
   };
 }

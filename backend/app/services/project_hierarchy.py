@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 
 from app.models.action_type import ActionTypeDefinition
 from app.models.project import Project
+from app.modules.registry import scoped_memo
 
 # Circuit-breaker for the iterative walks below: bounds query cost on a pathological tree.
 # It is far above any realistic tree and does not limit modelled depth.
@@ -98,7 +99,15 @@ def get_project_chain_ids(db: Session, project_id: UUID) -> list[UUID]:
     `Project.parent_project_id` upward. Cycle-safe and capped like
     `resolve_effective_action_types`. No accessibility filtering: callers only
     use this for structural, already-authorised resolution (link-type scope).
+    Kept for the rest of a `memoize_module_state()` block, since a read that
+    resolves one project's rules and policies walks the same chain many times.
     """
+    return list(_project_chain(db, project_id))
+
+
+@scoped_memo
+def _project_chain(db: Session, project_id: UUID) -> tuple[UUID, ...]:
+    """The walk behind `get_project_chain_ids`."""
     chain: list[UUID] = []
     visited: set[UUID] = set()
     current_id: UUID | None = project_id
@@ -106,7 +115,7 @@ def get_project_chain_ids(db: Session, project_id: UUID) -> list[UUID]:
         visited.add(current_id)
         chain.append(current_id)
         current_id = db.scalar(select(Project.parent_project_id).where(Project.id == current_id))
-    return chain
+    return tuple(chain)
 
 
 def resolve_effective_action_types(db: Session, project_id: UUID) -> list[ActionTypeDefinition]:

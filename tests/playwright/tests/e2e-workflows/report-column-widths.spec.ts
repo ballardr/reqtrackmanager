@@ -114,8 +114,8 @@ test.describe("Report column widths", () => {
     const specification = layouts.find((l: { name: string }) => l.name === "Engineering Specification");
     expect(specification).toBeTruthy();
     const html = await runHtml(request, headers, project.id, specification.id);
-    // The requirement hierarchy prints one six-column table per component; they must line up.
-    const groups = (html.match(/<colgroup>.*?<\/colgroup>/g) ?? []).filter((g) => (g.match(/<col[ >]/g) ?? []).length === 6);
+    // The requirement hierarchy prints one seven-column table per component; they must line up.
+    const groups = (html.match(/<colgroup>.*?<\/colgroup>/g) ?? []).filter((g) => (g.match(/<col[ >]/g) ?? []).length === 7);
     expect(groups.length).toBeGreaterThanOrEqual(2);
     expect(new Set(groups).size).toBe(1);
     expect(groups[0]).toContain("width:12%");

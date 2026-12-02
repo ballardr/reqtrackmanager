@@ -314,6 +314,7 @@ server {
 
     location /api/ {
         proxy_pass http://backend:8000;   # no path on proxy_pass -> forwards the URI unchanged
+        proxy_read_timeout 180s;          # nginx's 60 s default cuts off a large project's coverage and reports
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $remote_addr;   # replace, never append: the backend trusts this proxy only
         proxy_set_header X-Forwarded-Proto $scheme;
@@ -460,7 +461,7 @@ Each backend container runs `BACKEND_WORKERS` uvicorn worker processes (default 
 - **WebSocket broadcasts** fan out to every process via `LISTEN`/`NOTIFY`, so a client receives events whichever process it's connected to.
 - **Metrics:** `/metrics` aggregates all workers of one container (Prometheus multi-process mode); scrape each replica separately.
 
-Sizing: each worker holds up to `DB_POOL_SIZE + DB_MAX_OVERFLOW` database connections (default 5 + 10 = 15) plus two dedicated ones (the `LISTEN` listener and the leadership lock), so keep `BACKEND_WORKERS × replicas × (DB_POOL_SIZE + DB_MAX_OVERFLOW + 2)` (68 for the defaults) under Postgres's `max_connections` (default 100). Each worker also admits at most `MAX_CONCURRENT_REQUESTS` requests at a time (default: the pool's 15); the rest wait up to `REQUEST_QUEUE_TIMEOUT_SECONDS` and then get a `503` with `Retry-After`, so a burst queues instead of every thread and connection waiting on the other. `BACKEND_WORKERS=1` restores single-process behaviour (served by `app/serve.py` on a dual-stack socket). Memory per worker is in [Sizing and memory limits](#sizing-and-memory-limits).
+Sizing: each worker holds up to `DB_POOL_SIZE + DB_MAX_OVERFLOW` database connections (default 5 + 10 = 15) plus two dedicated ones (the `LISTEN` listener and the leadership lock), so keep `BACKEND_WORKERS × replicas × (DB_POOL_SIZE + DB_MAX_OVERFLOW + 2)` (68 for the defaults) under Postgres's `max_connections` (default 100). Each worker also admits at most `MAX_CONCURRENT_REQUESTS` requests at a time (default: the pool's 15); the rest wait up to `REQUEST_QUEUE_TIMEOUT_SECONDS` and then get a `503` with `Retry-After`, so a burst queues instead of every thread and connection waiting on the other. `BACKEND_WORKERS=1` restores single-process behaviour (served by `app/serve.py` on a dual-stack socket). The API keeps an idle connection open for 75 seconds; a reverse proxy in front of it must close idle upstream connections sooner (nginx's default is 60 seconds), or it can send a request on a connection that is being closed. Memory per worker is in [Sizing and memory limits](#sizing-and-memory-limits).
 
 **More workers than PostgreSQL's connection limit allows: PgBouncer (not tested, not yet supported).** At six workers with a
 4 + 10 pool the stack held 91 of the 97 connections PostgreSQL allows, so a seventh worker would be refused connections before the

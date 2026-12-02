@@ -6,6 +6,8 @@
  */
 import { userEvent, within } from "storybook/test";
 
+import { whenPresent } from "./whenPresent";
+
 export type MarkdownViewName = "Visual" | "Write" | "Preview";
 
 /** The element that takes focus in whichever view the field shows (the editor, the source, or the preview box). */
@@ -22,6 +24,12 @@ export function markdownField(root: HTMLElement, index = 0): HTMLElement {
   return field;
 }
 
+/** Focuses the field's editor once it exists: the Visual editor's code is fetched when it is first shown. */
+async function workIn(field: HTMLElement): Promise<void> {
+  const target = await whenPresent(field, () => field.querySelector<HTMLElement>(FOCUS_TARGET));
+  target.focus();
+}
+
 /**
  * Works in the field (so its view switch is shown) and presses the button of `view`.
  *
@@ -31,7 +39,7 @@ export function markdownField(root: HTMLElement, index = 0): HTMLElement {
  */
 export async function chooseMarkdownView(root: HTMLElement, view: MarkdownViewName, index = 0): Promise<void> {
   const field = markdownField(root, index);
-  field.querySelector<HTMLElement>(FOCUS_TARGET)?.focus();
+  await workIn(field);
   const group = await within(field).findByRole("group", { name: "Editor view" });
   await userEvent.click(within(group).getByRole("button", { name: view }));
 }
@@ -45,7 +53,7 @@ export async function chooseMarkdownView(root: HTMLElement, view: MarkdownViewNa
  */
 export async function markdownViewState(root: HTMLElement, index = 0): Promise<{ offered: string[]; shown: string | null }> {
   const field = markdownField(root, index);
-  field.querySelector<HTMLElement>(FOCUS_TARGET)?.focus();
+  await workIn(field);
   const group = await within(field).findByRole("group", { name: "Editor view" });
   const buttons = within(group).getAllByRole("button");
   return {

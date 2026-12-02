@@ -23,6 +23,7 @@ from app.models.custom_role import (
     CustomRoleDefinition,
     CustomRolePermission,
     GroupCustomRoleGrant,
+    ProjectGroupCustomRoleGrant,
     UserCustomRoleGrant,
 )
 from app.models.definition_suppression import ProjectDefinitionSuppression
@@ -39,8 +40,9 @@ from app.models.lifecycle import (
     OrganizationLifecycleRequirement,
     ProjectLifecycleSetting,
 )
+from app.models.managed_grant import ManagedGrant, ManagedProjectGroup
 from app.models.module import OrganizationModuleEnablement, OrganizationModuleEntitlement, ServerModuleDefault
-from app.models.module_role import GroupModuleRole, ModuleRoleDefinitionRow, UserModuleRole
+from app.models.module_role import GroupModuleRole, ModuleRoleDefinitionRow, ProjectGroupModuleRole, UserModuleRole
 from app.models.notification import Notification, NotificationPreference
 from app.models.org_dashboard import OrganizationDashboard, OrganizationDashboardViewer
 from app.models.organization import (
@@ -68,6 +70,7 @@ from app.models.project import (
     StageReviewResponse,
     UserProjectRole,
 )
+from app.models.project_definition import ProjectDefinitionWithheld
 from app.models.project_status import ProjectStatusDefinition
 from app.models.rate_limit import RateLimitBucket
 from app.models.record_comment import RecordComment, RecordCommentPin
@@ -94,6 +97,7 @@ from app.models.requirement_link_type import (
     ProjectLinkTypeVisibility,
     RequirementLinkTypeDefinition,
 )
+from app.models.requirement_type import ProjectRequirementType, RequirementTypeDefinition
 from app.models.scoring import (
     ScoringBand,
     ScoringCellRating,
@@ -121,7 +125,10 @@ __all__ = [
     "OrganizationLifecycleRequirement",
     "ProjectLifecycleSetting",
     "ProjectCodePrefix",
+    "ProjectDefinitionWithheld",
     "ProjectExternalSystem",
+    "ProjectRequirementType",
+    "RequirementTypeDefinition",
     "ArtefactPlacement",
     "RecordComment",
     "RecordCommentPin",
@@ -146,6 +153,7 @@ __all__ = [
     "CustomRoleDefinition",
     "CustomRolePermission",
     "GroupCustomRoleGrant",
+    "ProjectGroupCustomRoleGrant",
     "UserCustomRoleGrant",
     "CommentReaction",
     "Subscription",
@@ -225,6 +233,9 @@ __all__ = [
     "ServerModuleDefault",
     "ServerReportFont",
     "GroupModuleRole",
+    "ProjectGroupModuleRole",
+    "ManagedGrant",
+    "ManagedProjectGroup",
     "ModuleRoleDefinitionRow",
     "UserModuleRole",
     "User",

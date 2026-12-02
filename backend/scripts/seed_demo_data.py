@@ -327,15 +327,29 @@ def create_custom_field(headers: dict, project_id: str, entity_kind: str, name: 
     return r.json()
 
 
+_REQUIREMENT_TYPES: dict[str, list[dict]] = {}
+_REQUIREMENTS_CREATED: dict[str, int] = {}
+
+
 def create_requirement(
     headers: dict, project_id: str, *, name: str, reasoning: str, component_id: str, category_id: str,
-    description: str = "", custom_fields: dict | None = None,
+    description: str = "", custom_fields: dict | None = None, type_name: str | None = None,
 ) -> dict:
+    """Creates a requirement; without `type_name` the project's requirement types are given out in turn (Business,
+    Stakeholder, Project), so the demo shows the type column, filter and sort."""
+    if project_id not in _REQUIREMENT_TYPES:
+        listed = httpx.get(f"{BASE}/projects/{project_id}/requirement-types", headers=headers, timeout=30)
+        listed.raise_for_status()
+        _REQUIREMENT_TYPES[project_id] = [t for t in listed.json() if t["is_enabled"]]
+    types = _REQUIREMENT_TYPES[project_id]
+    position = _REQUIREMENTS_CREATED.get(project_id, 0)
+    _REQUIREMENTS_CREATED[project_id] = position + 1
+    chosen = next((t for t in types if t["name"] == type_name), None) if type_name else (types[position % len(types)] if types else None)
     r = httpx.post(
         f"{BASE}/projects/{project_id}/requirements",
         json={
             "name": name, "reasoning": reasoning, "description": description, "component_id": component_id, "category_id": category_id,
-            "keywords": [], "custom_fields": custom_fields or {},
+            "keywords": [], "custom_fields": custom_fields or {}, "type_id": chosen["id"] if chosen else None,
         },
         headers=headers, timeout=30,
     )
@@ -1316,6 +1330,24 @@ def assign_compliance_standard(headers: dict, org_id: str, project_id: str, stan
     return r.json()
 
 
+def create_auditor_role(headers: dict, org_id: str, user_id: str) -> None:
+    """Creates the "Auditor" organisation role (View Organisation Audit Log) and grants it to one person, so the
+    organisation audit log can be read without an administrator role."""
+    role = httpx.post(
+        f"{BASE}/orgs/{org_id}/custom-roles",
+        json={
+            "name": "Auditor", "description": "Reads and exports the organisation audit log.", "scope": "org",
+            "permissions": ["view_org_audit_log"],
+        },
+        headers=headers, timeout=30,
+    )
+    role.raise_for_status()
+    r = httpx.post(
+        f"{BASE}/orgs/{org_id}/custom-roles/{role.json()['id']}/users/{user_id}", json={}, headers=headers, timeout=30,
+    )
+    r.raise_for_status()
+
+
 def grant_custom_role(headers: dict, org_id: str, role_name: str, user_id: str, project_id: str) -> None:
     """Grants an organisation's project-scoped custom role (looked up by name, e.g. the seeded
     "Link editor" preset) to a user on one project."""
@@ -1744,6 +1776,313 @@ def enable_module(headers: dict, org_id: str, module_key: str) -> None:
     modules.md`'s "Effective enabled" formula."""
     r = httpx.put(f"{BASE}/orgs/{org_id}/modules/{module_key}", json={"enabled": True}, headers=headers, timeout=30)
     r.raise_for_status()
+
+
+def seed_governance_profiles(
+    headers: dict, org_id: str, exempt_project_id: str, offered_project_id: str, checks_runner_id: str,
+    restricted_project_id: str,
+) -> None:
+    """Switches on Traceability & Governance and creates one profile of each mode: an Enforced profile reaching every
+    project with one named exemption, a Default profile and an Opt-in profile offered to one project. The Enforced
+    profile requires the Reviewed step of a requirement, lets Stakeholders decide change requests, sends a requirement's
+    review reminder 14 days ahead with a 90-day review interval and refuses a stage baseline that holds a requirement
+    with no description or one the person taking the baseline may not approve; the Opt-in profile forbids skipping steps
+    and makes new stages start in a safety-critical workflow. Its Required rule expects every requirement to have a
+    verifying action, refused at approval and at a stage baseline only in a project that chooses the profile. The Enforced
+    profile expects every Project Requirement to link to a Stakeholder Requirement (a warning) and the Default profile every
+    Stakeholder Requirement to link to a Business Requirement (informational).
+    The Enforced profile requires the organisation group Safety Assurance (with `checks_runner_id` as its member) as a
+    member of every project it reaches, and the Default profile gives every project an Engineering review board group of
+    its own.
+    The organisation keeps governance health as a snapshot refreshed every 12 hours, and the offered project keeps its own
+    as a snapshot recomputed after a change, with `checks_runner_id` as the person its baseline checks run as, so their
+    results show without anyone pressing Refresh now. The project `restricted_project_id` is not allowed to define its
+    own traceability rules, by a named exemption from the project policy control. The offered project owns a Default
+    profile of its own, reaching it and the projects nested in it, with a 60-day review interval for requirements."""
+    enable_module(headers, org_id, "traceability")
+    httpx.put(
+        f"{BASE}/orgs/{org_id}/modules/traceability/definition-control",
+        json={"settings": [], "exemptions": [{
+            "project_id": restricted_project_id, "allows": False, "include_children": False, "inherit": False,
+            "kinds": ["traceability_rule"], "reason": "Traceability for this platform is set by the organisation.",
+        }]},
+        headers=headers, timeout=60,
+    ).raise_for_status()
+    base = f"{BASE}/orgs/{org_id}/modules/traceability/profiles"
+    owned = httpx.post(
+        f"{BASE}/projects/{offered_project_id}/modules/traceability/own-profiles",
+        json={
+            "name": "Programme review cadence", "description": "A shorter review interval for the programme's requirements.",
+            "mode": "default", "target_kind": "all_projects",
+        },
+        headers=headers, timeout=30,
+    )
+    owned.raise_for_status()
+    httpx.put(
+        f"{base}/{owned.json()['id']}/review/requirement", json={"interval_days": 60, "lead_days": 7},
+        headers=headers, timeout=30,
+    ).raise_for_status()
+    enforced = httpx.post(
+        base, json={
+            "name": "Regulated programmes", "description": "Policy every project of the organisation follows.",
+            "mode": "enforced", "target_kind": "all_projects",
+        }, headers=headers, timeout=30,
+    )
+    enforced.raise_for_status()
+    httpx.post(
+        f"{base}/{enforced.json()['id']}/exemptions",
+        json={"project_id": exempt_project_id, "include_children": False, "reason": "Covered by the parent project's own controls."},
+        headers=headers, timeout=30,
+    ).raise_for_status()
+    httpx.put(
+        f"{base}/{enforced.json()['id']}/lifecycle/requirement", json={"required": ["reviewed"]}, headers=headers, timeout=30,
+    ).raise_for_status()
+    httpx.put(
+        f"{base}/{enforced.json()['id']}/approval/change_request",
+        json={"roles": [{"kind": "project", "key": "stakeholder"}]}, headers=headers, timeout=30,
+    ).raise_for_status()
+    httpx.put(
+        f"{base}/{enforced.json()['id']}/review/requirement", json={"interval_days": 90, "lead_days": 14},
+        headers=headers, timeout=30,
+    ).raise_for_status()
+    httpx.put(
+        f"{base}/{enforced.json()['id']}/baseline",
+        json={
+            "applies_to_stage": True, "applies_to_manual": False, "notify_managers": True,
+            "checks": ["traceability:required_fields", "traceability:required_approvals"],
+            "required_fields": [{"artefact_type": "requirement", "field_key": "description"}],
+        },
+        headers=headers, timeout=30,
+    ).raise_for_status()
+    httpx.post(
+        f"{base}/{enforced.json()['id']}/rules",
+        json={
+            "name": "Project requirements derive from stakeholder requirements",
+            "description": "Every Project Requirement links to at least one Stakeholder Requirement.",
+            "source_type": "requirement", "source_subtype": "Project Requirement", "level": "warning",
+            "requires": {
+                "op": "link", "direction": "outgoing", "min": 1,
+                "targets": [{"artefact_type": "requirement", "subtype": "Stakeholder Requirement"}],
+            },
+        },
+        headers=headers, timeout=30,
+    ).raise_for_status()
+    engineering = httpx.post(
+        base, json={
+            "name": "Engineering baseline", "description": "Shared practice a project may leave.",
+            "mode": "default", "target_kind": "all_projects",
+        }, headers=headers, timeout=30,
+    )
+    engineering.raise_for_status()
+    httpx.post(
+        f"{base}/{engineering.json()['id']}/rules",
+        json={
+            "name": "Stakeholder requirements trace to a business requirement",
+            "description": "Every Stakeholder Requirement links to a Business Requirement.",
+            "source_type": "requirement", "source_subtype": "Stakeholder Requirement", "level": "informational",
+            "requires": {
+                "op": "link", "direction": "outgoing", "min": 1,
+                "targets": [{"artefact_type": "requirement", "subtype": "Business Requirement"}],
+            },
+        },
+        headers=headers, timeout=30,
+    ).raise_for_status()
+    assurance = httpx.post(
+        f"{BASE}/orgs/{org_id}/groups", json={"name": "Safety Assurance"}, headers=headers, timeout=30,
+    )
+    assurance.raise_for_status()
+    httpx.post(
+        f"{BASE}/orgs/{org_id}/groups/{assurance.json()['id']}/members", json={"user_id": checks_runner_id},
+        headers=headers, timeout=30,
+    ).raise_for_status()
+    httpx.post(
+        f"{base}/{enforced.json()['id']}/required-groups",
+        json={"org_group_id": assurance.json()["id"], "roles": [{"kind": "project", "key": "member"}]},
+        headers=headers, timeout=60,
+    ).raise_for_status()
+    # The group may accept risks beside the Risk Acceptors.
+    httpx.put(
+        f"{base}/{enforced.json()['id']}/approval/risk",
+        json={"groups": [{"kind": "org_group", "id": assurance.json()["id"]}]}, headers=headers, timeout=30,
+    ).raise_for_status()
+    httpx.post(
+        f"{base}/{engineering.json()['id']}/required-groups",
+        json={"group_name": "Engineering review board", "roles": [{"kind": "project", "key": "member"}]},
+        headers=headers, timeout=60,
+    ).raise_for_status()
+    safety = httpx.post(
+        base, json={
+            "name": "Safety case", "description": "Extra policy a project may choose.", "mode": "opt_in",
+            "target_kind": "selected_projects", "targets": [{"project_id": offered_project_id, "include_children": True}],
+        }, headers=headers, timeout=30,
+    )
+    safety.raise_for_status()
+    httpx.put(
+        f"{base}/{safety.json()['id']}/lifecycle/skip", json={"forbidden": True}, headers=headers, timeout=30,
+    ).raise_for_status()
+    # Where a project takes up the safety case, only Safety Assurance may approve its decisions.
+    httpx.put(
+        f"{base}/{safety.json()['id']}/approval/decision",
+        json={"groups": [{"kind": "org_group", "id": assurance.json()["id"]}], "only_these_may_approve": True},
+        headers=headers, timeout=30,
+    ).raise_for_status()
+    httpx.post(
+        f"{base}/{safety.json()['id']}/rules",
+        json={
+            "name": "Safety requirements are verified",
+            "description": "Every requirement of the safety case has a requirement action that verifies it.",
+            "source_type": "requirement", "level": "required",
+            "requires": {
+                "op": "link", "direction": "incoming", "min": 1, "link_types": {"mode": "untyped"},
+                "targets": [{"artefact_type": "requirement_action"}],
+            },
+        },
+        headers=headers, timeout=30,
+    ).raise_for_status()
+    httpx.put(
+        f"{base}/{safety.json()['id']}/baseline",
+        json={
+            "applies_to_stage": True, "applies_to_manual": False, "approval_checks": "manual", "notify_managers": True,
+            "checks": ["traceability:traceability_rules"], "required_fields": [],
+        },
+        headers=headers, timeout=30,
+    ).raise_for_status()
+    safety_workflow = create_org_workflow(
+        headers, org_id, "Safety-critical delivery",
+        [("Hazard analysis", "open"), ("Safety review", "review"), ("Safety case accepted", "locked"), ("Released", "closed")],
+    )
+    httpx.put(
+        f"{base}/{safety.json()['id']}/stage-workflow", json={"workflow_id": safety_workflow["id"], "mode": "default"},
+        headers=headers, timeout=30,
+    ).raise_for_status()
+    httpx.put(
+        f"{BASE}/orgs/{org_id}/modules/traceability/health-defaults", json={"mode": "snapshot_interval", "interval_hours": 12},
+        headers=headers, timeout=30,
+    ).raise_for_status()
+    httpx.put(
+        f"{BASE}/projects/{offered_project_id}/modules/traceability/health/settings",
+        json={"mode": "snapshot_on_change", "interval_hours": None, "checks_runner_id": checks_runner_id},
+        headers=headers, timeout=30,
+    ).raise_for_status()
+
+
+def add_required_group_member(headers: dict, project_id: str, group_name: str, user_id: str) -> None:
+    """Adds a person to a project group a governance profile defines in the project."""
+    groups = httpx.get(f"{BASE}/projects/{project_id}/groups", headers=headers, timeout=30)
+    groups.raise_for_status()
+    group = next(g for g in groups.json() if g["name"] == group_name)
+    httpx.post(
+        f"{BASE}/projects/{project_id}/groups/{group['id']}/members", json={"user_id": user_id}, headers=headers, timeout=30,
+    ).raise_for_status()
+
+
+def seed_project_baseline_policy(headers: dict, project_id: str) -> None:
+    """Gives a project its own baseline policy beside its profiles': a stage baseline is also refused when a requirement
+    has no owner."""
+    httpx.put(
+        f"{BASE}/projects/{project_id}/modules/traceability/baseline-policy",
+        json={"settings": {
+            "applies_to_stage": True, "applies_to_manual": False, "notify_managers": True,
+            "checks": ["traceability:required_fields"],
+            "required_fields": [{"artefact_type": "requirement", "field_key": "owner"}],
+        }},
+        headers=headers, timeout=30,
+    ).raise_for_status()
+
+
+def seed_requirement_failing_checks(headers: dict, project_id: str, component_id: str, category_id: str) -> dict:
+    """Adds a draft requirement with no description, which the required-fields baseline check fails: governance health
+    counts it and the baseline preview names it. It is added after the last stage baseline of the project, which it
+    would refuse."""
+    return create_requirement(
+        headers, project_id, name="Report the remaining flight time to the ground station",
+        reasoning="Operators plan the return from the time left, not from the battery voltage. The wording of the statement "
+        "is still to be agreed with the field teams.",
+        component_id=component_id, category_id=category_id,
+    )
+
+
+def seed_cross_project_rule(headers: dict, child_project_id: str) -> None:
+    """Adds a rule to a sub-project that only its parent can satisfy: each of its Decisions addresses a Pain Point of a
+    parent project, which the seeded cross-project link from the sub-project's Decision meets."""
+    httpx.post(
+        f"{BASE}/projects/{child_project_id}/modules/traceability/rules",
+        json={
+            "name": "Subsystem decisions address a programme pain point",
+            "description": "A decision taken in the subsystem names the problem of the parent project it answers.",
+            "source_type": "decision", "level": "warning",
+            "requires": {"op": "link", "targets": [{"artefact_type": "pain_point"}], "projects": ["parent_project"]},
+        },
+        headers=headers, timeout=30,
+    ).raise_for_status()
+
+
+def seed_traceability_matrix(headers: dict, project_id: str) -> None:
+    """Saves a project's own traceability matrix: each Business Requirement, the Stakeholder Requirements linked to it and
+    the Project Requirements linked to those."""
+    httpx.post(
+        f"{BASE}/projects/{project_id}/modules/traceability/matrices",
+        json={
+            "name": "Business to project requirements",
+            "description": "How each business requirement is carried down to project requirements.",
+            "definition": {
+                "rows": {"artefact_type": "requirement", "subtype": "Business Requirement"},
+                "levels": [
+                    {"targets": [{"artefact_type": "requirement", "subtype": "Stakeholder Requirement"}], "direction": "either"},
+                    {"targets": [{"artefact_type": "requirement", "subtype": "Project Requirement"}], "direction": "either"},
+                ],
+            },
+        },
+        headers=headers, timeout=30,
+    ).raise_for_status()
+
+
+def seed_traceability_exceptions(requester: dict, approver: dict, project_id: str) -> None:
+    """Requests two traceability exceptions on requirements that do not meet a rule and approves the first, so one record
+    reads Excepted and one exception awaits a decision.
+
+    Raises:
+        RuntimeError: When fewer than two requirements fail the rule, so the demonstration cannot show both.
+    """
+    base = f"{BASE}/projects/{project_id}/modules/traceability"
+    listed = httpx.get(f"{base}/rules", headers=approver, timeout=30)
+    listed.raise_for_status()
+    rule = next(r for r in listed.json()["rules"] if r["source_type"] == "requirement" and r["enabled"] and not r["hidden"])
+    statuses = httpx.get(f"{base}/status/requirement", headers=approver, timeout=30)
+    statuses.raise_for_status()
+    unmet: list[str] = []
+    for record in sorted(statuses.json()["records"], key=lambda r: r["code"]):
+        if record["status"] != "incomplete":
+            continue
+        detail = httpx.get(f"{base}/status/requirement/{record['record_id']}", headers=approver, timeout=30)
+        detail.raise_for_status()
+        if any(r["rule_id"] == rule["id"] and r["state"] == "unmet" for r in detail.json()["rules"]):
+            unmet.append(record["record_id"])
+    if len(unmet) < 2:
+        raise RuntimeError(f"Two requirements must fail the rule {rule['name']!r} to demonstrate exceptions.")
+    for requirement_id, title, reason, approve in (
+        (
+            unmet[0], "Traceability deferred to the flight test programme",
+            "The upstream requirement is agreed in principle and will be recorded after the **flight test** review.", True,
+        ),
+        (
+            unmet[1], "Upstream requirement still being drafted",
+            "The stakeholder requirement this derives from is not yet written.", False,
+        ),
+    ):
+        made = httpx.post(
+            f"{base}/exceptions", json={
+                "artefact_type": "requirement", "artefact_id": requirement_id, "rule_id": rule["id"], "title": title,
+                "reason": reason, "expires_on": (date.today() + timedelta(days=180)).isoformat() if approve else None,
+                "review_date": (date.today() + timedelta(days=90)).isoformat() if approve else None,
+            }, headers=requester, timeout=30,
+        )
+        made.raise_for_status()
+        if approve:
+            httpx.post(
+                f"{base}/exceptions/{made.json()['id']}/approve", json={"comment": "Accepted until the review."},
+                headers=approver, timeout=30,
+            ).raise_for_status()
 
 
 def list_decision_types(headers: dict, project_id: str) -> dict[str, dict]:
@@ -3109,6 +3448,7 @@ def main() -> None:
     create_category(h_pm, drone["id"], rig["id"], "Bench Calibration")
     create_category(h_pm, drone["id"], rig["id"], "Bench Calibration Reports")
     create_custom_field(h_pm, drone["id"], "requirement", "Risk Level", "list", ["Low", "Medium", "High"])
+    drone_preliminary = create_stage(h_pm, drone["id"], "Preliminary Design")
     drone_design = create_stage(h_pm, drone["id"], "Detailed Design")
     drone_validation = create_stage(h_pm, drone["id"], "Verification & Validation", outsourced_workflow["id"])
     transition_stage(h_pm, drone["id"], drone_design["id"], "review")
@@ -3565,6 +3905,7 @@ def main() -> None:
     # The seeded "Link editor" preset (View + Link on every record type) lets Priya trace the Drone project's
     # records without being a manager.
     grant_custom_role(h_pm, org["id"], "Link editor", demo_engineer["user_id"], drone["id"])
+    create_auditor_role(h_pm, org["id"], demo_stakeholder["user_id"])
     # A requirement traces to the standard clause it derives from as an ordinary link:
     # visible in the requirement's Links panel, found with the "Add a link" finder.
     create_artefact_link(
@@ -3749,6 +4090,21 @@ def main() -> None:
     # default_enabled=False — an org must opt in explicitly, same as a real admin would
     # from Org Admin's Modules tab.
     enable_module(h_pm, org["id"], "decisions")
+    print("Seeding governance profiles — one Enforced (with an exemption), one Default and one Opt-in...")
+    seed_governance_profiles(
+        h_pm, org["id"], exempt_project_id=avionics["id"], offered_project_id=drone["id"],
+        checks_runner_id=demo_admin["user_id"], restricted_project_id=cloud["id"],
+    )
+    add_required_group_member(h_pm, drone["id"], "Engineering review board", demo_engineer["user_id"])
+    print("Setting Falcon-3's own baseline policy and taking the Preliminary Design baseline under it...")
+    seed_project_baseline_policy(h_pm, drone["id"])
+    # A baseline that fails a check is refused with a 409, so this stops the seed if the demonstration data does not pass.
+    transition_stage(h_pm, drone["id"], drone_preliminary["id"], "review")
+    transition_stage(h_pm, drone["id"], drone_preliminary["id"], "approved")
+    print("Requesting two traceability exceptions on the Drone project and approving one...")
+    seed_traceability_exceptions(h(login("demo.engineer@example.com", PASSWORD)), h_pm, drone["id"])
+    print("Saving a traceability matrix on the Drone project...")
+    seed_traceability_matrix(h_pm, drone["id"])
     # The Decision register is only a known report once the module is on for the organisation.
     print("Arranging the Reports list: the organisation files the Decision register under Governance/Decisions...")
     r = httpx.put(
@@ -4051,6 +4407,7 @@ def main() -> None:
         h_pm, avionics["id"], "decision", avionics_decision["id"], link_type_id=chain_link_types["Addresses"]["id"],
         other_type="pain_point", other_id=pp_accepted["id"], other_project_id=drone["id"],
     )
+    seed_cross_project_rule(h_pm, avionics["id"])
 
     print("Seeding a project-level link type on Falcon-3: \"Is verified by\" (a requirement is verified by"
           " another), inherited by the Avionics sub-project, and Falcon-3 hides the organisation's"
@@ -4854,6 +5211,11 @@ def main() -> None:
 
     seed_service_users(BASE, h_pm, org["id"], demo_engineer["user_id"])
 
+    print("Adding a Falcon-3 requirement that the baseline checks fail...")
+    # Avionics has no component track on Detailed Design, so that stage's preview names this record too.
+    unready = seed_requirement_failing_checks(h_pm, drone["id"], drone_components["AV"]["id"], drone_categories["AV"]["FN"]["id"])
+    drone_reqs[unready["name"]] = unready
+
     print()
     print("Done. Demo personas (all share one password: DemoDemo123! unless demo_setup.py rotated it):")
     print("  demo.admin@example.com       - org admin, project manager on all three projects")
@@ -4873,6 +5235,15 @@ def main() -> None:
     print(f"  Solstice Cloud Platform    ({len(cloud_reqs)} requirements, 1 approved + 1 pending change request, status: Proposed)")
     print("    - Its own 'Stakeholders' group is defined as Falcon-3's direct members"
           " (the project-referencing group mechanism, see docs/decisions.md)")
+    print("  Traceability & Governance (enabled org-wide): three governance profiles. The Enforced one requires the"
+          " organisation group Safety Assurance (which may also accept risks, and alone approves decisions under the opt-in"
+          " Safety case profile) and the Default one gives every project an Engineering review board group."
+          " Falcon-3 adds its own baseline policy"
+          " to the Enforced profile's, has a Preliminary Design baseline that passed its checks, and one draft requirement"
+          " with no description that now fails the Required fields check (the Governance health tab of Project status, and the baseline preview"
+          " under Project administration). The Solstice Cloud Platform may not define its own traceability rules"
+          " (Organisation administration, Governance, Project policies). Falcon-3 owns a Default profile, Programme review"
+          " cadence, which reaches it and its nested projects (Project administration, Governance, Own profiles)")
     print("  Compliance standards: ASA-1 (assigned to Falcon-3 only), EN 60529 (opt-in, unassigned),"
           " ISO/IEC 27001 (applies to all projects — auto-assigned to Falcon-3 and Solstice Cloud,"
           " Falcon-3 Avionics Subsystem excepted)")

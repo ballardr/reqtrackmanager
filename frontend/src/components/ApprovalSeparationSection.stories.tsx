@@ -4,7 +4,10 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 import {
   buildApprovalSeparationApi, buildProjectSeparation, buildProjectSeparations,
 } from "../testing/approvalSeparationFixtures";
+import { freshArgs } from "../testing/freshArgs";
 import { ApprovalSeparationSection } from "./ApprovalSeparationSection";
+
+const fakes = freshArgs({ api: () => buildApprovalSeparationApi() });
 
 /**
  * The Approval section of the project Lifecycles group: for each record type with an approval step, whether the person
@@ -13,7 +16,8 @@ import { ApprovalSeparationSection } from "./ApprovalSeparationSection";
 const meta: Meta<typeof ApprovalSeparationSection> = {
   title: "Components/ApprovalSeparationSection",
   component: ApprovalSeparationSection,
-  args: { projectId: "project-1", api: buildApprovalSeparationApi() },
+  beforeEach: fakes.beforeEach,
+  args: { projectId: "project-1", ...fakes.args },
 };
 export default meta;
 
@@ -101,5 +105,25 @@ export const WithoutPermissionTheChoiceIsReadOnly: Story = {
   },
   play: async ({ canvasElement }) => {
     await expect(await within(canvasElement).findByRole("combobox", { name: "Change request approval" })).toBeDisabled();
+  },
+};
+
+/** A type only an organisation administrator may self-approve names the administrator in its choices. */
+export const ATypeLimitedToAdministratorsSaysSo: Story = {
+  args: {
+    api: buildApprovalSeparationApi(buildProjectSeparations([
+      buildProjectSeparation({
+        artefact_type: "traceability_exception", label: "Traceability exception", self_approval_org_admins_only: true,
+      }),
+    ])),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const select = await canvas.findByRole("combobox", { name: "Traceability exception approval" });
+    await expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Default: organisation administrator who submitted it may approve",
+      "Organisation administrator who submitted it may approve, with a comment",
+      "Separate approver required",
+    ]);
   },
 };

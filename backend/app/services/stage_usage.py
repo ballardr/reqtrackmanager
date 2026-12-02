@@ -1,7 +1,7 @@
 """
 Module: services.stage_usage
 
-Whether a project makes use of its stages, so navigation offers the Delivery status page only where it has content.
+Whether a project makes use of its stages, so navigation offers the Project status page for its stages only where they have content.
 
 Responsibilities:
 - `stages_in_use`: true when the project goes beyond the single default stage every project is created with.

@@ -98,3 +98,47 @@ export async function openComplianceStatusTab(page: Page, tab: "By standard" | "
   const organisation = page.getByRole("combobox", { name: "Organisation", exact: true });
   if (await organisation.count()) await organisation.selectOption({ label: orgName });
 }
+
+const API_BASE_URL = "http://localhost:8000";
+
+/**
+ * Creates a published standard (`v1.0`, one requirement, optionally one required action of a new action type) through
+ * the API, for a spec about what a project or organisation does with a standard. The authoring screens are covered by
+ * `compliance-standards-management.spec.ts`, so such a spec does not spend its time budget repeating them.
+ *
+ * @param page A signed-in page, whose session the requests use.
+ * @param options `orgName` owns the standard; `requiredAction` adds an action type and a required action of it.
+ * @returns The ids of the standard and its published version.
+ */
+export async function createPublishedStandardViaApi(
+  page: Page,
+  { orgName, reference, name, requirementName, requiredAction }: {
+    orgName: string;
+    reference: string;
+    name: string;
+    requirementName: string;
+    requiredAction?: { name: string; actionTypeName: string };
+  },
+): Promise<{ standardId: string; versionId: string }> {
+  const token = await page.evaluate(() => localStorage.getItem("reqtrack_token"));
+  const headers = { Authorization: `Bearer ${token}` };
+  const call = async (method: "get" | "post", path: string, data?: unknown) => {
+    const response = await page.request[method](`${API_BASE_URL}/api/v1${path}`, { headers, data });
+    expect(response.ok(), `${path}: ${await response.text()}`).toBeTruthy();
+    return response.json();
+  };
+  const orgs: { id: string; name: string }[] = await call("get", "/orgs");
+  const base = `/orgs/${orgs.find((o) => o.name === orgName)!.id}/modules/compliance`;
+  const standard = await call("post", `${base}/standards`, { reference, name, initial_version_label: "v1.0" });
+  const [version] = await call("get", `${base}/standards/${standard.id}/versions`);
+  const versionPath = `${base}/standards/${standard.id}/versions/${version.id}`;
+  const requirement = await call("post", `${versionPath}/requirements`, { name: requirementName });
+  if (requiredAction) {
+    const actionType = await call("post", `${base}/action-types`, { name: requiredAction.actionTypeName });
+    await call("post", `${versionPath}/requirements/${requirement.id}/required-actions`, {
+      action_type_id: actionType.id, name: requiredAction.name,
+    });
+  }
+  await call("post", `${versionPath}/publish`);
+  return { standardId: standard.id, versionId: version.id };
+}

@@ -1,11 +1,13 @@
 import { useContext, useEffect, useState } from "react";
 
 import { api } from "../api/client";
+import { onSessionEnd } from "../api/sessionCaches";
 import type { Organization } from "../api/types";
 import { ProjectContext } from "../context/ProjectContextValue";
 
 /** Organisation codes already fetched, so a list of organisation-owned records asks once. */
 const codes = new Map<string, Promise<string | null>>();
+onSessionEnd(() => codes.clear());
 
 /** Forgets (or replaces) the cached code of an organisation after an admin changes it. */
 export function rememberOrganizationCode(orgId: string, code: string | null): void {

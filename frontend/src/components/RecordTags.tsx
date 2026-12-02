@@ -13,7 +13,10 @@
  *   row that does not apply is absent, never disabled, and with no row the (+) is not drawn.
  * - Editors: the shared `TagAddBox` in a popover at the (+), the `PlacementPicker` in a dialog (a tree picker is a
  *   popover and popovers do not nest) and the `ReferenceFormModal`.
- * - Nothing is drawn for a record with no labels that the viewer cannot add to, or for a failed read.
+ * - Nothing is drawn for a record with no labels that the viewer cannot add to, or for a failed read; until the reads
+ *   answer, an empty row of the (+) button's height holds its place.
+ * - A named list filter the record matches shows its badge first ("Orphan"), so what a list can be narrowed to is
+ *   also visible on the record itself.
  *
  * One form with no compact variant, so the header and a side panel cannot drift; the row wraps, keeping the (+)
  * after the last chip. `components` and `references` leave out a kind the page keeps elsewhere. `onChanged` lets a
@@ -25,9 +28,12 @@ import { useRef, useState } from "react";
 import { referenceLabel, recordReferencesApi, type ExternalReference, type RecordReferencesApi } from "../api/externalReferences";
 import { placementLabel, recordPlacementsApi, type RecordPlacementsApi } from "../api/placements";
 import { recordTagsApi, type RecordTagsApi } from "../api/tags";
+import { recordExtensionsApi, type RecordExtensionsApi } from "../api/recordExtensions";
 import { useStrings } from "../context/TerminologyContext";
+import { useRecordFilterBadges } from "../hooks/useRecordFilterBadges";
 import { useRecordPlaceSet, useRecordReferenceSet, useRecordTagSet } from "../hooks/useRecordLabels";
 import { ActionMenu, type ActionMenuItem } from "./ActionMenu";
+import { Badge } from "./Badge";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { FieldCaption } from "./FieldHelp";
 import { Modal } from "./Modal";
@@ -50,10 +56,11 @@ import { Tooltip } from "./Tooltip";
  * @param components False leaves out the components, for a type that cannot be placed in the component tree.
  * @param references False leaves out the external references, for a page that keeps its own (a Product Feedback request).
  * @param referencesApi The external reference calls (the live ones by default).
+ * @param extensionsApi The module filter calls (the live ones by default).
  */
 export function RecordTags({
   projectId, artefactType, artefactId, onChanged, api = recordTagsApi, placementsApi = recordPlacementsApi,
-  components = true, references = true, referencesApi = recordReferencesApi,
+  components = true, references = true, referencesApi = recordReferencesApi, extensionsApi = recordExtensionsApi,
 }: {
   projectId: string;
   artefactType: string;
@@ -64,8 +71,10 @@ export function RecordTags({
   components?: boolean;
   references?: boolean;
   referencesApi?: RecordReferencesApi;
+  extensionsApi?: RecordExtensionsApi;
 }) {
   const strings = useStrings();
+  const matched = useRecordFilterBadges(projectId, artefactType, artefactId, extensionsApi);
   const record = { projectId, artefactType, artefactId };
   const tagSet = useRecordTagSet(record, onChanged, api);
   const placeSet = useRecordPlaceSet(record, components, onChanged, placementsApi);
@@ -84,7 +93,10 @@ export function RecordTags({
   const canReference = !!refs?.can_edit && refs.systems.length > 0;
   const canChangeReferences = !!refs?.can_edit;
   const chipCount = (tags?.tags.length ?? 0) + places.length + (refs?.references.length ?? 0);
-  if (chipCount === 0 && !canTag && !canPlace && !canReference) return null;
+  if (chipCount === 0 && matched.length === 0 && !canTag && !canPlace && !canReference) {
+    // The row's height is held while the reads are out, so what is below it does not move when they answer.
+    return tagSet.pending || placeSet.pending || referenceSet.pending ? <div className="record-tags--pending" aria-hidden="true" /> : null;
+  }
 
   const text = strings.tags;
   const candidates: Array<{ kind: "tag" | "place" | "reference"; item: ActionMenuItem } | false> = [
@@ -113,6 +125,11 @@ export function RecordTags({
   return (
     <>
       <div className="row" style={{ gap: "var(--space-2)", flexWrap: "wrap", alignItems: "center", minWidth: 0 }} role="group" aria-label={text.groupLabel}>
+        {matched.map((filter) => (
+          <Tooltip key={filter.key} label={filter.description}>
+            <Badge tone="warning">{filter.badge}</Badge>
+          </Tooltip>
+        ))}
         {tags?.tags.map((tag) => (
           <TagChip
             key={tag.id} tag={tag} removeLabel={text.removeLabel(tag.name)}

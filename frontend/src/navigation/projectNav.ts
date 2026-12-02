@@ -51,6 +51,8 @@ export interface NavItemLike {
 export interface ProjectNavItem extends NavItemLike {
   label: string;
   icon: ReactNode;
+  /** What the page holds, shown as the link's tooltip; omitted where the name says it. */
+  help?: string;
 }
 
 /** The `ui_preferences` key of one project's override. */

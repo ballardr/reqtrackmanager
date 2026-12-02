@@ -54,7 +54,7 @@ class CustomRoleDefinition(UUIDPKMixin, TimestampMixin, Base):
             no core-file edit required per module. Validated at the service
             layer, the same "authorization is a router/service
             concern" split this module's own docstring notes.
-        created_by: The `ORG_ADMIN` (or server admin) who created this role,
+        created_by: The `ORG_ADMIN` who created this role,
             for audit attribution independent of `AuditEvent.actor_id`,
             mirroring `UserServerRole.granted_by`'s identical rationale.
     """
@@ -194,4 +194,28 @@ class GroupCustomRoleGrant(UUIDPKMixin, TimestampMixin, Base):
         UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=True
     )
     scope_entity_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True, index=True)
+    granted_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+
+
+class ProjectGroupCustomRoleGrant(UUIDPKMixin, TimestampMixin, Base):
+    """Grants a project-scoped `CustomRoleDefinition` to every effective member of a project group; the
+    project-group counterpart to `GroupCustomRoleGrant`.
+
+    The organisation and project are those of the group, so neither is stored.
+
+    Attributes:
+        project_group_id: The group. The row is removed with it.
+        custom_role_id: The role (`scope == "project"`, of the group's organisation).
+        granted_by: The user who made the grant, or `None` for a grant a managed requirement made.
+    """
+
+    __tablename__ = "project_group_custom_role_grants"
+    __table_args__ = (UniqueConstraint("project_group_id", "custom_role_id"),)
+
+    project_group_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("project_groups.id", ondelete="CASCADE"), index=True
+    )
+    custom_role_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("custom_role_definitions.id", ondelete="CASCADE"), index=True
+    )
     granted_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)

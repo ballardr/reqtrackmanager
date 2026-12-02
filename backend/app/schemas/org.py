@@ -442,6 +442,28 @@ class OrgModuleOut(BaseModel):
     frontend_manifest: ModuleFrontendManifestOut | None = None
 
 
+class OrgModuleRoleKey(BaseModel):
+    """An organisation-level module role, by module and role key."""
+
+    module_key: str
+    role_key: str
+
+
+class OrgAccessOut(BaseModel):
+    """What the caller may manage in an organisation (`GET /orgs/{id}/my-access`), so organisation administration can
+    offer a person who is not an administrator the sections their delegated rights reach.
+
+    Attributes:
+        is_org_admin: Whether the caller is an organisation administrator.
+        permissions: The administrative permissions the caller holds at organisation scope.
+        module_roles: The organisation-level module roles the caller holds or satisfies.
+    """
+
+    is_org_admin: bool
+    permissions: list[str]
+    module_roles: list[OrgModuleRoleKey]
+
+
 class OrgEnabledModuleOut(BaseModel):
     """One module the organisation can currently use (`GET /orgs/{id}/enabled-modules`): the lean, read-only shape any
     organisation member uses to decide which module sections to offer, as `ModuleNavEntryOut` does for a project.
@@ -510,6 +532,9 @@ class ProjectModuleEnablementOut(BaseModel):
     in" from "off because the organisation hard-disabled it, no override helps", and disable the "turn on"
     direction of its toggle only in the latter case, with an explanatory hint (as the org admin Modules page's
     `moduleNotEntitledHint`/`moduleNotImplementedHint`).
+
+    `kept_on_by` names what keeps the module on in this project (`kept_on_label` says what those are), so its
+    switch cannot be turned off; empty when the project's own switch decides.
     """
 
     module_key: str
@@ -519,6 +544,8 @@ class ProjectModuleEnablementOut(BaseModel):
     org_hard_enabled: bool
     has_project_override: bool
     project_override_enabled: bool | None = None
+    kept_on_by: list[str] = []
+    kept_on_label: str | None = None
 
 
 class ProjectModuleEnablementUpdate(BaseModel):
@@ -540,7 +567,8 @@ class ModuleSubComponentOut(BaseModel):
 
     `default_enabled` is the registry's default; `enabled` is the org's hard floor (and the effective state for
     org-scoped artefacts); `default_project_enabled` is the value copied into new projects. `has_org_override`
-    is whether the org has its own row at all.
+    is whether the org has its own row at all. `blocked_by` names the sub-components it requires that are not in
+    effect for the organisation, so it has no effect until they are; empty when nothing blocks it.
     """
 
     module_key: str
@@ -550,6 +578,7 @@ class ModuleSubComponentOut(BaseModel):
     enabled: bool
     default_project_enabled: bool
     has_org_override: bool
+    blocked_by: list[str] = []
 
 
 class ModuleSubComponentDefaultUpdate(BaseModel):
@@ -571,7 +600,9 @@ class ProjectModuleSubComponentOut(BaseModel):
     `org_default_enabled` is the org's `default_project_enabled` (what a
     new project gets); `org_hard_enabled` is the org's hard floor (whole
     module and this sub-component both on) — `False` means no project
-    value can turn it on. Mirrors `ProjectModuleEnablementOut`.
+    value can turn it on. Mirrors `ProjectModuleEnablementOut`. `blocked_by` names the sub-components it requires
+    that are not in effect in the project, so it has no effect until they are; empty when nothing blocks it.
+    `kept_on_by` and `kept_on_label` are as on `ProjectModuleEnablementOut`.
     """
 
     module_key: str
@@ -582,6 +613,9 @@ class ProjectModuleSubComponentOut(BaseModel):
     org_hard_enabled: bool
     has_project_override: bool
     project_override_enabled: bool | None = None
+    blocked_by: list[str] = []
+    kept_on_by: list[str] = []
+    kept_on_label: str | None = None
 
 
 class ProjectModuleSubComponentEnablementUpdate(BaseModel):
@@ -590,6 +624,33 @@ class ProjectModuleSubComponentEnablementUpdate(BaseModel):
     update_project_module_subcomponent_enablement`."""
 
     enabled: bool
+
+
+class ModuleUseOut(BaseModel):
+    """Who actively uses a module, or one of its parts, in an organisation
+    (`GET /orgs/{id}/modules/{module_key}/use-summary`): the number of active projects it is in effect in, and the
+    names of what keeps it on in some of them (`kept_on_label` says what those are)."""
+
+    project_count: int
+    kept_on_by: list[str] = []
+    kept_on_label: str | None = None
+
+
+class ModuleUseLossOut(BaseModel):
+    """One organisation that actively uses a module a server-level change would switch off for it.
+    `project_count` is given only to a caller who administers that organisation."""
+
+    organization_id: UUID
+    organization_name: str
+    module_key: str
+    module_name: str
+    project_count: int | None = None
+
+
+class ModuleUseLossesOut(BaseModel):
+    """The active use a server-level change would end, by organisation and module name."""
+
+    losses: list[ModuleUseLossOut]
 
 
 class ModuleRoleDefinitionOut(BaseModel):
@@ -929,7 +990,7 @@ class OrgOverviewStatsOut(BaseModel):
     """The "Organisation Overview" page's stats header: project/requirement/member counts and total uploaded
     file size.
 
-    `is_full_org_total` tells the frontend which meaning the numbers have: an org admin or server admin gets
+    `is_full_org_total` tells the frontend which meaning the numbers have: an org admin gets
     the organisation's real unfiltered totals; anyone else gets counts scoped to what they can see
     (`_accessible_project_ids`, the visibility `GET /projects` uses; docs/decisions.md's "Compliance module,
     human review follow-ups" entry: "a user can't see the number of all projects if they themselves can't see

@@ -242,7 +242,7 @@ export function ProjectRisksPage() {
     },
   ];
 
-  const shown = useOptionalColumns("risks", columns);
+  const shown = useOptionalColumns("risks", columns, { projectId, artefactType: "risk", rows: risks, rowId: (r) => r.id });
 
   if (!projectId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;
@@ -286,7 +286,7 @@ export function ProjectRisksPage() {
             <FilterCheckbox label="Review overdue" checked={overdueOnly} onChange={setOverdueOnly} />
             <FilterCheckbox label="No effective treatment" checked={untreatedOnly} onChange={setUntreatedOnly} />
             <ProjectScopeFilter scope={projectScope} />
-            {projectId && <TagFilterField projectId={projectId} filter={tagFilter} />}
+            {projectId && <TagFilterField projectId={projectId} artefactType="risk" filter={tagFilter} />}
             <SortField list={listSort} columns={columns} />
             <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
           </FilterPanel>

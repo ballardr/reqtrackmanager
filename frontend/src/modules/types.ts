@@ -4,6 +4,7 @@ import type { ProjectScope } from "../api/projectScope";
 import type { ReportCatalogueEntry, ReportResult, ReportRunValues } from "../api/reports";
 import type { ReportFigureActionResolver } from "../components/ReportViewer";
 import type { Notification } from "../api/types";
+import type { DetailRank } from "../components/detailCardOrder";
 
 /**
  * One route a Tier A ("installed") module contributes: a plain React Router route spliced into `App.tsx`'s `<Routes>`
@@ -45,6 +46,10 @@ export interface OrgAdminSectionDef {
    * `/orgs/:orgId/admin/:group/:section`. A section without a group, or the only visible section of its group, is one
    * menu entry at one level. */
   group?: AdminSectionGroup;
+  /** Who besides an organisation administrator is offered this section: the holders of an administrative permission (one, or any of several), or
+   * of one of the module's organisation roles. Omitted for a section only an administrator may use. The section's own
+   * API routes are what enforce the right. */
+  delegates?: { permission: string } | { anyPermission: string[] } | { moduleRole: string };
   render: (props: { orgId: string }) => ReactNode;
 }
 
@@ -205,9 +210,57 @@ export interface LinkedRecordCreator {
 }
 
 /**
+ * A column a module adds to every record list of a project (`hooks/useContributedColumns`): core draws it, offers it in
+ * the list's column chooser and never learns what it shows. It is shown by default, and offered only where it has a value
+ * for a row.
+ */
+export interface RecordListColumnDef {
+  /** Unique within the module; the column is `<module key>:<key>`. */
+  key: string;
+  label: string;
+  /** Reads the cells of one project's records of one type: `{record id: content}`, holding only records with something to
+   * show, and an empty object where the column does not apply (the type, or the part being off). A rejection shows
+   * nothing. */
+  load: (projectId: string, artefactType: string, recordIds: string[]) => Promise<Record<string, ReactNode>>;
+}
+
+/** A card a module adds to every record detail page (`components/ModuleRecordCards`), placed by `rank` in the default
+ * card order. `render` decides what it shows, including nothing, so a card for a type or project it does not apply to
+ * returns `null`. */
+export interface RecordDetailCardDef {
+  /** Unique within the module. */
+  key: string;
+  rank: DetailRank;
+  render: (props: { projectId: string; artefactType: string; artefactId: string }) => ReactNode;
+}
+
+/** A core project page that takes tabs from modules (`TierAModuleDefinition.projectPageTabs`). */
+export type ProjectTabbedPage = "project_status";
+
+/**
+ * One tab a module adds to a core project page, beside the page's own. The page draws the tab strip, keeps the tab in
+ * its address and mounts `render` only while the tab is selected; it never learns what the tab shows.
+ */
+export interface ProjectPageTabDef {
+  /** The core page the tab belongs to. */
+  page: ProjectTabbedPage;
+  /** Unique across every installed module's tabs of the page; the `view` value in the page's address. */
+  key: string;
+  label: string;
+  /** What the tab holds, in one sentence: the page's navigation entry lists it in its tooltip. */
+  summary: string;
+  /** The module's sub-component this tab shows. The tab is left out while it is off for the project. */
+  subComponent?: string;
+  render: (props: { projectId: string }) => ReactNode;
+}
+
+/**
  * A first-party (or npm-installed third-party) Tier A module's frontend registration: it ships its route components and
  * registers them here, as `App.tsx` declares the core pages, with no dynamic or remote loading (that is Tier B,
  * `<ModuleFrame>`). See `registry.ts`.
+ *
+ * `module.ts` is part of the first page load, so every page, panel and dialog it names is wrapped in
+ * `utils/lazyComponent` rather than imported.
  */
 export interface TierAModuleDefinition {
   /** Must match the `module_key` the backend `ModuleDefinition` registers (`backend/app/modules/registry.py`), so
@@ -218,6 +271,9 @@ export interface TierAModuleDefinition {
    * Mounted only for a project where the backend reports the module enabled (`buildModuleRoutes`, keyed off
    * `useProjectEnabledModules`'s `enabledModules`), unlike `globalRoutes`, which is always mounted. */
   routes?: TierAModuleRoute[];
+  /** Tabs this module adds to core project pages (Governance health on Project status). Offered to a person with a role
+   * in the project, while the module and the tab's sub-component are on. Omitted for a module with none. */
+  projectPageTabs?: ProjectPageTabDef[];
   /** This module's always-mounted, top-level routes, with `TierAModuleRoute`'s `{path, element}` shape, spliced into
    * `App.tsx`'s `<Routes>` for every installed module and not gated on a project's or organisation's enabled modules as
    * `routes` is. For a cross-organisation surface with no single project or organisation to check enablement against
@@ -258,6 +314,11 @@ export interface TierAModuleDefinition {
   /** This module's extra sections on `pages/RequirementDetailPage.tsx`'s Links card, gated on the project's
    * `enabled-modules` list as `overviewWidgets` are. Omitted for a module with no requirement-detail contribution. */
   requirementDetailSections?: RequirementDetailSectionDef[];
+  /** Columns this module adds to every record list of a project, whatever the record type (a traceability status).
+   * Omitted for a module with none. */
+  recordListColumns?: RecordListColumnDef[];
+  /** Cards this module adds to every record detail page, whatever the record type. Omitted for a module with none. */
+  recordDetailCards?: RecordDetailCardDef[];
   /** This module's accent colour for `.entity-accent-card` / `.entity-accent-row` styling (`styles/theme.css`): the
    * left-border stripe of a list row showing this module's entity kind among others (see
    * `modules/entityAccentColor.ts`). One literal hex pair per module, never a CSS variable in `theme.css`: a core file

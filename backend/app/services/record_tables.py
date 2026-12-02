@@ -20,6 +20,8 @@ Design decisions:
 - `resolve_export_columns` is the single decision point for personal-data columns (policy tag plus
   `export_personal_data`); every route goes through it. The organisation tier uses the organisation-level grant.
 - Every type but the requirement gets the shared `placements` column here, written after the type's own update path.
+- Columns a module contributes (`services.record_extensions`) are export-only and appear when a listed record has a
+  value; an import recognises them and writes nothing.
 
 Dependencies: `modules.registry`, `services.rbac`, `services.permissions`, `services.project_scope`, `services.tags`,
 `services.codes`, `services.audit`.
@@ -59,7 +61,7 @@ from app.modules.registry import (
     is_org_module_subcomponent_enabled,
 )
 from app.schemas.principal import PrincipalRef
-from app.services import pubsub
+from app.services import pubsub, record_extensions
 from app.services.audit import log_event
 from app.services.codes import display_code
 from app.services.csv_safety import csv_safe
@@ -93,7 +95,7 @@ PROJECT_COLUMN = "project"
 #: Query parameters every table request takes; a provider declares the rest in `filter_params`.
 GENERIC_PARAMS = frozenset({
     "format", "project_scope", "tag", "tag_mode", "component_id", "category_id", "external_system", "external_key",
-    "sort", "order",
+    "record_filter", "sort", "order",
 })
 #: Further query parameters the record-list report takes (its own, never a provider's filter).
 REPORT_PARAMS = frozenset({"record_type"})
@@ -549,6 +551,7 @@ def sorted_records(
 def build_table(
     db: Session, user: User, project: Project, artefact_type: str, provider: RecordTableProvider, *,
     filters: RecordFilters, tag_filter: TagFilter, project_scope: ProjectScope, sort: ListSort | None = None,
+    contributed: bool = True,
 ) -> RecordTable:
     """Builds the table of `artefact_type` with the page's filters, tag filter, project scope and sort.
 
@@ -562,6 +565,8 @@ def build_table(
         tag_filter: The shared tag filter.
         project_scope: The shared nested-project scope.
         sort: The list's sort (`services.list_sort`); code ascending when omitted or not offered by the type.
+        contributed: Whether to add the read-only columns modules contribute (`services.record_extensions`) for the
+            values these records have; the bulk edit grid leaves them out.
 
     Returns:
         The `RecordTable`; rows from a related project are labelled in a trailing `project` column.
@@ -580,6 +585,8 @@ def build_table(
 
     records = project_scope.collect(db, project, user.id, artefact_type, rows_for, gate=provider.gate, id_of=provider.id_of)
     prepared = provider.prepare(db, project, records) if provider.prepare is not None else None
+    if contributed:
+        columns += record_extensions.table_columns(db, project, artefact_type, records, provider.id_of, user.id)
     records = sorted_records(provider, columns, prepared, records, sort)
     if shared:
         shared[1].expect(provider.id_of(record) for record in records)
@@ -814,7 +821,7 @@ def build_grid(
     """
     table = build_table(
         db, user, project, artefact_type, provider, filters=filters, tag_filter=tag_filter, project_scope=project_scope,
-        sort=sort,
+        sort=sort, contributed=False,
     )
     keys = [c.key for c in table.kept]
     rows = [
@@ -1188,7 +1195,10 @@ def run_import(
 
     target = _ImportTarget(
         organization=organization, project=project,
-        columns=[*provider.columns(db, project), *([shared[0]] if shared else []), *([refs_shared[0]] if refs_shared else [])],
+        columns=[
+            *provider.columns(db, project), *([shared[0]] if shared else []), *([refs_shared[0]] if refs_shared else []),
+            *record_extensions.import_columns(db, project, artefact_type),
+        ],
         find=lambda code: _find_record(db, project, provider, code),
         find_many=(lambda codes: _find_many_exported(provider_find_many, db, project, codes)) if provider_find_many is not None else None,
         prepare=prepare if shared or refs_shared or provider_prepare is not None else None,

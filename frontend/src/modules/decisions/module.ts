@@ -2,11 +2,7 @@ import { createElement } from "react";
 
 import type { TierAModuleDefinition } from "../types";
 import { DECISION_STATUS_LABEL } from "./types";
-import { CreateDecisionDialog } from "./CreateDecisionDialog";
-import { DecisionDetailPage } from "./DecisionDetailPage";
-import { DecisionTemplatesPanel } from "./DecisionTemplatesPanel";
-import { DecisionTypesPanel } from "./DecisionTypesPanel";
-import { ProjectDecisionsPage } from "./ProjectDecisionsPage";
+import { lazyComponent } from "../../utils/lazyComponent";
 
 /**
  * Module: modules/decisions/module
@@ -32,6 +28,12 @@ import { ProjectDecisionsPage } from "./ProjectDecisionsPage";
  * There is no `globalNavItems`, `standaloneWorkspaces`, `globalRoutes` or `overviewWidgets`: a Decision exists only
  * inside a project, and nothing calls for a project-overview tile.
  */
+
+const CreateDecisionDialog = lazyComponent(() => import("./CreateDecisionDialog"), "CreateDecisionDialog", { loading: () => null });
+const DecisionDetailPage = lazyComponent(() => import("./DecisionDetailPage"), "DecisionDetailPage");
+const DecisionTemplatesPanel = lazyComponent(() => import("./DecisionTemplatesPanel"), "DecisionTemplatesPanel");
+const DecisionTypesPanel = lazyComponent(() => import("./DecisionTypesPanel"), "DecisionTypesPanel");
+const ProjectDecisionsPage = lazyComponent(() => import("./ProjectDecisionsPage"), "ProjectDecisionsPage");
 export const moduleDefinition: TierAModuleDefinition = {
   key: "decisions",
   linkedRecordCreators: {

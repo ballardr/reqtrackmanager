@@ -18,14 +18,15 @@ const strings = t();
  *
  * @param minColumn The narrowest a column may get before the grid drops a column (a CSS length): the
  *   default fits three short fields on a wide page; use `18rem` for two columns in a dialog.
+ * @param legend False for a later grid of a form that already shows the legend in an earlier one, so it is said once.
  */
-export function FormGrid({ children, minColumn }: { children: ReactNode; minColumn?: string }) {
+export function FormGrid({ children, minColumn, legend = true }: { children: ReactNode; minColumn?: string; legend?: boolean }) {
   return (
     <div className="form-grid-wrap">
       <div className="form-grid" style={minColumn ? ({ "--form-grid-min": minColumn } as React.CSSProperties) : undefined}>
         {children}
       </div>
-      <p className="form-required-legend text-muted">{strings.common.requiredLegend}</p>
+      {legend && <p className="form-required-legend text-muted">{strings.common.requiredLegend}</p>}
     </div>
   );
 }

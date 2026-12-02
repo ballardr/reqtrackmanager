@@ -4,7 +4,7 @@ sidebar_position: 6
 
 # Links and traceability
 
-Any two records in a project can be linked, whatever their kind: a requirement to a decision, a pain point to a strategy, an action to a persona. A link has a **link type** that says what the relationship means ("Derives from", "Addresses", "Is addressed by"), and it can be read from either end with the wording that fits that end.
+Any two records in a project can be linked, whatever their kind: a requirement to a decision, a pain point to a strategy, an action to a persona. The one exception is a traceability exception, which names the record and rule it is about itself and takes no links. A link has a **link type** that says what the relationship means ("Derives from", "Addresses", "Is addressed by"), and it can be read from either end with the wording that fits that end.
 
 ## Link types
 
@@ -142,6 +142,22 @@ You need to view the record you link to, and one of these on the record you link
 - or, for a requirement or action, the **stakeholder**, **project administrator** or **project manager** role, which works only while no requirement involved is approved. For an approved requirement they [propose the link in a change request](change-requests.md#proposing-links) instead.
 
 The panel shows its add and remove controls only to people who may use them on that record. Other kinds of record (a decision, a pain point, …) need the Link or Manage permission. API clients and AI assistants use the same rules through one general endpoint that works from either end for any pair of records (the MCP tools `list_artefact_link_types`, `search_artefact_link_candidates`, `list_artefact_link_browse`, `create_artefact_link` and `delete_artefact_link`, in [write mode](../api-integrations/ai-assistants-mcp/overview.md)). A link between a record and an approved requirement follows the project's [change request rule for links](requirements-management.md#traceability-links) if one is set. A pair already linked the same way is refused, and so is the mirror image of a two-way link type such as "Related to".
+
+## Expected links, matrices and coverage
+
+Linking is a core feature and needs no module. The optional [Traceability & Governance module](../modules/traceability-governance-module/overview.md) reads the same links to say which are missing ([traceability rules](../modules/traceability-governance-module/traceability-rules.md)) and to report what is linked to what ([matrices and coverage](../modules/traceability-governance-module/matrices-and-coverage.md)). Switching it off changes nothing on this page.
+
+## Carried-over links
+
+A link that was copied from another record, for example when a requirement's alias is [made independent](components-on-records.md#requirements-in-several-components), shows a note saying where it came from. **Confirm link** removes the note, in the Links panel or in a requirement's Actions section. Confirming needs the same permission as removing the link and is recorded in the record's activity.
+
+```mermaid
+flowchart LR
+    C["Copied link<br/>with a note"] -->|"Confirm link"| K["Ordinary link"]
+    C -->|"Remove, then add another"| N["Replacement link"]
+```
+
+Where [traceability rules](../modules/traceability-governance-module/status-and-enforcement.md) are in use, a rule met only by carried-over links is reported as *inherited* rather than met.
 
 ## Linking while you create a record
 

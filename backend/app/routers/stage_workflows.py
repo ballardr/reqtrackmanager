@@ -38,7 +38,7 @@ from app.schemas.stage_workflow import (
     WorkflowUsageOut,
     WorkflowWrite,
 )
-from app.services import definition_suppression
+from app.services import definition_suppression, project_definitions
 from app.services.audit import log_event
 from app.services.lookups import project_or_404
 from app.services.rbac import require_org_role, require_project_manage, require_project_view
@@ -49,7 +49,9 @@ from app.services.stage_workflows import (
     delete_workflow,
     effective_workflows,
     phases_by_workflow,
+    unoffered_workflows,
     workflow_in_use,
+    workflow_policy,
     workflow_usage,
     write_workflow,
 )
@@ -151,8 +153,25 @@ def delete_org_workflow(
 def list_project_workflows(
     project_id: UUID, current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ):
-    """The workflows this project may use: the organisation's it has not hidden, then its own (or its nearest ancestor's)."""
-    return _out(db, effective_workflows(db, project_or_404(db, project_id)), project_id)
+    """The workflows this project may use: the organisation's it has not hidden, then its own (or its nearest
+    ancestor's). Workflows it may not choose follow, flagged `offered: false`: those a stage or track still follows, and
+    its own while the organisation does not allow the project its own (`not_in_effect`)."""
+    project = project_or_404(db, project_id)
+    usable = effective_workflows(db, project)
+    kept, followed = unoffered_workflows(db, project, usable)
+    outs = _out(db, [*usable, *kept, *followed], project_id)
+    kept_ids = {w.id for w in kept}
+    for position, out in enumerate(outs):
+        out.offered = position < len(usable)
+        out.not_in_effect = out.id in kept_ids
+    owners = {w.id: w.project_id for w in [*usable, *kept, *followed]}
+    for out in outs:
+        out.inherited = owners[out.id] not in (None, project_id)
+    policy = workflow_policy(db, project)
+    if policy is not None:
+        for out in outs:
+            out.required_by = list(policy.required.get(out.id, ()))
+    return outs
 
 
 @project_router.post("", response_model=WorkflowOut, status_code=status.HTTP_201_CREATED)
@@ -160,7 +179,8 @@ def create_project_workflow(
     payload: WorkflowWrite, project: Project = Depends(require_project_manage),
     current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):
-    """Creates a workflow for this project only."""
+    """Creates a workflow for this project only; 409 where the organisation does not allow the project its own."""
+    project_definitions.require_may_define(db, project, project_definitions.STAGE_WORKFLOW_KIND)
     workflow = _write(db, payload, organization_id=project.organization_id, project_id=project.id, actor=current_user)
     db.commit()
     return _out(db, [workflow], project.id)[0]
@@ -193,7 +213,8 @@ def restore_hidden_workflows(
     if restored:
         for workflow in db.scalars(select(StageWorkflow).where(StageWorkflow.id.in_(restored)).order_by(StageWorkflow.name)).all():
             log_event(db, entity_type="stage_workflow", entity_id=workflow.id, action="restored", actor_id=current_user.id,
-                      project_id=project.id, organization_id=project.organization_id, detail={"name": workflow.name})
+                      project_id=project.id, organization_id=project.organization_id, detail={"name": workflow.name},
+                      organization_control=True)
             out.append(HiddenWorkflowOut(id=workflow.id, name=workflow.name))
     db.commit()
     return out
@@ -204,7 +225,9 @@ def replace_project_workflow(
     workflow_id: UUID, payload: WorkflowWrite, project: Project = Depends(require_project_manage),
     current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):
-    """Replaces one of this project's own workflows; an organisation workflow is read-only here."""
+    """Replaces one of this project's own workflows; an organisation workflow is read-only here. 409 where the
+    organisation does not allow the project its own workflows."""
+    project_definitions.require_may_define(db, project, project_definitions.STAGE_WORKFLOW_KIND)
     workflow = _own(db, workflow_id, project.organization_id, project.id)
     _write(db, payload, organization_id=project.organization_id, project_id=project.id, actor=current_user, workflow=workflow)
     db.commit()
@@ -224,13 +247,20 @@ def delete_project_workflow(
     workflow = db.get(StageWorkflow, workflow_id)
     if workflow is None or workflow.organization_id != project.organization_id or workflow.project_id not in (None, project.id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Workflow not found.")
+    policy = workflow_policy(db, project)
+    if policy is not None and workflow.id in policy.required:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"This workflow is required by {', '.join(policy.required[workflow.id])}, so it cannot be hidden.",
+        )
     usable = effective_workflows(db, project)
     if workflow.id in {w.id for w in usable} and len(usable) == 1:
         raise HTTPException(status.HTTP_409_CONFLICT, "A project needs at least one workflow, so the last cannot be removed.")
     if workflow.project_id is None:
         if definition_suppression.hide_definition(db, project.id, WORKFLOW_KIND, workflow.id):
             log_event(db, entity_type="stage_workflow", entity_id=workflow.id, action="hidden", actor_id=current_user.id,
-                      project_id=project.id, organization_id=project.organization_id, detail={"name": workflow.name})
+                      project_id=project.id, organization_id=project.organization_id, detail={"name": workflow.name},
+                      organization_control=True)
     else:
         try:
             delete_workflow(db, workflow, current_user.id)

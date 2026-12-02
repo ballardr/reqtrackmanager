@@ -7,6 +7,8 @@ Application-level cleanup required before an organisation row is hard-deleted
 - Remove the stored output of background custom report runs (`GeneratedReport.output_key`) and every uploaded
   file's bytes from storage, not only its `FileAsset` row (disposal completeness, data-retention policy).
 - Deactivate and archive the organisation's service users, which belong to it alone.
+- Detach the organisation's imported people, which are deleted or anonymised once the organisation row is gone
+  (`services.imported_people`).
 - Descope or revoke every Personal Access Token that reaches the organisation
   (`allowed_organization_ids` is a JSONB list, not a foreign key).
 - Delete `ReviewComment`/`Subscription` rows that reference records polymorphically (no FK), and
@@ -48,13 +50,18 @@ from app.models.service_user import ServiceUserProfile
 from app.models.user import User
 from app.modules.registry import get_module_artefact_ids_in_organization
 from app.services.files import delete_file, get_storage_backend
+from app.services.imported_people import release_stand_ins
 
 
-def delete_organization_cascade(db: Session, organization_id: UUID) -> None:
+def delete_organization_cascade(db: Session, organization_id: UUID) -> list[UUID]:
     """Runs every cleanup step above, then flushes. Must be called (and its
     work flushed) before the caller deletes the `Organization` row —
     `ReviewComment`/`Subscription` in particular have no FK relationship to
     lean on, so this is the only place they ever get cleaned up.
+
+    Returns:
+        The ids of the organisation's imported people, now detached; pass them to
+        `services.imported_people.dispose_of_released` after the organisation row's deletion is flushed.
     """
     project_ids = list(db.scalars(select(Project.id).where(Project.organization_id == organization_id)).all())
 
@@ -139,4 +146,6 @@ def delete_organization_cascade(db: Session, organization_id: UUID) -> None:
     # cascade order between the two is not fixed and can violate a CHECK or FK.
     db.execute(delete(Project).where(Project.organization_id == organization_id))
 
+    stand_ins = release_stand_ins(db, organization_id)
     db.flush()
+    return stand_ins

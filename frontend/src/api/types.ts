@@ -5,6 +5,7 @@
  * backend (I-A-01: loosely coupled).
  */
 
+import { applyTerminology } from "../i18n/terminology";
 import type { ProjectScopedRow } from "./projectScope";
 import type { ServiceUserFlag } from "./serviceUsers";
 
@@ -53,6 +54,13 @@ export interface StageWorkflow {
   in_use: boolean;
   /** Who follows it: in a project, that project's stage names and counts; at the organisation tier, counts only. */
   used_by: { stage_names: string[]; stage_count: number; track_count: number; project_count: number };
+  /** In a project's list, whether it may be chosen for a stage or track; `false` for one listed only because a stage
+   * follows it or because it is kept without effect. Absent means it may. */
+  offered?: boolean;
+  /** The project's own workflow, kept while the organisation does not allow the project its own. */
+  not_in_effect?: boolean;
+  /** A parent project's workflow, changed in that project. */
+  inherited?: boolean;
 }
 
 /** A phase as saved: `id` is set for an existing phase so it keeps its identity. */
@@ -244,21 +252,21 @@ export const CUSTOM_FIELD_TYPE_LABEL: Record<CustomFieldType, string> = {
 // actually surface in a project's activity feed; anything unmapped falls
 // back to a humanised version of the raw value rather than looking broken.
 export const ENTITY_TYPE_LABEL: Record<string, string> = {
-  requirement: "Requirement",
-  change_request: "Change request",
-  change_request_task: "Change request task",
-  change_request_vote: "Change request vote",
-  project: "Project",
-  project_stage: "Project stage",
+  requirement: "{Requirement}",
+  change_request: "{ChangeRequest}",
+  change_request_task: "{ChangeRequest} task",
+  change_request_vote: "{ChangeRequest} vote",
+  project: "{Project}",
+  project_stage: "{Project} {stage}",
   baseline: "Baseline",
-  project_component: "Component",
-  project_category: "Category",
-  project_group: "Project group",
-  user_project_role: "Project role",
+  project_component: "{Component}",
+  project_category: "{Category}",
+  project_group: "{Project} group",
+  user_project_role: "{Project} role",
   custom_field_definition: "Custom field",
-  requirement_link: "Requirement link",
+  requirement_link: "{Requirement} link",
   file_asset: "File",
-  project_status_definition: "Project status",
+  project_status_definition: "{Project} status",
   requirement_link_type_definition: "Link type",
   action_type_definition: "Action type",
   requirement_action: "Action",
@@ -266,7 +274,7 @@ export const ENTITY_TYPE_LABEL: Record<string, string> = {
   artefact_link: "Link",
   tag: "Tag",
   tag_settings: "Tag settings",
-  requirement_alias_settings: "Requirement alias settings",
+  requirement_alias_settings: "{Requirement} alias settings",
 };
 
 function capitalize(value: string): string {
@@ -279,13 +287,17 @@ export function sentenceCase(text: string): string {
   return capitalize(text);
 }
 
-/** `entityType === "organization"` isn't in `ENTITY_TYPE_LABEL` since its
- * label depends on the deployment's organisation-label override
- * (`useOrgLabelCapitalized`) rather than being a fixed word — callers pass
- * it as `orgLabel`. */
-export function activityEntityLabel(entityType: string, orgLabel: string): string {
+/**
+ * The name of an activity entry's record type. `ENTITY_TYPE_LABEL` embeds terminology tokens, resolved here.
+ *
+ * @param entityType The entry's record type key.
+ * @param orgLabel The deployment's word for an organisation (`useOrgLabelCapitalized`), which is not a fixed word.
+ * @param terminology The project's terminology overrides (`useTerminology`); empty outside a project.
+ */
+export function activityEntityLabel(entityType: string, orgLabel: string, terminology: Record<string, string>): string {
   if (entityType === "organization") return orgLabel;
-  return ENTITY_TYPE_LABEL[entityType] ?? capitalize(entityType.replace(/_/g, " "));
+  const label = ENTITY_TYPE_LABEL[entityType];
+  return label ? applyTerminology(label, terminology) : capitalize(entityType.replace(/_/g, " "));
 }
 
 const ACTIVITY_ACTION_LABEL: Record<string, string> = {
@@ -308,6 +320,7 @@ const ACTIVITY_ACTION_LABEL: Record<string, string> = {
   member_added: "added a member",
   member_removed: "removed a member",
   status_changed: "changed status",
+  link_confirmed: "confirmed a carried-over link",
   steps_skipped: "skipped steps",
   self_approved: "approved their own record",
   review_deadline_set: "set a review deadline",
@@ -479,6 +492,8 @@ export type CoreNotificationType =
   | "comment_added"
   | "requirement_review_due"
   | "stage_review_auto_approved"
+  | "stage_review_deadline"
+  | "stage_baseline_refused"
   | "stage_phase_upcoming"
   | "stage_phase_overdue"
   | "stage_phase_completed"
@@ -1259,6 +1274,11 @@ export interface OrgGroupProjectRoleSummary {
   org_group_id: string;
   org_group_name: string;
   roles: ProjectRole[];
+  /** What requires the group, the project roles it requires (which cannot be revoked) and the module and custom roles it gives. */
+  required_by?: string[];
+  locked_roles?: ProjectRole[];
+  module_roles?: ModuleRoleGrant[];
+  custom_roles?: HeldCustomRole[];
 }
 
 /** Org-definable project status (C-G-XX) — seeded with Proposed/Active/
@@ -1587,6 +1607,17 @@ export interface ProjectStage {
   owner: Principal | null;
   /** Whether the caller may move the stage into or out of a locked phase (a project manager). */
   can_lock?: boolean;
+  /** Whether the caller manages the project; with `can_lock` alone only moves into or out of a locked phase are open. */
+  can_manage?: boolean;
+  /** The phases of the stage's workflow it cannot move to under the project's lifecycle. */
+  unavailable_phases?: UnavailablePhase[];
+}
+
+/** A phase a stage or track cannot move to now, with the reason; `turned_off` when its kind is off in the project. */
+export interface UnavailablePhase {
+  phase_id: string;
+  reason: string;
+  turned_off: boolean;
 }
 
 export type StageReviewResponseChoice = "approved" | "rejected";
@@ -1609,6 +1640,8 @@ export interface ComponentTrack {
   previous_closed: boolean;
   /** Whether the caller may move the track (a project manager, or its owner). */
   can_move: boolean;
+  /** The phases of the track's workflow it cannot move to under the project's lifecycle. */
+  unavailable_phases?: UnavailablePhase[];
 }
 
 /** The expected range (calendar dates) and actual dates (UTC instants) of one phase of a stage, or of a component's track. */
@@ -1745,6 +1778,28 @@ export interface ProjectGroup {
   /** Members defined as "the direct members of that other project" — see
    * `models.project.ProjectGroupMember.source_project_id`'s docstring. */
   member_source_project_ids: string[];
+  /** The project-scoped module and custom roles the group holds, beside `roles`. */
+  module_roles?: ModuleRoleGrant[];
+  custom_roles?: HeldCustomRole[];
+  /** What requires the group (`services.managed_grants`); while non-empty it cannot be deleted and its roles are fixed. */
+  required_by?: string[];
+}
+
+export interface HeldCustomRole {
+  id: string;
+  name: string;
+}
+
+/** A module or custom role a project group can be given (`key` is `<module key>:<role key>` or the custom role's id). */
+export interface GroupRoleOption {
+  kind: "module" | "custom";
+  key: string;
+  label: string;
+}
+
+export interface GroupRoleOptions {
+  options: GroupRoleOption[];
+  may_grant_custom_roles: boolean;
 }
 
 export interface StageProgress {
@@ -1806,6 +1861,9 @@ export interface Requirement extends ProjectScopedRow {
   category_id: string;
   target_stage_id: string;
   level: RequirementLevel;
+  /** The requirement's type: an entry of the project's requirement type list, or null when untyped. */
+  type_id: string | null;
+  type_name: string | null;
   sort_order: number;
   creator_id: string;
   is_archived: boolean;
@@ -1869,6 +1927,7 @@ export interface RequirementVersionEntry {
   owner: Principal;
   target_stage_id: string;
   level: RequirementLevel;
+  type_name: string | null;
   change_note: string;
   change_request_id: string | null;
   created_by: string;
@@ -1933,6 +1992,13 @@ export interface RequirementAction extends ProjectScopedRow {
   comment_count: number;
 }
 
+/** An action as one requirement lists it, with the link that joins them. */
+export interface LinkedRequirementAction extends RequirementAction {
+  link_id: string;
+  /** Why the link exists when it was not authored directly (a carried-over link). */
+  link_note: string | null;
+}
+
 export interface Comment {
   id: string;
   author_id: string;
@@ -1956,6 +2022,7 @@ export const CHANGEABLE_REQUIREMENT_FIELDS = [
   "description",
   "target_stage_id",
   "level",
+  "type_id",
   "review_date",
   "review_lead_days",
   "reviewer_id",
@@ -1971,6 +2038,7 @@ export const CHANGEABLE_FIELD_LABEL: Record<ChangeableRequirementField, string> 
   description: "Description",
   target_stage_id: "Target version",
   level: "Level",
+  type_id: "Type",
   review_date: "Review date",
   review_lead_days: "Reminder lead time",
   reviewer_id: "Assigned reviewer",
@@ -1992,6 +2060,8 @@ export interface ChangeRequest extends ProjectScopedRow {
   proposed_description: string | null;
   proposed_target_stage_id: string | null;
   proposed_level: RequirementLevel | null;
+  proposed_type_id: string | null;
+  proposed_type_name: string | null;
   reason: string;
   custom_fields: Record<string, unknown>;
   submitted_at: string | null;
@@ -2104,6 +2174,32 @@ export interface LinkedRecord {
   project_name: string | null;
 }
 
+/** One event of the organisation audit log (`GET /orgs/{id}/audit-log`). */
+export interface OrgAuditEntry {
+  id: string;
+  /** ISO 8601 UTC instant. */
+  timestamp: string;
+  entity_type: string;
+  entity_id: string;
+  action: string;
+  actor_id: string | null;
+  actor_display_name: string | null;
+  /** The project an organisation control names, else `null`. */
+  project_id: string | null;
+  project_name: string | null;
+  /** The name of what changed, where the event records one. */
+  subject: string | null;
+  /** The event's recorded values; a configuration change holds `before` and `after`. */
+  detail: Record<string, unknown>;
+}
+
+/** What the organisation audit log's filters offer. */
+export interface OrgAuditFacets {
+  entity_types: string[];
+  actions: string[];
+  total: number;
+}
+
 export interface ChangeEntry {
   timestamp: string;
   entity_type: string;
@@ -2169,6 +2265,10 @@ export function describeActivityAction(entry: ChangeEntry, projectId?: string): 
     return `${linkVerb}: ${describeLinkedRecord(source, projectId)} → ${describeLinkedRecord(target, projectId)}${type}`;
   }
   if (entry.entity_type === "artefact_link" && entry.detail && typeof entry.detail.other_label === "string") {
+    if (entry.action === "link_confirmed") {
+      const confirmedKind = typeof entry.detail.other_type_label === "string" ? ` (${entry.detail.other_type_label})` : "";
+      return `confirmed a carried-over link with ${entry.detail.other_label}${confirmedKind}`;
+    }
     const removed = entry.action === "deleted";
     const preposition = entry.detail.direction === "incoming" ? "from" : "to";
     const kind = typeof entry.detail.other_type_label === "string" ? ` (${entry.detail.other_type_label})` : "";
@@ -2499,6 +2599,17 @@ export interface OrgModuleSubComponent {
   enabled: boolean;
   default_project_enabled: boolean;
   has_org_override: boolean;
+  /** Display names of the sub-components it requires that are not in effect for the organisation; empty when
+   * nothing blocks it. While any is listed this one has no effect, and its own switch is kept. */
+  blocked_by: string[];
+}
+
+/** What the caller may manage in an organisation (`GET /orgs/{id}/my-access`). */
+export interface OrgAccess {
+  is_org_admin: boolean;
+  /** Administrative permissions held at organisation scope. */
+  permissions: string[];
+  module_roles: { module_key: string; role_key: string }[];
 }
 
 /** A module an organisation can use (`GET /orgs/{id}/enabled-modules`, readable by every member): its key and the
@@ -2549,6 +2660,37 @@ export interface ProjectModuleEnablement {
   org_hard_enabled: boolean;
   has_project_override: boolean;
   project_override_enabled: boolean | null;
+  /** The names of what keeps the module on in the project, so its switch cannot be turned off; empty or absent when
+   * the project's own switch decides. `kept_on_label` says what the names are. */
+  kept_on_by?: string[];
+  kept_on_label?: string | null;
+}
+
+/** Who actively uses a module or part in an organisation — `GET /orgs/{id}/modules/{module_key}/use-summary`. */
+export interface ModuleUse {
+  project_count: number;
+  kept_on_by: string[];
+  kept_on_label: string | null;
+}
+
+/** One organisation that would lose a module it uses (the `.../preview` routes of the server module settings).
+ * `project_count` is `null` unless the viewer administers the organisation. */
+export interface ModuleUseLoss {
+  organization_id: string;
+  organization_name: string;
+  module_key: string;
+  module_name: string;
+  project_count: number | null;
+}
+
+export interface ModuleUseLosses {
+  losses: ModuleUseLoss[];
+}
+
+/** One choice of the project list's "Module in use" filter — `GET /projects/module-filter-options`. */
+export interface ModuleFilterOption {
+  value: string;
+  label: string;
 }
 
 /** One sub-component a module declares, as seen from one project (Platform Foundations) — `GET/PUT /projects/{id}/
@@ -2565,6 +2707,12 @@ export interface ProjectModuleSubComponent {
   org_hard_enabled: boolean;
   has_project_override: boolean;
   project_override_enabled: boolean | null;
+  /** Display names of the sub-components it requires that are not in effect in the project; empty when nothing
+   * blocks it. While any is listed `effective_enabled` is false whatever its own switch says. */
+  blocked_by: string[];
+  /** As on `ProjectModuleEnablement`. */
+  kept_on_by?: string[];
+  kept_on_label?: string | null;
 }
 
 /** One currently-enabled module, as returned by `GET /projects/{id}/enabled-

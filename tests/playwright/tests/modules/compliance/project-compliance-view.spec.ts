@@ -1,8 +1,11 @@
 import { expect, test } from "@playwright/test";
 
-import { addDefinition, loginAs, openProject, ORG_NAMES, PERSONAS, PROJECT_NAMES } from "../../e2e-workflows/helpers";
-import { chooseListAction } from "../../listActions";
-import { createStandardWithVersion, selectFilterOption } from "./helpers";
+import { installCleanupHook, loginAs, openProject, ORG_NAMES, PASSWORD, PERSONAS, PROJECT_NAMES } from "../../e2e-workflows/helpers";
+import { API_BASE_URL, setUpOrg } from "../stakeholders/helpers";
+import { createPublishedStandardViaApi, createStandardWithVersion, selectFilterOption } from "./helpers";
+
+// Deletes the disposable organisations after each test (see deleteOrgOnCleanup).
+installCleanupHook();
 
 /**
  * Job to be done: the project-scoped Project Compliance View (`ProjectCompliancePage.tsx`), mounted through the
@@ -14,58 +17,28 @@ import { createStandardWithVersion, selectFilterOption } from "./helpers";
  * `PROJECT_MANAGER` (`compliance_officer`). Fixtures carry a per-run timestamp suffix.
  */
 test.describe("Compliance Module: project compliance view", () => {
-  test("assign a standard, assess a requirement, approve it, and attach evidence", async ({ page }) => {
-    const suffix = Date.now();
+  test("assign a standard, assess a requirement and approve it", async ({ page }) => {
+    const { suffix, org, project, adminHeaders } = await setUpOrg(page, "PcvAssess", false, "Compliance");
     const reference = `E2E-PCV-${suffix}`;
     const standardName = `E2E Project Compliance Standard ${suffix}`;
     const requirementName = `E2E Access Control Requirement ${suffix}`;
-    const evidenceTitle = `E2E Access Review Evidence ${suffix}`;
-    const actionTypeName = `E2E PCV Action Type ${suffix}`;
     const requiredActionName = `E2E PCV Required Action ${suffix}`;
+    // Someone for the required action's assignee search to find.
+    const memberName = `E2E PCV Member ${suffix}`;
+    const member = await page.request.post(`${API_BASE_URL}/api/v1/orgs/${org.id}/users`, {
+      headers: adminHeaders,
+      data: { email: `e2e-pcv-member-${suffix}@example.com`, display_name: memberName, password: PASSWORD, role: "member" },
+    });
+    expect(member.ok(), await member.text()).toBeTruthy();
 
-    await loginAs(page, PERSONAS.orgAdminAlphaBeta.email);
-
-    // An action type is needed for the required action below, created first through org compliance settings
-    // as `compliance-standards-management.spec.ts` does.
-    // Compliance settings is a row of the page's actions menu, one per organisation.
-    await page.goto("/standards");
-    await chooseListAction(page, ORG_NAMES.alpha);
-    await expect(page).toHaveURL(/\/standards\/settings\/[^/]+$/);
-    await addDefinition(page, "Add action type", { "Action type name": actionTypeName });
-    await expect(async () => {
-      const values = await page.locator("input.input").evaluateAll((inputs) => inputs.map((i) => (i as HTMLInputElement).value));
-      expect(values).toContain(actionTypeName);
-    }).toPass();
-
-    // --- Author a published standard/version/requirement to assign, via
-    // the top-level `/standards` page (replaces the
-    // old org-admin "Compliance" group entirely).
-    await createStandardWithVersion(page, { orgName: ORG_NAMES.alpha, reference, name: standardName, versionLabel: "v1.0" });
-
-    await page.getByRole("link", { name: "Versions", exact: true }).click();
-    await expect(page.getByRole("button", { name: "v1.0" })).toBeVisible();
-    await page.getByRole("button", { name: "v1.0" }).click();
-    await page.getByRole("button", { name: "Add requirement" }).click();
-    await page.getByLabel("Requirement name").fill(requirementName);
-    await page.getByRole("dialog", { name: "New requirement" }).getByRole("button", { name: "Save" }).click();
-    await expect(page.getByText(requirementName)).toBeVisible();
-
-    // Give this requirement a required action, so the project-side assessment panel's assignee field (a
-    // searchable `AssigneePicker`) has something to exercise below.
-    await page.getByRole("button", { name: `Expand ${requirementName}` }).click();
-    await page.getByRole("button", { name: "Add required action" }).click();
-    await page.getByLabel("Required action name").fill(requiredActionName);
-    await page.getByLabel("Action type").selectOption({ label: actionTypeName });
-    await page.getByRole("dialog", { name: "New required action" }).getByRole("button", { name: "Save" }).click();
-    await expect(page.getByText(requiredActionName)).toBeVisible();
-
-    await page.getByRole("button", { name: "Publish" }).click();
-    await page.getByRole("dialog", { name: "Publish this version?" }).getByRole("button", { name: "Publish" }).click();
-    await expect(page.getByText("Published", { exact: true })).toBeVisible();
+    await createPublishedStandardViaApi(page, {
+      orgName: org.name, reference, name: standardName, requirementName,
+      requiredAction: { name: requiredActionName, actionTypeName: `E2E PCV Action Type ${suffix}` },
+    });
 
     // --- Switch to the project's own Compliance nav entry (Tier A routing).
     await page.goto("/projects");
-    await openProject(page, PROJECT_NAMES.alpha1);
+    await openProject(page, project.name);
     // exact: true: the project overview's compliance summary tiles are cards whose accessible name contains
     // "Compliance" (a standard's name), which would collide with this nav-rail link under substring matching.
     await page.getByRole("link", { name: "Compliance", exact: true }).click();
@@ -131,11 +104,11 @@ test.describe("Compliance Module: project compliance view", () => {
     // `<select>`: search narrows to the matching org member, picking persists it, "Unassign" clears it to
     // "Unassigned".
     const assigneeSearch = page.getByRole("combobox", { name: `Assignee for ${requiredActionName}` });
-    await assigneeSearch.fill("Member AlphaBeta");
-    await page.getByRole("option", { name: new RegExp(PERSONAS.memberAlphaBeta.name) }).click();
-    await expect(page.getByText(new RegExp(PERSONAS.memberAlphaBeta.name))).toBeVisible();
+    await assigneeSearch.fill(memberName);
+    await page.getByRole("option", { name: new RegExp(memberName) }).click();
+    await expect(page.getByText(new RegExp(memberName))).toBeVisible();
     await page.getByRole("button", { name: `Clear: Assignee for ${requiredActionName}` }).click();
-    await expect(page.getByText(new RegExp(PERSONAS.memberAlphaBeta.name))).toHaveCount(0);
+    await expect(page.getByText(new RegExp(memberName))).toHaveCount(0);
 
     await page.getByLabel("Compliance status", { exact: true }).selectOption({ label: "Compliant" });
     await page.getByRole("button", { name: "Update assessment" }).click();
@@ -145,11 +118,25 @@ test.describe("Compliance Module: project compliance view", () => {
     await expect(page.getByRole("button", { name: "Approve" })).toBeVisible();
     await page.getByRole("button", { name: "Approve" }).click();
     await expect(page.getByText("Current state: Approved")).toBeVisible();
+  });
+
+  test("evidence is linked to a requirement, uploaded from it, revalidated and archived", async ({ page }) => {
+    const { suffix, org, project, adminHeaders } = await setUpOrg(page, "PcvEvidence", false, "Compliance");
+    const reference = `E2E-PCV-${suffix}`;
+    const standardName = `E2E Project Compliance Standard ${suffix}`;
+    const requirementName = `E2E Access Control Requirement ${suffix}`;
+    const evidenceTitle = `E2E Access Review Evidence ${suffix}`;
+    const { standardId, versionId } = await createPublishedStandardViaApi(page, {
+      orgName: org.name, reference, name: standardName, requirementName,
+    });
+    const assigned = await page.request.post(`${API_BASE_URL}/api/v1/projects/${project.id}/modules/compliance/project-compliance`, {
+      headers: adminHeaders, data: { standard_id: standardId, standard_version_id: versionId },
+    });
+    expect(assigned.ok(), await assigned.text()).toBeTruthy();
 
     // --- Attach evidence from the requirement panel's own "link existing
     //     evidence" control — first create it on the top-level Evidence tab.
-    await page.getByRole("button", { name: "Close" }).click();
-    await page.getByRole("button", { name: "← Compliance assignments" }).click();
+    await page.goto(`/projects/${project.id}/modules/compliance`);
     await page.getByRole("tab", { name: "Evidence" }).click();
     await page.getByRole("button", { name: "Add evidence" }).click();
     const addEvidenceDialog = page.getByRole("dialog", { name: "Add evidence" });
@@ -158,7 +145,7 @@ test.describe("Compliance Module: project compliance view", () => {
     // action after the record already exists.
     await addEvidenceDialog.locator('input[type="file"]').setInputFiles({
       name: "evidence-file.txt", mimeType: "text/plain", buffer: Buffer.from("Playwright evidence creation file attachment test"),
-    });
+  });
     await expect(addEvidenceDialog.getByText("evidence-file.txt")).toBeVisible();
     await addEvidenceDialog.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText(evidenceTitle)).toBeVisible();

@@ -122,7 +122,7 @@ def get_need_in_project(db: Session, project_id: uuid.UUID, need_id: uuid.UUID) 
 
 def require_need_manage(db: Session, current_user: User, project: Project) -> None:
     """Gate for create/edit/archive/retire/link/attachment actions: the project
-    `stakeholder_need_owner` role (composing with server admin, org admin and
+    `stakeholder_need_owner` role (composing with org admin and
     project manager) or an FGAC `(stakeholder_need, manage)` grant.
 
     Raises:

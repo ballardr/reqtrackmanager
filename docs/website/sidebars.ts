@@ -224,6 +224,38 @@ const sidebars: SidebarsConfig = {
             'modules/risk-management-module/known-limitations',
           ],
         },
+        {
+          type: 'category',
+          label: 'Traceability & Governance module',
+          items: [
+            'modules/traceability-governance-module/overview',
+            {
+              type: 'category',
+              label: 'Governance',
+              items: [
+                'modules/traceability-governance-module/profiles',
+                'modules/traceability-governance-module/lifecycle-and-approval-policies',
+                'modules/traceability-governance-module/review-policies',
+                'modules/traceability-governance-module/baseline-policies',
+                'modules/traceability-governance-module/governance-health',
+              ],
+            },
+            {
+              type: 'category',
+              label: 'Traceability',
+              items: [
+                'modules/traceability-governance-module/traceability-rules',
+                'modules/traceability-governance-module/requirement-hierarchy',
+                'modules/traceability-governance-module/status-and-enforcement',
+                'modules/traceability-governance-module/exceptions',
+                'modules/traceability-governance-module/matrices-and-coverage',
+                'modules/traceability-governance-module/cross-project-traceability',
+              ],
+            },
+            'modules/traceability-governance-module/mcp-integration',
+            'modules/traceability-governance-module/known-limitations',
+          ],
+        },
         'modules/building-your-own-module',
         'modules/third-party-and-federated-modules',
         'modules/roadmap',

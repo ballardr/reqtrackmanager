@@ -41,8 +41,8 @@ from app.services.rbac import (
 project_router = APIRouter(prefix="/api/v1/projects/{project_id}/report-duplicate", tags=["report-duplicate"])
 org_router = APIRouter(prefix="/api/v1/orgs/{organization_id}/report-duplicate", tags=["report-duplicate"])
 
-manage_project = require_permission(MANAGE_PROJECT_REPORT_LAYOUTS, server_admin_bypass=False)
-manage_org = require_permission(MANAGE_ORG_REPORT_LAYOUTS, server_admin_bypass=False)
+manage_project = require_permission(MANAGE_PROJECT_REPORT_LAYOUTS)
+manage_org = require_permission(MANAGE_ORG_REPORT_LAYOUTS)
 
 
 def _starters() -> list[ReportStarterOut]:

@@ -13,6 +13,7 @@ import type {
   OrgGroupProjectRoleSummary,
   Organization,
   PendingInvite,
+  GroupRoleOptions,
   ProjectGroup,
   ProjectLinkType,
   ProjectMemberSource,
@@ -34,10 +35,12 @@ import {
   withTerminology,
   withToast,
   openAddDialog,
+  buildRequirementTypes,
 } from "../testing/storybook-helpers";
 import { requiredCaptions } from "../testing/requiredMarkers";
 import { buildLayoutSummary } from "../testing/reportLayoutFixtures";
 import { buildUsage, buildVocabulary } from "../testing/tagsFixtures";
+import { gridLayoutViolations } from "../testing/gridStability";
 import { ProjectAdminPage } from "./ProjectAdminPage";
 
 const PROJECT_ID = "project-1";
@@ -72,6 +75,7 @@ function mockProjectAdminApis(
     effectiveMembers?: EffectiveMember[];
     groupRoles?: OrgGroupProjectRoleSummary[];
     groups?: ProjectGroup[];
+    groupRoleOptions?: GroupRoleOptions;
     pendingInvites?: PendingInvite[];
     moduleRoles?: ModuleRoleDefinition[];
     // The Modules tab's bulk module list and, per module, its declared sub-components (keyed by
@@ -106,6 +110,7 @@ function mockProjectAdminApis(
     // Checked before the "/orgs/" + "/groups"/"/users" branches below,
     // which this bare org-detail path doesn't match (no further segment).
     if (path === `/api/v1/orgs/${project.organization_id}`) return organization;
+    if (path.endsWith("/requirement-types")) return buildRequirementTypes();
     if (path.endsWith("/stage-workflows")) return [buildStageWorkflow()];
     if (path.endsWith("/stage-workflows/hidden")) return [];
     if (path.includes("/stages")) return overrides.stages ?? stages;
@@ -130,6 +135,7 @@ function mockProjectAdminApis(
     // Checked before the plain "/groups" check below — /orgs/{id}/groups
     // also contains that substring, and returns a differently-shaped
     // OrgGroup[] (project groups vs. org groups).
+    if (path.endsWith("/group-role-options")) return overrides.groupRoleOptions ?? { options: [], may_grant_custom_roles: false };
     if (path.includes("/orgs/") && path.includes("/groups")) return orgGroups;
     // Both the Groups section's paginated list and the Members section's `?openGroup=` lookup hit "/groups";
     // the fixed `groupsForThisStory` answers both, as an unpaginated `GET .../groups` would.
@@ -1683,10 +1689,12 @@ const overriddenModule: ProjectModuleEnablement = {
 const usingOrgDefaultSubComponent: ProjectModuleSubComponent = {
   module_key: "context_strategy", subcomponent_key: "pain_point", name: "Pain Point",
   effective_enabled: true, org_default_enabled: true, org_hard_enabled: true, has_project_override: true, project_override_enabled: true,
+  blocked_by: [],
 };
 const overriddenSubComponent: ProjectModuleSubComponent = {
   module_key: "context_strategy", subcomponent_key: "strategy", name: "Strategy",
   effective_enabled: false, org_default_enabled: true, org_hard_enabled: true, has_project_override: true, project_override_enabled: false,
+  blocked_by: [],
 };
 
 /** The Tags group shows the project's tag vocabulary; where a tag is used opens from its record count. */
@@ -1698,6 +1706,27 @@ export const TagsGroupShowsTheVocabularyAndUsage: Story = {
     await expect(await canvas.findByRole("table", { name: "Tags" })).toBeInTheDocument();
     await expect(canvas.getByRole("combobox", { name: "Who can add a new tag" })).toHaveValue("free");
     await expect(canvas.queryByRole("table", { name: /Where tags are used/ })).not.toBeInTheDocument();
+  },
+};
+
+/** A module or part something keeps on shows as on, its switch locked, and says what keeps it on. */
+export const ModulesTabLocksWhatIsKeptOn: Story = {
+  beforeEach: () => {
+    const keptOn = { kept_on_by: ["Safety critical"], kept_on_label: "Enforced governance profile" };
+    mockProjectAdminApis({
+      projectModules: [{ ...usingOrgDefaultModule, ...keptOn }],
+      projectModuleSubComponents: { fake_module: [{ ...usingOrgDefaultSubComponent, module_key: "fake_module", ...keptOn }] },
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("link", { name: "Modules" }));
+    const toggle = await canvas.findByRole("switch", { name: "Enable Fake Module for this project" });
+    await expect(toggle).toBeChecked();
+    await expect(toggle).toBeDisabled();
+    await expect(canvas.getByText("Kept on by the Enforced governance profile Safety critical.")).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "1 component · all on" }));
+    await expect(canvas.getByRole("switch", { name: "Enable Pain Point (Fake Module) for this project" })).toBeDisabled();
   },
 };
 
@@ -1788,6 +1817,39 @@ export const ModulesTabToggleSubComponent: Story = {
   },
 };
 
+/** A sub-component that requires one which is off is inactive: its row says what it is waiting on, and its own switch stays set. */
+export const ModulesTabNamesWhatABlockedSubComponentWaitsOn: Story = {
+  beforeEach: () => {
+    const sub = (key: string, name: string, overrides: Partial<ProjectModuleSubComponent> = {}): ProjectModuleSubComponent => ({
+      module_key: "traceability", subcomponent_key: key, name,
+      effective_enabled: true, org_default_enabled: true, org_hard_enabled: true, has_project_override: false, project_override_enabled: null,
+      blocked_by: [], ...overrides,
+    });
+    mockProjectAdminApis({
+      projectModules: [{
+        module_key: "traceability", name: "Traceability & Governance", effective_enabled: true,
+        org_default_enabled: true, org_hard_enabled: true, has_project_override: false, project_override_enabled: null,
+      }],
+      projectModuleSubComponents: {
+        traceability: [
+          sub("traceability_rules", "Traceability rules", { effective_enabled: false, has_project_override: true, project_override_enabled: false }),
+          sub("traceability_exceptions", "Traceability exceptions", { effective_enabled: false, blocked_by: ["Traceability rules"] }),
+          sub("traceability_matrices", "Traceability matrices"),
+        ],
+      },
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("link", { name: "Modules" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "3 components · 1 on" }));
+    await expect(canvas.getByText("Inactive until Traceability rules is on.")).toBeInTheDocument();
+    await expect(canvas.getAllByText(/Inactive until/)).toHaveLength(1);
+    await expect(canvas.getByRole("switch", { name: "Enable Traceability exceptions (Traceability & Governance) for this project" })).not.toBeChecked();
+    await expect(canvas.getByRole("switch", { name: "Enable Traceability matrices (Traceability & Governance) for this project" })).toBeChecked();
+  },
+};
+
 /** A module's organisation-only sub-component (Product Feedback's request inbox) is not in the project's list, so
  * the module shows only its project-level switches. */
 export const ModulesTabOmitsOrganisationOnlySubComponent: Story = {
@@ -1795,6 +1857,7 @@ export const ModulesTabOmitsOrganisationOnlySubComponent: Story = {
     const projectLevel = (key: string, name: string): ProjectModuleSubComponent => ({
       module_key: "product_feedback", subcomponent_key: key, name,
       effective_enabled: true, org_default_enabled: true, org_hard_enabled: true, has_project_override: false, project_override_enabled: null,
+      blocked_by: [],
     });
     mockProjectAdminApis({
       projectModules: [{
@@ -1839,5 +1902,54 @@ export const FieldsAndActionsShowsLinkTypes: Story = {
     const own = within(canvas.getByRole("region", { name: "Link types of this project" }));
     await expect(own.getByDisplayValue("Verifies")).toBeInTheDocument();
     await expect(own.getByRole("button", { name: "New link type" })).toBeInTheDocument();
+  },
+};
+
+/** A group something requires is marked, cannot be deleted and has fixed roles; its members stay the project's. A
+ * project group's module and custom roles are granted from its panel. */
+export const RequiredProjectGroup: Story = {
+  beforeEach: () => {
+    mockProjectAdminApis({
+      groups: [{
+        id: "g-required", name: "Safety team", roles: ["member"], member_user_ids: [], member_org_group_ids: [],
+        member_source_project_ids: [], module_roles: [], custom_roles: [], required_by: ["Safety critical"],
+      }],
+      groupRoleOptions: { may_grant_custom_roles: true, options: [{ kind: "custom", key: "role-1", label: "Link editor" }] },
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    await userEvent.click(await canvas.findByRole("link", { name: "Project groups" }));
+    const row = (await canvas.findByText("Safety team")).closest("tr")!;
+    await expect(within(row).getByText("Required")).toBeInTheDocument();
+    await expect(within(row).queryByRole("button", { name: "Safety team's roles" })).toBeNull();
+    await userEvent.click(within(row).getByText("Safety team"));
+    const panel = within(await body.findByRole("dialog", { name: /Safety team/ }));
+    await expect(panel.queryByRole("button", { name: /Delete group/ })).toBeNull();
+    await userEvent.click(panel.getByRole("button", { name: "Module and custom roles of Safety team" }));
+    await expect(await body.findByRole("checkbox", { name: "Grant Link editor to Safety team" })).toBeDisabled();
+  },
+};
+
+/** A required group with a long name keeps the Groups table's cells and controls in their columns. */
+export const RequiredProjectGroupLongName: Story = {
+  beforeEach: () => {
+    const name = `Safety and airworthiness review board ${"Unbrokenverylonggroupname".repeat(4)}`;
+    mockProjectAdminApis({
+      groups: [
+        {
+          id: "g-required", name, roles: ["member", "stakeholder", "project_administrator"], member_user_ids: [],
+          member_org_group_ids: [], member_source_project_ids: [], required_by: ["Safety critical"],
+        },
+        { id: "g-own", name: "Own team", roles: [], member_user_ids: [], member_org_group_ids: [], member_source_project_ids: [] },
+      ],
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("link", { name: "Project groups" }));
+    const table = (await canvas.findByText("Required")).closest("table")!;
+    await expect(gridLayoutViolations(table.parentElement!)).toEqual([]);
   },
 };

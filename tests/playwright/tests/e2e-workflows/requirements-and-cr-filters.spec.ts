@@ -201,17 +201,16 @@ test.describe("change requests list sorting", () => {
       await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
     }
 
-    await createChangeRequest(firstName);
-    await createChangeRequest(secondName);
-
-    await page.getByRole("button", { name: "List view" }).click();
-    // Narrowed to this run's two fixtures first: sorting the whole, ever-
-    // growing Alpha-1 list put "ZZZ…" past the first page when ascending
-    // (and earlier runs' "AAA…" rows ahead of this one's).
+    // Narrowed to this run's two fixtures first: the shared Alpha-1 list grows with every run, so a new row, or one
+    // sorted by name, can fall past its first page.
     await Promise.all([
       page.waitForResponse((r) => r.url().includes("/change-requests?") && r.url().includes(`search=Sort+Test+CR+${suffix}`)),
       searchChangeRequests(page, `Sort Test CR ${suffix}`),
     ]);
+    await createChangeRequest(firstName);
+    await createChangeRequest(secondName);
+
+    await page.getByRole("button", { name: "List view" }).click();
     const nameHeader = page.getByRole("button", { name: "Name" });
     const nameHeaderCell = page.locator("th", { has: nameHeader });
 

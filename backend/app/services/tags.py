@@ -40,7 +40,12 @@ from sqlalchemy.orm import Session
 from app.models.organization import Organization
 from app.models.project import Project
 from app.models.tag import MAX_TAG_NAME_LENGTH, ArtefactTag, Tag
-from app.modules.registry import get_all_registered_artefact_types, get_artefact_type_label
+from app.modules.registry import (
+    get_all_registered_artefact_types,
+    get_artefact_type_label,
+    get_record_list_filters,
+)
+from app.services import reading_terms
 from app.services.audit import log_event
 from app.services.external_reference_surfaces import ReferenceFilter
 from app.services.link_graph import ArtefactResolver
@@ -236,7 +241,7 @@ def require_tag_authority(resolver: ArtefactResolver, artefact_type: str) -> Non
     if not can_tag(resolver, artefact_type):
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
-            f"You do not have permission to tag {get_artefact_type_label(artefact_type).lower()} records.",
+            f"You do not have permission to tag {reading_terms.type_noun(get_artefact_type_label(artefact_type))} records.",
         )
 
 
@@ -418,13 +423,15 @@ class TagFilter:
     endpoint offers the same parameters: `?tag=a&tag=b&tag_mode=any|all` and
     `?component_id=…&category_id=…` (`services.placements.PlacementFilter`). Both narrow the same rows, so one
     dependency and one `keep` call serve a list, its export and its record-list report; a record must satisfy
-    every filter that is active.
+    every filter that is active. `?record_filter=<key>` names a filter a module offers every list
+    (`services.record_extensions`); the project of the first `keep` or `ids` call, the request project, must offer it.
 
     Attributes:
         names: The requested tag names (blank entries dropped).
         match_all: True for `tag_mode=all`.
         placements: The component/category part of the filter.
         references: The external reference part of the filter (`services.external_reference_surfaces`).
+        record_filters: The named module filters asked for.
     """
 
     def __init__(
@@ -435,18 +442,21 @@ class TagFilter:
         category_id: list[uuid.UUID] = Query([], description="Only records placed in these categories."),
         external_system: list[str] = Query([], description="Only records with an external reference in these systems (by name)."),
         external_key: str | None = Query(None, description="Only records with an external reference whose key contains this text."),
+        record_filter: list[str] = Query([], description="Only records matching these named list filters (for example `orphans`)."),
     ) -> None:
-        """Reads the `tag`, `tag_mode`, `component_id`, `category_id`, `external_system` and `external_key` query
-        parameters (blank names are ignored)."""
+        """Reads the `tag`, `tag_mode`, `component_id`, `category_id`, `external_system`, `external_key` and
+        `record_filter` query parameters (blank names are ignored)."""
         self.names = [t for t in tag if t and t.strip()]
         self.match_all = tag_mode == "all"
         self.placements = PlacementFilter(list(component_id), list(category_id))
         self.references = ReferenceFilter.of(external_system, external_key)
+        self.record_filters = [k for k in record_filter if k.strip()]
+        self._offered_checked = False
 
     @property
     def active(self) -> bool:
         """Whether the caller asked to filter."""
-        return bool(self.names) or self.placements.active or self.references.active
+        return bool(self.names) or self.placements.active or self.references.active or bool(self.record_filters)
 
     @property
     def applied_keys(self) -> list[str]:
@@ -456,10 +466,17 @@ class TagFilter:
             keys.append("component")
         if self.placements.category_ids:
             keys.append("category")
-        return [*keys, *self.references.applied_keys]
+        keys = [*keys, *self.references.applied_keys]
+        return [*keys, "record_filter"] if self.record_filters else keys
+
+    @property
+    def _narrows_by_attribute(self) -> bool:
+        """Whether a tag, placement or reference filter is active."""
+        return bool(self.names) or self.placements.active or self.references.active
 
     def ids(self, db: Session, project_id: uuid.UUID, artefact_type: str) -> set[uuid.UUID]:
-        """Ids of the project's records of `artefact_type` that satisfy every active filter."""
+        """Ids of the project's records of `artefact_type` that satisfy every active tag, placement and reference
+        filter (named module filters are applied to rows by `keep`)."""
         wanted: set[uuid.UUID] | None = None
         if self.names:
             project = db.get(Project, project_id)
@@ -492,8 +509,32 @@ class TagFilter:
         """
         if not self.active:
             return list(rows)
-        wanted = self.ids(db, project_id, artefact_type)
-        return [row for row in rows if id_of(row) in wanted]
+        kept = list(rows)
+        if self._narrows_by_attribute:
+            wanted = self.ids(db, project_id, artefact_type)
+            kept = [row for row in kept if id_of(row) in wanted]
+        if self.record_filters:
+            kept = self._keep_matching(db, project_id, artefact_type, kept, id_of)
+        return kept
+
+    def _keep_matching(
+        self, db: Session, project_id: uuid.UUID, artefact_type: str, rows: list[_Row], id_of,
+    ) -> list[_Row]:
+        """`rows` narrowed by the named module filters.
+
+        Raises:
+            HTTPException: 422 when the request project's list does not offer a named filter.
+        """
+        from app.services import record_extensions
+
+        if not self._offered_checked:
+            record_extensions.require_filters(db, project_id, artefact_type, self.record_filters)
+            self._offered_checked = True
+        # A related project of a widened scope is filtered by the same definition as the request project.
+        offered = get_record_list_filters()
+        filters = [offered[k][1] for k in dict.fromkeys(self.record_filters) if k in offered]
+        matching = record_extensions.matching_ids(db, project_id, artefact_type, filters, [id_of(row) for row in rows])
+        return [row for row in rows if id_of(row) in matching]
 
 
 # --- attaching --------------------------------------------------------------------------------

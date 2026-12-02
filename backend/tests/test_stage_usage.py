@@ -1,4 +1,4 @@
-"""Stage usage: the navigation offers Delivery status only for a project that goes beyond its one default stage
+"""Stage usage: the navigation offers Project status for stages only to a project that goes beyond its one default stage
 (several stages, a stage moved on, an owner, a phase schedule, or component phases on), and only to those who can view
 the project."""
 

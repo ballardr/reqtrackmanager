@@ -36,6 +36,7 @@ ADMINISTRATIVE_PERMISSIONS: tuple[str, ...] = (
     "manage_org_resources",
     "manage_org_lifecycles",
     "manage_project_lifecycles",
+    "view_org_audit_log",
 )
 """Short, explicit list of non-artefact administrative permissions — hand-maintained here rather than derived from any registry, since
 these describe fixed organisational admin actions, not a per-artefact-type
@@ -70,8 +71,15 @@ can look after the resources without holding the administrator role.
 an organisation requires (and which projects it exempts) and which a project uses. They are two atoms so a project can
 be trusted with its own process without being able to change what every project in the organisation must keep.
 Organisation admins hold both; project administrators hold the project one in their project.
+
+`view_org_audit_log` lets its holder read and export the organisation audit log (`services.org_audit_log`): the
+organisation's own configuration and control events, no project record activity. Organisation admins hold it; a custom
+role can give it to a user or an organisation group, so an auditor needs no administrator role.
 """
 
+
+_ADMINISTRATIVE_LABELS = {"view_org_audit_log": "View Organisation Audit Log"}
+"""Display names that differ from the key written in title case."""
 
 ALL_ARTEFACT_TYPES = "*"
 """The `artefact_type` of an "every record type" atom (`*:link:`): held once, it
@@ -131,7 +139,8 @@ def get_all_permissions(db: Session, organization_id: uuid.UUID) -> list[Permiss
     `organization_id`: every registered artefact type x every
     `PermissionLevel` x (the sub-type wildcard, plus every current
     sub-type value that artefact type's registered provider returns for
-    this organisation, if any), followed by `ADMINISTRATIVE_PERMISSIONS`.
+    this organisation, if any), followed by `ADMINISTRATIVE_PERMISSIONS` and the atoms modules contribute
+    (`ModuleDefinition.administrative_permissions`).
 
     Org-scoped, unlike `app.modules.registry.get_all_registered_artefact_
     types` (a process-wide set): the sub-type dimension is per-organisation
@@ -181,9 +190,12 @@ def get_all_permissions(db: Session, organization_id: uuid.UUID) -> list[Permiss
                     )
                 )
     for key in ADMINISTRATIVE_PERMISSIONS:
-        permissions.append(
-            Permission(key=key, label=key.replace("_", " ").title(), artefact_type=None, level=None, subtype=None)
-        )
+        label = _ADMINISTRATIVE_LABELS.get(key, key.replace("_", " ").title())
+        permissions.append(Permission(key=key, label=label, artefact_type=None, level=None, subtype=None))
+    from app.modules.registry import get_module_administrative_permissions
+
+    for _, atom in get_module_administrative_permissions():
+        permissions.append(Permission(key=atom.key, label=atom.label, artefact_type=None, level=None, subtype=None))
     return permissions
 
 

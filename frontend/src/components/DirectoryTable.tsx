@@ -11,7 +11,9 @@
  * A column can hold a floor width (`minWidth`, the Name column's 12rem: its text wraps beyond it and the other columns
  * give way first, and it stays at the left edge when the table scrolls sideways), drop when the table is narrow (`hideBelow`)
  * and be chosen by the person (`optional`, `defaultHidden`: see `useOptionalColumns`, which filters the columns
- * before they reach this table). `rowAccent` draws the record type's accent stripe on each row. Excluded: a search box (`FilterPanel`'s own), `.side-grid` wrapping, an add slot and
+ * before they reach this table). Below 720px the rows stack as cards and each cell after the first is captioned with its
+ * column's text label (`data-label`), since the header row is hidden. `rowAccent` draws the record type's accent stripe on each row. `alignTop` starts
+ * every cell at the top of its row, for a table whose cells hold several lines each. Excluded: a search box (`FilterPanel`'s own), `.side-grid` wrapping, an add slot and
  * any fetch or mutate logic.
  */
 import { useEffect, useRef } from "react";
@@ -112,6 +114,7 @@ export function DirectoryTable<Row>({
   placements,
   selection,
   rowAccent,
+  alignTop = false,
 }: {
   /** Accessible name for the `<table>` itself. */
   ariaLabel: string;
@@ -160,6 +163,8 @@ export function DirectoryTable<Row>({
   selection?: DirectoryTableSelection<Row>;
   /** The record type's accent colour (`ENTITY_ACCENT_COLOR`), drawn as a stripe at the left edge of every row. */
   rowAccent?: string;
+  /** Starts every cell at the top of its row (default: centred), where cells of a row differ in height by design. */
+  alignTop?: boolean;
 }): JSX.Element {
   const strings = useStrings();
   const placed = usePagePlacementsByType(placements?.projectId, placementIdsByType(rows, placements), placements?.api);
@@ -180,7 +185,7 @@ export function DirectoryTable<Row>({
   return (
     <div className="stack">
       <div className={columns.some((c) => c.hideBelow) ? "directory-table-scroll--responsive" : undefined} style={{ overflowX: "auto" }}>
-        <table aria-label={ariaLabel}>
+        <table aria-label={ariaLabel} className={alignTop ? "directory-table--top" : undefined}>
           <thead>
             <tr>
               {selection && (
@@ -236,7 +241,7 @@ export function DirectoryTable<Row>({
                   </td>
                 )}
                 {columns.map((column, index) => (
-                  <td key={column.key} {...cellProps(column)}>
+                  <td key={column.key} {...cellProps(column)} data-label={index > 0 && typeof column.label === "string" ? column.label : undefined}>
                     {index === 0
                       ? renderFirstCell({ row, content: column.render(row), onRowClick, rowHref })
                       : column.render(row)}

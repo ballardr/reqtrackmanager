@@ -46,6 +46,18 @@ export const AManagerMovesAStage: Story = {
   },
 };
 
+/** Entering a locked phase runs the baseline checks: the move says so and a second move waits for it. */
+export const SaysWhenAMoveIsRunning: Story = {
+  beforeEach: () => { spyOn(api, "post").mockReturnValue(new Promise(() => {})); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Phase of Design" }), "Review");
+    await expect(await canvas.findByText(/Moving the phase/)).toBeInTheDocument();
+    await expect(canvas.getByRole("combobox", { name: "Phase of Design" })).toBeDisabled();
+    await expect(canvas.getByRole("combobox", { name: "Phase of Build" })).toBeDisabled();
+  },
+};
+
 /** Without the manager role the picker is unavailable and no schedule button is offered. */
 export const ReadOnlyForAMember: Story = {
   args: { canManage: false, stages: [buildStage({ id: "s1", name: "Design", can_lock: false })] },
@@ -53,6 +65,20 @@ export const ReadOnlyForAMember: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("combobox", { name: "Phase of Design" })).toBeDisabled();
     await expect(canvas.queryByRole("button", { name: /Set expected dates/ })).not.toBeInTheDocument();
+  },
+};
+
+/**
+ * Someone an approval policy admits to locking, but who does not manage the project, is offered only the moves into or out
+ * of a locked phase.
+ */
+export const ALockOnlyApproverMovesOnlyIntoAndOutOfALockedPhase: Story = {
+  args: { canManage: false, onSchedule: undefined, stages: [buildStage({ id: "s1", name: "Design", can_lock: true })] },
+  play: async ({ canvasElement }) => {
+    const picker = within(canvasElement).getByRole("combobox", { name: "Phase of Design" });
+    await expect(picker).toBeEnabled();
+    await expect(within(picker).getByRole("option", { name: "Approved" })).toBeEnabled();
+    await expect(within(picker).getByRole("option", { name: "Review (project management only)" })).toBeDisabled();
   },
 };
 
@@ -96,5 +122,21 @@ export const OptionalColumnsCanBeHidden: Story = {
     await expect(heads()).toEqual(["Stage", "Current phase", "Progress", "Expected"]);
     await userEvent.click(within(dialog).getByRole("button", { name: "Show the default columns" }));
     await expect(heads()).toContain("Owner");
+  },
+};
+
+/** A phase the project's lifecycle turned off is shown unavailable with the reason in its label; the others stay choosable. */
+export const ATurnedOffPhaseIsUnavailable: Story = {
+  args: {
+    stages: [buildStage({
+      id: "s1", name: "Design", can_lock: true,
+      unavailable_phases: [{ phase_id: "phase-review", reason: "Review phases are turned off in this project.", turned_off: true }],
+    })],
+  },
+  play: async ({ canvasElement }) => {
+    const picker = within(canvasElement).getByRole("combobox", { name: "Phase of Design" });
+    const off = within(picker).getByRole("option", { name: "Review (turned off in this project)" });
+    await expect(off).toBeDisabled();
+    await expect(within(picker).getByRole("option", { name: "Approved" })).toBeEnabled();
   },
 };

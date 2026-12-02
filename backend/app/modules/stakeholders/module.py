@@ -61,6 +61,7 @@ from app.modules.stakeholders.engagements import (
     RESEARCH_SUBCOMPONENT,
 )
 from app.modules.stakeholders.groups import GROUP_ARTEFACT_TYPE, GROUP_CODE_PREFIX
+from app.modules.stakeholders.lifecycles import LIFECYCLES
 from app.modules.stakeholders.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
 from app.modules.stakeholders.models import (
     Engagement,
@@ -286,8 +287,11 @@ _PERSONA_ID_PARAM = {
 }
 
 
-def _body(name: str, type_: str, description: str, *, required: bool = False) -> dict:
-    return {"name": name, "type": type_, "required": required, "in": "body", "description": description}
+def _body(name: str, type_: str, description: str, *, required: bool = False, nullable: bool = False) -> dict:
+    return {
+        "name": name, "type": type_, "required": required, "in": "body", "description": description,
+        "nullable": nullable,
+    }
 
 
 def _principal_description(what: str) -> str:
@@ -309,9 +313,9 @@ _PERSONA_FIELD_PARAMS = [
     _body("skills_proficiency", "string", "Skills and proficiency."),
     _body("frequency_of_use", "string", "How often the persona uses the product."),
     _body("constraints", "string", "Constraints the persona operates under."),
-    _body("weight", "number", "Importance weight for per-persona scoring (positive); null clears it."),
-    _body("owner", "object", _principal_description("owns this record")),
-    _body("champion", "object", _principal_description("is accountable for keeping this persona accurate")),
+    _body("weight", "number", "Importance weight for per-persona scoring (positive); null clears it.", nullable=True),
+    _body("owner", "object", _principal_description("owns this record"), nullable=True),
+    _body("champion", "object", _principal_description("is accountable for keeping this persona accurate"), nullable=True),
 ]
 
 
@@ -335,7 +339,7 @@ _STAKEHOLDER_FIELD_PARAMS = [
     _body("availability_constraints", "string", "Their limits on engagement."),
     _body("influence_level_id", "uuid", "Influence level id from the `stakeholder` scoring scheme."),
     _body("interest_level_id", "uuid", "Interest level id from the `stakeholder` scoring scheme."),
-    _body("owner", "object", _principal_description("owns this record")),
+    _body("owner", "object", _principal_description("owns this record"), nullable=True),
     _body("user_id", "uuid", "The platform user this stakeholder is, if any."),
 ]
 
@@ -347,7 +351,7 @@ _NEED_ID_PARAM = {
 _NEED_FIELD_PARAMS = [
     _body("description", "string", "The need in the stakeholder's own words."),
     _body("rationale", "string", "Why it matters, its source or evidence."),
-    _body("owner", "object", _principal_description("owns this record")),
+    _body("owner", "object", _principal_description("owns this record"), nullable=True),
 ]
 
 
@@ -491,7 +495,7 @@ def _build_group_mcp_tools() -> tuple[McpToolDefinition, ...]:
             description="Renames, re-describes, re-flags or moves one of this project's Stakeholder groups; only supplied fields change.",
             params=[_PROJECT_ID_PARAM, group_param, _body("name", "string", "New name."),
                     _body("description", "string", "New description."),
-                    _body("parent_group_id", "uuid", "New parent; null moves it to the top level."),
+                    _body("parent_group_id", "uuid", "New parent; null moves it to the top level.", nullable=True),
                     _body("exclusive_children", "boolean", "Whether children are mutually exclusive.")],
         ),
         McpToolDefinition(
@@ -535,12 +539,13 @@ def _build_engagement_mcp_tools() -> tuple[McpToolDefinition, ...]:
             "facilitators", "array",
             "Everyone who ran it: a list of {\"type\": \"user\" | \"org_group\" | \"project_group\", \"id\": uuid}. "
             "On update the list replaces the current one ([] or null removes everyone), so send everyone who should remain.",
+            nullable=True,
         ),
         _body("purpose", "string", "What it was for / the topics in scope."),
         _body("summary", "string", "A short outcome."),
         _body("notes", "string", "Notes. May quote participants: Confidential personal data."),
         _body("consent_recorded", "boolean", "Whether participants consented to the record being kept."),
-        _body("retain_until", "string", "ISO date after which the record is due for disposal; null clears it."),
+        _body("retain_until", "string", "ISO date after which the record is due for disposal; null clears it.", nullable=True),
     ]
     create_fields = [
         _body("title", "string", "Short title.", required=True),
@@ -911,6 +916,12 @@ MODULE_DEFINITION = ModuleDefinition(
             ),
         ),
     ),
+    lifecycles=LIFECYCLES,
+    no_lifecycle={
+        "stakeholder_group": "A group is a named set of stakeholders with no status.",
+        "engagement": "An engagement is a dated record of contact; it has no status path.",
+        "research_finding": "A finding is a recorded observation with no status path.",
+    },
     artefact_types=(
         PERSONA_ARTEFACT_TYPE, STAKEHOLDER_ARTEFACT_TYPE, NEED_ARTEFACT_TYPE, GROUP_ARTEFACT_TYPE,
         ENGAGEMENT_ARTEFACT_TYPE, FINDING_ARTEFACT_TYPE,

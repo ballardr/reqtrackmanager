@@ -68,7 +68,7 @@ export function ComponentTrackEditor({
       <div className="stack">
         <LabeledSelect
           label={strings.componentPhases.workflow} help={strings.help.componentTrackWorkflow} placeholder={null}
-          value={workflowId} onChange={setWorkflowId} options={workflows.map((w) => ({ value: w.id, label: w.name }))}
+          value={workflowId} onChange={setWorkflowId} options={workflows.filter((w) => w.offered !== false || w.id === track.workflow_id).map((w) => ({ value: w.id, label: w.name }))}
         />
         <ToggleField
           label={strings.componentPhases.notApplicable} help={strings.help.componentTrackNotApplicable}

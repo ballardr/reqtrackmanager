@@ -1,17 +1,21 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 
+import { freshArgs } from "../testing/freshArgs";
 import { buildFolderApi } from "../testing/reportFolderFixtures";
 import { withToast } from "../testing/storybook-helpers";
 import { ReportMoveDialog } from "./ReportMoveDialog";
+
+const fakes = freshArgs({ folderApi: () => buildFolderApi() });
 
 /** The dialog that moves one report to a folder from the Report setup list. */
 const meta: Meta<typeof ReportMoveDialog> = {
   title: "Components/Reports/ReportMoveDialog",
   component: ReportMoveDialog,
   decorators: [withToast()],
+  beforeEach: fakes.beforeEach,
   args: {
-    title: "Decision register", folder: "Decision Management", folders: ["Decision Management"], folderApi: buildFolderApi(),
+    title: "Decision register", folder: "Decision Management", folders: ["Decision Management"], ...fakes.args,
     onChanged: fn(), onClose: fn(), onSave: fn(async () => undefined),
   },
 };

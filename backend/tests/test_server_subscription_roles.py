@@ -345,12 +345,16 @@ EXPECTED_GATES: dict[tuple[str, str], frozenset[str]] = {
     ("DELETE", "/api/v1/system/branding/image"): _ADMIN,
     ("GET", "/api/v1/system/module-entitlement-policy"): _MODULE,
     ("PUT", "/api/v1/system/module-entitlement-policy"): _MODULE,
+    ("POST", "/api/v1/system/module-entitlement-policy/preview"): _MODULE,
     ("GET", "/api/v1/system/modules"): _ENTITLE,
     ("GET", "/api/v1/system/orgs/{organization_id}/module-entitlements"): _ENTITLE,
     ("PUT", "/api/v1/system/orgs/{organization_id}/module-entitlements/{module_key}"): _ENTITLE,
+    ("POST", "/api/v1/system/orgs/{organization_id}/module-entitlements/{module_key}/preview"): _ENTITLE,
     ("GET", "/api/v1/system/module-defaults"): _MODULE,
     ("PUT", "/api/v1/system/module-defaults/{module_key}"): _MODULE,
+    ("POST", "/api/v1/system/module-defaults/{module_key}/preview"): _MODULE,
     ("POST", "/api/v1/system/module-defaults/apply"): _MODULE,
+    ("POST", "/api/v1/system/module-defaults/apply/preview"): _MODULE,
     ("GET", "/api/v1/system/modules/mcp-tools"): _NONE,
     ("GET", "/api/v1/system/version"): _NONE,
     ("GET", "/api/v1/system/client-config"): _NONE,
@@ -422,17 +426,17 @@ def test_a_server_gate_anywhere_else_in_the_route_table_is_known():
     assert elsewhere == _ANNOUNCEMENT_AND_POLICY_GATES
 
 
-#: Files that test `is_server_admin` inline instead of through a gate dependency, each a reviewed use. A new file that
-#: does so fails until it is added here, so an inline platform-administrator check is a visible decision.
+#: Files that test `is_server_admin` inline instead of through a gate dependency, each a reviewed use: the server's own
+#: routes and directory, user creation, role granting, protection of server administrator accounts, deployment
+#: operations, and which modules a member sees listed. None gives access to data within an organisation (I-M-05). A new
+#: file that reads the flag fails until it is added here, so an inline platform-administrator check is a visible decision.
 _INLINE_SERVER_ADMIN_CHECKS = {
-    "app/models/enums.py", "app/models/server_role.py", "app/models/user.py", "app/modules/compliance/global_router.py",
-    "app/modules/compliance/router/_shared.py",
-    "app/modules/compliance/router/version_requirements.py", "app/modules/context_strategy/_shared.py",
-    "app/modules/decisions/project_router/workflow.py", "app/modules/registry.py", "app/routers/orgs/core.py",
-    "app/routers/orgs/membership.py", "app/routers/orgs/settings.py", "app/routers/orgs/storage.py", "app/routers/scim.py",
-    "app/routers/system/access.py", "app/routers/system/users.py", "app/schemas/auth.py", "app/services/bootstrap.py",
-    "app/services/credential_reset.py", "app/services/dr_stats.py", "app/services/dr_verify.py", "app/services/notifications.py",
-    "app/services/oidc_provisioning.py", "app/services/org_overview_stats.py", "app/services/rbac.py",
+    "app/models/enums.py", "app/models/server_role.py", "app/models/user.py", "app/routers/orgs/core.py",
+    "app/routers/orgs/membership.py", "app/routers/orgs/settings.py", "app/routers/orgs/storage.py",
+    "app/routers/scim.py", "app/routers/system/access.py", "app/routers/system/users.py", "app/schemas/auth.py",
+    "app/services/bootstrap.py", "app/services/credential_reset.py", "app/services/dr_stats.py",
+    "app/services/dr_verify.py", "app/services/notifications.py", "app/services/oidc_provisioning.py",
+    "app/services/rbac.py",
 }
 
 

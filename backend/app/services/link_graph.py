@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import uuid
 from collections import defaultdict
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from sqlalchemy import select
@@ -41,9 +42,11 @@ from app.models.requirement_action import RequirementAction
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.modules.registry import (
     ArtefactSummary,
-    get_all_registered_artefact_types,
     get_artefact_summaries_in_project,
     get_artefact_type_label,
+    get_linkable_artefact_types,
+    module_state_memo,
+    prefetch_project_module_state,
 )
 from app.schemas.link_graph import (
     LinkGraphDirection,
@@ -86,37 +89,58 @@ class _Walk:
     truncated: bool = False
 
 
-def _core_summaries(
+def core_summaries(
     db: Session, project_ids: list[uuid.UUID], artefact_type: str, ids: list[uuid.UUID]
 ) -> dict[uuid.UUID, ArtefactSummary]:
     """Summaries of the core-type records (requirements, actions, change requests) among `ids` that
-    belong to any of `project_ids`, in one query per type."""
+    belong to any of `project_ids`, in one query per type.
+
+    Inside `memoize_module_state()` a record found once is not read again: a view over nested projects resolves the
+    same far records once per project it walks from. An id not found is asked again, since the next caller may name
+    more projects."""
+    memo = module_state_memo()
+    if memo is None:
+        return _read_core_summaries(db, project_ids, artefact_type, ids)
+    known: dict[uuid.UUID, ArtefactSummary] = memo.setdefault(("core_summaries", artefact_type), {})
+    missing = [i for i in dict.fromkeys(ids) if i not in known]
+    if missing:
+        known.update(_read_core_summaries(db, project_ids, artefact_type, missing))
+    allowed = set(project_ids)
+    return {i: known[i] for i in ids if i in known and known[i].project_id in allowed}
+
+
+def _read_core_summaries(
+    db: Session, project_ids: list[uuid.UUID], artefact_type: str, ids: list[uuid.UUID]
+) -> dict[uuid.UUID, ArtefactSummary]:
+    """The read behind `core_summaries`."""
     if artefact_type == _CHANGE_REQUEST:
         return change_request_summaries(db, project_ids, ids)
+    # Columns only: a summary needs a code, a name, a status and the archived flag, and a project-wide read (coverage, a
+    # matrix, a rule) would otherwise build every record with its long text.
     if artefact_type == _REQUIREMENT:
         rows = db.execute(
-            select(Requirement, RequirementVersion)
+            select(
+                Requirement.id, Requirement.project_id, Requirement.unique_code, RequirementVersion.name,
+                RequirementVersion.status, Requirement.is_archived,
+            )
             .join(RequirementVersion, RequirementVersion.requirement_id == Requirement.id)
             .where(
                 Requirement.id.in_(ids), Requirement.project_id.in_(project_ids), RequirementVersion.valid_to.is_(None)
             )
         ).all()
         return {
-            r.id: ArtefactSummary(
-                id=r.id, project_id=r.project_id, label=f"{r.unique_code} {v.name}", status=v.status.value,
-                is_archived=r.is_archived,
-            )
-            for r, v in rows
+            i: ArtefactSummary(id=i, project_id=project_id, label=f"{code} {name}", status=status.value, is_archived=archived)
+            for i, project_id, code, name, status, archived in rows
         }
-    actions = db.scalars(
-        select(RequirementAction).where(RequirementAction.id.in_(ids), RequirementAction.project_id.in_(project_ids))
+    actions = db.execute(
+        select(
+            RequirementAction.id, RequirementAction.project_id, RequirementAction.unique_code, RequirementAction.title,
+            RequirementAction.outcome_status, RequirementAction.is_archived,
+        ).where(RequirementAction.id.in_(ids), RequirementAction.project_id.in_(project_ids))
     ).all()
     return {
-        a.id: ArtefactSummary(
-            id=a.id, project_id=a.project_id, label=f"{a.unique_code} {a.title}", status=a.outcome_status.value,
-            is_archived=a.is_archived,
-        )
-        for a in actions
+        i: ArtefactSummary(id=i, project_id=project_id, label=f"{code} {title}", status=outcome.value, is_archived=archived)
+        for i, project_id, code, title, outcome, archived in actions
     }
 
 
@@ -199,41 +223,88 @@ class ArtefactResolver:
         (resolved only from the request project), else `None`; qualifies its record code."""
         return self._organization_code if summary.organization_id is not None else None
 
-    def resolve(self, wanted: dict[str, set[uuid.UUID]]) -> None:
+    def resolve(self, wanted: dict[str, set[uuid.UUID]], homes: Mapping[_Key, uuid.UUID] | None = None) -> None:
         """Looks up every not-yet-known id in `wanted` (grouped by type), one query per type
-        for the core types and one per scope project for a module's."""
+        for the core types and one per scope project for a module's.
+
+        Args:
+            wanted: The ids by record type.
+            homes: The project a link says each record is in. Those projects are asked first, so a view over many nested
+                projects does not ask each of them in turn (nor resolve the person's rights in each); a record not found
+                there is looked for across the whole scope as without the hint. It never widens what is shown: each
+                project asked must be in scope and the type viewable there."""
         for artefact_type, ids in wanted.items():
             todo = [i for i in ids if (artefact_type, i) not in self._known]
             if not todo:
                 continue
             view = encode_permission(artefact_type, "view")
-            viewable = [p for p in self._scope if permission_satisfied(self._held_in(p.id), view)]
             found: dict[uuid.UUID, ArtefactSummary] | None = {}
-            if not viewable:
-                pass
-            elif artefact_type in CORE_ARTEFACT_TYPES:
-                found = _core_summaries(self._db, [p.id for p in viewable], artefact_type, todo)
-            else:
-                found, remaining = {}, list(todo)
-                for scope_project in viewable:
-                    summaries = get_artefact_summaries_in_project(self._db, scope_project.id, artefact_type, remaining)
-                    if summaries is None:
-                        found = None
-                        break
-                    for i, summary in summaries.items():
-                        # An organisation-owned record (no project) is only ever taken from the
-                        # request project; elsewhere it must belong to the project that returned it.
-                        if scope_project.id != self._project.id and summary.project_id != scope_project.id:
-                            continue
-                        found[i] = summary
-                    remaining = [i for i in remaining if i not in found]
-                    if not remaining:
-                        break
+            if homes:
+                found = self._find_at_home(artefact_type, todo, view, homes)
+            if found is not None and (remaining := [i for i in todo if i not in found]):
+                more = self._find_in_scope(artefact_type, remaining, view)
+                found = None if more is None else {**found, **more}
             for i in todo:
                 if found is None:
                     self._known[(artefact_type, i)] = self._UNAVAILABLE
                 else:
                     self._known[(artefact_type, i)] = found.get(i)
+
+    def _viewable(self, project_id: uuid.UUID, view: str) -> bool:
+        """Whether the person may view the type in a scope project."""
+        return permission_satisfied(self._held_in(project_id), view)
+
+    def _find_at_home(
+        self, artefact_type: str, ids: list[uuid.UUID], view: str, homes: Mapping[_Key, uuid.UUID],
+    ) -> dict[uuid.UUID, ArtefactSummary] | None:
+        """The records found in the project each one's link names; `None` when the type cannot be shown at all."""
+        in_scope = {p.id for p in self._scope}
+        by_home: dict[uuid.UUID, list[uuid.UUID]] = defaultdict(list)
+        for i in ids:
+            home = homes.get((artefact_type, i))
+            if home is not None and home in in_scope:
+                by_home[home].append(i)
+        asked = {home: held for home, held in by_home.items() if self._viewable(home, view)}
+        if not asked:
+            return {}
+        if artefact_type in CORE_ARTEFACT_TYPES:
+            return core_summaries(self._db, list(asked), artefact_type, [i for held in asked.values() for i in held])
+        prefetch_project_module_state(self._db, asked)
+        found: dict[uuid.UUID, ArtefactSummary] = {}
+        for home, held in asked.items():
+            summaries = get_artefact_summaries_in_project(self._db, home, artefact_type, held)
+            if summaries is None:
+                return None
+            found.update(self._owned_here(home, summaries))
+        return found
+
+    def _find_in_scope(self, artefact_type: str, ids: list[uuid.UUID], view: str) -> dict[uuid.UUID, ArtefactSummary] | None:
+        """The records found anywhere in scope; `None` when no installed module can show the type."""
+        viewable = [p for p in self._scope if self._viewable(p.id, view)]
+        if not viewable:
+            return {}
+        if artefact_type in CORE_ARTEFACT_TYPES:
+            return core_summaries(self._db, [p.id for p in viewable], artefact_type, ids)
+        found: dict[uuid.UUID, ArtefactSummary] = {}
+        remaining = list(ids)
+        for scope_project in viewable:
+            summaries = get_artefact_summaries_in_project(self._db, scope_project.id, artefact_type, remaining)
+            if summaries is None:
+                return None
+            found.update(self._owned_here(scope_project.id, summaries))
+            remaining = [i for i in remaining if i not in found]
+            if not remaining:
+                break
+        return found
+
+    def _owned_here(
+        self, project_id: uuid.UUID, summaries: Mapping[uuid.UUID, ArtefactSummary],
+    ) -> dict[uuid.UUID, ArtefactSummary]:
+        """What a project's answer may contribute: an organisation-owned record (no project) is only ever taken from the
+        request project; elsewhere it must belong to the project that returned it."""
+        if project_id == self._project.id:
+            return dict(summaries)
+        return {i: s for i, s in summaries.items() if s.project_id == project_id}
 
     def visible(self, key: _Key) -> ArtefactSummary | None:
         """The summary if `key` is a visible node, else `None`."""
@@ -335,7 +406,7 @@ def build_link_graph(
         The graph, or `None` when the root's type is unregistered or the root is
         not a visible record of `project` (callers answer 404 either way).
     """
-    if root_type not in get_all_registered_artefact_types():
+    if root_type not in get_linkable_artefact_types():
         return None
     depth = max(1, min(depth, MAX_DEPTH))
     resolver = ArtefactResolver(db, project, user_id, include_related=True)

@@ -14,6 +14,7 @@ import { t } from "../i18n/strings";
 import { useResetOnChange } from "../hooks/useResetOnChange";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
 import { useRestoredRowCount } from "../hooks/useListPosition";
+import { useRequestSequence } from "../hooks/useRequestSequence";
 import { useUrlFlag, useUrlText } from "../hooks/useUrlFilter";
 
 const strings = t();
@@ -39,8 +40,13 @@ export function NotificationsPage() {
     return params;
   }
 
+  // A slower answer to an earlier search never replaces a newer one.
+  const beginLoad = useRequestSequence();
+
   async function load(offset: number, append: boolean) {
+    const isLatest = beginLoad();
     const page = await api.getPage<Notification>(`/api/v1/notifications?${listParams(offset).toString()}`);
+    if (!isLatest()) return;
     setNotifications((prev) => (append && prev ? [...prev, ...page.items] : page.items));
     setTotal(page.total);
   }

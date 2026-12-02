@@ -105,7 +105,7 @@ export function ProjectStrategiesPage() {
     { key: "version", label: "Version", sortable: true, optional: true, defaultHidden: true, render: (s) => `v${s.version_number}` },
   ];
 
-  const shown = useOptionalColumns("context_strategies", columns);
+  const shown = useOptionalColumns("context_strategies", columns, { projectId, artefactType: "strategy", rows: strategies, rowId: (s) => s.id });
 
   if (!projectId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;
@@ -149,7 +149,7 @@ export function ProjectStrategiesPage() {
               options={labelOptions(STRATEGY_PRIORITY_LABEL)}
             />
             <ProjectScopeFilter scope={projectScope} />
-            {projectId && <TagFilterField projectId={projectId} filter={tagFilter} />}
+            {projectId && <TagFilterField projectId={projectId} artefactType="strategy" filter={tagFilter} />}
             <SortField list={listSort} columns={columns} codeKey="code" titleKey="title" />
             <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
           </FilterPanel>

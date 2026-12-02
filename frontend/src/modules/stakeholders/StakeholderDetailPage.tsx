@@ -259,6 +259,7 @@ export function StakeholderDetailPage() {
 
   return (
     <DetailLayout
+      record={projectId ? { projectId, artefactType: "stakeholder", artefactId: stakeholder.id } : undefined}
       activity={projectId ? <RecordActivity projectId={projectId} artefactType="stakeholder" artefactId={stakeholder.id} refreshToken={recordActivityKey(stakeholder)} /> : undefined}
       aside={
         <ArtefactLinksPanel

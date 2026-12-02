@@ -1,0 +1,97 @@
+"""Tests that the demonstration seed's governance data shows the baseline checks at work.
+
+The seed functions run against the real API: a profile's policy and the project's own both reach the project, a stage
+baseline taken under them passes, and one requirement then fails a check that governance health shows without a refresh.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from tests.conftest import auth_headers, create_org_admin_in
+from tests.seed_routing import route_seed_httpx
+
+# `tests.seed_routing` puts `scripts/` on the import path, so it is imported first.
+import seed_demo_data  # isort: skip
+
+
+@pytest.fixture
+def seeded(client, admin_token, monkeypatch):
+    """A project seeded with the demonstration's governance steps, in the order the seed script runs them."""
+    route_seed_httpx(client, monkeypatch, seed_demo_data)
+    org, token = create_org_admin_in(client, admin_token, "Governance Seed Org")
+    headers = auth_headers(token)
+    me = client.get("/api/v1/auth/me", headers=headers).json()["id"]
+    project = seed_demo_data.create_project(headers, org["id"], "Checked project", "")
+    exempt = seed_demo_data.create_project(headers, org["id"], "Exempt project", "")
+    component = seed_demo_data.create_component(headers, project["id"], "Airframe", "AF")
+    category = seed_demo_data.create_category(headers, project["id"], component["id"], "Function", "FN")
+    stage = seed_demo_data.create_stage(headers, project["id"], "Preliminary Design")
+    ready = seed_demo_data.create_requirement(
+        headers, project["id"], name="Hold position in wind", reasoning="Inspection needs a steady aircraft.",
+        description="The aircraft shall hold its position within 1 m.", component_id=component["id"],
+        category_id=category["id"],
+    )
+
+    seed_demo_data.seed_governance_profiles(
+        headers, org["id"], exempt_project_id=exempt["id"], offered_project_id=project["id"], checks_runner_id=me,
+        restricted_project_id=exempt["id"],
+    )
+    seed_demo_data.seed_project_baseline_policy(headers, project["id"])
+    seed_demo_data.transition_stage(headers, project["id"], stage["id"], "review")
+    seed_demo_data.transition_stage(headers, project["id"], stage["id"], "approved")
+    failing = seed_demo_data.seed_requirement_failing_checks(headers, project["id"], component["id"], category["id"])
+    base = f"/api/v1/projects/{project['id']}/modules/traceability"
+    return {"client": client, "headers": headers, "project": project, "stage": stage, "base": base,
+            "ready": ready, "failing": failing, "org": org, "restricted": exempt}
+
+
+def _get(seeded, path: str, **params):
+    response = seeded["client"].get(path, params=params, headers=seeded["headers"])
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_the_baseline_policy_names_both_the_profile_and_the_project(seeded):
+    policy = _get(seeded, f"{seeded['base']}/baseline-policy")
+
+    checks = {c["key"]: c["sources"] for c in policy["checks"]}
+    assert checks["traceability:required_fields"] == ["Regulated programmes", "project"]
+    assert checks["traceability:required_approvals"] == ["Regulated programmes"]
+    fields = {f["field_key"]: f["sources"] for f in policy["required_fields"]}
+    assert fields == {"description": ["Regulated programmes"], "owner": ["project"]}
+
+
+def test_the_stage_baseline_was_taken_with_the_checks_passing(seeded):
+    baselines = _get(seeded, f"/api/v1/projects/{seeded['project']['id']}/baselines")
+
+    assert [b["label"] for b in baselines] == ["Preliminary Design baseline"]
+
+
+def test_the_preview_names_the_requirement_with_no_description_and_no_other_record(seeded):
+    preview = _get(seeded, f"{seeded['base']}/baseline-checks", kind="stage", stage_id=seeded["stage"]["id"])
+
+    assert [(f["code"], f["check_key"]) for f in preview["failures"]] == [
+        (seeded["failing"]["unique_code"], "traceability:required_fields"),
+    ]
+
+
+def test_one_project_is_not_allowed_to_define_its_own_traceability_rules(seeded):
+    control = _get(seeded, f"/api/v1/orgs/{seeded['org']['id']}/modules/traceability/definition-control")
+
+    assert [(e["project_id"], e["allows"], e["kinds"]) for e in control["exemptions"]] == [
+        (seeded["restricted"]["id"], False, ["traceability_rule"]),
+    ]
+    status = _get(seeded, f"/api/v1/projects/{seeded['restricted']['id']}/definition-control")
+    assert [k["kind"] for k in status["kinds"] if not k["allowed"]] == ["traceability_rule"]
+
+
+def test_health_shows_a_passing_and_a_failing_check_without_a_refresh(seeded):
+    health = _get(seeded, f"{seeded['base']}/health")
+
+    assert health["checks"]["status"] == "current"
+    failing = {
+        check["key"]: next(t["failing"] for t in check["types"] if t["artefact_type"] == "requirement")
+        for check in health["checks"]["checks"]
+    }
+    assert failing == {"traceability:required_fields": 1, "traceability:required_approvals": 0}

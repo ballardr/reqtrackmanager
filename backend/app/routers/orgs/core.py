@@ -38,6 +38,7 @@ from app.schemas.org import (
     OrgOverviewStatsOut,
     OrgProjectSummaryOut,
 )
+from app.services import imported_people
 from app.services.audit import log_event
 from app.services.bundle_common import bundle_size, iter_bundle_file
 from app.services.custom_role_presets import seed_custom_role_presets
@@ -106,7 +107,7 @@ def create_organization(
     run_on_org_created_hooks(db, org.id, selected_keys)
     add_starter_layouts(db, org.id, actor_id=None)
     log_event(
-        db, entity_type="organization", entity_id=org.id, action="created", actor_id=current_user.id,
+        db, entity_type="organization", entity_id=org.id, action="created", actor_id=current_user.id, organization_id=org.id,
         detail={"role_used": server_role_used(db, current_user, ServerRole.SUBSCRIPTION_MANAGER)},
     )
     db.commit()
@@ -283,7 +284,7 @@ def disable_organization(
     org.disabled_at = _now()
     org.disabled_by = current_user.id
     log_event(
-        db, entity_type="organization", entity_id=org.id, action="disabled", actor_id=current_user.id,
+        db, entity_type="organization", entity_id=org.id, action="disabled", actor_id=current_user.id, organization_id=org.id,
         detail={"role_used": server_role_used(db, current_user, ServerRole.SUBSCRIPTION_MANAGER)},
     )
     db.commit()
@@ -307,7 +308,7 @@ def enable_organization(
     org.disabled_at = None
     org.disabled_by = None
     log_event(
-        db, entity_type="organization", entity_id=org.id, action="enabled", actor_id=current_user.id,
+        db, entity_type="organization", entity_id=org.id, action="enabled", actor_id=current_user.id, organization_id=org.id,
         detail={"role_used": server_role_used(db, current_user, ServerRole.SUBSCRIPTION_MANAGER)},
     )
     db.commit()
@@ -331,6 +332,8 @@ def delete_organization(
     Requires `payload.confirm_name` to exactly match the organisation's name (type-the-name confirmation),
     so a stray click is never enough.
 
+    The organisation's imported people are deleted, or renamed "Former person" where a retained record still names one.
+
     Members lose their role in this org (and become orphaned if it was their only one) but are never deleted:
     only what the organisation owns is removed. The audit trail survives: matching `AuditEvent` rows lose
     their `organization_id` link (`ondelete="SET NULL"`) but are kept, including this deletion's own entry.
@@ -344,16 +347,20 @@ def delete_organization(
     if payload.confirm_name != org.name:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Confirmation name does not match this organisation's name.")
 
+    name = org.name
+    stand_ins = delete_organization_cascade(db, organization_id)
+    db.delete(org)
+    db.flush()
+    removed, anonymised = imported_people.dispose_of_released(db, stand_ins)
     log_event(
         db, entity_type="organization", entity_id=organization_id, action="deleted",
         actor_id=current_user.id,
         detail={
-            "name": org.name,
+            "name": name,
             "role_used": server_role_used(db, current_user, ServerRole.SUBSCRIPTION_REMOVAL_AUTHORITY),
+            **({"imported_people_removed": removed, "imported_people_anonymised": anonymised} if stand_ins else {}),
         },
     )
-    delete_organization_cascade(db, organization_id)
-    db.delete(org)
     db.commit()
 
 

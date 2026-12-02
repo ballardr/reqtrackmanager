@@ -35,6 +35,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.models.organization import Organization
 from app.models.project import Project
 from app.models.requirement_link_type import (
     ArtefactTypeLinkRule,
@@ -43,11 +44,12 @@ from app.models.requirement_link_type import (
 )
 from app.modules.registry import (
     get_all_link_type_seeds,
-    get_all_registered_artefact_types,
     get_artefact_type_label,
     get_link_type_seed_owners,
+    get_linkable_artefact_types,
     is_module_enabled,
 )
+from app.services import reading_terms
 from app.services.link_type_scope import (
     LinkRuleError,
     assert_link_type_usable,
@@ -73,7 +75,7 @@ def normalise_artefact_types(types: Iterable[str] | None, *, field_name: str) ->
     """
     if not types:
         return None
-    valid = get_all_registered_artefact_types()
+    valid = get_linkable_artefact_types()
     cleaned = list(dict.fromkeys(types))
     unknown = [t for t in cleaned if t not in valid]
     if unknown:
@@ -113,6 +115,12 @@ def ensure_org_link_type(
     existing = get_org_link_type(db, organization_id, forward_name)
     if existing is not None:
         return existing
+    # One transaction at a time creates an organisation's link types, until it ends: two that insert the same names in
+    # different orders deadlock on the unique index.
+    db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(f"link-types:{organization_id}", 0))))
+    existing = get_org_link_type(db, organization_id, forward_name)
+    if existing is not None:
+        return existing
     seed = get_all_link_type_seeds().get(forward_name)
     count = db.scalar(
         select(func.count()).select_from(RequirementLinkTypeDefinition)
@@ -137,7 +145,7 @@ def ensure_org_link_type(
             db.add(link_type)
             db.flush()
     except IntegrityError:
-        # A concurrent request created the same type first; use theirs.
+        # A writer that takes no lock (an administrator's own create) added the same name; use theirs.
         existing = get_org_link_type(db, organization_id, forward_name)
         if existing is None:
             raise
@@ -160,6 +168,7 @@ def ensure_org_seeds(db: Session, organization_id: uuid.UUID) -> None:
             RequirementLinkTypeDefinition.project_id.is_(None),
         )
     ))
+    wanted: list[str] = []
     for forward_name, owners in get_link_type_seed_owners().items():
         if forward_name in present:
             continue  # one statement for the whole set, not one per seed
@@ -167,20 +176,31 @@ def ensure_org_seeds(db: Session, organization_id: uuid.UUID) -> None:
             if key not in enabled:
                 enabled[key] = is_module_enabled(db, organization_id, key)
         if any(enabled[key] for key in owners):
-            ensure_org_link_type(db, organization_id, forward_name)
+            wanted.append(forward_name)
+    if not wanted:
+        return
+    # Holds the organisation against deletion until the commit (the lock the inserts' foreign key takes anyway), so a
+    # request that outlives its organisation seeds nothing.
+    held = db.scalar(
+        select(Organization.id).where(Organization.id == organization_id).with_for_update(read=True, key_share=True)
+    )
+    if held is None:
+        return
+    for forward_name in wanted:
+        ensure_org_link_type(db, organization_id, forward_name)
 
 
 def list_org_artefact_types(db: Session, organization_id: uuid.UUID) -> list[str]:
     """The artefact types that exist in the organisation: the core types plus
-    those of every module enabled in it, sorted by display label."""
+    those of every module enabled in it, sorted by display label. Types that take no links are left out."""
     from app.models.enums import CORE_ARTEFACT_TYPES
-    from app.modules.registry import get_module_registry
+    from app.modules.registry import get_module_registry, get_not_linkable_types
 
     types = set(CORE_ARTEFACT_TYPES)
     for definition in get_module_registry().values():
         if definition.artefact_types and is_module_enabled(db, organization_id, definition.key):
             types.update(definition.artefact_types)
-    return sorted(types, key=lambda t: get_artefact_type_label(t).lower())
+    return sorted(types - set(get_not_linkable_types()), key=lambda t: get_artefact_type_label(t).lower())
 
 
 def get_artefact_rules(
@@ -264,12 +284,12 @@ def validate_link_allowed(
     name = link_type.forward_name
     if link_type.allowed_source_types is not None and source_type not in link_type.allowed_source_types:
         raise LinkRuleError(
-            f'"{name}" links cannot start from a {get_artefact_type_label(source_type).lower()} '
+            f'"{name}" links cannot start from {reading_terms.a_type_noun(get_artefact_type_label(source_type))} '
             f"(allowed: {_labels(link_type.allowed_source_types)})."
         )
     if link_type.allowed_target_types is not None and target_type not in link_type.allowed_target_types:
         raise LinkRuleError(
-            f'"{name}" links cannot point at a {get_artefact_type_label(target_type).lower()} '
+            f'"{name}" links cannot point at {reading_terms.a_type_noun(get_artefact_type_label(target_type))} '
             f"(allowed: {_labels(link_type.allowed_target_types)})."
         )
     source_rules = rules if rules is not None else get_artefact_rules(
@@ -437,7 +457,7 @@ def set_artefact_rule(
         ValueError: If the type is unregistered, the list is empty, or an id is not
             a link type that scope can name.
     """
-    if artefact_type not in get_all_registered_artefact_types():
+    if artefact_type not in get_linkable_artefact_types():
         raise ValueError(f"Unknown artefact type: {artefact_type}.")
     wanted = set(link_type_ids)
     if not wanted:

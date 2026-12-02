@@ -14,14 +14,21 @@ Design decisions:
 - Behaviour is read from `StagePhaseKind`, never a phase name (**Decided by: User**).
 - Moves are free in either direction; entering or leaving a locked phase needs the project manager role, since leaving
   would unlock requirements outside the change-request process (**Decided by: Agent**; the entering rule is the user's).
+  A role the project's approval policy names for requirements also admits its holders to the locked phases
+  (**Decided by: User**).
 - Nested projects use the `resolve_effective_action_types` shape plus the additive organisation tier (**Decided by: Agent**).
+- Governance policy (`GovernanceSeam.STAGE_WORKFLOW`) may require organisation workflows: they stay available and cannot be
+  hidden, the one it names starts new stages, and a restricting policy leaves a project only those; a stage that already
+  follows another workflow is never moved, and an organisation workflow that a profile requires cannot be deleted.
 - A workflow in use cannot be deleted; a phase in use can be renamed but not removed or given another kind.
+- The phases a stage or track may not move to are answered from the same resolved lifecycle `apply_phase_move` checks
+  (`PhaseMoves`), resolved once per request, so a picker offers exactly the moves the endpoint accepts.
 """
 
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -32,9 +39,9 @@ from app.models.enums import ProjectRole, StagePhaseKind
 from app.models.project import Project, ProjectStage
 from app.models.stage_workflow import MAX_WORKFLOW_NAME_LENGTH, ComponentStageState, StageWorkflow, StageWorkflowPhase
 from app.models.user import User
-from app.services import definition_suppression
-from app.services.audit import log_event
-from app.services.project_hierarchy import get_project_chain_ids
+from app.modules.seams import GovernanceSeam, StageWorkflowPolicy
+from app.services import approval_policy, definition_suppression, governance_seams, project_definitions
+from app.services.audit import change_detail, log_event
 
 #: Registered `definition_suppression` kind for hiding an organisation workflow in a project.
 WORKFLOW_KIND = "stage_workflow"
@@ -111,31 +118,86 @@ def start_phase(db: Session, workflow_id: uuid.UUID) -> StageWorkflowPhase:
     return phase
 
 
+def workflow_policy(db: Session, project: Project) -> StageWorkflowPolicy | None:
+    """What governance policy asks of the project's stage workflows, or `None` when none applies (the built-in choice)."""
+    policy = governance_seams.resolve_project_policy(db, project.id, GovernanceSeam.STAGE_WORKFLOW)
+    return policy if isinstance(policy, StageWorkflowPolicy) else None
+
+
 def effective_workflows(db: Session, project: Project) -> list[StageWorkflow]:
     """The workflows a project may use: the organisation's (minus the ones it hid) first, then the
-    project's own, or the nearest ancestor's when it has none."""
+    project's own, or the nearest ancestor's when it has none, along the chain whose own workflows take effect
+    (`project_definitions.effective_chain`). A project that may not define workflows and would be left with none sees
+    every organisation workflow, hidden ones included.
+
+    Governance policy (`workflow_policy`) adds the workflows it requires, even one the project hid, and, where it restricts
+    the project, leaves only those.
+    """
     org_rows = db.scalars(
         select(StageWorkflow)
         .where(StageWorkflow.organization_id == project.organization_id, StageWorkflow.project_id.is_(None))
         .order_by(StageWorkflow.sort_order, StageWorkflow.name)
     ).all()
     hidden = definition_suppression.get_suppressed_ids(db, project.id, WORKFLOW_KIND)
-    result = [w for w in org_rows if w.id not in hidden]
-    for pid in get_project_chain_ids(db, project.id):
+    policy = workflow_policy(db, project)
+    required = set(policy.required) if policy is not None else set()
+    result = [w for w in org_rows if w.id not in hidden or w.id in required]
+    if policy is not None and policy.restricted_by:
+        return [w for w in result if w.id in required]
+    for pid in project_definitions.effective_chain(db, project.id, project_definitions.STAGE_WORKFLOW_KIND):
         own = db.scalars(
             select(StageWorkflow).where(StageWorkflow.project_id == pid).order_by(StageWorkflow.sort_order, StageWorkflow.name)
         ).all()
         if own:
             result.extend(own)
             break
+    if not result and not project_definitions.may_define(db, project.id, project_definitions.STAGE_WORKFLOW_KIND):
+        return list(org_rows)
     return result
 
 
+def unoffered_workflows(
+    db: Session, project: Project, usable: Sequence[StageWorkflow],
+) -> tuple[list[StageWorkflow], list[StageWorkflow]]:
+    """The workflows outside `usable` that the project's screens still need.
+
+    Returns:
+        The project's own workflows while it may not define workflows, and any further workflow one of its stages or
+        component tracks follows, whose phases are needed to move it. Each in name order.
+    """
+    offered = {w.id for w in usable}
+    kept: list[StageWorkflow] = []
+    if not project_definitions.may_define(db, project.id, project_definitions.STAGE_WORKFLOW_KIND):
+        kept = [
+            w for w in db.scalars(
+                select(StageWorkflow).where(StageWorkflow.project_id == project.id)
+                .order_by(StageWorkflow.sort_order, StageWorkflow.name)
+            )
+            if w.id not in offered
+        ]
+    listed = offered | {w.id for w in kept}
+    followed_ids = select(ProjectStage.workflow_id).where(ProjectStage.project_id == project.id).union(
+        select(ComponentStageState.workflow_id).where(ComponentStageState.project_id == project.id)
+    )
+    followed = [
+        w for w in db.scalars(
+            select(StageWorkflow).where(StageWorkflow.id.in_(followed_ids)).order_by(StageWorkflow.name)
+        )
+        if w.id not in listed
+    ]
+    return kept, followed
+
+
 def default_workflow(db: Session, project: Project) -> StageWorkflow:
-    """The workflow a new stage starts in: the first effective one. An organisation with none at all
-    (its Standard workflow was removed and the project has no workflow of its own) gets Standard
-    again, so a stage can always be created."""
+    """The workflow a new stage starts in: the one governance policy names when the project may use it, else the first
+    effective one. An organisation with none at all (its Standard workflow was removed and the project has no workflow of
+    its own) gets Standard again, so a stage can always be created."""
     effective = effective_workflows(db, project)
+    policy = workflow_policy(db, project)
+    if policy is not None and policy.default_workflow_id is not None:
+        named = next((w for w in effective if w.id == policy.default_workflow_id), None)
+        if named is not None:
+            return named
     if effective:
         return effective[0]
     existing = db.scalar(
@@ -273,6 +335,14 @@ def _validate_phases(phases: Sequence[PhaseInput]) -> list[PhaseInput]:
     return cleaned
 
 
+def _audit_values(db: Session, workflow: StageWorkflow) -> dict[str, object]:
+    """A workflow's name and phases in order, as the audit trail records them."""
+    return {
+        "name": workflow.name,
+        "phases": [{"name": p.name, "kind": p.kind.value} for p in phases_of(db, workflow.id)],
+    }
+
+
 def write_workflow(
     db: Session, *, organization_id: uuid.UUID, project_id: uuid.UUID | None, name: str, phases: Sequence[PhaseInput],
     workflow: StageWorkflow | None = None, actor_id: uuid.UUID | None = None,
@@ -297,6 +367,7 @@ def write_workflow(
         raise WorkflowConflict(f"A workflow named {clean_name!r} already exists here.")
 
     created = workflow is None
+    previous = None if workflow is None else _audit_values(db, workflow)
     if workflow is None:
         count = db.scalar(select(func.count(StageWorkflow.id)).where(*scope)) or 0
         workflow = StageWorkflow(organization_id=organization_id, project_id=project_id, name=clean_name, sort_order=count)
@@ -334,7 +405,8 @@ def write_workflow(
     db.flush()
     log_event(
         db, entity_type="stage_workflow", entity_id=workflow.id, action="created" if created else "updated",
-        actor_id=actor_id, project_id=project_id, organization_id=organization_id, detail={"name": clean_name},
+        actor_id=actor_id, project_id=project_id, organization_id=organization_id,
+        detail=change_detail(previous, _audit_values(db, workflow), name=clean_name),
     )
     return workflow
 
@@ -348,10 +420,17 @@ def delete_workflow(db: Session, workflow: StageWorkflow, actor_id: uuid.UUID | 
     if workflow_in_use(db, workflow.id):
         raise WorkflowConflict("A stage follows this workflow, so it cannot be deleted.")
     if workflow.project_id is None:
+        from app.modules.registry import get_stage_workflow_references  # deferred: the registry reads core definitions
+
+        referenced_by = get_stage_workflow_references(db, workflow.id)
+        if referenced_by:
+            raise WorkflowConflict(f"This workflow is required by {', '.join(referenced_by)}, so it cannot be deleted.")
+    if workflow.project_id is None:
         definition_suppression.forget_definition(db, WORKFLOW_KIND, workflow.id)
     log_event(
         db, entity_type="stage_workflow", entity_id=workflow.id, action="deleted", actor_id=actor_id,
-        project_id=workflow.project_id, organization_id=workflow.organization_id, detail={"name": workflow.name},
+        project_id=workflow.project_id, organization_id=workflow.organization_id,
+        detail=change_detail(_audit_values(db, workflow), None, name=workflow.name),
     )
     db.delete(workflow)
     db.flush()
@@ -368,16 +447,120 @@ def first_phase_of_kind(phases: Sequence[StageWorkflowPhase], kind: StagePhaseKi
 PhaseHolder = ProjectStage | ComponentStageState
 
 
+@dataclass(frozen=True)
+class UnavailablePhase:
+    """A phase a stage or track cannot move to now.
+
+    Attributes:
+        phase_id: The phase.
+        reason: Why, in a sentence.
+        turned_off: Whether its kind is turned off in the project (rather than not reachable from the current kind).
+    """
+
+    phase_id: uuid.UUID
+    reason: str
+    turned_off: bool = False
+
+
+class PhaseMoves:
+    """Which phases a stage or a component's track may move to, resolved once for a project and a lifecycle type.
+
+    A move to a phase of the current kind is always allowed; a move to another kind is allowed when the project's
+    effective lifecycle (`services.lifecycles.lifecycle_for`) accepts it, which is the check `apply_phase_move` makes.
+    The locked phases a caller may not enter (`can_lock`) are a separate rule and are not part of this answer.
+
+    Attributes:
+        db: Active session (read only).
+        project_id: The project whose lifecycle applies.
+        artefact_type: `project_stage` or `component_stage`.
+    """
+
+    def __init__(self, db: Session, project_id: uuid.UUID, artefact_type: str) -> None:
+        self.db = db
+        self.project_id = project_id
+        self.artefact_type = artefact_type
+        self._by_kind: dict[StagePhaseKind, dict[StagePhaseKind, tuple[str, bool]]] = {}
+
+    def _unavailable_kinds(self, current: StagePhaseKind) -> dict[StagePhaseKind, tuple[str, bool]]:
+        """The kinds a holder in a phase of kind `current` cannot move to, each with its reason and whether it is turned off."""
+        if current not in self._by_kind:
+            from app.services.lifecycles import lifecycle_for, next_states  # deferred: it reads the registry
+
+            resolved = lifecycle_for(self.db, self.project_id, self.artefact_type)
+            labels = resolved.definition.labels
+            allowed = {current.value, *next_states(resolved, current.value)}
+            reasons: dict[StagePhaseKind, tuple[str, bool]] = {}
+            for kind in StagePhaseKind:
+                if kind.value in allowed:
+                    continue
+                name = labels.get(kind.value, kind.value)
+                off = kind.value in resolved.disabled
+                reasons[kind] = (
+                    f"{name} phases are turned off in this project." if off
+                    else f"A {labels.get(current.value, current.value)} phase cannot move to a {name} phase.",
+                    off,
+                )
+            self._by_kind[current] = reasons
+        return self._by_kind[current]
+
+    def unavailable(self, phases: Sequence[StageWorkflowPhase], current_phase_id: uuid.UUID) -> list[UnavailablePhase]:
+        """The phases of a workflow the holder in `current_phase_id` cannot move to.
+
+        Args:
+            phases: The holder's workflow's phases in order.
+            current_phase_id: The holder's current phase (never listed).
+
+        Returns:
+            The unavailable phases in workflow order; empty when every other phase is reachable.
+        """
+        current = next((p for p in phases if p.id == current_phase_id), None)
+        if current is None:
+            return []
+        reasons = self._unavailable_kinds(current.kind)
+        return [UnavailablePhase(p.id, *reasons[p.kind]) for p in phases if p.id != current.id and p.kind in reasons]
+
+
+def may_lock_phases(
+    db: Session, user: User, project: Project, roles: Collection[ProjectRole],
+) -> bool:
+    """Whether `user` may enter or leave a locked phase, which approves the stage's drafts: a project manager, or someone
+    the project's approval policy names for requirements (`services.approval_policy.policy_allows`). The requirement
+    `approve_baseline` permission atom alone does not admit them. Where only the policy's approvers may approve
+    requirements, only they may, project managers included.
+
+    Args:
+        db: Active session (read only).
+        user: The person moving the stage or track.
+        project: The project.
+        roles: The person's effective project roles.
+    """
+    policy = approval_policy.project_policy(db, project.id, "requirement")
+    restricted = policy is not None and policy.only
+    if not restricted and ProjectRole.PROJECT_MANAGER in roles:
+        return True
+    return policy is not None and approval_policy.admits(
+        db, user, policy, organization_id=project.organization_id, project_id=project.id,
+    )
+
+
+def move_touches_locked_phase(db: Session, current_phase_id: uuid.UUID, target: StageWorkflowPhase) -> bool:
+    """Whether a move from the phase `current_phase_id` to `target` enters or leaves a locked phase."""
+    if target.kind == StagePhaseKind.LOCKED:
+        return True
+    return db.scalar(select(StageWorkflowPhase.kind).where(StageWorkflowPhase.id == current_phase_id)) == StagePhaseKind.LOCKED
+
+
 def move_stage(
     db: Session, project: Project, stage: ProjectStage, phase: StageWorkflowPhase, actor: User, *,
     actor_roles: frozenset[ProjectRole] | set[ProjectRole], cascade_to_requirements: bool = False,
-    reason: str | None = None,
+    reason: str | None = None, automated: bool = False,
 ) -> None:
     """Moves a stage to another phase of its own workflow and applies the new kind's behaviour.
 
     Entering a locked phase writes the baseline and records the approval; entering a closed phase records
     completion (and cascades to approved requirements if asked); leaving them clears the record. Entering or
-    leaving a locked phase needs the project manager role. Flushed, not committed.
+    leaving a locked phase needs the project manager role. Flushed, not committed. `automated` marks the review
+    deadline approving the stage, so the baseline also runs the automated approval checks.
 
     Raises:
         ValueError: `phase` is not in the stage's workflow.
@@ -385,14 +568,15 @@ def move_stage(
         WorkflowConflict: `phase` is the current phase.
     """
     apply_phase_move(
-        db, project, stage, stage, phase, actor, can_lock=ProjectRole.PROJECT_MANAGER in actor_roles,
-        cascade_to_requirements=cascade_to_requirements, reason=reason,
+        db, project, stage, stage, phase, actor, can_lock=may_lock_phases(db, actor, project, actor_roles),
+        cascade_to_requirements=cascade_to_requirements, reason=reason, automated=automated,
     )
 
 
 def apply_phase_move(
     db: Session, project: Project, stage: ProjectStage, holder: PhaseHolder, phase: StageWorkflowPhase, actor: User, *,
     can_lock: bool, cascade_to_requirements: bool = False, reason: str | None = None, component_id: uuid.UUID | None = None,
+    automated: bool = False,
 ) -> None:
     """Moves `holder` (the stage itself, or one component's state within it) to another phase of its workflow.
 
@@ -406,6 +590,7 @@ def apply_phase_move(
         can_lock: Whether the actor may enter or leave a locked phase (a project manager, or for a component the
             track's owner).
         component_id: Set when `holder` is a component state.
+        automated: The review deadline is moving the holder, not a person.
 
     Raises:
         ValueError: `phase` is not in the holder's workflow.
@@ -423,9 +608,25 @@ def apply_phase_move(
     if old_kind is None:
         raise ValueError("The current phase no longer exists.")
     if (phase.kind == StagePhaseKind.LOCKED or old_kind == StagePhaseKind.LOCKED) and not can_lock:
-        raise PermissionError(f"Only a project manager can move a {what} into or out of a locked phase.")
+        restricted = approval_policy.restriction(db, project.id, "requirement")
+        raise PermissionError(
+            f"Only a project manager can move a {what} into or out of a locked phase." if restricted is None
+            else f"Moving a {what} into or out of a locked phase approves requirements. "
+            f"{approval_policy.restriction_message(db, project.organization_id, restricted)}"
+        )
     if phase.id == holder.phase_id:
         raise WorkflowConflict(f"The {what} is already in this phase.")
+    if phase.kind != old_kind:
+        # Imported here: `services.lifecycles` reads the registry, which reads this package's definitions.
+        from app.services.lifecycles import check_move
+
+        try:
+            check_move(
+                db, project.id, "project_stage" if holder is stage else "component_stage", old_kind.value, phase.kind.value,
+                record_id=holder.id,
+            )
+        except ValueError as exc:
+            raise WorkflowConflict(str(exc)) from exc
 
     entity_type, entity_id = ("project_stage", stage.id) if holder is stage else ("component_stage_state", holder.id)
     old_phase_id = holder.phase_id
@@ -445,7 +646,7 @@ def apply_phase_move(
     if phase.kind == StagePhaseKind.LOCKED:
         holder.approved_at = datetime.now(UTC)
         holder.approved_by = actor.id
-        create_baseline_for_stage(db, project, stage, actor, component_id=component_id)
+        create_baseline_for_stage(db, project, stage, actor, component_id=component_id, automated=automated)
         log_event(db, entity_type=entity_type, entity_id=entity_id, action="approved", actor_id=actor.id,
                   project_id=project.id, detail=detail)
     elif phase.kind == StagePhaseKind.CLOSED:

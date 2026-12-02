@@ -187,6 +187,7 @@ export function EngagementDetailPage() {
 
   return (
     <DetailLayout
+      record={projectId ? { projectId, artefactType: "engagement", artefactId: engagement.id } : undefined}
       activity={projectId ? <RecordActivity projectId={projectId} artefactType="engagement" artefactId={engagement.id} refreshToken={linksKey} /> : undefined}
       aside={<ArtefactLinksPanel projectId={projectId} artefactType="engagement" artefactId={engagement.id} collapsedTypes={COLLAPSED_LINK_TYPES} refreshToken={linksKey} />}
     >

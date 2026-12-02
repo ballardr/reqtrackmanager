@@ -10,13 +10,19 @@
  * every control saves at once with a toast. Changing the policy is Tier 1 and
  * "apply to all" is Tier 2 (it overwrites other organisations' choices). Nothing
  * here names a module: the lists come from the API.
+ * A change that would switch off a module some organisation actively uses asks
+ * first (`useModuleUseGuard`, the server's preview routes); the policy and
+ * "apply to all" confirmations carry the same warning in their message. The
+ * change is never refused: entitlement is licensing.
  */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { api } from "../api/client";
 import type {
   ApplyServerModuleDefaultsResult,
   ModuleEntitlementPolicy,
+  ModuleUseLoss,
+  ModuleUseLosses as ModuleUseLossesResponse,
   Organization,
   OrgModuleEntitlement,
   ServerModuleDefault,
@@ -33,6 +39,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { TextField } from "../components/FormFields";
 import { LabeledSelect } from "../components/LabeledSelect";
 import { ModuleAvailabilitySelect, ModuleSettingsList } from "../components/ModuleSettingsList";
+import { ModuleUseLosses } from "../components/ModuleUseWarning";
 import { Spinner } from "../components/Spinner";
 import { ToggleSwitch } from "../components/ToggleSwitch";
 import { toErrorMessage, useToast } from "../context/ToastContext";
@@ -50,12 +57,97 @@ const POLICY_OPTIONS = (Object.keys(MODULE_ENTITLEMENT_POLICY_LABEL) as ModuleEn
   label: MODULE_ENTITLEMENT_POLICY_LABEL[value],
 }));
 
+/**
+ * Asks before a change that would switch off a module in use.
+ *
+ * @returns `guard(path, body, apply)`, which applies the change at once when the preview at `path` reports no loss and
+ * otherwise asks first, and `dialog`, to be drawn by the caller.
+ */
+function useModuleUseGuard(): { guard: (path: string, body: unknown, apply: () => Promise<void>) => Promise<void>; dialog: ReactNode } {
+  const { showToast } = useToast();
+  const [pending, setPending] = useState<{ losses: ModuleUseLoss[]; apply: () => Promise<void> } | null>(null);
+
+  const guard = useCallback(
+    async (path: string, body: unknown, apply: () => Promise<void>) => {
+      try {
+        const { losses } = await api.post<ModuleUseLossesResponse>(path, body);
+        if (losses.length === 0) await apply();
+        else setPending({ losses, apply });
+      } catch (err) {
+        showToast(toErrorMessage(err, strings.common.error), "error");
+      }
+    },
+    [showToast],
+  );
+
+  const dialog = pending && (
+    <ConfirmDialog
+      title={strings.moduleUse.serverTitle}
+      confirmLabel={strings.moduleUse.serverConfirm}
+      message={
+        <div className="stack">
+          <p style={{ margin: 0 }}>{strings.moduleUse.serverIntro}</p>
+          <ModuleUseLosses losses={pending.losses} />
+        </div>
+      }
+      onCancel={() => setPending(null)}
+      onConfirm={() => {
+        setPending(null);
+        void pending.apply();
+      }}
+    />
+  );
+  return { guard, dialog };
+}
+
+/**
+ * The warning a confirmation carries: `losses` is `null` while the preview is loading and empty when nothing is in use.
+ *
+ * @param path The preview route, or `null` while no confirmation is open.
+ * @param body The change, as a JSON string, so a new object each render does not read again.
+ * @returns The losses of the open change.
+ */
+function useLossPreview(path: string | null, body: string): ModuleUseLoss[] | null {
+  const { showToast } = useToast();
+  const key = path === null ? null : `${path} ${body}`;
+  const [loaded, setLoaded] = useState<{ key: string; losses: ModuleUseLoss[] } | null>(null);
+
+  useEffect(() => {
+    if (path === null || key === null) return;
+    let current = true;
+    api
+      .post<ModuleUseLossesResponse>(path, JSON.parse(body))
+      .then((r) => current && setLoaded({ key, losses: r.losses }))
+      .catch((err) => showToast(toErrorMessage(err, strings.serverModules.loadError), "error"));
+    return () => {
+      current = false;
+    };
+  }, [path, body, key, showToast]);
+
+  return loaded && loaded.key === key ? loaded.losses : null;
+}
+
+/** A confirmation's own message followed by the modules in use the change would switch off. */
+function messageWithLosses(message: string, losses: ModuleUseLoss[] | null): ReactNode {
+  return (
+    <div className="stack">
+      <p style={{ margin: 0 }}>{message}</p>
+      {losses === null && <p style={{ margin: 0 }} role="status">{strings.moduleUse.checking}</p>}
+      {losses !== null && losses.length > 0 && <ModuleUseLosses losses={losses} />}
+    </div>
+  );
+}
+
 /** The default entitlement policy: a select that saves when changed. */
 function EntitlementPolicySection() {
   const { showToast } = useToast();
   const orgLabelPlural = useOrgLabelPlural().toLowerCase();
   const [policy, setPolicy] = useState<ModuleEntitlementPolicy | null>(null);
   const [pending, setPending] = useState<ModuleEntitlementPolicy | null>(null);
+  const losses = useLossPreview(
+    pending && pending !== policy ? "/api/v1/system/module-entitlement-policy/preview" : null,
+    JSON.stringify({ default_module_entitlement_policy: pending }),
+  );
 
   useEffect(() => {
     api
@@ -88,7 +180,10 @@ function EntitlementPolicySection() {
       {pending && pending !== policy && (
         <ConfirmDialog
           title={strings.serverModules.policyConfirmTitle}
-          message={strings.serverModules.policyConfirmMessage(orgLabelPlural, MODULE_ENTITLEMENT_POLICY_LABEL[pending])}
+          message={messageWithLosses(
+            strings.serverModules.policyConfirmMessage(orgLabelPlural, MODULE_ENTITLEMENT_POLICY_LABEL[pending]), losses,
+          )}
+          confirmDisabled={losses === null}
           confirmLabel={strings.serverModules.policyConfirm}
           onConfirm={() => change(pending)}
           onCancel={() => setPending(null)}
@@ -104,6 +199,8 @@ function ServerDefaultsSection() {
   const orgLabelPlural = useOrgLabelPlural().toLowerCase();
   const [defaults, setDefaults] = useState<ServerModuleDefault[] | null>(null);
   const [confirmApply, setConfirmApply] = useState(false);
+  const applyLosses = useLossPreview(confirmApply ? "/api/v1/system/module-defaults/apply/preview" : null, "{}");
+  const { guard, dialog } = useModuleUseGuard();
 
   useEffect(() => {
     api
@@ -149,7 +246,14 @@ function ServerDefaultsSection() {
             <ModuleAvailabilitySelect
               value={toModuleAvailability(d.org_enabled, d.project_default_enabled)}
               label={strings.serverModules.availabilityLabel(d.name)}
-              onChange={(next) => change(d, next)}
+              onChange={(next) => {
+                const { enabled, default_project_enabled } = fromModuleAvailability(next);
+                void guard(
+                  `/api/v1/system/module-defaults/${d.module_key}/preview`,
+                  { org_enabled: enabled, project_default_enabled: default_project_enabled },
+                  () => change(d, next),
+                );
+              }}
             />
           ),
         }))}
@@ -162,13 +266,15 @@ function ServerDefaultsSection() {
       {confirmApply && (
         <ConfirmDialog
           title={strings.serverModules.applyTitle(orgLabelPlural)}
-          message={strings.serverModules.applyMessage(orgLabelPlural, strings.serverModules.applyTyped)}
+          message={messageWithLosses(strings.serverModules.applyMessage(orgLabelPlural, strings.serverModules.applyTyped), applyLosses)}
+          confirmDisabled={applyLosses === null}
           confirmLabel={strings.serverModules.applyConfirm}
           requireTypedText={strings.serverModules.applyTyped}
           onConfirm={apply}
           onCancel={() => setConfirmApply(false)}
         />
       )}
+      {dialog}
     </CollapsibleSection>
   );
 }
@@ -185,6 +291,7 @@ function OrganisationAvailabilitySection() {
   // for a newly chosen organisation and no reset is needed when the choice changes.
   const [loaded, setLoaded] = useState<{ orgId: string; rows: OrgModuleEntitlement[] } | null>(null);
   const modules = loaded && loaded.orgId === orgId ? loaded.rows : null;
+  const { guard, dialog } = useModuleUseGuard();
 
   useEffect(() => {
     api
@@ -261,12 +368,17 @@ function OrganisationAvailabilitySection() {
               <ToggleSwitch
                 checked={m.entitled}
                 label={strings.serverModules.entitledLabel(m.name)}
-                onChange={(next) => setEntitled(m, next)}
+                onChange={(next) => void guard(
+                  `/api/v1/system/orgs/${orgId}/module-entitlements/${m.module_key}/preview`,
+                  { entitled: next },
+                  () => setEntitled(m, next),
+                )}
               />
             ),
           }))}
         />
       )}
+      {dialog}
     </CollapsibleSection>
   );
 }

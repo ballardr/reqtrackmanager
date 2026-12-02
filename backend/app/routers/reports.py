@@ -25,6 +25,7 @@ from app.models.project import Project, ProjectCategory, ProjectComponent
 from app.models.requirement import Requirement, RequirementVersion
 from app.models.user import User
 from app.schemas.report import ReportRequest
+from app.services import record_extensions
 from app.services import tags as tag_service
 from app.services.audit import log_event
 from app.services.codes import display_code
@@ -49,8 +50,9 @@ from app.services.reports import (
 router = APIRouter(prefix="/api/v1/projects/{project_id}/reports", tags=["reports"])
 
 
-def _collect_rows(db: Session, project_id: UUID, payload: ReportRequest) -> list[ReportRequirementRow]:
-    """Collects requirement rows for a report, applying R-G-03 filters.
+def _collect_rows(db: Session, project_id: UUID, payload: ReportRequest, user_id: UUID) -> list[ReportRequirementRow]:
+    """Collects requirement rows for a report, applying R-G-03 filters. Columns modules add to the requirement list
+    (`services.record_extensions`) are included for what `user_id` may see.
 
     The ID is shown as the project's own report rule says (bare, or qualified by the project code when the
     organisation enforces it); the viewer's preference is not applied, so a saved report reads the same for everyone.
@@ -69,6 +71,7 @@ def _collect_rows(db: Session, project_id: UUID, payload: ReportRequest) -> list
         RequirementVersion.requirement_id.in_(ids), RequirementVersion.valid_to.is_(None)))} if ids else {}
     tags_by_id = tag_service.keywords_for_requirements(db, ids) if ids else {}
     places = requirement_places(db, ids)
+    link_columns, link_values = record_extensions.contributed_values(db, project, "requirement", ids, user_id)
 
     rows = []
     for req in requirements:
@@ -99,6 +102,10 @@ def _collect_rows(db: Session, project_id: UUID, payload: ReportRequest) -> list
                 component_sort_order=component.sort_order if component else 0,
                 category_sort_order=category.sort_order if category else 0,
                 same_as=own_code if place.alias_id is not None else "",
+                links=tuple(
+                    (column.label, record_extensions.cell_text(link_values.get(req.id, {}).get(column.key)))
+                    for column in link_columns
+                ),
             ))
     rows.sort(key=lambda r: natural_key(r.unique_code))  # code order: this report has no ReportContext
     return rows
@@ -140,7 +147,7 @@ def generate_report(
     project = db.get(Project, project_id)
     if project is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Project not found.")
-    rows = _collect_rows(db, project_id, payload)
+    rows = _collect_rows(db, project_id, payload, current_user.id)
     log_event(
         db, entity_type="project", entity_id=project_id, action="requirements_report_generated", actor_id=current_user.id,
         organization_id=project.organization_id, project_id=project_id, detail={"format": payload.format, "rows": len(rows)},

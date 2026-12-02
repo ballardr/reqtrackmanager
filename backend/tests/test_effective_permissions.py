@@ -6,7 +6,7 @@ model in `test_custom_roles.py`.
 Covers: the static fixed-role mapping (no behaviour change for an org without
 custom roles), direct and group custom-role grants at `"org"` and `"project"`
 scope (with tenant isolation), `ModuleRoleDefinition.permissions`, the sub-type
-wildcard rule, and `require_permission` (server-admin bypass, path-derived scope
+wildcard rule, and `require_permission` (no server-admin bypass, path-derived scope
 resolution, 403 on insufficient permission).
 """
 
@@ -15,8 +15,9 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
+from sqlalchemy import event
 
-from app.database import SessionLocal
+from app.database import SessionLocal, engine
 from app.models.custom_role import CustomRoleDefinition, CustomRolePermission, GroupCustomRoleGrant, UserCustomRoleGrant
 from app.models.enums import PermissionLevel
 from app.models.module_role import UserModuleRole
@@ -25,7 +26,12 @@ from app.models.user import User
 from app.modules import registry as module_registry
 from app.modules.registry import ModuleDefinition, ModuleRoleDefinition, build_registry
 from app.services.permissions import ADMINISTRATIVE_PERMISSIONS, encode_permission
-from app.services.rbac import get_effective_permissions, permission_satisfied, require_permission
+from app.services.rbac import (
+    get_effective_permissions,
+    memoize_user_lookups,
+    permission_satisfied,
+    require_permission,
+)
 from tests.conftest import auth_headers, create_org_admin_in, create_org_user, create_project
 
 FAKE_MODULE_KEY = "fake_permissions_test_module"
@@ -419,30 +425,24 @@ def test_permission_satisfied_wildcard_composition():
 # --- `require_permission` dependency ------------------------------------------
 
 
-def test_require_permission_server_admin_bypasses(client, admin_token):
-    """A route declaring an `organization_id` path parameter, as every real
-    caller does, still needs one even for a server admin (scope resolution runs
-    ahead of the `is_server_admin` check, so the "no scope
-    path parameter at all" construction error below now fires for every
-    caller, not only a non-admin — see `test_require_permission_raises_
-    construction_error_without_scope_path_param`); the admin bypass itself
-    is unaffected once a scope resolves."""
+def test_require_permission_gives_a_server_admin_no_bypass(client, admin_token):
+    """The server administrator role gives no access to data within an organisation (I-M-05): without a role there, a
+    server admin is refused like anyone else."""
+    org, _ = create_org_admin_in(client, admin_token, "Require Permission Server Admin Org")
     db = SessionLocal()
     try:
         admin_user = db.query(User).filter(User.email == "admin@example.com").first()
         dependency = require_permission("grant_roles")
-        result = dependency(
-            request=_FakeRequest(path_params={"organization_id": str(uuid_lib.uuid4())}),
-            current_user=admin_user, db=db,
-        )
-        assert result.id == admin_user.id
+        with pytest.raises(HTTPException) as refused:
+            dependency(request=_FakeRequest(path_params={"organization_id": org["id"]}), current_user=admin_user, db=db)
+        assert refused.value.status_code == 403
     finally:
         db.close()
 
 
 def test_require_permission_module_frame_scope_mismatch_403s_even_for_server_admin(client, admin_token):
     """`_enforce_module_frame_
-    scope` must run, and 403, before the `is_server_admin` bypass — the
+    scope` must run, and 403, before the permission check — the
     same invariant `test_require_module_role_scope_mismatch_403s_even_for_
     server_admin` (test_module_frontend_integration.py) already pins for
     `require_module_role`. `require_permission`'s own `Depends(get_current_
@@ -545,3 +545,27 @@ def test_require_permission_raises_construction_error_without_scope_path_param(c
         assert exc_info.value.status_code == 500
     finally:
         db.close()
+
+
+def test_a_memoised_read_resolves_a_persons_permissions_once_per_scope(client, admin_token):
+    org, org_admin_token = create_org_admin_in(client, admin_token, "Memoised Permissions Org")
+    project = create_project(client, org_admin_token, org["id"])
+    user_id = uuid_lib.UUID(create_org_user(client, org_admin_token, org["id"], "memoised_perms@example.com", role="member"))
+    project_id = uuid_lib.UUID(project["id"])
+    statements: list[str] = []
+
+    def count(_conn, _cursor, statement, *_args):
+        statements.append(statement)
+
+    with SessionLocal() as db:
+        with memoize_user_lookups():
+            first = get_effective_permissions(db, user_id, project_id=project_id)
+            first.add("changed by a caller")
+            event.listen(engine, "before_cursor_execute", count)
+            try:
+                second = get_effective_permissions(db, user_id, project_id=project_id)
+            finally:
+                event.remove(engine, "before_cursor_execute", count)
+        assert "changed by a caller" not in second
+        assert not [s for s in statements if "custom_role" in s or "module_roles" in s]
+

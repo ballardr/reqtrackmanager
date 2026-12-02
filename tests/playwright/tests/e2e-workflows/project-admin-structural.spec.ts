@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { addStructureCategory, addStructureComponent, clickAndAwaitSave, createDisposableProject, installCleanupHook, loginAs, moveStageToPhase, PERSONAS, selectProjectAdminGroup, closeDialogWithoutSaving, structureRow } from "./helpers";
+import { addStructureCategory, addStructureComponent, clickAndAwaitSave, createDisposableAdmin, createDisposableProject, installCleanupHook, loginAs, moveStageToPhase, selectProjectAdminGroup, closeDialogWithoutSaving, structureRow } from "./helpers";
 
 /**
  * Job to be done: a project's structural admin (stages, and the component/category tree) supports renaming and
@@ -22,14 +22,14 @@ import { addStructureCategory, addStructureComponent, clickAndAwaitSave, createD
  * budget under load.
  */
 
-/** Creates this test's disposable project (archived afterwards by
- * `createDisposableProject`'s own cleanup) and opens its Project Admin
- * "Structure" group. */
+/** Creates this test's own account and project (the open branches of the tree are remembered per account) and opens
+ * the project's administration page. */
 async function openStructuralProject(page: Page, label: string) {
+  const { adminEmail } = await createDisposableAdmin(page.request, "structural");
   const { projectId, projectName, headers: authHeaders } = await createDisposableProject(
-    page.request, PERSONAS.orgAdminAlphaBeta.email, `Structural ${label}`,
+    page.request, adminEmail, `Structural ${label}`,
   );
-  await loginAs(page, PERSONAS.orgAdminAlphaBeta.email);
+  await loginAs(page, adminEmail);
   await page.goto(`/projects/${projectId}/admin`);
   // Stages are under "Workflows and phases"; components and categories stay under "Structure".
   await selectProjectAdminGroup(page, label === "Stages" ? "Workflows and phases" : "Structure");

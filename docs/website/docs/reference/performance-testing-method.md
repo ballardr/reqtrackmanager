@@ -65,7 +65,7 @@ Other axes: link density (sparse, typical, dense), many projects per organisatio
 
 ## Scenarios
 
-Browse and search; edit (create and update with versions and audit); lists, links and search across every record type; exports and imports per type; project and organisation bundles; reports; attachments; a soak; and **capacity**, which steps simulated clients up (each makes about one request a second) until the stack cannot keep up. A level is *usable* when 90% of the offered requests were delivered, with p95 under one second and under 1% failures.
+Browse and search; edit (create and update with versions and audit); lists, links and search across every record type; exports and imports per type; project and organisation bundles; reports; attachments; traceability status, matrices, coverage, baseline checks and Governance Health (including a parent project's view of its child projects); a soak; and **capacity**, which steps simulated clients up (each makes about one request a second) until the stack cannot keep up. A level is *usable* when 90% of the offered requests were delivered, with p95 under one second and under 1% failures.
 
 ## Tools and what each answers
 

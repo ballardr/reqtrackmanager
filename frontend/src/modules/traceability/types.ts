@@ -1,0 +1,1005 @@
+/**
+ * Module: modules/traceability/types
+ *
+ * TypeScript shapes and enum label maps of the Traceability & Governance module (Governance policy and health, and
+ * traceability exceptions), mirroring `backend/app/modules/traceability/schemas.py`, `exception_schemas.py` and
+ * `enums.py` field for field. They live in the module's directory, not
+ * `frontend/src/api/types.ts`, because a module's enums and label maps are its own display concern.
+ *
+ * Every enum value shown to a person goes through a label map here (docs/ux-style-guide.md, Principle 12).
+ */
+import type { ProjectScopedRow } from "../../api/projectScope";
+import type { BadgeTone, FileAsset, Principal, PrincipalRef } from "../../api/types";
+
+// --- Profiles ---------------------------------------------------------------------------------------------------
+
+/** How a profile reaches the projects it targets. */
+export type ProfileMode = "enforced" | "default" | "opt_in";
+
+export const PROFILE_MODE_LABEL: Record<ProfileMode, string> = {
+  enforced: "Enforced",
+  default: "Default",
+  opt_in: "Opt-in",
+};
+
+export const PROFILE_MODE_DESCRIPTION: Record<ProfileMode, string> = {
+  enforced: "Binds every targeted project and keeps this module on there. Only a named exemption lifts it.",
+  default: "Applies to every targeted project unless the project opts out.",
+  opt_in: "Applies only to a targeted project that chooses it.",
+};
+
+export const PROFILE_MODE_TONE: Record<ProfileMode, BadgeTone> = { enforced: "accent", default: "info", opt_in: "muted" };
+
+/** Which projects a profile reaches. */
+export type ProfileTargetKind = "all_projects" | "selected_projects";
+
+export const PROFILE_TARGET_KIND_LABEL: Record<ProfileTargetKind, string> = {
+  all_projects: "All projects",
+  selected_projects: "Selected projects",
+};
+
+/** What one profile does for one project. */
+export type ProfileOutcome = "enforced" | "exempt" | "default" | "opted_out" | "opted_in" | "available" | "not_targeted";
+
+export const PROFILE_OUTCOME_LABEL: Record<ProfileOutcome, string> = {
+  enforced: "Enforced",
+  exempt: "Exempt",
+  default: "Applies by default",
+  opted_out: "Opted out",
+  opted_in: "Opted in",
+  available: "Available to opt in",
+  not_targeted: "Not targeted",
+};
+
+export const PROFILE_OUTCOME_TONE: Record<ProfileOutcome, BadgeTone> = {
+  enforced: "accent",
+  exempt: "muted",
+  default: "info",
+  opted_out: "muted",
+  opted_in: "info",
+  available: "muted",
+  not_targeted: "muted",
+};
+
+export interface ProfileTarget {
+  project_id: string;
+  include_children: boolean;
+}
+
+export interface ProfileTargetOut extends ProfileTarget {
+  project_name: string;
+}
+
+export interface ProfileExemption {
+  project_id: string;
+  project_name: string;
+  include_children: boolean;
+  reason: string;
+}
+
+/** How many policy rows of one kind a profile holds. */
+export interface ProfileContribution {
+  key: string;
+  name: string;
+  count: number;
+}
+
+export interface Profile {
+  id: string;
+  /** The project that owns the profile; `null` for an organisation profile. */
+  owner_project_id: string | null;
+  owner_project_name: string | null;
+  name: string;
+  description: string;
+  mode: ProfileMode;
+  target_kind: ProfileTargetKind;
+  targets: ProfileTargetOut[];
+  exemptions: ProfileExemption[];
+  contributions: ProfileContribution[];
+  created_at: string;
+  updated_at: string;
+}
+
+/** What a profile does for one project it reaches. */
+export interface ProfileProject {
+  project_id: string;
+  project_name: string;
+  outcome: ProfileOutcome;
+  applies: boolean;
+  /** The project's stored choice: `true` opted in, `false` opted out, `null` none. */
+  choice: boolean | null;
+  /** Whether the module is switched on for the project; `false` means an applying profile has no effect there. */
+  module_on: boolean;
+  /** The names of the parts the profile holds policy for that are not in effect in the project. */
+  parts_off: string[];
+}
+
+export interface ProfileDetail extends Profile {
+  projects: ProfileProject[];
+}
+
+export interface ProfileCreateValues {
+  name: string;
+  description: string;
+  mode: ProfileMode;
+  target_kind: ProfileTargetKind;
+  targets: ProfileTarget[];
+}
+
+export interface ProfileUpdateValues {
+  name?: string;
+  description?: string;
+  mode?: ProfileMode;
+}
+
+export interface ExemptionValues {
+  project_id: string;
+  include_children: boolean;
+  reason: string;
+}
+
+/** One profile as it concerns a project. */
+export interface ProjectProfile {
+  id: string;
+  /** The project that owns the profile; `null` for an organisation profile. */
+  owner_project_id: string | null;
+  owner_project_name: string | null;
+  name: string;
+  description: string;
+  mode: ProfileMode;
+  outcome: ProfileOutcome;
+  applies: boolean;
+  choice: boolean | null;
+  can_choose: boolean;
+  /** The groups the profile requires of the projects it applies to; empty while that part is off. */
+  required_groups: RequiredGroupSummary[];
+}
+
+export interface ProjectProfiles {
+  can_manage: boolean;
+  profiles: ProjectProfile[];
+}
+
+/** The profiles a project owns, and whether the organisation lets it define them. */
+export interface OwnProfiles {
+  /** The project's organisation, whose profile routes manage each profile. */
+  organization_id: string;
+  can_define: boolean;
+  /** What does not allow it, when it does not. */
+  decided_by: string | null;
+  profiles: Profile[];
+}
+
+// --- Lifecycle (a profile's requirements) -----------------------------------------------------------------------
+
+export interface LifecycleStateOption {
+  key: string;
+  label: string;
+}
+
+export interface LifecycleTypePolicy {
+  artefact_type: string;
+  label: string;
+  module_key: string;
+  states: LifecycleStateOption[];
+  required: string[];
+}
+
+export interface ProfileLifecycle {
+  types: LifecycleTypePolicy[];
+  skip_forbidden: boolean;
+}
+
+/** How a profile's required stage workflow binds a project. */
+export type StageWorkflowMode = "default" | "restrict";
+
+export const STAGE_WORKFLOW_MODE_LABEL: Record<StageWorkflowMode, string> = {
+  default: "Start new stages in it",
+  restrict: "Start new stages in it and allow only the named workflows",
+};
+
+export interface StageWorkflowOption {
+  id: string;
+  name: string;
+}
+
+export interface ProfileStageWorkflow {
+  workflow_id: string | null;
+  workflow_name: string | null;
+  mode: StageWorkflowMode;
+  options: StageWorkflowOption[];
+}
+
+// --- Approval ---------------------------------------------------------------------------------------------------
+
+/** Where an approver role is defined: a fixed project role, a module's role or an organisation's custom role. */
+export type ApproverRoleKind = "project" | "module" | "custom";
+
+export interface ApproverRole {
+  kind: ApproverRoleKind;
+  key: string;
+}
+
+export interface ApproverRoleOut extends ApproverRole {
+  label: string;
+}
+
+export interface ApproverRoleOption extends ApproverRoleOut {
+  /** `project` when the role is granted within a project, `org` when it is granted for the organisation. */
+  scope: "org" | "project";
+}
+
+/** An organisation group, a project's group (a project's policy) or a group the profile requires (a profile's). */
+export type ApproverGroupKind = "org_group" | "project_group" | "required_group";
+
+export interface ApproverGroupRef {
+  kind: ApproverGroupKind;
+  id: string;
+}
+
+export interface ApproverGroupOut extends ApproverGroupRef {
+  name: string;
+  /** Effective members; `null` where members differ by project or were not counted. */
+  member_count: number | null;
+}
+
+/** The approvers of one record type, as sent. */
+export interface ApprovalPolicyValues {
+  roles: ApproverRole[];
+  groups: ApproverGroupRef[];
+  /** Nobody but these may approve; otherwise they approve beside the type's usual approvers. */
+  only_these_may_approve: boolean;
+  /** With `only_these_may_approve` on requirements: approving a change request also needs one of these. */
+  covers_change_requests: boolean;
+}
+
+export interface ApprovalPolicyOut extends ApprovalPolicyValues {
+  roles: ApproverRoleOut[];
+  groups: ApproverGroupOut[];
+}
+
+export interface ProfileApprovalType {
+  artefact_type: string;
+  label: string;
+  module_key: string;
+  /** `null` when the profile sets nothing for the type. */
+  policy: ApprovalPolicyOut | null;
+}
+
+export interface ProfileApproval {
+  types: ProfileApprovalType[];
+  role_options: ApproverRoleOption[];
+  group_options: ApproverGroupOut[];
+}
+
+/** One effective approver with where it comes from; exactly one of `role` and `group` is set. */
+export interface ApproverSource {
+  role: ApproverRoleOut | null;
+  group: ApproverGroupOut | null;
+  /** Names of the profiles that give it, then `project` and `parent_project`. */
+  sources: string[];
+  /** `false` when another source allows only its own approvers, so this one is ignored. */
+  applies: boolean;
+}
+
+export interface ProjectApprovalType {
+  artefact_type: string;
+  label: string;
+  module_key: string;
+  /** The project's own policy; `null` when it has no row (it follows the nearest ancestor project). */
+  own: ApprovalPolicyOut | null;
+  inherited_from: string | null;
+  effective: ApproverSource[];
+  only_these_may_approve: boolean;
+  restricted_by: string[];
+  covers_change_requests: boolean;
+  /** Nobody in the project may approve the type. */
+  no_approver: boolean;
+}
+
+export interface ProjectApproval {
+  can_manage: boolean;
+  types: ProjectApprovalType[];
+  role_options: ApproverRoleOption[];
+  group_options: ApproverGroupOut[];
+}
+
+// --- Review -----------------------------------------------------------------------------------------------------
+
+/** What a policy row sets; a field left `null` sets nothing. */
+export interface ReviewSettingsValues {
+  interval_days: number | null;
+  lead_days: number | null;
+  default_owner: PrincipalRef | null;
+}
+
+export interface ReviewSettings {
+  interval_days: number | null;
+  lead_days: number | null;
+  default_owner: Principal | null;
+}
+
+export interface ProfileReviewType {
+  artefact_type: string;
+  label: string;
+  module_key: string;
+  settings: ReviewSettings;
+}
+
+export interface ProfileReview {
+  types: ProfileReviewType[];
+}
+
+export interface EffectiveReview {
+  interval_days: number | null;
+  interval_source: string | null;
+  lead_days: number | null;
+  lead_source: string | null;
+  default_owner: Principal | null;
+  owner_source: string | null;
+}
+
+export interface ProjectReviewType {
+  artefact_type: string;
+  label: string;
+  module_key: string;
+  own: ReviewSettings | null;
+  inherited_from: string | null;
+  effective: EffectiveReview;
+}
+
+export interface ProjectReview {
+  can_manage: boolean;
+  types: ProjectReviewType[];
+}
+
+// --- Baseline ---------------------------------------------------------------------------------------------------
+
+export interface RequiredField {
+  artefact_type: string;
+  field_key: string;
+}
+
+/** Which approvals a baseline policy's checks also run before. */
+export type ApprovalCheckMode = "off" | "manual" | "automated" | "manual_and_automated";
+
+export const APPROVAL_CHECK_LABEL: Record<ApprovalCheckMode, string> = {
+  off: "Off",
+  manual: "Manual approvals only",
+  automated: "Automated approvals only",
+  manual_and_automated: "Manual and automated approvals",
+};
+
+/** The baseline policy one owner (a profile or a project) gives. */
+export interface BaselineSettings {
+  applies_to_stage: boolean;
+  applies_to_manual: boolean;
+  approval_checks: ApprovalCheckMode;
+  notify_managers: boolean;
+  checks: string[];
+  required_fields: RequiredField[];
+}
+
+export interface BaselineCheckOption {
+  key: string;
+  name: string;
+  module_key: string;
+  /** The types it inspects; empty for every type the baseline holds. */
+  artefact_types: string[];
+}
+
+export interface BaselineType {
+  artefact_type: string;
+  label: string;
+  module_key: string;
+}
+
+export interface BaselineFieldOption {
+  key: string;
+  label: string;
+}
+
+export interface ProfileBaseline {
+  settings: BaselineSettings;
+  check_options: BaselineCheckOption[];
+  types: BaselineType[];
+}
+
+export interface BaselineFields {
+  types: Record<string, BaselineFieldOption[]>;
+}
+
+export interface EffectiveBaselineCheck {
+  key: string;
+  name: string | null;
+  available: boolean;
+  stage: boolean;
+  manual: boolean;
+  manual_approval: boolean;
+  automated_approval: boolean;
+  sources: string[];
+}
+
+export interface EffectiveBaselineField {
+  artefact_type: string;
+  field_key: string;
+  field_label: string | null;
+  stage: boolean;
+  manual: boolean;
+  manual_approval: boolean;
+  automated_approval: boolean;
+  sources: string[];
+}
+
+export interface ProjectBaseline {
+  can_manage: boolean;
+  own: BaselineSettings | null;
+  inherited_from: string | null;
+  checks: EffectiveBaselineCheck[];
+  required_fields: EffectiveBaselineField[];
+  notify_managers: boolean;
+  check_options: BaselineCheckOption[];
+  types: BaselineType[];
+  field_options: Record<string, BaselineFieldOption[]>;
+}
+
+export type BaselineKind = "stage" | "manual";
+
+export const BASELINE_KIND_LABEL: Record<BaselineKind, string> = { stage: "Stage baseline", manual: "Manual baseline" };
+
+export interface BaselineFailure {
+  check_key: string;
+  check_name: string;
+  artefact_type: string;
+  artefact_id: string;
+  code: string;
+  message: string;
+}
+
+export interface BaselinePreview {
+  kind: BaselineKind;
+  checks: { key: string; name: string }[];
+  failures: BaselineFailure[];
+}
+
+// --- Health -----------------------------------------------------------------------------------------------------
+
+/** Whose access decides which links into parent and child projects traceability status screens count. */
+export type CrossProjectCounting = "viewer" | "everyone";
+
+export const CROSS_PROJECT_COUNTING_LABEL: Record<CrossProjectCounting, string> = {
+  viewer: "Projects the person can open",
+  everyone: "Every parent and child project",
+};
+
+export interface CrossProjectSettings {
+  counting: CrossProjectCounting;
+}
+
+/** How a project's governance health is produced. */
+export type HealthMode = "on_demand" | "snapshot_interval" | "snapshot_on_change";
+
+export const HEALTH_MODE_LABEL: Record<HealthMode, string> = {
+  on_demand: "On demand",
+  snapshot_interval: "Snapshot at an interval",
+  snapshot_on_change: "Snapshot on change",
+};
+
+export const HEALTH_MODE_DESCRIPTION: Record<HealthMode, string> = {
+  on_demand: "Computed for each viewer when they open it. Nothing is stored.",
+  snapshot_interval: "A stored snapshot, refreshed at the chosen interval.",
+  snapshot_on_change: "A stored snapshot, recomputed on the first read after the project's records change.",
+};
+
+/** Where a health setting in force comes from. */
+export type HealthSettingSource = "project" | "organization" | "default";
+
+export const HEALTH_SETTING_SOURCE_LABEL: Record<HealthSettingSource, string> = {
+  project: "Set by this project",
+  organization: "Inherited from the organisation",
+  default: "Built-in default",
+};
+
+export interface HealthRunner {
+  id: string;
+  name: string;
+}
+
+export interface HealthSettings {
+  can_manage: boolean;
+  mode: HealthMode;
+  mode_source: HealthSettingSource;
+  interval_hours: number;
+  interval_source: HealthSettingSource;
+  own_mode: HealthMode | null;
+  own_interval_hours: number | null;
+  organization_mode: HealthMode;
+  organization_interval_hours: number;
+  checks_runner: HealthRunner | null;
+  runner_problem: string | null;
+  interval_options: number[];
+  on_demand_record_limit: number;
+  checks_enabled: boolean;
+}
+
+export interface HealthSettingsValues {
+  mode: HealthMode | null;
+  interval_hours: number | null;
+  checks_runner_id: string | null;
+}
+
+export interface HealthDefault {
+  mode: HealthMode;
+  interval_hours: number;
+  interval_options: number[];
+}
+
+export interface HealthCategory {
+  key: string;
+  label: string;
+  artefact_type: string;
+  kind: "completion" | "outstanding";
+  total: number;
+  done: number;
+  outstanding: number;
+  percent: number | null;
+}
+
+export interface HealthReview {
+  artefact_type: string;
+  label: string;
+  due: number;
+}
+
+export interface HealthCheckType {
+  artefact_type: string;
+  checked: number;
+  failing: number;
+  percent_passing: number | null;
+}
+
+export interface HealthCheck {
+  key: string;
+  name: string;
+  types: HealthCheckType[];
+}
+
+export type HealthChecksStatus = "not_enabled" | "current" | "carried_forward" | "not_run" | "runner_unavailable";
+
+export const HEALTH_CHECKS_STATUS_LABEL: Record<HealthChecksStatus, string> = {
+  not_enabled: "No baseline checks are enabled.",
+  current: "Current",
+  carried_forward: "Carried forward from the last run",
+  not_run: "Not run yet",
+  runner_unavailable: "The configured person cannot run the checks",
+};
+
+export interface HealthChecks {
+  status: HealthChecksStatus;
+  run_by: HealthRunner | null;
+  run_at: string | null;
+  checks: HealthCheck[];
+}
+
+export interface Health {
+  mode: HealthMode;
+  source: "live" | "snapshot";
+  computed_at: string;
+  stale: boolean;
+  can_refresh: boolean;
+  categories: HealthCategory[];
+  reviews: HealthReview[];
+  checks: HealthChecks;
+  /** Record types nobody in the project can approve, as the approval policy stands now. */
+  approval_warnings?: HealthApprovalWarning[];
+}
+
+/** A record type only named approvers may approve, and the names the policy gives. */
+export interface HealthApprovalWarning {
+  artefact_type: string;
+  label: string;
+  approvers: string[];
+}
+
+/** The label of a snapshot interval in hours: hours up to a day, then whole days. */
+export function healthIntervalLabel(hours: number): string {
+  if (hours < 24) return hours === 1 ? "Every hour" : `Every ${hours} hours`;
+  const days = hours / 24;
+  return days === 1 ? "Every day" : `Every ${days} days`;
+}
+
+// --- Traceability exceptions ------------------------------------------------------------------------------------
+
+export type ExceptionStatus = "requested" | "approved" | "rejected" | "withdrawn" | "revoked";
+
+export const EXCEPTION_STATUS_LABEL: Record<ExceptionStatus, string> = {
+  requested: "Requested",
+  approved: "Approved",
+  rejected: "Rejected",
+  withdrawn: "Withdrawn",
+  revoked: "Revoked",
+};
+
+export const EXCEPTION_STATUS_DESCRIPTION: Record<ExceptionStatus, string> = {
+  requested: "Awaiting a decision. The record is not yet excepted.",
+  approved: "Approved. The record is excepted from the rule until the exception expires or is revoked.",
+  rejected: "Refused. It can be requested again.",
+  withdrawn: "Withdrawn by the requester. It can be requested again.",
+  revoked: "The approval was withdrawn. It can be requested again.",
+};
+
+export const EXCEPTION_STATUS_TONE: Record<ExceptionStatus, BadgeTone> = {
+  requested: "info",
+  approved: "accent",
+  rejected: "danger",
+  withdrawn: "muted",
+  revoked: "danger",
+};
+
+/** Why an exception does not cover its rule for its record. */
+export type ExceptionNoCoverReason = "not_approved" | "archived" | "expired" | "rule_removed" | "needs_organisation_approval";
+
+export const EXCEPTION_NO_COVER_LABEL: Record<ExceptionNoCoverReason, string> = {
+  not_approved: "Not approved",
+  archived: "Archived",
+  expired: "Expired",
+  rule_removed: "Rule no longer applies",
+  needs_organisation_approval: "Needs organisation approval",
+};
+
+export interface ExceptionRecordRef {
+  artefact_type: string;
+  artefact_type_label: string;
+  id: string;
+  code: string;
+  label: string;
+  removed: boolean;
+}
+
+export interface TraceabilityException extends ProjectScopedRow {
+  id: string;
+  project_id: string;
+  unique_code: string;
+  title: string;
+  status: ExceptionStatus;
+  record: ExceptionRecordRef;
+  rule_id: string | null;
+  rule_name: string;
+  reason: string;
+  requester: Principal | null;
+  approver: Principal | null;
+  expires_on: string | null;
+  review_date: string | null;
+  creator_id: string;
+  decided_by_id: string | null;
+  decided_by_name: string | null;
+  decided_at: string | null;
+  decision_comment: string;
+  covers: boolean;
+  no_cover_reason: ExceptionNoCoverReason | null;
+  expired: boolean;
+  rule_changed: boolean;
+  needs_organisation_approval: boolean;
+  is_archived: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+/** What a person may do to an exception now. */
+export type ExceptionPermittedAction =
+  | "edit" | "approve" | "reject" | "revoke" | "withdraw" | "resubmit" | "review" | "archive" | "unarchive";
+
+export interface ExceptionDetail extends TraceabilityException {
+  actions: ExceptionPermittedAction[];
+}
+
+export interface ExceptionComment {
+  id: string;
+  exception_id: string;
+  author_id: string;
+  author_display_name: string;
+  body: string;
+  created_at: string;
+  edited_at: string | null;
+  attachments: FileAsset[];
+}
+
+/** Whether an exception covers its record, in words: "Covering", or why it does not. */
+export function exceptionCoverLabel(exception: Pick<TraceabilityException, "covers" | "no_cover_reason" | "record">): string {
+  if (exception.covers) return "Covering";
+  if (exception.no_cover_reason) return EXCEPTION_NO_COVER_LABEL[exception.no_cover_reason];
+  return "Record removed";
+}
+
+/** A group a profile requires, as a project sees it. */
+export interface RequiredGroupSummary {
+  name: string;
+  /** The profile defines a project group, whose members the project manages. */
+  defined: boolean;
+  roles: string[];
+}
+
+/** One group a profile requires: an organisation group, or a project group it defines. */
+export interface RequiredGroup {
+  id: string;
+  org_group_id: string | null;
+  org_group_name: string | null;
+  group_name: string | null;
+  roles: ApproverRoleOut[];
+}
+
+export interface ProfileRequiredGroups {
+  groups: RequiredGroup[];
+  role_options: ApproverRoleOption[];
+}
+
+/** What a required group is saved as: exactly one of `org_group_id` and `group_name`. */
+/** One required group in place, as the organisation's authority setting lists it. */
+export interface GrantAuthorityGroup {
+  required_group_id: string;
+  profile_id: string;
+  profile_name: string;
+  mode: ProfileMode;
+  group_name: string;
+  /** The profile defines a project group (otherwise it names an organisation group). */
+  defined: boolean;
+  /** The display names of the roles the group holds. */
+  roles: string[];
+}
+
+/** Whether widening a required group needs the right to grant its roles. */
+export interface GrantAuthority {
+  required: boolean;
+  /** The caller may switch it: an organisation administrator. */
+  can_change: boolean;
+  groups: GrantAuthorityGroup[];
+}
+
+export interface RequiredGroupValues {
+  org_group_id: string | null;
+  group_name: string | null;
+  roles: ApproverRole[];
+}
+
+/** One role a group gains, loses or keeps in a project. */
+export interface RoleChange {
+  group_name: string;
+  role_label: string;
+  source_name: string;
+}
+
+/** What a change does to one project's access. */
+export interface ProjectAccessChange {
+  project_id: string;
+  project_name: string;
+  created_groups: string[];
+  added: RoleChange[];
+  removed: RoleChange[];
+  /** Project manager roles left in place so the project keeps a manager. */
+  kept: RoleChange[];
+}
+
+export interface AccessPreview {
+  projects: ProjectAccessChange[];
+}
+
+/** One change to a profile whose effect on access is asked for: exactly one property. */
+export type ProfileChange =
+  | { required_group: { required_group_id?: string; group: RequiredGroupValues } }
+  | { remove_required_group_id: string }
+  | { mode: ProfileMode }
+  | { targets: { target_kind: ProfileTargetKind; targets: ProfileTarget[] } }
+  | { exemption: ExemptionValues }
+  | { remove_exemption_project_id: string }
+  | { delete: true };
+
+// --- policy files --------------------------------------------------------------------------------
+
+/** A governance policy file as the server exports it; the browser only passes it back, so its rows stay opaque. */
+export interface PolicyFile {
+  format: string;
+  version: number;
+  source: { level: "organisation" | "project"; project_code: string | null };
+  profiles: Array<{ name: string } & Record<string, unknown>>;
+  own_policies?: Record<string, unknown[]> | null;
+}
+
+/** What an import does to one profile, field, target, exemption or policy row. */
+export type PolicyPlanState =
+  | "create" | "change" | "unchanged" | "refused" | "skipped" | "add" | "unmatched" | "update" | "left_out" | "remove";
+
+export const POLICY_PLAN_STATE_LABEL: Record<PolicyPlanState, string> = {
+  create: "New",
+  change: "Changed",
+  unchanged: "Unchanged",
+  refused: "Refused",
+  skipped: "Skipped",
+  add: "Added",
+  unmatched: "Not found",
+  update: "Changed",
+  left_out: "Left out",
+  remove: "Removed",
+};
+
+export const POLICY_PLAN_STATE_TONE: Record<PolicyPlanState, BadgeTone> = {
+  create: "accent",
+  change: "accent",
+  unchanged: "muted",
+  refused: "danger",
+  skipped: "warning",
+  add: "accent",
+  unmatched: "warning",
+  update: "accent",
+  left_out: "muted",
+  remove: "danger",
+};
+
+export interface PolicyFieldPlan {
+  field: string;
+  before: string | null;
+  after: string | null;
+  state: PolicyPlanState;
+  reason: string | null;
+}
+
+export interface PolicyReachPlan {
+  kind: "target" | "exemption";
+  project_code: string;
+  project_name: string | null;
+  include_children: boolean;
+  state: PolicyPlanState;
+  reason: string | null;
+}
+
+export interface PolicyRowPlan {
+  policy_key: string;
+  policy_name: string;
+  row_key: string;
+  state: PolicyPlanState;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  reason: string | null;
+}
+
+export interface PolicyProfilePlan {
+  file_name: string;
+  target_name: string;
+  owner: "organisation" | "project";
+  state: PolicyPlanState;
+  reason: string | null;
+  fields: PolicyFieldPlan[];
+  reach: PolicyReachPlan[];
+  rows: PolicyRowPlan[];
+  warnings: string[];
+}
+
+export interface PolicyOwnPlan {
+  state: PolicyPlanState;
+  reason: string | null;
+  rows: PolicyRowPlan[];
+  warnings: string[];
+}
+
+/** The preview or result of an import. `digest` is sent back with the apply. */
+export interface PolicyPlan {
+  profiles: PolicyProfilePlan[];
+  own_policies: PolicyOwnPlan | null;
+  warnings: string[];
+  counts: Record<string, number>;
+  digest: string;
+  can_apply: boolean;
+}
+
+/** Where one profile of the file goes and whether it is imported. */
+export interface PolicySelection {
+  file_name: string;
+  target_name: string | null;
+  include: boolean;
+}
+
+/** What the person chose besides the file. */
+export interface PolicyImportChoices {
+  selections: PolicySelection[];
+  include_own_policies: boolean;
+}
+
+// --- setup files ---------------------------------------------------------------------------------
+
+/** A section a setup file can carry at a level, and whether the person may export and import it. */
+export interface SetupSection {
+  key: string;
+  name: string;
+  description: string;
+  available: boolean;
+  reason: string | null;
+}
+
+/** A module setup file as the server exports it; the browser only passes it back, so each section's data stays opaque. */
+export interface SetupFile {
+  format: string;
+  version: number;
+  module: string;
+  source: { level: "organisation" | "project"; project_code: string | null };
+  sections: Record<string, unknown>;
+  omitted: Record<string, string>;
+}
+
+/** What an import does to a whole section. */
+export type SetupSectionState = "update" | "unchanged" | "skipped" | "refused" | "left_out";
+
+export const SETUP_SECTION_STATE_LABEL: Record<SetupSectionState, string> = {
+  update: "Changed",
+  unchanged: "Unchanged",
+  skipped: "Skipped",
+  refused: "Refused",
+  left_out: "Left out",
+};
+
+export const SETUP_SECTION_STATE_TONE: Record<SetupSectionState, BadgeTone> = {
+  update: "accent",
+  unchanged: "muted",
+  skipped: "warning",
+  refused: "danger",
+  left_out: "muted",
+};
+
+/** What an import does to one setting or row of a section. */
+export type SetupRowState = "create" | "change" | "unchanged" | "remove" | "keep" | "refused" | "skipped";
+
+export const SETUP_ROW_STATE_LABEL: Record<SetupRowState, string> = {
+  create: "New",
+  change: "Changed",
+  unchanged: "Unchanged",
+  remove: "Removed",
+  keep: "Kept",
+  refused: "Refused",
+  skipped: "Skipped",
+};
+
+export const SETUP_ROW_STATE_TONE: Record<SetupRowState, BadgeTone> = {
+  create: "accent",
+  change: "accent",
+  unchanged: "muted",
+  remove: "danger",
+  keep: "muted",
+  refused: "danger",
+  skipped: "warning",
+};
+
+export interface SetupRowPlan {
+  key: string;
+  label: string;
+  state: SetupRowState;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  reason: string | null;
+}
+
+export interface SetupSectionPlan {
+  key: string;
+  name: string;
+  description: string;
+  state: SetupSectionState;
+  reason: string | null;
+  rows: SetupRowPlan[];
+  warnings: string[];
+  /** The section's own account of the change; the policy section's is a `PolicyPlan`. */
+  detail: Record<string, unknown> | null;
+}
+
+/** The preview or result of a setup import. `digest` is sent back with the apply. */
+export interface SetupPlan {
+  replace: boolean;
+  sections: SetupSectionPlan[];
+  warnings: string[];
+  counts: Record<string, number>;
+  digest: string;
+  can_apply: boolean;
+}
+
+/** What the person chose besides the file: the sections imported, merge or replace, and a section's own choices. */
+export interface SetupImportChoices {
+  include: Record<string, boolean>;
+  replace: boolean;
+  options: Record<string, unknown>;
+}

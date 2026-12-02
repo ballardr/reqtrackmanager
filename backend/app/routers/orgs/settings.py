@@ -17,20 +17,19 @@ from sqlalchemy.orm import Session
 from app.code_rules import CodePolicy
 from app.config import get_settings
 from app.database import get_db
-from app.deps import refuse_personal_access_token
+from app.deps import refuse_personal_access_token, used_personal_access_token
 from app.models.enums import OrgRole
-from app.models.module import OrganizationModuleEnablement, OrganizationModuleSubComponentDefault
+from app.models.module import OrganizationModuleSubComponentDefault
 from app.models.organization import Organization
 from app.models.user import User
 from app.modules.registry import (
-    freeze_projects_module_default,
-    freeze_projects_subcomponent_default,
     get_frontend_manifest,
     get_module_registry,
     is_module_enabled,
     is_module_entitled,
+    is_org_module_subcomponent_enabled,
     resolve_default_project_enabled,
-    resolve_org_subcomponent_state,
+    unmet_org_subcomponent_requirements,
 )
 from app.schemas.email import TestEmailRequest
 from app.schemas.org import (
@@ -38,6 +37,7 @@ from app.schemas.org import (
     ModuleFrontendManifestOut,
     ModuleSubComponentDefaultUpdate,
     ModuleSubComponentOut,
+    ModuleUseOut,
     OrgAdvancedSettingsOut,
     OrgAdvancedSettingsUpdate,
     OrganizationOut,
@@ -52,6 +52,7 @@ from app.schemas.org import (
     ScimTokenStatusOut,
 )
 from app.security import create_module_frame_token, generate_scim_token
+from app.services import managed_grants, module_switches, module_use
 from app.services.audit import log_event
 from app.services.codes import change_organization_code, set_policy
 from app.services.email import SmtpOverride, send_email
@@ -317,7 +318,7 @@ def list_org_enabled_modules(
             continue
         disabled = [
             sub.key for sub in definition.sub_components
-            if not (resolve_org_subcomponent_state(db, organization_id, definition.key, sub.key) or (True, True))[0]
+            if not is_org_module_subcomponent_enabled(db, organization_id, definition.key, sub.key)
         ]
         result.append(OrgEnabledModuleOut(module_key=definition.key, disabled_sub_components=disabled))
     return result
@@ -327,6 +328,7 @@ def list_org_enabled_modules(
 def update_org_module_enablement(
     organization_id: UUID, module_key: str, payload: OrgModuleEnablementUpdate,
     current_user: User = Depends(require_org_role(OrgRole.ORG_ADMIN)),
+    by_token: bool = Depends(used_personal_access_token),
     db: Session = Depends(get_db),
 ):
     """Sets this organisation's own explicit choices for one module: the hard floor (`enabled`, the org-tier
@@ -346,40 +348,12 @@ def update_org_module_enablement(
     org = db.get(Organization, organization_id)
     if org is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Organisation not found.")
-    definition = get_module_registry().get(module_key)
-    if definition is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Module not found.")
-    if not is_module_entitled(db, organization_id, module_key):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "This module is not entitled for this organisation.")
-
-    row = db.scalar(
-        select(OrganizationModuleEnablement).where(
-            OrganizationModuleEnablement.organization_id == organization_id,
-            OrganizationModuleEnablement.module_key == module_key,
-        )
+    definition = module_switches.module_definition(module_key)
+    row = module_switches.set_org_module(
+        db, organization_id, module_key, enabled=payload.enabled, default_project_enabled=payload.default_project_enabled,
+        actor_id=current_user.id,
     )
-    # Copy-before-change: an org default affects only projects created afterwards, so existing projects
-    # still reading it live get today's value written in first.
-    new_default = (
-        payload.default_project_enabled if payload.default_project_enabled is not None
-        else payload.enabled if row is None else row.default_project_enabled
-    )
-    if new_default != resolve_default_project_enabled(db, organization_id, module_key):
-        freeze_projects_module_default(db, organization_id, module_key)
-    if row is None:
-        row = OrganizationModuleEnablement(organization_id=organization_id, module_key=module_key)
-        db.add(row)
-    row.enabled = payload.enabled
-    row.default_project_enabled = new_default
-    row.updated_by = current_user.id
-    log_event(
-        db, entity_type="organization_module", entity_id=f"{organization_id}:{module_key}",
-        action="module.enablement_updated", actor_id=current_user.id, organization_id=organization_id,
-        detail={
-            "module_key": module_key, "enabled": payload.enabled,
-            "default_project_enabled": row.default_project_enabled,
-        },
-    )
+    managed_grants.sync_organization(db, organization_id, actor=current_user, by_token=by_token)
     db.commit()
     db.refresh(row)
     manifest = get_frontend_manifest(definition.key)
@@ -390,6 +364,32 @@ def update_org_module_enablement(
         default_enabled=definition.default_enabled,
         frontend_manifest=ModuleFrontendManifestOut(**vars(manifest)) if manifest else None,
     )
+
+
+@router.get("/{organization_id}/modules/{module_key}/use-summary", response_model=ModuleUseOut)
+def get_org_module_use(
+    organization_id: UUID,
+    module_key: str,
+    subcomponent_key: str | None = None,
+    current_user: User = Depends(require_org_role(OrgRole.ORG_ADMIN)),
+    db: Session = Depends(get_db),
+):
+    """Who actively uses a module, or one of its sub-components, in this organisation, and what keeps it on in some of
+    those projects: what the settings page warns with before it is switched off. It carries a count and the names of
+    the holds, not the project list, which the project list's module filter gives.
+
+    404 on an unregistered `module_key`, or a `subcomponent_key` the module does not declare.
+    """
+    if db.get(Organization, organization_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Organisation not found.")
+    definition = get_module_registry().get(module_key)
+    if definition is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Module not found.")
+    if subcomponent_key is not None and not any(s.key == subcomponent_key for s in definition.sub_components):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Sub-component not found.")
+    using = module_use.projects_using(db, organization_id, module_key, subcomponent_key)
+    kept_on_by, label = module_use.kept_on_by(db, organization_id, module_key, using, subcomponent_key)
+    return ModuleUseOut(project_count=len(using), kept_on_by=kept_on_by, kept_on_label=label)
 
 
 @router.get("/{organization_id}/modules/{module_key}/subcomponents", response_model=list[ModuleSubComponentOut])
@@ -432,6 +432,9 @@ def list_org_module_subcomponents(
                 rows_by_key[sub.key].default_project_enabled if sub.key in rows_by_key else sub.default_enabled
             ),
             has_org_override=sub.key in rows_by_key,
+            blocked_by=[
+                needed.name for needed in unmet_org_subcomponent_requirements(db, organization_id, module_key, sub.key)
+            ],
         )
         for sub in definition.sub_components
     ]
@@ -446,6 +449,7 @@ def update_org_module_subcomponent_default(
     subcomponent_key: str,
     payload: ModuleSubComponentDefaultUpdate,
     current_user: User = Depends(require_org_role(OrgRole.ORG_ADMIN)),
+    by_token: bool = Depends(used_personal_access_token),
     db: Session = Depends(get_db),
 ):
     """Sets this organisation's own levers for one sub-component of `module_key`, the same two as whole
@@ -458,52 +462,21 @@ def update_org_module_subcomponent_default(
     org = db.get(Organization, organization_id)
     if org is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Organisation not found.")
-    definition = get_module_registry().get(module_key)
-    if definition is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Module not found.")
-    subcomponent = next((s for s in definition.sub_components if s.key == subcomponent_key), None)
-    if subcomponent is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Sub-component not found.")
-
-    row = db.scalar(
-        select(OrganizationModuleSubComponentDefault).where(
-            OrganizationModuleSubComponentDefault.organization_id == organization_id,
-            OrganizationModuleSubComponentDefault.module_key == module_key,
-            OrganizationModuleSubComponentDefault.subcomponent_key == subcomponent_key,
-        )
+    subcomponent = module_switches.sub_component_definition(module_switches.module_definition(module_key), subcomponent_key)
+    row = module_switches.set_org_subcomponent(
+        db, organization_id, module_key, subcomponent_key, enabled=payload.enabled,
+        default_project_enabled=payload.default_project_enabled, actor_id=current_user.id,
     )
-    new_default = (
-        payload.default_project_enabled if payload.default_project_enabled is not None
-        else payload.enabled if row is None else row.default_project_enabled
-    )
-    _, current_default = resolve_org_subcomponent_state(db, organization_id, module_key, subcomponent_key)
-    if new_default != current_default:
-        freeze_projects_subcomponent_default(db, organization_id, module_key, subcomponent_key)
-    if row is None:
-        row = OrganizationModuleSubComponentDefault(
-            organization_id=organization_id, module_key=module_key, subcomponent_key=subcomponent_key,
-        )
-        db.add(row)
-    row.enabled = payload.enabled
-    row.default_project_enabled = new_default
-    row.updated_by = current_user.id
-    log_event(
-        db, entity_type="organization_module_subcomponent",
-        # `f"{module_key}:{subcomponent_key}"`, without `organization_id` (its own `AuditEvent` column):
-        # `AuditEvent.entity_id` is `String(64)` and a UUID (36 chars) plus two keys can overflow it.
-        entity_id=f"{module_key}:{subcomponent_key}",
-        action="module.subcomponent_default_updated", actor_id=current_user.id, organization_id=organization_id,
-        detail={
-            "module_key": module_key, "subcomponent_key": subcomponent_key, "enabled": payload.enabled,
-            "default_project_enabled": row.default_project_enabled,
-        },
-    )
+    managed_grants.sync_organization(db, organization_id, actor=current_user, by_token=by_token)
     db.commit()
     db.refresh(row)
     return ModuleSubComponentOut(
         module_key=module_key, subcomponent_key=subcomponent_key, name=subcomponent.name,
         default_enabled=subcomponent.default_enabled, enabled=row.enabled,
         default_project_enabled=row.default_project_enabled, has_org_override=True,
+        blocked_by=[
+            needed.name for needed in unmet_org_subcomponent_requirements(db, organization_id, module_key, subcomponent_key)
+        ],
     )
 
 

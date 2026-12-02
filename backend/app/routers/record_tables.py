@@ -11,6 +11,8 @@ The generic table routes of every record type, one set for all of them:
   grid, with the list's own filters.
 - `PATCH /api/v1/projects/{project_id}/records/{record_type}/rows/{code}`: saves the changed cells of one grid row
   through the type's own update path.
+- `GET  /api/v1/projects/{project_id}/records/{record_type}/extensions`: the named filters and read-only columns
+  modules add to the list (`services.record_extensions`), with the values of the records asked about.
 
 Access: a project member holding the type's `view` permission, with the type's module on for the project.
 An import additionally needs what the type's own create and update endpoints need (checked per row kind in
@@ -32,15 +34,22 @@ from app.models.user import User
 from app.modules.registry import RecordColumn
 from app.schemas.record_tables import (
     ColumnChangeOut,
+    ContributedCellOut,
+    ContributedColumnOut,
+    ContributedReferenceOut,
+    ExtensionRowOut,
     GridColumnOut,
     GridRowOut,
     GridRowUpdate,
     ImportResultOut,
     RecordColumnOut,
     RecordColumnsOut,
+    RecordExtensionsOut,
+    RecordFilterOut,
     RecordGridOut,
     RowResultOut,
 )
+from app.services import reading_terms, record_extensions, record_summaries
 from app.services.downloads import filename_safe
 from app.services.list_sort import ListSort, list_sort
 from app.services.project_scope import ProjectScope
@@ -67,6 +76,7 @@ from app.services.record_tables import (
     table_csv,
     update_row,
 )
+from app.services.request_memo import memoized_reads
 from app.services.tags import TagFilter
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}/records/{record_type}", tags=["record-tables"])
@@ -146,6 +156,50 @@ def record_columns(
     )
 
 
+@router.get("/extensions", response_model=RecordExtensionsOut, dependencies=[Depends(memoized_reads)])
+def record_extensions_for(
+    project_id: UUID, record_type: str,
+    record_id: list[UUID] = Query([], max_length=MAX_GRID_ROWS, description="The records to report values and matches for."),
+    current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
+) -> RecordExtensionsOut:
+    """The named filters and contributed columns of the list, with the values of the records named.
+
+    A record the project does not hold is absent from `rows`. A contributed cell names only records the caller may see.
+
+    Raises:
+        HTTPException: 404 the type or project is not found or the module is off; 403 no `view` permission.
+    """
+    project = _project(db, project_id)
+    provider_for(db, project, record_type)
+    require_view(db, current_user, project, record_type)
+    ids = list(record_summaries.read_summaries(db, project.id, record_type, record_id)) if record_id else []
+    filters = record_extensions.filters_for(db, project.id, record_type)
+    columns, values = record_extensions.contributed_values(db, project, record_type, ids, current_user.id)
+    flags = {f.key: f.matching(db, project.id, record_type, ids) if ids else set() for f in filters}
+    return RecordExtensionsOut(
+        filters=[RecordFilterOut(key=f.key, label=f.label, badge=f.badge, description=f.description) for f in filters],
+        columns=[ContributedColumnOut(key=c.key, label=c.label) for c in columns],
+        rows={
+            i: ExtensionRowOut(
+                cells={
+                    key: ContributedCellOut(
+                        references=[
+                            ContributedReferenceOut(
+                                artefact_type=r.artefact_type, record_id=r.record_id, text=r.text, project_id=r.project_id,
+                            )
+                            for r in cell.references
+                        ],
+                        hidden=cell.hidden,
+                    )
+                    for key, cell in values.get(i, {}).items()
+                },
+                flags=[key for key, matched in flags.items() if i in matched],
+            )
+            for i in ids
+        },
+    )
+
+
 @router.get("/export")
 def export_records(
     project_id: UUID, record_type: str, request: Request,
@@ -173,7 +227,7 @@ def export_records(
         sort=sort_by,
     )
     audit_export(db, current_user, project, record_type, table, "csv")
-    stem = f"{filename_safe(project.name, fallback='project')}-{filename_safe(provider.label.lower())}"
+    stem = f"{filename_safe(project.name, fallback='project')}-{filename_safe(reading_terms.type_name(record_type, provider.label).lower())}"
     headers = {
         "Content-Disposition": f'attachment; filename="{stem}.csv"',
         "X-Omitted-Sensitivity": ",".join(table.omitted),
@@ -238,7 +292,7 @@ def record_grid(
         sort=sort_by,
     )
     return RecordGridOut(
-        label=provider.label,
+        label=reading_terms.type_name(record_type, provider.label),
         columns=[
             GridColumnOut(
                 key=c.key, label=c.label, kind=c.kind, editable=grid_editable(c), required=c.required,

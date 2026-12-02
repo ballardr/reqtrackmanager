@@ -47,7 +47,7 @@ from app.schemas.lifecycle import (
     ProjectSkipOut,
     ProjectSkipSet,
 )
-from app.services import lifecycles
+from app.services import lifecycles, reading_terms
 from app.services.lifecycles import ResolvedLifecycle
 from app.services.lookups import project_or_404
 from app.services.rbac import (
@@ -62,8 +62,8 @@ from app.services.rbac import (
 org_router = APIRouter(prefix="/api/v1/orgs/{organization_id}/lifecycles", tags=["lifecycles"])
 project_router = APIRouter(prefix="/api/v1/projects/{project_id}/lifecycles", tags=["lifecycles"])
 
-_manage_project = require_permission(MANAGE_PROJECT_LIFECYCLES, server_admin_bypass=False)
-_manage_org = require_permission(MANAGE_ORG_LIFECYCLES, server_admin_bypass=False)
+_manage_project = require_permission(MANAGE_PROJECT_LIFECYCLES)
+_manage_org = require_permission(MANAGE_ORG_LIFECYCLES)
 
 
 def _module_name(artefact_type: str) -> str:
@@ -92,12 +92,14 @@ def _project_out(resolved: ResolvedLifecycle, skip_allowed: bool) -> ProjectLife
     """One resolved lifecycle as the API shape; the skip moves are listed only when the project allows skipping."""
     definition = resolved.definition
     return ProjectLifecycleOut(
-        artefact_type=resolved.artefact_type, label=definition.label, module_key=resolved.module_key,
+        artefact_type=resolved.artefact_type, label=reading_terms.type_name(resolved.artefact_type, definition.label),
+        module_key=resolved.module_key,
         module_name=_module_name(resolved.artefact_type), path=_states(definition, definition.path),
         off_path=_states(definition, _off_path(definition)),
         own_disabled=None if resolved.own is None else [s for s in definition.optional if s in resolved.own],
         disabled=[s for s in definition.optional if s in resolved.disabled],
         required=[s for s in definition.optional if s in resolved.enforced], exempt=resolved.exempt,
+        required_by_profiles={s: list(resolved.profile_required[s]) for s in definition.optional if s in resolved.profile_required},
         source=resolved.source, transitions=lifecycles.effective_transitions(resolved),
         skip_transitions=lifecycles.effective_skip_transitions(resolved) if skip_allowed else {},
     )
@@ -115,7 +117,8 @@ def _project_response(db: Session, project: Project, user: User) -> ProjectLifec
         has_parent=project.parent_project_id is not None,
         skip=ProjectSkipOut(
             allowed=policy.allowed, own=policy.own, chosen=policy.chosen, source=policy.source,
-            forbidden=policy.enforced, exempt=policy.forbidden and policy.exempt,
+            forbidden=policy.enforced, exempt=policy.forbidden and policy.exempt and not policy.profile_forbidden_by,
+            forbidden_by_profiles=list(policy.profile_forbidden_by),
         ),
         lifecycles=[
             _project_out(r, policy.allowed) for _, r in sorted(resolved.items())

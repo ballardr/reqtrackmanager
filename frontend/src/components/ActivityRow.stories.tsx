@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 
-import { buildChangeEntry, withRouter } from "../testing/storybook-helpers";
+import { buildChangeEntry, withRouter, withTerminology } from "../testing/storybook-helpers";
 import { ActivityRow } from "./ActivityRow";
 
 const meta: Meta<typeof ActivityRow> = {
@@ -41,5 +41,14 @@ export const WithoutTypeBadge: Story = {
   args: { entry: buildChangeEntry({ action: "created" }), showType: false },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).queryByText("Requirement")).not.toBeInTheDocument();
+  },
+};
+
+/** The type badge takes the project's own term for the record type. */
+export const ProjectsOwnTerm: Story = {
+  decorators: [withTerminology({ change_request: "ECR" })],
+  args: { entry: buildChangeEntry({ entity_type: "change_request", action: "submitted" }) },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("ECR")).toBeInTheDocument();
   },
 };

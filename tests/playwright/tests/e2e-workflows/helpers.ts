@@ -878,6 +878,27 @@ export async function closeDesignerPreview(page: Page): Promise<void> {
 }
 
 /**
+ * A new organisation and its administrator, deleted on cleanup (the describe must call `installCleanupHook`). For a
+ * spec that relies on what the account remembers (a list's sort, a tree's open branches): signing in and other specs
+ * change those on a shared persona.
+ *
+ * @returns The administrator's email (password `PASSWORD`) and the organisation's id.
+ */
+export async function createDisposableAdmin(request: APIRequestContext, label: string) {
+  const api = "http://localhost:8000/api/v1";
+  const suffix = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
+  const adminEmail = `e2e-${label}-${suffix}@example.com`;
+  const headers = await apiHeaders(request, SERVER_ADMIN_LOGIN.email, SERVER_ADMIN_LOGIN.password);
+  const org = await (await request.post(`${api}/orgs`, { headers, data: { name: `E2E ${label} ${suffix}` } })).json();
+  deleteOrgOnCleanup({ id: org.id });
+  const made = await request.post(`${api}/orgs/${org.id}/users`, {
+    headers, data: { email: adminEmail, display_name: `E2E ${label} Admin`, password: PASSWORD, role: "org_admin" },
+  });
+  expect(made.ok()).toBeTruthy();
+  return { adminEmail, organizationId: org.id as string };
+}
+
+/**
  * A disposable organisation with an organisation admin, a project and one saved document layout (a heading and a text
  * block), for a spec that needs a layout to open in the designer. The organisation is deleted on cleanup.
  *
@@ -885,19 +906,10 @@ export async function closeDesignerPreview(page: Page): Promise<void> {
  */
 export async function createDocumentLayoutWorld(request: APIRequestContext, label: string) {
   const api = "http://localhost:8000/api/v1";
-  const login = async (email: string, password: string) => ({
-    Authorization: `Bearer ${(await apiLogin(request, email, password)).access_token}`,
-  });
+  const { adminEmail, organizationId } = await createDisposableAdmin(request, label);
+  const headers = await apiHeaders(request, adminEmail);
   const suffix = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
-  const adminEmail = `e2e-${label}-${suffix}@example.com`;
-  const serverHeaders = await login(SERVER_ADMIN_LOGIN.email, SERVER_ADMIN_LOGIN.password);
-  const org = await (await request.post(`${api}/orgs`, { headers: serverHeaders, data: { name: `E2E ${label} ${suffix}` } })).json();
-  deleteOrgOnCleanup({ id: org.id });
-  await request.post(`${api}/orgs/${org.id}/users`, {
-    headers: serverHeaders, data: { email: adminEmail, display_name: `E2E ${label} Admin`, password: PASSWORD, role: "org_admin" },
-  });
-  const headers = await login(adminEmail, PASSWORD);
-  const project = await (await request.post(`${api}/projects`, { headers, data: { organization_id: org.id, name: `${label} project ${suffix}`, summary: "" } })).json();
+  const project = await (await request.post(`${api}/projects`, { headers, data: { organization_id: organizationId, name: `${label} project ${suffix}`, summary: "" } })).json();
   const tree = {
     schema_version: 1, family: "document",
     nodes: [{ type: "heading", text: "A report", level: 1 }, { type: "text", text: "Some body text." }],

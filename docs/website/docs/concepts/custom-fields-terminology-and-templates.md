@@ -9,7 +9,7 @@ sidebar_position: 5
 Every organisation and team has its own attributes it needs to track, and its own words for the concepts this tool already models. Rather than forcing a team to adapt its process to the app's fixed vocabulary — or forking the codebase to add a field — a project can define:
 
 - **Custom fields** — short text, long text, checkbox, or a fixed option list, attached to requirements or change requests. These show up automatically on the create/edit forms and are versioned along with everything else, just like a built-in field.
-- **Terminology overrides** — rename how a fixed set of nouns (project, stage, component, category, requirement, change request) are labelled in that project's own UI, so a team that says "feature" instead of "requirement" internally sees its own word throughout.
+- **Terminology overrides** — rename how a fixed set of nouns (project, stage, component, category, requirement, change request) are labelled in that project's own UI, so a team that says "feature" instead of "requirement" internally sees its own word. The renamed nouns also apply where the platform names a record type: Governance health, traceability and link screens, activity, search within the project, and the names of exported record lists. Searching across projects, organisation pages and column headings in files keep the standard words, as does text people typed, such as a requirement type's name.
 
 ```mermaid
 flowchart LR

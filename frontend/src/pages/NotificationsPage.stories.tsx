@@ -95,3 +95,27 @@ export const Empty: Story = {
 
 export const LightTheme: Story = { ...UnreadAndRead, globals: { theme: "light" } };
 export const DarkTheme: Story = { ...UnreadAndRead, globals: { theme: "dark" } };
+
+/** The unfiltered list answering after the search does not replace the search results. */
+export const ALateEarlierAnswerIsIgnored: Story = {
+  beforeEach: () => {
+    let answerFirst: () => void = () => {};
+    const first = new Promise<{ items: ReturnType<typeof buildNotification>[]; total: number }>((resolve) => {
+      answerFirst = () => resolve({ items: [buildNotification({ id: "n-old", title: "Earlier list" })], total: 1 });
+    });
+    spyOn(api, "getPage").mockImplementation(async (path: string): Promise<never> => {
+      if (!path.includes("search=")) return first as Promise<never>;
+      // The first request answers only after the search has.
+      setTimeout(answerFirst, 20);
+      return { items: [buildNotification({ id: "n-new", title: "Search result" })], total: 1 } as never;
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByRole("textbox", { name: "Search notifications" }), "x");
+    await expect(await canvas.findByText("Search result")).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await expect(canvas.queryByText("Earlier list")).not.toBeInTheDocument();
+    await expect(canvas.getByText("Search result")).toBeInTheDocument();
+  },
+};

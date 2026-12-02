@@ -34,41 +34,71 @@ from app.schemas.project import (
     StageReviewResponseCreate,
     StageReviewResponseOut,
 )
-from app.schemas.stage_workflow import StageTransitionRequest, StageUsageOut
+from app.schemas.stage_workflow import StageTransitionRequest, StageUsageOut, UnavailablePhaseOut
+from app.services import approval_policy
 from app.services.audit import log_event
+from app.services.baseline import BaselineRefused, refusal_detail
 from app.services.notifications import notify
 from app.services.principals import principal_columns, principal_labels, principal_ref, validate_principal
-from app.services.rbac import get_effective_project_roles, get_project_member_user_ids, require_project_manage, require_project_view
+from app.services.rbac import (
+    can_manage_project_settings,
+    get_effective_project_roles,
+    get_project_member_user_ids,
+    require_project_manage,
+    require_project_manage_or,
+    require_project_view,
+)
 from app.services.stage_usage import stages_in_use
 from app.services.stage_workflows import (
+    PhaseMoves,
     WorkflowConflict,
     default_workflow,
     effective_workflows,
+    may_lock_phases,
     move_stage,
+    move_touches_locked_phase,
     new_stage,
     phase_index,
     phase_kind_of,
+    phases_by_workflow,
     start_phase,
 )
 
 router = APIRouter(tags=["projects-stages"])
 
 
-def _stages_out(db: Session, stages: list[ProjectStage], viewer: User | None = None) -> list[ProjectStageOut]:
-    """Stage responses with each stage's workflow and phase names, read in two queries.
-
-    With a `viewer`, each carries whether that person may enter or leave a locked phase (`can_lock`).
-    """
-    can_lock = bool(
-        viewer is not None and stages
-        and ProjectRole.PROJECT_MANAGER in get_effective_project_roles(db, viewer.id, stages[0].project_id)
+def _holds_lock_policy_role(db: Session, user: User, project: Project) -> bool:
+    """Whether an approval policy of the project names a role `user` holds for requirements (it admits them to the
+    locked-phase moves of a stage)."""
+    return approval_policy.policy_allows(
+        db, user, artefact_type="requirement", organization_id=project.organization_id, project_id=project.id,
     )
+
+
+_manage_or_lock = require_project_manage_or(_holds_lock_policy_role)
+
+
+def _stages_out(db: Session, stages: list[ProjectStage], viewer: User | None = None) -> list[ProjectStageOut]:
+    """Stage responses with each stage's workflow and phase names, read in a fixed number of queries.
+
+    With a `viewer`, each carries whether that person may enter or leave a locked phase (`can_lock`) and whether they
+    manage the project (`can_manage`). Each carries the
+    phases it cannot move to under the project's lifecycle (`unavailable_phases`).
+    """
+    project = db.get(Project, stages[0].project_id) if viewer is not None and stages else None
+    can_lock = bool(
+        viewer is not None and project is not None
+        and may_lock_phases(db, viewer, project, get_effective_project_roles(db, viewer.id, project.id))
+    )
+    can_manage = viewer is not None and project is not None and can_manage_project_settings(db, viewer, project)
     phases = phase_index(db, {s.phase_id for s in stages})
     workflow_ids = {s.workflow_id for s in stages}
     workflows = {
         w.id: w.name for w in db.scalars(select(StageWorkflow).where(StageWorkflow.id.in_(workflow_ids))).all()
     } if workflow_ids else {}
     labels = principal_labels(db, [principal_ref(s.owner_type, s.owner_id) for s in stages])
+    moves = PhaseMoves(db, stages[0].project_id, "project_stage") if stages else None
+    workflow_phases = phases_by_workflow(db, list(workflow_ids))
     out = []
     for stage in stages:
         phase = phases[stage.phase_id]
@@ -78,8 +108,12 @@ def _stages_out(db: Session, stages: list[ProjectStage], viewer: User | None = N
             workflow_name=workflows.get(stage.workflow_id, ""), phase_id=phase.id, phase_name=phase.name,
             phase_kind=phase.kind, sort_order=stage.sort_order, is_current=stage.is_current,
             approved_at=stage.approved_at, completed_at=stage.completed_at, completed_by=stage.completed_by,
-            review_deadline=stage.review_deadline, can_lock=can_lock,
+            review_deadline=stage.review_deadline, can_lock=can_lock, can_manage=can_manage,
             owner=labels.get((owner_ref.type.value, owner_ref.id)) if owner_ref is not None else None,
+            unavailable_phases=[
+                UnavailablePhaseOut(phase_id=u.phase_id, reason=u.reason, turned_off=u.turned_off)
+                for u in (moves.unavailable(workflow_phases[stage.workflow_id], stage.phase_id) if moves else ())
+            ],
         ))
     return out
 
@@ -138,7 +172,7 @@ def list_stages(project_id: UUID, current_user: User = Depends(require_project_v
 
 @router.get("/{project_id}/stage-usage", response_model=StageUsageOut)
 def get_stage_usage(project_id: UUID, current_user: User = Depends(require_project_view), db: Session = Depends(get_db)) -> StageUsageOut:
-    """Whether the project uses its stages beyond the default one; the navigation shows Delivery status only then."""
+    """Whether the project uses its stages beyond the default one, which decides when Project status is offered for them."""
     project = db.get(Project, project_id)
     if project is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Project not found.")
@@ -242,7 +276,7 @@ def transition_stage(
     project_id: UUID,
     stage_id: UUID,
     payload: StageTransitionRequest,
-    project: Project = Depends(require_project_manage),
+    project: Project = Depends(_manage_or_lock),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -256,12 +290,18 @@ def transition_stage(
     (C-P-03). Entering or leaving a locked phase requires the project manager
     role (C-U-03 clarification), checked before the state so an unauthorised
     caller always gets a uniform 403 rather than a 409 that would leak the
-    stage's current phase.
+    stage's current phase. A holder of a role the project's approval policy names for requirements may make only the
+    moves into or out of a locked phase (`stage_workflows.may_lock_phases`); every other move needs the right to manage
+    the project, and so does completing the stage's requirements (`cascade_to_requirements`).
     """
     stage = _get_stage(db, project, stage_id)
     phase = db.get(StageWorkflowPhase, payload.phase_id)
     if phase is None or phase.workflow_id != stage.workflow_id:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "phase_id must be a phase of the stage's workflow.")
+    if not can_manage_project_settings(db, current_user, project) and (
+        payload.cascade_to_requirements or not move_touches_locked_phase(db, stage.phase_id, phase)
+    ):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Insufficient project permissions.")
     try:
         move_stage(
             db, project, stage, phase, current_user,
@@ -272,6 +312,8 @@ def transition_stage(
         raise HTTPException(status.HTTP_403_FORBIDDEN, str(exc)) from exc
     except WorkflowConflict as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    except BaselineRefused as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, refusal_detail(exc)) from exc
     _notify_stage_transition(db, project, stage, current_user.id)
     db.commit()
     db.refresh(stage)
@@ -296,6 +338,7 @@ def set_stage_review_deadline(
         raise HTTPException(status.HTTP_409_CONFLICT, "A review deadline can only be set while the stage is in a review phase.")
     db.execute(delete(StageReviewResponse).where(StageReviewResponse.stage_id == stage.id))
     stage.review_deadline = payload.review_deadline
+    stage.review_deadline_reminded_for = None
     log_event(db, entity_type="project_stage", entity_id=stage.id, action="review_deadline_set",
               actor_id=current_user.id, project_id=project.id,
               detail={"review_deadline": payload.review_deadline.isoformat() if payload.review_deadline else None})

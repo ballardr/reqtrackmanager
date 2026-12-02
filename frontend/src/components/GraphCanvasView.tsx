@@ -747,25 +747,24 @@ export function GraphCanvasView({
 
   /**
    * Fits the view to every node and every label placed outside its marker, with the usual padding and never past
-   * `fitMaxZoom`. With no such label this is React Flow's own fit.
+   * `fitMaxZoom`. With no such label the result is React Flow's own fit. It is computed here rather than asked of
+   * `instance.fitView`: that promise is never settled when the call arrives while the fit on load is finishing.
    */
   const fitContent = useCallback((instance: ReactFlowInstance<FlowNode, Edge>, duration: number) => {
-    const rects = labelRectsRef.current;
-    if (rects.length === 0) return instance.fitView({ maxZoom: fitMaxZoom, padding: FIT_PADDING, duration });
-    const all = instance.getNodes();
+    const all = instance.getNodes().filter((n) => !n.hidden);
     const bounds = all.length > 0 ? instance.getNodesBounds(all) : null;
     let left = bounds ? bounds.x : Infinity;
     let top = bounds ? bounds.y : Infinity;
     let right = bounds ? bounds.x + bounds.width : -Infinity;
     let bottom = bounds ? bounds.y + bounds.height : -Infinity;
-    for (const r of rects) {
+    for (const r of labelRectsRef.current) {
       left = Math.min(left, r.x);
       top = Math.min(top, r.y);
       right = Math.max(right, r.x + r.width);
       bottom = Math.max(bottom, r.y + r.height);
     }
     const size = wrapperRef.current?.getBoundingClientRect();
-    if (!size || size.width === 0 || size.height === 0) return Promise.resolve(false);
+    if (left === Infinity || !size || size.width === 0 || size.height === 0) return Promise.resolve(false);
     const view = getViewportForBounds({ x: left, y: top, width: right - left, height: bottom - top }, size.width, size.height, 0.1, fitMaxZoom, FIT_PADDING);
     return instance.setViewport(view, { duration });
   }, [fitMaxZoom, labelRectsRef, wrapperRef]);
@@ -1288,26 +1287,33 @@ export function GraphCanvasView({
     });
   }, [flowEdges, flowLeaders, hopPaths]);
 
-  // A change of `centerOn.key` moves the view to the position, keeping the zoom unless it is too small to read. The first move
-  // fits the drawing explicitly before moving (the canvas's own fit on load can land after it and undo it), so the view is
-  // always fitted first and then moved; the fit is never repeated, so a later move keeps the person's own zoom.
+  // A change of `centerOn.key` moves the view to the position, keeping the zoom unless it is too small to read. Both wait
+  // for every box to be measured: the canvas's own fit on load runs then, and would undo an earlier move. The first move
+  // fits the drawing before moving, so the view starts from the fit; it is never repeated, so a later move keeps the
+  // person's own zoom.
   const [initialised, setInitialised] = useState(false);
   const fittedForCentre = useRef(false);
   const centerKey = centerOn?.key;
   const latestCenter = useLatest(centerOn);
   useEffect(() => {
-    const target = latestCenter.current;
     const instance = flow.current;
-    if (!initialised || centerKey === undefined || target === undefined || !instance) return undefined;
-    const move = () => {
+    if (!initialised || centerKey === undefined || !instance) return undefined;
+    let frame = 0;
+    const moveWhenMeasured = () => {
+      const target = latestCenter.current;
+      if (target === undefined) return;
+      if (instance.getNodes().some((n) => !n.hidden && instance.getInternalNode(n.id)?.measured.width === undefined)) {
+        frame = requestAnimationFrame(moveWhenMeasured);
+        return;
+      }
+      if (!fittedForCentre.current) {
+        fittedForCentre.current = true;
+        void fitContent(instance, 0);
+      }
       void instance.setCenter(target.x, target.y, { zoom: Math.max(instance.getZoom(), 0.75), duration: 200 });
     };
-    if (fittedForCentre.current) move();
-    else {
-      fittedForCentre.current = true;
-      void fitContent(instance, 0).then(move);
-    }
-    return undefined;
+    frame = requestAnimationFrame(moveWhenMeasured);
+    return () => cancelAnimationFrame(frame);
   }, [centerKey, latestCenter, initialised, fitContent]);
 
   // React Flow's own fit on load does not know about labels outside their markers, so a canvas that has any fits itself once, when

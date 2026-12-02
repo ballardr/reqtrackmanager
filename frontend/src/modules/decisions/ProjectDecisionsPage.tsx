@@ -148,7 +148,7 @@ export function ProjectDecisionsPage() {
     },
   ];
 
-  const shown = useOptionalColumns("decisions_list", columns);
+  const shown = useOptionalColumns("decisions_list", columns, { projectId, artefactType: "decision", rows: decisions, rowId: (d) => d.id });
 
   if (!projectId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;
@@ -200,7 +200,7 @@ export function ProjectDecisionsPage() {
             <FilterCheckbox label="Open only" checked={openOnly} onChange={setOpenOnly} />
             <FilterCheckbox label="Owned by me or my groups" checked={ownedByMe} onChange={setOwnedByMe} />
             <ProjectScopeFilter scope={projectScope} />
-            {projectId && <TagFilterField projectId={projectId} filter={tagFilter} />}
+            {projectId && <TagFilterField projectId={projectId} artefactType="decision" filter={tagFilter} />}
             <SortField list={listSort} columns={columns} codeKey="unique_code" />
             <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
           </FilterPanel>

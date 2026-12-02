@@ -4,6 +4,7 @@ import { expect, fn, mocked, screen, userEvent, waitFor, within } from "storyboo
 
 import { ApiError } from "../api/client";
 import type { ReportLayoutApi } from "../api/reportLayouts";
+import { freshArgs } from "../testing/freshArgs";
 import {
   buildLayoutApi, buildLayoutDetail, buildLayoutDraft, buildLayoutSummary, buildOutlineTree, fakeValidate, LAYOUT_TEXT, TEXT_CHECKED_MS,
 } from "../testing/reportLayoutFixtures";
@@ -16,6 +17,8 @@ import { buildUser, withRouter, withStatefulAuth } from "../testing/storybook-he
 import { expectTooltip } from "../testing/tooltips";
 import { ReportLayoutDesigner } from "./ReportLayoutDesigner";
 
+const fakes = freshArgs({ api: () => buildLayoutApi([buildLayoutSummary()], { stateful: false }) });
+
 /**
  * The report layout designer: the layout as text with its problems, a live preview, field and widget pickers that
  * insert at the caret, and the version history. Saving sends the parsed tree with the version it started from.
@@ -24,7 +27,8 @@ const meta: Meta<typeof ReportLayoutDesigner> = {
   title: "Components/ReportLayoutDesigner",
   component: ReportLayoutDesigner,
   decorators: [withStatefulAuth(buildUser({ ui_preferences: {} })), withRouter("/projects/project-1/report-layouts/layout-1")],
-  args: { api: buildLayoutApi([buildLayoutSummary()], { stateful: false }), layoutId: "layout-1", backTo: "/projects/project-1/admin/reportSetup" },
+  beforeEach: fakes.beforeEach,
+  args: { ...fakes.args, layoutId: "layout-1", backTo: "/projects/project-1/admin/reportSetup" },
 };
 export default meta;
 

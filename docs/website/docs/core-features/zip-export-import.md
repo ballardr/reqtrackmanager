@@ -75,7 +75,7 @@ Read top to bottom: each person is matched or becomes an imported person unless 
 
 After choosing the file, the import dialog lists every person in the bundle and how each will be recorded. For each person you can choose **Automatic**, **Imported person** (even where a member matches), **Me**, or any member of the organisation, for example after a change of employer or a name change. **Keep original email addresses in the history** records the original person's address in the replayed history entries; it is off by default, so no address of a non-member is stored.
 
-An organisation administrator manages imported people under **Organisation admin → Users → Imported people**: **Anonymise** renames one to "Former person" and keeps the records, and **Remove** deletes one that nothing refers to. The retention setting lists unused imported people as due for removal after a number of days; it is empty by default and nothing is removed automatically.
+An organisation administrator manages imported people under **Organisation admin → Users → Imported people**: **Anonymise** renames one to "Former person" and keeps the records, and **Remove** deletes one that nothing refers to. The retention setting lists unused imported people as due for removal after a number of days; it is empty by default and nothing is removed automatically. Deleting the organisation removes its imported people; any that the retained audit history still refers to is renamed "Former person". Names already written into the text of history entries stay there.
 
 ### Importing when uploads are disabled
 

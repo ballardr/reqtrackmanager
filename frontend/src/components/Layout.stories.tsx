@@ -52,8 +52,8 @@ const SERVER_ADMIN_ACCESS: ServerAccess = {
 /** Routes every `api.get` call Layout's provider tree can make (branding, terminology, favourites probe,
  * notifications) to fixture data by path prefix; one path-matching mock replaces a spy per story. */
 function mockLayoutApis(
-  clientConfig: ClientConfig = DEFAULT_CLIENT_CONFIG, enabledModules: ModuleNavEntry[] = [], stagesInUse = true, reviewsDue = 0,
-  serverAccess: ServerAccess = NO_SERVER_ACCESS, publishedPolicies: PublicPolicy[] = [],
+  clientConfig: ClientConfig = DEFAULT_CLIENT_CONFIG, enabledModules: ModuleNavEntry[] = [], stagesInUse: boolean | null = true, reviewsDue = 0,
+  serverAccess: ServerAccess = NO_SERVER_ACCESS, publishedPolicies: PublicPolicy[] = [], headerTitle = SERVER_SETTINGS.default_header_title,
 ) {
   // `useHasReviewsDue` reads one row of the personal reviews-due list; its total decides whether the entry shows.
   spyOn(api, "getPage").mockImplementation(async (path: string): Promise<never> => {
@@ -61,7 +61,7 @@ function mockLayoutApis(
     throw new Error(`unmocked page path in Layout story: ${path}`);
   });
   spyOn(api, "get").mockImplementation(async (path: string): Promise<unknown> => {
-    if (path === "/api/v1/system/branding") return SERVER_SETTINGS;
+    if (path === "/api/v1/system/branding") return { ...SERVER_SETTINGS, default_header_title: headerTitle };
     if (path === "/api/v1/orgs") return [ORG];
     if (path === `/api/v1/projects/${PROJECT.id}`) return PROJECT;
     if (path === `/api/v1/orgs/${ORG.id}`) return ORG;
@@ -75,8 +75,11 @@ function mockLayoutApis(
     // `useProjectEnabledModules`: the nav rail calls it on every project route, whether or not a module is
     // registered, so the mock answers it (an unmocked call is an unhandled rejection).
     if (path.endsWith("/enabled-modules")) return enabledModules;
-    // `useProjectHasStages`: the Delivery status entry is in the rail only when the project uses its stages.
-    if (path === `/api/v1/projects/${PROJECT.id}/stage-usage`) return { in_use: stagesInUse };
+    // `useProjectStageUsage`: decides the Project status entry. Null stands for a person with no role in the project.
+    if (path === `/api/v1/projects/${PROJECT.id}/stage-usage`) {
+      if (stagesInUse === null) throw new Error("Not a member of this project.");
+      return { in_use: stagesInUse };
+    }
     // Compliance's `globalNavItems` contribution (`ComplianceGlobalNavLink.tsx`) fetches this for every signed-in
     // user through `Layout.tsx`'s generic module-nav mechanism, and the mock intercepts every `api.get`. `false`
     // leaves the nav-rail assertions unaffected; visibility is covered by `ComplianceGlobalNavLink.stories.tsx`.
@@ -494,29 +497,53 @@ export const LongRailDark: Story = { ...LongRailScrollbarClearsToggle, globals: 
 export const LightTheme: Story = { ...LoggedInWithProjectRoute, globals: { theme: "light" } };
 export const DarkTheme: Story = { ...LoggedInWithProjectRoute, globals: { theme: "dark" } };
 
-/** The Delivery status entry is in the project rail once the project uses its stages. */
-export const ShowsDeliveryStatusOnlyWhenTheProjectUsesStages: Story = {
+/** The governance module as the enabled-modules read lists it, with the sub-components that are off. */
+const governanceModule = (off: string[] = []): ModuleNavEntry[] => [
+  { module_key: "traceability", name: "Traceability & Governance", frontend_manifest: null, disabled_sub_components: off },
+];
+
+/** One story of the Project status entry for a given use of stages and set of enabled modules. */
+const projectStatusStory = (stagesInUse: boolean | null, modules: ModuleNavEntry[], play: Story["play"]): Story => ({
   decorators: [withAuth(buildUser({ display_name: "Alex Morgan" })), withRouter(`/projects/${PROJECT.id}/requirements`)],
   beforeEach: () => {
-    mockLayoutApis();
+    mockLayoutApis(DEFAULT_CLIENT_CONFIG, modules, stagesInUse);
   },
-  play: async ({ canvasElement }) => {
-    await expect(await within(canvasElement).findByRole("link", { name: "Delivery status" })).toBeInTheDocument();
-  },
+  play,
+});
+
+/** The Project status entry is absent. */
+const expectNoProjectStatus: Story["play"] = async ({ canvasElement }) => {
+  const canvas = within(canvasElement);
+  await canvas.findByRole("link", { name: "Project history" });
+  await waitFor(() => expect(canvas.queryByRole("link", { name: "Project status" })).not.toBeInTheDocument());
 };
 
-/** A project still on its default stage is not offered the entry. */
-export const HidesDeliveryStatusUntilStagesAreUsed: Story = {
-  decorators: [withAuth(buildUser({ display_name: "Alex Morgan" })), withRouter(`/projects/${PROJECT.id}/requirements`)],
-  beforeEach: () => {
-    mockLayoutApis(DEFAULT_CLIENT_CONFIG, [], false);
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await canvas.findByRole("link", { name: "Project history" });
-    await expect(canvas.queryByRole("link", { name: "Delivery status" })).not.toBeInTheDocument();
-  },
-};
+/** Hovers the Project status entry and returns its tooltip's text. */
+async function projectStatusHelp(canvasElement: HTMLElement): Promise<string> {
+  await userEvent.hover(await within(canvasElement).findByRole("link", { name: "Project status" }));
+  return (await within(document.body).findByRole("tooltip")).textContent ?? "";
+}
+
+/** The Project status entry is in the project rail once the project uses its stages, and says what the page holds. */
+export const ShowsProjectStatusOnceStagesAreUsed: Story = projectStatusStory(true, [], async ({ canvasElement }) => {
+  await expect(await projectStatusHelp(canvasElement)).toBe("Each stage's current phase, progress and expected dates.");
+});
+
+/** A project still on its default stage, with no module tab, is not offered the entry. */
+export const HidesProjectStatusUntilStagesAreUsed: Story = projectStatusStory(false, [], expectNoProjectStatus);
+
+/** Governance health puts the entry in the rail before the stages are used, and the tooltip names both tabs. */
+export const GovernanceHealthShowsProjectStatus: Story = projectStatusStory(false, governanceModule(), async ({ canvasElement }) => {
+  const help = await projectStatusHelp(canvasElement);
+  await expect(help).toContain("Stages: Each stage's current phase, progress and expected dates.");
+  await expect(help).toContain("Governance health: Progress per record type, reviews due and baseline check results.");
+});
+
+/** With the Governance health part off and the stages unused there is nothing to open. */
+export const GovernanceHealthOffHidesProjectStatus: Story = projectStatusStory(false, governanceModule(["governance_health"]), expectNoProjectStatus);
+
+/** A person with no role in the project is not offered the page, whatever modules are on. */
+export const NoRoleInTheProjectHidesProjectStatus: Story = projectStatusStory(null, governanceModule(), expectNoProjectStatus);
 
 const FOLDED_GLOBAL = { "nav_group_folded:global": true };
 
@@ -625,3 +652,37 @@ export const NavigationToggleIsACircle: Story = {
 };
 
 export const NavigationToggleIsACircleDark: Story = { ...NavigationToggleIsACircle, globals: { theme: "dark" } };
+
+/** The header's controls that stick out of the bar or past the window's edge. */
+function controlsOutsideHeader(root: HTMLElement): string[] {
+  const header = root.querySelector<HTMLElement>("header.app-header")!;
+  const bar = header.getBoundingClientRect();
+  return [...header.querySelectorAll<HTMLElement>("a, button, input")]
+    .filter((control) => control.offsetParent !== null)
+    .filter((control) => {
+      const box = control.getBoundingClientRect();
+      return box.top < bar.top - 0.5 || box.bottom > bar.bottom + 0.5 || box.left < -0.5 || box.right > window.innerWidth + 0.5;
+    })
+    .map((control) => control.getAttribute("aria-label") ?? control.textContent ?? control.tagName);
+}
+
+/** With a long organisation title and a long name, every header control stays inside the bar at phone, tablet and desktop
+ * widths; on a phone the account link is an icon that keeps the person's name as its accessible name. */
+export const HeaderFitsNarrowScreens: Story = {
+  decorators: [
+    withAuth(buildUser({ display_name: "Alexandra Montgomery-Featherstonehaugh of the Programme Office" })),
+    withRouter("/projects"),
+  ],
+  beforeEach: () => {
+    mockLayoutApis(DEFAULT_CLIENT_CONFIG, [], true, 0, NO_SERVER_ACCESS, [], "Solstice Robotics Requirements and Compliance Register");
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByText("Solstice Robotics Requirements and Compliance Register");
+    for (const width of [320, 390, 700, 1280]) {
+      await page.viewport(width, 800);
+      await waitFor(() => expect(controlsOutsideHeader(canvasElement)).toEqual([]));
+      await expect(canvas.getByRole("link", { name: /Programme Office — Preferences/ })).toBeVisible();
+    }
+  },
+};

@@ -33,19 +33,17 @@ def test_backend_coverage_threshold_fails_the_build():
 
 
 def test_dependency_scan_covers_every_shipped_dependency_file():
-    """Both Python requirement files and the frontend and Playwright lockfiles are audited."""
+    """Every Python requirement file and every npm lockfile is audited."""
     job = _job("dependency-scan")
     for expected in ("pip_audit -r backend/requirements.txt", "pip_audit -r mcp-server/requirements.txt"):
         assert expected in job
-    for folder in ("frontend", "tests/playwright"):
+    for folder in ("frontend", "tests/playwright", "docs/website"):
         assert re.search(rf"working-directory: {re.escape(folder)}\n\s+run: npm audit --omit=dev --audit-level=high", job)
 
 
-def test_only_the_documentation_site_audit_is_non_gating():
-    """continue-on-error appears exactly once in dependency-scan, on the documentation site step."""
-    job = _job("dependency-scan")
-    assert len(re.findall(r"^\s+continue-on-error:", job, re.M)) == 1
-    assert re.search(r"working-directory: docs/website\n\s+continue-on-error: true", job)
+def test_no_dependency_audit_is_non_gating():
+    """No step of dependency-scan carries continue-on-error, so a vulnerable dependency fails the job."""
+    assert not re.search(r"^\s+continue-on-error:", _job("dependency-scan"), re.M)
 
 
 def test_images_are_scanned_before_any_push():

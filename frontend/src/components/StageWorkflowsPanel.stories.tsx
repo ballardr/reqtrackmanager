@@ -3,6 +3,7 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../api/client";
 import type { StageWorkflow } from "../api/types";
+import { buildProjectDefinitions, buildRefusedStatus } from "../testing/projectDefinitionFixtures";
 import { buildStageWorkflow, buildUser, withStatefulAuth, withToast } from "../testing/storybook-helpers";
 import { StageWorkflowsPanel } from "./StageWorkflowsPanel";
 
@@ -172,5 +173,26 @@ export const OneWorkflowStartsOpen: Story = {
     const toggle = await canvas.findByRole("button", { name: /^Single 1 step/ });
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await expect(canvas.getByRole("list", { name: "Phases of Single" })).toBeInTheDocument();
+  },
+};
+
+/** A project that may not define workflows offers no new one; its own is marked and only deletable. */
+export const NotAllowedInAProject: Story = {
+  args: { scope: { kind: "project", projectId: "project-1" } },
+  beforeEach: () => {
+    spyOn(api, "get").mockImplementation(async (url: string) => {
+      if (url.endsWith("/definition-control")) {
+        return buildProjectDefinitions([buildRefusedStatus({ kind: "stage_workflow", label: "stage workflows" })]);
+      }
+      if (url.endsWith("/hidden")) return [];
+      return [buildStageWorkflow({ offered: true }), { ...OUTSOURCED, offered: false, not_in_effect: true }];
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText("Not in effect")).toBeInTheDocument();
+    await waitFor(() => expect(canvas.queryByRole("button", { name: "New workflow" })).not.toBeInTheDocument());
+    await expect(canvas.queryByRole("button", { name: "Edit workflow Outsourced work" })).not.toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "Delete workflow Outsourced work" })).toBeInTheDocument();
   },
 };

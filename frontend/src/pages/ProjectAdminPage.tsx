@@ -19,6 +19,8 @@ import type {
   PendingInvite,
   Project,
   ProjectCodePolicy,
+  GroupRoleOption,
+  GroupRoleOptions,
   ProjectGroup,
   ProjectListItem,
   ProjectMemberSource,
@@ -42,9 +44,11 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Tooltip } from "../components/Tooltip";
 import { StageWorkflowEditor, type StageWorkflowValues } from "../components/StageWorkflowEditor";
 import { StageWorkflowsPanel } from "../components/StageWorkflowsPanel";
+import { useProjectDefinition } from "../hooks/useProjectDefinition";
 import { ComponentPhasesPanel } from "../components/ComponentPhasesPanel";
 import { NavLabelsPanel } from "../components/NavLabelsPanel";
 import { ProjectExternalSystemsPanel } from "../components/ExternalSystemsPanels";
+import { ProjectRequirementTypesPanel } from "../components/RequirementTypesPanels";
 import { RecordCodePrefixPanel } from "../components/RecordCodePrefixPanel";
 import { StructurePanel } from "../components/StructurePanel";
 import { ProjectLifecyclesPanel } from "../components/ProjectLifecyclesPanel";
@@ -56,6 +60,7 @@ import { ToggleSwitch } from "../components/ToggleSwitch";
 import { DefinitionList } from "../components/DefinitionList";
 import { ProjectTagsPanel } from "../components/ProjectTagsPanel";
 import { DeleteInUseDialog } from "../components/DeleteInUseDialog";
+import { CellText } from "../components/CellText";
 import type { DirectoryColumn } from "../components/DirectoryTable";
 import { DirectoryTable } from "../components/DirectoryTable";
 import { EntitySwitcher } from "../components/EntitySwitcher";
@@ -64,7 +69,9 @@ import { CustomFieldCreateModal, type CustomFieldDraft } from "../components/Cus
 import { Modal } from "../components/Modal";
 import { StageCreateModal } from "../components/StageCreateModal";
 import { MultiSelectDropdown } from "../components/MultiSelectDropdown";
+import { ProjectGroupRolesField } from "../components/ProjectGroupRolesField";
 import { ProjectMembersTable } from "../components/ProjectMembersTable";
+import { RequiredByBadge } from "../components/RequiredByBadge";
 import type { ResourceMenuGroupDef } from "../components/ResourceMenu";
 import { ResourceMenu } from "../components/ResourceMenu";
 import { SidePanel } from "../components/SidePanel";
@@ -82,6 +89,7 @@ import { loadProjectSwitcherOptions } from "../utils/entitySwitcherLoaders";
 import { describeCodePolicy, normaliseProjectCode } from "../utils/codePolicy";
 import { downloadBlob } from "../utils/download";
 import { sortRows } from "../utils/sortRows";
+import { phaseOptions } from "../utils/phaseOptions";
 import { reportLayoutApi } from "../api/reportLayouts";
 import { reportPackApi } from "../api/reportPacks";
 import { reportPlacementApi } from "../api/reportPlacements";
@@ -191,6 +199,7 @@ export function ProjectAdminPage() {
   const [groupSort, setGroupSort] = useState<SortState<ProjectGroupSortKey> | null>(null);
   const [orgUsers, setOrgUsers] = useState<OrgUser[]>([]);
   const [orgGroups, setOrgGroups] = useState<OrgGroup[]>([]);
+  const [groupRoleOptions, setGroupRoleOptions] = useState<GroupRoleOptions | null>(null);
   const [orgGroupSelections, setOrgGroupSelections] = useState<Record<string, string>>({});
   const [sourceProjectSelections, setSourceProjectSelections] = useState<Record<string, string>>({});
   // "New group" create `Modal` (style guide "Pattern: modal dialog for entity create/rename") against the project-scoped
@@ -199,6 +208,7 @@ export function ProjectAdminPage() {
   const [newGroupModalOpen, setNewGroupModalOpen] = useState(false);
   const [newGroupName, setNewGroupName] = useState("");
   const [creatingStage, setCreatingStage] = useState(false);
+  const stageWorkflowDefinition = useProjectDefinition(projectId ?? null, "stage_workflow");
   const [deadlineInputs, setDeadlineInputs] = useState<Record<string, string>>({});
 
   // Rename/delete state. Each "edits" map is keyed by item id and filled only once the user types; the input falls back to
@@ -358,7 +368,7 @@ export function ProjectAdminPage() {
     const [
       orgUsers, orgGroups, orgForOrgSettings, orgProjectStatuses,
       orgProjects, memberSources, memberTableGroups, effectiveMembers, groupRoles,
-      pendingInvites, availableModuleRoles, projectModulesLoaded,
+      pendingInvites, availableModuleRoles, projectModulesLoaded, groupRoleOptionsLoaded,
     ] = await Promise.all([
       // Group membership stores only user ids; names need the organisation's member directory. Any organisation role can call it
       // unfiltered (`routers/orgs.py::list_org_users`) and project access implies organisation membership.
@@ -382,7 +392,10 @@ export function ProjectAdminPage() {
       api.get<ModuleRoleDefinition[]>(`/api/v1/projects/${projectId}/module-roles`),
       // The Modules tab's bulk discovery endpoint: every registered module with this project's effective or override state.
       api.get<ProjectModuleEnablement[]>(`/api/v1/projects/${projectId}/modules`),
+      // The module and custom roles a group's panel offers; a failure only withholds that control.
+      api.get<GroupRoleOptions>(`/api/v1/projects/${projectId}/group-role-options`).catch(() => null),
     ]);
+    setGroupRoleOptions(Array.isArray(groupRoleOptionsLoaded?.options) ? groupRoleOptionsLoaded : null);
     setOrgUsers(orgUsers);
     setOrgGroups(orgGroups);
     setOrgForceLinksLocked(orgForOrgSettings.force_require_change_request_for_approved_links);
@@ -444,10 +457,8 @@ export function ProjectAdminPage() {
       const updated = await api.put<ProjectModuleSubComponent>(
         `/api/v1/projects/${projectId}/modules/${moduleKey}/subcomponents/${subcomponentKey}`, { enabled },
       );
-      setProjectModuleSubComponents((prev) => ({
-        ...prev,
-        [moduleKey]: (prev[moduleKey] ?? []).map((s) => (s.subcomponent_key === subcomponentKey ? updated : s)),
-      }));
+      // A sub-component that requires this one changes state with it, so the module's whole list is read again.
+      await refreshProjectModuleSubComponents(moduleKey);
       if (projectId) refreshProjectEnabledModules(projectId);
       showToast(
         enabled
@@ -757,6 +768,24 @@ export function ProjectAdminPage() {
         await api.post(`/api/v1/projects/${projectId}/groups/${groupId}/roles`, { role });
       } else {
         await api.delete(`/api/v1/projects/${projectId}/groups/${groupId}/roles/${role}`);
+      }
+      reload();
+    } catch (err) {
+      showToast(toErrorMessage(err, strings.common.error), "error");
+    }
+  }
+
+  /** Grants or revokes a module or custom role on a project group. */
+  async function toggleProjectGroupExtraRole(groupId: string, role: GroupRoleOption, grant: boolean) {
+    const base = `/api/v1/projects/${projectId}/groups/${groupId}`;
+    try {
+      if (role.kind === "custom") {
+        if (grant) await api.post(`${base}/custom-roles/${role.key}`);
+        else await api.delete(`${base}/custom-roles/${role.key}`);
+      } else {
+        const [moduleKey, roleKey] = role.key.split(":");
+        if (grant) await api.post(`${base}/module-roles`, { module_key: moduleKey, role_key: roleKey });
+        else await api.delete(`${base}/module-roles/${moduleKey}/${roleKey}`);
       }
       reload();
     } catch (err) {
@@ -1083,7 +1112,13 @@ export function ProjectAdminPage() {
     {
       key: "role", label: strings.admin.groupRole, sortable: true,
       render: (row) =>
-        row.kind === "group" ? (
+        row.kind === "group" && (row.group.required_by?.length ?? 0) > 0 ? (
+          // What requires the group sets its roles, so they are read here, marked with what does.
+          <div className="stack" style={{ gap: "var(--space-1)", alignItems: "flex-start", minWidth: 0 }}>
+            <CellText lines={2}>{row.group.roles.map((role) => PROJECT_ROLE_LABEL[role]).join(", ") || strings.admin.noRolesAssigned}</CellText>
+            <RequiredByBadge sources={row.group.required_by} />
+          </div>
+        ) : row.kind === "group" ? (
           // A group's role is a MultiSelectDropdown over zero to several independently revocable grants, like `ProjectMembersTable`'s Role column.
           <MultiSelectDropdown
             triggerLabel={strings.admin.groupRolesFor(row.group.name)}
@@ -1435,6 +1470,7 @@ export function ProjectAdminPage() {
         </CollapsibleSection>
 
         <CollapsibleSection sectionKey="projectAdmin.stagesPhases.stages" title={strings.admin.stages} defaultCollapsed={false}>
+        {stageMove.progress}
         {stages.map((s) => {
           const nameEdit = stageNameEdits[s.id] ?? s.name;
           const otherStages = stages.filter((other) => other.id !== s.id);
@@ -1480,13 +1516,12 @@ export function ProjectAdminPage() {
                 )}
                 <InlineSelect
                   ariaLabel={strings.stageWorkflows.changePhaseAria(s.name)} value={s.phase_id} placeholder={null} maxWidth={220}
-                  onChange={(next) => requestStageMove(s, next)}
-                  options={(stageWorkflows.find((w) => w.id === s.workflow_id)?.phases ?? [{ id: s.phase_id, name: s.phase_name, kind: s.phase_kind }])
-                    .map((p) => {
-                      // Entering or leaving a locked phase needs a project manager: show the choice as unavailable, with why.
-                      const locked = !s.can_lock && p.id !== s.phase_id && (p.kind === "locked" || s.phase_kind === "locked");
-                      return { value: p.id, label: locked ? strings.stageWorkflows.lockedNeedsManager(p.name) : p.name, disabled: locked };
-                    })}
+                  disabled={stageMove.moving} onChange={(next) => requestStageMove(s, next)}
+                  options={phaseOptions(
+                    strings.stageWorkflows,
+                    stageWorkflows.find((w) => w.id === s.workflow_id)?.phases ?? [{ id: s.phase_id, name: s.phase_name, kind: s.phase_kind }],
+                    s, Boolean(s.can_lock),
+                  )}
                 />
               </div>
             </div>
@@ -1613,6 +1648,12 @@ export function ProjectAdminPage() {
         {project && (
           <CollapsibleSection sectionKey="projectAdmin.fieldsActions.linkTypes" title={strings.orgAdmin.linkTypes} defaultCollapsed={false}>
             <LinkTypesPanel scope={{ kind: "project", orgId: project.organization_id, projectId: project.id }} />
+          </CollapsibleSection>
+        )}
+
+        {projectId && (
+          <CollapsibleSection sectionKey="projectAdmin.fieldsActions.requirementTypes" title={strings.requirementTypes.heading} help={strings.requirementTypes.projectHelp} defaultCollapsed={false}>
+            <ProjectRequirementTypesPanel projectId={projectId} />
           </CollapsibleSection>
         )}
 
@@ -1832,6 +1873,7 @@ export function ProjectAdminPage() {
           return (
             <SidePanel title={strings.admin.groupDetails(g.name)} onClose={() => setOpenGroupId(null)}>
               <div className="stack">
+                <RequiredByBadge sources={g.required_by} />
                 <RecordFieldGroup helpNotNeeded label={strings.admin.groupRoleAtTop}>
                   {/* The same per-row MultiSelectDropdown as the Groups tab's "role" column (`groupsTabColumns`): both read
                       `memberTableGroups`/`groups` and call `toggleProjectGroupRole`. */}
@@ -1841,12 +1883,13 @@ export function ProjectAdminPage() {
                     options={PROJECT_GROUP_ROLES.map((role) => {
                       const checked = g.roles.includes(role);
                       const isLastManager = checked && role === "project_manager" && groupManagerSourceCount <= 1;
+                      const required = (g.required_by?.length ?? 0) > 0;
                       return {
                         value: role,
                         label: PROJECT_ROLE_LABEL[role],
                         checked,
-                        disabled: isLastManager,
-                        title: isLastManager ? strings.membersTable.cannotRemoveLastManager : undefined,
+                        disabled: isLastManager || required,
+                        title: required ? strings.admin.requiredGroupRolesLocked : isLastManager ? strings.membersTable.cannotRemoveLastManager : undefined,
                         optionLabel: checked
                           ? strings.membersTable.revokeRole(PROJECT_ROLE_LABEL[role], g.name)
                           : strings.membersTable.grantRole(PROJECT_ROLE_LABEL[role], g.name),
@@ -1860,14 +1903,24 @@ export function ProjectAdminPage() {
                     })}
                   />
                 </RecordFieldGroup>
-                <button
-                  className="btn btn-danger"
-                  style={{ alignSelf: "flex-start" }}
-                  title={strings.admin.deleteGroup}
-                  onClick={() => setDeletingGroupId(g.id)}
-                >
-                  <Trash2 /> {strings.admin.deleteGroup}
-                </button>
+                {groupRoleOptions && (groupRoleOptions.options.length > 0 || (g.module_roles?.length ?? 0) + (g.custom_roles?.length ?? 0) > 0) && (
+                  <ProjectGroupRolesField
+                    group={g} offered={groupRoleOptions}
+                    // False positive (react-hooks/refs): runs only on click, not during render (see the onToggle comment above).
+                    // eslint-disable-next-line react-hooks/refs
+                    onToggle={(role, grant) => void toggleProjectGroupExtraRole(g.id, role, grant)}
+                  />
+                )}
+                {(g.required_by?.length ?? 0) === 0 && (
+                  <button
+                    className="btn btn-danger"
+                    style={{ alignSelf: "flex-start" }}
+                    title={strings.admin.deleteGroup}
+                    onClick={() => setDeletingGroupId(g.id)}
+                  >
+                    <Trash2 /> {strings.admin.deleteGroup}
+                  </button>
+                )}
 
                 {g.member_user_ids.length > 0 && (
                   <ul style={{ margin: 0, paddingLeft: "1.2rem" }}>
@@ -1902,8 +1955,6 @@ export function ProjectAdminPage() {
                   projectId={project?.id}
                   // A group may hold zero, one or several roles, and the by-email endpoint grants one role at a time (see
                   // `addExternalMember`), so this uses the group's first held role; with none, the invite affordance is withheld.
-                  // False positive (react-hooks/refs): as `onSelect` above (a custom-component prop; see the onToggle comment above).
-                  // eslint-disable-next-line react-hooks/refs
                   onSelectExternal={g.roles.length > 0 ? (email) => addExternalMember(email, g.roles[0]) : undefined}
                 />
                 {/* `externalAddResult` is shared with the Members section's add control (`addExternalMember`); this panel's invite-by-email
@@ -2070,17 +2121,21 @@ export function ProjectAdminPage() {
               <ModuleSettingsList
                 items={projectModules.map((m) => {
                   const subComponents = projectModuleSubComponents[m.module_key] ?? [];
+                  const keptOn = m.kept_on_by?.length
+                    ? strings.common.moduleKeptOn(m.kept_on_label ?? "", m.kept_on_by)
+                    : null;
                   return {
                     key: m.module_key,
                     name: m.name,
-                    // The API lists only modules the organisation has enabled, so a module here
-                    // is always one this project may switch.
-                    hint: m.effective_enabled !== m.org_default_enabled
+                    // The API lists only modules the organisation has enabled, so a module here is one this project may
+                    // switch unless something keeps it on.
+                    hint: keptOn ?? (m.effective_enabled !== m.org_default_enabled
                       ? strings.admin.moduleOrgDefaultHint(m.org_default_enabled)
-                      : null,
+                      : null),
                     control: (
                       <ToggleSwitch
                         checked={m.effective_enabled}
+                        disabled={keptOn !== null}
                         label={strings.admin.moduleToggleLabel(m.name)}
                         onChange={(next) => toggleProjectModuleEnabled(m.module_key, next)}
                       />
@@ -2091,10 +2146,14 @@ export function ProjectAdminPage() {
                     subItems: subComponents.map((sub) => ({
                       key: sub.subcomponent_key,
                       name: sub.name,
+                      hint: [
+                        sub.blocked_by.length > 0 ? strings.common.moduleSubComponentBlocked(sub.blocked_by) : null,
+                        sub.kept_on_by?.length ? strings.common.moduleKeptOn(sub.kept_on_label ?? "", sub.kept_on_by) : null,
+                      ].filter(Boolean).join(" ") || undefined,
                       control: (
                         <ToggleSwitch
                           checked={sub.effective_enabled}
-                          disabled={!m.effective_enabled}
+                          disabled={!m.effective_enabled || !!sub.kept_on_by?.length}
                           label={strings.admin.moduleSubComponentToggleLabel(m.name, sub.name)}
                           onChange={(next) => toggleProjectSubComponentEnabled(m.module_key, sub.subcomponent_key, next)}
                         />
@@ -2121,7 +2180,7 @@ export function ProjectAdminPage() {
       {creatingStage && (
         <StageCreateModal
           workflows={stageWorkflows} workflowId={newStageWorkflowId} onWorkflowChange={setNewStageWorkflowId}
-          onNewWorkflow={() => { setNewWorkflowError(null); setCreatingWorkflow(true); }}
+          onNewWorkflow={stageWorkflowDefinition.allowed ? () => { setNewWorkflowError(null); setCreatingWorkflow(true); } : undefined}
           onCreate={addStage} onClose={() => setCreatingStage(false)}
         />
       )}

@@ -34,6 +34,9 @@ export default meta;
 
 type Story = StoryObj<typeof ArtefactLinksPanel>;
 
+/** The Pain Point create dialog's code is fetched on first use, which can outlast a query's wait on a loaded machine. */
+const loadPainPointDialog = async () => ({ dialog: await import("../modules/context_strategy/CreatePainPointDialog") });
+
 /** Opens the create flow's first step from the "Add link" menu. */
 async function openCreateStep(canvasElement: HTMLElement) {
   await userEvent.click(await within(canvasElement).findByRole("button", { name: "Add link" }));
@@ -43,6 +46,7 @@ async function openCreateStep(canvasElement: HTMLElement) {
 
 /** Creating a Pain Point from the panel links it with the most specific relationship (Addresses), not "Related to". */
 export const CreatesAPainPointAndLinksItWithTheSpecificRelationship: Story = {
+  loaders: [loadPainPointDialog],
   args: {
     api: buildLinksApi({
       graph: fn(async () => buildGraph([], { can_link: true })),
@@ -75,6 +79,7 @@ export const CreatesAPainPointAndLinksItWithTheSpecificRelationship: Story = {
 
 /** The first step lists every relationship that reaches the type, the one the request means leading; the choice is the one linked. */
 export const OffersTheRelationshipWhenSeveralReachTheType: Story = {
+  loaders: [loadPainPointDialog],
   args: {
     api: buildLinksApi({
       graph: fn(async () => buildGraph([], { can_link: true })),

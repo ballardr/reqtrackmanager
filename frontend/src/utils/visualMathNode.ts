@@ -16,38 +16,17 @@
  *   `utils/markdownMath`; the round-trip cases hold the two to each other.
  * - This file draws nothing: the editor extends the node with a view (`VisualMarkdownEditor`).
  *
- * Dependencies: TipTap (MIT).
+ * Dependencies: TipTap (MIT), `utils/mathSource`.
  */
 import { mergeAttributes, Node } from "@tiptap/core";
+
+import { equationMarkdown } from "./mathSource";
 
 /** The delimiters of an equation: what opens it, what closes it and whether it is a display equation. */
 const DELIMITERS = [
   { open: "$$", close: "$$", display: true },
   { open: "\\(", close: "\\)", display: false },
 ] as const;
-
-/**
- * @param tex The TeX of an equation.
- * @param display Whether it is a display equation.
- * @returns The Markdown source of the equation.
- */
-export function equationMarkdown(tex: string, display: boolean): string {
-  return display ? `$$${tex}$$` : `\\(${tex}\\)`;
-}
-
-/**
- * @param tex TeX a person typed for an equation.
- * @param display Whether it is a display equation.
- * @returns Why it cannot be stored as an equation, or null when it can: it is empty, holds the closing delimiter
- *   (which would end the equation early) or holds a blank line (which would end the paragraph).
- */
-export function mathProblem(tex: string, display: boolean): "empty" | "delimiter" | "blank-line" | null {
-  if (!tex.trim()) return "empty";
-  const close = display ? "$$" : "\\)";
-  if (tex.includes(close)) return "delimiter";
-  if (/\n\s*\n/.test(tex)) return "blank-line";
-  return null;
-}
 
 /** The equation node. */
 export const MathNode = Node.create({

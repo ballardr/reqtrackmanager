@@ -28,7 +28,9 @@ from sqlalchemy.orm import Session
 
 from app.models.action_type import ActionTypeDefinition
 from app.models.custom_field import CustomFieldDefinition
+from app.models.custom_role import ProjectGroupCustomRoleGrant
 from app.models.enums import ArtefactType, PrincipalType, RequirementStatus
+from app.models.module_role import ProjectGroupModuleRole
 from app.models.project import (
     Project,
     ProjectCategory,
@@ -45,7 +47,7 @@ from app.models.requirement_alias import RequirementAlias
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.models.stage_workflow import ComponentStageState, StageWorkflow
 from app.models.user import User
-from app.services import approval_separation, code_prefixes, lifecycles
+from app.services import approval_separation, code_prefixes, lifecycles, managed_grants, project_definitions
 from app.services.bundle_common import BundleImportWarnings
 from app.services.codes import generate_project_code
 from app.services.definitions import get_default_project_status_id
@@ -53,6 +55,7 @@ from app.services.external_references import copy_project_systems
 from app.services.link_type_scope import resolve_link_type_scope
 from app.services.relationships import create_link as create_artefact_link
 from app.services.requirement_aliases import aliases_for_requirements
+from app.services.requirement_types import REQUIREMENT_TYPES, copy_project_requirement_types
 from app.services.requirements import get_current_version, get_keywords, set_keywords
 from app.services.stage_workflows import PhaseInput, effective_workflows, new_stage, phases_of, start_phase, write_workflow
 from app.services.template_content import copy_module_content, copy_module_enablement, copy_project_setup
@@ -183,11 +186,15 @@ def clone_project(
     code_prefixes.copy_overrides(db, source, new_project, creator.id)
     lifecycles.copy_project(db, source, new_project, creator.id)
     approval_separation.copy_project(db, source, new_project)
+    project_definitions.copy_project(db, source, new_project)
     copy_project_systems(db, source, new_project)
+    requirement_types = copy_project_requirement_types(db, source, new_project)
 
     # Old project group id -> its copy in the new project, so a requirement owned by (or assigned for review
     # to) one of the template's project groups is owned by the copy, not by a group of another project.
     group_id_map: dict[UUID, UUID] = {}
+    # A role a requirement granted the template is not copied: the copy receives its own requirements' roles.
+    managed_rows = managed_grants.managed_role_rows(db, source.id)
     for group in db.scalars(select(ProjectGroup).where(ProjectGroup.project_id == source.id)).all():
         new_group = ProjectGroup(project_id=new_project.id, name=group.name)
         db.add(new_group)
@@ -197,7 +204,23 @@ def clone_project(
         for group_role in db.scalars(
             select(ProjectGroupRole).where(ProjectGroupRole.project_group_id == group.id)
         ).all():
-            db.add(ProjectGroupRole(project_group_id=new_group.id, role=group_role.role))
+            if (group.id, "project", group_role.role.value) not in managed_rows:
+                db.add(ProjectGroupRole(project_group_id=new_group.id, role=group_role.role))
+        for module_role in db.scalars(
+            select(ProjectGroupModuleRole).where(ProjectGroupModuleRole.project_group_id == group.id)
+        ).all():
+            if (group.id, "module", f"{module_role.module_key}:{module_role.role_key}") not in managed_rows:
+                db.add(ProjectGroupModuleRole(
+                    project_group_id=new_group.id, module_key=module_role.module_key, role_key=module_role.role_key,
+                    granted_by=creator.id,
+                ))
+        for custom in db.scalars(
+            select(ProjectGroupCustomRoleGrant).where(ProjectGroupCustomRoleGrant.project_group_id == group.id)
+        ).all():
+            if (group.id, "custom", str(custom.custom_role_id)) not in managed_rows:
+                db.add(ProjectGroupCustomRoleGrant(
+                    project_group_id=new_group.id, custom_role_id=custom.custom_role_id, granted_by=creator.id,
+                ))
         for member in db.scalars(select(ProjectGroupMember).where(ProjectGroupMember.project_group_id == group.id)).all():
             # All three member-target kinds are copied (`user_id`, `org_group_id` and `source_project_id`, "this
             # group's members = that project's direct members"). `source_project_id` keeps pointing at the original
@@ -208,6 +231,9 @@ def clone_project(
                     source_project_id=member.source_project_id,
                 )
             )
+
+    db.flush()
+    managed_grants.copy_group_records(db, source.id, new_project.id, group_id_map)
 
     # Direct role grants are copied verbatim, including any `PROJECT_MANAGER` grant;
     # `_ensure_project_has_a_manager` (`routers.projects.create_project`) adds a fallback only when none remain.
@@ -246,6 +272,7 @@ def clone_project(
                 # The source's `target_stage_id` belongs to the template's stages, which are not copied, so every
                 # clone targets the new project's starting stage; `level` copies across.
                 target_stage_id=new_scoping_stage.id, level=current_version.level,
+                project_type_id=requirement_types.row_id(_type_name(db, current_version)),
                 **_cloned_owner(current_version, group_id_map, creator), sort_order=current_version.sort_order,
                 created_by=creator.id, created_at=now, change_note=f"Copied from template project '{source.name}'.",
                 custom_fields=remapped_custom_fields,
@@ -324,6 +351,11 @@ def copy_requirement_links(
             target_type=ArtefactType.REQUIREMENT, target_id=new_ids[copied_codes[link.target_id]],
             link_type_id=link_type_id, created_by=creator.id, enforce_rules=False,
         )
+
+
+def _type_name(db: Session, version: RequirementVersion) -> str | None:
+    """The name of the requirement type a version holds, or `None` when it is untyped."""
+    return REQUIREMENT_TYPES.display_name(db, org_type_id=None, project_type_id=version.project_type_id)
 
 
 def _cloned_owner(version: RequirementVersion, group_id_map: dict[UUID, UUID], creator: User) -> dict:

@@ -248,6 +248,8 @@ not own (link graph, tags, comments, History, search, record lists) answers "not
 module's own routes do. A file or report that spans several types reads `service.enabled_record_types` and leaves the
 switched-off ones out.
 
+**A sub-component that needs another.** `ModuleSubComponentDefinition.requires` names sibling sub-components it cannot work without (Traceability exceptions require Traceability rules). A dependent is **not in effect** while any requirement is not (switched off at the organisation, off in the project, or itself waiting on one), at every tier: `is_module_subcomponent_enabled` and `is_org_module_subcomponent_enabled` return `False`, so every gate, nav entry and list that already asks them follows with no per-module code. Its own switch and its rows are never changed, so switching the requirement back on restores it with nothing lost. `ModuleDefinition` rejects an unknown key, a reference to itself and a cycle when it is built. Both sub-component list endpoints return `blocked_by`, the display names of the unmet requirements (`unmet_subcomponent_requirements`, `unmet_org_subcomponent_requirements`; the module-level switch is not counted, so a switched-off module lists none), and the shared `ModuleSettingsList` shows "Inactive until X is on." under the row. The dependent's own control stays usable.
+
 ```mermaid
 flowchart TD
     WM{"Whole module enabled?"}
@@ -367,6 +369,39 @@ work is needed here either.
 
 ---
 
+### 2c. Holds: a module that stays switched on
+
+A module that must be on in some projects declares `ModuleDefinition.hold_provider` (`ModuleHoldProvider`,
+`modules/seams.py`). Traceability & Governance is the one user: an applying Enforced profile keeps the module and every
+part on, and the control of project policy keeps the part of each kind a project may not define on (`modules/traceability/hold.py`). Core imports nothing from the module.
+
+```mermaid
+flowchart TD
+    F{"Entitled and organisation On?"} -->|no| OFF["Off: a hold never crosses this floor"]
+    F -->|yes| S{"Project's stored state on?"}
+    S -->|yes| ON["On"]
+    S -->|no| H{"Hold applies?"}
+    H -->|yes| ON
+    H -->|no| OFF2["Off"]
+```
+
+| Member | Answers |
+|---|---|
+| `source_label` | What one source is called in messages |
+| `for_project(db, project_id)` | `ModuleHold(sources, sub_components, source_label)` or `None`; a hold's own `source_label` overrides the provider's |
+| `for_organization(db, organization_id)` | Every held project, in a number of reads independent of the project count |
+
+- **Resolution.** `is_module_enabled_for_project` and `is_module_subcomponent_enabled` apply the hold, so every gate,
+  list and reconciliation agrees. Core adds whatever a named sub-component `requires`.
+- **Cost.** `for_project` is asked only when a stored switch is off, so a project with the module on pays nothing. A
+  provider returns after one read where it has nothing to hold, and never asks whether its own module is enabled.
+- **Switches.** The project switch routes refuse to turn a held module or part off (409 naming the sources) and report
+  `kept_on_by`. The stored switch is kept and decides again on release.
+- **Use warnings.** `services/module_use.py` counts the active projects using a module. The organisation settings ask
+  first when a hold applies (`GET .../modules/{key}/use-summary`); each server change has a `.../preview` route that runs
+  the change in a rolled-back savepoint and reports the organisations that would lose a module they use. A server role is
+  given an organisation's project count only if it also administers it. The project list filters by `module=key[:part]`.
+
 ## 3. `ModuleDefinition`: the contract
 
 Everything a module declares about itself is one `ModuleDefinition` value
@@ -384,6 +419,21 @@ class ModuleDefinition:
     get_router: Callable[[], APIRouter | None]   # called once; None if no HTTP endpoints
     roles: tuple[ModuleRoleDefinition, ...] = ()  # module-contributed RBAC roles
     sub_components: tuple[ModuleSubComponentDefinition, ...] = ()  # independently-toggleable pieces (§2a)
+    administrative_permissions: tuple[ModuleAdministrativePermission, ...] = ()  # bare permission atoms the module adds (§4l16)
+    record_subtypes: dict[str, RecordSubtypeResolver] = {}  # {artefact type: record -> sub-type key} (§4l16)
+    review_adapters: dict[str, ReviewAdapter] = {}  # {artefact type: how the review engine reads its schedule and reminds} (§4l16, §4l17)
+    no_lifecycle: dict[str, str] = {}  # {record type: reason} for a registered type with no status path; a test fails for a type with neither this nor `lifecycles` (§4l15)
+    approval_gates: dict[str, ApprovalGateDefinition] = {}  # {record type: label and record context} for an approval gate with no lifecycle (§4l17)
+    baseline_check_providers: tuple[BaselineCheckProvider, ...] = ()  # checks run before a baseline (§4l16)
+    policy_resolvers: tuple[PolicyResolver, ...] = ()  # which policy applies at each core engine seam (§4l16)
+    profile_contributors: tuple[ProfileContributor, ...] = ()  # policy tables a governance profile can own (§4l17)
+    managed_group_providers: tuple[ManagedGroupProvider, ...] = ()  # groups your module requires projects to hold (§4l18)
+    hold_provider: ModuleHoldProvider | None = None  # projects the module stays switched on in (§2c)
+    definition_kinds: tuple[ProjectDefinitionKind, ...] = ()  # kinds of policy a project defines for itself, which the organisation may limit (§4l20)
+    health_providers: tuple[HealthProvider, ...] = ()  # how your record types report progress to governance health (§4l17)
+    record_list_filters: tuple[RecordListFilter, ...] = ()  # named filters every record list offers (§4l17)
+    record_column_contributors: tuple[RecordColumnContributor, ...] = ()  # read-only columns on every record list, export and report (§4l17)
+    stage_workflow_references: Callable[[Session, uuid.UUID], list[str]] | None = None  # names of what refers to an organisation stage workflow, so it cannot be deleted while referenced (§4l17)
     scoring_schemes: tuple[ScoringSchemeDefinition, ...] = ()  # configurable scoring matrices (§4d)
     scoring_target_providers: dict[str, Callable[[Session, UUID], list[ScoringTarget]]] = {}  # records others score against (§4e)
     demand_party_providers: dict[str, Callable[[Session, UUID, Sequence[UUID]], dict[UUID, list[DemandParty]]]] = {}  # who a record stands for (§4e2)
@@ -405,10 +455,11 @@ class ModuleDefinition:
     report_starter_sections: tuple[ReportStarterSection, ...] = ()  # your parts of the platform's starter report layouts (§4v)
     report_snippets: tuple[ReportSnippet, ...] = ()  # fragments of a report layout the designer can insert, about your records (§4aa)
     link_type_seeds: tuple[LinkTypeSeed, ...] = ()  # link types you ship; any artefact links to any by default (§4f-bis)
+    not_linkable: dict[str, str] = {}  # artefact types that take no links at all, with the reason (§4f-bis)
     reports: tuple[ReportDefinition, ...] = ()  # reports core serves for you (§4g)
     notification_types: tuple[NotificationTypeDefinition, ...] = ()  # notification kinds you send (§4h)
     on_artefact_changed: Callable[[Session, ArtefactChange], None] | None = None  # react to another module's artefact changing (§4h)
-    scheduled_jobs: tuple[ModuleScheduledJob, ...] = ()  # daily sweeps core's scheduler runs for you
+    scheduled_jobs: tuple[ModuleScheduledJob, ...] = ()  # sweeps core's scheduler runs for you: daily, or hourly with hour=None
     frontend_manifest: ModuleFrontendManifest | None = None
     mcp_tools: tuple[McpToolDefinition, ...] = ()
     mcp_guidance: str = ""  # agent usage guidance, required when mcp_tools is non-empty
@@ -663,9 +714,7 @@ flowchart TD
     MODCHECK{"Module effectively enabled for this org?"}
     START --> MODCHECK
     MODCHECK -->|no| N404["404"]
-    MODCHECK -->|yes| SA{"Caller is a server admin?"}
-    SA -->|yes| OK["Allowed"]
-    SA -->|no| ADMIN{"Org-scoped role: caller is ORG_ADMIN? Project-scoped role: caller is PROJECT_MANAGER?"}
+    MODCHECK -->|yes| ADMIN{"Org-scoped role: caller is ORG_ADMIN? Project-scoped role: caller is PROJECT_MANAGER?"}
     ADMIN -->|yes| OK
     ADMIN -->|no| GRANT{"Caller holds the specific module role grant?"}
     GRANT -->|yes| OK
@@ -673,7 +722,9 @@ flowchart TD
 ```
 
 In other words: a higher-tier admin never needs the narrower module role
-explicitly granted too — the same principle already applied to core roles.
+explicitly granted too — the same principle already applied to core roles. The server administrator role is not such a
+tier: it gives no access inside an organisation. A route that only grants or revokes a module's roles may pass
+`role_grant=True` to `require_module_role` to admit it; a route that reads or writes content never does.
 
 **UI convention:** a module's roles are never rendered as a bespoke
 grant/revoke control. The existing `MultiSelectDropdown` roles column on the
@@ -718,7 +769,7 @@ path parameters at `f"{scope}_id"` (e.g. `standard_id` for `scope=
 organisation it belongs to (the same role `_project_organization_id` plays
 for `"project"`-scoped roles), then applies the identical module-enabled /
 2FA / frame-scope checks every other scope gets, before checking (in order)
-`is_server_admin`, `OrgRole.ORG_ADMIN` on that organisation, the caller's
+`OrgRole.ORG_ADMIN` on that organisation, the caller's
 own direct grant at this exact entity, and finally each role named in
 `overridden_by`. Grant rows use the same `user_module_roles` table, with one
 more nullable column: `scope_entity_id` (the generalised sibling of
@@ -785,7 +836,7 @@ deletable), is called by `delete_org_group` through `run_org_group_deletion_
 hooks` in the same way. Compliance uses it to block deleting the fallback
 group while a standard relies on it, since its setting is
 `ON DELETE SET NULL` and the floor would otherwise vanish silently (see
-`validate_fallback_group_deletion`).
+`validate_fallback_group_deletion`). `ModuleDefinition.validate_project_group_deletion` is the same for a project group (the endpoint answers 409).
 
 `ModuleDefinition.artefact_ids_in_organization: Callable[[Session, UUID],
 set[UUID]]` (2026-10-05) returns the ids of a module's own artefacts (of its
@@ -977,6 +1028,10 @@ flowchart LR
   Risk Management (Module 3) follows the same pattern with six level columns (inherent and residual
   Likelihood, Consequence and Detectability) and derives each risk's rating at read time
   (`modules/risk_management/ratings.py`), so nothing about a rating is stored.
+- **Delegates.** An `orgAdminSections` entry that someone other than an organisation administrator may use declares
+  `delegates: { permission }` or `delegates: { moduleRole }`; the page reads `GET /orgs/{id}/my-access` and offers a
+  non-administrator only those sections. The section's reads must work for that delegate: use
+  `GET /orgs/{id}/enabled-modules`, not the administrator-only module lists.
 - **UI:** embed `ScoringSchemeEditor` (org) and `ProjectScoringSettings`
   (project) in your own `orgAdminSections`/`projectAdminSections`, passing
   your scheme key. `ScoringLevelPicker`, `ScoringModelSwitcher` and
@@ -1202,7 +1257,13 @@ flowchart LR
 ### 4f-bis. Link types: any artefact can link to any artefact (Platform enhancements Phase 5b)
 
 Any two registered artefact types in a project can be linked, so a module needs
-nothing to make its types linkable the day they register. Link types (the org's
+nothing to make its types linkable the day they register. A type whose records
+must take no links says so with `ModuleDefinition.not_linkable = {type: reason}`:
+no link can be created to or from one (`create_link` refuses), the finder, link
+type restrictions and traceability rules never offer it, its link graph and link
+endpoints are not found and the Links panel's "Create new" omits it. Its code,
+search, export, tags and placements are unaffected, and its page draws no Links
+panel. Link types (the org's
 vocabulary of phrases) can restrict which artefact types they join, and an
 artefact type can restrict which link types it uses; both are enforced when a
 link is created (`services.relationships.create_link`), never retroactively. A
@@ -1332,6 +1393,7 @@ Rules for a hook (reference implementations: `modules/risk_management/export.py`
 - Add the export and import for a new table or column in the same change, with a round-trip test (export, import into a fresh project or organisation, compare).
 - Classify every key the project export returns for **template projects**: `template_configuration_keys` (vocabularies, hidden defaults, scoring definitions, settings), `template_record_keys` (starter records and the links among them) or `template_excluded` with a reason (the template's own lifecycle state or people). A project created from a template (`services/template_content.py`) exports through these hooks, keeps the configuration and record keys, calls `template_reset` (`services.template_reset.fresh_drafts` plus the module's initial status; no approval, review, vote or score state) and imports the result, so a module needs no clone code. `backend/tests/test_template_content.py` fails for an unclassified key, a key in two classes, record keys with no reset and an exclusion with no reason.
 - An organisation-level section that embeds files (the Architecture symbol library) sets the optional `ModuleOrgBundleHooks.export_files` (returns more `org.json` sections and adds each `FileAsset` to the bundle) and `import_files` (runs just before `import_`, receives the embedded bytes). A project hook already receives them. A file read from a bundle is untrusted input: check and sanitise it as an upload is, accept no database id from the bundle, and name another record (a type's symbol) by tier and name so the target resolves it.
+- An organisation-level section that names projects (a governance profile's targets and exemptions) sets the optional `ModuleOrgBundleHooks.export_with_projects` (receives each project's portable reference, `P-1`, and returns more `org.json` sections) and `import_with_projects` (runs after every project of the bundle has been imported, receives the new project id of each reference and, as `resolutions`, `None` for a fresh organisation or the conflict map for a merge). `import_` still runs first, so a project's own bundle can already name what `import_` created.
 - A project's own scoring configuration (default model, offered models, bands, level thresholds, cell ratings, for every registered scheme) is core, not a module hook: `services/scoring_config.py` exports it as the project bundle's `scoring_configuration` key and imports it after every module (a custom model or axis is created afresh with a new key, so the bundle carries its label and the import matches by label). A template copies it the same way. A level is matched by scheme, axis and name; one the target organisation lacks is skipped with a warning.
 
 ```mermaid
@@ -1487,7 +1549,7 @@ flowchart LR
 ```
 
 - **Enforcement.** A type's `_transition` calls `check_move(db, project_id, type, current, target)` in place of its own table lookup. It returns the turned-off states the move passes over, so a type can still apply their checks (a Risk applies the guards of every passed-over state). A record the organisation owns (`project_id` is `None`) keeps the full path.
-- **Resolution** (`resolve_project_lifecycles`, four queries per call): the project's own row for the type, else the nearest ancestor's (the `resolve_effective_action_types` shape; an empty list is an explicit choice), else every state on; then the organisation's required states are added back unless the project is exempt (the exemption row names the project and may cover its nested children). A stored choice is kept when a requirement overrides it, so removing the requirement gives it back.
+- **Resolution** (`resolve_project_lifecycles`, four queries per call): the project's own row for the type, else the nearest ancestor's (the `resolve_effective_action_types` shape; an empty list is an explicit choice), else every state on; then the organisation's required states are added back unless the project is exempt (the exemption row names the project and may cover its nested children), and the states the governance profiles that apply to the project require are added whatever that exemption says (§4l17). A stored choice is kept when a requirement overrides it, so removing the requirement gives it back.
 - **A list response** that carries legal next states (`RiskOut`, `RequestOut.allowed_next_statuses`) resolves the lifecycle once per request and project (`lifecycle_for`, `next_states`), never per record; `backend/tests/test_scaling_shapes.py` guards it.
 - **Tables.** `project_lifecycle_settings` (one row per project and type, `disabled_states`), `organization_lifecycle_requirements` (one row per type and state) and `organization_lifecycle_exemptions` (one row per type and project, `include_children`).
 - **API.** `GET /api/v1/projects/{id}/lifecycles` (any project member; the effective path, legal moves and the caller's right to change them, for the modules enabled in the project), `PUT .../lifecycles/{type}` (`manage_project_lifecycles`, no server-administrator bypass; a required state is refused with 409), and under `/api/v1/orgs/{id}/lifecycles` the organisation's read, `PUT /{type}` for the required states and `POST`/`DELETE /{type}/exemptions` (`manage_org_lifecycles`). Every change is one `lifecycle_settings` audit event (type and state keys only).
@@ -1495,8 +1557,580 @@ flowchart LR
 - **Frontend.** `hooks/useProjectLifecycle` reads the project's lifecycle once per record page: `visibleSteps`, `nextOnPath` (Promote goes to the next step that is on), `lastOnPath` and `canMove(from, to, base)` (an actions-menu row appears where the server accepts the move; `base` is the answer while the configuration is unknown). Settings are `ProjectLifecyclesPanel` (Project administration) and `OrgLifecyclesPanel` (Organisation administration); a module's page passes its own path and type key and imports nothing from another module.
 - **Skipping steps on one record.** A person may move a record to a later step of its path with a reason (`check_move(..., record_id=)`, `skip_moves`). The request carries the percent-encoded reason in `X-Lifecycle-Skip-Reason`; `deps.capture_lifecycle_skip` (mounted on every module router in `main.py`) authenticates the caller and stores a `SkipRequest` on the session, so each type's move endpoint runs unchanged. The move is accepted when the project allows skipping (`resolve_skip_policy`: its own choice, else the nearest ancestor's, else off, unless the organisation forbids it and the project is not exempt), the target is a later main-path step the path does not already allow, no gated or organisation-required step is passed over, and the type's `entry_guard` accepts the person for every enabled step passed over. It writes one `steps_skipped` audit event (from, to, skipped keys and labels, reason) and returns the steps passed over, so a Risk still applies their checks. Tables `project_lifecycle_skip_settings`, `organization_lifecycle_skip_policies` and `organization_lifecycle_skip_exemptions`; API `PUT /projects/{id}/lifecycles/skip` and `GET`/`PUT /orgs/{id}/lifecycles/skip` with `POST`/`DELETE .../skip/exemptions` (the same two permissions as the rest); the project bundle and the organisation bundle carry `lifecycle_skip`. The frontend reads `skip_transitions` from the one project read (`useProjectLifecycle().skipTargets`) and draws the **Skip steps…** row through `useSkipSteps`; the page's `move` makes the target's own request inside `withLifecycleSkip`, which sets the header.
 
-- **Approval separation.** Whether the person who created a record may approve it is a setting per record type with an approval step (`services/approval_separation.py`). The types are read from the registry (`approval_gates`: every `LifecycleDefinition` with a gated state, whose `record_model` names the model holding `creator_id`, plus the core `requirement` and `change_request`), so a module that registers a gated lifecycle is covered with no core edit. `resolve_separation` gives a project's rule (its own choice, else the nearest ancestor's, else the default "creator may approve"; an organisation requirement beats the choice unless the project is exempt). A module's approval endpoint or approve function calls `enforce_record_approval(db, user=, artefact_type=, record=, comment=)` after its permission check: another person approving clears the record's mark, the creator is refused (403) when a separate approver is required, and otherwise the record is marked (`record_self_approvals`, shown as **Self-approved** by `RecordHeader`'s `approval` prop from `useApprovalStatus`) with one `self_approved` audit event, a comment being required when the permission was set on purpose (`ResolvedSeparation.deliberate`). Tables `project_approval_separation_settings`, `organization_approval_separation_requirements` and `organization_approval_separation_exemptions`; API `GET`/`PUT /projects/{id}/approval-separation[/{type}]`, `GET /projects/{id}/approval-separation/status/{type}/{record}`, `GET`/`PUT /orgs/{id}/approval-separation[/{type}]` with `POST`/`DELETE .../{type}/exemptions` and `GET /orgs/{id}/approval-separation/status/{type}/{record}` (an organisation-owned record), under the lifecycle permissions; the project bundle carries `approval_separation` and the organisation bundle `approval_separation_requirements` and `approval_separation_exemptions`; the mark is not bundled (a history fact). A new type with an approval step registers a gated lifecycle (with `record_model`), calls the check at its approval and shows `approval` on its record header; `backend/tests/test_approval_separation.py` fails for a gated type whose model has no `creator_id`.
-- **Adding a type:** declare its `LifecycleDefinition` (with an `entry_guard`), call `check_move(..., record_id=record.id)` in its transition function, use `lifecycle_for` for any list that returns legal next states, and read `useProjectLifecycle` in its detail page. Requirements and change requests declare none (no optional state), so they keep their fixed path.
+- **Approval separation.** Whether the person who created a record may approve it is a setting per record type with an approval step (`services/approval_separation.py`). The types are read from the registry (`approval_gates`: every `LifecycleDefinition` with a gated state, whose `record_model` names the model holding `creator_id`, plus the core `requirement` and `change_request`), so a module that registers a gated lifecycle is covered with no core edit. `resolve_separation` gives a project's rule (its own choice, else the nearest ancestor's, else the default "creator may approve"; an organisation requirement beats the choice unless the project is exempt). A module's approval endpoint or approve function calls `enforce_record_approval(db, user=, artefact_type=, record=, comment=)` after its permission check: another person approving clears the record's mark, the creator is refused (403) when a separate approver is required, and otherwise the record is marked (`record_self_approvals`, shown as **Self-approved** by `RecordHeader`'s `approval` prop from `useApprovalStatus`) with one `self_approved` audit event, a comment being required when the permission was set on purpose (`ResolvedSeparation.deliberate`). A lifecycle with `self_approval_org_admins_only` limits this to organisation administrators, who always comment; a type that counts more people than the creator as having submitted a record passes `submitter=True`. Tables `project_approval_separation_settings`, `organization_approval_separation_requirements` and `organization_approval_separation_exemptions`; API `GET`/`PUT /projects/{id}/approval-separation[/{type}]`, `GET /projects/{id}/approval-separation/status/{type}/{record}`, `GET`/`PUT /orgs/{id}/approval-separation[/{type}]` with `POST`/`DELETE .../{type}/exemptions` and `GET /orgs/{id}/approval-separation/status/{type}/{record}` (an organisation-owned record), under the lifecycle permissions; the project bundle carries `approval_separation` and the organisation bundle `approval_separation_requirements` and `approval_separation_exemptions`; the mark is not bundled (a history fact). A new type with an approval step registers a gated lifecycle (with `record_model`), calls the check at its approval and shows `approval` on its record header; `backend/tests/test_approval_separation.py` fails for a gated type whose model has no `creator_id`.
+- **Adding a type:** declare its `LifecycleDefinition` (with an `entry_guard`), call `check_move(..., record_id=record.id)` in its transition function, use `lifecycle_for` for any list that returns legal next states, and read `useProjectLifecycle` in its detail page. The core types declare theirs in `services/lifecycles_core.py` (module key `""`, merged by `get_lifecycles`): a requirement (Reviewed optional, Approved gated) and a change request (no optional state, Approved gated); their endpoints do not call `check_move` yet, so a setting for them is stored and has no effect until they do.
+
+### 4l16. Engine seams, module permission atoms and record sub-types (Traceability & Governance Phase 1)
+
+Four core engines (lifecycle move, approval check, review, baseline check) are extended by modules without core importing one. Each seam lives in core `services/` with the record type's own behaviour as its default; a module registers what applies on top. `app/modules/seams.py` holds the contracts, `app/services/governance_seams.py` resolves them for one project.
+
+```mermaid
+flowchart LR
+    T["record type's own behaviour (default)"] --> S["core seam"]
+    S -->|"module and sub-component in effect"| R["registered resolver, check or adapter"]
+    S -->|"none registered, none answers, or module off"| T
+```
+
+| Field on `ModuleDefinition` | Contract | Read through |
+|---|---|---|
+| `policy_resolvers` | `PolicyResolver(seam, resolve(db, project_id, type) or resolve_project(db, project_id), sub_component)` (exactly one of the two); `seam` is a `GovernanceSeam` (`lifecycle`, `approval`, `review`, `baseline`, `stage_workflow`) | `governance_seams.resolve_policy` (a type at a time) and `resolve_project_policy` (the whole project, for a seam that reads every type at once): first active resolver with a non-`None` answer, else `None` (the built-in default applies) |
+| `baseline_check_providers` | `BaselineCheckProvider(key, name, artefact_types, check(db, context, ids_by_type) -> failures, sub_component)`; empty `artefact_types` means every type the baseline holds | `governance_seams.baseline_checks_for_project`, keyed `<module>:<key>`, chosen by the project's `BaselinePolicy`; one failing check refuses the whole baseline (§4l17) |
+| `review_adapters` | `ReviewAdapter(schedule, due_reviews(db, project_id, as_of), pending_reminders, mark_reminded(db, marks, when), notification_type, overdue_notification_type, message, fallback_recipients, also_notify, default_lead_days, project_lead_days, reminder_day, sub_component)`; `schedule` is `review_record` (a review row clears the due list) or `next_review_date` (a review writes the next date); the three reminder parts are given together or not at all, and the overdue type, message, fallback recipients and the lead and day options only beside them (§4l17) | `governance_seams.review_adapter_for_project`, `services.review_engine` |
+| `approval_gates` | `ApprovalGateDefinition(label, record_context(db, record_id) -> (creator id, project id, organisation id) or None)` for a record type that has an approval gate but no lifecycle with a gated state (its approval state is its own column); the type then takes part in approval separation and approval policy, and its endpoints call `services.approval_policy` and `services.approval_separation` themselves (§4l17) | `registry.get_module_approval_gates`, `approval_separation.approval_gates` |
+| `record_subtypes` | `resolver(db, project_id, ids) -> {id: sub-type key}`, in bulk | `registry.resolve_record_subtypes`; core registers the requirement action's type and the requirement's type (`services/requirement_types.py`) in `services/record_subtypes_core.py` |
+| `rule_condition_fields` | `RuleConditionField(key, label, value_kind, values(db, project_id, type, ids) -> {id: [values]}, options, artefact_types, sub_component)`: a record property a traceability rule's "applies when" condition may test (§4l17); `values` reads in bulk | `registry.get_rule_condition_fields` (a key claimed twice keeps the first); the module registers sub-type, requirement type rank, component, category, tag and status (`modules/traceability/rule_fields.py`), and another module adds its own with no edit to the rule code |
+| `administrative_permissions` | `ModuleAdministrativePermission(key, label, org_roles, project_roles)` | `get_all_permissions` (vocabulary) and `get_effective_permissions` (holders) |
+
+- **A registration applies to a project only while its module is on and, when it names a `sub_component`, that one is in effect** (`governance_seams.registration_active`), so switching a part off removes its contribution. `ModuleDefinition` rejects a registration that names a sub-component the module does not declare, and a duplicate check or atom key.
+- **Administrative atoms** are bare lower-case keys (no `:`), unique across core's `ADMINISTRATIVE_PERMISSIONS` and every module (`get_module_administrative_permissions` skips a duplicate with a warning, so a module can never widen who holds a core atom). The roles a `ModuleAdministrativePermission` names hold it in their organisation (`org_roles`, organisation administrators by default, in every project) or their own project (`project_roles`); a module role or custom role can list it in `permissions` as for any atom. Core's list never names a module's atom.
+- **A contract holds only what every registrant needs now.** The phase that builds a seam extends its contract and the policy object it returns.
+
+**Memoised reads.** A read that judges many records (rule status, link columns, matrices, coverage, baseline checks, Governance Health) asks the same questions once per type, rule and column. Inside `registry.memoize_module_state()` these are each answered once:
+
+| Kept for the block | Read through |
+|---|---|
+| Module and sub-component availability, a project's ancestor chain, its applicable profiles and project-wide policies | `registry`, `project_hierarchy.get_project_chain_ids`, `governance_seams.resolve_project_policy` |
+| Record summaries, so a module's summary provider is asked about a record once | `record_summaries`, `registry.get_artefact_summaries_in_project` |
+| Each record's links, as plain rows | `relationships.link_rows_by_record` |
+
+- `services.request_memo.memoized_reads` opens the block (with `memoize_user_lookups`) for a GET; the Traceability and Governance routers and the record list extensions use it. A core check runner or a read-only part of a write opens the block itself.
+- **Nothing inside a block may change** module settings, records or links and then read them again.
+- **A new read that loops over types or rules** reads links and summaries through these helpers, not through ORM queries of its own.
+- `modules/traceability/tests/test_traceability_statement_counts.py` fails when a Traceability or Governance read grows with the records or loses the memo.
+
+### 4l17. Governance profiles (Traceability & Governance Phase 1b)
+
+An organisation sets governance policy for its projects through **profiles**: named sets of policy that bind, default or are offered to the projects they reach. `modules/traceability/` owns the tables (`governance_profiles`, `governance_profile_targets`, `governance_profile_exemptions`, `governance_profile_choices`); a profile holds no policy itself, each later policy table carries a `profile_id` and registers a `ProfileContributor`.
+
+| Mode | Applies to a reached project | A project may |
+|---|---|---|
+| Enforced | always, unless the project is exempt | nothing; only the organisation exempts (a named exemption, optionally with nested children, with a reason) |
+| Default | unless the project opts out | opt out |
+| Opt-in | only where the project opts in | opt in |
+
+A profile reaches **all projects** or **selected projects**, each optionally with its nested children (so "a project with its children" is one selected target). A project's own choice never covers its children: reach down the tree is the organisation's decision, so a manager of a parent project cannot decide for children they may not manage.
+
+```mermaid
+flowchart TD
+    P["profile and project"] --> R{"reaches the project?"}
+    R -->|no| N["not_targeted"]
+    R -->|yes| M{"mode"}
+    M -->|enforced| E{"exempt?"}
+    E -->|yes| X["exempt"]
+    E -->|no| F["enforced"]
+    M -->|default| D{"opted out?"}
+    D -->|yes| O["opted_out"]
+    D -->|no| DF["default"]
+    M -->|opt_in| I{"opted in?"}
+    I -->|yes| OI["opted_in"]
+    I -->|no| A["available"]
+```
+
+`enforced`, `default` and `opted_in` mean the profile's policy applies. `profile_resolution.outcome_for` is the one rule behind the project view, the organisation's impact view and `applicable_profiles(db, project_id)`, which returns the applying profiles Enforced first, then Default, then Opt-in, each by name. A policy kind's resolver reads that list, then the project's own rows, then the nearest ancestor project's, then the built-in default, and states its own merge rule where two profiles set the same policy. A choice or exemption left from an earlier mode is ignored and kept.
+
+- **`ProfileContributor(key, name, count_rows, export_rows, import_rows, sub_component, audit_rows)`** (`modules/seams.py`, `ModuleDefinition.profile_contributors`, read through `registry.get_profile_contributors`): a policy table with a `profile_id` foreign key (`ON DELETE CASCADE`). The profile screens, row counts and bundles call it, so a policy table needs no per-table profile code. A kind whose sub-component is off for the organisation is not listed, its rows are kept and still travel in bundles.
+- **API.** Organisation, `/api/v1/orgs/{organization_id}/modules/traceability/profiles` (list, create, read, rename and change mode, delete, `PUT .../targets`, `POST` and `DELETE .../exemptions`): the module on and `manage_org_governance`, with no server-administrator bypass. Project, `/api/v1/projects/{project_id}/modules/traceability/profiles` (the profiles reaching the project and what each does; `PUT .../{profile_id}/choice`): reading for any member, choosing needs `manage_project_governance`. A project is told only about profiles that reach it.
+- **Audit.** One `governance_profile` event per change (`created`, `updated`, `targets_set`, `deleted`, `exemption_added`, `exemption_removed`, `choice_set`, `choice_cleared`) carrying keys, modes and counts, never a description, reason or policy content.
+- **Bundles.** The organisation bundle carries profiles, targets and exemptions (by project reference) and every contributor's rows; the project bundle carries the project's choices by profile name (template configuration). An import never relaxes an Enforced profile: a project bundle holds no exemption, a choice for an Enforced profile is refused, and a merge keeps the organisation's own profile of the same name. A profile a merge adds keeps its mode, and an Enforced one is reported in the warnings.
+- **Lifecycle policy (Phase 2).** The first policy table. `governance_lifecycle_requirements` (profile, type, state: one row each, as `organization_lifecycle_requirements`) and `governance_lifecycle_skip_policies` (one row per profile) register as the `lifecycle` contributor and answer `GovernanceSeam.LIFECYCLE` through `PolicyResolver.resolve_project`, which returns a `LifecyclePolicy` (`required`: type, state, then the names of the profiles requiring it; `skip_forbidden_by`). `services.lifecycles.resolve_project_lifecycles` adds those states to the ones that bind the project (`ResolvedLifecycle.profile_required`, `enforced`) and `resolve_skip_policy` adds the ban (`SkipPolicy.profile_forbidden_by`); the project lifecycle response names the sources (`required_by_profiles`, `skip.forbidden_by_profiles`). Merge: required states unite across the organisation and every applicable profile and any one profile may forbid skipping, so no source relaxes another; a profile's exemption or a project's opt-out removes only that profile, and an organisation exemption never lifts a profile. Only an optional state of a registered type can be required (`validated_states`), so no profile can turn off a gated step. API (organisation, `manage_org_governance`, the `lifecycle_policies` part on): `GET /profiles/{id}/lifecycle`, `PUT /profiles/{id}/lifecycle/{type}` (`{"required": [...]}`), `PUT /profiles/{id}/lifecycle/skip` (`{"forbidden": bool}`); one `lifecycle_updated` or `lifecycle_skip_updated` event each. Rows travel in the organisation bundle as the profile's contributions (`kind` `required_states` or `skip`).
+
+```mermaid
+flowchart LR
+    ORG["organisation requirement<br/>(minus its exemptions)"] --> U["union"]
+    PRF["applicable profiles' required states<br/>(Enforced, Default not opted out, opted in)"] --> U
+    U --> EN["ResolvedLifecycle.enforced<br/>cannot be turned off"]
+    OWN["project's own turned-off states"] --> D["disabled = own minus enforced"]
+    EN --> D
+```
+
+- **Approval policy.** One core check, `services/approval_policy.require_approver`, which every approval path calls: the Requirement (`approve`, the edit with status Approved), the Change Request decision, a Decision, a Strategy, Future State, Guiding Principle or Pain Point acceptance, a Risk acceptance, a traceability exception and a Compliance assessment. The caller passes its own default (so each type keeps its own rule and 403 message); `GovernanceSeam.APPROVAL` answers `ApprovalPolicy(roles, groups, only, change_requests)`:
+
+```mermaid
+flowchart TD
+    C["require_approver"] --> O{"policy.only?"}
+    O -->|yes| N{"role held or<br/>group member?"}
+    N -->|yes| A["admitted"]
+    N -->|no| R["403 naming who may"]
+    O -->|no| D{"default, approve_baseline<br/>atom, or named?"}
+    D -->|yes| A
+    D -->|no| X["403 with the type's message"]
+```
+
+  - **Restriction.** `only` binds the paths that do not pass through `require_approver` too: `stage_workflows.may_lock_phases`, the stage and track lifecycle entry guards, `component_stages.may_move_locked`, the review deadline sweep (`services/stages.py`, which then approves nothing and notifies the managers), a change request that changes requirements (`require_change_request_approver`, off with `change_requests`) and an exception to an Enforced rule. A server administrator is admitted by nothing.
+  - **Merge (`modules/traceability/approval_policy.py`).** Sources are the applicable profiles, then the project's own row or else the nearest ancestor's. With any `only` source the approvers are the union of the `only` sources; otherwise of all.
+  - **Tables** (migration `0210`): `governance_approval_policies` (owner and type; `only_approvers`, `covers_change_requests`), `governance_approval_policy_roles`, `governance_approval_policy_groups` (one of `org_group_id`, `project_group_id`, `required_group_id`; a required group stands for the group it puts in each project, through `managed_project_groups`).
+  - **Roles.** A role is **held, never composed**: `rbac.user_holds_module_role` is a direct or group grant (or a role the module declares as overriding it), so a server, organisation or project administrator is not admitted by a role they merely compose with elsewhere; a role of a module that is off for the project, or unknown, admits nobody. Roles are held through groups by effective membership (`get_effective_project_roles`, `held_custom_role_ids`).
+  - **Groups** count by effective membership; a policy names no individual. A named group cannot be deleted (`ModuleDefinition.validate_org_group_deletion`, `validate_project_group_deletion`), nor a required group removed while its profile's policy names it.
+  - **Loosening.** `loosening_guard` refuses a personal access token a change that removes a restriction, admits someone new to one or stops it covering change requests, across profile and project routes.
+  - **API** (module and `approval_policies` part on): organisation `GET /profiles/{id}/approval`, `PUT /profiles/{id}/approval/{type}` (`manage_org_governance`); project `GET /approval-policies` (any member; effective approvers with sources, `only_these_may_approve`, `no_approver`), `PUT /approval-policies/{type}` (`manage_project_governance`; `roles: null` follows the ancestor). The record status route (`GET .../approval-separation/status/{type}/{id}`) tells a page whether approval is restricted and why the caller may not. Governance health lists `approval_warnings`.
+  - **Bundles.** A project's rows (`governance_approval_policies`; template configuration) and a profile's (`traceability:approval`) carry custom roles and groups by name. A restriction whose approvers cannot be found is kept, with a warning.
+  - **Stage locking:** a holder of a role the policy names for `requirement` may also enter or leave a locked phase of a stage or a component track (`stage_workflows.may_lock_phases`), and only those moves; completing the stage's requirements during one (`cascade_to_requirements`) still needs project management. The permission atom alone does not admit them. A stage response carries `can_lock` and `can_manage` so a screen offers each person only the moves they may make.
+
+```mermaid
+flowchart TD
+    A["person approves a record"] --> D{"type's own default admits?"}
+    D -->|yes| OK["admitted"]
+    D -->|no| T{"holds the type's approve_baseline atom?"}
+    T -->|yes| OK
+    T -->|no| P{"holds a role the project's policy names?<br/>(profiles + own row or nearest ancestor's)"}
+    P -->|yes| OK
+    P -->|no| NO["403 with the type's own message"]
+    OK --> S["then: approval separation, MCP gate, row lock"]
+```
+
+- **Review policy (Phase 4).** One core engine, `services/review_engine.py`, reads a type's schedule through its `ReviewAdapter` and applies the project's `ReviewPolicy` (`modules/seams.py`): an `interval_days` (the longest gap between reviews), a `lead_days` (how early the reminder is sent) and a `default_owner` (a user or group). Core registers the requirement's adapter (`services/reviews.py`, module key `""`, `schedule="review_record"`); a module registers its own in `ModuleDefinition.review_adapters`, and a type with an adapter is configurable with no further code. The daily sweep (`review_engine.send_review_reminders`, the scheduler's one review job) asks every adapter that hands over `pending_reminders`: a record whose reminder window has opened (`reminder_open`: today is `lead` days before the due date or later) is reminded once per due date, and the recipients are the record's own reviewer (every active member of a group), else the policy's default owner, else the project managers. The lead is the record's own, else the policy's, else the project's default, else 7 days. A project where the adapter's module is off is skipped. Dates: a due date is a calendar date; lists compare with the caller's day (`effective_today()`), the sweep with the UTC date; a review clears a due date once it falls on or after the moment that date begins anywhere on Earth (UTC+14). The engine also offers `next_due_date` and `check_next_review_date` (the interval caps a review date, applied by Risk and the requirement, see Phase 7 below), `may_review_as_default_owner` (the default owner may record the review of a record with no reviewer of its own and nothing else) and `due_reviews(db, project, as_of)` for the Health view. An adapter may also name a separate overdue notification (`overdue_notification_type`, one "due" and one "overdue" reminder per due date, stamped by `mark_reminded(db, marks, when)` with the date and kind of each), its own notification wording (`message`), its own fallback recipients before the project managers (`fallback_recipients`), people always told in addition (`also_notify`), its own default lead in place of the project's (`default_lead_days`) and the sub-component that must also be in effect (`sub_component`). A `ReviewReminder` with no `project_id` names its organisation (a standard's review): no review policy and no project default lead apply, the module must be on for the organisation, and `entity` names what its notice opens. Tables (migration `0210`): `governance_review_policies` (one row per owner and type, a profile or a project by a check constraint, with the default owner as a `PrincipalReference` so deleting the group clears it). The `review` contributor and the `GovernanceSeam.REVIEW` resolver return a `ReviewPolicy`: **only tightening** across sources, the shortest interval, the longest lead and the first default owner in precedence order (profiles, then the project's own row, else the nearest ancestor's; an empty own row is a choice and removes no profile setting). A profile may name a user or an organisation group as default owner; only a project's own row may name a project group. API (module on, `review_policies` part on): organisation `GET /profiles/{id}/review`, `PUT /profiles/{id}/review/{type}` (`manage_org_governance`); project `GET /review-policies` (any member; each setting names its source) and `PUT /review-policies/{type}` (`manage_project_governance`; `settings: null` follows the ancestor). One `review_updated` (profile) or `governance_review_policy` `updated` (project) event per change, with the values and the owner's type only. A project's own rows travel in its bundle (`governance_review_policies`, template configuration); a profile's as the `traceability:review` contribution.
+- **Existing types on the engine (Phase 7).** *Risk (7a)* registers `RISK_REVIEW_ADAPTER` (`modules/risk_management/reviews.py`, `schedule="next_review_date"`): the core sweep now sends its "due soon" and "overdue" reminders, once per review date each (the module's own 03:00 job is gone), the lead is the record's own (none), else the policy's, else the project's default; recipients are the owner, else the policy's default owner, else Risk Managers and project managers. `record_review` applies the policy's interval to the next review date and compares the future-date rule with the caller's day. The default owner may review a risk that has no owner. *Decisions and Context & Strategy (7b, 7c)* already ran their approval through `services.approval_policy.require_approver` and their moves through `check_move` (Phases 2 and 3); `tests/test_governed_types_parity.py` pins that a policy role, and only that role, admits a person to approve or reject. *Requirements and Change Requests (7d):* `services.requirements.check_status_move` and the change request workflow call `check_move`, so a state a project turned off is stepped over by an approval, a stage baseline and an edit, and refused as a direct target; the Requirement table lets a draft be approved directly, so a required Reviewed state only stops a project turning it off. A requirement created through an approved change request is born Approved by that decision and does not pass the requirement lifecycle. The requirement review route admits the policy's default owner when the requirement has no reviewer. A review date a person sets or changes on a requirement (create, edit, change request) may be no later than the policy's interval from the caller's day (422); an unchanged date, no date and an approved requirement's change request are not capped. *Compliance (7e)* declares `approval_gates` for the assessment (`modules/compliance/approval.py`): the approve and reject routes take any member and check `require_assessment_approver` (a Compliance Officer or higher by default, plus a policy role or the type's `approve_baseline` permission); approval separation applies to approving (the assessor is the creator) and not to rejecting, and a self-approval is recorded as for every gated type. *Compliance reviews (7h)* register `COMPLIANCE_REVIEW_ADAPTER` under `compliance_review` (`modules/compliance/review_adapter.py`): the module's own review sweep and job are gone; the lead is the module's own 14 days (`default_lead_days`) unless a policy sets one, the owner and the Compliance Officers (a standard's review: the organisation's Compliance Managers) are told (`also_notify`), and a review of a standard has no project policy. *Stakeholders (7g)* register Persona, Stakeholder and Stakeholder Need lifecycles (`modules/stakeholders/lifecycles.py`) from their transition maps, with no optional state, and their `transition_*` functions call `check_move`. *Project stages and component tracks (7i, 7j)* are lifecycles (`project_stage`, `component_stage`; `services/lifecycles_core.py`) whose states are the kinds of phase a workflow defines (Open, Review, Locked, Closed on the path, On hold off it): moves are free between any two kinds, Review is the one optional state, Locked is not a gated state because entering it is governed by the requirement approval policy and the baseline checks, and `stage_workflows.apply_phase_move` calls `check_move` for both (a move between two phases of one kind is not a lifecycle move). *Pain Point acceptance (7k)* makes `accepted` a gated state: the accept route asks `require_pain_point_acceptor` (the decide-tier right, or a role the approval policy names) and applies approval separation with the submitter as the creator. *Architecture (7f)* registers a lifecycle for the element, connection, diagram and state machine diagram (`modules/architecture/lifecycles.py`) built from `transitions.STATUS_MOVES`, with Proposed optional; each status endpoint calls `check_move` and the offered moves (`allowed_status_moves`) are resolved once per project through `ProjectMoves`.
+- **Stage governance (Phase 7.5).** *Allowed phases:* the stage and component track responses list `unavailable_phases` (phase, reason, `turned_off`): the kinds the project's lifecycle (`project_stage`, `component_stage`) does not let the holder move to, resolved once per request (`stage_workflows.PhaseMoves`) from the lifecycle `apply_phase_move` checks, independent of `can_lock`; the pickers show them unavailable (`utils/phaseOptions`). *Phase schedules on the review engine:* `STAGE_PHASE_REVIEW_ADAPTER` (type `stage_phase`, `services/stage_phase_plans.py`) replaces the module's own daily phase sweep and job: an "upcoming" reminder against a phase's expected start (a phase ahead of the current one) and an "overdue" reminder against its expected end (the current phase, not closed), each once per date, with the recipients the track's owner, else the stage's owner, else the review policy's default owner, else the project managers. The contract gained `ReviewReminder.kind` (`due` or `overdue`, so a row with two dates yields two reminders and the engine infers nothing from one date), `ReviewReminder.detail`, `ReviewAdapter.reminder_day(now, kind)` (the latest day anywhere, UTC+14, for "upcoming" and the earliest, UTC-12, for "overdue") and `ReviewAdapter.project_lead_days` (the project's phase lead time, which a review policy's lead overrides). *Review deadline:* `STAGE_REVIEW_ADAPTER` (type `stage_review`, `services/stages.py`) sends `stage_review_deadline` once per deadline (the deadline's UTC date; `project_stages.review_deadline_reminded_for`, cleared whenever a deadline is set) to the project's stakeholders who have not responded and, through the engine's fallback, the managers; a deadline already passed is not reminded and is approved by `auto_approve_overdue_stage_reviews` as before. *A required stage workflow:* the `stage_workflow` profile contributor (`governance_stage_workflow_policies`, one row per profile: an organisation workflow and a `default` or `restrict` mode, in the `lifecycle_policies` part) answers `GovernanceSeam.STAGE_WORKFLOW` with a `StageWorkflowPolicy`; core `stage_workflows.effective_workflows` and `default_workflow` read it: the first profile by precedence supplies the workflow new stages start in, every named workflow stays available and cannot be hidden (409), one restricting profile limits the project to the named workflows, existing stages are never moved and an organisation workflow a profile requires cannot be deleted (`stage_workflow_references`). API: `GET/PUT/DELETE /profiles/{id}/stage-workflow`; MCP `get_profile_stage_workflow_policy` and `set_profile_stage_workflow_policy`. *Compliance approval (7.5g):* the assessment's approval state is the `project_compliance_requirement` lifecycle (`modules/compliance/lifecycles.py`; path not assessed, assessed, pending approval, approved; Pending approval optional, Approved gated; rejected and requires re-assessment off the path); submit, approve and reject call `check_move`, so a project that turns the submit step off approves or rejects an assessed requirement directly, still behind the approver and approval separation, and the automatic resets (a reassessment, a material change) stay unconditional.
+
+```mermaid
+flowchart TD
+    S["daily sweep"] --> A["each registered adapter with reminders"]
+    A --> P["pending reminders: records not yet reminded for their due date"]
+    P --> L{"window open?<br/>today >= due - lead<br/>(record, policy, project, 7 days)"}
+    L -->|no| W["wait"]
+    L -->|yes| O{"recipients"}
+    O -->|"record's reviewer"| N["notify, mark reminded"]
+    O -->|"none: policy default owner"| N
+    O -->|"none: project managers"| N
+```
+
+- **Baseline policy (Phase 5).** Core `services/baseline.py` runs the checks a project's policy enables before a stage baseline (a stage entering a locked phase) or a manual one, over the records the baseline would hold, and before an approval over the record approved. `GovernanceSeam.BASELINE` answers a `BaselinePolicy(stage_checks, manual_checks, manual_approval_checks, automated_approval_checks)` of namespaced check keys; `BaselineCheckContext.kind` is `stage`, `manual` or `approval`, and `automated` marks the review deadline approving a stage. `services.approval_separation.enforce_approval` runs the approval checks (`services.baseline.check_record_approval`), so a new gated type needs no call; a path that changes the record as it approves it passes `check_record=False` and calls the check after the change. a `BaselineCheckProvider` (`key`, `name`, `artefact_types`, `check(db, context, ids_by_type) -> failures`) is the check itself, registered by any module, so Traceability's "Required" level and Compliance plug in with no core edit. An empty `artefact_types` means every type the baseline holds. One failing check refuses the **whole** baseline with every failure listed (`BaselineRefused`, a 409 whose `detail` is `{message, failures[]}`): nothing is approved, locked or stored. With no policy no check runs. When a check is enabled the module records are captured once and the same capture is stored if the baseline is written.
+
+```mermaid
+flowchart TD
+    B["stage enters a locked phase, or a manual baseline"] --> P{"policy enables checks for this kind?<br/>(profiles + own row or nearest ancestor's)"}
+    P -->|no| W["write the baseline as before"]
+    P -->|yes| C["capture module records once"]
+    C --> K["run each enabled check over the records the baseline would hold"]
+    K --> F{"any failure?"}
+    F -->|no| W
+    F -->|yes| R["refuse the whole baseline: 409 with every failure<br/>nothing approved, locked or stored"]
+```
+
+  The module's policy (`governance_baseline_policies`, `_checks`, `_required_fields`; profile or project owned) holds `applies_to_stage` (default), `applies_to_manual`, `approval_checks` (`off`, the default, `manual`, `automated`, `manual_and_automated`) and `notify_managers` (managers are told when the review-deadline sweep is refused; default on, on when any applying policy asks) per owner; each source keeps its own kinds when merged by union. Two built-in checks: **required fields** (a field is one of the type's list columns, so every baseline type and a project's custom fields are covered; a project accepts only its own columns, a profile any key and offers `GET /profiles/{id}/baseline/fields?project_id=`) and **required approvals** (a stage baseline needs a person who may approve requirements and whom approval separation lets approve each draft they created, because the stage baseline is itself the approval; a manual baseline needs requirements already approved). Routes: organisation `/profiles/{id}/baseline`, project `/baseline-policy`, and `GET /baseline-checks?kind=` which previews the failures and writes nothing. A stage the review-deadline sweep cannot approve because a check fails stays in review, is retried daily and its managers are notified once per distinct set of failures (`stage_baseline_refused`).
+- **Governance health (Phase 6).** What the project has achieved against its own configuration, in three parts, served live or from a stored snapshot (`modules/traceability/health.py`, `health_router.py`; the `governance_health` part).
+
+```mermaid
+flowchart TD
+    V["viewer opens health"] --> M{"mode (project, else organisation, else on demand)"}
+    M -->|on_demand| L["compute now: categories, reviews due, checks run as the viewer"]
+    M -->|snapshot_on_change| S{"audit event of a governed type after computed_at?"}
+    S -->|yes| R["recompute under the project's advisory lock"]
+    S -->|no| T["serve the stored snapshot"]
+    M -->|snapshot_interval| T
+    J["hourly job (ModuleScheduledJob hour=None)"] -->|"interval elapsed"| R
+    R --> T
+    L --> F["restrict to the types the viewer may read"]
+    T --> F
+```
+
+  - **Categories** come from `HealthProvider`s (`modules/seams.py`, `ModuleDefinition.health_providers`, read through `registry.get_health_providers`): `measure(db, project_id) -> HealthMeasure(total, done)`, one grouped statement per type, the project's own live records only. `kind` is `completion` (a share done, rounded down so it never shows 100 before the last record) or `outstanding` (a count still open). Core registers the Requirement (approved share), the Change Request (decisions outstanding), the project's stages and, with component phases on, the components' tracks (share in a Closed phase; On hold left out; `open_to_members` shows them to every member, as the stages themselves are) in `services/health_core.py` with module key `""`; a `measure` returning `None` reports no figure for the project; Decisions, Risk and Context & Strategy (strategy, future state, guiding principle, open question) register their own in `<module>/health.py`. A new record type adds a provider and nothing else. **Reviews due** read `review_engine.due_reviews` per type with a review schedule (a calendar date compared with the caller's day, or the UTC date when stored). **Checks** run the project's enabled baseline checks through `services.baseline.evaluate_checks`, which reads them as baseline readiness: each check runs as the kind of baseline it is enabled for, over every record the person could baseline now, and the result is records checked and records failing per check and type.
+  - **Counts only.** A snapshot holds numbers and keys, never a code or a title, so one stored row serves every viewer. `restrict_to_viewer` then drops every category, review row and check type the viewer lacks `view` on (`record_counts.readable_provider`), so a number never reveals records they cannot open. The failing records come from the baseline preview, which needs `manage_project_governance`.
+  - **Who runs the checks.** A check lists a type through a person's own view, so it never runs as nobody. On demand: the viewer. In a snapshot: the project's configured **check runner** (an active user holding a role in the project; checked at every refresh), else only a person who presses Refresh now. Any other refresh carries the last results forward with `checks.status` `carried_forward` and who ran them and when; `not_run` and `runner_unavailable` say why there are none. A group cannot be a runner: it is an acting identity, not an assignee.
+  - **Modes.** `governance_health_defaults` (organisation) and `governance_health_settings` (project; a null mode or interval follows the organisation) hold the choice; `governance_health_snapshots` holds one row per project. `snapshot_on_change` finds a change from the audit trail (an event of a provider's type or a governance policy change newer than `computed_at`, which is taken before reading) and recomputes lazily on the next read; `snapshot_interval` is refreshed by the hourly `health_snapshots` job when `interval_hours` (1, 6, 12, 24, 48, 72, 120, 168, 240 or 336) has elapsed. A refresh takes `pg_try_advisory_xact_lock` for the project, and a reader that cannot take it serves the stored snapshot flagged `stale`. The system's own refresh writes no audit event (derived data); a person's Refresh now and every settings change do.
+  - **API** (module on, `governance_health` on): organisation `GET`/`PUT /health-defaults` (`manage_org_governance`); project `GET /health` (any member), `POST /health/refresh` (`manage_project_governance`; 409 on demand or while another refresh runs), `GET`/`PUT /health/settings` (`PUT` replaces every field; `manage_project_governance`). The settings read carries `on_demand_record_limit` (4000) and `checks_enabled`: with every baseline check enabled, on demand crosses the 1 s list budget at about 4,000 records (0.4 s at 800, 9 s at 38,000), while the figures alone stay interactive, so a snapshot mode is advised for a larger project with checks (`health.ON_DEMAND_GUIDANCE_RECORDS`; the `governance_health_checks` perf scenario re-measures it). Project bundle keys `governance_health_settings` (template configuration) and `governance_health_runner` (the person's email; excluded from templates; applied on import only to a member of the project), organisation bundle key `governance_health_default` (a merge keeps the organisation's own).
+  - **MCP.** `modules/traceability/mcp_tools.py` declares 29 tools (health, project policy, the organisation's profiles and policy) with `mcp_guidance.md`. Deleting a profile and adding or removing an exemption have no tool (they lift an enforced control and stay a person's act); no tool approves or finalises a baseline.
+- **Traceability rules (Phase 11).** A rule says which links a record of one type must carry (`modules/traceability/rules.py`, `rule_tree.py`, `rule_evaluation.py`, `rules_router.py`; the `traceability_rules` part). It has a source (record type and optional sub-type), an `applies_when` tree, a `requires` tree and one enforcement level (`informational`, `warning`, `required`). Both trees are Boolean expressions stored as validated JSON on `governance_traceability_rules` (owned by a profile or a project, never both): `applies_when` nests `all`, `any` and `not` over conditions (a `RuleConditionField`, an operator, a value); `requires` nests `all` and `any` over link leaves (a link type set, a direction, a set of target types counted together, and a minimum and maximum). A link leaf may also limit where the other record is (`projects`: `this_project`, `parent_project`, `child_project`; omitted for no limit). The limits are depth 4 and 25 parts. A rule that names something no longer available is kept and shown with a problem; it is never evaluated.
+
+```mermaid
+flowchart TD
+    R["rule: source type + sub-type, level"] --> S["applies_when tree<br/>(all / any / not over conditions)"]
+    R --> Q["requires tree<br/>(all / any over link leaves)"]
+    S -->|"records in scope"| E["evaluate_rule"]
+    Q --> E
+    E --> L["one links query per leaf for every in-scope record"]
+    L --> O["per record: count per leaf, satisfied or not"]
+```
+
+  - **What applies to a project** (`effective_rules`): the rules of the profiles that apply (Enforced, Default not opted out, Opt-in chosen), then the project's own rules or, when it has none, the nearest ancestor's (the nested fallback). Rules accumulate and each is evaluated alone. A project hides a rule of a Default or Opt-in profile (`ProjectDefinitionSuppression`, kind `traceability_rule`) and restores it; a rule of an Enforced profile cannot be hidden. A profile's rule names only organisation-wide link types.
+  - **Evaluation** counts distinct records at the other end of each leaf's links, reading the links once per leaf and the far records once per type and project, so the statement count follows the rule and not the records (`test_traceability_rules.py` pins it). An archived or invisible record is not counted. Links into a parent or child project are counted through a `CrossProjectView` (see **Cross-project traceability** below). The API returns counts only and needs `view` on the source type.
+  - **Hierarchy** (`GET /rules/hierarchy`): derived from the active rules, never stored. An edge runs from the record that links (the child, the link's source) to the record linked to (the parent), so an incoming leaf reverses it; a node carries the rank of a requirement type of that name, and an edge is flagged when the child outranks its parent.
+  - **API.** Project, `/api/v1/projects/{id}/modules/traceability/rules` (`GET` any member; `POST`, `PATCH`/`DELETE /{id}`, `POST /{id}/hide`, `POST /restore`, `GET /options`: `manage_project_traceability`; `GET /{id}/evaluation`, `GET /hierarchy`); organisation, `.../orgs/{id}/modules/traceability/profiles/{profile}/rules` (and `/rules/options`): `manage_org_traceability`. No server-administrator bypass. The options mark each record type `available` (`registry.artefact_type_enabled_for_project` / `_for_org`); the built-in rule and matrix templates are built from the options in the browser (`frontend/src/modules/traceability/templates.ts`), so they have no API.
+- **Traceability status and enforcement.** Computed by `modules/traceability/status.py`, never stored. A record is `incomplete` when an applying rule is unmet, `inherited` when one is met only through carried-over links (any link with a `note`), `excepted` when one is covered only by an approved exception, else `complete`, or `not_applicable` with no rule. `GET .../status/{type}[?record_id=]` and `.../status/{type}/{id}` need `view` on the type. The `traceability:traceability_rules` baseline check (part `traceability_rules`) fails a record for each Required rule it does not meet, inherited included and excepted not, wherever the project's baseline policy enables it; a Required rule reports `enforced_at` or `not_enforced_reason`. A person clears a carried-over mark with the core **Confirm link** route (`link_authoring.confirm_link_for_artefact`).
+
+```mermaid
+flowchart LR
+    R["rule + record's links"] --> S{"state"}
+    S -->|"holds with confirmed links"| M["met"]
+    S -->|"holds only with carried-over links"| I["inherited"]
+    S -->|"does not hold"| U["unmet"]
+    I -->|"Confirm link"| M
+    I & U -->|"approved exception"| E["excepted"]
+    I & U -->|"Required, check enabled"| X["baseline or approval refused"]
+```
+- **Cross-project traceability** (part `cross_project_traceability`, which requires `traceability_rules`; `modules/traceability/cross_project.py`). Links between a project and its parents or children are core and exist whether or not the part is on; the part only decides whether rules count them. A link counts while its two projects are still in one nesting chain. Siblings are never linked.
+
+```mermaid
+flowchart TD
+    L["link into another project"] --> P{"part on for the<br/>evaluated project?"}
+    P -->|no| N["not counted"]
+    P -->|yes| C{"projects still in<br/>one nesting chain?"}
+    C -->|no| N
+    C -->|yes| W{"baseline or approval check,<br/>or organisation counts everyone?"}
+    W -->|yes| R{"leaf allows a parent<br/>or child project?"}
+    W -->|no| O{"viewer can open the project<br/>and view the record type?"}
+    O -->|no| N
+    O -->|yes| R
+    R -->|no| N
+    R -->|yes| Y["counted"]
+```
+
+  - **Who sees what.** A check names no viewer and counts every live link, so a baseline or an approval, an automatic one included, has one answer. A status screen counts what the viewer can open; `governance_cross_project_settings` (`GET`/`PUT /orgs/{id}/modules/traceability/cross-project-settings`, `manage_org_traceability`) may switch an organisation to counting everyone. The two can therefore differ under the default: a record can read `incomplete` to a person and still pass a check, or read `complete` and fail one with a `maximum`. Responses carry `cross_project_counting` (`viewer`, `everyone` or null with the part off); no response names a far record.
+  - **A rule that needs another project** (`rule_tree.needs_cross_project`: no branch holds without a link outside the project) cannot be evaluated while the part is off. It is reported in `problems` and `unevaluated_rules`, fails nothing, and a Required rule reports `not_enforced_reason: cross_project_off`.
+  - **Parent's view.** `GET .../status/{type}` and `GET .../rules/{id}/evaluation` take `?project_scope=` (`services.project_scope`): another project is included only if the caller can open it, its rules part is on and they may view the record type there. Each project is judged by its own rules; status rows carry `from_project_*`, and the counts add a `projects` breakdown over the projects that hold the rule.
+  - **Health.** With the part on, a snapshot is also stale after a governed change in a project linked across, or a project moved in the chain.
+- **Traceability exceptions** (part `traceability_exceptions`, which requires `traceability_rules`). A `traceability_exception` (`TEX-nnn`) excepts one record from one rule: reason, requester (user or group), a nominated approver (told, no right), expiry date, review date, evidence and comments (`modules/traceability/exceptions.py`, `exception_cover.py`). It is a registered record type (search, export and import, tags, placements, bundles, report fields, review reminders, a health figure) that takes no links (`not_linkable`): its record and rule are its own fields.
+
+```mermaid
+stateDiagram-v2
+    [*] --> requested
+    requested --> approved: approve
+    requested --> rejected: reject (comment)
+    requested --> withdrawn: withdraw
+    approved --> revoked: revoke (comment)
+    rejected --> requested: resubmit
+    withdrawn --> requested: resubmit
+    revoked --> requested: resubmit
+```
+
+  - **Who.** Anyone who may read the record's type may request. Approve and reject need `approve_traceability_exceptions`, the type's `approve_baseline` atom or being named by an approval policy (only the last where the policy restricts); a rule of an Enforced profile needs an organisation-level grant (`approve_traceability_exceptions` or `manage_org_traceability` held for the organisation). Of the person who raised it, the requester and the members of a requester group, only an organisation administrator may approve, with a comment and a self-approval mark, and not where approval separation requires another person (`LifecycleDefinition.self_approval_org_admins_only`). Approve, reject and revoke are marked `APPROVAL_ACTION_ROUTE_EXTRA`.
+  - **Cover.** Computed on read: approved, not archived, not past its expiry date on the caller's day, the rule in effect and, for an enforced rule, approved at organisation level. An edit to the rule's logic keeps the cover and reports `rule_changed`; deleting the rule ends it. A covered rule reads `excepted`, never `met`, on record statuses, rule evaluation counts and baseline checks.
+  - **Locks.** An approved exception changes only its nominated approver and review date; its evidence cannot be removed; one in force cannot be archived.
+  - **Import and bundles.** An import raises requests and never approves. The project bundle carries exceptions (`traceability_exceptions`, template records); the record is matched by type, code and title and the rule by profile and name. The organisation-level approval mark is kept only when the importing person holds that right.
+  - **API.** `/api/v1/projects/{id}/modules/traceability/exceptions` (`GET`, `POST`), `/{id}` (`GET`, `PATCH`), `/{id}/{approve|reject|revoke|withdraw|resubmit|reviews|archive|unarchive}`, `/{id}/comments` and `/{id}/files`. `GET /{id}` returns `actions`, which is what the record page offers.
+  - **Audit and bundles.** One `governance_traceability_rule` event per change (`created`, `updated`, `deleted`, `hidden`, `restored`) with the name, type, level and changed field names. The project bundle carries the project's own rules and the profile rules it hides (`governance_traceability_rules`, `governance_traceability_hidden_rules`; both template configuration) and a profile's rules travel as the `traceability_rules` contribution; a link type travels by name, and a rule naming one the target organisation lacks is reported and not imported (the organisation bundle carries only the default link types).
+- **Screens (`frontend/src/modules/traceability/`, registered in its `module.ts`).** The organisation's Governance group holds Profiles (a profile opens in place with Overview, Lifecycle, Approval, Review and Baseline tabs; a tab for a part that is off is left out), Cross-project traceability and Health (the default mode). A project's Governance group holds Profiles (the choice per Opt-in or Default profile), Approval policy, Review policy, Baseline policy (with a preview of the checks), Traceability rules and Health (mode, interval, check runner); each section shows only while its part is in effect. The module has no other admin menu group. Governance health is a tab of the core Project status page (`TierAModuleDefinition.projectPageTabs`, tied to `governance_health`), so the module's one project navigation entry is Traceability. A per-record-type policy is one `PolicyTable` (docs/ux-style-guide.md, "Pattern: policy table"); a project's lifecycle policy stays in the core Lifecycles group, which names the profiles that require a state.
+
+```mermaid
+flowchart LR
+    subgraph ORG["Organisation administration: Governance"]
+        OP["Profiles"] --> OT["Profile tabs: Overview, Lifecycle, Approval, Review, Baseline"]
+        OH["Health default"]
+    end
+    subgraph PRJ["Project administration: Governance"]
+        PP["Profiles (choices)"]
+        PA["Approval policy"]
+        PR["Review policy"]
+        PB["Baseline policy and preview"]
+        PH["Health settings"]
+    end
+    PG["Governance health tab of Project status"]
+    OT -->|"policy reaches the project"| PA
+    OT --> PR
+    OT --> PB
+    OH -->|"default for"| PH
+    PH -->|"mode"| PG
+```
+
+- **Traceability screens.** All in `frontend/src/modules/traceability/`, registered in `module.ts`.
+
+```mermaid
+flowchart LR
+    NAV["Project: Traceability"] --> COV["Coverage tab<br/>types, rules, record status, matrices"]
+    NAV --> MAT["Matrices tab<br/>saved, unsaved, chain or grid, files"]
+    NAV --> HIE["Hierarchy tab"]
+    NAV --> EXC["Exceptions tab<br/>record list, export, import, request"]
+    EXC --> ONE["Exception page"]
+    ADM["Project Administration: Governance"] --> RUL["Traceability rules<br/>rules in effect, editor, presets"]
+    OADM["Organisation Administration: Governance"] --> CP["Cross-project traceability"]
+    PROF["Organisation profile tabs"] --> PR["Rules and Matrices"]
+    REC["every record page"] --> CARDS["Traceability and Exceptions cards"]
+    LIST["every record list"] --> COL["Traceability column, link columns, Orphans only"]
+```
+
+#### Traceability matrices, coverage and what they add to every list
+
+`modules/traceability/` part `traceability_matrices`, independent of rules. A matrix is a question about the links, generated on each read; only its definition is stored (`governance_traceability_matrices`).
+
+```mermaid
+flowchart LR
+    DEF["Definition<br/>built-in, profile or project"] --> ROWS["First column<br/>project's records, list filter, project scope"]
+    ROWS --> WALK["Walk: one links read<br/>per column and record type"]
+    WALK -->|"naming scope: viewer may open"| VIEW["Chain table or grid<br/>and files"]
+    WALK -->|"counting scope: as rule status counts"| COV["Coverage"]
+    ORPH["Orphans"] --> COV
+    RULES["Rule status<br/>(rules part)"] --> COV
+```
+
+- **Definition** (`matrix_definition.py`): `rows` (record type, sub-type, a rule's `applies_when` tree) and one to five `levels`, each a target set, a link-type set, a direction (`outgoing`, `incoming`, `either`) and an optional project limit. Ownership follows the rules: profiles accumulate (contribution `traceability_matrices`), a project's own replace the nearest ancestor's, hide and restore (`traceability_matrix` tombstones), never an Enforced profile's. The built-in **Requirements to actions** has a fixed id and can be hidden.
+- **Widened scope.** Each project's records are walked and judged from that project's position; the walks share the request project's naming scope, and a record whose expansion cannot differ between walks is expanded once (`matrix_view.Expanded`).
+- **Two scopes.** Naming (`NamingScope`) is the Links panel's rule: only records the viewer may open are named, others are counted per cell. Counting (`CountingScope`) is rule status's rule: same-project links all count, links into related projects follow `cross_project.view_for`. Related projects are reached only while `cross_project_traceability` is on.
+- **API** (`/api/v1/projects/{id}/modules/traceability`): `matrices` (CRUD, `restore`, `{id}/hide`, `options`), `matrices/{id}/view` and `matrix-view` (ad hoc), `matrices/{id}/export` and `matrix-export` (`csv`, `pdf`, `docx`, `html`, `odt`, `xlsx`, `ods`; `layout=chain|grid`), `status/{type}` (`status`, `sort`, `order`, `limit`, `offset`, `project_scope`; a page ordered by code or title judges only its own records), `coverage` (`include=types|matrices` reads one part: each is computed from every link, so the screen asks for them separately). Views and files take the list filter on the first column and `?project_scope=`. A profile's matrices are under `/api/v1/orgs/{id}/modules/traceability/profiles/{profile_id}/matrices`. Files drop a title the personal-data policy withholds and are audited as `traceability_matrix_exported` (counts and keys).
+- **Record list filters** (`RecordListFilter`, `ModuleDefinition.record_list_filters`): `?record_filter=<key>` on every list that takes `services.tags.TagFilter`, the requirements list, record exports, grid and record-list report, with no per-type code. A filter the request project's list does not offer is refused (422). `orphans` is the first: no link to a record that exists and is not archived.
+- **Record columns** (`RecordColumnContributor`, `ModuleDefinition.record_column_contributors`): export-only columns on every record table, the record-list report and the requirements report, added when a listed record uses them (`services/record_extensions.py`). An import recognises them and writes nothing; the bulk edit grid omits them. The link columns are one per link phrase (`links_derives_from`).
+- **For screens:** `GET /api/v1/projects/{id}/records/{type}/extensions?record_id=…` returns the filters the list offers, the contributed columns with their cells, and which filters each record matches. Core reads it for every list, filter panel and record header, so a module needs no frontend code for a filter or a link column.
+
+#### What a module adds to every record list and page (frontend)
+
+| Field of `TierAModuleDefinition` | What it does | Drawn by |
+|---|---|---|
+| `recordListColumns` | `load(projectId, type, ids) -> {id: content}`: a column shown by default where a row has a value | `useOptionalColumns(key, columns, records)`, `useContributedColumns` |
+| `recordDetailCards` | `render({projectId, artefactType, artefactId})` at a card `rank`; the card returns nothing where it does not apply | `DetailLayout record={…}` |
+
+A module can also add a tab to a core project page instead of a navigation entry of its own:
+
+| Field of `TierAModuleDefinition` | What it does | Drawn by |
+|---|---|---|
+| `projectPageTabs` | `{page, key, label, summary, subComponent?, render({projectId})}`: a tab beside the page's own. `key` is the `view` value in the address, unique across modules; `summary` is listed in the navigation entry's tooltip | `ProjectStatusPage` (`page: "project_status"`), `Layout` |
+
+```mermaid
+flowchart LR
+    T["module.ts<br/>projectPageTabs"] --> S["modules/projectPageTabs<br/>module on, part on"]
+    S --> P["ProjectStatusPage: tab strip"]
+    S --> L["Layout: entry shown, tooltip"]
+    U["GET stage-usage<br/>(needs a project role)"] --> P
+    U --> L
+```
+
+A tab is offered while the module is enabled, its sub-component is in effect and the person has a role in the project (the stage usage read refuses anyone without one). A tab is a presentation choice only: the endpoints it reads keep their own gates. Only the selected tab is mounted.
+
+```mermaid
+flowchart LR
+    M["module.ts"] -->|recordListColumns| H["useContributedColumns"]
+    M -->|recordDetailCards| D["DetailLayout"]
+    E["records/{type}/extensions"] --> H
+    E --> F["RecordFilterFields<br/>(in TagFilterField)"]
+    E --> B["RecordTags badge"]
+```
+
+A record list passes `records` to `useOptionalColumns` and `artefactType` to `TagFilterField`; a record page passes `record` to `DetailLayout`. A view computed from links or approvals reads again when `api/recordChanges` signals.
+
+### 4l18. Groups a module requires of projects
+
+A module that requires projects to hold groups registers a `ManagedGroupProvider` (`ModuleDefinition.managed_group_providers`,
+`modules/seams.py`); core `services/managed_grants.py` does the rest and imports no module. Traceability & Governance's
+required groups (`modules/traceability/required_groups.py`, sub-component `required_groups`) are the one user.
+
+```mermaid
+flowchart LR
+    P["Provider: required_groups(project)"] --> R["services/managed_grants<br/>reconcile"]
+    R --> G["Defined project group<br/>(created, renamed)"]
+    R --> W["Role tables<br/>project, module, custom"]
+    R --> M["managed_grants<br/>who owns each row"]
+    W --> B["services/rbac<br/>unchanged resolution"]
+    M --> L["Locks on group and role routes"]
+```
+
+| Provider member | Answers |
+|---|---|
+| `required_groups(db, project)` | The organisation groups and defined project groups the project must hold now, with their roles; empty while the part is off |
+| `has_requirements(db, organization_id)` | Whether reconciliation has anything to do |
+| `portable_ref` / `resolve_ref` | The requirement behind a defined group, in project bundles |
+| `names_requiring_org_group` / `_custom_role` | What blocks deleting an organisation group or custom role |
+| `reach(db, organization_id)` | Where each requirement gives roles: the existing projects, and the open-ended part that brings in later ones (`RequirementReach`) |
+| `authority_checked(db, organization_id)` | Whether the organisation has a person widen a requirement only where they may grant its roles |
+
+**The right to grant.** A route that can widen a requirement, and its preview, run the change inside
+`with managed_grants.grant_authority(db, organization_id, actor):`. Core compares `reach` before and after, ignoring
+what is switched off, and refuses (403) naming the roles and projects the actor may not grant:
+`rbac.may_grant_project_role`, the rule of the project role routes. A change that newly reaches projects created later
+needs `rbac.may_grant_organization_roles`. Narrowing is never checked.
+
+```mermaid
+flowchart LR
+    B["reach before"] --> C["the change"] --> A["reach after"]
+    A --> W{"Roles gained?"}
+    B --> W
+    W -->|no| OK["Saved"]
+    W -->|yes| R{"Actor may grant<br/>each of them?"}
+    R -->|yes| OK
+    R -->|no| X["403, nothing changed"]
+```
+
+- **A module reconciles after its own changes.** Call `sync_organization` or `sync_project` before committing, passing
+  whether a personal access token made the request: a token's change is refused when it would alter access. `preview`
+  runs a change in a rolled-back savepoint and returns what it would do. Core reconciles on project creation, import and
+  move, on every module and sub-component switch, and hourly.
+- **Locks.** A defined group cannot be deleted or have its roles changed; a required organisation group cannot lose a
+  required role. Members of a defined group stay the project's.
+- **Withdrawal** keeps a role granted before the requirement, keeps a defined group and its members, and never leaves a
+  project without a project manager.
+- **Project groups hold module and custom roles** (`project_group_module_roles`, `project_group_custom_role_grants`),
+  resolved by `services/rbac.py`. To list the holders of a project-scoped module role (a notification's recipients), use
+  `rbac.module_role_holder_ids`, which includes both kinds of group; reading `UserModuleRole` alone misses them.
+- **Bundles and template copies** carry a defined group with its requirement and its own roles, never a granted one.
+
+### 4l19. Configuration audit and the organisation audit log
+
+A configuration change writes one audit event whose `detail` holds the values before and after
+(`services.audit.change_detail(before, after, **context)`), so what a control required at a past time can be read from
+the trail alone.
+
+- **Organisation audit log** (`services/org_audit_log.py`, `GET /api/v1/orgs/{id}/audit-log`, permission
+  `view_org_audit_log`): every event of the organisation with no project, plus every event written with
+  `log_event(..., organization_control=True)`. Core names no module.
+- **A module marks an organisation control that names a project** with `organization_control=True`: an exemption, a
+  project's choice, a hidden or restored default, access a requirement gives. Pass `organization_id` too.
+- **A value only the organisation may read** goes under `detail[ORGANIZATION_ONLY_KEY]`; project-level readers strip it
+  (`services.audit.project_detail`).
+- **Never personal data in `detail`** beyond opaque ids. A `ProfileContributor` whose bundle rows carry an address
+  registers `audit_rows` for the deletion event.
+
+### 4l20. Kinds of policy a project defines for itself
+
+An organisation can decide, per kind of policy, whether its projects define their own. Core owns the question
+(`services/project_definitions.py`); a module answers it through `GovernanceSeam.PROJECT_DEFINITION` and names its kinds.
+Traceability & Governance is the one answerer (`modules/traceability/definition_control.py`).
+
+```mermaid
+flowchart TD
+    R["Resolver of a kind<br/>(lifecycle, approval, rules, workflows ...)"] --> E["project_definitions.effective_chain(db, project, kind)"]
+    E --> S["Seam: DefinitionPolicy<br/>restricted, excluded"]
+    S --> C["Organisation control:<br/>setting + exemptions"]
+    E --> W["project_definition_withheld<br/>(a parent's mark)"]
+    E --> O["Owners whose rows take effect"]
+```
+
+| Member | Role |
+|---|---|
+| `ProjectDefinitionKind(key, label, share_permission, owned, item_label, inheritable)` | One kind; `owned(db, project_ids)` returns `{project: item keys}` of the rows a project holds, in a fixed number of reads |
+| `ModuleDefinition.definition_kinds` | A module's kinds (core registers lifecycle settings and stage workflows) |
+| `DefinitionPolicy(restricted, excluded)` | What the seam returns for one project: the kinds it may not define, with whether it inherits, and which members of its chain may not |
+| `effective_chain` | The projects whose own rows take effect, nearest first |
+| `require_may_define` | A write path of a project's own policy calls it first (409); removing a row is never refused |
+
+- **A new kind** registers a `ProjectDefinitionKind`, reads its project rows only along `effective_chain`, calls
+  `require_may_define` in every write path of the project's own rows (API, MCP, import) and decides whether its screen
+  lists a refused project's kept rows as not in effect.
+- **Rows are kept.** Nothing deletes a refused project's rows. A refused project inherits a parent's rows only where the
+  organisation's setting or exemption says so (`inherit`) and the parent has not withheld them
+  (`project_definition_withheld`, on by default).
+- **The hold.** `ModuleHold.source_label` lets a hold name its sources; the control keeps the part of each refused kind on.
+- **Bundles.** The project bundle carries each project's withheld kinds (`definition_withheld`), copied to a project
+  made from a template; the organisation bundle carries the setting and exemptions by project reference.
+
+### 4l21. Governance profiles a project owns
+
+A governance profile (§4l17) is owned by the organisation or by a project (`governance_profiles.project_id`). A project's
+profile has the modes, targets, exemptions, choices and policy kinds of an organisation's, reaches only its owner and the
+projects nested in it, and is subject to the organisation's control over what projects define (§4l20), where it is the kind
+`governance_profile`.
+
+```mermaid
+flowchart LR
+    O["Organisation profile<br/>(project_id null)"] --> RES["profile_resolution"]
+    PP["Project profile<br/>(project_id = owner)"] --> RES
+    RES --> A["applicable_profiles(project):<br/>Enforced, Default, Opt-in;<br/>organisation first, then outermost owner"]
+    CTRL["definition_control:<br/>owners that may not define profiles"] --> RES
+    A --> POL["Every policy kind's resolver"]
+    A --> H["Module hold"]
+    A --> RG["Required groups reach"]
+```
+
+| Member | Role |
+|---|---|
+| `GovernanceProfile.project_id` | The owner; null for the organisation. Names are unique per owner (partial unique indexes) |
+| `profile_resolution.outcome_for(..., blocked)` | A project's profile reaches a project only when its owner is that project or an ancestor and not in `blocked` |
+| `profile_resolution.blocked_owners_of`, `blocked_owners_by_project` | The owners that may not define profiles, for one project or the organisation, from `project_definitions.excluded_owners` and `definition_control.blocked_profile_owners` |
+| `ProjectDefinitionKind.inheritable` | `False` for a kind that reaches children by its own targets: neither `inherit` nor a parent's sharing applies |
+| `profile_access.profile_manager` | The guard of the organisation-prefixed profile routes: the owning project's permission for a project's profile, the organisation's otherwise |
+| `profile_access.require_may_write`, `authority`, `announce` | The kind check, the right-to-grant check (`grant_authority(always=True)` for a project's profile) and the notice every profile write makes |
+| `profiles.notify_reached` | Notifies the project managers of the other projects reached (`governance_profile_changed`) |
+| `GET/POST /projects/{id}/modules/traceability/own-profiles` | A project lists and creates its profiles; every other action uses `/orgs/{org}/modules/traceability/profiles/{id}/...` |
+
+- **Reach.** `all_projects` of a project's profile is the owner and every project nested in it; selected targets and
+  exemptions must lie in that subtree. A moved project stops, or begins, being reached with no write.
+- **Order and naming.** Within a tier the organisation's profiles come first, then projects' with the outermost owner
+  first, then by name; `AppliedProfile.name` and every named source read `Name (Project)` for a project's profile.
+- **Refusal.** While an organisation does not let the owner define profiles, a write to its profile, or of a kind it may not
+  define in it, is a 409; its profiles are kept and never apply; deleting is allowed.
+- **Required groups.** Not carried by a project bundle. Adding one needs the right to grant its roles in every project reached;
+  a profile that reaches projects created later needs it organisation-wide.
+- **Bundles.** A project's own profiles are the project bundle's `governance_own_profiles` (copied to a project made from a
+  template); the organisation bundle's profile list, its targets and exemptions and every project's hidden defaults name
+  organisation profiles only.
+
+### 4l22. Policy files
+
+A governance policy file is the one portable form of an organisation's profiles, or of a project's own profiles and own policy
+(`modules/traceability/policy_file.py`, routes in `policy_file_router.py`). It is JSON because a policy is a tree.
+
+```mermaid
+flowchart LR
+    X["export<br/>GET policy-files/export"] --> FILE["{ format, version, source,<br/>profiles[], own_policies }"]
+    FILE --> PV["preview<br/>POST policy-files/preview"]
+    PV --> PLAN["plan + digest"]
+    PLAN --> AP["apply<br/>POST policy-files/apply<br/>(preview_digest)"]
+    PV -.->|savepoint rolled back| DB[(profiles and rows)]
+    AP -->|savepoint kept| DB
+```
+
+| Member | Role |
+|---|---|
+| `policy_file.export_file` | The file: each profile's name, description, mode, target kind, targets and exemptions by project code, and every contributor's rows by `module:kind` key; a project's file adds `own_policies` |
+| `policy_file.run(..., apply)` | One function for preview and apply: writes through the screens' functions in a savepoint, diffs `export_rows` before and after, returns the `Plan` with its `digest` |
+| `ProfileContributor.row_key` | The identity of a row within a profile, so a changed row is told from a new one |
+| `ProfileContributor.definition_kind` | The organisation's control of what a project defines, checked before a project's profile or own policy takes the kind |
+| `ProfileContributor.org_permission`, `project_permission` | The right a kind needs beside the right to manage the profile; a kind the importer lacks is skipped |
+| `ProfileContributor.export_project`, `import_project` | A project's own rows of the kind, in the profile row shape |
+| `policy_file_schemas.PolicyFile` | The file as untrusted input: format name, version, list and size limits |
+
+- **States.** Each profile, field, target, exemption and row is `create`, `change`, `unchanged`, `refused` or `skipped`
+  (a target or exemption may also be `unmatched`); a changed row carries its values before and after.
+- **Never applied.** On a profile that is Enforced before the import: a changed existing row, a mode change, an exemption.
+  For every profile: a narrower reach (`all_projects` to `selected_projects`) and anything that removes. A row the file lacks
+  is untouched and targets only grow.
+- **Matching.** A file profile goes to the owner's profile of the same name, a profile the person names, or a new one. A
+  project is matched by its code in the organisation (inside the project and its nested projects for a project's import); an
+  unmatched project is listed and left out, so a file never widens a profile. The source project's code in a project's file
+  stands for the destination project.
+- **Rights.** The route needs `manage_org_governance` or `manage_project_governance`. Per kind: the kind's own permission
+  (rules and matrices: the traceability right), the part being switched on, and for a project the organisation's control of
+  what it defines. Required groups are skipped for a project's profile. The right-to-grant check wraps the run and access is
+  reconciled after an apply. A token may export and preview, never apply.
+- **Audit.** `policy_imported` per profile changed (row keys, no values), `own_policy_imported`, and one `imported` and one
+  `exported` event with counts under entity `governance_policy_file`.
+- **A new kind** joins by registering a `ProfileContributor` with `row_key`; a test in `test_governance_policy_files.py` fails for a contributor without one
+  and the file engine names no kind.
+
+### 4l23. Setup files
+
+A module's **setup file** is its configuration as one versioned JSON file made of named sections, exported and imported at the
+organisation and the project level with a preview (`services/setup_files.py`, routes in `routers/setup_files.py`). It carries
+no records (exceptions and other records stay in the bundles) and no secrets. A module opts in with
+`ModuleDefinition.setup_file = SetupFileDefinition(...)` (`modules/seams.py`); core imports nothing from the module.
+
+```mermaid
+flowchart LR
+    X["export<br/>GET setup-files/export"] --> FILE["{ format, version, module, source,<br/>sections{ key: data } }"]
+    FILE --> PV["preview<br/>POST setup-files/preview"]
+    PV --> PLAN["per section: rows by state + digest"]
+    PLAN --> AP["apply<br/>POST setup-files/apply<br/>(preview_digest)"]
+    PV -.->|savepoints rolled back| DB[(configuration)]
+    AP -->|savepoints kept| DB
+```
+
+| Member | Role |
+|---|---|
+| `SetupFileDefinition` | The module's file: the permission atoms that export and import it at each level, its own `sections` in write order, and the `core_sections` it also carries |
+| `SetupSection` | One part: `export(scope)` (portable keys), `apply(scope, data)` (writes through the screens' functions, honours `scope.replace`), `bundle_keys`, `org_permission`/`project_permission`, `allowed`, `sub_component`, `works_when_module_off` |
+| `services.setup_files.run` | One function for preview and apply: per section, checks the right and that the part is on, writes inside a savepoint and classifies each row |
+| `rows_section` / `diff_rows` | A section of keyed rows needs only a reader, a writer, an optional remover and a row key |
+| `services.setup_sections_core` | Sections core registers (`requirement_types`, `lifecycle`, `stage_workflows`) and `vocabulary_section` for any `TypeVocabulary` |
+| `services.setup_module_switches` | The switches section of a module (module and sub-component state, both levels) over `services.module_switches` |
+| `routers.setup_files.routers_for` | The organisation and project routers a module includes in its own routers (so its MCP tools can name them) |
+
+- **File keys.** A section is `<module key>:<key>` or `core:<key>`. A row names projects by code, profiles and types by name and
+  people by email address (a health check runner), never by id.
+- **Merge and replace.** Merge writes what the file names and keeps the rest. Replace also removes, from each imported section,
+  what the file lacks, through the section's own remover; a row the screens would refuse to remove (a type in use, a held
+  switch, an Enforced profile, a workflow a stage follows) is listed as refused and kept. Single-value settings (health,
+  cross-project, group authority, switches) are never reset by replace.
+- **States.** Each section is `update`, `unchanged`, `skipped` (a right the importer lacks, the module or part not switched
+  on), `refused` (the section raised; its writes are rolled back, the others are kept) or `left_out` (the person unticked it).
+  Each row is `create`, `change`, `unchanged`, `remove`, `keep`, `refused` or `skipped`.
+- **Switches.** The module's own switches section works while the module is off (it is what switches it on) and may switch the
+  module and its parts on or off within the organisation's entitlement and floor, with holds and requirements enforced by the
+  same functions as the settings screens (`services.module_switches`). Only a value that differs is written.
+- **Rights.** The route needs the definition's permission; each section also needs its own (`allowed`, `org_permission`,
+  `project_permission`) and its part switched on. A token may export and preview, never apply. A section the importer may not
+  change is left out of an export and named in `omitted`.
+- **Policy.** The Traceability section `policy` is the policy file (§4l22) as one section, with its own plan as `detail` and its
+  per-profile choices in `options["traceability:policy"]`.
+- **Coverage.** `backend/tests/test_governance_setup_files.py` fails when a key in a module's `template_configuration_keys` is
+  named by no section's `bundle_keys`.
+- **Audit.** One `exported` and one `imported` event (`setup_file`) with section keys, states and counts, never values; each
+  write is audited by the function it calls.
 
 ### 4l13. External references on every record
 
@@ -1634,7 +2268,7 @@ flowchart LR
 
 ### 4l9. Baselines: records in a snapshot
 
-A baseline (`baselines`, `baseline_items`) holds more than requirements. `Baseline.kind` is `stage` (written when a stage enters a locked phase; names the stage and, for a component's own track, the component) or `manual` (taken on request, names no stage, approves and locks nothing). A `BaselineItem` has an `item_type`: `requirement` keeps its requirement and version columns, and any other type is a module's registered artefact type carrying a JSON `snapshot`. A module opts a type in with `ModuleDefinition.baseline_snapshots[type] = BaselineSnapshotProvider(snapshot, permission)`; it writes no table, route or core code.
+A baseline (`baselines`, `baseline_items`) holds more than requirements. `Baseline.kind` is `stage` (written when a stage enters a locked phase; names the stage and, for a component's own track, the component) or `manual` (taken on request, names no stage, approves and locks nothing). A `BaselineItem` has an `item_type`: `requirement` keeps its requirement and version columns, and any other type is a module's registered artefact type carrying a JSON `snapshot`. A module opts a type in with `ModuleDefinition.baseline_snapshots[type] = BaselineSnapshotProvider(snapshot, ids, permission)`; it writes no table, route or core code. `snapshot` builds each record's content; `ids` returns the same records as ids only, which is all a baseline check, its preview and Governance Health read, so checks never pay for content and only the records they covered are stored.
 
 ```mermaid
 flowchart LR
@@ -2932,7 +3566,7 @@ reportViews: {
 
 ### Tier A — installed (the primary path)
 
-A first-party module ships default-exported route components and registers
+A first-party module ships its route components and registers
 them in its own `frontend/src/modules/<key>/module.ts` — **not** a hand-edit
 to a shared registry file. `frontend/src/modules/registry.ts` auto-discovers
 every such file at build time (`import.meta.glob('./*/module.ts', { eager:
@@ -2947,8 +3581,16 @@ modules physically under `frontend/src/modules/*` — a third-party
 own registration mechanism, not built yet (no third-party Tier A module
 exists).
 
+A `module.ts` is part of the first page load, so it loads each page, panel and
+dialog with `lazyComponent` (`frontend/src/utils/lazyComponent.ts`) and never
+imports one statically. Only what is on screen before any page is, such as a
+nav rail entry, is imported directly.
+
 ```ts
 // frontend/src/modules/compliance/module.ts
+const ComplianceHomePage = lazyComponent(() => import("./ComplianceHomePage"), "ComplianceHomePage");
+const ComplianceAdminPanel = lazyComponent(() => import("./ComplianceAdminPanel"), "ComplianceAdminPanel");
+
 export const moduleDefinition: TierAModuleDefinition = {
   key: "compliance",             // must match the backend ModuleDefinition.key
   routes: [
@@ -3460,6 +4102,12 @@ McpToolDefinition(
     ],
 )
 ```
+
+A body parameter whose value may be an explicit JSON `null` (it clears a field or follows an ancestor)
+declares `"nullable": True`; `mcp-server` then offers `null` in its schema and sends it. Any other
+parameter given `null` is treated as left out. A `uuid`, `date` or `datetime` type is offered to clients as
+a formatted `string`. `backend/tests/test_module_mcp_tool_params.py` fails a scalar parameter described as
+taking `null` that is not `nullable`.
 
 The manifest builder (`GET /api/v1/system/modules/mcp-tools`, normal
 bearer-token authentication, no exemption) turns this into a real tool

@@ -29,7 +29,7 @@ from app.modules.compliance.tests.test_project_compliance_api import (
     _publish_version,
     _setup_published_standard_with_tree,
 )
-from tests.conftest import auth_headers, create_org_user, create_project, login
+from tests.conftest import auth_headers, create_org_admin_in, create_org_user, create_project, login
 
 # --- Small helpers -----------------------------------------------------------------
 
@@ -232,11 +232,9 @@ def test_mapping_cross_org_requirement_is_404_not_403(client, admin_token, org_i
     _standard, _version, parent, _child, _pa, _ca = _setup_published_standard_with_tree(client, admin_token, org_id)
     relationship_type = _create_relationship_type(client, admin_token, org_id)
 
-    other_org = client.post(
-        "/api/v1/orgs", json={"name": "Other Compliance Org"}, headers=auth_headers(admin_token)
-    ).json()
+    other_org, other_token = create_org_admin_in(client, admin_token, "Other Compliance Org")
     other_standard, other_version, other_parent, _oc, _opa, _oca = _setup_published_standard_with_tree(
-        client, admin_token, other_org["id"]
+        client, other_token, other_org["id"]
     )
 
     resp = client.post(

@@ -26,6 +26,7 @@ import {
   Telescope,
   UserRound,
   Users,
+  Waypoints,
 } from "lucide-react";
 
 const ICONS_BY_NAME: Record<string, LucideIcon> = {
@@ -44,6 +45,7 @@ const ICONS_BY_NAME: Record<string, LucideIcon> = {
   target: Target,
   "messages-square": MessagesSquare,
   lightbulb: Lightbulb,
+  waypoints: Waypoints,
 };
 
 /** The generic fallback `nav_icon`'s backend default resolves to (`"puzzle"`), so an unrecognised name (for example a third-party module's) still renders an icon. */

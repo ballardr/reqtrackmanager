@@ -257,7 +257,7 @@ def visible_element_ids(db: Session, viewer: Viewer, element_ids: Iterable[uuid.
 
 
 def is_architecture_org_admin(db: Session, user: User, organization_id: uuid.UUID) -> bool:
-    """Whether the person holds `architecture_org_admin` (organisation admin and server admin compose with it)."""
+    """Whether the person holds `architecture_org_admin` (organisation admin composes with it)."""
     return user_satisfies_module_role(
         db, user, ARCHITECTURE_MODULE_KEY, ARCHITECTURE_ORG_ADMIN_ROLE, organization_id=organization_id, project_id=None,
     )

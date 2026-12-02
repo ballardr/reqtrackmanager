@@ -1,7 +1,11 @@
 import { expect, test } from "@playwright/test";
 
-import { expectTidyStatBlocks, loginAs, openProject, ORG_NAMES, PERSONAS, PROJECT_NAMES } from "../../e2e-workflows/helpers";
-import { createStandardWithVersion, openComplianceStatusTab, selectFilterOption } from "./helpers";
+import { expectTidyStatBlocks, installCleanupHook, loginAs, openProject, ORG_NAMES, PERSONAS, PROJECT_NAMES } from "../../e2e-workflows/helpers";
+import { setUpOrg } from "../stakeholders/helpers";
+import { createPublishedStandardViaApi, createStandardWithVersion, openComplianceStatusTab, selectFilterOption } from "./helpers";
+
+// Deletes the disposable organisation after each test (see deleteOrgOnCleanup).
+installCleanupHook();
 
 /**
  * Job to be done: the org-level Organisation Compliance View + Dashboard (§22/§23): the compliance summary is a
@@ -17,35 +21,17 @@ import { createStandardWithVersion, openComplianceStatusTab, selectFilterOption 
  */
 test.describe("Compliance Module: org compliance view + dashboard", () => {
   test("a non-compliant assessment surfaces on the org-wide dashboard, standards table, and outstanding tab", async ({ page }) => {
-    const suffix = Date.now();
+    // A disposable organisation: its organisation-wide tabs hold only this test's own standard and project.
+    const { suffix, org, project } = await setUpOrg(page, "OcvDash", false, "Compliance");
     const reference = `E2E-ORG-${suffix}`;
     const standardName = `E2E Org Dashboard Standard ${suffix}`;
     const requirementName = `E2E Org Dashboard Requirement ${suffix}`;
 
-    await loginAs(page, PERSONAS.orgAdminAlphaBeta.email);
-
-    // --- Author + publish a standard/version/requirement, via the
-    // top-level `/standards` page (replaces the
-    // old org-admin "Compliance" group entirely).
-    await createStandardWithVersion(page, { orgName: ORG_NAMES.alpha, reference, name: standardName, versionLabel: "v1.0" });
-
-    await page.getByRole("link", { name: "Versions", exact: true }).click();
-    await expect(page.getByRole("button", { name: "v1.0" })).toBeVisible();
-    await page.getByRole("button", { name: "v1.0" }).click();
-    await page.getByRole("button", { name: "Add requirement" }).click();
-    await page.getByLabel("Requirement name").fill(requirementName);
-    await page.getByRole("dialog", { name: "New requirement" }).getByRole("button", { name: "Save" }).click();
-    await expect(page.getByText(requirementName)).toBeVisible();
-
-    await page.getByRole("button", { name: "Publish" }).click();
-    await page.getByRole("dialog", { name: "Publish this version?" }).getByRole("button", { name: "Publish" }).click();
-    // The exact toast text, not a bare "Published" substring: once a standard has more than one version, an
-    // earlier version's nav-rail "Versions" entry also reads "v1.0 (Published)".
-    await expect(page.getByText("Version published.")).toBeVisible();
+    await createPublishedStandardViaApi(page, { orgName: org.name, reference, name: standardName, requirementName });
 
     // --- Assign to Alpha-1 and assess the one requirement Non-Compliant.
     await page.goto("/projects");
-    await openProject(page, PROJECT_NAMES.alpha1);
+    await openProject(page, project.name);
     // exact: true: the project overview's compliance summary tiles are cards whose accessible name contains
     // "Compliance" (a standard's name), which would collide with this nav-rail link under substring matching.
     await page.getByRole("link", { name: "Compliance", exact: true }).click();
@@ -68,8 +54,7 @@ test.describe("Compliance Module: org compliance view + dashboard", () => {
 
     // --- the compliance summary is a widget on the Organisation Overview's built-in dashboard (Compliance is enabled
     //     for the organisation, so the built-in layout includes it): no group click needed.
-    await page.goto("/org-overview");
-    await page.getByRole("link", { name: ORG_NAMES.alpha }).click();
+    await page.goto(`/orgs/${org.id}/overview`);
     await expect(page.getByText("Active compliance standards")).toBeVisible();
     await expect(page.getByText("Overall compliance", { exact: true })).toBeVisible();
 
@@ -79,7 +64,7 @@ test.describe("Compliance Module: org compliance view + dashboard", () => {
     await expect(nonCompliantTile).toBeVisible();
     await nonCompliantTile.click();
     await expect(page).toHaveURL(/\/standards\/by-standard\?org=[^&]+&groupBy=project&state=non_compliant/);
-    const expandProjectButton = page.getByRole("button", { name: `Expand standards for ${PROJECT_NAMES.alpha1}`, exact: true });
+    const expandProjectButton = page.getByRole("button", { name: `Expand standards for ${project.name}`, exact: true });
     await expect(expandProjectButton).toBeVisible();
     await expandProjectButton.click();
     // `getByText` alone would also match this standard's own <option> in the
@@ -98,7 +83,7 @@ test.describe("Compliance Module: org compliance view + dashboard", () => {
     // --- By standard tab: the standard groups the project, and drilling down opens the project's own Compliance
     //     page. The tab is already open from the export step, with the project pivot the summary tile linked to, so
     //     open it afresh from the Standards page.
-    await openComplianceStatusTab(page, "By standard", ORG_NAMES.alpha);
+    await openComplianceStatusTab(page, "By standard", org.name);
 
     // This panel's Export trigger carries its active Standard filter as a query parameter, as the Outstanding
     // tab does (covered in the filter test below).
@@ -114,16 +99,16 @@ test.describe("Compliance Module: org compliance view + dashboard", () => {
     const expandButton = page.getByRole("button", { name: new RegExp(`Expand projects for ${reference}`) });
     await expect(expandButton).toBeVisible();
     await expandButton.click();
-    const projectLink = page.getByRole("link", { name: PROJECT_NAMES.alpha1 });
+    const projectLink = page.getByRole("link", { name: project.name });
     await expect(projectLink).toBeVisible();
     await projectLink.click();
     await expect(page).toHaveURL(/\/projects\/[^/]+\/modules\/compliance$/);
 
     // --- Outstanding tab: the non-compliant requirement is listed,
     //     tagged with the project it belongs to.
-    await openComplianceStatusTab(page, "Outstanding", ORG_NAMES.alpha);
+    await openComplianceStatusTab(page, "Outstanding", org.name);
     await expect(page.getByText(requirementName)).toBeVisible();
-    await expect(page.getByRole("link", { name: PROJECT_NAMES.alpha1 }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: project.name }).first()).toBeVisible();
   });
 
   /**

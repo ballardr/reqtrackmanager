@@ -1,10 +1,13 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 
+import { freshArgs } from "../testing/freshArgs";
 import { buildFileApi } from "../testing/reportFileFixtures";
 import { requiredCaptions } from "../testing/requiredMarkers";
 import { withToast } from "../testing/storybook-helpers";
 import { ReportFileImportDialog } from "./ReportFileImportDialog";
+
+const fakes = freshArgs({ api: () => buildFileApi() });
 
 /**
  * Imports a report file (made by Export as file) as the project's or organisation's own layouts and packs: choose the file
@@ -14,7 +17,8 @@ const meta: Meta<typeof ReportFileImportDialog> = {
   title: "Components/Reports/ReportFileImportDialog",
   component: ReportFileImportDialog,
   decorators: [withToast()],
-  args: { api: buildFileApi(), onClose: fn(), onImported: fn() },
+  beforeEach: fakes.beforeEach,
+  args: { ...fakes.args, onClose: fn(), onImported: fn() },
 };
 export default meta;
 

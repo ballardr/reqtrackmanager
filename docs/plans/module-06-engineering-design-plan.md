@@ -8,7 +8,7 @@ infrastructure (built). Soft dependencies: Decision Management (Module 4) and
 [Module 18](completed/module-18-system-architecture-plan.md) (a Design *describes* an element or
 connection, and its polymorphic baseline is the storage Phase 3 uses);
 [Module 2](module-02-stakeholders-and-personas-plan.md) Phase 3d (the generic custom-field
-kinds Phase 5 reuses); [Module 7](module-07-traceability-and-governance-plan.md) (review
+kinds Phase 5 reuses); [Module 7](completed/module-07-traceability-and-governance-plan.md) (review
 policies and baseline check providers).
 
 **Source:** [future-modules-2026-09-overview.md](completed/future-modules-2026-09-overview.md)
@@ -115,7 +115,7 @@ open-question resolutions below, before Phase 1.
    review (each item answered explicitly) or freeform review commentary
    with these as prompts/guidance only — the former is more auditable but
    heavier to build; recommend freeform-with-prompts initially, since
-   Governance's own review-policy mechanism ([Traceability & Governance](module-07-traceability-and-governance-plan.md) Phase 4) may
+   Governance's own review-policy mechanism ([Traceability & Governance](completed/module-07-traceability-and-governance-plan.md) Phase 4) may
    eventually want to generalise structured review checklists across
    multiple artefact types rather than Design inventing its own.
 8. **Invalidation: an overlay marker, or a new lifecycle status? — raised

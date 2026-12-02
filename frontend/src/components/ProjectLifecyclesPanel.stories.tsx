@@ -2,10 +2,14 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { buildApprovalSeparationApi } from "../testing/approvalSeparationFixtures";
+import { freshArgs } from "../testing/freshArgs";
+import { buildDefinitionsApi, buildProjectDefinitions, buildRefusedStatus } from "../testing/projectDefinitionFixtures";
 import {
   buildDecisionLifecycle, buildLifecyclesApi, buildPainPointLifecycle, buildProjectLifecycles, buildProjectSkip,
 } from "../testing/lifecycleFixtures";
 import { ProjectLifecyclesPanel } from "./ProjectLifecyclesPanel";
+
+const fakes = freshArgs({ api: () => buildLifecyclesApi(), separationApi: () => buildApprovalSeparationApi() });
 
 /**
  * Project Administration, Lifecycles: a checkbox per optional state of each record type, a required state shown locked,
@@ -14,7 +18,8 @@ import { ProjectLifecyclesPanel } from "./ProjectLifecyclesPanel";
 const meta: Meta<typeof ProjectLifecyclesPanel> = {
   title: "Components/ProjectLifecyclesPanel",
   component: ProjectLifecyclesPanel,
-  args: { projectId: "project-1", api: buildLifecyclesApi(), separationApi: buildApprovalSeparationApi() },
+  beforeEach: fakes.beforeEach,
+  args: { projectId: "project-1", ...fakes.args },
 };
 export default meta;
 
@@ -59,6 +64,34 @@ export const AnExemptProjectMayTurnARequiredStateOff: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole("checkbox", { name: "Use Triaged" })).toBeEnabled();
     await expect(canvas.getByText("Exempt from the organisation's requirement")).toBeInTheDocument();
+  },
+};
+
+/** A governance profile's requirement names the profile and stays locked even for a project the organisation exempts. */
+export const AGovernanceProfilesRequirementIsNamedAndLocked: Story = {
+  args: {
+    api: buildLifecyclesApi(buildProjectLifecycles([
+      buildPainPointLifecycle({ required: ["triaged"], required_by_profiles: { triaged: ["Regulated delivery"] }, exempt: true }),
+    ])),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("checkbox", { name: "Use Triaged" })).toBeDisabled();
+    await expect(canvas.getByText("Required by governance profile: Regulated delivery")).toBeInTheDocument();
+  },
+};
+
+/** A governance profile's ban on skipping steps names the profile. */
+export const AGovernanceProfilesBanOnSkippingIsNamed: Story = {
+  args: {
+    api: buildLifecyclesApi(buildProjectLifecycles([buildPainPointLifecycle()], {
+      skip: buildProjectSkip({ forbidden: true, forbidden_by_profiles: ["Regulated delivery"] }),
+    })),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("checkbox", { name: "Allow skipping steps" })).toBeDisabled();
+    await expect(canvas.getByText("Not allowed by governance profile: Regulated delivery")).toBeInTheDocument();
   },
 };
 
@@ -165,5 +198,22 @@ export const WithoutPermissionSkippingStepsIsReadOnly: Story = {
   args: { api: buildLifecyclesApi(buildProjectLifecycles([buildPainPointLifecycle()], { can_manage: false })) },
   play: async ({ canvasElement }) => {
     await expect(await within(canvasElement).findByRole("checkbox", { name: "Allow skipping steps" })).toBeDisabled();
+  },
+};
+
+/** Where the organisation does not allow the project its own, the boxes are locked and its choice can only be removed. */
+export const NotAllowedToDefineItsOwn: Story = {
+  args: {
+    api: buildLifecyclesApi(buildProjectLifecycles([buildPainPointLifecycle({ own_disabled: ["triaged"] })])),
+    definitionsApi: buildDefinitionsApi(buildProjectDefinitions([
+      buildRefusedStatus({ kind: "lifecycle", label: "lifecycle settings" }),
+    ])),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByRole("checkbox", { name: "Use Triaged" })).toBeDisabled());
+    await expect(canvas.getByText(/does not allow this project to define its own lifecycle settings/)).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: /Remove this project's own choice for Pain Point/i }));
+    await waitFor(() => expect(args.api!.setProject).toHaveBeenCalledWith("project-1", "pain_point", null));
   },
 };

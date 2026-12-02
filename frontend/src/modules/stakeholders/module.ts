@@ -1,33 +1,10 @@
 import { createElement } from "react";
 
-import { ProjectScoringSettings } from "../../components/ProjectScoringSettings";
-import { ScoringSchemeEditor } from "../../components/ScoringSchemeEditor";
 import type { TierAModuleDefinition } from "../types";
 import { NEED_STATUS_LABEL, PERSONA_STATUS_LABEL, STAKEHOLDER_STATUS_LABEL } from "./types";
-import {
-  CreateEngagementDialog, CreateFindingDialog, CreateNeedDialog, CreatePersonaDialog, CreateStakeholderDialog,
-  CreateStakeholderGroupDialog,
-} from "./CreateLinkedRecordDialogs";
-import { EngagementDetailPage } from "./EngagementDetailPage";
-import { EngagementStalenessReportView } from "./EngagementStalenessReportView";
-import { NeedDetailPage } from "./NeedDetailPage";
-import { NeedsPage } from "./NeedsPage";
-import { OrgPersonasPanel } from "./OrgPersonasPanel";
-import { OrgPersonaTypesPanel } from "./OrgPersonaTypesPanel";
-import { OrgStakeholdersPanel } from "./OrgStakeholdersPanel";
-import { OrgStakeholderTypesPanel } from "./OrgStakeholderTypesPanel";
-import { PersonaDetailPage } from "./PersonaDetailPage";
-import { PowerInterestGridReportView } from "./PowerInterestGridReportView";
-import { PeoplePage } from "./PeoplePage";
-import { PeopleRedirect } from "./PeopleRedirect";
-import { ProjectEngagementsPage } from "./ProjectEngagementsPage";
-import { ProjectPersonaTypesPanel } from "./ProjectPersonaTypesPanel";
-import { ProjectStakeholderTypesPanel } from "./ProjectStakeholderTypesPanel";
-import { ProjectStakeholderGroupsPage } from "./ProjectStakeholderGroupsPage";
-import { StakeholderDetailPage } from "./StakeholderDetailPage";
 import { ORG_PERSONAS_SECTION_KEY, ORG_STAKEHOLDER_GROUPS_SECTION_KEY, ORG_STAKEHOLDERS_SECTION_KEY } from "./orgResourceKeys";
-import { StakeholderGroupsPanel } from "./StakeholderGroupsPanel";
 import { STAKEHOLDER_SCORING_SCHEME } from "./useStakeholderScheme";
+import { lazyComponent } from "../../utils/lazyComponent";
 
 /**
  * Module: modules/stakeholders/module
@@ -53,6 +30,33 @@ import { STAKEHOLDER_SCORING_SCHEME } from "./useStakeholderScheme";
  *   `ScoringSchemeEditor` (organisation) and `ProjectScoringSettings` (project), as Context & Strategy does for Pain
  *   Point scoring.
  */
+
+const ProjectScoringSettings = lazyComponent(() => import("../../components/ProjectScoringSettings"), "ProjectScoringSettings");
+const ScoringSchemeEditor = lazyComponent(() => import("../../components/ScoringSchemeEditor"), "ScoringSchemeEditor");
+const CreateEngagementDialog = lazyComponent(() => import("./CreateLinkedRecordDialogs"), "CreateEngagementDialog", { loading: () => null });
+const CreateFindingDialog = lazyComponent(() => import("./CreateLinkedRecordDialogs"), "CreateFindingDialog", { loading: () => null });
+const CreateNeedDialog = lazyComponent(() => import("./CreateLinkedRecordDialogs"), "CreateNeedDialog", { loading: () => null });
+const CreatePersonaDialog = lazyComponent(() => import("./CreateLinkedRecordDialogs"), "CreatePersonaDialog", { loading: () => null });
+const CreateStakeholderDialog = lazyComponent(() => import("./CreateLinkedRecordDialogs"), "CreateStakeholderDialog", { loading: () => null });
+const CreateStakeholderGroupDialog = lazyComponent(() => import("./CreateLinkedRecordDialogs"), "CreateStakeholderGroupDialog", { loading: () => null });
+const EngagementDetailPage = lazyComponent(() => import("./EngagementDetailPage"), "EngagementDetailPage");
+const EngagementStalenessReportView = lazyComponent(() => import("./EngagementStalenessReportView"), "EngagementStalenessReportView");
+const NeedDetailPage = lazyComponent(() => import("./NeedDetailPage"), "NeedDetailPage");
+const NeedsPage = lazyComponent(() => import("./NeedsPage"), "NeedsPage");
+const OrgPersonasPanel = lazyComponent(() => import("./OrgPersonasPanel"), "OrgPersonasPanel");
+const OrgPersonaTypesPanel = lazyComponent(() => import("./OrgPersonaTypesPanel"), "OrgPersonaTypesPanel");
+const OrgStakeholdersPanel = lazyComponent(() => import("./OrgStakeholdersPanel"), "OrgStakeholdersPanel");
+const OrgStakeholderTypesPanel = lazyComponent(() => import("./OrgStakeholderTypesPanel"), "OrgStakeholderTypesPanel");
+const PersonaDetailPage = lazyComponent(() => import("./PersonaDetailPage"), "PersonaDetailPage");
+const PowerInterestGridReportView = lazyComponent(() => import("./PowerInterestGridReportView"), "PowerInterestGridReportView");
+const PeoplePage = lazyComponent(() => import("./PeoplePage"), "PeoplePage");
+const PeopleRedirect = lazyComponent(() => import("./PeopleRedirect"), "PeopleRedirect");
+const ProjectEngagementsPage = lazyComponent(() => import("./ProjectEngagementsPage"), "ProjectEngagementsPage");
+const ProjectPersonaTypesPanel = lazyComponent(() => import("./ProjectPersonaTypesPanel"), "ProjectPersonaTypesPanel");
+const ProjectStakeholderTypesPanel = lazyComponent(() => import("./ProjectStakeholderTypesPanel"), "ProjectStakeholderTypesPanel");
+const ProjectStakeholderGroupsPage = lazyComponent(() => import("./ProjectStakeholderGroupsPage"), "ProjectStakeholderGroupsPage");
+const StakeholderDetailPage = lazyComponent(() => import("./StakeholderDetailPage"), "StakeholderDetailPage");
+const StakeholderGroupsPanel = lazyComponent(() => import("./StakeholderGroupsPanel"), "StakeholderGroupsPanel");
 
 /** The Persona and Stakeholder settings share one expandable entry in the project and organisation admin menus. */
 const STAKEHOLDER_ADMIN_GROUP = { key: "stakeholders", label: "Personas and Stakeholders" };

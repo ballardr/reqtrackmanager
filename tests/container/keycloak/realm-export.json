@@ -9,6 +9,7 @@
   ],
   "users": [
     {
+      "id": "67562934-fb6c-415c-927f-7b94449f17fa",
       "username": "sso-admin@example.com",
       "email": "sso-admin@example.com",
       "emailVerified": true,
@@ -21,6 +22,7 @@
       "groups": ["/reqtrack-org-admins"]
     },
     {
+      "id": "d5c3704d-8c1f-4622-b617-ff2d2b9a3eec",
       "username": "sso-member@example.com",
       "email": "sso-member@example.com",
       "emailVerified": true,

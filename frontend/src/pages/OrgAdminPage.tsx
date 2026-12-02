@@ -1,4 +1,5 @@
 import { useMutation } from "../hooks/useMutation";
+import { useOrgDelegate } from "../hooks/useOrgDelegate";
 import { useOptionalColumns } from "../hooks/useOptionalColumns";
 import { useTableSort } from "../hooks/useTableSort";
 import { instantOf, type SortValue } from "../utils/sortRows";
@@ -24,6 +25,7 @@ import type {
   ModuleRoleDefinition,
   OrgAdvancedSettings,
   OrgGroup,
+  ModuleUse,
   OrgModule,
   OrgModuleSubComponent,
   OrgMergePreviewResult,
@@ -60,6 +62,7 @@ import { Tooltip } from "../components/Tooltip";
 import { AddToGroupControl } from "../components/AddToGroupControl";
 import { CollapsibleSection } from "../components/CollapsibleSection";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { ModuleSwitchOffDialog } from "../components/ModuleUseWarning";
 import { SendPasswordResetDialog } from "../components/SendPasswordResetDialog";
 import { GroupInUseDialog } from "../components/GroupInUseDialog";
 import { DefinitionList } from "../components/DefinitionList";
@@ -72,6 +75,7 @@ import { FilterSelect } from "../components/FilterSelect";
 import { ImportConflictPanel } from "../components/ImportConflictPanel";
 import { StageWorkflowsPanel } from "../components/StageWorkflowsPanel";
 import { LinkTypesPanel } from "../components/LinkTypesPanel";
+import { OrgAuditLogPanel } from "../components/OrgAuditLogPanel";
 import { Modal } from "../components/Modal";
 import { OrganisationDetailsPanel } from "../components/OrganisationDetailsPanel";
 import { OrgUsageTable } from "../components/OrgUsageTable";
@@ -92,6 +96,7 @@ import { OrgLifecyclesPanel } from "../components/OrgLifecyclesPanel";
 import { PersonalDataPolicyPanel } from "../components/PersonalDataPolicyPanel";
 import { ProjectCodePolicyPanel } from "../components/ProjectCodePolicyPanel";
 import { OrgExternalSystemsPanel } from "../components/ExternalSystemsPanels";
+import { OrgRequirementTypesPanel } from "../components/RequirementTypesPanels";
 import { RecordCodePrefixPanel } from "../components/RecordCodePrefixPanel";
 import { RequirementAliasSettingsPanel } from "../components/RequirementAliasSettingsPanel";
 import type { ResourceMenuGroupDef } from "../components/ResourceMenu";
@@ -146,6 +151,8 @@ const CORE_ORG_ADMIN_GROUP_KEYS = [
   "policies",
   // Fine-Grained Access Control (core): custom-role definition (ORG_ADMIN-only) and the broader `grant_roles` assignment surface, "Role Management".
   "role-management",
+  // Listed only for a person who may read it (`view_org_audit_log`).
+  "audit-log",
 ] as const;
 type CoreOrgAdminGroupKey = (typeof CORE_ORG_ADMIN_GROUP_KEYS)[number];
 
@@ -231,6 +238,10 @@ export function OrgAdminPage() {
   const orgLabelCap = useOrgLabelCapitalized();
   const orgLabelPlural = useOrgLabelPlural();
   const [org, setOrg] = useState<Organization | null>(null);
+  // What the caller may manage, and for someone who is not an administrator the modules the organisation can use: a
+  // delegate is offered the sections their rights reach (`useOrgDelegate`).
+  const delegate = useOrgDelegate(orgId);
+  const canReadAuditLog = delegate.access?.permissions?.includes("view_org_audit_log") ?? false;
   const [loadError, setLoadError] = useState<string | null>(null);
   const [degradedOrgName, setDegradedOrgName] = useState<string | null>(null);
   const [joinError, setJoinError] = useState<string | null>(null);
@@ -303,6 +314,8 @@ export function OrgAdminPage() {
   // The organisation's enable/disable choice among modules it is entitled to. Fetched in the same try/catch-403 block as `advanced` above
   // (non-admins do not see the section); `[]` until it resolves or when no module is registered.
   const [modules, setModules] = useState<OrgModule[]>([]);
+  // A switch-off awaiting confirmation because something keeps the module or part on in some projects.
+  const [switchOff, setSwitchOff] = useState<{ what: string; filterValue: string; use: ModuleUse; apply: () => Promise<void> } | null>(null);
   // Each module's declared sub-components keyed by `module_key`, fetched with `modules`. `GET .../subcomponents` returns `[]` for a module
   // with none, so it is called for every module.
   const [orgModuleSubComponents, setOrgModuleSubComponents] = useState<Record<string, OrgModuleSubComponent[]>>({});
@@ -1207,6 +1220,30 @@ export function OrgAdminPage() {
     }
   }
 
+  /**
+   * Switching a module or part off asks first when something keeps it on in some projects, naming what does.
+   *
+   * @param what The name shown in the question.
+   * @param moduleKey The module.
+   * @param subcomponentKey The part, or `null` for the module itself.
+   * @param availability The chosen availability.
+   * @param apply Saves the choice.
+   */
+  async function chooseAvailability(
+    what: string, moduleKey: string, subcomponentKey: string | null, availability: ModuleAvailability, apply: () => Promise<void>,
+  ) {
+    if (availability !== "off" || !orgId) return apply();
+    try {
+      const query = subcomponentKey ? `?subcomponent_key=${encodeURIComponent(subcomponentKey)}` : "";
+      const use = await api.get<ModuleUse>(`/api/v1/orgs/${orgId}/modules/${moduleKey}/use-summary${query}`);
+      if (use.kept_on_by.length === 0) return apply();
+      const filterValue = subcomponentKey ? `${moduleKey}:${subcomponentKey}` : moduleKey;
+      setSwitchOff({ what, filterValue, use, apply });
+    } catch (err) {
+      showToast(toErrorMessage(err, strings.common.error), "error");
+    }
+  }
+
   // One availability choice is one PUT of both levers (`enabled` + `default_project_enabled`), patched into local state, with a toast.
   async function setModuleAvailability(moduleKey: string, availability: ModuleAvailability) {
     try {
@@ -1227,10 +1264,9 @@ export function OrgAdminPage() {
         `/api/v1/orgs/${orgId}/modules/${moduleKey}/subcomponents/${subcomponentKey}`,
         fromModuleAvailability(availability),
       );
-      setOrgModuleSubComponents((prev) => ({
-        ...prev,
-        [moduleKey]: (prev[moduleKey] ?? []).map((s) => (s.subcomponent_key === subcomponentKey ? updated : s)),
-      }));
+      // A sub-component that requires this one changes state with it, so the module's whole list is read again.
+      const subs = await api.get<OrgModuleSubComponent[]>(`/api/v1/orgs/${orgId}/modules/${moduleKey}/subcomponents`);
+      setOrgModuleSubComponents((prev) => ({ ...prev, [moduleKey]: subs }));
       showToast(strings.orgAdmin.moduleAvailabilityToast(updated.name, MODULE_AVAILABILITY_LABEL[availability]));
     } catch (err) {
       showToast(toErrorMessage(err, strings.common.error), "error");
@@ -1648,11 +1684,15 @@ export function OrgAdminPage() {
   // Every enabled installed module's `orgAdminSections` (`modules/types.ts`), flattened: the dynamic tail merged onto the ten core groups.
   // Filtered by this organisation's module enablement (`modules`, from `GET /orgs/{id}/modules`), not merely installed, so disabling a module
   // removes its navigation entries.
-  const enabledModuleKeys = new Set(modules.filter((m) => m.enabled).map((m) => m.module_key));
+  // The administrator's module list is theirs alone; a delegate's comes from the member-readable one.
+  const enabledModuleKeys = new Set(
+    delegate.active ? delegate.moduleKeys : modules.filter((m) => m.enabled).map((m) => m.module_key),
+  );
   const coreGroupKeys: readonly string[] = CORE_ORG_ADMIN_GROUP_KEYS;
   const moduleAdminSections = installedModules
     .filter((m) => enabledModuleKeys.has(m.key))
     .flatMap((m) => (m.orgAdminSections ?? []).filter((section) => {
+      if (delegate.active) return delegate.offers(m.key, section);
       // A section tied to a sub-component is left out once that sub-component is known to be off for the organisation.
       const subs = orgModuleSubComponents[m.key];
       return !section.subComponent || !subs || subs.some((s) => s.subcomponent_key === section.subComponent && s.enabled);
@@ -1685,6 +1725,9 @@ export function OrgAdminPage() {
     { key: "messages", label: strings.announcements.heading, href: `/orgs/${orgId}/admin/messages` },
     { key: "policies", label: strings.policies.heading, href: `/orgs/${orgId}/admin/policies` },
     { key: "role-management", label: strings.orgAdmin.groupRoleManagement, href: `/orgs/${orgId}/admin/role-management` },
+    ...(canReadAuditLog
+      ? [{ key: "audit-log", label: strings.orgAuditLog.heading, href: `/orgs/${orgId}/admin/audit-log` }]
+      : []),
     ...buildAdminMenuEntries(moduleAdminSections, adminBasePath),
   ];
   // The active entry is a core group key or a module section key; the menu opens the group holding a section.
@@ -2474,6 +2517,10 @@ export function OrgAdminPage() {
               />
             </CollapsibleSection>
 
+            <CollapsibleSection sectionKey="orgAdmin.requirementTypes" title={strings.requirementTypes.heading} help={strings.requirementTypes.orgHelp}>
+              <OrgRequirementTypesPanel orgId={org.id} />
+            </CollapsibleSection>
+
             <CollapsibleSection sectionKey="orgAdmin.externalSystems" title={strings.externalSystems.heading} help={strings.externalSystems.orgHelp}>
               <OrgExternalSystemsPanel orgId={org.id} />
             </CollapsibleSection>
@@ -2983,7 +3030,9 @@ export function OrgAdminPage() {
                           value={toModuleAvailability(m.enabled, m.default_project_enabled)}
                           disabled={disabled}
                           label={strings.orgAdmin.moduleAvailabilityLabel(m.name)}
-                          onChange={(next) => setModuleAvailability(m.module_key, next)}
+                          onChange={(next) => void chooseAvailability(
+                            m.name, m.module_key, null, next, () => setModuleAvailability(m.module_key, next),
+                          )}
                         />
                       ),
                       subSummary: strings.orgAdmin.moduleSubComponentsSummary(
@@ -2992,12 +3041,16 @@ export function OrgAdminPage() {
                       subItems: subComponents.map((sub) => ({
                         key: sub.subcomponent_key,
                         name: sub.name,
+                        hint: sub.blocked_by.length > 0 ? strings.common.moduleSubComponentBlocked(sub.blocked_by) : undefined,
                         control: (
                           <ModuleAvailabilitySelect
                             value={toModuleAvailability(sub.enabled, sub.default_project_enabled)}
                             disabled={disabled || !m.enabled}
                             label={strings.orgAdmin.moduleSubComponentAvailabilityLabel(m.name, sub.name)}
-                            onChange={(next) => setSubComponentAvailability(m.module_key, sub.subcomponent_key, next)}
+                            onChange={(next) => void chooseAvailability(
+                              sub.name, m.module_key, sub.subcomponent_key, next,
+                              () => setSubComponentAvailability(m.module_key, sub.subcomponent_key, next),
+                            )}
                           />
                         ),
                       })),
@@ -3006,7 +3059,27 @@ export function OrgAdminPage() {
                 />
               )}
             </CollapsibleSection>
+            {switchOff && orgId && (
+              <ModuleSwitchOffDialog
+                what={switchOff.what}
+                organizationId={orgId}
+                filterValue={switchOff.filterValue}
+                use={switchOff.use}
+                onCancel={() => setSwitchOff(null)}
+                onConfirm={() => {
+                  const pending = switchOff;
+                  setSwitchOff(null);
+                  void pending.apply();
+                }}
+              />
+            )}
           </div>
+        )}
+
+        {activeGroup === "audit-log" && orgId && (
+          <CollapsibleSection sectionKey="orgAdmin.auditLog" collapsible={false} title={strings.orgAuditLog.heading} help={strings.orgAuditLog.headingHelp}>
+            <OrgAuditLogPanel orgId={orgId} />
+          </CollapsibleSection>
         )}
 
         {activeGroup === "role-management" && (

@@ -20,7 +20,6 @@
     "python:quickjs-ng": {"licence": "MIT", "evidence": "Packaged LICENSE is the MIT text (quickjs-ng and the binding's author); the metadata names no licence."},
     "python:cssselect2": {"licence": "BSD-3-Clause", "evidence": "Packaged LICENSE file is the BSD 3-Clause text; the metadata names no clause count."},
     "python:jinja2": {"licence": "BSD-3-Clause", "evidence": "Packaged LICENSE.txt is the BSD 3-Clause text (Pallets); the metadata gives only the BSD classifier."},
-    "python:passlib": {"licence": "BSD-3-Clause", "evidence": "Packaged LICENSE states the BSD licence with a no-endorsement clause (three clauses); the metadata says only BSD."},
     "python:psycopg2-binary": {"licence": "LGPL-3.0-or-later WITH openvpn-openssl-exception", "evidence": "Packaged LICENSE: LGPL version 3 or later with a special exception for linking with OpenSSL."},
     "python:pyperclip": {"licence": "BSD-3-Clause", "evidence": "Packaged LICENSE.txt is the BSD 3-Clause text; the metadata names no licence."},
     "python:python-dateutil": {"licence": "Apache-2.0 AND BSD-3-Clause", "evidence": "Packaged LICENSE: Apache 2.0 for newer contributions, BSD 3-Clause for earlier ones; the metadata says only Dual License."},

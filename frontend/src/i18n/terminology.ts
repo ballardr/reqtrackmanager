@@ -80,15 +80,26 @@ function resolveToken(spec: TokenSpec, terminology: Record<string, string>): str
 }
 
 /**
+ * Whether a term takes "an": an abbreviation by the sound of its first letter's name ("an ECR"), a word by its first
+ * vowel, except where that vowel sounds as "you" or "won" ("a user story", "a one-off").
+ */
+function takesAn(word: string): boolean {
+  if (/^[A-Z]{2}/.test(word)) return /^[AEFHILMNORSX]/.test(word);
+  return /^[aeiou]/i.test(word) && !/^(eu|one\b|uni|use|usu|uti)/i.test(word);
+}
+
+/**
  * Substitutes every recognised `{token}` in `value` for the project's resolved terminology. Tokens not in
  * `TOKEN_MAP` (the `{org}`/`{name}`/`{email}` call-site placeholders substituted with `.replace()`) are left
- * untouched, so the two conventions compose.
+ * untouched, so the two conventions compose. An "a" or "an" written before a token agrees with the substituted term.
  */
 export function applyTerminology(value: string, terminology: Record<string, string>): string {
   if (!value.includes("{")) return value;
-  return value.replace(/\{([a-zA-Z]+)\}/g, (match, token: string) => {
+  return value.replace(/(\b[Aa]n? )?\{([a-zA-Z]+)\}/g, (match, article: string | undefined, token: string) => {
     const spec = TOKEN_MAP[token];
-    return spec ? resolveToken(spec, terminology) : match;
+    if (!spec) return match;
+    const word = resolveToken(spec, terminology);
+    return article ? `${article[0]}${takesAn(word) ? "n" : ""} ${word}` : word;
   });
 }
 

@@ -97,6 +97,20 @@ def test_parse_module_tool_manifest_maps_param_fields():
     assert param.required is True
 
 
+def test_input_schema_uses_only_json_schema_types():
+    """A client that validates tool schemas refuses a property typed `uuid`; the aliases map to formatted strings."""
+    params = tuple(
+        srv._ModuleToolParam(name=n, type=t, required=False, description="d", location="body")
+        for n, t in (("a", "uuid"), ("b", "string"), ("c", "date"), ("d", "datetime"), ("e", "array"), ("f", "mystery"))
+    )
+    props = srv._json_schema_for_params(params)["properties"]
+    assert props["a"] == {"type": "string", "format": "uuid", "description": "d"}
+    assert props["b"] == {"type": "string", "description": "d"}
+    assert props["c"]["format"] == "date" and props["d"]["format"] == "date-time"
+    assert props["e"]["type"] == "array"
+    assert "type" not in props["f"]
+
+
 @pytest.mark.asyncio
 async def test_apply_manifest_registers_a_get_tool():
     specs = srv._parse_module_tool_manifest([_manifest_entry()])
@@ -157,6 +171,33 @@ async def test_declarative_tool_url_encodes_path_params_and_maps_query_and_body(
     assert args[1] == "/api/v1/orgs/org%2F..%2Fevil/modules/fixture/things"
     assert kwargs["params"] == {"search": "q"}
     assert kwargs["json"] == {"name": "widget"}
+
+
+@pytest.mark.asyncio
+async def test_nullable_body_param_sends_an_explicit_null_and_others_drop_it(monkeypatch):
+    """`null` clears a field or follows an ancestor: a nullable body parameter sends it, any other drops it."""
+    monkeypatch.setattr(srv, "MCP_WRITES_ENABLED", True)
+    entry = _manifest_entry(
+        name="fixture_set_policy", method="PUT", mutates=True,
+        params=[
+            {"name": "organization_id", "type": "uuid", "required": True, "in": "path"},
+            {"name": "settings", "type": "object", "required": False, "in": "body", "nullable": True},
+            {"name": "label", "type": "string", "required": False, "in": "body"},
+        ],
+        path_template="/api/v1/orgs/{organization_id}/modules/fixture/policy",
+    )
+    srv._apply_module_tool_manifest(srv._parse_module_tool_manifest([entry]))
+    tool = await srv.mcp.get_tool("fixture_set_policy")
+    schema = tool.parameters["properties"]
+    assert schema["settings"]["anyOf"] == [{"type": "object"}, {"type": "null"}]
+    assert schema["label"]["type"] == "string"
+
+    org = "00000000-0000-0000-0000-000000000001"
+    with patch.object(srv, "_call_backend", new=AsyncMock(return_value=_FakeResponse(200, {}))) as mock_call:
+        await tool.run({"organization_id": org, "settings": None, "label": None})
+        assert mock_call.call_args.kwargs["json"] == {"settings": None}
+        await tool.run({"organization_id": org})
+        assert mock_call.call_args.kwargs["json"] is None
 
 
 @pytest.mark.asyncio

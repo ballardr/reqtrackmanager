@@ -109,6 +109,23 @@ def build(db: Session, project: Project) -> dict[str, list[SnapshotEntry]]:
     return result
 
 
+def _ids_of(model: Any):
+    """The provider's `ids` for one type: the records `build` captures, read as ids only."""
+
+    def ids(db: Session, project: Project, context: BaselineSnapshotContext) -> list[UUID]:
+        if context.component_id is not None:
+            return []
+        return list(db.scalars(select(model.id).where(model.project_id == project.id, model.is_archived.is_(False))))
+
+    return ids
+
+
+def _provider(artefact_type: str, permission: str) -> BaselineSnapshotProvider:
+    return BaselineSnapshotProvider(
+        snapshot=_snapshot_of(artefact_type), ids=_ids_of(_SECTIONS[artefact_type][1]), permission=permission,
+    )
+
+
 def _snapshot_of(artefact_type: str):
     """The provider function for one type: it reads (or reuses) the whole-project snapshot and returns its share."""
 
@@ -125,12 +142,8 @@ def _snapshot_of(artefact_type: str):
 
 
 SNAPSHOT_PROVIDERS: dict[str, BaselineSnapshotProvider] = {
-    ELEMENT_ARTEFACT_TYPE: BaselineSnapshotProvider(snapshot=_snapshot_of(ELEMENT_ARTEFACT_TYPE), permission=ELEMENT_MANAGE_PERMISSION),
-    CONNECTION_ARTEFACT_TYPE: BaselineSnapshotProvider(
-        snapshot=_snapshot_of(CONNECTION_ARTEFACT_TYPE), permission=CONNECTION_MANAGE_PERMISSION,
-    ),
-    DIAGRAM_ARTEFACT_TYPE: BaselineSnapshotProvider(snapshot=_snapshot_of(DIAGRAM_ARTEFACT_TYPE), permission=DIAGRAM_MANAGE_PERMISSION),
-    STATE_MACHINE_ARTEFACT_TYPE: BaselineSnapshotProvider(
-        snapshot=_snapshot_of(STATE_MACHINE_ARTEFACT_TYPE), permission=STATE_MACHINE_MANAGE_PERMISSION,
-    ),
+    ELEMENT_ARTEFACT_TYPE: _provider(ELEMENT_ARTEFACT_TYPE, ELEMENT_MANAGE_PERMISSION),
+    CONNECTION_ARTEFACT_TYPE: _provider(CONNECTION_ARTEFACT_TYPE, CONNECTION_MANAGE_PERMISSION),
+    DIAGRAM_ARTEFACT_TYPE: _provider(DIAGRAM_ARTEFACT_TYPE, DIAGRAM_MANAGE_PERMISSION),
+    STATE_MACHINE_ARTEFACT_TYPE: _provider(STATE_MACHINE_ARTEFACT_TYPE, STATE_MACHINE_MANAGE_PERMISSION),
 }

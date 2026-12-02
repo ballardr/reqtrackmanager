@@ -15,15 +15,18 @@ import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import bcrypt
 from joserfc import jwt
 from joserfc.errors import JoseError
 from joserfc.jwk import OctKey
 from joserfc.jwt import JWTClaimsRegistry
-from passlib.context import CryptContext
 
 from app.config import get_settings
 
-_pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+#: Work factor of a new password hash. Each hash records its own, so a change keeps stored hashes valid.
+BCRYPT_ROUNDS = 12
+#: bcrypt reads at most this many bytes of a password; the library refuses a longer input.
+BCRYPT_MAX_BYTES = 72
 
 settings = get_settings()
 
@@ -83,9 +86,14 @@ def hash_password(password: str) -> str:
         password: The plaintext password to hash.
 
     Returns:
-        The bcrypt password hash.
+        The bcrypt password hash, of the first `BCRYPT_MAX_BYTES` bytes.
+
+    Raises:
+        ValueError: If the password contains a NUL character.
     """
-    return _pwd_context.hash(password)
+    if "\x00" in password:
+        raise ValueError("A password cannot contain a NUL character.")
+    return bcrypt.hashpw(password.encode("utf-8")[:BCRYPT_MAX_BYTES], bcrypt.gensalt(BCRYPT_ROUNDS)).decode("ascii")
 
 
 def verify_password(password: str, password_hash: str) -> bool:
@@ -96,9 +104,15 @@ def verify_password(password: str, password_hash: str) -> bool:
         password_hash: The stored bcrypt hash to compare against.
 
     Returns:
-        True if the password matches the hash, False otherwise.
+        True if the password matches the hash, False otherwise (always for one containing a NUL character, which no
+        stored hash was made from).
+
+    Raises:
+        ValueError: If `password_hash` is not a bcrypt hash.
     """
-    return _pwd_context.verify(password, password_hash)
+    if "\x00" in password:
+        return False
+    return bcrypt.checkpw(password.encode("utf-8")[:BCRYPT_MAX_BYTES], password_hash.encode("ascii"))
 
 
 def create_access_token(subject: str, token_version: int = 0, expires_minutes: int | None = None) -> str:

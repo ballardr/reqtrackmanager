@@ -204,6 +204,7 @@ export function RiskDetailPage() {
 
   return (
     <DetailLayout
+      record={projectId ? { projectId, artefactType: "risk", artefactId: risk.id } : undefined}
       activity={projectId ? <RecordActivity projectId={projectId} artefactType="risk" artefactId={risk.id} refreshToken={recordActivityKey(risk)} /> : undefined}
       aside={
         <ArtefactLinksPanel

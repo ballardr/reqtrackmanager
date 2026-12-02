@@ -47,11 +47,13 @@ import { PENDING_INVITE_STATUS_LABEL, PROJECT_ROLE_INHERITANCE_MODE_LABEL, PROJE
 import { useStrings } from "../context/TerminologyContext";
 import type { Strings } from "../i18n/strings";
 import { ActionMenu, type ActionMenuItem } from "./ActionMenu";
+import { CellText } from "./CellText";
 import { ConfirmDialog } from "./ConfirmDialog";
 import type { DirectoryColumn } from "./DirectoryTable";
 import { DirectoryTable } from "./DirectoryTable";
 import { FilterCheckbox, FilterPanel } from "./FilterPanel";
 import { FilterSelect } from "./FilterSelect";
+import { RequiredByBadge } from "./RequiredByBadge";
 import { MultiSelectDropdown } from "./MultiSelectDropdown";
 import { Popover } from "./Popover";
 import { cycleSort, type SortState } from "./sortState";
@@ -174,6 +176,19 @@ function MemberSourceSummary({ strings, member }: { strings: Strings; member: Ef
 }
 
 /**
+ * @param group An organisation group's row.
+ * @param moduleRoles The module roles offered in the project, for their names.
+ * @returns The names of the module and custom roles something requires the group to hold, shown under its project roles.
+ */
+function requiredExtraRoleNames(group: OrgGroupProjectRoleSummary, moduleRoles: ModuleRoleDefinition[]): string[] {
+  return [
+    ...(group.module_roles ?? []).map((held) =>
+      moduleRoles.find((d) => d.module_key === held.module_key && d.role_key === held.role_key)?.name ?? held.role_key),
+    ...(group.custom_roles ?? []).map((held) => held.name),
+  ];
+}
+
+/**
  * The sort value of each sortable column for every row kind, matching the text the cell shows.
  *
  * @param strings The resolved UI strings.
@@ -187,7 +202,7 @@ function rowSortValues(strings: Strings, moduleRoles: ModuleRoleDefinition[]): R
     email: (row) => (row.kind === "member" ? row.member.email : row.kind === "invited" ? row.invite.email : null),
     role: (row) => {
       if (row.kind === "invited") return PENDING_INVITE_STATUS_LABEL[row.invite.status];
-      if (row.kind === "group") return joinedRoleNames(row.group.roles, []);
+      if (row.kind === "group") return joinedRoleNames(row.group.roles, requiredExtraRoleNames(row.group, moduleRoles));
       const { member } = row;
       const moduleNames = moduleRoles
         .filter((d) => member.module_roles.some((g) => g.module_key === d.module_key && g.role_key === d.role_key))
@@ -337,6 +352,7 @@ export function ProjectMembersTable({
           <span className="row" style={{ gap: "var(--space-2)", alignItems: "center" }}>
             <Badge>{strings.membersTable.groupRowBadge}</Badge>
             {row.group.org_group_name}
+            <RequiredByBadge sources={row.group.required_by} />
           </span>
         );
       },
@@ -379,29 +395,34 @@ export function ProjectMembersTable({
           // direct grant, and `get_effective_project_managers` never counts a group-derived manager towards the
           // last-manager floor, so a client-side hint would rarely predict a real block. The backend guard is
           // authoritative; a rejected revoke surfaces through the caller's error toast.
+          const extra = requiredExtraRoleNames(group, availableModuleRoles);
           return (
-            <MultiSelectDropdown
-              triggerLabel={strings.membersTable.rolesFor(group.org_group_name)}
-              emptyLabel={strings.membersTable.noRoles}
-              summaryMaxLength={ROLES_SUMMARY_MAX_LENGTH}
-              summaryCount={strings.membersTable.nRoles}
-              options={PROJECT_ROLES.map((role) => {
-                const checked = group.roles.includes(role);
-                // Same rule as a member row: the last role cannot be cleared, since the row would vanish.
-                const isOnlyRole = checked && group.roles.length === 1;
-                return {
-                  value: role,
-                  label: PROJECT_ROLE_LABEL[role] + (isOnlyRole ? ` ${strings.membersTable.roleOnlyRoleSuffix}` : ""),
-                  checked,
-                  disabled: isOnlyRole,
-                  title: isOnlyRole ? strings.membersTable.cannotRemoveOnlyRole : undefined,
-                  optionLabel: checked
-                    ? strings.membersTable.revokeRole(PROJECT_ROLE_LABEL[role], group.org_group_name)
-                    : strings.membersTable.grantRole(PROJECT_ROLE_LABEL[role], group.org_group_name),
-                  onToggle: () => onToggleGroupRole?.(group.org_group_id, role, !checked),
-                };
-              })}
-            />
+            <div className="stack" style={{ gap: "var(--space-1)", minWidth: 0 }}>
+              <MultiSelectDropdown
+                triggerLabel={strings.membersTable.rolesFor(group.org_group_name)}
+                emptyLabel={strings.membersTable.noRoles}
+                summaryMaxLength={ROLES_SUMMARY_MAX_LENGTH}
+                summaryCount={strings.membersTable.nRoles}
+                options={PROJECT_ROLES.map((role) => {
+                  const checked = group.roles.includes(role);
+                  const required = checked && (group.locked_roles ?? []).includes(role);
+                  // Same rule as a member row: the last role cannot be cleared, since the row would vanish.
+                  const isOnlyRole = checked && group.roles.length === 1 && !required;
+                  return {
+                    value: role,
+                    label: PROJECT_ROLE_LABEL[role] + (isOnlyRole ? ` ${strings.membersTable.roleOnlyRoleSuffix}` : ""),
+                    checked,
+                    disabled: isOnlyRole || required,
+                    title: required ? strings.admin.requiredGroupRolesLocked : isOnlyRole ? strings.membersTable.cannotRemoveOnlyRole : undefined,
+                    optionLabel: checked
+                      ? strings.membersTable.revokeRole(PROJECT_ROLE_LABEL[role], group.org_group_name)
+                      : strings.membersTable.grantRole(PROJECT_ROLE_LABEL[role], group.org_group_name),
+                    onToggle: () => onToggleGroupRole?.(group.org_group_id, role, !checked),
+                  };
+                })}
+              />
+              {extra.length > 0 && <CellText lines={2}>{extra.join(", ")}</CellText>}
+            </div>
           );
         }
         const member = row.member;
@@ -501,7 +522,8 @@ export function ProjectMembersTable({
       render: (row) => {
         if (row.kind === "invited") return null;
         if (row.kind === "group") {
-          if (!onRemoveGroup) return null;
+          // A required group cannot be detached.
+          if (!onRemoveGroup || (row.group.required_by?.length ?? 0) > 0) return null;
           const group = row.group;
           const items: ActionMenuItem[] = [
             {

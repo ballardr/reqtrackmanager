@@ -2,6 +2,7 @@ import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import { MemoryRouter } from "react-router-dom";
 
+import { freshArgs } from "../testing/freshArgs";
 import { buildCopyApi } from "../testing/reportCopyFixtures";
 import { requiredCaptions } from "../testing/requiredMarkers";
 import { buildUser, withStatefulAuth, withToast } from "../testing/storybook-helpers";
@@ -12,6 +13,8 @@ const withRouter: Decorator = (Story) => <MemoryRouter><Story /></MemoryRouter>;
 const ITEMS = { layout_ids: ["l1", "l2"], pack_ids: ["p1"], folders: ["Board"], placement_keys: [] };
 const NAMES = { l1: "Handover document", l2: "Monthly status", p1: "Board pack", Board: "Board" };
 
+const fakes = freshArgs({ api: () => buildCopyApi({ names: NAMES }) });
+
 /**
  * Copies the reports ticked in a project's Report setup into another project: choose the project and how to settle a
  * name it already uses, preview what would happen, then copy. Nothing is replaced.
@@ -20,7 +23,8 @@ const meta: Meta<typeof ReportCopyDialog> = {
   title: "Components/Reports/ReportCopyDialog",
   component: ReportCopyDialog,
   decorators: [withToast(), withStatefulAuth(buildUser({ ui_preferences: {} })), withRouter],
-  args: { sourceProjectId: "project-1", items: ITEMS, onClose: fn(), onCopied: fn(), api: buildCopyApi({ names: NAMES }) },
+  beforeEach: fakes.beforeEach,
+  args: { sourceProjectId: "project-1", items: ITEMS, onClose: fn(), onCopied: fn(), ...fakes.args },
 };
 export default meta;
 

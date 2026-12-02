@@ -5,6 +5,7 @@
  */
 
 import { localToday } from "../utils/localDate";
+import { clearSessionCaches } from "./sessionCaches";
 
 const BASE_URL =
   window.__ENV__?.VITE_API_BASE_URL ??
@@ -36,6 +37,7 @@ export function setAuthToken(token: string | null): void {
   } else {
     localStorage.removeItem("reqtrack_token");
     clearMediaToken();
+    clearSessionCaches();
   }
 }
 

@@ -20,7 +20,7 @@ const tracks = [
   buildComponentTrack({ component_id: "c2", stage_id: "s2", can_move: false, not_applicable: true }),
 ];
 
-/** The tracks of every component through the stages, with a picker each; shared by project administration and the Delivery status page. */
+/** The tracks of every component through the stages, with a picker each; shared by project administration and the Project status page. */
 const meta: Meta<typeof ComponentTracksList> = {
   title: "Components/ComponentTracksList",
   component: ComponentTracksList,
@@ -161,5 +161,22 @@ export const WorkflowColumnIsOptionalAndOffByDefault: Story = {
     await expect(heads()).toContain("Workflow");
     await userEvent.click(within(dialog).getByRole("button", { name: "Show the default columns" }));
     await expect(heads()).not.toContain("Workflow");
+  },
+};
+
+/** A phase the project's lifecycle does not let the track move to is shown unavailable with the reason in its label. */
+export const AnUnavailablePhaseIsNotChoosable: Story = {
+  args: {
+    state: buildComponentPhases({
+      tracks: [buildComponentTrack({
+        component_id: "c1", stage_id: "s1", can_move: true,
+        unavailable_phases: [{ phase_id: "phase-review", reason: "Review phases are turned off in this project.", turned_off: true }],
+      })],
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const picker = within(canvasElement).getByRole("combobox", { name: "Phase of Software in Release 1" });
+    await expect(within(picker).getByRole("option", { name: "Review (turned off in this project)" })).toBeDisabled();
+    await expect(within(picker).getByRole("option", { name: "Completed" })).toBeEnabled();
   },
 };

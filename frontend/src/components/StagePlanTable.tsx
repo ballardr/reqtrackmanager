@@ -1,14 +1,15 @@
 /**
  * Module: components/StagePlanTable
  *
- * The project's stages on the delivery status page: each stage's current phase (movable in place by a project manager),
+ * The project's stages on the Project status page: each stage's current phase (movable in place by a project manager),
  * owner, progress, expected range and overdue state (the stage always; the rest through the column chooser), as a
  * table or, with `view="timeline"`, as bars on the shared axis.
  *
  * Responsibilities: one row per stage from `utils/deliveryPlan.stageRows`; the phase picker moves a stage through the
  * shared `usePhaseMove` (a closed phase first asks about completing its requirements); a locked phase is shown
- * unavailable with the reason to a person who cannot enter or leave it (the server enforces it); `onSchedule` adds a
- * control to set the current phase's expected range, for a manager.
+ * unavailable with the reason to a person who cannot enter or leave it (the server enforces it), as is a phase the
+ * project's lifecycle does not allow (`utils/phaseOptions`); `onSchedule` adds a control to set the current phase's
+ * expected range, for a manager.
  *
  * Design decision: the same columns and wording as `ComponentTracksList`; a stage's workflow, owner and name are edited
  * in project administration.
@@ -21,6 +22,7 @@ import { useOptionalColumns } from "../hooks/useOptionalColumns";
 import { usePhaseMove } from "../hooks/usePhaseMove";
 import { useTableSort } from "../hooks/useTableSort";
 import { formatDay, stageRows, type DeliveryRow } from "../utils/deliveryPlan";
+import { phaseOptions } from "../utils/phaseOptions";
 import { Badge } from "./Badge";
 import { DeliveryTimeline } from "./DeliveryTimeline";
 import { DirectoryTable, type DirectoryColumn } from "./DirectoryTable";
@@ -33,7 +35,8 @@ import { ProgressMeter } from "./ProgressMeter";
  * @param stages The project's stages, in order.
  * @param workflows The workflows the stages follow (each stage's phases come from its workflow).
  * @param plans The project's phase plan rows.
- * @param canManage Whether the caller manages the project (may move a stage and set its dates).
+ * @param canManage Whether the caller manages the project (may move a stage and set its dates). Without it a stage the
+ *   caller may lock (`can_lock`) still offers its moves into and out of a locked phase.
  * @param view `"table"` (default) or `"timeline"`.
  * @param onChanged Called after a move, so the host reloads.
  * @param onSchedule Opens the host's expected-range editor for a stage's current phase; omit it where the person cannot.
@@ -75,18 +78,16 @@ export function StagePlanTable({
         return (
           <InlineSelect
             ariaLabel={strings.stageWorkflows.changePhaseAria(stage.name)} value={stage.phase_id} placeholder={null} autoWidth
-            disabled={!canManage}
+            disabled={!(canManage || stage.can_lock) || phaseMove.moving}
             onChange={(next) => {
               const phase = phases.find((p) => p.id === next);
               if (phase && phase.id !== stage.phase_id) {
-                phaseMove.requestMove({ path: `/api/v1/projects/${projectId}/stages/${stage.id}/transition`, phase, noun: "{stage}" });
+                phaseMove.requestMove({
+                  path: `/api/v1/projects/${projectId}/stages/${stage.id}/transition`, phase, noun: "{stage}", offerCompletion: canManage,
+                });
               }
             }}
-            options={phases.map((p) => {
-              // Entering or leaving a locked phase needs a project manager: show the choice as unavailable, with why.
-              const locked = !stage.can_lock && p.id !== stage.phase_id && (p.kind === "locked" || stage.phase_kind === "locked");
-              return { value: p.id, label: locked ? strings.stageWorkflows.lockedNeedsManager(p.name) : p.name, disabled: locked };
-            })}
+            options={phaseOptions(strings.stageWorkflows, phases, stage, Boolean(stage.can_lock), !canManage && Boolean(stage.can_lock))}
           />
         );
       },
@@ -139,6 +140,7 @@ export function StagePlanTable({
   return (
     <>
       {chosen.chooser && <div className="row" style={{ justifyContent: "flex-end" }}>{chosen.chooser}</div>}
+      {phaseMove.progress}
       <DirectoryTable
         ariaLabel={t.stagesTable} columns={chosen.columns} rows={table.rows} rowKey={(stage) => stage.id}
         sort={table.sort} onSort={table.onSort}

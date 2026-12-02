@@ -33,7 +33,7 @@ for that future append, per this task's ask to plan every module now.
 ## Status / Resume Here
 
 0 / 3 phases complete. **All three phases are hard-blocked**: Phase 1 needs
-the Traceability half of [Traceability & Governance](module-07-traceability-and-governance-plan.md) (Module 7), Phase 2 needs its
+the Traceability half of [Traceability & Governance](completed/module-07-traceability-and-governance-plan.md) (Module 7), Phase 2 needs its
 Governance half, Phase 3 needs both. None of this should start before those halves exist — attempting it
 earlier would mean guessing at integration points that don't exist yet.
 
@@ -64,7 +64,7 @@ is asked to reference it.
    artefact type Traceability Module 7's rule engine needs to target.
 2. Confirm whether Compliance's existing approval/evidence workflow
    (already built, per compliance-module-plan.md) should remain fully
-   independent of Governance's new generic approval-policy engine ([Traceability & Governance](module-07-traceability-and-governance-plan.md)
+   independent of Governance's new generic approval-policy engine ([Traceability & Governance](completed/module-07-traceability-and-governance-plan.md)
    Phase 3), or whether Governance should eventually subsume it — same
    "generalise for new work, don't destabilise what's proven" caution as
    the Traceability & Governance plan's Q6 decision (existing types move onto the engine one verified step at a time, Phase 7), applied here specifically: §37's closing line

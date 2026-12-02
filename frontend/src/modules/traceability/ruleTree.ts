@@ -1,0 +1,129 @@
+/**
+ * Module: modules/traceability/ruleTree
+ *
+ * The rule tree as the editor holds it, and what is asked of it in the browser: new parts, the number of parts and
+ * levels (the server limits both), what is still missing before it can be saved, and a plain-language description.
+ *
+ * Design decisions:
+ * - The editor's root is always a group, so there is always a place to add to. A group with one part is saved as that
+ *   part (`collapseRoot`), and a stored single part is opened inside a group (`openRoot`).
+ * - The server validates every rule; the checks here only stop a form that cannot succeed.
+ *
+ * Dependencies: `ruleTypes`.
+ */
+import {
+  LINK_DIRECTION_LABEL,
+  LINK_PROJECT_LABEL,
+  OPERATOR_LABEL,
+  VALUELESS_OPERATORS,
+  type EditorOptions,
+  type RuleNode,
+  type TypeOption,
+  type TypeTarget,
+} from "./ruleTypes";
+
+/** A link requirement with nothing chosen yet. */
+export function newLink(): RuleNode {
+  return { op: "link", link_types: { mode: "any" }, direction: "outgoing", targets: [], min: 1 };
+}
+
+/** A condition with nothing chosen yet. */
+export function newCondition(): RuleNode {
+  return { op: "condition", field: "", operator: "equals", value: "" };
+}
+
+export function newGroup(op: "all" | "any", children: RuleNode[] = []): RuleNode {
+  return { op, children };
+}
+
+/** A stored tree as the editor opens it: always rooted at a group. */
+export function openRoot(node: RuleNode | null | undefined): RuleNode {
+  if (!node) return newGroup("all");
+  return node.op === "all" || node.op === "any" ? node : newGroup("all", [node]);
+}
+
+/** The editor's tree as it is saved: `null` when empty, and a group of one part as that part. */
+export function collapseRoot(root: RuleNode): RuleNode | null {
+  const children = root.children ?? [];
+  if (children.length === 0) return null;
+  return children.length === 1 ? children[0] : root;
+}
+
+/** Every part of the tree, itself included. */
+export function countParts(node: RuleNode): number {
+  return 1 + (node.children ?? []).reduce((sum, child) => sum + countParts(child), 0) + (node.child ? countParts(node.child) : 0);
+}
+
+/**
+ * The record types an editor offers: those available to the owner, and any a stored definition already names, so editing
+ * it never silently drops a choice.
+ */
+export function offeredTypes(options: EditorOptions, chosen: Array<string | null | undefined>): TypeOption[] {
+  return options.types.filter((type) => type.available || chosen.includes(type.artefact_type));
+}
+
+/** The text of a record type, with its sub-type: "Requirement (Stakeholder Requirement)". */
+export function targetText(target: TypeTarget, options: EditorOptions): string {
+  const label = options.types.find((t) => t.artefact_type === target.artefact_type)?.label ?? target.artefact_type;
+  return target.subtype ? `${label} (${target.subtype})` : label;
+}
+
+/** The first thing missing from a tree, or `null` when it can be sent. */
+export function treeProblem(node: RuleNode): string | null {
+  switch (node.op) {
+    case "all":
+    case "any":
+      if ((node.children ?? []).length === 0) return "A group needs at least one part.";
+      for (const child of node.children ?? []) {
+        const found = treeProblem(child);
+        if (found) return found;
+      }
+      return null;
+    case "not":
+      return node.child ? treeProblem(node.child) : "A negated part needs a condition.";
+    case "condition": {
+      if (!node.field) return "Choose a property for each condition.";
+      if (VALUELESS_OPERATORS.includes(node.operator ?? "equals")) return null;
+      const empty = node.value === undefined || node.value === null || node.value === "" || (Array.isArray(node.value) && node.value.length === 0);
+      return empty ? "Enter a value for each condition." : null;
+    }
+    case "link":
+      if ((node.targets ?? []).length === 0) return "Choose a record type for each link requirement.";
+      if (node.link_types?.mode === "types" && (node.link_types.ids ?? []).length === 0) return "Choose at least one link type.";
+      if (node.max !== undefined && node.max !== null && node.max < (node.min ?? 1)) return "The maximum cannot be below the minimum.";
+      return null;
+  }
+}
+
+/** A part in words, for a list: "A link from the record to Requirement (Stakeholder Requirement)". */
+export function describeNode(node: RuleNode | null, options: EditorOptions): string {
+  if (!node) return "";
+  switch (node.op) {
+    case "all":
+    case "any": {
+      const joiner = node.op === "all" ? " and " : " or ";
+      return (node.children ?? []).map((child) => {
+        const text = describeNode(child, options);
+        return child.op === "all" || child.op === "any" ? `(${text})` : text;
+      }).join(joiner);
+    }
+    case "not":
+      return `not ${describeNode(node.child ?? null, options)}`;
+    case "condition": {
+      const field = options.fields.find((f) => f.key === node.field)?.label ?? node.field ?? "";
+      const operator = OPERATOR_LABEL[node.operator ?? "equals"];
+      const value = Array.isArray(node.value) ? node.value.join(", ") : node.value ?? "";
+      return `${field} ${operator}${VALUELESS_OPERATORS.includes(node.operator ?? "equals") ? "" : ` ${value}`}`;
+    }
+    case "link": {
+      const targets = (node.targets ?? []).map((t) => targetText(t, options)).join(" or ");
+      const kind = node.link_types?.mode === "untyped" ? "untyped link" : node.link_types?.mode === "types"
+        ? (node.link_types.ids ?? []).map((id) => options.link_types.find((l) => l.id === id)?.forward_name ?? "removed link type").join(" or ") + " link"
+        : "link";
+      const count = node.max !== undefined && node.max !== null ? `${node.min ?? 1} to ${node.max}` : `at least ${node.min ?? 1}`;
+      const where = node.projects && node.projects.length > 0
+        ? ` in: ${node.projects.map((p) => LINK_PROJECT_LABEL[p].toLowerCase()).join(", ")}` : "";
+      return `${count} ${kind} ${LINK_DIRECTION_LABEL[node.direction ?? "outgoing"].toLowerCase()} with ${targets}${where}`;
+    }
+  }
+}

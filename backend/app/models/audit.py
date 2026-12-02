@@ -40,6 +40,7 @@ class AuditEvent(UUIDPKMixin, Base):
         actor_id: The user who performed the action; null for system
             actions.
         detail: Optional structured detail (e.g. changed fields).
+        organization_control: Whether an event that names a project is also part of the organisation audit log.
 
     `organization_id`/`project_id` use `ondelete="SET NULL"`, not CASCADE —
     unlike everything else scoped to an organisation, the audit trail is
@@ -57,6 +58,8 @@ class AuditEvent(UUIDPKMixin, Base):
     # project's deletion an index lookup instead of a scan of the whole trail.
     __table_args__ = (
         Index("ix_audit_events_entity", "entity_type", "entity_id"),
+        # The organisation audit log reads one organisation's events newest first.
+        Index("ix_audit_events_org_time", "organization_id", "created_at"),
         Index("ix_audit_events_project_type", "project_id", "entity_type", "created_at"),
         # A record's change history asks for a project's events about one record by id alone (its events may carry
         # several entity types), which `ix_audit_events_project_type` cannot narrow.
@@ -78,6 +81,7 @@ class AuditEvent(UUIDPKMixin, Base):
     action: Mapped[str] = mapped_column(String(50))
     actor_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
     detail: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    organization_control: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_text("false"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 

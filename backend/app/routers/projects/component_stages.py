@@ -7,7 +7,8 @@ the phases of its workflow (`services.component_stages`).
 Design decisions:
 - Reading is for any project member; changing a track's workflow, owner or applicability, and the switch,
   is for those who manage the project; moving a track is also open to the track's owner (a user or a
-  member of the owner group), who may reach locked phases too (`component_stages.may_move_locked`).
+  member of the owner group), who may reach locked phases too (`component_stages.may_move_locked`); a holder of a role the
+  project's approval policy names for requirements may make only the moves into or out of a locked phase.
 - The same transition request shape as a stage (`StageTransitionRequest`), so the screen reuses it.
 """
 
@@ -31,8 +32,11 @@ from app.schemas.stage_workflow import (
     ComponentTrackOut,
     ComponentTrackUpdate,
     StageTransitionRequest,
+    UnavailablePhaseOut,
 )
+from app.services import approval_policy
 from app.services import component_stages as cs
+from app.services.baseline import BaselineRefused, refusal_detail
 from app.services.principals import is_principal_member, principal_labels, principal_ref
 from app.services.rbac import (
     can_manage_project_settings,
@@ -40,7 +44,14 @@ from app.services.rbac import (
     require_project_manage,
     require_project_view,
 )
-from app.services.stage_workflows import WorkflowConflict, phase_index
+from app.services.stage_workflows import (
+    PhaseMoves,
+    WorkflowConflict,
+    move_touches_locked_phase,
+    phase_index,
+    phases_by_workflow,
+    start_phase,
+)
 
 router = APIRouter(tags=["projects-component-stages"])
 
@@ -67,6 +78,8 @@ def _phases_out(db: Session, project: Project, user: User) -> ComponentPhasesOut
     owners = [principal_ref(t.state.owner_type, t.state.owner_id) for t in tracks if t.state is not None]
     labels = principal_labels(db, owners)
     manager = can_manage_project_settings(db, user, project)
+    moves = PhaseMoves(db, project.id, "component_stage")
+    workflow_phases = phases_by_workflow(db, list(workflow_ids))
     member_cache: dict[tuple[str, UUID], bool] = {}
     out: list[ComponentTrackOut] = []
     for t in tracks:
@@ -85,6 +98,10 @@ def _phases_out(db: Session, project: Project, user: User) -> ComponentPhasesOut
             not_applicable=t.not_applicable, customised=t.state is not None, owner=owner,
             approved_at=t.state.approved_at if t.state else None, completed_at=t.state.completed_at if t.state else None,
             previous_closed=t.previous_closed, can_move=can_move,
+            unavailable_phases=[
+                UnavailablePhaseOut(phase_id=u.phase_id, reason=u.reason, turned_off=u.turned_off)
+                for u in moves.unavailable(workflow_phases[t.workflow_id], t.phase_id)
+            ],
         ))
     return ComponentPhasesOut(mode=mode, own_mode=own, inherited=inherited, tracks=out)
 
@@ -169,11 +186,20 @@ def transition_component_track(
     component = _component(db, project, component_id)
     stage = _stage(db, project, stage_id)
     state = cs.get_state(db, component.id, stage.id)
-    if not (can_manage_project_settings(db, current_user, project) or is_principal_member(db, cs.owner_of(state), current_user.id)):
+    may_manage = can_manage_project_settings(db, current_user, project)
+    is_owner = is_principal_member(db, cs.owner_of(state), current_user.id)
+    holds_lock_policy = not (may_manage or is_owner) and approval_policy.policy_allows(
+        db, current_user, artefact_type="requirement", organization_id=project.organization_id, project_id=project.id,
+    )
+    if not (may_manage or is_owner or holds_lock_policy):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only a project manager or the track's owner can move it.")
     phase = db.get(StageWorkflowPhase, body.phase_id)
     if phase is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "phase_id must be a phase of the track's workflow.")
+    current_phase_id = state.phase_id if state is not None else start_phase(db, stage.workflow_id).id
+    # An approval policy admits the move into or out of a locked phase only, never completing requirements with it.
+    if holds_lock_policy and (body.cascade_to_requirements or not move_touches_locked_phase(db, current_phase_id, phase)):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only a project manager or the track's owner can move it.")
     try:
         cs.move_track(
             db, project, component, stage, phase, current_user,
@@ -184,6 +210,8 @@ def transition_component_track(
         raise HTTPException(status.HTTP_403_FORBIDDEN, str(exc)) from exc
     except WorkflowConflict as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    except BaselineRefused as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, refusal_detail(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     db.commit()

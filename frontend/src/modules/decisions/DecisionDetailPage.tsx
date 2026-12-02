@@ -184,6 +184,7 @@ export function DecisionDetailPage() {
 
   return (
     <DetailLayout
+      record={projectId ? { projectId, artefactType: "decision", artefactId: decision.id } : undefined}
       pictures={{ files, upload: decision.is_locked ? undefined : uploadAttachment }}
       activity={projectId ? <RecordActivity projectId={projectId} artefactType="decision" artefactId={decision.id} refreshToken={recordActivityKey(decision)} /> : undefined}
       aside={

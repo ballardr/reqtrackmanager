@@ -71,6 +71,15 @@ class ReportRequirementRow:
     # The code of the requirement's own place when this row is one of its further places (an alias), so the entry
     # reads "Same as REQ-001"; empty for the requirement's own place.
     same_as: str = ""
+    # The columns modules add to the requirement list, as `(label, text)` in one order for every row of the report
+    # (empty text where this requirement has none).
+    links: tuple[tuple[str, str], ...] = ()
+
+
+def _name_cell(row: ReportRequirementRow) -> str:
+    """The name as the document tables print it, with a line under it for each contributed value the row has."""
+    name = f"{row.name} (same as {row.same_as})" if row.same_as else row.name
+    return "\n".join([name, *(f"{label}: {text}" for label, text in row.links if text)])
 
 
 def _group_rows_by_component_and_category(
@@ -143,8 +152,7 @@ def build_requirement_document(
                     header,
                     [
                         [
-                            r.unique_code, f"{r.name} (same as {r.same_as})" if r.same_as else r.name, r.reasoning,
-                            requirement_status_label(r.status), r.tags,
+                            r.unique_code, _name_cell(r), r.reasoning, requirement_status_label(r.status), r.tags,
                         ]
                         for r in category_rows
                     ],
@@ -233,6 +241,10 @@ def requirement_table(rows: list[ReportRequirementRow], terminology: dict[str, s
         header.append("Same as")
         for row, cells in zip(rows, body, strict=True):
             cells.append(row.same_as)
+    if rows and rows[0].links:
+        header.extend(label for label, _text in rows[0].links)
+        for row, cells in zip(rows, body, strict=True):
+            cells.extend(text for _label, text in row.links)
     return header, body
 
 

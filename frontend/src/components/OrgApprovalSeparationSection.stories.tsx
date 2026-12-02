@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { buildApprovalSeparationApi, buildOrgSeparation, buildProjectSeparations } from "../testing/approvalSeparationFixtures";
+import { freshArgs } from "../testing/freshArgs";
 import { expectStressStable, stressText } from "../testing/stressFixtures";
 import { TextStress } from "../testing/TextStress";
 import { OrgApprovalSeparationSection } from "./OrgApprovalSeparationSection";
@@ -15,12 +16,15 @@ const projects = [
   { id: "p-team", name: "Team project", code: "TEAM" },
 ];
 
+const fakes = freshArgs({ api: () => buildApprovalSeparationApi(buildProjectSeparations([]), [buildOrgSeparation()]) });
+
 const meta: Meta<typeof OrgApprovalSeparationSection> = {
   title: "Components/OrgApprovalSeparationSection",
   component: OrgApprovalSeparationSection,
+  beforeEach: fakes.beforeEach,
   args: {
     organizationId: "org-1",
-    api: buildApprovalSeparationApi(buildProjectSeparations([]), [buildOrgSeparation()]),
+    ...fakes.args,
     loadProjects: async () => projects,
   },
 };

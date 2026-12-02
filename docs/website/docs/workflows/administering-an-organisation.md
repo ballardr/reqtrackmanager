@@ -18,7 +18,7 @@ An organisation's pages are split by what they hold, so a person looking for a s
 
 | Page | Holds | Who opens it |
 | --- | --- | --- |
-| **Organisation settings** (this page) | Configuration: people, groups and access, security, single sign-on, email, branding, modules, lifecycles, and the vocabularies and defaults that govern how projects behave (link types, stage workflows, navigation names, project statuses, code policy, scoring) | Organisation administrators |
+| **Organisation settings** (this page) | Configuration: people, groups and access, security, single sign-on, email, branding, modules, lifecycles, and the vocabularies and defaults that govern how projects behave (link types, stage workflows, navigation names, project statuses, code policy, scoring); the [audit log](#audit-log) | Organisation administrators; [delegates](#delegated-sections) for their own sections |
 | **Organisation resources** | What the organisation owns and shares with its projects: the record lists of the enabled modules (Strategies, Future States, Guiding Principles, Personas, Stakeholders, Stakeholder Groups, the Request inbox, Architecture Elements and Collections, the symbol library, Decision Templates), **Reports** (layouts, packs, snippets and report configuration) and **Tags** | Every member, each section within the access its records have |
 | **Organisation overview** | Dashboards of figures | Every member |
 
@@ -153,6 +153,8 @@ Configure an identity provider for the organisation under **SSO** — see [API &
 - **Available, off for new projects** — projects start without it but a project admin can turn it on.
 - **On for new projects** — projects start with it; a project admin can turn it off.
 
+Where something keeps a module on in some projects, such as an [Enforced governance profile](../modules/traceability-governance-module/profiles.md#an-enforced-profile-keeps-the-module-on), choosing **Off** first asks for confirmation, naming what does, with the number of projects using the module and a link to them.
+
 A default only applies to projects created afterwards — changing it never switches a module on or off in an existing project. Sub-components (as of this writing, only [Context & Strategy](../modules/context-strategy-module/overview.md)'s, one per artefact type) sit behind a collapsed summary under their module, each with the same dropdown.
 
 | Organisation admin: Modules |
@@ -225,6 +227,28 @@ Under **Role management**, define custom roles and grant fixed, module, or custo
 - Whether **self-signup** is allowed for an accepted email domain, on top of the server-wide sign-up mode a server admin controls (see [Server administration](./server-administration.md)).
 - Whether and how **external users** can be added to the organisation's projects — see [Administering a project → Adding external users](./administering-a-project.md#adding-external-users).
 
+## Audit log
+
+**Audit log** lists the organisation's configuration and control changes: profiles and their policy, settings, roles, groups and membership, modules, and the exemptions, project choices, hidden defaults and required-group access that name a project. A project's record activity is not part of it; that is in the project's own history.
+
+```mermaid
+flowchart LR
+    O["Organisation changes"] --> L["Audit log"]
+    C["Controls naming a project"] --> L
+    C --> H["Project history"]
+    R["Project record activity"] --> H
+```
+
+- **Filter** by period, type, action, and person or group; every column sorts.
+- **Open an event** to read the values **before** and **after** the change.
+- **Export** the filtered log as CSV (**List actions, Download shown items**). The export is itself recorded. The **Person** column, and names and addresses in the details, are included only where [personal data in exports](#personal-data-in-exports-and-imports) is allowed.
+
+Organisation administrators can read it. To give an auditor access without the administrator role, create a [custom role](../core-features/role-management.md) with **View Organisation Audit Log** and grant it to a person or a group.
+
+## Delegated sections
+
+Someone who is not an administrator is offered only the sections their rights reach: for example the Governance sections to an Organisation Governance Manager, the architecture types to an Architecture Org Admin, the request channels to a Feedback List Admin, and the audit log to an auditor.
+
 ## Personal data in exports and imports
 
 **Security → Personal data in exports and imports** decides whether record columns that hold personal data may leave the application in a record export, or be written by an import. Each kind of column is its own row:
@@ -246,6 +270,10 @@ An org admin can list every project belonging to the organisation — including 
 ## Organisation overview isn't here
 
 The **Organisation overview** dashboards (project/requirement/member counts, storage used) are visible to any member, not just admins, so it's covered under [Organisations and projects → Organisation overview](./organisations-and-projects.md#organisation-overview) instead of here.
+
+## Governance and traceability
+
+With the [Traceability & Governance module](../modules/traceability-governance-module/overview.md) on, **Organisation Admin → Governance → Profiles** applies policy, [traceability rules](../modules/traceability-governance-module/traceability-rules.md) and [matrices](../modules/traceability-governance-module/matrices-and-coverage.md) to projects, and **Organisation Admin → Governance → Cross-project traceability** chooses what status screens [count across projects](../modules/traceability-governance-module/cross-project-traceability.md#who-sees-what).
 
 ## Where this fits
 

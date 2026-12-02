@@ -1,0 +1,66 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+
+import { requiredCaptions } from "../../testing/requiredMarkers";
+import { buildRule, buildRuleOptions } from "./ruleFixtures";
+import { RuleFormModal } from "./RuleFormModal";
+
+const meta: Meta<typeof RuleFormModal> = {
+  title: "Modules/Traceability/RuleFormModal",
+  component: RuleFormModal,
+  args: { options: buildRuleOptions(), onClose: fn(), onSave: fn(async () => undefined) },
+};
+export default meta;
+
+type Story = StoryObj<typeof RuleFormModal>;
+
+/** A new rule opens filled in from a template's values, with its required fields marked, and saves them. */
+export const StartsFromATemplate: Story = {
+  args: {
+    draft: {
+      name: "Requirement has a verifying action", description: "", level: "informational", enabled: true, source_type: "requirement",
+      source_subtype: null, applies_when: null,
+      requires: { op: "link", link_types: { mode: "any" }, direction: "incoming", targets: [{ artefact_type: "requirement_action" }], min: 1 },
+    },
+  },
+  play: async ({ args }) => {
+    const dialog = within(document.body.querySelector<HTMLElement>("[role=dialog]")!);
+    await expect(requiredCaptions(document.body)).toEqual(expect.arrayContaining(["Name", "Level", "Record type", "Requires"]));
+    await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue("Requirement has a verifying action");
+    await userEvent.click(dialog.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(args.onSave).toHaveBeenCalledWith(args.draft));
+  },
+};
+
+/** A switched-off record type is offered only where the stored rule already names it. */
+export const KeepsAStoredUnavailableType: Story = {
+  args: {
+    options: buildRuleOptions({ types: buildRuleOptions().types.map((type) => ({ ...type, available: false })) }),
+    initial: buildRule(),
+  },
+  play: async () => {
+    const dialog = within(document.body.querySelector<HTMLElement>("[role=dialog]")!);
+    const types = Array.from((dialog.getByRole("combobox", { name: "Record type" }) as HTMLSelectElement).options);
+    await expect(types.map((option) => option.value).filter(Boolean)).toEqual(["requirement"]);
+  },
+};
+
+/** Editing starts from the stored rule. */
+export const EditsAStoredRule: Story = {
+  args: { initial: buildRule() },
+  play: async () => {
+    const dialog = within(document.body.querySelector<HTMLElement>("[role=dialog]")!);
+    await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue("Project requirements derive from stakeholders");
+    await expect(dialog.getByRole("button", { name: "Save" })).toBeEnabled();
+  },
+};
+
+/** A refusal keeps the dialog open with the server's reason. */
+export const ShowsWhyTheRuleIsRefused: Story = {
+  args: { initial: buildRule(), onSave: fn(async () => { throw new Error("A rule with this name already exists."); }) },
+  play: async () => {
+    const dialog = within(document.body.querySelector<HTMLElement>("[role=dialog]")!);
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await expect(await dialog.findByText("A rule with this name already exists.")).toBeInTheDocument();
+  },
+};

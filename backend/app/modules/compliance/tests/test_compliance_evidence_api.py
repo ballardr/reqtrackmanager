@@ -12,7 +12,7 @@ evidence to.
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import UTC, datetime, timedelta
 
 from app.modules.compliance.tests.test_project_compliance_api import (
     _assign_project_role,
@@ -23,7 +23,7 @@ from app.modules.compliance.tests.test_project_compliance_api import (
 )
 from tests.conftest import auth_headers, create_org_user, create_project, login
 
-TODAY = date.today()
+TODAY = datetime.now(UTC).date()
 
 
 def _setup_project_with_assessment(client, admin_token, org_id, *, project_name="Evidence Project", tree=None):
@@ -76,7 +76,7 @@ def test_create_evidence_linked_to_requirement_and_action(client, admin_token, o
     evidence = _create_evidence(
         client, admin_token, project["id"],
         description="Thermal chamber report", issuing_organisation="Acme Test Labs",
-        issued_date="2026-01-01", expiry_date="2027-01-01",
+        issued_date=(TODAY - timedelta(days=60)).isoformat(), expiry_date=(TODAY + timedelta(days=365)).isoformat(),
         project_compliance_requirement_ids=[pcr_id], required_action_assessment_ids=[assessment_id],
     )
     assert evidence["project_id"] == project["id"]

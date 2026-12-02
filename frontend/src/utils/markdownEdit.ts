@@ -10,7 +10,7 @@
  */
 
 import { pictureMarkdown } from "./markdownPicture";
-import { equationMarkdown } from "./visualMathNode";
+import { equationMarkdown } from "./mathSource";
 
 export type MarkdownFormat =
   | "bold" | "italic" | "heading" | "bulleted" | "numbered" | "quote" | "code" | "link" | "table" | "diagram";

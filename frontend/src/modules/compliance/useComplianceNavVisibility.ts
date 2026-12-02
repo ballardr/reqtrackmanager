@@ -6,26 +6,30 @@
  *
  * A module-level external store (`useSyncExternalStore`), not a Provider: the only reader is a compliance-owned
  * component registered through `module.ts`'s `globalNavItems`, and `Layout.tsx` has no tree position to mount one at.
- * The cache is keyed to the signed-in user's id, so a different user always gets a fresh fetch.
+ * The cached answer names the user it is for and is never returned for anyone else, so a different user reads "not
+ * loaded" until their own answer arrives; ending the session empties it (`api/sessionCaches`).
  * `refreshComplianceNavVisibility()` refetches and notifies subscribers; compliance-owned pages call it after an action
  * that can flip visibility (first standard created, standard archived). Core pages cannot call it without importing
  * this module, so visibility there converges on the next full page load (see docs/decisions.md).
  */
 import { useEffect, useSyncExternalStore } from "react";
 
+import { onSessionEnd } from "../../api/sessionCaches";
 import { useAuth } from "../../context/AuthContext";
 import * as complianceApi from "./api";
 
 interface Snapshot extends complianceApi.ComplianceNavVisibility {
   /** False until the first answer for the current user arrives (a failed request counts as an answer). */
   loaded: boolean;
+  /** Whose answer this is. */
+  userId: string | null;
 }
 
-const NOT_LOADED: Snapshot = { visible: false, status_organization_ids: [], loaded: false };
-const NOT_VISIBLE: Snapshot = { ...NOT_LOADED, loaded: true };
+const NOT_LOADED: Snapshot = { visible: false, status_organization_ids: [], loaded: false, userId: null };
 let cached: Snapshot = NOT_LOADED;
-let cachedForUserId: string | null = null;
 let fetchInFlightForUserId: string | null = null;
+/** Counts requests, so only the latest one's answer is kept. */
+let latestRequest = 0;
 const listeners = new Set<() => void>();
 
 function notify(): void {
@@ -34,33 +38,32 @@ function notify(): void {
 
 function fetchFor(userId: string): void {
   fetchInFlightForUserId = userId;
+  const request = ++latestRequest;
   complianceApi
     .getNavVisibility()
-    .then((r) => {
-      cached = { ...r, loaded: true };
-    })
-    .catch(() => {
-      cached = NOT_VISIBLE;
-    })
-    .finally(() => {
-      cachedForUserId = userId;
+    .then(
+      (r): Snapshot => ({ ...r, loaded: true, userId }),
+      (): Snapshot => ({ ...NOT_LOADED, loaded: true, userId }),
+    )
+    .then((answer) => {
+      if (request !== latestRequest) return;
+      cached = answer;
       fetchInFlightForUserId = null;
       notify();
     });
 }
 
 function ensureFetchedFor(userId: string | null): void {
-  if (userId === null) {
-    if (cachedForUserId !== null || cached.visible) {
-      cachedForUserId = null;
-      cached = NOT_LOADED;
-      notify();
-    }
-    return;
-  }
-  if (cachedForUserId === userId || fetchInFlightForUserId === userId) return;
+  if (userId === null || cached.userId === userId || fetchInFlightForUserId === userId) return;
   fetchFor(userId);
 }
+
+onSessionEnd(() => {
+  latestRequest += 1;
+  fetchInFlightForUserId = null;
+  cached = NOT_LOADED;
+  notify();
+});
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
@@ -75,8 +78,8 @@ function getSnapshot(): Snapshot {
  * subscriber once it resolves — see this module's own docstring for the
  * known call sites and why some plausible ones are deliberately absent. */
 export function refreshComplianceNavVisibility(): void {
-  if (cachedForUserId === null) return;
-  fetchFor(cachedForUserId);
+  if (cached.userId === null) return;
+  fetchFor(cached.userId);
 }
 
 function useCachedVisibility(): Snapshot {
@@ -87,7 +90,8 @@ function useCachedVisibility(): Snapshot {
   useEffect(() => {
     ensureFetchedFor(userId);
   }, [userId]);
-  return useSyncExternalStore(subscribe, getSnapshot);
+  const snapshot = useSyncExternalStore(subscribe, getSnapshot);
+  return snapshot.userId === userId ? snapshot : NOT_LOADED;
 }
 
 /** Whether the current user sees the "Compliance Standards" nav entry (and so the page's Standards tab). */

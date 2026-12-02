@@ -47,7 +47,7 @@ With the setting on:
 - Every component has a track per stage, starting in the first phase of the stage's workflow. A project manager can choose another workflow for the track, mark the stage **Not applicable** to the component, and name an owner (a user or a group).
 - Moving a track into a Locked phase approves and baselines only that component's requirements that target the stage; its other requirements and every other component stay editable. Moving into a Closed phase completes the track and, if chosen, those requirements.
 - The stage's own Locked phase approves the requirements of components that have no applicable track for the stage; the others are left to their tracks.
-- A project manager or the track's owner can move a track, including into or out of a Locked phase. Anyone else sees the track read-only. The project's **Delivery status** page in the navigation (see [Delivery status](#delivery-status)) lists every stage and every component's track, with a filter for the tracks you may move, so an owner who cannot open project administration moves their own track there.
+- A project manager or the track's owner can move a track, including into or out of a Locked phase. Anyone else sees the track read-only. The project's **Project status** page in the navigation (see [Project status](#project-status)) lists every stage and every component's track, with a filter for the tracks you may move, so an owner who cannot open project administration moves their own track there.
 - Progression is advisory: a track can start the next stage at any time, and a badge shows when the previous stage has closed for the component.
 
 ```mermaid
@@ -71,7 +71,7 @@ Reminders are sent once per date, by a daily check:
 - **Overdue:** the current phase whose expected end has passed everywhere.
 - **Completed:** sent as soon as a phase that had a range is completed, never to the person who moved it.
 
-The recipient is the stage's **owner** (a user, or every member of a group) or, for a component's track, the track's owner first; with no owner, the project managers. Each type can be switched off per person under **Preferences**. Changing a date sends its reminder again.
+The recipient is the stage's **owner** (a user, or every member of a group) or, for a component's track, the track's owner first; with no owner, the review policy's default owner when the organisation sets one, then the project managers. The review policy's reminder lead, when set, replaces the project's reminder lead time. Each type can be switched off per person under **Preferences**. Changing a date sends its reminder again.
 
 ```mermaid
 flowchart LR
@@ -85,9 +85,11 @@ flowchart LR
 
 Requirement reports can include the expected end and the start of the target stage's current phase.
 
-## Delivery status
+## Project status
 
-The **Delivery status** page in the project's navigation (shown only once the project has at least one stage) helps people keep statuses up to date. It is a status view, not a planning tool: anyone who can see the project sees, under **Project stages** and, only while component phases are on, **By component**:
+The **Project status** page in the project's navigation helps people keep statuses up to date. It is offered to people with a role in the project once the project uses its stages: it has more than the default stage, or that stage has moved on or has an owner, a review deadline or a schedule, or component phases are on. With [Governance health](../modules/traceability-governance-module/governance-health.md) on, the page is offered at once and holds two tabs, **Stages** and **Governance health**.
+
+The stages view is a status view, not a planning tool: anyone who can see the project sees, under **Project stages** and, only while component phases are on, **By component**:
 
 - the **Current phase** it is in;
 - its **Progress**: the step it has reached in its workflow ("Step 2 of 5", with a small bar; "Completed" once it is in a Closed phase);
@@ -96,10 +98,10 @@ The **Delivery status** page in the project's navigation (shown only once the pr
 
 A person who may change stages and phases also sees a settings (gear) link on the page that opens **Project Admin → Stages and phases**. A stage notification (a phase overdue, a stage moved) opens this page.
 
-| Delivery status |
+| Project status |
 | --- |
 | Stages and component tracks with their current phase, progress and expected dates |
-| ![Delivery status page listing project stages and component tracks with progress, expected dates and an Overdue badge](../../static/img/screenshots/delivery-status.png) |
+| ![Project status page listing project stages and component tracks with progress, expected dates and an Overdue badge](../../static/img/screenshots/project-status.png) |
 
 Two views of the same rows are offered and the choice is remembered for you: a **table** and a **timeline** (one bar per row on a shared date axis with today marked, the filled part showing progress and a thin line beneath the recorded start to completion). The table is the accessible alternative and carries the same information in words.
 
@@ -127,6 +129,12 @@ Anyone who can create a stage can also rename it inline or delete it. Deleting a
 ## Review deadlines and stage completion
 
 A stage in a Review phase can be given a **review deadline**: stakeholders record an explicit approve/reject response before it passes, and if the deadline passes with no rejection, the stage moves to the workflow's next Locked phase — silence is treated as approval. An explicit rejection blocks it and leaves it for a manager to resolve manually. A workflow with no Locked phase is left alone.
+
+Before the deadline, the project's stakeholders who have not yet responded, and the project managers, receive one **review deadline approaching** notification (7 days ahead by default; the review policy of the organisation can change the lead). Changing the deadline sends it again. A deadline that has already passed is not reminded; the stage is approved automatically as above.
+
+A phase the project turned off (for example the Review step, under **Project Admin → Workflows and phases**) is shown unavailable in the phase picker of a stage and of a component's track, so only moves the project allows are offered. An organisation can also require a stage workflow through a governance profile: new stages then start in it and the project cannot hide it.
+
+A project's [baseline policy](../modules/traceability-governance-module/baseline-policies.md) can add checks that must pass before a stage enters a locked phase: a failing check refuses the baseline, nothing is approved or locked, and the page lists every record and check at fault.
 
 Once a stage's work is delivered, a project manager moves it to a Closed phase, optionally marking every approved requirement targeting it as completed.
 

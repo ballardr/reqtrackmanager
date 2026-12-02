@@ -186,7 +186,7 @@ function DiagramsList({ chrome, viewTabs }: { chrome?: ArchitectureListChrome; v
     },
   ];
 
-  const shown = useOptionalColumns("architecture_diagrams", columns);
+  const shown = useOptionalColumns("architecture_diagrams", columns, { projectId, artefactType: (r) => DIAGRAM_KIND_ARTEFACT_TYPE[r.kind], rows: rows, rowId: (r) => r.id });
 
   if (!projectId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;
@@ -243,7 +243,7 @@ function DiagramsList({ chrome, viewTabs }: { chrome?: ArchitectureListChrome; v
             <FilterCheckbox label="Open only" checked={openOnly} onChange={setOpenOnly} />
             {folders.panel}
             <ProjectScopeFilter scope={projectScope} />
-            <TagFilterField projectId={projectId} filter={tagFilter} />
+            <TagFilterField projectId={projectId} artefactType={Object.values(DIAGRAM_KIND_ARTEFACT_TYPE)} filter={tagFilter} />
             <SortField list={listSort} columns={columns} />
             <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
           </FilterPanel>

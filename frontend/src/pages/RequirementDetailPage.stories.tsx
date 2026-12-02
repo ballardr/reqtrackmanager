@@ -23,10 +23,12 @@ import {
   withStatefulAuth,
   withTerminology,
   withToast,
+  buildRequirementTypes,
 } from "../testing/storybook-helpers";
 import { currentLifecycleStep, promoteViaTrack } from "../testing/lifecycleTrack";
 import { chooseRecordAction, recordActionNames } from "../testing/recordActions";
 import { buildAlias, buildAliasSettings, buildAliasTree } from "../testing/requirementAliasFixtures";
+import type { ApprovalStatus } from "../api/approvalSeparation";
 import { RequirementDetailPage } from "./RequirementDetailPage";
 
 const PROJECT_ID = "project-1";
@@ -63,6 +65,8 @@ function mockRequirementDetailApis(
     // The project's `require_change_request_for_approved_links`/`exempt_from_org_link_lock`, from the `GET /projects/{id}` fetch; default false.
     requireCrForLinks?: boolean;
     exemptFromOrgLinkLock?: boolean;
+    // What the approval policy and approval separation say to the viewer (`GET .../approval-separation/status/...`).
+    approvalStatus?: ApprovalStatus;
   } = {}
 ) {
   const requirement = buildRequirement({ id: REQUIREMENT_ID, project_id: PROJECT_ID, ...requirementOverrides });
@@ -70,6 +74,7 @@ function mockRequirementDetailApis(
   const actionTypes: ActionTypeDefinition[] = [buildActionType({ id: "at1", name: "Review" })];
   spyOn(api, "get").mockImplementation(async (path: string) => {
     if (path.endsWith("/my-roles")) return { roles: myRoles };
+    if (extra.approvalStatus && path.includes("/approval-separation/status/")) return extra.approvalStatus;
     if (path.includes("archived=false")) return [buildProjectListItem({ id: PROJECT_ID, my_roles: myRoles })];
     if (path.endsWith(`/requirements/${REQUIREMENT_ID}`)) return requirement;
     if (path.endsWith("/history")) return extra.history ?? [];
@@ -77,6 +82,7 @@ function mockRequirementDetailApis(
     if (path.endsWith(`/requirements/${REQUIREMENT_ID}/files`)) return [];
     if (path.includes("custom-fields")) return [];
     if (path.endsWith("/stages")) return [];
+    if (path.endsWith("/requirement-types")) return buildRequirementTypes();
     if (path.includes("/activity")) return activityPage(extra.activity ?? []);
     if (path.includes(`/artefacts/requirement/${REQUIREMENT_ID}/link-graph`)) return extra.linkGraph ?? buildGraph();
     if (path.includes(`/artefacts/requirement/${REQUIREMENT_ID}/link-types`)) return extra.linkOptions ?? [];
@@ -292,6 +298,35 @@ export const StakeholderDoesNotSeeApproveOnDraftRequirement: Story = {
     await waitFor(() => expect(canvas.getByLabelText("Name")).toBeInTheDocument());
     await expect(canvas.queryByRole("button", { name: "Next step: Approved" })).not.toBeInTheDocument();
     await expect(await recordActionNames(canvas, "Requirement")).not.toContain("Make change request");
+  },
+};
+
+const RESTRICTED: ApprovalStatus = {
+  self_approved: false, approved_by_name: null, approved_at: null, needs_other_approver: false, restricted: true,
+  policy_approver: false, restriction: "The approval policy allows only these to approve: Safety board.",
+};
+
+/** Where only named approvers may approve, a project manager who is not one sees why and is offered no approval. */
+export const ManagerSeesWhyApprovalIsRestricted: Story = {
+  beforeEach: () => {
+    mockRequirementDetailApis(["project_manager"], { status: "draft" }, { approvalStatus: RESTRICTED });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("img", { name: /allows only these to approve: Safety board/ })).toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Next step: Approved" })).not.toBeInTheDocument();
+  },
+};
+
+/** A person the policy names is offered approval, whatever their project role. */
+export const NamedApproverIsOfferedApproval: Story = {
+  beforeEach: () => {
+    mockRequirementDetailApis(["stakeholder"], { status: "draft" }, {
+      approvalStatus: { ...RESTRICTED, policy_approver: true, restriction: null },
+    });
+  },
+  play: async ({ canvasElement }) => {
+    await expect(await within(canvasElement).findByRole("button", { name: "Next step: Approved" })).toBeInTheDocument();
   },
 };
 
@@ -522,6 +557,23 @@ export const AddLink: Story = {
 };
 
 /** Removing a link opens the shared `ConfirmDialog` (Tier 1) instead of firing `DELETE` immediately. */
+export const ConfirmsACarriedOverActionLink: Story = {
+  beforeEach: () => {
+    const carried = { ...buildRequirementAction({ title: "Bench test the bus" }), link_id: "link-9", link_note: "Copied from REQ-001" };
+    mockRequirementDetailApis(["project_manager"], {}, { linkedActions: [carried] });
+    spyOn(api, "post").mockResolvedValue(undefined);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByText("Copied from REQ-001")).toBeInTheDocument());
+    await userEvent.click(canvas.getByRole("button", { name: "Actions for Bench test the bus" }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Confirm link" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(
+      `/api/v1/projects/${PROJECT_ID}/artefacts/requirement/${REQUIREMENT_ID}/links/link-9/confirm`,
+    ));
+  },
+};
+
 export const RemoveLinkConfirms: Story = {
   beforeEach: () => {
     mockRequirementDetailApis(["stakeholder"], {}, {
@@ -843,7 +895,7 @@ export const VersionHistoryShowsLabelledStatus: Story = {
       history: [
         {
           version_number: 1, name: "Reset password", reasoning: "r", clarification: "", description: "",
-          status: "reviewed", owner: { type: "user", id: "user-1", label: "Alex Morgan", member_count: null, exists: true }, target_stage_id: "s1", level: "requirement",
+          status: "reviewed", owner: { type: "user", id: "user-1", label: "Alex Morgan", member_count: null, exists: true }, target_stage_id: "s1", level: "requirement", type_name: null,
           change_note: "Initial submission", change_request_id: null, created_by: "user-1",
           created_at: "2026-01-01T00:00:00Z", valid_to: "2026-01-02T00:00:00Z",
         },
@@ -867,7 +919,7 @@ export const VersionsInTheBodyActivityInTheAsideTab: Story = {
       history: [
         {
           version_number: 1, name: "Reset password", reasoning: "r", clarification: "", description: "",
-          status: "reviewed", owner: { type: "user", id: "user-1", label: "Alex Morgan", member_count: null, exists: true }, target_stage_id: "s1", level: "requirement",
+          status: "reviewed", owner: { type: "user", id: "user-1", label: "Alex Morgan", member_count: null, exists: true }, target_stage_id: "s1", level: "requirement", type_name: null,
           change_note: "Initial submission", change_request_id: null, created_by: "user-1",
           created_at: "2026-01-01T00:00:00Z", valid_to: "2026-01-02T00:00:00Z",
         },

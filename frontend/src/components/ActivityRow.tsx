@@ -12,6 +12,7 @@ import { useOrgLabelCapitalized } from "../context/BrandingContext";
 import type { ActivityLink } from "../utils/activityLink";
 import { ActivityNote } from "./ActivityNote";
 import { Badge } from "./Badge";
+import { useTerminology } from "../hooks/useTerminology";
 
 /**
  * @param entry The entry to show.
@@ -20,11 +21,12 @@ import { Badge } from "./Badge";
  */
 export function ActivityRow({ entry, link = null, showType = true }: { entry: ChangeEntry; link?: ActivityLink | null; showType?: boolean }) {
   const orgLabelCap = useOrgLabelCapitalized();
+  const terminology = useTerminology();
   return (
     <div className="stack" style={{ gap: "0.15rem" }}>
       {showType && (
         <div className="row" style={{ gap: "0.3rem" }}>
-          <Badge>{activityEntityLabel(entry.entity_type, orgLabelCap)}</Badge>
+          <Badge>{activityEntityLabel(entry.entity_type, orgLabelCap, terminology)}</Badge>
         </div>
       )}
       <div style={{ fontSize: "0.85rem" }}>

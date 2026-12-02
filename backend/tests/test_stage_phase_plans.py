@@ -10,7 +10,7 @@ from datetime import UTC, date, datetime, timedelta
 
 from app.database import SessionLocal
 from app.services.report_fields import load_records
-from app.services.stage_phase_plans import send_phase_reminders
+from app.services.review_engine import send_review_reminders
 from tests.conftest import auth_headers, create_component_and_category, create_org_user, create_project, create_project_group, login
 from tests.stage_helpers import move_stage
 
@@ -51,7 +51,7 @@ def _plans(client, token, project_id) -> dict:
 def _sweep(now: datetime) -> None:
     db = SessionLocal()
     try:
-        send_phase_reminders(db, now)
+        send_review_reminders(db, now=now)
     finally:
         db.close()
 
@@ -406,7 +406,7 @@ def test_requirements_report_the_expected_end_and_start_of_their_stage_phase(cli
 def test_the_overview_counts_overdue_and_upcoming_phases_for_the_viewers_own_day(client, admin_token, org_id):
     project = create_project(client, admin_token, org_id, "Phase Figures")
     stage = _stage(client, admin_token, project["id"])
-    today = date.today()
+    today = datetime.now(UTC).date()
     scoping = _phase(client, admin_token, project["id"], "Scoping")
     review = _phase(client, admin_token, project["id"], "Review")
     # The current phase ended yesterday (overdue); the next one starts in three days (within the default lead time).

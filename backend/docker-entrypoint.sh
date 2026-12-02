@@ -32,7 +32,9 @@ esac
 # `::` is dual-stack on Linux (accepts IPv4 and IPv6); 0.0.0.0 would be IPv4 only.
 # One worker is served in-process, where uvicorn's `--host ::` ends up IPv6 only (asyncio sets IPV6_V6ONLY), so that
 # case binds its own dual-stack socket (app/serve.py). Extra uvicorn arguments apply to the multi-worker path only.
+# An idle connection is kept for 75 s (uvicorn's default is 5 s): a server that closes first resets requests that a
+# client or reverse proxy is sending on a connection it still holds open.
 if [ "${BACKEND_WORKERS:-4}" -le 1 ]; then
     exec python -m app.serve
 fi
-exec uvicorn app.main:app --host :: --port 8000 --workers "${BACKEND_WORKERS:-4}" "$@"
+exec uvicorn app.main:app --host :: --port 8000 --workers "${BACKEND_WORKERS:-4}" --timeout-keep-alive 75 "$@"

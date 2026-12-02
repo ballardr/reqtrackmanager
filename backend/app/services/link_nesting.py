@@ -9,8 +9,8 @@ Responsibilities:
 - Decide whether a link type may join a project pair (`check_nesting`, `nesting_violation`), from the type's
   `nesting_scope` and `flow`.
 - List the related projects a user can open (`related_projects`), the scope of the link-candidate endpoint and
-  the link graph, and find cross-level links that no longer satisfy a type's scope
-  (`count_cross_links_violating`).
+  the link graph, answer the same question for one known project (`can_open_along_chain`), and find cross-level links
+  that no longer satisfy a type's scope (`count_cross_links_violating`).
 
 Design decisions:
 - Ancestry only: siblings and unrelated projects stay unlinkable.
@@ -40,6 +40,7 @@ from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.services.link_type_scope import LinkRuleError
 from app.services.project_hierarchy import get_project_chain_ids
 from app.services.rbac import get_effective_project_roles, prefetch_project_roles, session_may_reach_project
+from app.services.relationships import LinkRow
 
 MAX_RELATED_PROJECTS = 50
 """Cap on the related projects considered at once (ancestors + descendants), so a
@@ -173,6 +174,30 @@ def can_open_project(db: Session, user_id: uuid.UUID, project_id: uuid.UUID) -> 
     return session_may_reach_project(db, project_id) and bool(get_effective_project_roles(db, user_id, project_id))
 
 
+def can_open_along_chain(db: Session, user_id: uuid.UUID, project_id: uuid.UUID, other_id: uuid.UUID) -> bool:
+    """Whether the user can open `other_id` and every project between it and `project_id`: the rule `related_projects`
+    follows, answered for one project without walking the whole tree (so no cap applies).
+
+    Args:
+        db: Active session (read only).
+        user_id: The user.
+        project_id: The reference project (the user's access to it is not checked).
+        other_id: An ancestor or descendant of it.
+
+    Returns:
+        `False` when the projects share no ancestry or any project on the way cannot be opened.
+    """
+    above = get_project_chain_ids(db, project_id)
+    if other_id in above:
+        path = above[1:above.index(other_id) + 1]
+    else:
+        below = get_project_chain_ids(db, other_id)
+        if project_id not in below:
+            return False
+        path = below[:below.index(project_id)]
+    return all(can_open_project(db, user_id, step) for step in path)
+
+
 def related_projects(
     db: Session, project: Project, user_id: uuid.UUID, *, include_archived: bool = True
 ) -> tuple[list[RelatedProject], bool]:
@@ -243,7 +268,7 @@ def related_projects(
 
 
 def is_link_live(
-    db: Session, link: ArtefactLink, chain_cache: dict[uuid.UUID, list[uuid.UUID]] | None = None
+    db: Session, link: ArtefactLink | LinkRow, chain_cache: dict[uuid.UUID, list[uuid.UUID]] | None = None
 ) -> bool:
     """Whether a stored link is still displayable: an ordinary link always is; a
     cross-level link only while its two projects are still in one ancestry line.

@@ -19,10 +19,10 @@ External dependencies: none.
 
 from __future__ import annotations
 
-from app.security import MIN_PASSWORD_LENGTH
+from app.security import BCRYPT_MAX_BYTES, MIN_PASSWORD_LENGTH
 
-#: bcrypt reads at most this many bytes of a password.
-MAX_PASSWORD_BYTES = 72
+#: The longest password accepted: bcrypt reads no more.
+MAX_PASSWORD_BYTES = BCRYPT_MAX_BYTES
 
 _COMMON = frozenset(
     """
@@ -54,6 +54,8 @@ def password_problem(password: str, email: str | None = None) -> str | None:
         return f"Password must be at least {MIN_PASSWORD_LENGTH} characters."
     if len(password.encode("utf-8")) > MAX_PASSWORD_BYTES:
         return f"Password must be at most {MAX_PASSWORD_BYTES} bytes."
+    if "\x00" in password:
+        return "Password must not contain a NUL character."
     lowered = password.lower()
     if lowered in _COMMON or len(set(lowered)) == 1:
         return "This password is too common. Choose a different one."

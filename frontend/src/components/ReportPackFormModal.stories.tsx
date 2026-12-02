@@ -1,18 +1,22 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 
+import { freshArgs } from "../testing/freshArgs";
 import { buildFolderApi, openFolderPopover } from "../testing/reportFolderFixtures";
 import { buildPackApi, buildPackSummary } from "../testing/reportPackFixtures";
 import { requiredCaptions } from "../testing/requiredMarkers";
 import { withToast } from "../testing/storybook-helpers";
 import { ReportPackFormModal } from "./ReportPackFormModal";
 
+const fakes = freshArgs({ folderApi: () => buildFolderApi() });
+
 /** Create and edit dialog of a report pack: a name, a description and a folder. */
 const meta: Meta<typeof ReportPackFormModal> = {
   title: "Components/Reports/ReportPackFormModal",
   component: ReportPackFormModal,
   decorators: [withToast()],
-  args: { onClose: fn(), onSaved: fn(), folderApi: buildFolderApi() },
+  beforeEach: fakes.beforeEach,
+  args: { onClose: fn(), onSaved: fn(), ...fakes.args },
 };
 export default meta;
 

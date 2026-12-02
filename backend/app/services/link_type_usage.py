@@ -54,6 +54,7 @@ from app.models.requirement_link_type import (
 )
 from app.models.user import User
 from app.modules.registry import get_artefact_summary, get_artefact_type_label
+from app.services import reading_terms
 from app.services.audit import log_event
 from app.services.link_nesting import ancestor_side_project_id
 from app.services.link_type_scope import is_customisation_locked, resolve_link_type_scope
@@ -162,13 +163,13 @@ def _assess_candidate(
         if candidate.allowed_source_types is not None and source_type not in candidate.allowed_source_types:
             return Candidate(
                 candidate, False,
-                f"It cannot start from a {get_artefact_type_label(source_type).lower()}, which some links do.",
+                f"It cannot start from {reading_terms.a_type_noun(get_artefact_type_label(source_type))}, which some links do.",
                 flow_differs,
             )
         if candidate.allowed_target_types is not None and target_type not in candidate.allowed_target_types:
             return Candidate(
                 candidate, False,
-                f"It cannot point at a {get_artefact_type_label(target_type).lower()}, which some links do.",
+                f"It cannot point at {reading_terms.a_type_noun(get_artefact_type_label(target_type))}, which some links do.",
                 flow_differs,
             )
         for artefact_type in dict.fromkeys((source_type, target_type)):

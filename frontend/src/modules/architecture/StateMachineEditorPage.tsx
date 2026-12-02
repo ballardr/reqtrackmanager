@@ -541,6 +541,7 @@ export function StateMachineEditorPage() {
 
   return (
     <DetailLayout
+      record={{ projectId, artefactType: "architecture_state_machine_diagram", artefactId: diagram.id }}
       activity={<RecordActivity projectId={projectId} artefactType="architecture_state_machine_diagram" artefactId={diagram.id} refreshToken={recordActivityKey(diagram)} />}
       aside={<ArtefactLinksPanel projectId={projectId} artefactType="architecture_state_machine_diagram" artefactId={diagram.id} onChanged={() => void editor.reload(false)} />}
     >

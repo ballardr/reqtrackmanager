@@ -20,24 +20,25 @@ import { LabeledSelect } from "./LabeledSelect";
 import { Modal } from "./Modal";
 
 /**
- * @param workflows The project's workflows; the first is the default.
+ * @param workflows The project's workflows; the first one offered is the default.
  * @param workflowId The chosen workflow id (empty for the first one).
  * @param onWorkflowChange Called when another workflow is picked.
- * @param onNewWorkflow Opens the workflow editor.
+ * @param onNewWorkflow Opens the workflow editor; omitted where the project may not define workflows.
  * @param onCreate Creates the stage; resolves true when it exists (the dialog then closes).
  * @param onClose Closes the dialog.
  */
 export function StageCreateModal({
-  workflows, workflowId, onWorkflowChange, onNewWorkflow, onCreate, onClose,
+  workflows: listed, workflowId, onWorkflowChange, onNewWorkflow, onCreate, onClose,
 }: {
   workflows: StageWorkflow[];
   workflowId: string;
   onWorkflowChange: (id: string) => void;
-  onNewWorkflow: () => void;
+  onNewWorkflow?: () => void;
   onCreate: (name: string, workflowId: string) => Promise<boolean>;
   onClose: () => void;
 }) {
   const strings = useStrings();
+  const workflows = listed.filter((w) => w.offered !== false);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const valid = name.trim() !== "";
@@ -59,9 +60,11 @@ export function StageCreateModal({
           value={workflowId || workflows[0]?.id || ""} onChange={onWorkflowChange}
           options={workflows.map((w) => ({ value: w.id, label: w.name }))}
         />
-        <div>
-          <button type="button" className="btn" onClick={onNewWorkflow}><Plus /> {strings.stageWorkflows.newWorkflow}</button>
-        </div>
+        {onNewWorkflow && (
+          <div>
+            <button type="button" className="btn" onClick={onNewWorkflow}><Plus /> {strings.stageWorkflows.newWorkflow}</button>
+          </div>
+        )}
         <FormActions onCancel={onClose} onSave={() => void save()} saveLabel={strings.common.add} saveDisabled={!valid || busy} />
       </form>
     </Modal>

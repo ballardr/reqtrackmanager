@@ -27,7 +27,7 @@
  * `MermaidDiagram`, `MathEditPopover`, `PicturePicker`, `MarkdownPicture`, `MathEquation` (loaded on first use).
  */
 import { EditorContent, NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, useEditor, type Editor, type NodeViewProps } from "@tiptap/react";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type TextareaHTMLAttributes } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type TextareaHTMLAttributes } from "react";
 
 import { toErrorMessage } from "../context/ToastContext";
 import { useStrings } from "../context/TerminologyContext";
@@ -36,7 +36,9 @@ import {
   findVisualBlocker, looksLikeMarkdown, MarkdownCodeBlock, roundTripMarkdown, visualMarkdownExtensions, writtenMarkdown,
   type VisualBlocker,
 } from "../utils/visualMarkdown";
-import { equationMarkdown, MathNode } from "../utils/visualMathNode";
+import { equationMarkdown } from "../utils/mathSource";
+import { MathNode } from "../utils/visualMathNode";
+import { lazyComponent } from "../utils/lazyComponent";
 import { ActiveFieldFrame, ActiveFieldToolbar } from "./ActiveFieldFrame";
 import { MarkdownPicture } from "./MarkdownPicture";
 import { useMarkdownImageSource } from "./markdownImageSourceContext";
@@ -45,7 +47,8 @@ import { MermaidDiagram } from "./MermaidDiagram";
 import { PicturePickerPopover } from "./PicturePicker";
 import { RichTextToolbar } from "./RichTextToolbar";
 
-const MathEquation = lazy(() => import("./MathEquation").then((module) => ({ default: module.MathEquation })));
+const asMarkdown = ({ tex, display = false }: { tex: string; display?: boolean }) => <>{equationMarkdown(tex, display)}</>;
+const MathEquation = lazyComponent(() => import("./MathEquation"), "MathEquation", { loading: asMarkdown, failed: asMarkdown });
 
 const EMIT_DELAY_MS = 150;
 const DIAGRAM_DELAY_MS = 500;
@@ -103,7 +106,7 @@ function MathView({ node, updateAttributes, selected, editor }: NodeViewProps) {
         ref={anchor} role="button" tabIndex={0} contentEditable={false} className="visual-math__equation"
         aria-label={`${text.mathChange}: ${tex}`} aria-haspopup="dialog" aria-expanded={changing} onClick={open} onKeyDown={onKeyDown}
       >
-        <Suspense fallback={<>{equationMarkdown(tex, display)}</>}><MathEquation tex={tex} display={display} /></Suspense>
+        <MathEquation tex={tex} display={display} />
       </span>
       {changing && (
         <MathEditPopover

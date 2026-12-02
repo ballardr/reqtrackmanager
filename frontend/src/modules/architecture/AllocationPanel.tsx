@@ -23,6 +23,7 @@ import { DetailCard } from "../../components/DetailCard";
 import { FieldHelp } from "../../components/FieldHelp";
 import { RecordCode } from "../../components/RecordCode";
 import { ScopedRecordCode } from "../../components/ScopedRecordCode";
+import { useStrings } from "../../context/TerminologyContext";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { projectAllocationApi } from "./api";
 import { ARCHITECTURE_HELP } from "./help";
@@ -64,6 +65,7 @@ export function AllocationPanel({
   projectId, perspective, refreshToken = 0,
 }: { projectId: string; perspective: AllocationPerspective; refreshToken?: number }) {
   const { showToast } = useToast();
+  const strings = useStrings();
   const [view, setView] = useState<AllocationView | null>(null);
   const [busy, setBusy] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -109,7 +111,7 @@ export function AllocationPanel({
   });
 
   if (view === null || (view.allocated.length + view.suggested.length + view.dismissed.length === 0)) return null;
-  const heading = perspective.kind === "requirement" ? "Architecture" : "Requirements";
+  const heading = perspective.kind === "requirement" ? "Architecture" : strings.requirements.title;
   const manage = view.can_manage;
   const row = (pair: AllocationPair, actions?: ReactNode, status = true) => (
     <li key={pairKey(pair)} className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>

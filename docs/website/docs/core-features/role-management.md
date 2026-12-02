@@ -16,10 +16,8 @@ A custom role never replaces or narrows the fixed and module roles — it only e
 
 ```mermaid
 flowchart TD
-    Check["Permission check: can this user do X?"] --> A{"Server administrator?"}
-    A -->|yes| Allow["Allowed"]
-    A -->|no| B{"Org or project role\nalready covers it?"}
-    B -->|yes| Allow
+    Check["Permission check: can this user do X?"] --> B{"Org or project role\nalready covers it?"}
+    B -->|yes| Allow["Allowed"]
     B -->|no| C{"A module-contributed role\ngrants it?"}
     C -->|yes| Allow
     C -->|no| D{"A custom role grants it?"}
@@ -27,7 +25,7 @@ flowchart TD
     D -->|no| Deny["Denied"]
 ```
 
-Each of these four paths — server admin, org/project role, module-contributed role, custom-role grant — resolves independently; a caller only needs to satisfy one of them. A custom role can be granted directly to a user, or to an organisation group so that everyone in the group holds it.
+Each of these three paths — org/project role, module-contributed role, custom-role grant — resolves independently; a caller only needs to satisfy one of them. The server administrator role is not one of them: it [gives no access inside an organisation](../workflows/server-administration.md#what-a-server-administrator-can-do-inside-an-organisation). A custom role can be granted directly to a user, or to an organisation group so that everyone in the group holds it.
 
 **The governing invariant: a custom role can never grant more than an organisation admin already has, and it is never usable outside the organisation that defined it.** Custom roles cannot be used to escalate beyond what already exists in the organisation, and one organisation's custom roles have no effect anywhere else.
 
@@ -62,7 +60,13 @@ Granting an existing role — fixed, module, or custom — to a user or an organ
 
 `manage_org_lifecycles` and `manage_project_lifecycles` are permission atoms in the same list. They let their holder require lifecycle states and exempt projects (organisation), or choose which optional states a project uses (project); see [Lifecycles](lifecycles.md). They are separate so a project can be trusted with its own process without being able to change what every project in the organisation must keep. Organisation admins hold both, and project administrators hold the project one in their project.
 
+An installed module can add permission atoms of its own to the same list (Traceability & Governance adds `manage_org_governance`, `manage_project_governance`, `manage_org_traceability`, `manage_project_traceability` and `approve_traceability_exceptions`). They follow the same pattern: an organisation atom and a project atom for each area so a project can be trusted with its own policy, The four management atoms are held by organisation admins, and the two project ones also by project administrators and managers in their own project, or through the module's own roles or a custom role. `approve_traceability_exceptions` is held by organisation admins and project managers, or granted through a custom role.
+
 `publish_organization_templates` is another permission atom in the list. It lets its holder make a project both a template and visible to the whole organisation; a project manager can set either alone but not both. Organisation admins hold it, and it can be given to others through a custom role.
+
+## The audit log permission
+
+`view_org_audit_log` (**View Organisation Audit Log**) lets its holder read and export the [organisation audit log](../workflows/administering-an-organisation.md#audit-log). Organisation admins hold it; give it to an auditor, as a person or an organisation group, through a custom role.
 
 ## The shared resource permission
 

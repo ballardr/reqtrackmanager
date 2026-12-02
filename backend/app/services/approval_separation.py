@@ -26,6 +26,10 @@ Design decisions:
 - A project's stored choice is kept when the organisation requires the rule, so removing the requirement gives the
   project's own choice back. Resolution never loops per record.
 - A record the organisation owns (no project) follows the organisation's requirement alone.
+- A type whose lifecycle sets `self_approval_org_admins_only` narrows "the creator may approve" to a creator who is an
+  organisation administrator, who always comments. The settings apply to it as to any type.
+- A caller whose type counts more people than the creator as having submitted a record (a named requester) says so
+  with `submitter`; such a person is held to the same rule as the creator.
 - Turning the rule back on never undoes past approvals; the mark describes the latest approval only.
 
 Dependencies: `modules.registry` (gates and labels), `services.lifecycles` (module availability),
@@ -44,6 +48,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from app.models.enums import OrgRole
 from app.models.lifecycle import (
     OrganizationApprovalSeparationExemption,
     OrganizationApprovalSeparationRequirement,
@@ -53,10 +58,18 @@ from app.models.lifecycle import (
 from app.models.organization import Organization
 from app.models.project import Project
 from app.models.user import User
-from app.modules.registry import artefact_type_enabled_for_project, get_artefact_type_label, get_lifecycles
-from app.services.audit import log_event
+from app.modules.registry import (
+    artefact_type_enabled_for_project,
+    artefact_type_module,
+    get_artefact_type_label,
+    get_lifecycles,
+    get_module_approval_gates,
+    is_module_enabled_for_project,
+)
+from app.services.audit import change_detail, log_event
 from app.services.lifecycles import enabled_for_organization
 from app.services.project_hierarchy import get_project_chain_ids
+from app.services.rbac import get_effective_org_roles
 
 AUDIT_ENTITY_TYPE = "approval_separation"
 SELF_APPROVED_ACTION = "self_approved"
@@ -74,11 +87,13 @@ class ApprovalGate:
         artefact_type: The registered record type.
         label: Its singular display name.
         module_key: The module that registered it, `""` for a core type.
+        org_admins_only: Only an organisation administrator may approve a record they submitted.
     """
 
     artefact_type: str
     label: str
     module_key: str
+    org_admins_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -119,12 +134,26 @@ class ResolvedSeparation:
 
 
 def approval_gates() -> dict[str, ApprovalGate]:
-    """Every record type with an approval gate, by type: core types first, then each lifecycle with a gated state."""
+    """Every record type with an approval gate, by type: core types first, then each lifecycle with a gated state, then
+    the types a module declares in `ModuleDefinition.approval_gates`."""
     gates = {t: ApprovalGate(t, get_artefact_type_label(t), "") for t in CORE_GATES}
     for artefact_type, (module_key, definition) in get_lifecycles().items():
         if definition.gated:
-            gates.setdefault(artefact_type, ApprovalGate(artefact_type, definition.label, module_key))
+            gates.setdefault(
+                artefact_type,
+                ApprovalGate(artefact_type, definition.label, module_key, definition.self_approval_org_admins_only),
+            )
+    for artefact_type, (module_key, declared) in get_module_approval_gates().items():
+        gates.setdefault(artefact_type, ApprovalGate(artefact_type, declared.label, module_key))
     return gates
+
+
+def _gate_enabled_for_project(db: Session, gate: ApprovalGate, project_id: uuid.UUID) -> bool:
+    """Whether the gated type's module (and the sub-component serving the type) is enabled for the project; a type a module
+    declares only in `approval_gates` is served by the module as a whole."""
+    if gate.module_key and artefact_type_module(gate.artefact_type) is None:
+        return is_module_enabled_for_project(db, project_id, gate.module_key)
+    return artefact_type_enabled_for_project(db, gate.artefact_type, project_id)
 
 
 def _gate(artefact_type: str) -> ApprovalGate:
@@ -178,7 +207,7 @@ def resolve_project_separations(db: Session, project: Project) -> list[ResolvedS
             exemptions.setdefault(ex.artefact_type, []).append(ex)
     out: list[ResolvedSeparation] = []
     for artefact_type, gate in sorted(approval_gates().items()):
-        if not artefact_type_enabled_for_project(db, artefact_type, project.id):
+        if not _gate_enabled_for_project(db, gate, project.id):
             continue
         chosen = False
         source: Source = "default"
@@ -266,6 +295,9 @@ def record_context(db: Session, artefact_type: str, record_id: uuid.UUID) -> tup
     from app.models.requirement import Requirement
 
     _gate(artefact_type)
+    declared = get_module_approval_gates().get(artefact_type)
+    if declared is not None:
+        return declared[1].record_context(db, record_id)
     model = {"requirement": Requirement, "change_request": ChangeRequest}.get(artefact_type)
     if model is None:
         model = get_lifecycles()[artefact_type][1].record_model
@@ -284,10 +316,14 @@ def _clear_mark(db: Session, artefact_type: str, record_id: uuid.UUID) -> None:
 
 def enforce_approval(
     db: Session, *, user: User, artefact_type: str, record_id: uuid.UUID, creator_id: uuid.UUID,
-    organization_id: uuid.UUID, project_id: uuid.UUID | None, comment: str | None,
+    organization_id: uuid.UUID, project_id: uuid.UUID | None, comment: str | None, check_record: bool = True,
+    submitter: bool = False,
 ) -> bool:
-    """Applies the rule at the moment `user` approves a record; call after the approval permission is checked and
+    """Applies the rules of the moment `user` approves a record; call after the approval permission is checked and
     before the record changes. Nothing is committed.
+
+    Every approval path passes here, so the checks the project's baseline policy enables for approvals run here too
+    (`services.baseline.check_record_approval`), once the separation rule has admitted the approver.
 
     Another person approving clears the record's self-approval mark. The creator approving is refused when a separate
     approver is required; otherwise it marks the record (`RecordSelfApproval`) with one `self_approved` audit event and,
@@ -302,28 +338,43 @@ def enforce_approval(
         organization_id: The record's organisation.
         project_id: The record's project, `None` for a record the organisation owns.
         comment: The approver's comment, when the approval takes one.
+        check_record: Whether to run the approval checks now. `False` for a stage baseline, which runs its own checks over
+            everything it approves, and for a path that changes the record as it approves it and runs them afterwards.
+        submitter: The person counts as having submitted the record although they did not create it.
 
     Returns:
         Whether this approval was a self-approval.
 
     Raises:
-        HTTPException: 403 when a separate approver is required; 400 when a deliberate self-approval has no comment.
+        HTTPException: 403 when a separate approver is required, or the type limits self-approval to organisation
+            administrators and the person is not one; 400 when a deliberate or restricted self-approval has no comment; 409
+            with `{message, failures[]}` when an approval check fails.
     """
-    if user.id != creator_id:
+    if user.id != creator_id and not submitter:
+        if check_record:
+            _run_approval_checks(db, user, artefact_type, record_id, project_id)
         _clear_mark(db, artefact_type, record_id)
         return False
     resolved = resolve_separation(db, artefact_type=artefact_type, organization_id=organization_id, project_id=project_id)
     label = resolved.gate.label.lower()
+    did = "created" if user.id == creator_id else "requested"
+    if resolved.gate.org_admins_only and not _is_org_admin(db, user.id, organization_id):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            f"Only an organisation administrator may approve a {label} that they {did} themselves.",
+        )
     if resolved.separate:
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
-            f"A different person must approve this {label}: a separate approver is required and you created it.",
+            f"A different person must approve this {label}: a separate approver is required and you {did} it.",
         )
-    if resolved.deliberate and not (comment or "").strip():
+    if (resolved.deliberate or resolved.gate.org_admins_only) and not (comment or "").strip():
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
-            f"A comment is required to approve a {label} that you created yourself.",
+            f"A comment is required to approve a {label} that you {did} yourself.",
         )
+    if check_record:
+        _run_approval_checks(db, user, artefact_type, record_id, project_id)
     _clear_mark(db, artefact_type, record_id)
     db.add(RecordSelfApproval(
         artefact_type=artefact_type, record_id=record_id, organization_id=organization_id, project_id=project_id,
@@ -337,8 +388,19 @@ def enforce_approval(
     return True
 
 
+def _run_approval_checks(db: Session, user: User, artefact_type: str, record_id: uuid.UUID, project_id: uuid.UUID | None) -> None:
+    """The project's approval checks over one record. A record the organisation owns belongs to no project's policy."""
+    project = None if project_id is None else db.get(Project, project_id)
+    if project is None:
+        return
+    # Imported here: `services.baseline` imports this module for the separation rule of the drafts it approves.
+    from app.services.baseline import check_record_approval
+
+    check_record_approval(db, project, user, artefact_type, record_id)
+
+
 def enforce_record_approval(
-    db: Session, *, user: User, artefact_type: str, record: object, comment: str | None,
+    db: Session, *, user: User, artefact_type: str, record: object, comment: str | None, submitter: bool = False,
 ) -> bool:
     """`enforce_approval` for a record object with `id`, `creator_id`, `project_id` (and `organization_id` when the
     organisation owns it), so a caller need not resolve the organisation itself.
@@ -360,8 +422,27 @@ def enforce_record_approval(
     return enforce_approval(
         db, user=user, artefact_type=artefact_type, record_id=record.id,  # type: ignore[attr-defined]
         creator_id=record.creator_id,  # type: ignore[attr-defined]
-        organization_id=organization_id, project_id=project_id, comment=comment,
+        organization_id=organization_id, project_id=project_id, comment=comment, submitter=submitter,
     )
+
+
+def _is_org_admin(db: Session, user_id: uuid.UUID, organization_id: uuid.UUID) -> bool:
+    """Whether the person is an administrator of the organisation, directly or through a group."""
+    return OrgRole.ORG_ADMIN in get_effective_org_roles(db, user_id, organization_id)
+
+
+def may_self_approve(
+    db: Session, *, user_id: uuid.UUID, artefact_type: str, organization_id: uuid.UUID, project_id: uuid.UUID | None,
+) -> bool:
+    """Whether a person who submitted a record of the type may approve it (permission to approve is checked apart).
+
+    Raises:
+        HTTPException: 404 for a type without an approval gate.
+    """
+    resolved = resolve_separation(db, artefact_type=artefact_type, organization_id=organization_id, project_id=project_id)
+    if resolved.separate:
+        return False
+    return not resolved.gate.org_admins_only or _is_org_admin(db, user_id, organization_id)
 
 
 def approval_status(
@@ -372,15 +453,15 @@ def approval_status(
 
     Returns:
         `{"self_approved": bool, "approved_by": user id or None, "approved_at": datetime or None,
-        "needs_other_approver": bool}`; the last is true when `user` created the record and a separate approver is
-        required, so the page can explain why approval is unavailable to them.
+        "needs_other_approver": bool}`; the last is true when `user` created the record and may not approve it, so the
+        page can explain why approval is unavailable to them.
     """
     mark = db.scalar(select(RecordSelfApproval).where(
         RecordSelfApproval.artefact_type == artefact_type, RecordSelfApproval.record_id == record_id,
     ))
-    needs_other = user.id == creator_id and resolve_separation(
-        db, artefact_type=artefact_type, organization_id=organization_id, project_id=project_id,
-    ).separate
+    needs_other = user.id == creator_id and not may_self_approve(
+        db, user_id=user.id, artefact_type=artefact_type, organization_id=organization_id, project_id=project_id,
+    )
     return {
         "self_approved": mark is not None, "approved_by": None if mark is None else mark.approved_by,
         "approved_at": None if mark is None else mark.approved_at, "needs_other_approver": needs_other,
@@ -423,7 +504,10 @@ def set_project_separation(
     log_event(
         db, entity_type=AUDIT_ENTITY_TYPE, entity_id=project.id, action="project_updated", actor_id=actor_id,
         organization_id=project.organization_id, project_id=project.id,
-        detail={"artefact_type": artefact_type, "from": before, "to": separate, "inherits": separate is None},
+        detail=change_detail(
+            {"separate_approver": before}, {"separate_approver": separate},
+            artefact_type=artefact_type, inherits=separate is None, **{"from": before, "to": separate},
+        ),
     )
     db.flush()
 
@@ -441,13 +525,17 @@ def set_org_required(
         OrganizationApprovalSeparationRequirement.organization_id == organization.id,
         OrganizationApprovalSeparationRequirement.artefact_type == artefact_type,
     ))
+    previous = row is not None
     if required and row is None:
         db.add(OrganizationApprovalSeparationRequirement(organization_id=organization.id, artefact_type=artefact_type))
     elif not required and row is not None:
         db.delete(row)
     log_event(
         db, entity_type=AUDIT_ENTITY_TYPE, entity_id=organization.id, action="organization_updated", actor_id=actor_id,
-        organization_id=organization.id, detail={"artefact_type": artefact_type, "required": required},
+        organization_id=organization.id,
+        detail=change_detail(
+            {"required": previous}, {"required": required}, artefact_type=artefact_type, required=required,
+        ),
     )
     db.flush()
 
@@ -469,6 +557,7 @@ def add_exemption(
         OrganizationApprovalSeparationExemption.artefact_type == artefact_type,
         OrganizationApprovalSeparationExemption.project_id == project.id,
     ))
+    previous = None if row is None else {"include_children": row.include_children}
     if row is None:
         db.add(OrganizationApprovalSeparationExemption(
             organization_id=organization.id, artefact_type=artefact_type, project_id=project.id,
@@ -478,8 +567,11 @@ def add_exemption(
         row.include_children = include_children
     log_event(
         db, entity_type=AUDIT_ENTITY_TYPE, entity_id=organization.id, action="exemption_added", actor_id=actor_id,
-        organization_id=organization.id, project_id=project.id,
-        detail={"artefact_type": artefact_type, "include_children": include_children},
+        organization_id=organization.id, project_id=project.id, organization_control=True,
+        detail=change_detail(
+            previous, {"include_children": include_children},
+            artefact_type=artefact_type, include_children=include_children,
+        ),
     )
     db.flush()
 
@@ -499,10 +591,12 @@ def remove_exemption(
     ))
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "That project has no exemption.")
+    previous = {"include_children": row.include_children}
     db.delete(row)
     log_event(
         db, entity_type=AUDIT_ENTITY_TYPE, entity_id=organization.id, action="exemption_removed", actor_id=actor_id,
-        organization_id=organization.id, project_id=project_id, detail={"artefact_type": artefact_type},
+        organization_id=organization.id, project_id=project_id, organization_control=True,
+        detail=change_detail(previous, None, artefact_type=artefact_type),
     )
     db.flush()
 

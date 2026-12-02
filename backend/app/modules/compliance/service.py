@@ -36,7 +36,7 @@ External dependencies: `app.modules.compliance.models`, `.enums`, SQLAlchemy.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 
@@ -644,15 +644,33 @@ def summarize_project_compliance(
     )
 
 
+def approval_moves(db: Session, project_id: uuid.UUID) -> Callable[[ProjectComplianceRequirement], list[str]]:
+    """A function giving the approval states an assessment may move to in the project, resolved once however many assessments
+    are asked (`services.lifecycles.lifecycle_for`).
+
+    Args:
+        db: The session (read only).
+        project_id: The project of the assessments.
+
+    Returns:
+        `moves(pcr)`: the legal next approval states in path order.
+    """
+    from app.services.lifecycles import lifecycle_for, next_states  # deferred: it reads the registry
+
+    resolved = lifecycle_for(db, project_id, ARTEFACT_TYPE_PROJECT_COMPLIANCE_REQUIREMENT)
+    return lambda pcr: next_states(resolved, pcr.approval_state.value)
+
+
 def build_requirement_out(
-    pcr: ProjectComplianceRequirement, applicability: ApplicabilityResolution
+    pcr: ProjectComplianceRequirement, applicability: ApplicabilityResolution, moves: list[str] | None = None,
 ) -> ProjectComplianceRequirementOut:
     """Builds the response schema for one `ProjectComplianceRequirement`
     row, filling in its computed `effective_applicability`/
     `applicability_source` from an already-resolved `applicability` map
     (see `resolve_applicability_for_version`) — used by every `project_
     router.py` endpoint that returns one or more of these rows, so the
-    "computed, not stored" fields are never built ad hoc per call site."""
+    "computed, not stored" fields are never built ad hoc per call site. `moves` are the approval states the row may
+    move to (`approval_moves`), left empty by a caller that does not offer them."""
     effective, source = applicability[pcr.requirement_id]
     return ProjectComplianceRequirementOut(
         id=pcr.id,
@@ -674,6 +692,7 @@ def build_requirement_out(
         decision_note=pcr.decision_note,
         created_at=pcr.created_at,
         updated_at=pcr.updated_at,
+        next_approval_states=moves or [],
     )
 
 
@@ -1147,26 +1166,15 @@ def complete_review(
 
 def get_effective_compliance_officers(db: Session, project_id: uuid.UUID) -> set[uuid.UUID]:
     """Users who should be notified as a project's compliance officers
-    (§18) — this project's effective project managers (who already hold
-    every Compliance Officer capability via `require_module_role`'s own
-    composition) union anyone holding a direct `compliance_officer`
-    `UserModuleRole` grant on this project. Not an authorization check —
-    see this module's own docstring for why "misses an edge case" here is
-    only a missed notification, not a security gap."""
-    from app.models.module_role import UserModuleRole
-    from app.services.rbac import get_effective_project_managers
+    (§18): this project's effective project managers (who hold every
+    Compliance Officer capability through `require_module_role`'s own
+    composition) and everyone holding the `compliance_officer` role on this
+    project, directly or through a group. Not an authorization check."""
+    from app.services.rbac import get_effective_project_managers, module_role_holder_ids
 
-    ids = get_effective_project_managers(db, project_id)
-    ids.update(
-        db.scalars(
-            select(UserModuleRole.user_id).where(
-                UserModuleRole.project_id == project_id,
-                UserModuleRole.module_key == "compliance",
-                UserModuleRole.role_key == "compliance_officer",
-            )
-        ).all()
+    return get_effective_project_managers(db, project_id) | module_role_holder_ids(
+        db, project_id, "compliance", "compliance_officer"
     )
-    return ids
 
 
 def get_effective_compliance_managers(db: Session, organization_id: uuid.UUID) -> set[uuid.UUID]:

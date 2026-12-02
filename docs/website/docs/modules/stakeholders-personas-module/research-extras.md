@@ -50,7 +50,7 @@ Findings, prompts and response notes can contain what people said, possibly with
 
 ## Who can do what
 
-The same roles as for Engagements: the **Engagement Owner**, Project Manager, organisation admin or server admin. A finding can also be managed through a fine-grained access grant on findings, which does not allow managing the Engagement it belongs to.
+The same roles as for Engagements: the **Engagement Owner**, Project Manager or organisation admin. A finding can also be managed through a fine-grained access grant on findings, which does not allow managing the Engagement it belongs to.
 
 ## Where this fits
 

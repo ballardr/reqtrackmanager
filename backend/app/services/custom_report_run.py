@@ -762,7 +762,8 @@ def project_entries(db: Session, project: Project) -> list[ReportCatalogueEntryO
 def org_entries(db: Session, user: User, organization_id: uuid.UUID) -> list[ReportCatalogueEntryOut]:
     """The organisation layouts `user` can run organisation-wide, each listing the projects they may select."""
     organization = db.get(Organization, organization_id)
-    assert organization is not None
+    if organization is None:  # deleted while the request was running
+        return []
     layouts = report_layout_scope.list_org_layouts(db, organization_id)
     if not layouts:
         return []

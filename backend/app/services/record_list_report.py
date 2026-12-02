@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 from app.models.project import Project
 from app.models.user import User
 from app.modules.registry import artefact_type_enabled_for_project, get_record_table_providers
+from app.services import reading_terms
 from app.services.link_nesting import ProjectRelation, related_projects
 from app.services.markdown_text import plain_text
 from app.services.permissions import encode_permission
@@ -70,7 +71,7 @@ def available_types(db: Session, user: User, project: Project) -> list[tuple[str
     """
     held = get_effective_permissions(db, user.id, project_id=project.id)
     found = [
-        (artefact_type, provider.label)
+        (artefact_type, reading_terms.type_name(artefact_type, provider.label))
         for artefact_type, provider in get_record_table_providers().items()
         if artefact_type_enabled_for_project(db, artefact_type, project.id)
         and permission_satisfied(held, encode_permission(artefact_type, "view"))

@@ -3,10 +3,13 @@ import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { useState } from "react";
 
 import type { PlacementPair } from "../api/placements";
+import { freshArgs } from "../testing/freshArgs";
 import {
   ALIAS_PROJECT_ID, buildAliasSettings, buildAliasesApi, buildTreeApi,
 } from "../testing/requirementAliasFixtures";
 import { RequirementAliasField } from "./RequirementAliasField";
+
+const fakes = freshArgs({ api: () => buildAliasesApi(), placementsApi: () => buildTreeApi() });
 
 /**
  * The create form's "Additional components" field: further categories the new requirement also sits in, each given a
@@ -15,7 +18,8 @@ import { RequirementAliasField } from "./RequirementAliasField";
 const meta: Meta<typeof RequirementAliasField> = {
   title: "Components/RequirementAliasField",
   component: RequirementAliasField,
-  args: { projectId: ALIAS_PROJECT_ID, ownCategoryId: "k-perf", value: [], onChange: fn(), api: buildAliasesApi(), placementsApi: buildTreeApi() },
+  beforeEach: fakes.beforeEach,
+  args: { projectId: ALIAS_PROJECT_ID, ownCategoryId: "k-perf", value: [], onChange: fn(), ...fakes.args },
 };
 export default meta;
 

@@ -1,11 +1,14 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 
+import { freshArgs } from "../testing/freshArgs";
 import { buildLayoutApi } from "../testing/reportLayoutFixtures";
 import { expectHeaderOrdersText } from "../testing/sortHelpers";
 import { buildSavedSnippets, buildSnippetStoreApi } from "../testing/reportSnippetStoreFixtures";
 import { buildUser, withStatefulAuth, withToast } from "../testing/storybook-helpers";
 import { ReportSnippetsPanel } from "./ReportSnippetsPanel";
+
+const fakes = freshArgs({ api: () => buildSnippetStoreApi(), layoutApi: () => buildLayoutApi([], { stateful: false }) });
 
 /**
  * The Report snippets section of Report setup: the snippets saved from the designer, with where each comes from, its blocks and
@@ -16,7 +19,8 @@ const meta: Meta<typeof ReportSnippetsPanel> = {
   title: "Components/Reports/ReportSnippetsPanel",
   component: ReportSnippetsPanel,
   decorators: [withToast(), withStatefulAuth(buildUser({ ui_preferences: {} }))],
-  args: { api: buildSnippetStoreApi(), layoutApi: buildLayoutApi([], { stateful: false }) },
+  beforeEach: fakes.beforeEach,
+  args: { ...fakes.args },
   // Each replay builds its own fake so a hide or a delete never changes what the next story reads.
   render: (args) => <ReportSnippetsPanel {...args} api={args.api ?? buildSnippetStoreApi()} />,
 };

@@ -23,6 +23,7 @@ from app.schemas.org import OrgGroupCreate, OrgGroupMemberAdd, OrgGroupOut, OrgG
 from app.schemas.principal import PrincipalRef, PrincipalUsageOut
 from app.services.audit import log_event
 from app.services.lookups import present
+from app.services.managed_grants import requirements_naming_org_group
 from app.services.org_membership import assert_account_active
 from app.services.principals import compute_usage, prepare_group_deletion
 from app.services.rbac import (
@@ -243,7 +244,8 @@ def delete_org_group(
     roles, project-group memberships, module and custom role grants) go with it via `ondelete="CASCADE"`;
     members keep any access they hold another way.
 
-    Guard: every registered module may block it (`run_org_group_deletion_hooks`, e.g. Compliance's fallback
+    Guard: 409 while a requirement names the group (`services.managed_grants`), and every registered module may block
+    it (`run_org_group_deletion_hooks`, e.g. Compliance's fallback
     compliance-managers group). No project-manager (C-U-08) or last-org-admin check is needed: both floors
     count only direct grants and a project group's direct user members, never anything an org group carries
     (`rbac._direct_project_managers`).
@@ -254,9 +256,15 @@ def delete_org_group(
 
     Raises:
         HTTPException: 404 if the group isn't in this organisation; 400 if a module blocks it or the
-            replacement is invalid; 409 if records still name it.
+            replacement is invalid; 409 if a requirement or records still name it.
     """
     group = _get_org_group_in_org(db, organization_id, group_id)
+    required_by = requirements_naming_org_group(db, group_id)
+    if required_by:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"This group is required by {', '.join(required_by)}. Remove the requirement there first.",
+        )
     block_message = run_org_group_deletion_hooks(db, group_id)
     if block_message is not None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, block_message)

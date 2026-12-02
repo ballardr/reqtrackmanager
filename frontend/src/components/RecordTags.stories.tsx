@@ -2,13 +2,22 @@ import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { ApiError } from "../api/client";
+import { freshArgs } from "../testing/freshArgs";
 import { buildPlace, buildPlacementsApi, buildRecordPlacements } from "../testing/placementsFixtures";
 import { buildRecordReferences, buildReference, buildReferencesApi, REFERENCES_PROJECT_ID } from "../testing/referencesFixtures";
 import {
   buildChip, buildRecordTags, buildRecordTagsApi, chooseAddition, openRecordTagBox, TAGS_PROJECT_ID,
 } from "../testing/tagsFixtures";
+import { buildRecordExtensions, buildRecordExtensionsApi } from "../testing/recordExtensionsFixtures";
 import { withToast } from "../testing/storybook-helpers";
 import { RecordTags } from "./RecordTags";
+
+const fakes = freshArgs({
+  api: () => buildRecordTagsApi(),
+  placementsApi: () => buildPlacementsApi(),
+  referencesApi: () => buildReferencesApi(),
+  extensionsApi: () => buildRecordExtensionsApi(buildRecordExtensions({ rows: {} })),
+});
 
 /**
  * The labels of one record in its header: one row of chips (tags, components, external references) and one (+) whose
@@ -19,9 +28,10 @@ const meta: Meta<typeof RecordTags> = {
   title: "Components/RecordTags",
   component: RecordTags,
   decorators: [withToast()],
+  beforeEach: fakes.beforeEach,
   args: {
     projectId: TAGS_PROJECT_ID, artefactType: "requirement", artefactId: "req-1",
-    api: buildRecordTagsApi(), placementsApi: buildPlacementsApi(), referencesApi: buildReferencesApi(),
+    ...fakes.args,
   },
 };
 export default meta;
@@ -428,5 +438,37 @@ export const LongText: Story = {
     for (const chip of Array.from(canvasElement.querySelectorAll(".chip"))) {
       await expect(chip.getBoundingClientRect().right).toBeLessThanOrEqual(row.getBoundingClientRect().right + 1);
     }
+  },
+};
+
+/** While the three reads are out the row is empty and as tall as it is once loaded, so the page below does not move. */
+export const KeepsItsHeightWhileLoading: Story = {
+  args: { api: { ...buildRecordTagsApi(), get: () => new Promise<never>(() => {}) } },
+  render: (args) => (
+    <>
+      <div data-testid="loading">
+        <RecordTags {...args} placementsApi={{ ...buildPlacementsApi(), get: () => new Promise<never>(() => {}) }} referencesApi={{ ...buildReferencesApi(), get: () => new Promise<never>(() => {}) }} />
+      </div>
+      <div data-testid="loaded">
+        <RecordTags {...args} api={buildRecordTagsApi()} />
+      </div>
+    </>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const loaded = within(canvas.getByTestId("loaded"));
+    await loaded.findByRole("button", { name: ADD });
+    await loaded.findByText(/Jira:/);
+    const height = (id: string) => canvas.getByTestId(id).getBoundingClientRect().height;
+    await expect(height("loading")).toBeGreaterThan(0);
+    await expect(Math.abs(height("loading") - height("loaded"))).toBeLessThanOrEqual(1);
+  },
+};
+
+/** A record matching a named list filter shows its badge before the labels. */
+export const MarksAnOrphan: Story = {
+  args: { artefactId: "req-2", extensionsApi: buildRecordExtensionsApi() },
+  play: async ({ canvasElement }) => {
+    await expect(await within(canvasElement).findByText("Orphan")).toHaveClass("badge--warning");
   },
 };

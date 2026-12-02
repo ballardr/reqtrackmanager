@@ -3,7 +3,7 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../api/client";
 import type { Organization, OrgModuleEntitlement, ServerModuleDefault } from "../api/types";
-import { buildUser, withAuth, withToast } from "../testing/storybook-helpers";
+import { buildUser, withAuth, withRouter, withToast } from "../testing/storybook-helpers";
 import { ServerModulesTab } from "./ServerModulesTab";
 
 const DEFAULTS: ServerModuleDefault[] = [
@@ -55,14 +55,30 @@ function mockApis() {
     }
     return {};
   });
-  const post = spyOn(api, "post").mockResolvedValue({ organizations_changed: 2, rows_written: 3 });
+  const post = spyOn(api, "post").mockImplementation(async (path: string) =>
+    path.endsWith("/preview") ? { losses: [] } : { organizations_changed: 2, rows_written: 3 },
+  );
   return { put, post };
+}
+
+/** The preview routes report two organisations that use the module, one of which the viewer administers. */
+function mockLosses() {
+  spyOn(api, "post").mockImplementation(async (path: string) =>
+    path.endsWith("/preview")
+      ? {
+          losses: [
+            { organization_id: "org-1", organization_name: "Acme Corp", module_key: "beta", module_name: "Beta module", project_count: 7 },
+            { organization_id: "org-2", organization_name: "Beta Inc", module_key: "beta", module_name: "Beta module", project_count: null },
+          ],
+        }
+      : {},
+  );
 }
 
 const meta: Meta<typeof ServerModulesTab> = {
   title: "Pages/ServerModulesTab",
   component: ServerModulesTab,
-  decorators: [withAuth(buildUser({ is_server_admin: true })), withToast()],
+  decorators: [withAuth(buildUser({ is_server_admin: true })), withRouter("/"), withToast()],
 };
 export default meta;
 
@@ -80,6 +96,7 @@ export const ChangeADefault: Story = {
     await expect(canvas.getByText("Set on this server.")).toBeInTheDocument();
 
     await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Beta module default" }), "default_on");
+    // Nothing is in use, so no question is asked.
     await waitFor(() => expect(api.put).toHaveBeenCalledWith("/api/v1/system/module-defaults/beta", {
       org_enabled: true, project_default_enabled: true,
     }));
@@ -99,6 +116,7 @@ export const ApplyToAllNeedsTypedConfirmation: Story = {
     const dialog = within(document.body).getByRole("dialog");
     const confirm = within(dialog).getByRole("button", { name: "Apply to all" });
     await expect(confirm).toBeDisabled();
+    await waitFor(() => expect(within(dialog).queryByText("Checking current use…")).not.toBeInTheDocument());
     await userEvent.type(within(dialog).getByRole("textbox"), "Apply");
     await expect(confirm).toBeEnabled();
     await userEvent.click(confirm);
@@ -139,10 +157,38 @@ export const ChangeThePolicyAsksFirst: Story = {
     // Nothing is saved until the change is confirmed.
     await expect(api.put).not.toHaveBeenCalled();
     const dialog = within(document.body).getByRole("dialog", { name: "Change the default entitlement policy?" });
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Change policy" })).toBeEnabled());
     await userEvent.click(within(dialog).getByRole("button", { name: "Change policy" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(
       "/api/v1/system/module-entitlement-policy", { default_module_entitlement_policy: "closed" },
     ));
     await expect(await within(document.body).findByText("Entitlement policy saved.")).toBeInTheDocument();
+  },
+};
+
+/** Withdrawing a module in use asks first: each organisation is named, with a link to its projects only where the viewer
+ * administers it. Cancelling changes nothing; confirming applies the change. */
+export const WithdrawingAModuleInUseAsksFirst: Story = {
+  beforeEach: () => {
+    mockApis();
+    mockLosses();
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.selectOptions(await canvas.findByRole("combobox", { name: /^Organi[sz]ation$/ }), "org-1");
+    await userEvent.click(await canvas.findByRole("switch", { name: "Beta module available" }));
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Module in use" }));
+    await expect(dialog.getByText("Acme Corp has active use of Beta module.")).toBeInTheDocument();
+    await expect(dialog.getByText("Beta Inc has active use of Beta module.")).toBeInTheDocument();
+    const links = dialog.getAllByRole("link");
+    await expect(links).toHaveLength(1);
+    await expect(links[0]).toHaveAttribute("href", "/projects?org=org-1&module=beta&not_member=1&templates=1");
+    await expect(links[0]).toHaveAttribute("target", "_blank");
+    await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+    await expect(api.put).not.toHaveBeenCalled();
+
+    await userEvent.click(canvas.getByRole("switch", { name: "Beta module available" }));
+    await userEvent.click(within(await within(document.body).findByRole("dialog", { name: "Module in use" })).getByRole("button", { name: "Apply change" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/api/v1/system/orgs/org-1/module-entitlements/beta", { entitled: false }));
   },
 };

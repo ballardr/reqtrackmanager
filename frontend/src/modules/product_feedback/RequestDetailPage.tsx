@@ -501,6 +501,7 @@ export function RequestDetailPage() {
 
   return (
     <DetailLayout
+      record={projectId ? { projectId, artefactType: "enhancement_request", artefactId: request.id } : undefined}
       pictures={{ files, upload: !canTriage || request.is_archived ? undefined : uploadAttachment }}
       // The sections are arranged by the person or the project (`requestSections`), so the page keeps that order instead of the default card order.
       orderCards={false}

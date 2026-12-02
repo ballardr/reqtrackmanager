@@ -97,6 +97,10 @@ test("a server admin withdraws a module from an organisation and its admins stop
     const toggle = page.getByRole("switch", { name: `${MODULE_NAME} available` });
     await expect(toggle).toHaveAttribute("aria-checked", "true");
     await toggle.click();
+    // The organisation's project uses the module, so the withdrawal asks first.
+    const inUse = page.getByRole("dialog", { name: "Module in use" });
+    await expect(inUse).toContainText(`has active use of ${MODULE_NAME}.`);
+    await inUse.getByRole("button", { name: "Apply change" }).click();
     await expect(page.getByText(`${MODULE_NAME} withdrawn.`)).toBeVisible();
     await expect(toggle).toHaveAttribute("aria-checked", "false");
     await expect(moduleRow(page, MODULE_NAME).getByText(/Not enabled/)).toBeVisible();

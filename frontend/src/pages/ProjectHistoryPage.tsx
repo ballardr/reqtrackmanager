@@ -33,6 +33,7 @@ import { useRestoredRowCount } from "../hooks/useListPosition";
 import { useUrlChoice, useUrlFlag, useUrlList, useUrlSort, useUrlText } from "../hooks/useUrlFilter";
 import { toActivityRows } from "../utils/activityRows";
 import { PERIOD_KEYS, periodRange } from "../utils/historyPeriod";
+import { useTerminology } from "../hooks/useTerminology";
 
 const PAGE_SIZE = 30;
 /** The kinds the Change filter offers: how a record or setting changed. Links, tags and access are metadata, chosen in the Type filter. */
@@ -66,6 +67,7 @@ export function ProjectHistoryPage() {
   const { projectId } = useParams<{ projectId: string }>();
   const organizationId = useContext(ProjectContext).organizationId ?? undefined;
   const orgLabelCap = useOrgLabelCapitalized();
+  const terminology = useTerminology();
   const limitFor = useRestoredRowCount(PAGE_SIZE);
 
   const [period, setPeriod] = useUrlChoice("period", PERIOD_KEYS);
@@ -183,7 +185,7 @@ export function ProjectHistoryPage() {
       });
       lastSection = group.section;
       [...group.types]
-        .map((value) => ({ value, label: activityEntityLabel(value, orgLabelCap) }))
+        .map((value) => ({ value, label: activityEntityLabel(value, orgLabelCap, terminology) }))
         .sort((a, b) => a.label.localeCompare(b.label))
         .forEach(({ value, label }) => options.push({
           value, label, optionLabel: label, indent: true, checked: groupChosen || entityTypes.includes(value), disabled: groupChosen,
@@ -191,11 +193,11 @@ export function ProjectHistoryPage() {
         }));
     }
     strays.forEach((value) => options.push({
-      value, label: activityEntityLabel(value, orgLabelCap), optionLabel: activityEntityLabel(value, orgLabelCap), checked: true,
+      value, label: activityEntityLabel(value, orgLabelCap, terminology), optionLabel: activityEntityLabel(value, orgLabelCap, terminology), checked: true,
       onToggle: () => toggle(entityTypes, setEntityTypes, value),
     }));
     return options;
-  }, [facets, entityTypes, groups, orgLabelCap, strings.history.sectionRecords, strings.history.sectionMetadata, setEntityTypes, setGroups]);
+  }, [facets, entityTypes, groups, orgLabelCap, terminology, strings.history.sectionRecords, strings.history.sectionMetadata, setEntityTypes, setGroups]);
 
   const filtered = Boolean(period || entityTypes.length || groups.length || kinds.length || actors.length || includeComments);
   function clearFilters() {

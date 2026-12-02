@@ -63,7 +63,8 @@ export const EveryKindOpensAMountedRoute: Story = {
     for (const kind of notificationTargetKinds.filter((k) => k !== "detail")) {
       const path = resolveTargetKind(kind, buildNotification({ id: "n-1", target_kinds: [kind], ...SAMPLES[kind] }));
       if (path === null) dead.push(`${kind}: no page`);
-      else if (!patterns.some((pattern) => matchPath({ path: pattern, end: true }, path))) dead.push(`${kind}: ${path}`);
+      // A route matches the path alone; a query selects a view within the page.
+      else if (!patterns.some((pattern) => matchPath({ path: pattern, end: true }, path.split("?")[0]))) dead.push(`${kind}: ${path}`);
     }
     await expect(dead).toEqual([]);
     await expect(patterns.some((pattern) => matchPath({ path: pattern, end: true }, notificationOpenPath({ id: "n-1" })))).toBe(true);
@@ -85,14 +86,14 @@ export const TriesKindsInOrder: Story = {
   },
 };
 
-/** The reported defect: a phase notification opens Delivery status, not project administration. */
-export const StageNotificationsOpenDeliveryStatus: Story = {
+/** The reported defect: a phase notification opens the Stages tab of Project status, not project administration. */
+export const StageNotificationsOpenProjectStatus: Story = {
   render: () => <div>Stage targets</div>,
   play: async () => {
     const stage = buildNotification({
       type: "stage_phase_overdue", target_kinds: ["delivery_status"], entity_type: "project_stage", entity_id: "s-1", project_id: "p-1",
     });
-    await expect(resolveNotificationTarget(stage)).toBe("/projects/p-1/stage-phases");
+    await expect(resolveNotificationTarget(stage)).toBe("/projects/p-1/stage-phases?view=stages");
   },
 };
 

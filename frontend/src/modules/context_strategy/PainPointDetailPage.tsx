@@ -252,6 +252,7 @@ export function PainPointDetailPage() {
 
   return (
     <DetailLayout
+      record={projectId ? { projectId, artefactType: "pain_point", artefactId: painPoint.id } : undefined}
       pictures={{ files, upload: uploadAttachment }}
       activity={projectId ? <RecordActivity projectId={projectId} artefactType="pain_point" artefactId={painPoint.id} refreshToken={recordActivityKey(painPoint)} /> : undefined}
       aside={

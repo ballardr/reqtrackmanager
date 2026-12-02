@@ -2,6 +2,7 @@ import type { Decorator, Preview } from "@storybook/react-vite";
 import { useEffect } from "react";
 
 import { ToastProvider } from "../src/context/ToastContext";
+import { loadMarkdownEditors } from "../src/testing/lazyEditors";
 import "../src/styles/theme.css";
 
 /**
@@ -37,8 +38,32 @@ const withToasts: Decorator = (Story) => (
  */
 const MARKDOWN_VIEW_KEY = "reqtrack.markdownEditorView";
 
+/** Browser storage keys that belong to Storybook and the test runner, not to the product. */
+const RUNNER_KEY = /^(@storybook|storybook|sb-|__)/;
+
+/**
+ * Empties what the product keeps in the browser (a list's last address and scroll position, a remembered choice).
+ * Stories share one origin, so without this a story reads what an earlier one left and passes or fails by order.
+ */
+function clearProductStorage(): void {
+  for (const name of ["localStorage", "sessionStorage"] as const) {
+    try {
+      const storage = window[name];
+      for (const key of Object.keys(storage)) {
+        if (!RUNNER_KEY.test(key)) storage.removeItem(key);
+      }
+    } catch {
+      // Blocked storage holds nothing to clear.
+    }
+  }
+}
+
 const preview: Preview = {
+  // Every story starts with the Markdown editor code the product fetches on first use already loaded, so none waits on
+  // that download inside its play function.
+  loaders: [loadMarkdownEditors],
   beforeEach: () => {
+    clearProductStorage();
     try {
       localStorage.setItem(MARKDOWN_VIEW_KEY, "write");
     } catch {

@@ -224,6 +224,7 @@ export function StrategyDetailPage() {
 
   return (
     <DetailLayout
+      record={projectId ? { projectId, artefactType: "strategy", artefactId: strategy.id } : undefined}
       pictures={{ files, upload: strategy.is_locked ? undefined : uploadAttachment }}
       activity={projectId ? <RecordActivity projectId={projectId} artefactType="strategy" artefactId={strategy.id} refreshToken={recordActivityKey(strategy)} /> : undefined}
       aside={

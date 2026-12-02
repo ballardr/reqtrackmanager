@@ -807,6 +807,10 @@ _REVIEWED_LINK_READERS = {
         "deliberately refuses to move a request into a project while it has any link, cross-level included"
     ),
     "modules/stakeholders/demand.py": "same-project engagement links only (source_project_id is null)",
+    "modules/traceability/health.py": (
+        "reads only the other project's id of cross-level links, to see whether a change there made a stored snapshot stale; "
+        "no record is shown"
+    ),
     "modules/stakeholders/engagements.py": (
         "same-project participant/covers/outcome links only (source_project_id is null); erasure deliberately removes "
         "every link, cross-level included"
@@ -818,6 +822,18 @@ _REVIEWED_LINK_READERS = {
     "modules/risk_management/treatment.py": (
         "deliberately includes cross-level treatment links; dormant ones are skipped (is_link_live) and the far end "
         "is shown only if ArtefactResolver says the caller can see it, else counted as hidden"
+    ),
+    "services/link_ends.py": (
+        "deliberately includes cross-level links and drops dormant ones (is_link_live); names nothing, so every caller "
+        "is listed here too"
+    ),
+    "modules/traceability/record_lists.py": (
+        "link columns show a far record only if ArtefactResolver says the caller can see it, else counted as hidden; the "
+        "orphan filter answers whether a record has a link and names nothing"
+    ),
+    "modules/traceability/matrix_view.py": (
+        "follows cross-level links only while cross-project traceability is on; a screen or file names a far record only "
+        "through ArtefactResolver, and a count follows cross_project.view_for"
     ),
     "services/link_type_usage.py": "counts and moves links of a type; authority covers both ends",
     "services/org_deletion.py": "removes every link of a deleted organisation",
@@ -837,7 +853,7 @@ def test_only_reviewed_modules_query_artefact_links_directly():
     app_dir = Path(__file__).resolve().parent.parent / "app"
     pattern = re.compile(
         r"select\(\s*ArtefactLink|ArtefactLink\.__table__|get_links_touching_many\(|include_cross_project=True"
-        r"|db\.(?:query|scalars|execute)\([^)]*ArtefactLink"
+        r"|db\.(?:query|scalars|execute)\([^)]*ArtefactLink|from app\.services\.link_ends import"
     )
     found = {
         str(path.relative_to(app_dir))

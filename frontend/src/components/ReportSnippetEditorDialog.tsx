@@ -14,7 +14,7 @@
  * Design decisions: no editing surface of its own; the server decides every rule and writes the empty tree of a kind
  * (`parseText("@layout <kind>")`). Follows the form header, required-field and field-help patterns.
  */
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ApiError } from "../api/client";
 import {
@@ -35,6 +35,7 @@ import { ReportSnippetCheckSummary } from "./ReportSnippetCheckSummary";
 import { ReportSnippetFields } from "./ReportSnippetFields";
 import { Spinner } from "./Spinner";
 import { Tabs, tabPanelProps, type TabDef } from "./Tabs";
+import { lazyComponent } from "../utils/lazyComponent";
 
 /** How long editing must pause before the blocks or text are checked. */
 export const SNIPPET_CHECK_DELAY_MS = 400;
@@ -42,7 +43,7 @@ export const SNIPPET_CHECK_DELAY_MS = 400;
 const EDITOR_MAX_LINES = 30;
 
 /** Blockly is large, so the block editor is fetched only when the dialog opens. */
-const ReportLayoutBlocks = lazy(() => import("./ReportLayoutBlocks").then((m) => ({ default: m.ReportLayoutBlocks })));
+const ReportLayoutBlocks = lazyComponent(() => import("./ReportLayoutBlocks"), "ReportLayoutBlocks");
 
 type EditorView = "blocks" | "text";
 
@@ -252,13 +253,11 @@ export function ReportSnippetEditorDialog({
             {viewNote && <p role="alert" style={{ color: "var(--color-danger)", margin: 0 }}>{viewNote}</p>}
             {view === "blocks" && (
               <div {...tabPanelProps("snippet-editor-view", "blocks")} className="stack">
-                <Suspense fallback={<Spinner />}>
-                  <ReportLayoutBlocks
-                    tree={tree} onChange={setTree} family={snippet?.family ?? family} blocks={tools.blocks} catalogue={tools.catalogue}
-                    widgets={tools.widgets} problems={problems} images={{ library: layoutApi.images, scope: layoutApi.scope.kind }} colours={tools.colours}
-                    inspectorHost={inspectorHost}
-                  />
-                </Suspense>
+                <ReportLayoutBlocks
+                  tree={tree} onChange={setTree} family={snippet?.family ?? family} blocks={tools.blocks} catalogue={tools.catalogue}
+                  widgets={tools.widgets} problems={problems} images={{ library: layoutApi.images, scope: layoutApi.scope.kind }} colours={tools.colours}
+                  inspectorHost={inspectorHost}
+                />
                 {/* The selected block's form: a dialog has no side panel, so it sits under the canvas. */}
                 <div ref={setInspectorHost} className="card" />
                 {problems.length > 0 && <strong>{strings.reportOutline.outlineProblemsTitle(problems.length)}</strong>}

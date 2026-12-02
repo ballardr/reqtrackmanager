@@ -1,16 +1,20 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 
+import { freshArgs } from "../testing/freshArgs";
 import { buildFileApi } from "../testing/reportFileFixtures";
 import { withToast } from "../testing/storybook-helpers";
 import { ReportFileExportDialog } from "./ReportFileExportDialog";
+
+const fakes = freshArgs({ api: () => buildFileApi() });
 
 /** Exports the chosen layouts and packs as a `.zip` report file. */
 const meta: Meta<typeof ReportFileExportDialog> = {
   title: "Components/Reports/ReportFileExportDialog",
   component: ReportFileExportDialog,
   decorators: [withToast()],
-  args: { api: buildFileApi(), layoutIds: ["l1"], packIds: [], onClose: fn() },
+  beforeEach: fakes.beforeEach,
+  args: { ...fakes.args, layoutIds: ["l1"], packIds: [], onClose: fn() },
 };
 export default meta;
 

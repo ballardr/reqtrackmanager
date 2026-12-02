@@ -30,6 +30,10 @@ A link of the type Allocated to from a requirement to an element of the architec
 
 A short plain-text message written by a server administrator (for the whole platform) or an organisation administrator (for that organisation), with a severity (shown by colour, icon and name) and a start (now by default) and an optional end time. It shows on the login pages when flagged, and as a banner after sign-in that can be made not dismissible, and can be sent once as a notification. See [Server administration](../workflows/server-administration.md#messages) and [Administering an organisation](../workflows/administering-an-organisation.md#messages).
 
+#### Approval policy
+
+A governance setting that names the roles and groups that may approve a record type, either beside its usual approvers (**May also approve**) or alone (**Only these may approve**). See [Lifecycle and approval policies](../modules/traceability-governance-module/lifecycle-and-approval-policies.md#approval-policy).
+
 #### Attach point
 
 One of the eight points on the edge of a box (the four corners and the four midpoints) where a line meets it. A box shows its points only while the pointer is near it, while it is selected and while a line is drawn nearby. Left automatic, a line uses the point nearest its other end; the end of a selected line can be dragged to another point on the same box. See [Block diagram editor](../modules/system-architecture-module/block-diagram-editor.md).
@@ -41,6 +45,10 @@ The record of security- and administration-relevant events (logins, permission g
 #### Baseline
 
 A permanent snapshot of every requirement that was in draft or reviewed status at the moment a project stage was approved. Answers "what did we commit to" reliably, even after later changes. See [Change requests and baselines](../concepts/change-requests-and-baselines.md). A baseline can also hold a module's records (the architecture), and can be taken manually without a stage; see [Baselines](../modules/system-architecture-module/baselines.md).
+
+#### Baseline check
+
+A test that must pass before a baseline is taken and, if the project's baseline policy chooses, before a record is approved. A failing check refuses the whole baseline or the approval and lists what failed. See [Baseline policies](../modules/traceability-governance-module/baseline-policies.md).
 
 #### Boundary box
 
@@ -54,9 +62,17 @@ A dashed line on a block diagram that stands in for an element hidden by a [view
 
 The formal, versioned history of a requirement or change request: who changed what, and when, as part of the governed content itself — distinct from its discussion thread. See [Discussions, notifications, and audit](../concepts/discussions-notifications-and-audit.md).
 
+#### Carried-over link
+
+A link copied from another record, shown with a note saying where it came from until a person confirms it. See [Links and traceability](../core-features/links-and-traceability.md#carried-over-links).
+
 #### Change request
 
 The only way to modify a locked (Approved or Completed) requirement: a proposal with its own reasoning, targeted fields, and an explicit approve/reject decision from a project manager or administrator. See [Change requests and baselines](../concepts/change-requests-and-baselines.md).
+
+#### Check runner
+
+The person a project's baseline checks run as when [Governance health](#governance-health) is kept as a snapshot. See [Governance health](../modules/traceability-governance-module/governance-health.md#baseline-checks-and-who-runs-them).
 
 #### Choice
 
@@ -98,6 +114,10 @@ A Pain Point scoring model that adds User/business value, Time criticality and R
 
 The agreement a contributor signs before a contribution is accepted. It lets the licensor offer the contribution under both the AGPL and the commercial licence. See [Licensing](licensing.md) and [Contributing](contributing.md).
 
+#### Cross-project counting
+
+The organisation's choice of which links into parent and child projects a status screen counts: those into projects the person can open, or all of them. Baseline and approval checks always count all. See [Cross-project traceability](../modules/traceability-governance-module/cross-project-traceability.md#who-sees-what).
+
 #### Custom field
 
 A project-defined attribute (short text, long text, checkbox, or option list) attached to requirements or change requests, versioned alongside every built-in field. See [Custom fields, terminology, and templates](../concepts/custom-fields-terminology-and-templates.md).
@@ -125,6 +145,10 @@ A part of the product: a service, a board, a datastore. It has a code (`ELM-001`
 #### Enablement
 
 The org-tier switch turning a [module](#module) on for one specific organisation, among whichever modules it's entitled to. See [Modules → Overview](../modules/overview.md).
+
+#### Enforcement level
+
+How firmly a [traceability rule](#traceability-rule) is expected to hold: Informational, Warning or Required. Only a Required rule can refuse, and only through a baseline policy. See [Status and enforcement](../modules/traceability-governance-module/status-and-enforcement.md#enforcement-levels).
 
 #### Enhancement request
 
@@ -162,6 +186,14 @@ The ringed dot where a state machine diagram ends. A final state has no outgoing
 
 The part of a Pain Point's scores that applies to the whole Pain Point: every criterion's level, and the default for the criteria scored per persona. A persona that differs adds its own levels, which override General for that persona. See [Pain Point scoring](../modules/context-strategy-module/pain-point-scoring.md#scoring-a-pain-point).
 
+#### Governance health
+
+What a project has achieved against its governance: progress per record type, reviews due and baseline check results, computed on demand or kept as a snapshot, on the Governance health tab of [Project status](#project-status). See [Governance health](../modules/traceability-governance-module/governance-health.md).
+
+#### Governance profile
+
+A named set of lifecycle, approval, review and baseline policy that an organisation applies to projects. Its mode is Enforced, Default or Opt-in. An Enforced profile keeps Traceability & Governance switched on in the projects it applies to. See [Profiles](../modules/traceability-governance-module/profiles.md).
+
 #### Guard
 
 Another name for a [condition](#condition-guard) on a transition.
@@ -173,6 +205,10 @@ A named record standing in for someone an import bundle names who is not a membe
 #### Identity (requirement identity)
 
 The part of a requirement that never changes once created: its project, component, category, generated ID, creator, and archival state. Distinct from its versioned content. See [Requirements, versions, and the lifecycle](../concepts/requirements-versions-and-lifecycle.md).
+
+#### Import mode
+
+The choice made when importing a [setup file](#setup-file). **Merge** adds and updates what the file names and leaves everything else as it is. **Replace** also removes, from each selected section, what the file lacks, except where the preview shows that it is kept, and asks for confirmation before it imports. See [Setup files](../modules/traceability-governance-module/setup-files.md).
 
 #### Initial state
 
@@ -224,7 +260,7 @@ A diagram written as text in a fenced `mermaid` block of a Markdown field and dr
 
 #### Module
 
-A self-contained, optional capability area (backend endpoints, database tables, RBAC roles, frontend pages, optionally AI-assistant tools) gated by [entitlement](#entitlement) and [enablement](#enablement) rather than permanently built into the core application. Compliance, Decision Management, Context & Strategy, Stakeholders & Personas, and Risk Management are the modules shipped so far. See [Modules → Overview](../modules/overview.md).
+A self-contained, optional capability area (backend endpoints, database tables, RBAC roles, frontend pages, optionally AI-assistant tools) gated by [entitlement](#entitlement) and [enablement](#enablement) rather than permanently built into the core application. Compliance, Decision Management, Context & Strategy, Stakeholders & Personas, Risk Management, Product Feedback and Traceability & Governance are the modules shipped so far. See [Modules → Overview](../modules/overview.md).
 
 #### Navigation name
 
@@ -234,9 +270,17 @@ A name a project or organisation gives an entry of the project navigation (for e
 
 Text placed on one diagram only, with a tone, an optional **Title** (drawn in bold above the text), an **Alignment** (Left, Centre or Right), a **Size** (Automatic: as large as its text needs; Manual: the size set by dragging) and any number of leaders. The line breaks typed in its text are kept. It is not a display note, which belongs to an element. A state machine diagram has notes too. See [Block diagram editor](../modules/system-architecture-module/block-diagram-editor.md), [State machine diagrams](../modules/system-architecture-module/state-machine-diagrams.md#notes) and [Leader](#leader).
 
+#### Orphan
+
+A record with no [link](#link) to any record that exists and is not archived, whatever the link type. Record lists and exports can be narrowed to orphans. See [Traceability matrices](../modules/traceability-governance-module/matrices-and-coverage.md).
+
 #### Organisation
 
 The top-level container, owning users, groups, branding, SSO configuration, and every project underneath it. See [Organisations and projects](../concepts/organisations-and-projects.md).
+
+#### Organisation audit log
+
+The part of the [audit trail](#audit-trail) an organisation reads in the product: its configuration and control changes, with the values before and after, and not project record activity. See [Administering an organisation → Audit log](../workflows/administering-an-organisation.md#audit-log).
 
 #### Organisation code
 
@@ -266,6 +310,14 @@ A written document published by a server administrator (a privacy policy or a da
 
 The recorded agreement of one person to the current version of a [policy](#policy) that requires it: the person, the version, a fingerprint of the text and the time. Until a person has accepted, they can read but cannot create or change records. A new version asks again. It records acceptance by an account, not a signature. See [Requiring acceptance](../workflows/administering-an-organisation.md#requiring-acceptance).
 
+#### Policy file
+
+One JSON file holding an organisation's governance profiles, or a project's own profiles and policy, with the projects they reach named by project code. It is imported with a preview that shows what would be created, changed, refused and skipped, and it never deletes or narrows anything. See [Exporting and importing policy](../modules/traceability-governance-module/profiles.md#exporting-and-importing-policy).
+
+#### Setup file
+
+One JSON file holding the whole configuration of a module for an organisation or a project, in named sections (switches, policy, settings, requirement types, lifecycle settings, stage workflows), with no records. It is imported with a preview, as a **Merge** that adds and updates or a **Replace** that also removes what the file lacks. See [Setup files](../modules/traceability-governance-module/setup-files.md).
+
 #### Port
 
 A named point where a connection meets an element, one for each interface, for example "CAN bus" or "Power in". A port is optional; it lets a connection say which interface it uses. Each port has a direction (In, Out or Both) and, optionally, the connection type it expects. See [Elements, ports and connections](../modules/system-architecture-module/elements-ports-and-connections.md).
@@ -282,6 +334,14 @@ A short upper-case code (letters and digits, no hyphen) that identifies a projec
 
 A named group within a project that a role can be granted to as a whole, so onboarding/offboarding is a matter of group membership rather than individual grants. See [Roles, groups, and access control](../concepts/roles-groups-and-access-control.md).
 
+#### Project policy control
+
+The organisation's setting, with named exemptions, of whether projects define their own policy of each kind (lifecycle settings, stage workflows, approval, review and baseline policy, traceability rules and matrices). A project that is not allowed keeps its own rows, not in effect. See [Project policies](../modules/traceability-governance-module/project-policies.md).
+
+#### Project-owned profile
+
+A governance profile that a project owns rather than the organisation. It has the modes and policy of an organisation profile and reaches only the project and the projects nested in it; the project managers of the projects it reaches are notified of its changes. See [Profiles](../modules/traceability-governance-module/profiles.md#profiles-a-project-owns).
+
 #### Project role
 
 A role governing what someone can do inside one specific project (`project_manager`, `project_administrator`, `stakeholder`, `member`) — distinct from an [organisation role](#organisation-role). See [Roles, groups, and access control](../concepts/roles-groups-and-access-control.md).
@@ -289,6 +349,10 @@ A role governing what someone can do inside one specific project (`project_manag
 #### Project stage
 
 One step in a project's sequence (e.g. Scoping → Development → Hardening). It follows a [stage workflow](#stage-workflow); entering a Locked phase creates a [baseline](#baseline) and locks the requirements it captured. See [Core Features → Stages and baselining](../core-features/stages-and-baselining.md).
+
+#### Project status
+
+The page in a project's navigation that shows its progress: the stages and component tracks, and the tabs a module adds, such as [Governance health](#governance-health). It is not the status an organisation gives a project (Proposed, Active and so on), which is set in the project's settings. See [Project status](../core-features/stages-and-baselining.md#project-status).
 
 #### Project template
 
@@ -318,6 +382,18 @@ The short name of a record, such as `REQ-001` (requirement), `PP-001` (pain poin
 
 The letters new records of a type are numbered with, such as `ADR` in `ADR-006`. An organisation or a project can choose it for each record type; records already issued keep their codes. See [Record code prefixes](../workflows/administering-an-organisation.md#record-code-prefixes).
 
+#### Required group
+
+A group, with its roles, that a [governance profile](#governance-profile) requires of every project it applies to: an existing organisation group, or a project group the profile defines. See [Required groups](../modules/traceability-governance-module/required-groups.md).
+
+#### Requirement hierarchy
+
+The levels of requirement types that traceability rules describe, derived from the rules and never configured separately. See [Requirement hierarchy](../modules/traceability-governance-module/requirement-hierarchy.md).
+
+#### Requirement type
+
+The kind a requirement is, chosen from a list an organisation defines and a project can adjust: Business, Stakeholder and Project Requirement by default. The type is part of a requirement's content, so changing it once the requirement is approved goes through a change request. Each type has a rank (its priority, 1 the highest) that orders lists and reports; the order of the list is for display. See [Requirements management → Requirement types](../core-features/requirements-management.md#requirement-types).
+
 #### Requirement version
 
 One historical or current state of a requirement's content (name, reasoning, description, status, custom field values). Editing a requirement never overwrites a version — it closes the current one and opens a new one. See [Requirements, versions, and the lifecycle](../concepts/requirements-versions-and-lifecycle.md).
@@ -332,7 +408,7 @@ A line drawn at one level of a block diagram for connections between elements in
 
 #### Self-approved
 
-A badge on a record whose latest approval was given by the person who created it. It appears where the project or organisation lets the creator approve (the default); a **separate approver** setting refuses the creator instead. See [Core Features → Lifecycles](../core-features/lifecycles.md#who-may-approve-the-creator-or-another-person).
+A badge on a record whose latest approval was given by a person who submitted it. It appears where the project or organisation lets the submitter approve (the default; for a traceability exception, only an organisation administrator); a **separate approver** setting refuses them instead. See [Core Features → Lifecycles](../core-features/lifecycles.md#who-may-approve-the-creator-or-another-person).
 
 #### Separate approver
 
@@ -341,6 +417,10 @@ A setting, for each record type with an approval step, that requires a person ot
 #### Service user
 
 An account of one organisation that has no password and cannot sign in, used by an integration (an AI assistant, a build job) instead of a named person. An organisation administrator creates it, names who is responsible for it, and issues and revokes its [personal access tokens](../core-features/personal-access-tokens.md#service-users). Everything it does is recorded under its own name.
+
+#### Setup section
+
+One part of a [setup file](#setup-file), such as the module and part switches, the governance policy or a project's profile choices. Each section is chosen separately on export and on import, and a section the person has no right to use is shown as unavailable with its reason, never written or applied. See [Setup files](../modules/traceability-governance-module/setup-files.md).
 
 #### Shared resource
 
@@ -397,6 +477,30 @@ The window opened from a record's Links panel that follows its links to any dept
 #### Symbol label
 
 Text drawn with an initial state, final state or choice of a state machine diagram, up to 256 characters, so a branch can say what it decides (for example "Battery low?"). It breaks between words, never inside one. Its **Label position** is inside the symbol (which then grows to hold it), left, right, above or below it (which keeps the symbol's plain size). See [State machine diagrams](../modules/system-architecture-module/state-machine-diagrams.md).
+
+#### Traceability coverage
+
+The figures that say how complete a project's links are: orphans per record type, how many records meet the traceability rules (excepted counted apart), and how many first-column records of each matrix reach each further column. See [Traceability matrices](../modules/traceability-governance-module/matrices-and-coverage.md).
+
+#### Traceability exception
+
+An approved departure of one record from one traceability rule, coded `TEX-001`. The record reads Excepted, never as meeting the rule. See [Traceability exceptions](../modules/traceability-governance-module/exceptions.md).
+
+#### Traceability matrix
+
+A view generated from the links: a first column of records and further columns, each reached from the one before. Shown as a chain table, or as a grid of rows against columns when there are two. See [Traceability matrices](../modules/traceability-governance-module/matrices-and-coverage.md).
+
+#### Traceability rule
+
+A statement of the links a record of one type is expected to have. Rules judge links and never create or refuse one. See [Traceability rules](../modules/traceability-governance-module/traceability-rules.md).
+
+#### Traceability status
+
+How a record stands against the rules that apply to it: Complete, Excepted, Inherited, Incomplete or Not applicable. See [Status and enforcement](../modules/traceability-governance-module/status-and-enforcement.md#record-status).
+
+#### Traceability template
+
+A built-in, complete rule or matrix to start a new one from. It opens in the editor for changing before it is saved, and keeps no tie to what was created. See [Starting from a template](../modules/traceability-governance-module/traceability-rules.md#starting-from-a-template).
 
 #### Transition
 

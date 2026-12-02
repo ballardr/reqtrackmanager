@@ -12,16 +12,23 @@
  * is a record attachment (`attachment:<file id>`). Headings start at the third level (`#` is an `h3`) because the
  * page already owns the first two; deeper levels stop at the sixth.
  */
-import { Fragment, lazy, Suspense, useMemo, type ReactNode } from "react";
+import { Fragment, useMemo, type ReactNode } from "react";
 
 import { isMermaidFence, parseMarkdown, SAFE_LINK, type Token } from "../utils/markdownIt";
 import { attachmentFileId } from "../utils/markdownPicture";
 import { imageAlt } from "../utils/markdownPlain";
+import { lazyComponent } from "../utils/lazyComponent";
 import { MarkdownPicture } from "./MarkdownPicture";
 import { MermaidDiagram } from "./MermaidDiagram";
 
 // KaTeX is downloaded when a document with an equation is first shown, not with every page that shows Markdown.
-const MathEquation = lazy(() => import("./MathEquation").then((module) => ({ default: module.MathEquation })));
+/** An equation as it was typed, shown until it can be drawn. */
+function typedEquation(tex: string, display: boolean): string {
+  return display ? `$$${tex}$$` : `\\(${tex}\\)`;
+}
+
+const asTyped = ({ tex, display = false }: { tex: string; display?: boolean }) => <>{typedEquation(tex, display)}</>;
+const MathEquation = lazyComponent(() => import("./MathEquation"), "MathEquation", { loading: asTyped, failed: asTyped });
 
 interface Node {
   token: Token;
@@ -72,12 +79,7 @@ function renderNode(node: Node, key: string): ReactNode {
     case "code_inline": return <code key={key}>{token.content}</code>;
     case "math": {
       const display = Boolean((token.meta as { display?: boolean } | null)?.display);
-      const typed = display ? `$$${token.content}$$` : `\\(${token.content}\\)`;
-      return (
-        <Suspense key={key} fallback={<>{typed}</>}>
-          <MathEquation tex={token.content} display={display} />
-        </Suspense>
-      );
+      return <MathEquation key={key} tex={token.content} display={display} />;
     }
     case "paragraph_open": {
       if (token.hidden) return <Fragment key={key}>{children()}</Fragment>;

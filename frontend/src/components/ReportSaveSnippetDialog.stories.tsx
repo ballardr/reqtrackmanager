@@ -3,6 +3,7 @@ import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 
 import type { ReportLayoutTree } from "../api/reportLayouts";
 import type { SnippetCheck } from "../api/reportSnippets";
+import { freshArgs } from "../testing/freshArgs";
 import { buildSnippetStoreApi } from "../testing/reportSnippetStoreFixtures";
 import { requiredCaptions } from "../testing/requiredMarkers";
 import { buildUser, withStatefulAuth } from "../testing/storybook-helpers";
@@ -14,6 +15,8 @@ const TREE: ReportLayoutTree = {
 const PICTURE_TREE: ReportLayoutTree = { ...TREE, nodes: [{ type: "image", file: "file-1", alt: "Logo" }] };
 const SELECTION = { container: "nodes", start: 0, count: 1 };
 
+const fakes = freshArgs({ api: () => buildSnippetStoreApi() });
+
 /**
  * Save as snippet: the name (required), description and category of a selection of the layout, where to keep it (a project can
  * also keep it for the organisation), and what the server says saving it would store: how many blocks, the page styles and
@@ -23,8 +26,9 @@ const meta: Meta<typeof ReportSaveSnippetDialog> = {
   title: "Components/Reports/ReportSaveSnippetDialog",
   component: ReportSaveSnippetDialog,
   decorators: [withStatefulAuth(buildUser({ ui_preferences: {} }))],
+  beforeEach: fakes.beforeEach,
   args: {
-    api: buildSnippetStoreApi(), tree: TREE, selection: SELECTION, selectionLabel: "Saving 1 block (and everything inside it).",
+    ...fakes.args, tree: TREE, selection: SELECTION, selectionLabel: "Saving 1 block (and everything inside it).",
     onClose: fn(), onSaved: fn(),
   },
 };

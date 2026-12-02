@@ -39,21 +39,23 @@ from typing import IO, Any
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.code_rules import DEFAULT_POLICY, CodePolicy, policy_error
+from app.models.custom_role import CustomRoleDefinition, CustomRolePermission
 from app.models.enums import OrgRole
 from app.models.file import FileAsset
 from app.models.organization import Organization, OrgGroup, OrgGroupMember, UserOrgRole
 from app.models.project import Project
 from app.models.user import User
-from app.modules.registry import get_all_module_org_bundle_hooks
+from app.modules.registry import get_all_module_org_bundle_hooks, get_all_registered_entity_scopes
 from app.services import (
     announcements,
     approval_separation,
     code_prefixes,
     lifecycles,
+    managed_grants,
     nav_labels,
     org_dashboards,
     org_policies,
@@ -96,6 +98,7 @@ from app.services.report_pack_bundle import export_org_packs, import_org_packs
 from app.services.report_placement_bundle import export_org_placements, import_org_placements
 from app.services.report_snippet_bundle import export_org_snippets, import_org_snippets
 from app.services.requirement_aliases import MODES as ALIAS_MODES
+from app.services.requirement_types import REQUIREMENT_TYPES
 from app.services.scoring import seed_missing_scoring_levels
 from app.services.stage_workflow_bundle import export_org_stage_workflows, import_org_stage_workflows
 from app.services.vocabulary_bundle import export_org_list, import_org_list
@@ -108,9 +111,62 @@ ORG_BUNDLE_FORMAT_VERSION = 1
 _PROJECT_RESOLUTIONS = {"skip", "import_as_copy"}
 
 
+def _export_custom_roles(db: Session, org: Organization) -> list[dict[str, Any]]:
+    """The organisation's custom role definitions with their permissions. Grants are not carried: who holds a role is
+    set again in the organisation the bundle arrives in."""
+    roles = db.scalars(
+        select(CustomRoleDefinition).where(CustomRoleDefinition.organization_id == org.id).order_by(CustomRoleDefinition.name)
+    ).all()
+    permissions: dict[UUID, list[str]] = {role.id: [] for role in roles}
+    for role_id, permission in db.execute(
+        select(CustomRolePermission.custom_role_id, CustomRolePermission.permission)
+        .where(CustomRolePermission.custom_role_id.in_(permissions))
+        .order_by(CustomRolePermission.permission)
+    ):
+        permissions[role_id].append(permission)
+    return [
+        {"name": r.name, "description": r.description, "scope": r.scope, "permissions": permissions[r.id]} for r in roles
+    ]
+
+
+def _import_custom_roles(db: Session, org: Organization, entries: list[dict[str, Any]], actor_id: UUID, *, replace: bool) -> None:
+    """Creates the bundle's custom role definitions, before anything that names one by name.
+
+    Args:
+        replace: Whether a role the organisation already has takes the bundle's definition (a new organisation, whose
+            only roles are the seeded presets) or is kept as it is (a merge into a live organisation).
+    """
+    existing = {
+        r.name: r for r in db.scalars(select(CustomRoleDefinition).where(CustomRoleDefinition.organization_id == org.id))
+    }
+    scopes = {"org", "project", *get_all_registered_entity_scopes()}
+    for entry in entries:
+        name = str(entry.get("name", "")).strip()[:100]
+        scope = str(entry.get("scope", ""))
+        if not name or scope not in scopes:
+            continue
+        role = existing.get(name)
+        if role is not None and not replace:
+            continue
+        if role is None:
+            role = CustomRoleDefinition(
+                organization_id=org.id, name=name, description=str(entry.get("description", "")), scope=scope,
+                created_by=actor_id,
+            )
+            db.add(role)
+            db.flush()
+            existing[name] = role
+        else:
+            role.description, role.scope = str(entry.get("description", "")), scope
+            db.execute(delete(CustomRolePermission).where(CustomRolePermission.custom_role_id == role.id))
+        for permission in sorted({str(p) for p in entry.get("permissions") or [] if len(str(p)) <= 200}):
+            db.add(CustomRolePermission(custom_role_id=role.id, permission=permission))
+    db.flush()
+
+
 def build_org_bundle(db: Session, org: Organization, exported_by: User) -> IO[bytes]:
     """Builds an organisation export bundle: `manifest.json`, `org.json`
-    (settings/members/groups/report look), `projects/<ref>/project.json`
+    (settings/members/groups/custom role definitions/report look), `projects/<ref>/project.json`
     per project (same shape `services.project_export` produces standalone),
     and one shared `files/` directory (org resources + every project's
     attachments).
@@ -169,11 +225,15 @@ def _write_org_bundle(db: Session, org: Organization, exported_by: User, zf: zip
         # Configuration only: never a token, a hash or an address (`services.service_users.export_org`).
         "service_users": service_users.export_org(db, org),
         "external_systems": export_org_list(db, org, EXTERNAL_SYSTEMS),
+        "requirement_types": export_org_list(db, org, REQUIREMENT_TYPES),
+        "custom_roles": _export_custom_roles(db, org),
     }
     for _module_key, hooks in get_all_module_org_bundle_hooks():
         module_bundle_json.update(hooks.export(db, org))
         if hooks.export_files is not None:
             module_bundle_json.update(hooks.export_files(db, org, file_assets_by_id))
+        if hooks.export_with_projects is not None:
+            module_bundle_json.update(hooks.export_with_projects(db, org, project_ref_by_id))
 
     member_rows = list(
         db.execute(
@@ -671,6 +731,8 @@ def import_org_bundle(
     # The bundle's workflows (a customised Standard included); the default only when it carried none.
     import_org_stage_workflows(db, org.id, data, warnings, seed_if_empty=True)
     seed_custom_role_presets(db, org.id)
+    db.flush()
+    _import_custom_roles(db, org, data.get("custom_roles") or [], current_user.id, replace=True)
     # Scoring levels likewise start at registry defaults.
     seed_missing_scoring_levels(db, org.id)
     if data.get("source_sso_only"):
@@ -703,6 +765,7 @@ def import_org_bundle(
     org_policies.import_org(db, org.id, data, acting_user, warnings)
     code_prefixes.import_overrides(db, org, data.get("code_prefixes"), acting_user.id, warnings.add)
     import_org_list(db, org, EXTERNAL_SYSTEMS, data.get("external_systems") or [])
+    import_org_list(db, org, REQUIREMENT_TYPES, data.get("requirement_types") or [])
     for _module_key, hooks in get_all_module_org_bundle_hooks():
         if hooks.import_files is not None:
             hooks.import_files(db, org, data, file_bytes_by_ref, acting_user, warnings)
@@ -710,6 +773,9 @@ def import_org_bundle(
     project_id_by_ref = _import_projects(db, org, project_data_by_ref, file_bytes_by_ref, acting_user, users, warnings, resolutions=None)
     lifecycles.import_org(db, org, data, project_id_by_ref, acting_user.id, warnings.add)
     approval_separation.import_org(db, org, data, project_id_by_ref, acting_user.id, warnings.add)
+    for _module_key, hooks in get_all_module_org_bundle_hooks():
+        if hooks.import_with_projects is not None:
+            hooks.import_with_projects(db, org, data, project_id_by_ref, users, warnings, None)
 
     template_ref = data.get("default_template_project_ref")
     if template_ref and template_ref in project_id_by_ref:
@@ -719,6 +785,7 @@ def import_org_bundle(
         db, entity_type="organization", entity_id=org.id, action="imported_from_bundle", actor_id=current_user.id,
         organization_id=org.id, detail={"warning_count": len(warnings.messages), "project_count": len(project_id_by_ref)},
     )
+    managed_grants.reconcile_organization(db, org.id, actor=current_user)
     db.commit()
     db.refresh(org)
     return org, warnings.messages
@@ -864,7 +931,9 @@ def merge_org_bundle(
         current_user.id, warnings.add,
     )
     _warn_legacy_report_content(data, warnings)
+    _import_custom_roles(db, target_org, data.get("custom_roles") or [], current_user.id, replace=False)
     import_org_list(db, target_org, EXTERNAL_SYSTEMS, data.get("external_systems") or [])
+    import_org_list(db, target_org, REQUIREMENT_TYPES, data.get("requirement_types") or [])
     for _module_key, hooks in get_all_module_org_bundle_hooks():
         if hooks.import_files is not None:
             hooks.import_files(db, target_org, data, file_bytes_by_ref, acting_user, warnings)
@@ -874,6 +943,9 @@ def merge_org_bundle(
     )
     lifecycles.import_org(db, target_org, data, project_id_by_ref, acting_user.id, warnings.add, keep_existing=True)
     approval_separation.import_org(db, target_org, data, project_id_by_ref, acting_user.id, warnings.add)
+    for _module_key, hooks in get_all_module_org_bundle_hooks():
+        if hooks.import_with_projects is not None:
+            hooks.import_with_projects(db, target_org, data, project_id_by_ref, users, warnings, resolutions)
 
     project_conflicts = [c for c in conflicts if c["kind"] == "project"]
     summary = {
@@ -896,6 +968,7 @@ def merge_org_bundle(
             "source_exported_at": manifest.get("exported_at"),
         },
     )
+    managed_grants.reconcile_organization(db, target_org.id, actor=current_user)
     db.commit()
     db.refresh(target_org)
     return warnings.messages, summary

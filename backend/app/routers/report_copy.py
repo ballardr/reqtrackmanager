@@ -41,7 +41,7 @@ from app.services.rbac import (
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}/report-copy", tags=["report-copy"])
 
-manage_project = require_permission(MANAGE_PROJECT_REPORT_LAYOUTS, server_admin_bypass=False)
+manage_project = require_permission(MANAGE_PROJECT_REPORT_LAYOUTS)
 
 MAX_TARGETS = 500
 

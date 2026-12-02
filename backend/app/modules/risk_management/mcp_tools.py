@@ -24,8 +24,11 @@ _PROJECT_ID = {"name": "project_id", "type": "uuid", "required": True, "in": "pa
 _RISK_ID = {"name": "risk_id", "type": "uuid", "required": True, "in": "path", "description": "The Risk."}
 
 
-def _body(name: str, type_: str, description: str, *, required: bool = False) -> dict:
-    return {"name": name, "type": type_, "required": required, "in": "body", "description": description}
+def _body(name: str, type_: str, description: str, *, required: bool = False, nullable: bool = False) -> dict:
+    return {
+        "name": name, "type": type_, "required": required, "in": "body", "description": description,
+        "nullable": nullable,
+    }
 
 
 def _query(name: str, type_: str, description: str) -> dict:
@@ -42,17 +45,18 @@ _RISK_FIELDS = [
     _body("risk_type_id", "uuid", "An effective Risk type id (`list_risk_types`)."),
     _body("treatment_strategy", "string", "mitigate, transfer, avoid or accept."),
     _body("acceptance_criteria", "string", "What would make the residual risk acceptable."),
-    _body("inherent_likelihood_level_id", "uuid", f"Inherent Likelihood. {_LEVELS}"),
-    _body("inherent_consequence_level_id", "uuid", f"Inherent Consequence. {_LEVELS}"),
-    _body("inherent_detectability_level_id", "uuid", f"Inherent Detectability. {_LEVELS}"),
-    _body("residual_likelihood_level_id", "uuid", f"Residual Likelihood. {_LEVELS}"),
-    _body("residual_consequence_level_id", "uuid", f"Residual Consequence. {_LEVELS}"),
-    _body("residual_detectability_level_id", "uuid", f"Residual Detectability. {_LEVELS}"),
+    _body("inherent_likelihood_level_id", "uuid", f"Inherent Likelihood. {_LEVELS}", nullable=True),
+    _body("inherent_consequence_level_id", "uuid", f"Inherent Consequence. {_LEVELS}", nullable=True),
+    _body("inherent_detectability_level_id", "uuid", f"Inherent Detectability. {_LEVELS}", nullable=True),
+    _body("residual_likelihood_level_id", "uuid", f"Residual Likelihood. {_LEVELS}", nullable=True),
+    _body("residual_consequence_level_id", "uuid", f"Residual Consequence. {_LEVELS}", nullable=True),
+    _body("residual_detectability_level_id", "uuid", f"Residual Detectability. {_LEVELS}", nullable=True),
     _body(
         "owner", "object",
         'Who owns the risk: {"type": "user" | "org_group" | "project_group", "id": uuid}; null clears it.',
+        nullable=True,
     ),
-    _body("review_date", "string", "Date (YYYY-MM-DD) the risk is next due for review; null clears it."),
+    _body("review_date", "string", "Date (YYYY-MM-DD) the risk is next due for review; null clears it.", nullable=True),
 ]
 
 
@@ -163,7 +167,7 @@ def build_mcp_tools() -> tuple[McpToolDefinition, ...]:
                     _body("outcome", "string", "confirmed (the assessment stands) or reassessed.", required=True),
                     _body("notes", "string", "What the review found.", required=True),
                     _body("next_review_date", "string", "Future date (YYYY-MM-DD) of the next review; null for none.",
-                          required=True)],
+                          required=True, nullable=True)],
         ),
         McpToolDefinition(
             name="add_risk_comment", description="Adds a comment to a Risk's discussion.", method="POST",

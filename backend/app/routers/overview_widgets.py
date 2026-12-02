@@ -40,7 +40,7 @@ from app.schemas.overview_widgets import (
     RecordTypeOptionOut,
     WidgetTypeOut,
 )
-from app.services import overview_metrics, overview_widgets
+from app.services import overview_metrics, overview_widgets, reading_terms
 from app.services.rbac import can_manage_project_settings, require_org_role, require_project_manage, require_project_view
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}", tags=["overview-widgets"])
@@ -95,11 +95,15 @@ def _catalogue_out(
         ],
         metrics=[
             MetricOut(
-                key=key, label=m.label, unit=m.unit, scalar=m.scalar, breakdown=m.breakdown, params=sorted(m.params), module_key=module_key,
+                key=key, label=overview_metrics.metric_name(key, m), unit=m.unit, scalar=m.scalar, breakdown=m.breakdown,
+                params=sorted(m.params), module_key=module_key,
             )
             for key, (module_key, m) in metrics.items()
         ],
-        record_types=[RecordTypeOptionOut(type=o.type, label=o.label, filter_params=o.filter_params) for o in record_types],
+        record_types=[
+            RecordTypeOptionOut(type=o.type, label=reading_terms.type_name(o.type, o.label), filter_params=o.filter_params)
+            for o in record_types
+        ],
     )
 
 

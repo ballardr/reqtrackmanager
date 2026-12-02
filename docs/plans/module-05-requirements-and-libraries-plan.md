@@ -23,7 +23,7 @@ just the overview.
 | # | Phase | Status |
 |---|-------|--------|
 | 0 | Exploratory: gap analysis against the existing Requirement implementation | [ ] Not started |
-| 1 | Requirement Type ordering/hierarchy semantics | Moved to [Traceability & Governance](module-07-traceability-and-governance-plan.md) Phase 10 (2026-11-09, **Decided by: User**) |
+| 1 | Requirement Type ordering/hierarchy semantics | Moved to [Traceability & Governance](completed/module-07-traceability-and-governance-plan.md) Phase 10 (2026-11-09, **Decided by: User**) |
 | 2 | Organisation Requirement Sets (versioned, reusable) | [ ] Not started |
 | 3 | Project adoption, version comparison, and adoption auditing | [ ] Not started |
 | 4 | Docs website coverage | [ ] Not started — depends on Phases 2–3 shipping a real UI (see note below) |
@@ -118,7 +118,7 @@ different in kind from other modules' Phase 0 (a delta, not a fresh spec).
 ## Phase 1 — Moved to Module 7
 
 Requirement Types (`RequirementTypeDefinition`, `type_id` on `Requirement`) are built in
-[Traceability & Governance](module-07-traceability-and-governance-plan.md) Phase 10 as its
+[Traceability & Governance](completed/module-07-traceability-and-governance-plan.md) Phase 10 as its
 `requirement_types` sub-component (**Decided by: User**, 2026-11-09). The configured order
 drives display and report order only; the hierarchy between types is expressed as
 traceability rules in that module, so there is one hierarchy mechanism, not two. This plan

@@ -31,6 +31,10 @@ from app.models.user import User
 from app.services import imported_people
 from app.services.files import upload_file
 
+# `Session.info` key set while a project import made with a personal access token runs, so a module's import hook
+# leaves out what a token may not change (access granted through a governance profile).
+IMPORT_BY_TOKEN_INFO_KEY = "bundle_import_by_token"
+
 # Bounds a bundle/CSV import's memory use. DEFLATE's ~1032:1 worst-case ratio lets a zip under the upload cap
 # decompress to gigabytes, so sizes, entry count and ratio are checked from the central directory before any read,
 # and each read is capped at the entry's limit (a stored size can lie).

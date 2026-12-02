@@ -58,6 +58,7 @@ from app.services.activity_kinds import (
     types_in_groups,
 )
 from app.services.activity_link_ends import attach_link_ends
+from app.services.audit import project_detail
 from app.services.link_graph import ArtefactResolver
 from app.services.principals import UNKNOWN_USER_LABEL, principal_labels, principal_member_ids
 from app.services.rbac import get_effective_org_roles
@@ -182,7 +183,7 @@ def _audit_source(project_id: UUID, flt: ChangeFilter) -> _Source:
     def build(event: AuditEvent) -> ChangeEntryOut:
         return ChangeEntryOut(
             timestamp=event.created_at, entity_type=event.entity_type, entity_id=event.entity_id,
-            action=event.action, actor_id=event.actor_id, detail=event.detail,
+            action=event.action, actor_id=event.actor_id, detail=project_detail(event.detail),
         )
 
     return _Source(0, query, AuditEvent.created_at, AuditEvent.id, build)

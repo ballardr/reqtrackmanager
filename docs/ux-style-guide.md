@@ -215,6 +215,25 @@ A group of fields that belong together has **one Save** beneath the group (`Sett
 
 A **lone toggle, a per-row control or a file** is not a group and acts at once with a toast (Principle 7); a file cannot be staged, so a picture uploads when chosen. A lone select whose change affects who may use the product or what every organisation may use keeps a Save (public sign-up) or asks first with a Tier 1 confirmation (the default module entitlement policy). The same applies at every tier: server administration, organisation administration and project settings.
 
+## Pattern: headed settings group
+
+A page, tab or dialog that holds more than one group of related settings draws each group as a **`HeadedSection`** (`frontend/src/components/HeadedSection.tsx`), never a hand-written `<section>` with an `<h3>`: a heading row (the title, an optional `(?)` for what the group covers, an optional pill for where its value comes from, and the group's actions on the right), then the body. A rule separates one group from the next, so a reader sees which fields belong together and what one Save covers. The heading is one step below the card title (`h3`, or `h4` through `level={4}` for a group inside a group); a title that names a required group is marked with `required`.
+
+```mermaid
+flowchart TD
+    C["Card or dialog title (h2)"] --> G1["HeadedSection: title, (?), pill, actions"]
+    C --> G2["HeadedSection"]
+    G1 --> B1["Body: SettingsForm and one Save, or a table, or text"]
+    G2 --> N["HeadedSection level 4: a group inside the group"]
+```
+
+- **The group's one add action is in its heading row** (`actions`), never a button floating above an empty list or below the table: Add exemption, Add required field, Issue token. A page or list still has at most one primary button.
+- **Related short fields share a row** through `FormGrid` (Name beside Mode); a long field spans the row with `FormGridFull`. The required legend is said once per form: a later `FormGrid` of the same form passes `legend={false}`.
+- **A group with a Save** puts its `SettingsForm` in the body, as in "Pattern: settings group save"; one Save may cover several adjacent groups when they are one draft (the organisation's control of project policies).
+- **An empty state is one line under the heading**, with no margin of its own; the body's gap spaces it.
+- **A table stacked on a phone names each cell**: below 720px `DirectoryTable` draws every cell after the first with its column's text label above the value, because the header row is hidden.
+- `scripts/check_headed_section.py` fails a hand-written `<h3 style={{ margin: 0 }}>` group heading; the files whose headings are content, not a group of settings (report output, a licence card), are named in the script with their reason.
+
 ## Pattern: scoring and inherited settings
 
 *(New 2026-10-04 — Module 1 Phase 10, the generic scoring-matrix core. Applies to any layered setting or rating, not only scoring.)*
@@ -310,6 +329,8 @@ What doesn't change: `SidePanel` keeps its one remaining job — the one the rea
 `Tabs` (`frontend/src/components/Tabs.tsx`) must read as *navigation between views of the same object*, never as an action a user takes — so its visual language stays fully separate from `.btn`/`.btn-primary`, not a shared class reused with a different modifier. The active tab is marked by an underline (`.tabs-tab--active`: a 2px `border-bottom` in `--color-primary`, plus bold text) against a transparent background, sitting on a `.tabs-list` strip with its own single `border-bottom` — never a filled pill matching a button's shape. Keyboard focus draws an outline (`:focus-visible`), but a mouse click leaves none, so a clicked tab is never boxed.
 
 *Why:* `Tabs.tsx` literally rendered `` `btn ${active === tb.key ? "btn-primary" : ""}` `` on each tab button — not just similar styling by coincidence, the exact same CSS classes a primary button uses, so an active tab and a "Save" button were pixel-identical (same fill, border-radius, padding). This was the direct cause of a human review flagging "tabs and buttons look the same." Principle 4 ("one component per pattern") already prevented three hand-rolled tab bars from drifting apart from each other structurally; it didn't prevent the one shared component from borrowing another pattern's visual identity wholesale. A future pattern reusing an existing component's classes for convenience should check whether doing so also borrows that component's *meaning* ("this is clickable" is fine to share; "this is the primary action" is not, for something that is actually wayfinding).
+
+**A module adds a tab to an existing page, not a navigation entry, when it answers the same question** (Governance health beside Stages on Project status; registration in `docs/modules.md`, `projectPageTabs`). The page keeps the tab in its address (`?view=`), draws no strip while only its own view applies, and its navigation entry carries a tooltip listing every tab with one line each, so a person looking for the added view can find it. A link that means one view names it in the address (a stage notification opens `?view=stages`). A setting whose results appear on the tab says so in its `help`.
 
 ## Pattern: status colour
 
@@ -522,6 +543,8 @@ First and only call site so far: `OrgAdminPage.tsx`'s Users table Roles column, 
 For a primary action that has exactly one common case and one (or a small number of) less-common alternative — "add a requirement" vs. "import a batch from CSV" — clicking the main control performs the common case directly; a small secondary affordance (a chevron, or hovering the control) reveals the alternative(s) without an extra click for the common path. This is different from the app's current `Popover`-menu-on-click shape (used today by `RequirementsPage`'s "+ New Requirement" trigger), which makes *every* click, including the common case, stop at a menu first.
 
 **Built 2026-08-24** as `SplitButtonTrigger` (`frontend/src/components/SplitButtonTrigger.tsx`) — a button + adjacent chevron, sharing `Popover`'s existing positioning/outside-click-close logic for the revealed alternate-options list, exactly as scoped: its own reusable component, not a one-off on `RequirementsPage`. First wired up on `RequirementsPage`, replacing the `Popover`-based two-option menu it's named against above — a plain click called `onDefaultAction` directly (opening the create form) with no menu stop, and the chevron (its own accessible name, "More options") revealed "Import from CSV". `RequirementsPage` has since moved to a plain "New requirement" button because every record list now has the shared Import and Export controls beside its create button ([Pattern: list actions](#pattern-list-actions-export-and-import)); the component stays for a create button that really has alternative ways to add. **Creating from an exported bundle** is the other use: New project and New organisation are a `SplitButtonTrigger` whose default click opens the create dialog and whose chevron offers **Import project** / **Import organisation**, each a dialog of its own (`BundleImportDialog`: the fields that go with the file, the file, Import). A file field inside the create form that hides the create-only fields once a file is chosen is the shape this replaces; a bundle import never changes what the create form shows. The New project dialogs share one field group (`ProjectIdentityFields`: organisation, name, summary), so a field added there reaches both. Judgment call: the reveal affordance is click-to-open on the chevron, not hover — the pattern's own wording allows either ("a chevron, or hovering the control"), and click was chosen since hover has no equivalent on a touchscreen (this app supports mobile viewports, U-P-02) and every other disclosure control in the app (`CollapsibleSection`, `Popover` itself) already opens on click; see `docs/decisions.md` for the full reasoning. Other call sites this shape would fit (per this section's own "anywhere else a primary action currently forces a menu stop" note) weren't converted in this pass — scoped to `RequirementsPage` only, per [docs/plans/completed/ux-audit-2026-08.md](plans/completed/ux-audit-2026-08.md)'s roadmap item 505.
+
+**Starting from a built-in template** is the third use: **New rule** and **New matrix** open the empty editor, and the chevron offers **New … from template**. One chooser (`TemplateChooserModal`: the template, then only the choices it needs, preselected) hands its values to the same editor; nothing is saved before the editor's own button, and nothing records the template. A person without the create right who may still use the result (generating an unsaved matrix) reaches the chooser from the actions menu.
 
 **Nesting group on a create dialog.** A rarely used block of related settings inside a create dialog (on New project: parent, inheritance of access, mirrored role) is one collapsed `CollapsibleSection` titled for the group ("Nesting"), with a pill naming what is set (the chosen parent) so a closed group is not read as empty. The fields are a shared component (`ProjectNestingFields`) that the project settings page also uses, so the two screens cannot drift. The group is absent when nothing can be chosen (no project may be a parent).
 
@@ -1025,6 +1048,19 @@ flowchart TD
 - **Card order:** the cards below the Details card follow "Pattern: detail page card order".
 - **Status:** every `RecordHeader` page uses this pattern (Requirement, Change Request, Action, the Stakeholders, Context & Strategy, Decisions and Risk records, and the Compliance standard and assignment overviews). A new detail page follows it from the start.
 
+## Pattern: what modules add to lists and record pages
+
+A record list and a record page leave room for modules, so every record type gains a module's column, filter, badge or card at once.
+
+| Surface | A page passes | It then shows |
+|---|---|---|
+| Record list columns | `useOptionalColumns(key, columns, { projectId, artefactType, rows, rowId })` | contributed columns, chosen in the same column chooser; not sortable |
+| Record list filters | `TagFilterField` with `artefactType` | module filters ("Orphans only"), kept in the URL |
+| Record header | `RecordTags` | a badge for each filter the record matches ("Orphan") |
+| Record detail | `DetailLayout record={…}` | module cards, placed by rank |
+
+Core names no module in any of them (see [modules.md](modules.md) §4l17).
+
 ## Pattern: detail page card order
 
 A record detail page lists its cards from what the record is to what is least often needed, and the comments come last, because a thread grows long and must not have to be scrolled past to reach other information. `DetailLayout` applies the order itself (`components/detailCardOrder.ts`), so a card added later lands in its place whichever line a page writes it on:
@@ -1514,6 +1550,7 @@ Every record list offers **Export** and **Import** from one kebab menu ("List ac
 - **A list of several kinds** (the People list shows Personas, Stakeholders and Groups together) gives each kind its own group of items under a heading (**Personas**, **Stakeholders**) in the one menu, through `ListPageLayout`'s `records` array and `ListActions`' `kindLabel` (a list outside the layout wraps its `ListActions` in `ListActionsMenu`), because each file holds one record type. A kind that has no concept of a filter that is set (a group has no status) is not offered while that filter is set, since its file would be empty.
 - **Download report** opens `ReportDownloadDialog`: the reports that use the list's record type (a catalogue entry's `record_types`), in the Reports dialog's folder picker, then, as step 2 of 2 (`StepIndicator`: 1 Choose a report, 2 Configure and download), the report's parameters, variables and format list with a Download button, with the report and the project (or organisation) it runs for named above them. The report is not previewed in the dialog (`ReportRunner showResult={false}`), and a report declared `view_only` (read on screen in the Reports dialog, such as the Context & Strategy summary) is not offered. A type no report uses says so in the dialog. Report packs are listed beside the reports when any report in the pack reads the type (`ReportPackOut.record_types`), and step 2 is the pack's own run form with a zip download. The platform's Record list report is not matched (its PDF and Word are the Export items).
 - **Import never bypasses the type.** Updates use the type's own update path (version lock, audit, validation). A type with an approval gate imports drafts and content, not status. A type that cannot be imported hides the Import item and says why in its provider.
+- **A settings list that is not a record list** (the governance profiles) takes the same kebab with **Export policies…** and **Import policies…** rows (`ListMenuItems`), opening `PolicyFileExportModal` and `PolicyFileImportModal`. The import is a preview then apply in one dialog: choose the file, read the server's whole plan (`PolicyPlanView`: each profile, field, project and row with its state and, for a change, the values before and after), choose where each profile goes, then **Import**, available only while the plan would write something. The file is JSON because a policy is a tree, so the CSV rules above do not apply.
 
 ```mermaid
 flowchart LR
@@ -1688,6 +1725,20 @@ Any colour a person sets on a report layout is chosen with `ColourChoiceField` (
 ## Pattern: custom table editor
 
 A table the author writes cell by cell (the report layout's **Table (custom)** block) is edited in a dialog, never in the side panel and never as JSON. The block's panel shows a read-only summary ("3 columns · 4 rows · 1 merged") and an **Edit table** button (`ReportGridField`); the dialog is a `Modal` with Undo, Redo and Save in its header (`FormActions`); it passes `dirty` (the draft against the opened table), so closing with changes asks before discarding them. Inside it, `ReportGridEditor` draws the cells as `role="grid"` (one tab stop, arrow keys move, Shift extends, Enter edits the text; each cell is named "Row r, column c"): a blank cell has a dashed marker, a merged cell shows its span, and colours are drawn as printed. A toolbar of named icon toggles (merge, unmerge, horizontal and vertical alignment, bold) and two `ColourChoiceField`s (fill, text colour) apply to the selection, **or to whole columns or rows** through an "Apply to" choice, so a black first column is two clicks. Cell text is edited in the field under the grid, not in the drawn cell, so a merged cell has one editing target and the panel keeps its rule that a block shows no editable value on itself. A refused action says why (a merge may not cross the header rows); a text and fill pair that is hard to read warns and never blocks. Borders and the grid-wide style stay ordinary panel fields. A new editor that changes several keys of a block at once uses `ReportLayoutBlockField`'s `onChangeMany` so its Save is one tree change.
+
+## Pattern: policy table (a policy per record type)
+
+A setting that has a value for each registered record type (a profile's required states, the roles that may approve, a review interval) is one `PolicyTable` (`frontend/src/modules/traceability/PolicyTable.tsx`), never a stack of per-type forms: a row per type, the policy's own columns after the type's name, every data column sortable with the sort in the address, and one row `ActionMenu` ("Edit approvers") that opens the type's form in a `Modal` with the form header. A project's table shows the **effective** value, names where it comes from (a profile name, "This project", "Parent project") and offers "Use inherited value" in the dialog (the inherited-tier pill pattern); a person who may not change the policy sees the table with no row menu. A table of five or more data columns gives its optional columns to the column chooser through `chooserKey`. A policy that is not per type (the baseline checks) is one settings group with one Save. A module's administration section is a headed card (`CollapsibleSection` with `collapsible={false}`), like every core section, so its tables sit on the card surface and not on the page background.
+
+## Pattern: file import with a preview
+
+A settings file (a policy file, a module setup file) is imported in one dialog: choose the file (read and checked in the browser, with a clear error for a file that is not valid, of another module or of an unsupported version), choose what to import, preview, then import. Components: `SetupFileExportModal`, `SetupFileImportModal`, `SetupPlanView` (modules/traceability).
+
+- **Choose.** A checkbox per section (`SetupSectionList`); a section the person may not change is unavailable with its reason in a tooltip, never hidden. Where a section has its own choices (the destination of each profile) they sit under it and are the shared `PolicyDestinationFields`.
+- **Merge or Replace** is one `LabeledSelect` whose help describes both options. **Replace** removes configuration, so Import asks a first-tier confirmation stating how many settings are removed; the preview has already listed each one.
+- **Preview every change.** The plan is requested again whenever a choice changes, a stale answer is dropped, and **Import** is enabled only when the plan would write something. The plan is nested lists (a section, its rows with before and after), never a table, and long text wraps.
+- **A changed configuration** between the preview and Import answers 409 with "Preview the import again", and the dialog previews again.
+- **Entry points** are rows of the list's single actions menu (Export setup…, Import setup…), never buttons.
 
 ## Pattern: arranging what a scope is offered (placements)
 

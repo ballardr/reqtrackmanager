@@ -74,7 +74,7 @@ Context & Strategy defines sixteen of its own roles, module-contributed rather t
 | Open Question | **Open Question Owner** | Project | Assigns, prioritises, edits, and changes an Open Question's status, including withdrawing it. Does not itself resolve one. |
 | Open Question | **Open Question Resolver** | Project | May mark an Open Question Resolved — a deliberately separate role from Open Question Owner. |
 
-Every role above composes with roles that already carry equivalent authority elsewhere — a server admin, an org admin, or (for a project-scoped role) that project's own Project Manager can do everything the corresponding module role can. Every other project member can read this module's content once it's enabled, and — for Pain Point and Open Question specifically — create a new record without needing any of the roles above.
+Every role above composes with roles that already carry equivalent authority elsewhere — an org admin, or (for a project-scoped role) that project's own Project Manager can do everything the corresponding module role can. Every other project member can read this module's content once it's enabled, and — for Pain Point and Open Question specifically — create a new record without needing any of the roles above.
 
 ## Groups as owners
 

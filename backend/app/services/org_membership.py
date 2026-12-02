@@ -24,13 +24,14 @@ Dependencies: `models.organization`, `models.user`, `models.enums`.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from uuid import UUID
 
 from fastapi import HTTPException, status
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.models.enums import ExternalUserPolicy, ProjectRole
+from app.models.enums import ExternalUserPolicy
 from app.models.organization import Organization, OrgGroup, OrgGroupMember, UserOrgRole
 from app.models.project import Project, ProjectGroup, ProjectGroupMember, UserProjectRole
 from app.models.user import User
@@ -39,9 +40,9 @@ from app.services.audit import log_event
 from app.services.rbac import (
     get_effective_org_roles,
     get_effective_project_managers,
-    get_effective_project_roles,
     lock_organization_for_update,
-    lock_project_for_update,
+    lock_projects_for_update,
+    projects_where_manager,
 )
 
 
@@ -132,6 +133,29 @@ def assert_may_add_account(db: Session, org: Organization, target: User) -> None
         raise HTTPException(status.HTTP_403_FORBIDDEN, refusal)
 
 
+def sole_managed_projects(db: Session, user_id: UUID, projects: Sequence[Project]) -> list[str]:
+    """Locks the projects and names those the user alone manages, so removing them would leave none (C-U-08).
+
+    A role held only through a nested organisation group makes the user a manager here although
+    `get_effective_project_managers` does not list it: removing the membership ends that role too.
+
+    Args:
+        db: Active session; the project rows stay locked until its transaction ends.
+        user_id: The user about to leave.
+        projects: The organisation's projects, archived ones included.
+
+    Returns:
+        The names of the projects no one else manages, in the order given.
+    """
+    ids = [project.id for project in projects]
+    lock_projects_for_update(db, ids)
+    managed = projects_where_manager(db, user_id, ids)
+    return [
+        project.name for project in projects
+        if project.id in managed and not (get_effective_project_managers(db, project.id) - {user_id})
+    ]
+
+
 def remove_member_from_organization(
     db: Session, organization_id: UUID, user_id: UUID, *, actor_id: UUID | None, action: str = "removed_from_organization",
 ) -> None:
@@ -139,7 +163,7 @@ def remove_member_from_organization(
 
     Deletes every direct project role and project-group membership across the organisation's projects, every
     membership of its org groups, the user's subscriptions and favourites on its projects, and finally their
-    organisation roles. Locks the organisation, then each project in turn before its sole-manager check, so two
+    organisation roles. Locks the organisation, then its projects before the sole-manager check, so two
     concurrent removals cannot each count the other as the remaining manager.
 
     Args:
@@ -158,15 +182,7 @@ def remove_member_from_organization(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "User not found in this organisation.")
 
     projects = db.scalars(select(Project).where(Project.organization_id == organization_id)).all()
-    blocking_projects = []
-    for project in projects:
-        lock_project_for_update(db, project.id)
-        concrete_managers = get_effective_project_managers(db, project.id)
-        is_manager = user_id in concrete_managers or ProjectRole.PROJECT_MANAGER in get_effective_project_roles(
-            db, user_id, project.id
-        )
-        if is_manager and not (concrete_managers - {user_id}):
-            blocking_projects.append(project.name)
+    blocking_projects = sole_managed_projects(db, user_id, projects)
     if blocking_projects:
         raise HTTPException(
             status.HTTP_409_CONFLICT,

@@ -15,7 +15,9 @@ import { deleteOrgOnCleanup, loginAs, PASSWORD, selectOrgAdminGroup, setOrgModul
 export const API_BASE_URL = "http://localhost:8000";
 
 export async function setUpOrg(page: Page, label: string, withChildProject = false, moduleName = "Stakeholders & Personas") {
-  const suffix = Date.now();
+  // Random digits too: tests in parallel workers can start in the same millisecond, and an organisation's name and an
+  // account's email are unique.
+  const suffix = Date.now() * 1000 + Math.floor(Math.random() * 1000);
   const orgName = `E2E ${label} Org ${suffix}`;
   const adminEmail = `e2e-${label.toLowerCase()}-admin-${suffix}@example.com`;
 
@@ -24,7 +26,9 @@ export async function setUpOrg(page: Page, label: string, withChildProject = fal
   ).access_token;
   const serverAdminHeaders = { Authorization: `Bearer ${serverAdminToken}` };
 
-  const org = await (await page.request.post(`${API_BASE_URL}/api/v1/orgs`, { headers: serverAdminHeaders, data: { name: orgName } })).json();
+  const created = await page.request.post(`${API_BASE_URL}/api/v1/orgs`, { headers: serverAdminHeaders, data: { name: orgName } });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  const org = await created.json();
   deleteOrgOnCleanup({ id: org.id });
   await page.request.post(`${API_BASE_URL}/api/v1/orgs/${org.id}/users`, {
     headers: serverAdminHeaders,

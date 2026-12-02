@@ -150,6 +150,24 @@ The limits in `deployments/full/docker-compose.yml` are set from these peaks and
 - **Memory per worker is the same on arm64 and amd64**: 523 and 528 MiB at 30 requirements, 785 and 781 at 5,000 (Pi and Linux).
 - **A Raspberry Pi 5 (8 GiB)** serves about 8 requests a second with one worker (about 40-80 active people) and ran one worker up to 20,000 requirements in 1.4 GiB. Boards with less RAM, and four workers on a Pi, were not measured. Use a 64-bit operating system.
 
+## Traceability and governance at size
+
+Measured on Docker on a developer Mac (four workers, 6 GiB), so read these as relative to each other.
+
+| Median, 1-2 users | 100 requirements | 1,000 | 5,000 | 20,000 |
+|-------------------|------------------|-------|-------|--------|
+| A record's status; a list page's statuses and link columns | under 0.3 s | under 0.3 s | under 0.3 s | about 0.3 s |
+| Orphans only filter | 0.1 s | 0.6 s | 3 s | 18 s |
+| A matrix page, three levels | 0.2 s | 1.2 s | 5 s | 21 s |
+| Coverage | 0.7 s | 4 s | 22 s | 1.5 minutes (two parts, 53 and 35 s) |
+| Baseline check preview | 0.2 s | 1.6 s | 5 s | 22 s |
+| Governance health on demand with every check | 0.4 s | 1.7 s | 9 s | 41 s |
+
+- Matrices, coverage and baseline checks read every link of the project each time; nothing is stored, so they grow with the project and show a progress indicator while they run.
+- Above about **4,000 records** of all types, choose a Governance health snapshot mode if baseline checks are enabled; a snapshot reads in under 0.1 s at any size.
+- **Nested projects** cost in proportion to every requirement below the parent. Over 31 child projects of 100 requirements each, every traceability view stays within about 5 s. Over 31 projects of 1,000 (31,000 requirements): a matrix page takes about 50 s, the first page of record statuses 2 s, a status filter 18 s and coverage 11 s.
+- Behind a reverse proxy, allow at least 180 s for a response ([TLS and reverse proxy](./tls-and-reverse-proxy.md)): nginx's 60 s default can cut off a large project's coverage or report.
+
 ## What the database spends time on
 
 <PerformanceFigure

@@ -13,6 +13,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
+import { onSessionEnd } from "../../api/sessionCaches";
 import { activityActionLabel } from "../../api/types";
 import { Badge } from "../../components/Badge";
 import { MetricTile } from "../../components/MetricTile";
@@ -46,6 +47,7 @@ interface DashboardData {
 /** How long one organisation's fetched detail is reused, so widgets mounted together (or a quick return) share a request set. */
 const DETAIL_TTL_MS = 10_000;
 const detailCache = new Map<string, { at: number; promise: Promise<DashboardData> }>();
+onSessionEnd(() => detailCache.clear());
 
 function loadDetail(orgId: string): Promise<DashboardData> {
   const cached = detailCache.get(orgId);

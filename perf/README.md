@@ -323,9 +323,27 @@ probe, and each project's `type_samples` and `type_hubs`), so a type a module ad
 | `search_all_types` | search across all types in a project, one type, three types, and every project |
 | `export_by_type`, `import_preview_by_type` | each type's list as a CSV, and a dry-run import of its own export (heavy) |
 | `org_bundle_export` | the whole organisation's export bundle, every project with its links (heavy) |
+| `governance_health` | a project's governance health computed on demand, and its settings; the size at which it leaves the list budget is the guidance shown beside the health mode setting |
 | `capacity_mixed` | `capacity` with roughly a third of the requests being the type lists, records, comments and link reads above; kept apart from `capacity` so that scenario's numbers stay comparable with earlier runs (heavy) |
 
 Requests are named after the type (`GET risk (list)`), so `analyse.py` reports a scaling curve per type and endpoint.
+### Traceability and governance
+
+Each of these writes what it needs through the public API once per project (rules, matrices and a baseline policy with every
+check), so they need no special dataset. Matrix pages and coverage are judged like reports: they read every link of the
+project.
+
+| Scenario | What it does |
+|----------|--------------|
+| `traceability_status` | a list page's statuses and link columns (50 and 500 records), a record's and a hub's status, the orphan filter, a whole type's status, open exceptions |
+| `traceability_matrix` | matrix pages three levels deep, a deep page, across types and as a grid, and coverage |
+| `traceability_matrix_export` | matrix files; one too large for a file is refused with 413 (heavy) |
+| `traceability_changes` | link then status, an exception request, an approval the checks refuse |
+| `traceability_baseline` | manual and stage check previews, and refused manual and stage baselines (heavy) |
+| `governance_health_checks` | on-demand health with every baseline check enabled |
+| `governance_health_snapshot` | a stored snapshot read, and a refresh |
+| `traceability_cross_project` | a parent's statuses, matrix, coverage and columns over its descendants (needs a nested `--breadth`) |
+
 Compliance types other than evidence are not addressed one at a time (an assessment per requirement is produced by
 assigning a standard), so they appear only through the link graph and the organisation bundle.
 

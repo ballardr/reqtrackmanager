@@ -35,11 +35,13 @@ from app.models.requirement_action import RequirementAction
 from app.models.user import User
 from app.routers.change_requests.core import _latest_version, _to_out
 from app.schemas.change_request import ChangeRequestDecision, ChangeRequestOut, ProposedLinkPreviewOut
-from app.services import approval_separation, notifications, pubsub
+from app.services import approval_policy, approval_separation, notifications, pubsub
 from app.services.actions import generate_unique_code as generate_action_unique_code
 from app.services.audit import log_event
+from app.services.baseline import check_record_approval
 from app.services.change_request_links import build_preview, decline_all, resolve_links
 from app.services.codes import qualify
+from app.services.lifecycles import check_move
 from app.services.lookups import get_or_404, project_or_404
 from app.services.principals import revalidated_principal, revalidated_principal_columns
 from app.services.rbac import (
@@ -56,7 +58,28 @@ from app.services.requirements import (
     create_requirement,
     get_current_version,
     get_current_version_for_update,
+    resolve_type_or_422,
 )
+
+
+def _check_move(db: Session, cr: ChangeRequest, target: ChangeRequestStatus) -> None:
+    """Refuses (409) a status move of the change request that the project's lifecycle for change requests does not allow.
+
+    Args:
+        db: Active session.
+        cr: The change request, in its current status.
+        target: The status it is moved to; a move to the status it already has is not a move.
+
+    Raises:
+        HTTPException: 409 naming the allowed next states.
+    """
+    if cr.status == target:
+        return
+    try:
+        check_move(db, cr.project_id, "change_request", cr.status.value, target.value, record_id=cr.id)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+
 
 router = APIRouter(tags=["change-requests-workflow"])
 
@@ -111,6 +134,7 @@ def submit_change_request(
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the creator may submit this change request.")
     if cr.status != ChangeRequestStatus.DRAFT:
         raise HTTPException(status.HTTP_409_CONFLICT, "Only draft change requests can be submitted.")
+    _check_move(db, cr, ChangeRequestStatus.SUBMITTED)
     cr.status = ChangeRequestStatus.SUBMITTED
     cr.submitted_at = datetime.now(UTC)
     log_event(db, entity_type="change_request", entity_id=cr.id, action="submitted",
@@ -156,6 +180,7 @@ def withdraw_change_request(
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the creator may withdraw this change request.")
     if cr.status in (ChangeRequestStatus.APPROVED, ChangeRequestStatus.REJECTED):
         raise HTTPException(status.HTTP_409_CONFLICT, "This change request has already been decided.")
+    _check_move(db, cr, ChangeRequestStatus.WITHDRAWN)
     cr.status = ChangeRequestStatus.WITHDRAWN
     decline_all(_latest_version(db, cr))
     log_event(db, entity_type="change_request", entity_id=cr.id, action="withdrawn",
@@ -165,10 +190,16 @@ def withdraw_change_request(
     return _to_out(db, cr, _latest_version(db, cr), current_user.id)
 
 
-def _require_project_manager(db: Session, user: User, project_id: UUID) -> None:
-    """403 unless `user` is a project manager of the project (the role that decides change requests)."""
-    if ProjectRole.PROJECT_MANAGER not in get_effective_project_roles(db, user.id, project_id):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only a project manager can decide change requests.")
+def _require_decider(db: Session, user: User, project_id: UUID) -> None:
+    """403 unless `user` may decide change requests of the project: a project manager, a holder of the change request
+    `approve_baseline` permission or a holder of a role the project's approval policy names
+    (`services.approval_policy`)."""
+    project = project_or_404(db, project_id)
+    approval_policy.require_approver(
+        db, user, artefact_type="change_request", organization_id=project.organization_id, project_id=project_id,
+        default=ProjectRole.PROJECT_MANAGER in get_effective_project_roles(db, user.id, project_id),
+        denied="Only a project manager can decide change requests.",
+    )
 
 
 def _stale_selection(preview: ProposedLinkPreviewOut) -> HTTPException:
@@ -194,9 +225,9 @@ def preview_change_request_links(
     of a decided request are shown with the outcome they ended in.
 
     Raises:
-        HTTPException: 403 unless the caller is a project manager; 404 unknown change request.
+        HTTPException: 403 unless the caller may decide change requests; 404 unknown change request.
     """
-    _require_project_manager(db, current_user, project_id)
+    _require_decider(db, current_user, project_id)
     cr = db.get(ChangeRequest, cr_id)
     if cr is None or cr.project_id != project_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Change request not found.")
@@ -210,7 +241,8 @@ def decide_change_request(
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
     channel: str = Depends(get_request_channel),
 ):
-    """Approves or rejects a submitted change request (C-U-03: project manager only).
+    """Approves or rejects a submitted change request (C-U-03: a project manager, or a holder of the change request
+    `approve_baseline` permission or of a role the project's approval policy names).
 
     Approval applies the proposed change immediately: for a modification a new requirement version is
     created via the change-request path; for a new requirement it is created directly in approved state.
@@ -219,7 +251,7 @@ def decide_change_request(
     organisation to have enabled AI approval (see `requirements.approve_requirement` and docs/decisions.md's
     "AI approval via MCP" entry); a UI/API call is unaffected.
     """
-    _require_project_manager(db, current_user, project_id)
+    _require_decider(db, current_user, project_id)
     if channel == "mcp":
         require_ai_approvals_enabled(db, project_or_404(db, project_id))
 
@@ -231,7 +263,9 @@ def decide_change_request(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Change request not found.")
     if cr.status not in (ChangeRequestStatus.SUBMITTED, ChangeRequestStatus.IN_REVIEW):
         raise HTTPException(status.HTTP_409_CONFLICT, "Only submitted change requests can be decided.")
+    _check_move(db, cr, ChangeRequestStatus.APPROVED if payload.approve else ChangeRequestStatus.REJECTED)
     if payload.approve:
+        approval_policy.require_change_request_approver(db, current_user, project_or_404(db, project_id))
         approval_separation.enforce_approval(
             db, user=current_user, artefact_type="change_request", record_id=cr.id, creator_id=cr.creator_id,
             organization_id=project_or_404(db, project_id).organization_id, project_id=project_id, comment=payload.note,
@@ -277,6 +311,11 @@ def decide_change_request(
                 status_value=None,
                 target_stage_id=version.proposed_target_stage_id, target_stage_explicitly_set="target_stage_id" in changed,
                 level=version.proposed_level if "level" in changed else None,
+                project_type_id=(
+                    resolve_type_or_422(db, project_or_404(db, project_id), version.proposed_project_type_id)
+                    if "type_id" in changed else None
+                ),
+                project_type_explicitly_set="type_id" in changed,
                 change_note=f"Applied via approved change request: {version.reason}",
                 change_request_id=cr.id,
                 custom_fields=version.custom_fields if "custom_fields" in changed else None,
@@ -450,6 +489,7 @@ def decide_change_request(
                 clarification=version.proposed_clarification or "", description=version.proposed_description or "",
                 owner=None, keywords=[], sort_order=count,
                 target_stage_id=target_stage_id, level=version.proposed_level or RequirementLevel.REQUIREMENT,
+                type_id=version.proposed_project_type_id,
                 custom_fields=version.custom_fields,
                 review_date=version.proposed_review_date, review_lead_days=version.proposed_review_lead_days,
                 reviewer=revalidated_principal(
@@ -469,6 +509,10 @@ def decide_change_request(
                 db, project_or_404(db, project_id), cr, version, approver_id=current_user.id,
                 merge_ids=set(payload.merge_link_ids) if payload.merge_link_ids is not None else None,
             )
+        # Approving the request approves the requirement as it now stands, so the approval checks judge the result,
+        # the proposed links included.
+        if cr.requirement_id is not None:
+            check_record_approval(db, project_or_404(db, project_id), current_user, "requirement", cr.requirement_id)
         change_requests_approved_total.inc()
     else:
         cr.status = ChangeRequestStatus.REJECTED

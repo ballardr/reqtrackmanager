@@ -5,13 +5,13 @@ import { apiHeaders, createDisposableProject, installCleanupHook, loginAs, PASSW
 const API = "http://localhost:8000/api/v1";
 
 /**
- * Job to be done: anyone who can see a project opens its Delivery status page and sees, for each stage and each component's
+ * Job to be done: anyone who can see a project opens its Project status page and sees, for each stage and each component's
  * track, how far along it is, when it is expected to finish and whether it is overdue, as a table or a timeline; a project
  * manager moves a stage and sets its dates there, a track's owner (not a manager) only moves their own track.
  *
  * Uses a disposable project (archived by the cleanup hook) and a member created for the test.
  */
-test.describe("delivery plan page", () => {
+test.describe("project stages on the project status page", () => {
   installCleanupHook();
 
   test("progress, dates and overdue read in both views, and a manager schedules in place", async ({ page }) => {
@@ -37,7 +37,8 @@ test.describe("delivery plan page", () => {
     await page.goto(`/projects/${project.projectId}/stage-phases`);
 
     await test.step("the page is in the navigation because the project has stages, titled Project stages", async () => {
-      await expect(page.getByRole("link", { name: "Delivery status" })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Project status" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Project status", level: 1 })).toBeVisible();
       await expect(page.getByRole("heading", { name: "Project stages" })).toBeVisible();
     });
 
@@ -101,7 +102,7 @@ test.describe("delivery plan page", () => {
     )).ok()).toBeTruthy();
 
     await loginAs(page, memberEmail);
-    await page.goto(`/projects/${project.projectId}/stage-phases`);
+    await page.goto(`/projects/${project.projectId}/stage-phases?view=stages`);
     await expect(page.getByRole("combobox", { name: `Phase of ${stages[0].name}` })).toBeDisabled();
     await expect(page.getByRole("button", { name: /Set expected dates for/ })).toHaveCount(0);
     await expect(page.getByRole("combobox", { name: `Phase of ${first.name} in ${stages[0].name}` })).toBeEnabled();

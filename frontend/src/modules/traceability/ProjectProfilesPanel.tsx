@@ -1,0 +1,230 @@
+/**
+ * Module: modules/traceability/ProjectProfilesPanel
+ *
+ * The Profiles section of Project Administration: every governance profile of the organisation that reaches the project,
+ * what each one does for it and, where the project may choose, whether the profile applies.
+ *
+ * Responsibilities:
+ * - Read the project's profiles (`projectGovernanceApi.profiles`) and draw them as a sortable table, Enforced first.
+ * - Offer one switch per Default or Opt-in profile that saves at once with a toast: a Default profile applies until the
+ *   project opts out, an Opt-in profile applies once the project opts in. Clearing the choice is a switch back to the
+ *   profile's own default.
+ * - Draw an Enforced profile with its outcome only, since only the organisation lifts it.
+ * - List the groups each profile requires, and show what a choice would do to the project's access before saving it.
+ *
+ * - Offer Export setup and Import setup in the list actions menu for a person who manages the project's governance: the
+ *   project's whole governance setup travels in one file (`SetupFileExportModal`, `SetupFileImportModal`). This is the
+ *   entry for every project, including one that may not own profiles.
+ *
+ * Design decisions: the switch is unavailable (with its reason in a tooltip) for a person without the right to manage the
+ * project's governance. What each mode means is in the column's `(?)` help and the tooltips, never in permanent text.
+ *
+ * Dependencies: `projectGovernanceApi`, `DirectoryTable`, `ToggleSwitch`, `Tooltip`, `useAccessConfirm`.
+ */
+import { useCallback, useMemo, useState } from "react";
+
+import { Badge } from "../../components/Badge";
+import { CellText } from "../../components/CellText";
+import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import { FieldHelp } from "../../components/FieldHelp";
+import { ListActionsMenu, ListMenuItems } from "../../components/ListActions";
+import { LoadFailed } from "../../components/LoadFailed";
+import { Spinner } from "../../components/Spinner";
+import { cycleSort } from "../../components/sortState";
+import { ToggleSwitch } from "../../components/ToggleSwitch";
+import { Tooltip } from "../../components/Tooltip";
+import { useStrings } from "../../context/TerminologyContext";
+import { useLoadOnChange } from "../../hooks/useLoadOnChange";
+import { useToast } from "../../context/ToastContext";
+import { useMutation } from "../../hooks/useMutation";
+import { useOptionalColumns } from "../../hooks/useOptionalColumns";
+import { useUrlSort } from "../../hooks/useUrlFilter";
+import { sortRows, type SortValue } from "../../utils/sortRows";
+import { projectGovernanceApi } from "./api";
+import { GOVERNANCE_HELP } from "./help";
+import { SetupFileExportModal } from "./SetupFileExportModal";
+import { SetupFileImportModal } from "./SetupFileImportModal";
+import { useAccessConfirm } from "./useAccessConfirm";
+import {
+  PROFILE_MODE_DESCRIPTION,
+  PROFILE_MODE_LABEL,
+  PROFILE_MODE_TONE,
+  PROFILE_OUTCOME_LABEL,
+  PROFILE_OUTCOME_TONE,
+  type ProjectProfile,
+  type ProjectProfiles,
+} from "./types";
+
+const SORT_KEYS = ["name", "owner", "mode", "outcome", "choice", "groups"] as const;
+
+/** The order of the modes in the table: Enforced, then Default, then Opt-in. */
+const MODE_ORDER: Record<ProjectProfile["mode"], number> = { enforced: 0, default: 1, opt_in: 2 };
+
+const SORT_VALUES: Record<string, (row: ProjectProfile) => SortValue> = {
+  name: (row) => row.name,
+  owner: (row) => ownerText(row),
+  mode: (row) => MODE_ORDER[row.mode],
+  outcome: (row) => PROFILE_OUTCOME_LABEL[row.outcome],
+  choice: (row) => (row.can_choose ? (row.applies ? 1 : 0) : null),
+  groups: (row) => groupsText(row),
+};
+
+/** @param profile A profile. @returns Who defines it: the organisation, or the project that owns it. */
+function ownerText(profile: ProjectProfile): string {
+  return profile.owner_project_name ?? "Organisation";
+}
+
+/** @param profile A profile. @returns The groups it requires with their roles, one per line, or "None". */
+function groupsText(profile: ProjectProfile): string {
+  if (profile.required_groups.length === 0) return "None";
+  return profile.required_groups.map((g) => `${g.name} (${g.roles.join(", ")})`).join("\n");
+}
+
+/**
+ * The choice to store when the switch is moved.
+ *
+ * @param profile A Default or Opt-in profile.
+ * @param apply Whether the profile should apply after the change.
+ * @returns `false` to opt out of a Default profile, `true` to opt in to an Opt-in profile, `null` to clear the choice.
+ */
+function choiceFor(profile: ProjectProfile, apply: boolean): boolean | null {
+  if (profile.mode === "default") return apply ? null : false;
+  return apply ? true : null;
+}
+
+/**
+ * The reason the choice switch is unavailable, or `null` when it can be used.
+ *
+ * @param profile The profile the switch belongs to.
+ * @param canManage Whether the caller may record the project's choices.
+ */
+function unavailableReason(profile: ProjectProfile, canManage: boolean): string | null {
+  if (!profile.can_choose) return "An Enforced profile applies to every project it targets. Only the organisation can lift it.";
+  if (!canManage) return "Changing a profile choice needs the right to manage this project's governance.";
+  return null;
+}
+
+/**
+ * @param projectId The project whose profiles are shown.
+ */
+export function ProjectProfilesPanel({ projectId }: { projectId: string }) {
+  const strings = useStrings();
+  const run = useMutation();
+  const { showToast } = useToast();
+  const { ask, dialog: accessDialog } = useAccessConfirm();
+  const [data, setData] = useState<ProjectProfiles | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [sort, setSort] = useUrlSort(SORT_KEYS);
+  const [fileDialog, setFileDialog] = useState<"export" | "import" | null>(null);
+  const menuItems = useMemo(
+    () => [
+      { label: "Export setup…", onSelect: () => setFileDialog("export") },
+      { label: "Import setup…", onSelect: () => setFileDialog("import") },
+    ],
+    [],
+  );
+
+  const load = useCallback(async () => {
+    try {
+      setData(await projectGovernanceApi.profiles(projectId));
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }, [projectId]);
+  useLoadOnChange(load, [projectId]);
+
+  async function choose(profile: ProjectProfile, apply: boolean) {
+    let saved: ProjectProfiles | null = null;
+    const choice = choiceFor(profile, apply);
+    const ok = await run(
+      async () => {
+        if (profile.required_groups.length > 0 && !(await ask(() => projectGovernanceApi.previewChoice(projectId, profile.id, choice)))) return;
+        saved = await projectGovernanceApi.setChoice(projectId, profile.id, choice);
+        showToast(`The choice for ${profile.name} is saved.`);
+      },
+      { failure: `Could not save the choice for ${profile.name}.` },
+    );
+    if (ok && saved) setData(saved);
+  }
+
+  const columns: DirectoryColumn<ProjectProfile>[] = [
+    {
+      key: "name", label: "Profile", sortable: true, minWidth: "12rem",
+      render: (row) => <CellText lines={2} detail={row.description}>{row.name}</CellText>,
+    },
+    { key: "owner", label: "Defined by", sortable: true, optional: true, minWidth: "8rem", render: (row) => <CellText lines={2}>{ownerText(row)}</CellText> },
+    {
+      key: "mode", label: "Mode", sortable: true, optional: true,
+      headerAction: <FieldHelp label="Mode" help={GOVERNANCE_HELP.profileMode} />,
+      render: (row) => (
+        <Tooltip label={PROFILE_MODE_DESCRIPTION[row.mode]} wrap>
+          <Badge tone={PROFILE_MODE_TONE[row.mode]}>{PROFILE_MODE_LABEL[row.mode]}</Badge>
+        </Tooltip>
+      ),
+    },
+    {
+      key: "groups", label: "Required groups", sortable: true, optional: true, minWidth: "12rem",
+      headerAction: <FieldHelp label="Required groups" help={GOVERNANCE_HELP.profileRequiredGroups} />,
+      render: (row) => <CellText lines={3}>{groupsText(row)}</CellText>,
+    },
+    {
+      key: "outcome", label: "Effect on this project", sortable: true,
+      render: (row) => <Badge tone={PROFILE_OUTCOME_TONE[row.outcome]}>{PROFILE_OUTCOME_LABEL[row.outcome]}</Badge>,
+    },
+    {
+      key: "choice", label: "Applies to this project", sortable: true,
+      headerAction: <FieldHelp label="Applies to this project" help={GOVERNANCE_HELP.profileChoice} />,
+      render: (row) => {
+        if (!row.can_choose) return <span className="text-muted">Not a choice</span>;
+        const reason = unavailableReason(row, data?.can_manage === true);
+        return (
+          <Tooltip label={reason ?? ""} wrap disabled={reason === null}>
+            <ToggleSwitch
+              label={`${row.name} applies to this project`}
+              checked={row.applies}
+              disabled={reason !== null}
+              onChange={(next) => void choose(row, next)}
+            />
+          </Tooltip>
+        );
+      },
+    },
+  ];
+  const shown = useOptionalColumns("project_governance_profiles", columns);
+
+  if (failed && !data) {
+    return <LoadFailed message={strings.requestFailure.loadFailed("The governance profiles")} onRetry={() => { setFailed(false); void load(); }} />;
+  }
+  if (!data) return <Spinner />;
+
+  const rows = sortRows(data.profiles, sort, SORT_VALUES);
+
+  return (
+    <div className="stack">
+      {(data.profiles.length > 0 || data.can_manage) && (
+        <div className="row" style={{ justifyContent: "flex-end" }}>
+          {data.profiles.length > 0 && shown.chooser}
+          {data.can_manage && <ListActionsMenu><ListMenuItems items={menuItems} /></ListActionsMenu>}
+        </div>
+      )}
+      <DirectoryTable
+        ariaLabel="Governance profiles that reach this project"
+        columns={shown.columns}
+        rows={rows}
+        rowKey={(row) => row.id}
+        sort={sort}
+        onSort={(key) => setSort((current) => cycleSort(current, key as (typeof SORT_KEYS)[number]))}
+        emptyState={<p className="text-muted">No governance profile reaches this project.</p>}
+      />
+      {fileDialog === "export" && <SetupFileExportModal scope={{ kind: "project", projectId }} onClose={() => setFileDialog(null)} />}
+      {fileDialog === "import" && (
+        <SetupFileImportModal
+          scope={{ kind: "project", projectId }} existingNames={data.profiles.filter((p) => p.owner_project_id === projectId).map((p) => p.name)}
+          onClose={() => setFileDialog(null)} onApplied={() => void load()}
+        />
+      )}
+      {accessDialog}
+    </div>
+  );
+}

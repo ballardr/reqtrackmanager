@@ -27,11 +27,11 @@ _require_view = require_org_module_enabled("compliance")
 
 # Standard-scoped gates use the same `require_module_role` factory with the `scope="standard"` roles: the standard id is
 # read from the path and its organisation resolved through `resolve_entity_organization_id`
-# (`service.resolve_standard_organization_id`), not a separate `organization_id` segment. `is_server_admin`,
-# `OrgRole.ORG_ADMIN` and the org-scoped `compliance_manager` (via `overridden_by`) satisfy them with no per-standard
-# grant. They are not built on `_require_view`, which also requires organisation membership: `_require_manage`'s bypass
-# does not.
+# (`service.resolve_standard_organization_id`), not a separate `organization_id` segment. `OrgRole.ORG_ADMIN`
+# and the org-scoped `compliance_manager` (via `overridden_by`) satisfy them with no per-standard grant.
 _require_standard_manage = require_module_role("compliance", "standards_manager")
+# The gate of granting and revoking a standard's roles only.
+_require_standard_grant = require_module_role("compliance", "standards_manager", role_grant=True)
 _require_standard_contribute = require_module_role("compliance", "standards_contributor")
 
 

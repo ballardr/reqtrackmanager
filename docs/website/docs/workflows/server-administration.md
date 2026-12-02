@@ -17,6 +17,19 @@ Server administration is a narrow, cross-tenant management role — a server adm
 
 Opening any one org's admin page from here as a server admin (rather than an org member) reveals nothing about its actual content — users, groups, and resources all refuse access, so the org's requirements and change requests stay off-limits even to this role.
 
+## What a server administrator can do inside an organisation
+
+The server administrator role gives no access to what an organisation holds: no records, files, settings or reports, and no right to approve anything. A server administrator who is also a member of an organisation or project has the rights of that membership and no more. The role does allow these tenancy and provisioning actions:
+
+| Action | Notes |
+| --- | --- |
+| Create an organisation and users in it | For the first user of a new organisation, or any later one |
+| See the organisation directory | Name, logo, state and counts |
+| Set module entitlements and storage limits | |
+| Disable and enable an organisation | |
+| Grant and revoke roles | Without gaining access to the content themselves |
+| Join an organisation as its administrator | Adds only themselves, and is recorded in the audit log. They then act as a visible organisation administrator |
+
 ## Server roles
 
 Besides the full server administrator, a server administrator can grant narrower **server roles** from **Users → ⋮ → Assign server roles**. A role is checked on every request, so revoking it takes effect at once. A holder cannot grant a role to anyone, and a personal access token never carries one.

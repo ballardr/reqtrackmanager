@@ -14,7 +14,7 @@ flowchart TD
     C -- "Yes" --> D["3. Turn on component phases"]
     D --> E
     E --> F["5. Name an owner for reminders"]
-    F --> G["Track progress on the Delivery status page"]
+    F --> G["Track progress on the Project status page"]
     E --> G
 ```
 
@@ -42,7 +42,7 @@ Leave the setting **Off** when one phase for the whole stage is enough; turning 
 
 ## 4. Set the phase schedule (optional)
 
-Open **Stage schedule**. Enter the expected start and expected end of each phase, for the stage or, with component phases on, for a component's track. These dates feed the Overdue badge on the Delivery status page and the upcoming and overdue reminders. See [Phase schedule and reminders](../core-features/stages-and-baselining.md#phase-schedule-and-reminders).
+Open **Stage schedule**. Enter the expected start and expected end of each phase, for the stage or, with component phases on, for a component's track. These dates feed the Overdue badge on the Project status page and the upcoming and overdue reminders. See [Phase schedule and reminders](../core-features/stages-and-baselining.md#phase-schedule-and-reminders).
 
 ## 5. Name an owner (optional)
 
@@ -50,4 +50,4 @@ In **Stage schedule**, choose the stage's owner (a user or a group). Reminders g
 
 ## After set-up
 
-Project members follow progress on the **Delivery status** page, and the people who own a track move it through its phases there. See [Delivery status](../core-features/stages-and-baselining.md#delivery-status) and [Stages, baselining, and reviews](./stages-baselining-and-reviews.md) for moving a stage through review and approval.
+Project members follow progress on the **Project status** page, and the people who own a track move it through its phases there. See [Project status](../core-features/stages-and-baselining.md#project-status) and [Stages, baselining, and reviews](./stages-baselining-and-reviews.md) for moving a stage through review and approval.

@@ -17,6 +17,7 @@ import type { Permission } from "../api/types";
 import { ALL_ARTEFACT_TYPES, activityEntityLabel } from "../api/types";
 import { useOrgLabel } from "../context/BrandingContext";
 import { CollapsibleSection } from "./CollapsibleSection";
+import { useTerminology } from "../hooks/useTerminology";
 
 const ADMINISTRATIVE_GROUP_LABEL = "Administrative";
 const ALL_TYPES_GROUP_LABEL = "All record types";
@@ -57,6 +58,7 @@ export function PermissionPicker({
   emptyState?: ReactNode;
 }) {
   const orgLabel = useOrgLabel();
+  const terminology = useTerminology();
   const selectedSet = new Set(selected);
 
   function toggle(key: string, checked: boolean) {
@@ -81,7 +83,7 @@ export function PermissionPicker({
             group.label === ALL_ARTEFACT_TYPES
               ? ALL_TYPES_GROUP_LABEL
               : group.label
-                ? activityEntityLabel(group.label, orgLabel)
+                ? activityEntityLabel(group.label, orgLabel, terminology)
                 : ADMINISTRATIVE_GROUP_LABEL
           }
         >

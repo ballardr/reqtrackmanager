@@ -24,6 +24,7 @@ import { useStrings } from "../context/TerminologyContext";
 import { toErrorMessage, useToast } from "../context/ToastContext";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
 import { CheckboxField } from "./FormFields";
+import { HeadedSection } from "./HeadedSection";
 import { ExemptionDialog, ExemptionList } from "./LifecycleExemptions";
 import { OrgApprovalSeparationSection } from "./OrgApprovalSeparationSection";
 import { Spinner } from "./Spinner";
@@ -87,8 +88,7 @@ export function OrgLifecyclesPanel({
 
   return (
     <div className="stack">
-      <section className="stack" aria-label={text.skipHeading}>
-        <h3 style={{ margin: 0 }}>{text.skipHeading}</h3>
+      <HeadedSection title={text.skipHeading}>
         <CheckboxField
           label={text.forbidSkip} help={strings.help.lifecycleSkipForbidden} checked={skip.forbidden}
           onChange={(on) => void runSkip(() => api.setSkipForbidden(organizationId, on), text.saved)}
@@ -97,11 +97,10 @@ export function OrgLifecyclesPanel({
           exemptions={skip.exemptions} onAdd={() => setExempting("skip")}
           onRemove={(projectId) => void runSkip(() => api.removeSkipExemption(organizationId, projectId), text.exemptionRemoved)}
         />
-      </section>
+      </HeadedSection>
       {types.length === 0 && <p className="text-muted">{text.noTypes}</p>}
       {types.map((type) => (
-        <section key={type.artefact_type} className="stack" aria-label={type.label}>
-          <h3 style={{ margin: 0 }}>{text.typeOf(type.label, type.module_name)}</h3>
+        <HeadedSection key={type.artefact_type} title={text.typeOf(type.label, type.module_name)}>
           <div className="row" style={{ alignItems: "flex-start" }}>
             {type.states.map((state) => (
               <CheckboxField
@@ -118,7 +117,7 @@ export function OrgLifecyclesPanel({
             exemptions={type.exemptions} onAdd={() => setExempting(type)}
             onRemove={(projectId) => void run(() => api.removeExemption(organizationId, type.artefact_type, projectId), text.exemptionRemoved)}
           />
-        </section>
+        </HeadedSection>
       ))}
       <OrgApprovalSeparationSection organizationId={organizationId} api={separationApi} loadProjects={loadProjects} />
       {exempting && (

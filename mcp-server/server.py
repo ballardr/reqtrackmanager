@@ -55,6 +55,9 @@ REQTRACK_API_URL = os.environ.get("REQTRACK_API_URL", "http://backend:8000").rst
 # (the backend's PUBLIC_BACKEND_URL).
 REQTRACK_PUBLIC_API_URL = os.environ.get("REQTRACK_PUBLIC_API_URL", "http://localhost:8000").rstrip("/")
 _HTTP_TIMEOUT = 30.0
+# A tool call waits as long as the web client waits for a read: coverage, matrices and health checks of a large or
+# parent project take longer than the sign-in and manifest requests `_HTTP_TIMEOUT` bounds.
+_TOOL_CALL_TIMEOUT = 120.0
 
 
 def _env_flag(name: str, *, default: bool = False) -> bool:
@@ -375,7 +378,7 @@ async def _call_backend(
     clean_params = {k: v for k, v in (params or {}).items() if v is not None}
     url = f"{REQTRACK_API_URL}{path}"
     try:
-        async with httpx.AsyncClient(timeout=_HTTP_TIMEOUT) as client:
+        async with httpx.AsyncClient(timeout=_TOOL_CALL_TIMEOUT) as client:
             response = await client.request(
                 method, url, headers=headers, params=clean_params, json=json, data=data, files=files
             )
@@ -578,6 +581,7 @@ async def list_requirements(
     tag_mode: str = "any",
     external_systems: list[str] | None = None,
     external_key: str | None = None,
+    requirement_types: list[str] | None = None,
 ) -> list[dict]:
     """Lists requirements in a project, with the same filters the Requirements page's filter panel offers.
 
@@ -600,10 +604,12 @@ async def list_requirements(
             requirements with an external reference in one of them are listed.
         external_key: Optional text; only requirements with an external reference whose key contains it are
             listed (to find the record for one known key use `find_artefacts_by_external_reference`).
+        requirement_types: Optional requirement type names (see `list_requirement_types`; case-insensitive); only
+            requirements of one of them are listed.
 
     Returns:
         A list of requirements, each including `id`, `unique_code`, `name`,
-        `reasoning`, `status`, `is_locked`, and more — use a result's `id`
+        `reasoning`, `status`, `is_locked`, `type_id` and `type_name`, and more — use a result's `id`
         with `get_requirement` for the full record, or `get_requirement_history`
         for its change log.
     """
@@ -618,6 +624,7 @@ async def list_requirements(
             "component_id": comp, "category_id": cat, "include_archived": include_archived,
             "tag": tags or None, "tag_mode": tag_mode,
             "external_system": external_systems or None, "external_key": external_key or None,
+            "type": requirement_types or None,
         },
     )
     return response.json()
@@ -1055,6 +1062,27 @@ async def list_external_systems(project_id: str | None = None) -> list[dict]:
     """
     pid = _require_project_id(project_id)
     response = await _call_backend("GET", f"/api/v1/projects/{pid}/external-systems")
+    return response.json()
+
+
+@mcp.tool
+async def list_requirement_types(project_id: str | None = None) -> list[dict]:
+    """Lists the requirement types a project offers (Business, Stakeholder and Project Requirement by default).
+
+    The list is the organisation's types with the project's own changes (a type it renamed, reordered, disabled,
+    added or hid). The order is for display; `rank` is each type's priority (1 is the highest, equal ranks are peers, null is
+    unranked). Which type must trace to which is a traceability rule.
+
+    Args:
+        project_id: The project's UUID (from `list_projects`).
+
+    Returns:
+        The types in order, each with `id` (what `create_requirement` and `update_requirement` take as `type_id`),
+        `name`, `display_order`, `rank`, `is_enabled` (a disabled type cannot be chosen) and `source` ("org",
+        "project_override" or "project_local").
+    """
+    pid = _require_project_id(project_id)
+    response = await _call_backend("GET", f"/api/v1/projects/{pid}/requirement-types")
     return response.json()
 
 
@@ -1946,6 +1974,7 @@ if MCP_WRITES_ENABLED:
         review_lead_days: int | None = None,
         reviewer: dict | None = None,
         additional_places: list[dict] | None = None,
+        type_id: str | None = None,
     ) -> dict:
         """Creates a new requirement. Always starts in "draft" status —
         there is no way to create one pre-approved, and no tool here can
@@ -1983,6 +2012,8 @@ if MCP_WRITES_ENABLED:
                 `[{"component_id": uuid, "category_id": uuid}]` (a requirement concerning several components, such as an
                 interface). Each gets an alias code of its own (`aliases` in the result) and names the same requirement.
                 Refused (409) when the project's alias setting is Disabled.
+            type_id: Optional requirement type (an `id` from `list_requirement_types`); the requirement is untyped
+                when omitted.
 
         Returns:
             The newly created requirement's full detail, same shape as `get_requirement`.
@@ -2004,6 +2035,7 @@ if MCP_WRITES_ENABLED:
             "review_lead_days": review_lead_days,
             "reviewer": _require_principal(reviewer, "reviewer"),
             "additional_places": _require_places(additional_places, "additional_places") or [],
+            "type_id": _require_uuid(type_id, "type_id") if type_id else None,
         }
         response = await _call_backend("POST", f"/api/v1/projects/{pid}/requirements", json=body)
         return response.json()
@@ -2028,6 +2060,7 @@ if MCP_WRITES_ENABLED:
         review_lead_days: int | None = None,
         reviewer: dict | None = None,
         additional_places: list[dict] | None = None,
+        type_id: str | None = None,
         change_note: str = "",
     ) -> dict:
         """Edits an unlocked requirement's content in place.
@@ -2069,6 +2102,8 @@ if MCP_WRITES_ENABLED:
                 (`[{"component_id": uuid, "category_id": uuid}]`, each with an alias code); a place left out is
                 retired (its code still resolves); omit to leave them as they are. Refused (409) when a new place is
                 wanted and the project's alias setting is Disabled.
+            type_id: Sets the requirement's type (an `id` from `list_requirement_types`); omit to leave it unchanged
+                (clearing a type is done in the ReqTrackManager UI).
             change_note: Optional note explaining why this edit was made,
                 recorded in the requirement's version history (C-A-09).
 
@@ -2104,6 +2139,9 @@ if MCP_WRITES_ENABLED:
         if additional_places is not None:
             # Omitted leaves the further places alone; a stale copy sent back would retire places added since the read.
             body["additional_places"] = _require_places(additional_places, "additional_places")
+        if type_id:
+            # Omitted leaves the type as it is, so only a chosen type is sent.
+            body["type_id"] = _require_uuid(type_id, "type_id")
         response = await _call_backend("PUT", f"/api/v1/projects/{pid}/requirements/{rid}", json=body)
         return response.json()
 
@@ -3197,6 +3235,7 @@ class _ModuleToolParam:
     required: bool
     description: str
     location: str  # "path" | "query" | "body" — the backend manifest's "in" key.
+    nullable: bool = False  # a body parameter that accepts an explicit JSON null (clears a field, follows an ancestor).
 
 
 @dataclass(frozen=True)
@@ -3214,13 +3253,37 @@ class _ModuleToolSpec:
     params: tuple[_ModuleToolParam, ...] = ()
 
 
+_JSON_SCHEMA_TYPES = frozenset({"string", "number", "integer", "boolean", "array", "object", "null"})
+# Declared parameter types that are not JSON Schema types, as their JSON Schema form: a client that validates tool
+# schemas (the Claude API does) refuses a tool whose property has `"type": "uuid"`.
+_SCHEMA_FOR_DECLARED_TYPE: dict[str, dict] = {
+    "uuid": {"type": "string", "format": "uuid"},
+    "date": {"type": "string", "format": "date"},
+    "datetime": {"type": "string", "format": "date-time"},
+}
+
+
+def _property_schema(param: _ModuleToolParam) -> dict:
+    """The JSON Schema of one declared parameter: a JSON Schema type passes through, a known alias (`uuid`, `date`,
+    `datetime`) becomes a formatted string and any other value leaves the type unconstrained, so a tool is never
+    rejected by a client for a type name it does not know. A nullable body parameter also accepts `null`."""
+    if param.type in _JSON_SCHEMA_TYPES:
+        schema: dict = {"type": param.type}
+    else:
+        schema = dict(_SCHEMA_FOR_DECLARED_TYPE.get(param.type, {}))
+    if param.nullable and param.location == "body":
+        schema = {"anyOf": [schema, {"type": "null"}]}
+    schema["description"] = param.description
+    return schema
+
+
 def _json_schema_for_params(params: tuple[_ModuleToolParam, ...]) -> dict:
     """Builds the MCP tool `inputSchema` for a declarative module tool from
-    its manifest-declared params — a straightforward JSON Schema object,
-    since real validation happens at the backend endpoint this tool proxies
-    to (the same single source of truth every other request already goes
-    through), not here."""
-    properties = {param.name: {"type": param.type, "description": param.description} for param in params}
+    its manifest-declared params — a JSON Schema object whose property types
+    are all valid JSON Schema, since real validation happens at the backend
+    endpoint this tool proxies to (the same single source of truth every
+    other request already goes through), not here."""
+    properties = {param.name: _property_schema(param) for param in params}
     required = [param.name for param in params if param.required]
     return {"type": "object", "properties": properties, "required": required}
 
@@ -3241,6 +3304,9 @@ class _DeclarativeModuleTool(Tool):
         for param in self.spec.params:
             value = arguments.get(param.name)
             if value is None:
+                if param.nullable and param.location == "body" and param.name in arguments:
+                    body[param.name] = None  # an explicit null the backend reads as "clear" or "follow the ancestor"
+                    continue
                 if param.required:
                     raise ValueError(f"Missing required argument {param.name!r} for tool {self.name!r}.")
                 continue
@@ -3281,7 +3347,7 @@ def _parse_module_tool_manifest(entries: list[dict]) -> list[_ModuleToolSpec]:
             params = tuple(
                 _ModuleToolParam(
                     name=p["name"], type=p["type"], required=bool(p["required"]),
-                    description=p.get("description", ""), location=p["in"],
+                    description=p.get("description", ""), location=p["in"], nullable=bool(p.get("nullable", False)),
                 )
                 for p in entry.get("params", [])
             )

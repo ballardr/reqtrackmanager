@@ -115,7 +115,7 @@ export function ProjectFutureStatesPage() {
     { key: "version", label: "Version", sortable: true, optional: true, defaultHidden: true, render: (fs) => `v${fs.version_number}` },
   ];
 
-  const shown = useOptionalColumns("context_future_states", columns);
+  const shown = useOptionalColumns("context_future_states", columns, { projectId, artefactType: "future_state", rows: futureStates, rowId: (f) => f.id });
 
   if (!projectId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;
@@ -158,7 +158,7 @@ export function ProjectFutureStatesPage() {
             <FilterCheckbox label="Target date passed" checked={targetPassedOnly} onChange={setTargetPassedOnly} />
             <FilterCheckbox label="Without success measures" checked={noMeasuresOnly} onChange={setNoMeasuresOnly} />
             <ProjectScopeFilter scope={projectScope} />
-            {projectId && <TagFilterField projectId={projectId} filter={tagFilter} />}
+            {projectId && <TagFilterField projectId={projectId} artefactType="future_state" filter={tagFilter} />}
             <SortField list={listSort} columns={columns} codeKey="code" titleKey="title" />
             <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
           </FilterPanel>

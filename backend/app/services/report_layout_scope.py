@@ -116,7 +116,7 @@ def hide_layout(db: Session, project: Project, layout_id: uuid.UUID, *, actor_id
     if created:
         log_event(
             db, entity_type="report_layout", entity_id=layout_id, action="hidden", actor_id=actor_id,
-            organization_id=project.organization_id, project_id=project.id, detail={},
+            organization_id=project.organization_id, project_id=project.id, detail={}, organization_control=True,
         )
     return created
 
@@ -136,7 +136,7 @@ def restore_layouts(
     for layout_id in sorted(restored, key=str):
         log_event(
             db, entity_type="report_layout", entity_id=layout_id, action="restored", actor_id=actor_id,
-            organization_id=project.organization_id, project_id=project.id, detail={},
+            organization_id=project.organization_id, project_id=project.id, detail={}, organization_control=True,
         )
     return restored
 

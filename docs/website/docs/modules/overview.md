@@ -4,7 +4,7 @@ sidebar_position: 1
 
 # Overview
 
-Some capabilities are large, optional, and not every organisation wants them — Compliance, Decision Management, Context & Strategy, Stakeholders & Personas, Risk Management and Product Feedback are the first six, with more planned. Rather than bolt each one directly into the core application (a bespoke enable/disable switch per feature, roles permanently added to the core enums whether or not an organisation ever uses them, a UI either crammed into the core bundle or built as a second, inconsistent way of extending it), ReqTrackManager plugs optional capabilities in through one small, fixed mechanism: a **module**.
+Some capabilities are large, optional, and not every organisation wants them — Compliance, Decision Management, Context & Strategy, Stakeholders & Personas, Risk Management, Product Feedback and Traceability & Governance are the first seven, with more planned. Rather than bolt each one directly into the core application (a bespoke enable/disable switch per feature, roles permanently added to the core enums whether or not an organisation ever uses them, a UI either crammed into the core bundle or built as a second, inconsistent way of extending it), ReqTrackManager plugs optional capabilities in through one small, fixed mechanism: a **module**.
 
 A module is a self-contained unit — backend endpoints, database tables, RBAC roles, frontend pages, and optionally AI-assistant tools — that plugs into the application through this mechanism rather than through edits scattered across core code. A module can ship inside this repository ("first-party") or be built and installed independently ("third-party"). Either way it's gated the same way, uses the same RBAC and UI conventions as the core application, and can be turned on or off per deployment and per organisation without any code changes.
 
@@ -57,11 +57,13 @@ flowchart TD
 - **Org Off is a hard floor** — reaches every project immediately; a project can't turn it back on (a `PUT` with `enabled: true` is rejected with 400). Turning it back on restores each project's own setting.
 - **Defaults only affect new projects** — a project copies the org's default when it's created (for every module the org has available), so changing a default later never flips an existing project. Before a default changes, any project still without its own setting gets the old value written in first. **Why:** a module silently disappearing from (or appearing in) live projects is surprising and disruptive.
 - **Projects can opt in or out** — within the floor, a project admin can turn a module on even if the org default is off, or off if it's on.
+- **A module can keep itself on** — where something in the module demands it, as an [Enforced governance profile](./traceability-governance-module/profiles.md#an-enforced-profile-keeps-the-module-on) does, the module and the parts named stay on in that project: the switch is locked, the reason is shown and a request to switch it off is refused (409). Entitlement and the organisation's own **Off** still come first.
+- **Warnings before switching off** — switching a module Off for an organisation while something keeps it on in some projects asks for confirmation, with the number of projects using it and a link to them. A server-level change that would withdraw a module an organisation actively uses asks for confirmation naming that organisation. Neither change is refused.
 A disabled or non-entitled module's endpoints return a plain 404 — indistinguishable from not existing — never a 403 that would leak the module's presence.
 
 ### Sub-component enablement (finer-grained than a whole module)
 
-A module can declare independently-toggleable pieces (Context & Strategy: one per artefact type). They follow the same rules one level down — org availability (Off is a hard floor), copied into new projects, project opt-in/out. A module that's off for a project turns off all its sub-components. An **org-scoped** artefact (e.g. org-level Strategy records) has no project tier: the org's Off/on is the effective value. A sub-component that exists only at organisation level (Product Feedback's request inbox) is not listed in project administration at all.
+A module can declare independently-toggleable pieces (Context & Strategy: one per artefact type). They follow the same rules one level down — org availability (Off is a hard floor), copied into new projects, project opt-in/out. A module that's off for a project turns off all its sub-components. An **org-scoped** artefact (e.g. org-level Strategy records) has no project tier: the org's Off/on is the effective value. A sub-component that exists only at organisation level (Product Feedback's request inbox) is not listed in project administration at all. A sub-component that needs another (Traceability exceptions need Traceability rules) has no effect while the other is off, in the organisation or in a project: its row says "Inactive until Traceability rules is on.", its own setting is kept, and it takes effect again as soon as the other is switched back on.
 
 ### Where to set this
 
@@ -87,12 +89,14 @@ Both pages call the same REST endpoints, which remain directly callable:
 | Org sub-component availability | `GET`/`PUT /api/v1/orgs/{organization_id}/modules/{module_key}/subcomponents[/{subcomponent_key}]` | Org admin |
 | Project module setting | `GET`/`PUT /api/v1/projects/{project_id}/modules/{module_key}/enablement` | Project admin (or higher) |
 | Project sub-component setting | `GET`/`PUT /api/v1/projects/{project_id}/modules/{module_key}/subcomponents[/{subcomponent_key}]` | Project admin (or higher) |
+| Use of a module in an organisation | `GET /api/v1/orgs/{organization_id}/modules/{module_key}/use-summary` | Org admin |
+| Projects using a module or part | `GET /api/v1/projects?module={module_key}[:{subcomponent_key}]` | Anyone, for the projects they can see |
 
-Org `PUT` bodies carry `enabled` (Off = `false`) and an optional `default_project_enabled` (omit to keep the current value). Project `GET`/`PUT` responses include `effective_enabled`, `org_default_enabled` (the default for new projects) and `org_hard_enabled` (the floor).
+Org `PUT` bodies carry `enabled` (Off = `false`) and an optional `default_project_enabled` (omit to keep the current value). Project `GET`/`PUT` responses include `effective_enabled`, `org_default_enabled` (the default for new projects), `org_hard_enabled` (the floor) and `kept_on_by` (what keeps it on). Each server module setting has a `.../preview` `POST` that reports the organisations a change would affect without making it.
 
 ## Roadmap
 
-Compliance, Decision Management, Context & Strategy, Stakeholders & Personas, Risk Management and Product Feedback are the modules built on this system today, and more are planned to follow the same pattern — each one an optional, self-contained capability an organisation can entitle and enable independently, rather than a feature permanently bolted into the core application. See [Roadmap](./roadmap.md) for a brief look at what's currently being explored — none of it is scheduled or committed yet.
+Compliance, Decision Management, Context & Strategy, Stakeholders & Personas, Risk Management, Product Feedback and Traceability & Governance are the modules built on this system today, and more are planned to follow the same pattern — each one an optional, self-contained capability an organisation can entitle and enable independently, rather than a feature permanently bolted into the core application. See [Roadmap](./roadmap.md) for a brief look at what's currently being explored — none of it is scheduled or committed yet.
 
 ## Where this fits
 
@@ -102,6 +106,7 @@ Compliance, Decision Management, Context & Strategy, Stakeholders & Personas, Ri
 - [Stakeholders & Personas module](./stakeholders-personas-module/overview.md) — what it does and how to work with it.
 - [Risk Management module](./risk-management-module/overview.md) — what it does and how to work with it.
 - [Product Feedback module](./product-feedback-module/overview.md) — what it does and how to work with it.
+- [Traceability & Governance module](./traceability-governance-module/overview.md) — governance profiles and lifecycle, approval, review and baseline policy with project health; traceability rules, exceptions, matrices and coverage.
 - [System Architecture module](./system-architecture-module/overview.md) — elements, connections, block and state machine diagrams, allocation, baselines and sharing.
 - [Building your own module](./building-your-own-module.md) — the contract for a module that ships inside this repository (Tier A).
 - [Third-party and federated modules](./third-party-and-federated-modules.md) — building and installing a module that was never compiled into this deployment's own images.

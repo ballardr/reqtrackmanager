@@ -27,6 +27,7 @@ from app.models.project import MAX_REPORT_NAME_LENGTH
 # here, as `orgs.py` imports `MoveDirection` from this module.
 from app.schemas.org import ModuleRoleGrantOut
 from app.schemas.principal import PrincipalOut, PrincipalRef
+from app.schemas.stage_workflow import UnavailablePhaseOut
 from app.services.taxonomy import clean_name, clean_prefix
 
 # Fixed, documented set of overridable terminology keys (C-C-03). Not a
@@ -401,6 +402,13 @@ class UnjoinedProjectListItemOut(BaseModel):
     is_member: Literal[False] = False
 
 
+class ModuleFilterOptionOut(BaseModel):
+    """One choice of the project list's module filter: `value` is a module key, or `module:part` for one of its parts."""
+
+    value: str
+    label: str
+
+
 class ProjectStageCreate(BaseModel):
     name: str
     workflow_id: UUID | None = None  # default: the project's default workflow
@@ -434,6 +442,12 @@ class ProjectStageOut(BaseModel):
     # Whether the caller may move the stage into or out of a locked phase (a project manager), so a picker can show
     # the locked phases as unavailable instead of failing after the choice; the server enforces it regardless.
     can_lock: bool = False
+    # Whether the caller manages the project: may make every other move, set dates and complete the stage's requirements.
+    # A caller with `can_lock` but not this may make only the moves into or out of a locked phase.
+    can_manage: bool = False
+    # The phases of the stage's workflow it cannot move to under the project's lifecycle (a kind the project turned off),
+    # each with its reason; independent of `can_lock`.
+    unavailable_phases: list[UnavailablePhaseOut] = []
 
 
 class StageReviewDeadlineSet(BaseModel):
@@ -562,6 +576,13 @@ class ProjectGroupMemberAdd(BaseModel):
     source_project_id: UUID | None = None
 
 
+class HeldCustomRoleOut(BaseModel):
+    """A custom role a group holds in a project."""
+
+    id: UUID
+    name: str
+
+
 class ProjectGroupOut(BaseModel):
     id: UUID
     name: str
@@ -572,6 +593,11 @@ class ProjectGroupOut(BaseModel):
     member_user_ids: list[UUID]
     member_org_group_ids: list[UUID]
     member_source_project_ids: list[UUID]
+    module_roles: list[ModuleRoleGrantOut] = []
+    custom_roles: list[HeldCustomRoleOut] = []
+    # The names of what requires this group (`services.managed_grants`). While non-empty the group cannot be deleted
+    # and its roles cannot be changed in the project; its members can.
+    required_by: list[str] = []
 
 
 class UserProjectRoleAssign(BaseModel):
@@ -603,6 +629,11 @@ class OrgGroupProjectRoleSummaryOut(BaseModel):
     org_group_id: UUID
     org_group_name: str
     roles: list[ProjectRole]
+    # Held here through a requirement (`services.managed_grants`): shown beside a locked group.
+    module_roles: list[ModuleRoleGrantOut] = []
+    custom_roles: list[HeldCustomRoleOut] = []
+    required_by: list[str] = []
+    locked_roles: list[ProjectRole] = []
 
 
 class ProjectGroupRoleAssign(BaseModel):
@@ -617,6 +648,21 @@ class ProjectGroupRoleAssign(BaseModel):
     project_role` needs one for `org_group_id`."""
 
     role: ProjectRole
+
+
+class GroupRoleOptionOut(BaseModel):
+    """A module or custom role that a project group can be given."""
+
+    kind: Literal["module", "custom"]
+    key: str
+    label: str
+
+
+class GroupRoleOptionsOut(BaseModel):
+    """The module and custom roles offered for the project's groups, and whether the caller may grant custom roles."""
+
+    options: list[GroupRoleOptionOut]
+    may_grant_custom_roles: bool
 
 
 class UserProjectRoleAssignByEmail(BaseModel):

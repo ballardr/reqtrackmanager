@@ -256,6 +256,7 @@ def set_visibility(
         db, entity_type="requirement_link_type_definition", entity_id=link_type_id,
         action="visibility_cleared" if hidden is None else ("hidden" if hidden else "shown"),
         actor_id=actor.id, organization_id=project.organization_id, project_id=project.id, detail={},
+        organization_control=True,
     )
 
 

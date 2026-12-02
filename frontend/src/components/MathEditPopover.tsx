@@ -17,16 +17,18 @@
  * Dependencies: `Popover`, `ToolbarButton`, `TextField`, `MathEquation`, `utils/mathTex`, `utils/visualMathNode`.
  */
 import { Radical, Sigma } from "lucide-react";
-import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 
 import { useStrings } from "../context/TerminologyContext";
 import { texProblem } from "../utils/mathTex";
-import { mathProblem } from "../utils/visualMathNode";
+import { lazyComponent } from "../utils/lazyComponent";
+import { mathProblem } from "../utils/mathSource";
 import { TextField } from "./FormFields";
 import { Popover } from "./Popover";
 import { ToolbarButton } from "./ToolbarButton";
 
-const MathEquation = lazy(() => import("./MathEquation").then((module) => ({ default: module.MathEquation })));
+const asSource = ({ tex }: { tex: string }) => <span className="text-muted">{tex}</span>;
+const MathEquation = lazyComponent(() => import("./MathEquation"), "MathEquation", { loading: asSource, failed: asSource });
 
 /**
  * @param anchorRef The button the panel opens from.
@@ -73,7 +75,7 @@ export function MathEditPopover({ anchorRef, display, initialTex, changing, onAp
           <span className="text-muted" style={{ fontSize: "0.8rem", fontWeight: 600 }}>{text.mathPreview}</span>
           <div className="math-edit__preview card" role="img" aria-label={text.mathPreview} data-testid="math-preview">
             {entered && !blocked ? (
-              <Suspense fallback={<span className="text-muted">{tex}</span>}><MathEquation tex={tex} display={display} /></Suspense>
+              <MathEquation tex={tex} display={display} />
             ) : (
               <span className="text-muted">{text.mathPreviewEmpty}</span>
             )}

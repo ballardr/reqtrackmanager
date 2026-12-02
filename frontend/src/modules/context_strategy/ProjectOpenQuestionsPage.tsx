@@ -126,7 +126,7 @@ export function ProjectOpenQuestionsPage() {
     { key: "due_date", label: "Due", sortable: true, optional: true, render: (q) => q.due_date ?? "—" },
   ];
 
-  const shown = useOptionalColumns("context_open_questions", columns);
+  const shown = useOptionalColumns("context_open_questions", columns, { projectId, artefactType: "open_question", rows: openQuestions, rowId: (q) => q.id });
 
   if (!projectId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;
@@ -180,7 +180,7 @@ export function ProjectOpenQuestionsPage() {
             <FilterCheckbox label="Overdue only" checked={overdueOnly} onChange={setOverdueOnly} />
             <FilterCheckbox label="Unowned only" checked={unownedOnly} onChange={setUnownedOnly} />
             <ProjectScopeFilter scope={projectScope} />
-            {projectId && <TagFilterField projectId={projectId} filter={tagFilter} />}
+            {projectId && <TagFilterField projectId={projectId} artefactType="open_question" filter={tagFilter} />}
             <SortField list={listSort} columns={columns} codeKey="code" titleKey="question" />
             <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
           </FilterPanel>

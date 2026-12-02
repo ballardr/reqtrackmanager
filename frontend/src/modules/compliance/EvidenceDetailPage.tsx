@@ -105,6 +105,7 @@ export function EvidenceDetailPage() {
 
   return (
     <DetailLayout
+      record={{ projectId, artefactType: "compliance_evidence", artefactId: evidence.id }}
       pictures={{ files, upload: uploadAttachment }}
       activity={<RecordActivity projectId={projectId} artefactType="compliance_evidence" artefactId={evidence.id} refreshToken={recordActivityKey(evidence)} />}
       aside={<ArtefactLinksPanel projectId={projectId} artefactType="compliance_evidence" artefactId={evidence.id} />}

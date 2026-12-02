@@ -1608,7 +1608,7 @@ Rules and gotchas:
 - `transition_risk` to `accepted` is an approval: it needs the Risk Acceptor role and AI approval enabled on the project and organisation. Only do it when the user explicitly asks, and pass their reason as `comment`.
 - An `accepted` risk's levels, acceptance criteria and strategy cannot be edited; move it back to `assessed` first.
 - A change to a linked requirement moves its `effective` verdict to `needs_reassessment`. Reassess it with `assess_risk_treatment`; do not simply re-mark it effective without checking the change.
-- `record_risk_review` with `confirmed` fails while any treatment `needs_reassessment`; reassess first or record `reassessed`. `next_review_date` is required (a future date, or null for none).
+- `record_risk_review` with `confirmed` fails while any treatment `needs_reassessment`; reassess first or record `reassessed`. `next_review_date` is required (a future date, or null for none) and, when the project's governance review policy sets an interval, no later than that many days from today.
 - A risk's `owner` is `{"type": "user" | "org_group" | "project_group", "id": ...}`, so a team can be accountable; responses return the same shape plus `label`. `null` clears it. Members of an owner group may assess treatments and record reviews, as the owner can.
 - There is no delete tool. Do not invent level or type ids; read them.
 - A project may turn off Treatment planned and Treatment in progress; `allowed_next_statuses` already reflects that, and the checks of a state passed over (owner and treatment strategy) still apply.
@@ -2304,3 +2304,411 @@ Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query
 State machines: The state machine diagrams of the elements, their states and transitions, and one diagram's drawing.
 
 Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `element` (string, in query), `state_machine` (string, in query)
+
+## Traceability & Governance (`traceability`)
+
+Governance: lifecycle, approval, review and baseline policy per record type, set by the organisation as profiles that can be enforced, defaulted or opted into, with a health view. Traceability: rules for which links a record must carry, with status, exceptions, cross-project reach and matrices.
+
+### How to use these tools
+
+Configure a project's governance and read how healthy it is; configure traceability and read where it is missing.
+
+Model: an organisation sets policy for its projects as **profiles** (named policy sets). A profile is **Enforced** (binds every project it reaches; only a named exemption lifts it), **Default** (applies unless a project opts out) or **Opt-in** (applies only where a project chooses it). A profile can also require **groups** in the projects it applies to, with the roles they hold there. A policy has four kinds: **lifecycle** (states a profile requires, no skipping steps, and the organisation stage workflow it requires), **approval** (roles and groups that may approve a record type, beside the usual approvers or as the only ones), **review** (interval, reminder lead, default owner) and **baseline** (checks that run before a baseline, and optionally before approvals, and fields a record must have filled). A project can own profiles too: they reach that project and the projects nested in it only, and the organisation decides whether projects may define them. A project's effective policy is the profiles that apply plus its own settings, and every read names where each value comes from. No source relaxes another. The one policy that takes approval away is an approval policy with `only_these_may_approve`: where any source sets it, only the approvers of those sources may approve and every other source is ignored.
+
+Read workflow:
+1. `traceability_list_project_governance_profiles` for the profiles reaching a project; `traceability_get_project_approval_policies`, `traceability_get_project_review_policies` and `traceability_get_project_baseline_policy` for the effective policy and its sources.
+2. `traceability_get_governance_health` for the project's standing: per record category the share complete (`percent`, rounded down) or the count outstanding, reviews due, and the enabled baseline checks (records checked, failing, share passing). Only the record types you may read appear, so a missing category is not zero. `approval_warnings` names record types nobody can approve: report them.
+3. `traceability_preview_baseline_checks` lists the failing records and checks a baseline taken now would be refused over; it writes nothing.
+
+Health modes: `on_demand` computes for you at each call (with baseline checks enabled it is slow above `on_demand_record_limit` records, so prefer a snapshot mode there; the settings read gives the limit and `checks_enabled`); `snapshot_interval` and `snapshot_on_change` serve a stored snapshot labelled with `computed_at`. In a snapshot, the baseline check results are run as the configured check runner, or only when a person refreshes: `checks.status` says `current`, `carried_forward` (older than the snapshot; `run_by` and `run_at` say whose and when), `not_run` or `runner_unavailable`. Do not treat a carried-forward result as current.
+
+Write workflow (needs write mode and the caller's own governance right):
+- Project: `traceability_create_project_governance_profile` (read `traceability_list_project_owned_governance_profiles` first), `traceability_set_governance_health_settings`, `traceability_set_project_governance_profile_choice`, `traceability_set_project_approval_policy`, `traceability_set_project_review_policy`, `traceability_set_project_baseline_policy`, `traceability_refresh_governance_health`.
+- Organisation: `traceability_create_governance_profile`, `traceability_update_governance_profile`, `traceability_set_governance_profile_targets`, `traceability_set_profile_lifecycle_required`, `traceability_set_profile_lifecycle_skip`, `traceability_set_profile_stage_workflow_policy`, `traceability_set_profile_approval_policy`, `traceability_set_profile_review_policy`, `traceability_set_profile_baseline_policy` and `traceability_set_governance_health_defaults`.
+
+Rules and gotchas:
+- An approval policy tool sends the whole policy of a type: read it first. Never set `only_these_may_approve` without confirming with the user, because people who approve today lose the right and a restriction naming an empty group lets nobody approve (`no_approver`). Loosening one (turning it off, naming more approvers) is refused with 403: a person does it in the application.
+- `traceability_list_profile_required_groups` shows the groups a profile requires. No tool changes them, and a profile change (targets, mode, a project's choice) that would grant or withdraw access through them is refused with 403: a person makes it in the application.
+- Where the organisation checks the right to grant a required group's roles, a profile mode, target or project choice change that would widen one is refused with 403 naming the roles and projects. Report the message; no tool changes that setting.
+- A project's own profile is changed with the same profile tools as an organisation's, given the project's organisation id and the profile id; the caller needs the owning project's governance right, not the organisation's, and a refusal with 409 names what the organisation decided. Its changes tell the managers of the projects it reaches.
+- Changing an **Enforced** profile (creating one, editing its policy or targets, or setting its mode to Enforced) changes the rules for every project it reaches. It also keeps this module and all its parts switched on in those projects, including ones that had them off. Confirm with the user before doing it.
+- **Policy files.** `traceability_export_governance_policy_file` and `traceability_export_project_governance_policy_file` return a profile set (and a project's own policy) as one file; `traceability_preview_governance_policy_import` and `traceability_preview_project_governance_policy_import` show what importing a file would do, row by row with before and after, and write nothing (they are `POST` calls, so they need write mode). Applying is a person's act in the application. Read the preview's states to the user: `refused` rows (an Enforced profile takes only additions, a reach is never narrowed, a mode is never loosened by a file), `skipped` rows (a kind the importer has no right to, one the organisation does not let a project define, required groups in a project's profile) and `unmatched` projects (no project of that code here; a file never widens a profile). Do not paste a file into a shared place: a review policy's default owner is an email address.
+- **Setup files.** `traceability_export_governance_setup_file` and `traceability_export_project_governance_setup_file` return the whole module setup as one file of named sections (switches, governance policy, control of what projects define, health and cross-project settings, profile choices, hidden rules and matrices, requirement types, lifecycle settings, stage workflows; never records). `traceability_preview_governance_setup_import` and `traceability_preview_project_governance_setup_import` show what importing a file would do, section by section, and write nothing (`POST` calls, so they need write mode). Applying is a person's act in the application. `replace` false merges; true also removes what the file lacks from each imported section, so read every `remove` row to the user. A section with state `skipped` names why (a right the caller lacks, a part not switched on), `refused` was rolled back. Pass the section key in `section` to export one part. A file can hold a person's email address (a health check runner, a review owner): do not paste it into a shared place.
+- There is no tool to delete a profile or to add or remove an exemption: those lift a control an organisation enforces and stay a person's act in the application. There is no tool to approve, reject or finalise a baseline.
+- A required stage workflow changes which workflow new stages start in and, in `restrict` mode, which workflows a project may use; existing stages are never moved. Removing the requirement is a person's act in the application.
+- A baseline policy's `approval_checks` extends its checks to approvals: `manual` (a person approving one record), `automated` (a stage approved at its review deadline) or `manual_and_automated`. The check `traceability:traceability_rules` makes the project's Required traceability rules refuse; without it a Required rule is not enforced.
+- A policy tool names a record type by its registered type string and the read lists the valid ones; do not invent role keys or check keys, read the `role_options` and `check_options`.
+- A `roles: null`, `settings: null` or `mode: null` follows the default or the nearest ancestor project; an empty list or settings with nothing set is a choice of none and stops the ancestor applying.
+- `set_governance_health_settings` replaces every field: send the ones you want to keep. A check runner must be an active user holding a role in the project.
+- A sub-component that is switched off answers 404 for its tools.
+- An organisation may not let a project define its own policy of a kind. A project write of that kind is refused with 409 (removing is still accepted), and rows already stored are kept with `in_effect: false` or simply not applied. Read `traceability_get_project_definition_status` and report who decided; no tool changes the control, and `traceability_get_project_definition_control` only reads it.
+
+Traceability:
+- A **rule** says which links a record type is expected to carry; **status** and **coverage** report where they are missing. A **matrix** is a view generated from the links (nothing is stored in it) and works without rules.
+- Read: `traceability_list_traceability_rules`, `traceability_get_traceability_status` (pass `limit` for a large type; `total` is how many match), `traceability_get_traceability_coverage` (the starting point for "what is missing"; on a large project it takes many seconds, so ask for one part with `include`), `traceability_list_traceability_matrices`, `traceability_get_traceability_matrix` for a saved matrix, `traceability_generate_traceability_matrix` for an ad hoc one (it stores nothing, but is a `POST`, so it needs write mode), `traceability_list_traceability_exceptions`.
+- Write: read `traceability_get_traceability_rule_options` or `traceability_get_traceability_matrix_options` first and use only the ids and keys they list, and only record types marked `available` (the others belong to a module that is switched off), then `traceability_create_traceability_rule`, `traceability_create_traceability_matrix` or, for the organisation, `traceability_create_profile_traceability_rule` and `traceability_create_profile_traceability_matrix` (read what a profile already holds with `traceability_list_profile_traceability_rules` and `traceability_list_profile_traceability_matrices`).
+- Orphan means no link at all; a missing required link is a rule status. An excepted record is not complete: report the two apart.
+- A matrix cell with `not_shown` links to records you may not open: do not report it as a gap.
+- `traceability_request_traceability_exception` only asks. There is no tool to approve, reject or revoke an exception, or to change or delete a rule or matrix: a person does that in the application. Do not create a Required rule without confirming with the user, because it can refuse baselines and approvals.
+
+### Tool list
+
+#### `traceability_get_governance_health` (read)
+
+A project's governance health: the share complete (or the count outstanding) of each record category, reviews due, and the results of the enabled baseline checks, limited to the record types the caller may read. Live for the caller in `on_demand`, else the stored snapshot with the time it was read.
+
+Parameters: `project_id*` (uuid, in path)
+
+#### `traceability_refresh_governance_health` (write)
+
+Recomputes the project's stored health snapshot now (a snapshot mode only; the baseline checks run as the configured runner, else as the caller).
+
+Parameters: `project_id*` (uuid, in path)
+
+#### `traceability_get_governance_health_settings` (read)
+
+How the project's health is kept: mode, snapshot interval, baseline check runner, where each comes from, and the size guidance.
+
+Parameters: `project_id*` (uuid, in path)
+
+#### `traceability_set_governance_health_settings` (write)
+
+Sets the project's own health mode, snapshot interval and baseline check runner (every field is replaced, so send each one to keep; null follows the organisation's default).
+
+Parameters: `project_id*` (uuid, in path), `mode` (string, in body), `interval_hours` (integer, in body), `checks_runner_id` (uuid, in body)
+
+#### `traceability_get_project_definition_control` (read)
+
+Which kinds of policy the organisation lets its projects define for themselves (lifecycle settings, stage workflows, approval, review and baseline policy, traceability rules and matrices), and the exempt projects. Read only: a signed-in person changes it in the application.
+
+Parameters: `organization_id*` (uuid, in path)
+
+#### `traceability_get_project_definition_status` (read)
+
+For one project, per kind of policy: whether it may define its own, what decided, whether it inherits its parent's, whether it holds rows of its own (kept but not in effect when not allowed) and whether it shares them with child projects. Check this when a policy write is refused with 409.
+
+Parameters: `project_id*` (uuid, in path)
+
+#### `traceability_list_project_governance_profiles` (read)
+
+The organisation's governance profiles that reach the project and what each does for it (enforced, default, opted in or out, available).
+
+Parameters: `project_id*` (uuid, in path)
+
+#### `traceability_list_project_owned_governance_profiles` (read)
+
+The governance profiles this project owns (each reaches the project and the projects nested in it), and whether the organisation lets the project define profiles. Needs the project's governance right.
+
+Parameters: `project_id*` (uuid, in path)
+
+#### `traceability_export_governance_policy_file` (read)
+
+The organisation's governance profiles as one versioned policy file (profile mode, reach by project code, exemptions and every kind of policy row). Pass `profile_id` for one profile, none for all. Read only; the file can hold a person's email address (a review policy's default owner), so do not paste it into a shared place.
+
+Parameters: `organization_id*` (uuid, in path), `profile_id` (uuid, in query)
+
+#### `traceability_preview_governance_policy_import` (write)
+
+What importing a policy file into the organisation's profiles would create, change, leave unchanged, refuse or skip, each changed row with its before and after, writing nothing. Applying is a person's act in the application: a token cannot apply an import.
+
+Parameters: `organization_id*` (uuid, in path), `file*` (object, in body), `selections` (array, in body)
+
+#### `traceability_export_project_governance_policy_file` (read)
+
+A project's own governance profiles and its own policy rows as one versioned policy file. Pass `profile_id` for one profile and `include_own_policies` false to leave the project's own policy out. Read only; the file can hold a person's email address.
+
+Parameters: `project_id*` (uuid, in path), `profile_id` (uuid, in query), `include_own_policies` (boolean, in query)
+
+#### `traceability_preview_project_governance_policy_import` (write)
+
+What importing a policy file into the project's own profiles and own policy would create, change, leave unchanged, refuse or skip, writing nothing. A kind the organisation does not let the project define is skipped with the reason. Applying is a person's act in the application.
+
+Parameters: `project_id*` (uuid, in path), `file*` (object, in body), `selections` (array, in body), `include_own_policies` (boolean, in body)
+
+#### `traceability_export_governance_setup_file` (read)
+
+The organisation's whole Traceability and Governance setup as one versioned file made of named sections: module and part switches, governance policy (profiles), the control of what projects define, health and cross-project settings, requirement types, lifecycle settings and stage workflows. No records. Pass `section` (a key from the file's `sections`) to carry one section, none for all. Read only; the file can hold a person's email address, so do not paste it into a shared place.
+
+Parameters: `organization_id*` (uuid, in path), `section` (string, in query)
+
+#### `traceability_preview_governance_setup_import` (write)
+
+What importing a setup file into the organisation would create, change, remove, leave unchanged, refuse or skip, section by section and row by row with before and after, writing nothing. A section the caller lacks the right for, or whose part is not switched on, is skipped with the reason. Applying is a person's act in the application: a token cannot apply an import.
+
+Parameters: `organization_id*` (uuid, in path), `file*` (object, in body), `include` (object, in body), `replace` (boolean, in body), `options` (object, in body)
+
+#### `traceability_export_project_governance_setup_file` (read)
+
+A project's whole Traceability and Governance setup as one versioned file made of named sections: module and part switches, its own policy and profiles, profile choices, hidden rules and matrices, health settings, requirement types, lifecycle settings and stage workflows. No records. Pass `section` to carry one section. Read only; the file can hold a person's email address.
+
+Parameters: `project_id*` (uuid, in path), `section` (string, in query)
+
+#### `traceability_preview_project_governance_setup_import` (write)
+
+What importing a setup file into the project would create, change, remove, leave unchanged, refuse or skip, section by section, writing nothing. Applying is a person's act in the application.
+
+Parameters: `project_id*` (uuid, in path), `file*` (object, in body), `include` (object, in body), `replace` (boolean, in body), `options` (object, in body)
+
+#### `traceability_create_project_governance_profile` (write)
+
+Creates a governance profile the project owns. It reaches the project and the projects nested in it, whose managers are told. Manage it afterwards with the profile tools, giving the project's organisation id and the profile id.
+
+Parameters: `project_id*` (uuid, in path), `name*` (string, in body), `mode*` (string, in body), `description` (string, in body), `target_kind` (string, in body), `targets` (array, in body)
+
+#### `traceability_set_project_governance_profile_choice` (write)
+
+Opts the project out of a Default profile or in to an Opt-in profile (an Enforced profile cannot be chosen away).
+
+Parameters: `project_id*` (uuid, in path), `profile_id*` (uuid, in path), `opted_in` (boolean, in body)
+
+#### `traceability_get_project_approval_policies` (read)
+
+The roles and groups that may approve each record type in the project, with where each comes from, whether only they may, whether nobody can, and the roles and groups a policy may name.
+
+Parameters: `project_id*` (uuid, in path)
+
+#### `traceability_set_project_approval_policy` (write)
+
+Sets who may approve one record type in the project: roles and groups beside the usual approvers, or only these. Sends the whole policy, so read it first and repeat what must stay. Never performs an approval.
+
+Parameters: `project_id*` (uuid, in path), `artefact_type*` (string, in path), `roles` (array, in body), `groups` (array, in body), `only_these_may_approve` (boolean, in body), `covers_change_requests` (boolean, in body)
+
+#### `traceability_get_project_review_policies` (read)
+
+The review interval, reminder lead and default owner of each record type with a review schedule in the project, with where each comes from.
+
+Parameters: `project_id*` (uuid, in path)
+
+#### `traceability_set_project_review_policy` (write)
+
+Sets the review settings the project gives one record type (`settings` null follows the nearest ancestor project; an object with nothing set is a choice of none).
+
+Parameters: `project_id*` (uuid, in path), `artefact_type*` (string, in path), `settings` (object, in body)
+
+#### `traceability_get_project_baseline_policy` (read)
+
+The checks that run before the project's baselines and the fields it requires, with where each comes from, and the options on offer.
+
+Parameters: `project_id*` (uuid, in path)
+
+#### `traceability_set_project_baseline_policy` (write)
+
+Sets the project's own baseline policy (`settings` null follows the nearest ancestor project; settings with no check is a choice of none).
+
+Parameters: `project_id*` (uuid, in path), `settings` (object, in body)
+
+#### `traceability_preview_baseline_checks` (read)
+
+Runs the enabled baseline checks against what a baseline taken now would hold and lists every failing record and check, writing nothing.
+
+Parameters: `project_id*` (uuid, in path), `kind*` (string, in query), `stage_id` (uuid, in query), `component_id` (uuid, in query)
+
+#### `traceability_get_governance_health_defaults` (read)
+
+The organisation's default way of keeping governance health (mode and snapshot interval).
+
+Parameters: `organization_id*` (uuid, in path)
+
+#### `traceability_set_governance_health_defaults` (write)
+
+Sets the default health mode and snapshot interval of every project that sets none of its own.
+
+Parameters: `organization_id*` (uuid, in path), `mode*` (string, in body), `interval_hours` (integer, in body)
+
+#### `traceability_list_governance_profiles` (read)
+
+The organisation's governance profiles with their mode, targets, exemptions and policy-row counts.
+
+Parameters: `organization_id*` (uuid, in path)
+
+#### `traceability_get_governance_profile` (read)
+
+One governance profile with the projects it binds, offers or has been opted out of.
+
+Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
+
+#### `traceability_create_governance_profile` (write)
+
+Creates a governance profile. An Enforced profile binds every project it reaches as soon as it has policy rows.
+
+Parameters: `organization_id*` (uuid, in path), `name*` (string, in body), `mode*` (string, in body), `description` (string, in body), `target_kind` (string, in body), `targets` (array, in body)
+
+#### `traceability_update_governance_profile` (write)
+
+Renames a profile or changes its description or mode; a field left out is unchanged.
+
+Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `name` (string, in body), `description` (string, in body), `mode` (string, in body)
+
+#### `traceability_set_governance_profile_targets` (write)
+
+Replaces the projects a profile reaches.
+
+Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `target_kind*` (string, in body), `targets` (array, in body)
+
+#### `traceability_get_profile_lifecycle_policy` (read)
+
+The lifecycle states a profile requires of each record type and whether it forbids skipping steps.
+
+Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
+
+#### `traceability_set_profile_lifecycle_required` (write)
+
+Sets the optional states a profile requires of one record type (`[]` removes the requirement).
+
+Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `artefact_type*` (string, in path), `required*` (array, in body)
+
+#### `traceability_set_profile_lifecycle_skip` (write)
+
+Sets whether a profile forbids skipping steps of a record's lifecycle.
+
+Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `forbidden*` (boolean, in body)
+
+#### `traceability_get_profile_stage_workflow_policy` (read)
+
+The organisation stage workflow a profile requires of its projects, how it binds them and the workflows it may name.
+
+Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
+
+#### `traceability_set_profile_stage_workflow_policy` (write)
+
+Makes a profile require an organisation stage workflow: new stages of its projects start in it and a project cannot hide it. In `restrict` mode a project may use only the workflows its profiles name.
+
+Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `workflow_id*` (uuid, in body), `mode` (string, in body)
+
+#### `traceability_get_profile_approval_policy` (read)
+
+The approvers a profile sets for each record type, with the roles and groups a policy may name.
+
+Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
+
+#### `traceability_set_profile_approval_policy` (write)
+
+Sets who may approve one record type in every project the profile applies to: beside the usual approvers, or only these. Sends the whole policy. Never performs an approval.
+
+Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `artefact_type*` (string, in path), `roles*` (array, in body), `groups` (array, in body), `only_these_may_approve` (boolean, in body), `covers_change_requests` (boolean, in body)
+
+#### `traceability_get_profile_review_policy` (read)
+
+The review interval, reminder lead and default owner a profile gives each record type with a review schedule.
+
+Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
+
+#### `traceability_set_profile_review_policy` (write)
+
+Sets the review settings a profile gives one record type (nothing set removes them).
+
+Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `artefact_type*` (string, in path), `interval_days` (integer, in body), `lead_days` (integer, in body), `default_owner` (object, in body)
+
+#### `traceability_get_profile_baseline_policy` (read)
+
+The baseline checks and required fields a profile asks of its projects, with the check options.
+
+Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
+
+#### `traceability_set_profile_baseline_policy` (write)
+
+Sets the baseline policy a profile gives its projects.
+
+Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `applies_to_stage` (boolean, in body), `applies_to_manual` (boolean, in body), `approval_checks` (string, in body), `notify_managers` (boolean, in body), `checks` (array, in body), `required_fields` (array, in body)
+
+#### `traceability_list_profile_required_groups` (read)
+
+The groups a profile requires its projects to hold (an organisation group, or a project group the profile defines), with the roles each holds there. Read only: changing them grants project access, so a person does that in the application.
+
+Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
+
+#### `traceability_list_traceability_rules` (read)
+
+The traceability rules in effect for a project with where each comes from, its level, where a Required rule is enforced or why it is not, and any problem that stops it being evaluated.
+
+Parameters: `project_id*` (uuid, in path)
+
+#### `traceability_get_traceability_rule_options` (read)
+
+What a rule may name: record types and sub-types, condition fields, link types and levels.
+
+Parameters: `project_id*` (uuid, in path)
+
+#### `traceability_create_traceability_rule` (write)
+
+Creates a rule the project owns. A project with a rule of its own stops following its ancestor's rules. A Required rule can refuse baselines and approvals only while the project's baseline policy runs the traceability check; the answer's `enforced` and `not_enforced_reason` say whether it does.
+
+Parameters: `project_id*` (uuid, in path), `name*` (string, in body), `source_type*` (string, in body), `requires*` (object, in body), `source_subtype` (string, in body), `level` (string, in body), `applies_when` (object, in body), `description` (string, in body), `enabled` (boolean, in body)
+
+#### `traceability_get_traceability_status` (read)
+
+Each record of one type against the rules: `complete`, `inherited` (only carried-over links), `excepted` (an approved exception), `incomplete` or `not_applicable`, with counts.
+
+Parameters: `project_id*` (uuid, in path), `artefact_type*` (string, in path), `status` (string, in query), `sort` (string, in query), `order` (string, in query), `limit` (integer, in query), `offset` (integer, in query)
+
+#### `traceability_list_traceability_matrices` (read)
+
+The matrices in effect for a project (built-in, profile, own or inherited) with their definitions.
+
+Parameters: `project_id*` (uuid, in path)
+
+#### `traceability_get_traceability_matrix_options` (read)
+
+What a matrix may name: record types and sub-types, condition fields and link types.
+
+Parameters: `project_id*` (uuid, in path)
+
+#### `traceability_get_traceability_matrix` (read)
+
+Generates a saved matrix from the links as they are now. A cell with `not_shown` links to records you may not open, which is not a missing link.
+
+Parameters: `project_id*` (uuid, in path), `matrix_id*` (uuid, in path), `layout` (string, in query), `offset` (integer, in query), `limit` (integer, in query), `gaps_only` (boolean, in query), `record_filter` (array, in query), `project_scope` (string, in query)
+
+#### `traceability_generate_traceability_matrix` (write)
+
+Generates a matrix from a definition without saving it; stores nothing.
+
+Parameters: `project_id*` (uuid, in path), `definition*` (object, in body), `layout` (string, in query), `offset` (integer, in query), `limit` (integer, in query), `gaps_only` (boolean, in query), `record_filter` (array, in query), `project_scope` (string, in query)
+
+#### `traceability_create_traceability_matrix` (write)
+
+Saves a matrix the project owns.
+
+Parameters: `project_id*` (uuid, in path), `name*` (string, in body), `definition*` (object, in body), `description` (string, in body)
+
+#### `traceability_get_traceability_coverage` (read)
+
+Coverage of the project: per record type its orphans (no link at all) and standing against the rules (excepted counted apart from complete), and per matrix how many first-column records reach each column.
+
+Parameters: `project_id*` (uuid, in path), `record_type` (array, in query), `matrix_id` (array, in query), `include` (array, in query)
+
+#### `traceability_list_traceability_exceptions` (read)
+
+The project's traceability exceptions with their record, rule, state and whether each covers.
+
+Parameters: `project_id*` (uuid, in path), `record_id` (uuid, in query), `rule_id` (uuid, in query), `open_only` (boolean, in query)
+
+#### `traceability_request_traceability_exception` (write)
+
+Requests an exception from one rule for one record. This asks only: a person with the approval right decides in the application.
+
+Parameters: `project_id*` (uuid, in path), `artefact_type*` (string, in body), `artefact_id*` (uuid, in body), `rule_id*` (uuid, in body), `reason*` (string, in body), `title` (string, in body), `expires_on` (string, in body), `review_date` (string, in body)
+
+#### `traceability_list_profile_traceability_rules` (read)
+
+The traceability rules a governance profile gives its projects.
+
+Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
+
+#### `traceability_create_profile_traceability_rule` (write)
+
+Creates a rule a profile gives every project it applies to; only organisation-wide link types may be named.
+
+Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `name*` (string, in body), `source_type*` (string, in body), `requires*` (object, in body), `source_subtype` (string, in body), `level` (string, in body), `applies_when` (object, in body), `description` (string, in body), `enabled` (boolean, in body)
+
+#### `traceability_list_profile_traceability_matrices` (read)
+
+The matrices a governance profile gives its projects.
+
+Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
+
+#### `traceability_create_profile_traceability_matrix` (write)
+
+Creates a matrix a profile gives every project it applies to.
+
+Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `name*` (string, in body), `definition*` (object, in body), `description` (string, in body)

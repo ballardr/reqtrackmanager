@@ -261,6 +261,7 @@ export function GuidingPrincipleDetailPage() {
 
   return (
     <DetailLayout
+      record={projectId ? { projectId, artefactType: "guiding_principle", artefactId: guidingPrinciple.id } : undefined}
       pictures={{ files, upload: guidingPrinciple.is_locked ? undefined : uploadAttachment }}
       activity={projectId ? <RecordActivity projectId={projectId} artefactType="guiding_principle" artefactId={guidingPrinciple.id} refreshToken={recordActivityKey(guidingPrinciple)} /> : undefined}
       aside={

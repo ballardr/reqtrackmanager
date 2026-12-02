@@ -31,7 +31,7 @@ def _require_list_admin(db: Session, current_user: User, organization_id: UUID) 
     """Gate for changing an organisation's lists.
 
     Raises:
-        HTTPException: 403 unless the caller is a Feedback List Admin (or organisation / server admin).
+        HTTPException: 403 unless the caller is a Feedback List Admin (or organisation admin).
     """
     if not user_satisfies_module_role(
         db, current_user, PRODUCT_FEEDBACK_MODULE_KEY, LIST_ADMIN_ROLE_KEY, organization_id=organization_id, project_id=None,

@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { buildApprovalSeparationApi } from "../testing/approvalSeparationFixtures";
+import { freshArgs } from "../testing/freshArgs";
 import { buildLifecyclesApi, buildOrgLifecycle, buildOrgSkip, buildProjectLifecycles } from "../testing/lifecycleFixtures";
 import { expectStressStable, stressText } from "../testing/stressFixtures";
 import { TextStress } from "../testing/TextStress";
@@ -16,14 +17,19 @@ const projects = [
   { id: "p-team", name: "Team project", code: "TEAM" },
 ];
 
+const fakes = freshArgs({
+  api: () => buildLifecyclesApi(buildProjectLifecycles([]), [buildOrgLifecycle()]),
+  separationApi: () => buildApprovalSeparationApi(),
+});
+
 const meta: Meta<typeof OrgLifecyclesPanel> = {
   title: "Components/OrgLifecyclesPanel",
   component: OrgLifecyclesPanel,
+  beforeEach: fakes.beforeEach,
   args: {
     organizationId: "org-1",
-    api: buildLifecyclesApi(buildProjectLifecycles([]), [buildOrgLifecycle()]),
+    ...fakes.args,
     loadProjects: async () => projects,
-    separationApi: buildApprovalSeparationApi(),
   },
 };
 export default meta;
@@ -41,7 +47,7 @@ export const RequiringAState: Story = {
 
 export const ExemptingAProjectAndItsNestedProjects: Story = {
   play: async ({ canvasElement, args }) => {
-    const canvas = within(await within(canvasElement).findByRole("region", { name: "Pain Point" }));
+    const canvas = within(await within(canvasElement).findByRole("region", { name: /^Pain Point/ }));
     await expect(await canvas.findByText("No project is exempt.")).toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "Exempt a project" }));
     const dialog = within(await within(document.body).findByRole("dialog"));
@@ -62,7 +68,7 @@ export const RemovingAnExemption: Story = {
     })]),
   },
   play: async ({ canvasElement, args }) => {
-    const canvas = within(await within(canvasElement).findByRole("region", { name: "Pain Point" }));
+    const canvas = within(await within(canvasElement).findByRole("region", { name: /^Pain Point/ }));
     await userEvent.click(await canvas.findByRole("button", { name: "Remove the exemption of Solo project" }));
     await waitFor(() => expect(args.api!.removeExemption).toHaveBeenCalledWith("org-1", "pain_point", "p-solo"));
     await expect(await canvas.findByText("No project is exempt.")).toBeInTheDocument();
@@ -76,7 +82,7 @@ export const AProjectAlreadyExemptIsNotOffered: Story = {
     })]),
   },
   play: async ({ canvasElement }) => {
-    const section = within(await within(canvasElement).findByRole("region", { name: "Pain Point" }));
+    const section = within(await within(canvasElement).findByRole("region", { name: /^Pain Point/ }));
     await userEvent.click(await section.findByRole("button", { name: "Exempt a project" }));
     const dialog = within(await within(document.body).findByRole("dialog"));
     const select = await dialog.findByRole("combobox", { name: /Project/ });

@@ -63,8 +63,8 @@ import_all_module_models()  # populates Base.metadata for every registered modul
 
 # Every test creates users and logs in, and bcrypt at the production cost (12 rounds, about a quarter of a second
 # per hash or check) was a large share of the suite's runtime. The minimum cost is enough to exercise the same code
-# path; hashes carry their own cost, so verification is unaffected. Production keeps the library default.
-app_security._pwd_context.update(bcrypt__default_rounds=4)
+# path; hashes carry their own cost, so verification is unaffected. Production keeps its own cost.
+app_security.BCRYPT_ROUNDS = 4
 
 
 def build_alembic_config() -> Config:

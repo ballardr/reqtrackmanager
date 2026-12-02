@@ -24,6 +24,7 @@ import { useLoadOnChange } from "../hooks/useLoadOnChange";
 import { useMutation } from "../hooks/useMutation";
 import { Badge } from "./Badge";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { HeadedSection } from "./HeadedSection";
 import { InlineMessage } from "./InlineMessage";
 import { Modal } from "./Modal";
 import { OneTimeSecret } from "./OneTimeSecret";
@@ -148,12 +149,12 @@ export function ServiceUserDetailModal({
           )}
         </dl>
 
-        <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
-          <h3 style={{ margin: 0 }}>{text.tokensHeading}</h3>
-          {serviceUser.is_active && !serviceUser.is_archived && (
+        <HeadedSection
+          title={text.tokensHeading}
+          actions={serviceUser.is_active && !serviceUser.is_archived ? (
             <button className="btn btn-primary" onClick={() => { setIssueError(null); setIssuing(true); }}>{text.issueToken}</button>
-          )}
-        </div>
+          ) : undefined}
+        >
         {secret && (
           <OneTimeSecret
             title={text.tokenSecretTitle} hint={secret.notice || text.tokenSecretHint} secret={secret.token}
@@ -201,6 +202,7 @@ export function ServiceUserDetailModal({
             </table>
           </div>
         )}
+        </HeadedSection>
       </div>
 
       {issuing && (

@@ -8,8 +8,10 @@
  *
  * A control slot is absent while unused, or hidden but keeping its place (`reserveSpace`); hidden controls are out
  * of the tab order. Focus decides, not the pointer (touch has no hover); focus moving between controls or into a
- * panel drawn outside the frame's element is not leaving (a blur settles after the next focus). While the pointer
- * is pressed the toolbar row is drawn on release, so the text never moves mid-click. A nested frame tracks nothing.
+ * panel drawn outside the frame's element is not leaving (a blur settles after the next focus). The toolbar row
+ * is never drawn or removed while the pointer is pressed, anywhere on the page: removing it moves what is below the
+ * field, and a Save pressed there would move from under the pointer before the click completed. It is drawn on
+ * release, and removed once the click has been delivered. A nested frame tracks nothing.
  */
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 
@@ -38,18 +40,23 @@ export function ActiveFieldFrame({ children, className, style }: { children: Rea
     if (!pointerDown.current) setActive(true);
   }, []);
 
-  const leave = useCallback(() => {
-    focusInside.current = false;
+  /** Ends the field's use after the current event, unless focus has come back or the pointer is still pressed. */
+  const settleLater = useCallback(() => {
     if (settle.current) clearTimeout(settle.current);
-    // Focus that moves to another control of the field raises its focus event right after this blur, so the field is
-    // left only if none followed.
     settle.current = setTimeout(() => {
       settle.current = null;
-      if (!focusInside.current) setActive(false);
+      if (!focusInside.current && !pointerDown.current) setActive(false);
     }, 0);
   }, []);
 
-  /** Notes a pressed pointer until it is released; a field first used by that press is drawn active on release. */
+  const leave = useCallback(() => {
+    focusInside.current = false;
+    // Focus that moves to another control of the field raises its focus event right after this blur, so the field is
+    // left only if none followed.
+    settleLater();
+  }, [settleLater]);
+
+  /** Notes a pressed pointer until it is released; the field is then drawn active, or left once the click is delivered. */
   const trackPointer = useCallback(() => {
     if (pointerDown.current) return;
     pointerDown.current = true;
@@ -59,10 +66,19 @@ export function ActiveFieldFrame({ children, className, style }: { children: Rea
       release.current = null;
       for (const type of types) document.removeEventListener(type, done, true);
       if (focusInside.current) setActive(true);
+      // A click is delivered in the same task as the release, so the toolbar is removed only after it.
+      else settleLater();
     };
     release.current = done;
     for (const type of types) document.addEventListener(type, done, true);
-  }, []);
+  }, [settleLater]);
+
+  // While the field is in use a press anywhere is tracked, including one outside it that takes the focus away.
+  useEffect(() => {
+    if (!active) return undefined;
+    document.addEventListener("pointerdown", trackPointer, true);
+    return () => document.removeEventListener("pointerdown", trackPointer, true);
+  }, [active, trackPointer]);
 
   useEffect(() => {
     // The focused control can be removed without a blur (a view that replaces the editor), which would leave the field

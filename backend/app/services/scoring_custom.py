@@ -642,7 +642,7 @@ def hide_criterion(
     if resolve_criteria(db, organization_id, scheme, project_id).degraded:
         raise HTTPException(status.HTTP_409_CONFLICT, "Hiding this would leave no model to score with.")
     log_event(db, entity_type=f"scoring_{kind}_hidden", entity_id=project_id or organization_id, action="hidden",
-              actor_id=actor_id, organization_id=organization_id, project_id=project_id,
+              actor_id=actor_id, organization_id=organization_id, project_id=project_id, organization_control=True,
               detail={"scheme": scheme.key, kind: key})
 
 
@@ -674,7 +674,7 @@ def restore_criterion(
         ))
     if restored:
         log_event(db, entity_type=f"scoring_{kind}_hidden", entity_id=project_id or organization_id, action="restored",
-                  actor_id=actor_id, organization_id=organization_id, project_id=project_id,
+                  actor_id=actor_id, organization_id=organization_id, project_id=project_id, organization_control=True,
                   detail={"scheme": scheme.key, kind: key})
     return restored
 

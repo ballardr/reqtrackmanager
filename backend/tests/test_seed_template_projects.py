@@ -6,17 +6,14 @@ against the application and its database, and a second run proves it is idempote
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-from types import SimpleNamespace
-
 import pytest
 
 from tests.conftest import auth_headers, create_org_admin_in
+from tests.seed_routing import route_seed_httpx
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-import seed_demo_data  # noqa: E402
-import seed_template_projects  # noqa: E402
+# `tests.seed_routing` puts `scripts/` on the import path, so it is imported first.
+import seed_demo_data  # isort: skip
+import seed_template_projects  # isort: skip
 
 # One of the slowest files of the suite; a quick local run leaves it out with `-m "not slow"` (CI runs everything).
 pytestmark = pytest.mark.slow
@@ -27,19 +24,7 @@ TEMPLATE_NAMES = {spec.name for spec in seed_template_projects.SPECS}
 @pytest.fixture
 def routed(client, monkeypatch):
     """Routes the seed scripts' `httpx` calls to the test client."""
-    origin = "http://localhost:8000"
-
-    def route(method: str):
-        def call(url: str, **kwargs):
-            kwargs.pop("timeout", None)  # the test client has no network to time out on, and warns when given one
-            return getattr(client, method)(url.removeprefix(origin), **kwargs)
-
-        return call
-
-    shim = SimpleNamespace(**{method: route(method) for method in ("get", "post", "put", "patch", "delete")})
-    shim.HTTPStatusError = Exception
-    monkeypatch.setattr(seed_demo_data, "httpx", shim)
-    monkeypatch.setattr(seed_template_projects, "httpx", shim)
+    route_seed_httpx(client, monkeypatch, seed_demo_data, seed_template_projects)
     return client
 
 

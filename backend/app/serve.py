@@ -24,6 +24,8 @@ import uvicorn
 
 HOST = "::"
 PORT = 8000
+#: Seconds an idle connection is kept, above the idle timeout of usual clients and reverse proxies.
+KEEP_ALIVE_SECONDS = 75
 
 
 def bind_dual_stack(host: str = HOST, port: int = PORT) -> socket.socket:
@@ -54,7 +56,7 @@ def bind_dual_stack(host: str = HOST, port: int = PORT) -> socket.socket:
 def main() -> None:
     """Serves `app.main:app` in this process until stopped."""
     sock = bind_dual_stack()
-    uvicorn.Server(uvicorn.Config("app.main:app", workers=1)).run(sockets=[sock])
+    uvicorn.Server(uvicorn.Config("app.main:app", workers=1, timeout_keep_alive=KEEP_ALIVE_SECONDS)).run(sockets=[sock])
 
 
 if __name__ == "__main__":

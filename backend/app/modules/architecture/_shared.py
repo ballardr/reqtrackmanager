@@ -10,7 +10,7 @@ connections needs the project `architect` role or a Fine-Grained Access Control
 `(architecture_state_machine_diagram, manage)` grant;
 changing a project's vocabulary or symbol library needs the project `architecture_admin` role and
 changing the organisation's defaults the organisation `architecture_org_admin` role.
-All compose with server admin, organisation admin and (for a project) project manager.
+All compose with organisation admin and (for a project) project manager.
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ STATE_MACHINE_MANAGE_PERMISSION = encode_permission(STATE_MACHINE_ARTEFACT_TYPE,
 
 def require_architect(db: Session, current_user: User, project: Project, permission: str) -> None:
     """Gate for creating and changing elements, ports, connections and diagrams: the project `architect` role
-    (composing with server admin, organisation admin and project manager) or the given Fine-Grained Access Control
+    (composing with organisation admin and project manager) or the given Fine-Grained Access Control
     atom (`ELEMENT_MANAGE_PERMISSION`, `CONNECTION_MANAGE_PERMISSION` or `DIAGRAM_MANAGE_PERMISSION`).
 
     Raises:

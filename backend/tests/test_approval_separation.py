@@ -36,6 +36,7 @@ from tests.stage_helpers import move_stage
 
 GATED_TYPES = {
     "requirement", "change_request", "decision", "risk", "strategy", "future_state", "guiding_principle",
+    "project_compliance_requirement", "pain_point", "traceability_exception",
 }
 
 
@@ -381,7 +382,7 @@ def test_only_the_lifecycle_permissions_change_the_setting(client, admin_token):
 
 def test_an_unknown_type_and_a_foreign_project_are_refused(client, admin_token):
     org, project, token = _setup(client, admin_token, "Separation Validate Co")
-    assert _put_project(client, token, project["id"], "pain_point", True).status_code == 404
+    assert _put_project(client, token, project["id"], "open_question", True).status_code == 404
     assert _put_org(client, token, org["id"], "no_such_type", True).status_code == 404
     other_org, other_project, _ = _setup(client, admin_token, "Separation Foreign Co")
     assert _exempt(client, token, org["id"], "requirement", other_project["id"]).status_code == 404
@@ -407,7 +408,7 @@ def test_the_record_status_stays_inside_its_project(client, admin_token):
     assert missing.status_code == 404
 
 
-def test_changes_are_audited_with_keys_only(client, admin_token):
+def test_changes_are_audited_with_the_values_before_and_after(client, admin_token):
     org, project, token = _setup(client, admin_token, "Separation Audit Co")
     assert _put_project(client, token, project["id"], "risk", True).status_code == 200
     assert _put_org(client, token, org["id"], "risk", True).status_code == 200
@@ -417,8 +418,14 @@ def test_changes_are_audited_with_keys_only(client, admin_token):
         events = db.query(AuditEvent).filter(AuditEvent.entity_type == "approval_separation").all()
         by_action = {e.action: e for e in events if e.organization_id == uuid.UUID(org["id"])}
         assert set(by_action) >= {"project_updated", "organization_updated", "exemption_added"}
-        assert by_action["project_updated"].detail == {"artefact_type": "risk", "from": None, "to": True, "inherits": False}
-        assert by_action["organization_updated"].detail == {"artefact_type": "risk", "required": True}
+        assert by_action["project_updated"].detail == {
+            "artefact_type": "risk", "from": None, "to": True, "inherits": False,
+            "before": {"separate_approver": None}, "after": {"separate_approver": True},
+        }
+        assert by_action["organization_updated"].detail == {
+            "artefact_type": "risk", "required": True, "before": {"required": False}, "after": {"required": True},
+        }
+        assert by_action["exemption_added"].organization_control is True
     finally:
         db.close()
 
@@ -437,15 +444,20 @@ def test_the_self_approval_mark_is_replaced_by_each_approval(client, admin_token
     try:
         record_id = uuid.UUID(requirement)
         assert db.query(RecordSelfApproval).filter_by(record_id=record_id).count() == 1
-        kwargs = {
-            "artefact_type": "requirement", "record_id": record_id, "creator_id": uuid.UUID(me),
-            "organization_id": uuid.UUID(org["id"]), "project_id": uuid.UUID(project["id"]),
-        }
-        assert enforce_approval(db, user=db.get(User, uuid.UUID(them)), comment=None, **kwargs) is False
+        creator, other = db.get(User, uuid.UUID(me)), db.get(User, uuid.UUID(them))
+        assert creator is not None and other is not None
+
+        def enforce(user: User) -> bool:
+            return enforce_approval(
+                db, user=user, artefact_type="requirement", record_id=record_id, creator_id=uuid.UUID(me),
+                organization_id=uuid.UUID(org["id"]), project_id=uuid.UUID(project["id"]), comment=None,
+            )
+
+        assert enforce(other) is False
         db.commit()
         assert db.query(RecordSelfApproval).filter_by(record_id=record_id).count() == 0
-        assert enforce_approval(db, user=db.get(User, uuid.UUID(me)), comment=None, **kwargs) is True
-        assert enforce_approval(db, user=db.get(User, uuid.UUID(me)), comment=None, **kwargs) is True
+        assert enforce(creator) is True
+        assert enforce(creator) is True
         db.commit()
         assert db.query(RecordSelfApproval).filter_by(record_id=record_id).count() == 1
     finally:
@@ -543,6 +555,7 @@ def test_a_decision_follows_the_setting(client, admin_token):
     db = SessionLocal()
     try:
         decision = db.get(Decision, decision_id)
+        assert decision is not None
         propose_decision(db, decision, user_id)
         submit_decision_for_review(db, decision, user_id)
         db.commit()

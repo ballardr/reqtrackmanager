@@ -388,7 +388,8 @@ export const projectEngagementApi = {
   list: (projectId: string, filters: EngagementListFilters = {}) => {
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(filters)) {
-      if (key === "tags" || key === "tag_mode" || key === "component_ids" || key === "category_ids" || key === "external_systems" || key === "external_key" || key === "project_scope") continue;
+      // The shared filters are written below; every list value belongs to them.
+      if (Array.isArray(value) || key === "tag_mode" || key === "external_key" || key === "project_scope") continue;
       if (value !== undefined && value !== "") params.set(key, String(value));
     }
     appendTagParams(params, filters);

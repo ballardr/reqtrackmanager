@@ -35,10 +35,12 @@ from app.models.enums import OrgRole
 from app.models.organization import Organization, OrgGroup, OrgGroupMember, UserOrgRole
 from app.models.project import ProjectGroupMember
 from app.models.user import User
+from app.modules.registry import run_org_group_deletion_hooks
 from app.security import hash_pat
 from app.services.audit import log_event
 from app.services.imported_people import assert_not_imported_person
 from app.services.lookups import present
+from app.services.managed_grants import requirements_naming_org_group
 from app.services.org_membership import assert_account_active, assert_may_add_account, belongs_elsewhere, remove_member_from_organization
 from app.services.rbac import get_effective_org_roles
 
@@ -612,7 +614,8 @@ def patch_group(
 
 @router.delete("/Groups/{group_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_group(group_id: UUID, org: Organization = Depends(require_scim_org), db: Session = Depends(get_db)):
-    """Deletes an org group. `OrgGroupMember`/`ProjectGroupMember` rows referencing it cascade at the
+    """Deletes an org group, unless a requirement names it or a module blocks it (as the administration route: 409 with
+    the reason). `OrgGroupMember`/`ProjectGroupMember` rows referencing it cascade at the
     database level (`ondelete="CASCADE"` on each FK to `org_groups.id`), so an IdP deleting or recreating a
     group can revoke project access the group granted through nesting into a `ProjectGroup`, or drop it as
     another group's nested member.
@@ -623,6 +626,12 @@ def delete_group(group_id: UUID, org: Organization = Depends(require_scim_org), 
     and recorded in the event detail, so a change in a project's access is answerable from the audit log alone.
     """
     group = _get_org_group(db, org, group_id)
+    required_by = requirements_naming_org_group(db, group.id)
+    block_message = (
+        f"This group is required by {', '.join(required_by)}." if required_by else run_org_group_deletion_hooks(db, group.id)
+    )
+    if block_message is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, block_message)
     affected_project_group_ids = list(
         db.scalars(select(ProjectGroupMember.project_group_id).where(ProjectGroupMember.org_group_id == group.id)).all()
     )

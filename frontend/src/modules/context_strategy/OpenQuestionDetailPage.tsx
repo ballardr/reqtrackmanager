@@ -229,6 +229,7 @@ export function OpenQuestionDetailPage() {
 
   return (
     <DetailLayout
+      record={projectId ? { projectId, artefactType: "open_question", artefactId: openQuestion.id } : undefined}
       pictures={{ files, upload: openQuestion.is_locked ? undefined : uploadAttachment }}
       activity={projectId ? <RecordActivity projectId={projectId} artefactType="open_question" artefactId={openQuestion.id} refreshToken={recordActivityKey(openQuestion)} /> : undefined}
       aside={

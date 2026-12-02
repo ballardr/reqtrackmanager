@@ -2,6 +2,7 @@ import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 
 import type { ReportSnippet } from "../api/reportLayouts";
+import { freshArgs } from "../testing/freshArgs";
 import {
   buildBlockCatalogue, buildImageLibrary, buildLayoutApi, buildOutlineTree, buildSnippets, fakeApplySnippet, treeOf,
 } from "../testing/reportLayoutFixtures";
@@ -12,6 +13,8 @@ import { ReportSnippetPicker } from "./ReportSnippetPicker";
 const IMAGES = { library: buildImageLibrary(), scope: "project" as const };
 const END = { container: "nodes", index: null, label: "Inserting at the end of the layout" };
 
+const fakes = freshArgs({ api: () => buildLayoutApi() });
+
 /**
  * The snippet picker: search and categories on the left, the selected snippet's formats, block outline and parameter form on the
  * right. A snippet for the other layout family is disabled with the reason; a refusal from the server is shown and the dialog stays open.
@@ -20,8 +23,9 @@ const meta: Meta<typeof ReportSnippetPicker> = {
   title: "Components/Reports/ReportSnippetPicker",
   component: ReportSnippetPicker,
   decorators: [withStatefulAuth(buildUser({ ui_preferences: {} }))],
+  beforeEach: fakes.beforeEach,
   args: {
-    api: buildLayoutApi(), family: "document", blockTypes: buildBlockCatalogue().blocks, tree: buildOutlineTree(), images: IMAGES, places: [END],
+    ...fakes.args, family: "document", blockTypes: buildBlockCatalogue().blocks, tree: buildOutlineTree(), images: IMAGES, places: [END],
     onClose: fn(), onInserted: fn(),
   },
 };

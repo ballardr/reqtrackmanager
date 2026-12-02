@@ -22,6 +22,7 @@ import { loadOrgProjects, type LoadOrgProjects } from "../api/lifecycles";
 import { useStrings } from "../context/TerminologyContext";
 import { toErrorMessage, useToast } from "../context/ToastContext";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
+import { HeadedSection } from "./HeadedSection";
 import { LabeledSelect } from "./LabeledSelect";
 import { ExemptionDialog, ExemptionList } from "./LifecycleExemptions";
 import { Spinner } from "./Spinner";
@@ -72,13 +73,14 @@ export function OrgApprovalSeparationSection({
   ];
 
   return (
-    <section className="stack" aria-label={text.heading}>
-      <h3 style={{ margin: 0 }}>{text.heading}</h3>
+    <HeadedSection title={text.heading}>
       {types.length === 0 && <p className="text-muted">{text.noTypes}</p>}
       {types.map((type) => (
         <div key={type.artefact_type} className="stack" role="group" aria-label={text.fieldLabel(type.label)}>
           <LabeledSelect
-            label={text.fieldLabel(type.label)} help={strings.help.approvalSeparationOrganization} placeholder={null} autoWidth
+            label={text.fieldLabel(type.label)}
+            help={type.self_approval_org_admins_only ? strings.help.approvalSeparationOrganizationOrgAdmins : strings.help.approvalSeparationOrganization}
+            placeholder={null} autoWidth
             value={type.required ? "required" : "decides"} options={options}
             onChange={(value) => void run(() => api.setRequired(organizationId, type.artefact_type, value === "required"), text.saved)}
           />
@@ -98,6 +100,6 @@ export function OrgApprovalSeparationSection({
             run(() => api.addExemption(organizationId, exempting.artefact_type, projectId, includeChildren), lifecycleText.exemptionAdded)}
         />
       )}
-    </section>
+    </HeadedSection>
   );
 }

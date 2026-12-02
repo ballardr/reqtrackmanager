@@ -1,12 +1,15 @@
 import { useApprovalStatus } from "../hooks/useApprovalStatus";
 import { useMutation } from "../hooks/useMutation";
 import { useRecordCode } from "../hooks/useRecordCode";
-import { Bell, BellOff, FolderOpen, GitPullRequest, Plus, Trash2 } from "lucide-react";
+import { Bell, BellOff, Check, FolderOpen, GitPullRequest, Plus, Trash2 } from "lucide-react";
 import { RecordCode } from "../components/RecordCode";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
+import { artefactLinksApi } from "../api/artefactLinks";
 import { api } from "../api/client";
+import { ActionMenu } from "../components/ActionMenu";
+import { listRequirementTypes } from "../api/requirementTypes";
 import type {
   ActionTypeDefinition,
   Comment,
@@ -17,6 +20,7 @@ import type {
   Project,
   ProjectStage,
   Requirement,
+  LinkedRequirementAction,
   RequirementAction,
   RequirementReviewOutcome,
   PrincipalRef,
@@ -38,7 +42,8 @@ import { RequirementPlaces } from "../components/RequirementPlaces";
 import { PrincipalBadge } from "../components/PrincipalBadge";
 import { useWatchingTab } from "../hooks/useWatchingTab";
 import { RequirementFields } from "../components/RequirementFields";
-import { EMPTY_REQUIREMENT_FIELDS, type RequirementFieldValues } from "../components/requirementFieldValues";
+import { EMPTY_REQUIREMENT_FIELDS, requirementTypeSelection, type RequirementFieldValues } from "../components/requirementFieldValues";
+import type { EffectiveTypeRow } from "../components/TypeVocabularyPanels";
 import { CommentThread } from "../components/CommentThread";
 import { CommentConfirmDialog } from "../components/CommentConfirmDialog";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -92,8 +97,8 @@ export function RequirementDetailPage() {
   const myRoles = useMyProjectRoles(projectId);
   const orgLabelCap = useOrgLabelCapitalized();
   const canArchive = myRoles.includes("project_manager") || myRoles.includes("project_administrator");
-  // Approval is a Project Manager privilege, not shared with Administrator;
-  // mirrors the server-side split in `decide_change_request` and `update_requirement`.
+  // The usual approver is the Project Manager, not the Administrator; the approval policy can add approvers or restrict
+  // approval to its own (`approval.offered`), and the server enforces either way.
   const canApprove = myRoles.includes("project_manager");
   const canEdit = canArchive || myRoles.includes("stakeholder");
   const [requirement, setRequirement] = useState<Requirement | null>(null);
@@ -118,6 +123,7 @@ export function RequirementDetailPage() {
   const [customFieldDefs, setCustomFieldDefs] = useState<CustomFieldDefinition[]>([]);
   const [customFieldValues, setCustomFieldValues] = useState<Record<string, unknown>>({});
   const [stages, setStages] = useState<ProjectStage[]>([]);
+  const [requirementTypes, setRequirementTypes] = useState<EffectiveTypeRow[]>([]);
   const [reviewOutcome, setReviewOutcome] = useState<RequirementReviewOutcome>("met");
   const [reviewComment, setReviewComment] = useState("");
   const [reviewError, setReviewError] = useState<string | null>(null);
@@ -161,7 +167,7 @@ export function RequirementDetailPage() {
   // --- Linked requirement actions --------------------------------------
   // "Link existing" is a one-field `Popover`, "create and link" opens a
   // `Modal`, and unlinking goes through `ConfirmDialog`.
-  const [linkedActions, setLinkedActions] = useState<RequirementAction[]>([]);
+  const [linkedActions, setLinkedActions] = useState<LinkedRequirementAction[]>([]);
   const [projectActionTypes, setProjectActionTypes] = useState<ActionTypeDefinition[]>([]);
   const [projectActions, setProjectActions] = useState<RequirementAction[]>([]);
   const [existingActionToLink, setExistingActionToLink] = useState("");
@@ -191,7 +197,7 @@ export function RequirementDetailPage() {
 
   async function reload() {
     if (!projectId || !requirementId) return;
-    const [req, hist, comm, fls, defs, stgs, actTypes, linkedActs, allActs] = await Promise.all([
+    const [req, hist, comm, fls, defs, stgs, actTypes, linkedActs, allActs, types] = await Promise.all([
       api.get<Requirement>(`/api/v1/projects/${projectId}/requirements/${requirementId}`),
       api.get<RequirementVersionEntry[]>(`/api/v1/projects/${projectId}/requirements/${requirementId}/history`),
       api.get<Comment[]>(`/api/v1/projects/${projectId}/requirements/${requirementId}/comments`),
@@ -199,9 +205,11 @@ export function RequirementDetailPage() {
       api.get<CustomFieldDefinition[]>(`/api/v1/projects/${projectId}/custom-fields?entity_kind=requirement`),
       api.get<ProjectStage[]>(`/api/v1/projects/${projectId}/stages`),
       api.get<ActionTypeDefinition[]>(`/api/v1/projects/${projectId}/action-types`),
-      api.get<RequirementAction[]>(`/api/v1/projects/${projectId}/requirements/${requirementId}/actions`),
+      api.get<LinkedRequirementAction[]>(`/api/v1/projects/${projectId}/requirements/${requirementId}/actions`),
       api.get<RequirementAction[]>(`/api/v1/projects/${projectId}/actions`),
+      listRequirementTypes(projectId),
     ]);
+    setRequirementTypes(types);
     setRequirement(req);
     setHistory(hist);
     setComments(comm);
@@ -224,6 +232,7 @@ export function RequirementDetailPage() {
         changeNote: "",
         targetStageId: req.target_stage_id,
         level: req.level,
+        typeId: requirementTypeSelection(types, req),
         reviewDate: req.review_date ?? "",
         reviewLeadDays: req.review_lead_days != null ? String(req.review_lead_days) : "",
         owner: principalRef(req.owner),
@@ -326,6 +335,14 @@ export function RequirementDetailPage() {
 
   /** Unlinking an action is gated in every project, unlike `removeLink`,
    * which gates only when `linksLockedForCR`. */
+  // Confirms the carried-over link between this requirement and an action, so traceability counts it.
+  async function confirmActionLink(action: LinkedRequirementAction) {
+    if (!projectId || !requirementId) return;
+    if (!(await run(() => artefactLinksApi.confirm(projectId, "requirement", requirementId, action.link_id), { failure: strings.artefactLinks.confirmFailed }))) return;
+    showToast(strings.artefactLinks.confirmed);
+    reload();
+  }
+
   async function unlinkAction(actionId: string, reason?: string) {
     if (requirement?.is_locked) {
       await api.post(`/api/v1/projects/${projectId}/change-requests`, {
@@ -421,6 +438,8 @@ export function RequirementDetailPage() {
         owner: form.owner,
         target_stage_id: form.targetStageId,
         level: form.level,
+        // Sent only when changed: an unrelated edit leaves the type as it is (it may no longer be on the list).
+        ...(form.typeId !== requirementTypeSelection(requirementTypes, requirement) ? { type_id: form.typeId || null } : {}),
         custom_fields: customFieldValues,
         change_note: form.changeNote,
         review_date: form.reviewDate || null,
@@ -555,7 +574,7 @@ export function RequirementDetailPage() {
   // completion of an approved requirement. Reverting completion is a row of the actions menu.
   let nextPromotion: LifecyclePromote | undefined;
   if (requirement.requires_approval) {
-    nextPromotion = canApprove
+    nextPromotion = approval.offered(canApprove)
       ? approval.approve("approved", () => setApproving(true))
       : { to: "approved", blockedReason: strings.lifecycle.notPermitted(REQUIREMENT_STATUS_LABEL.approved) };
   } else if (requirement.status === "approved" && !requirement.is_completed) {
@@ -566,6 +585,7 @@ export function RequirementDetailPage() {
 
   return (
     <DetailLayout
+      record={projectId && requirementId ? { projectId, artefactType: "requirement", artefactId: requirementId } : undefined}
       pictures={{ files, upload: requirement.is_locked ? undefined : attachPicture }}
       activity={projectId && requirementId ? <RecordActivity projectId={projectId} artefactType="requirement" artefactId={requirementId} refreshToken={linksRefreshToken} /> : undefined}
       extraTabs={watchingTab ? [watchingTab] : []}
@@ -676,6 +696,7 @@ export function RequirementDetailPage() {
             {requirement.is_completed && <Badge>{strings.requirements.completedBadge}</Badge>}
             <Badge>Target: {stageName(requirement.target_stage_id)}</Badge>
             <Badge>Level: {REQUIREMENT_LEVEL_LABEL[requirement.level]}</Badge>
+            {requirement.type_name && <Badge>{strings.requirements.type}: {requirement.type_name}</Badge>}
             {requirement.review_date && <Badge>{strings.requirements.reviewDate}: {requirement.review_date}</Badge>}
             <Badge>
               {strings.requirements.owner}: <PrincipalBadge principal={requirement.owner} />
@@ -690,6 +711,8 @@ export function RequirementDetailPage() {
               values={form}
               onChange={(next) => updateForm((f) => ({ ...f, ...next }))}
               stages={stages}
+              requirementTypes={requirementTypes}
+              currentType={{ id: requirement.type_id, name: requirement.type_name }}
               orgUsers={orgUsers}
               organizationId={organizationId ?? undefined}
               projectId={projectId}
@@ -888,18 +911,35 @@ export function RequirementDetailPage() {
               <Badge tone={REQUIREMENT_ACTION_OUTCOME_TONE[a.outcome_status]}>
                 {REQUIREMENT_ACTION_OUTCOME_LABEL[a.outcome_status]}
               </Badge>
+              {a.link_note && <span className="text-muted"> {a.link_note}</span>}
             </span>
-            <button
-              className="btn btn-danger"
-              title={strings.requirements.unlinkAction}
-              aria-label={strings.requirements.unlinkAction}
-              onClick={() => {
-                setUnlinkActionReason("");
-                setActionToUnlink(a);
-              }}
-            >
-              <Trash2 />
-            </button>
+            {a.link_note ? (
+              <ActionMenu
+                triggerLabel={strings.requirements.linkedActionMenuLabel(a.title)}
+                items={[
+                  { label: strings.artefactLinks.confirmAction, icon: <Check aria-hidden="true" />, onSelect: () => void confirmActionLink(a) },
+                  {
+                    label: strings.requirements.unlinkAction, icon: <Trash2 aria-hidden="true" />, danger: true,
+                    onSelect: () => {
+                      setUnlinkActionReason("");
+                      setActionToUnlink(a);
+                    },
+                  },
+                ]}
+              />
+            ) : (
+              <button
+                className="btn btn-danger"
+                title={strings.requirements.unlinkAction}
+                aria-label={strings.requirements.unlinkAction}
+                onClick={() => {
+                  setUnlinkActionReason("");
+                  setActionToUnlink(a);
+                }}
+              >
+                <Trash2 />
+              </button>
+            )}
           </div>
         ))}
         {actionToUnlink && (

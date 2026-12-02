@@ -227,7 +227,7 @@ def test_only_project_administrators_may_change_it(client, admin_token):
     assert _entry(_get_project(client, member, project["id"]), "pain_point")["disabled"] == ["triaged"]
 
 
-def test_the_change_is_audited_with_keys_only(client, admin_token):
+def test_the_change_is_audited_with_the_values_before_and_after(client, admin_token):
     _, project, token = _setup(client, admin_token, "Lifecycle Audit Co")
     _put_project(client, token, project["id"], "pain_point", ["triaged"])
     db = SessionLocal()
@@ -236,7 +236,10 @@ def test_the_change_is_audited_with_keys_only(client, admin_token):
             AuditEvent.entity_type == "lifecycle_settings", AuditEvent.project_id == project["id"]
         ).one()
         assert event.action == "updated"
-        assert event.detail == {"artefact_type": "pain_point", "disabled_states": ["triaged"], "inherits": False}
+        assert event.detail == {
+            "artefact_type": "pain_point", "disabled_states": ["triaged"], "inherits": False,
+            "before": {"disabled_states": None}, "after": {"disabled_states": ["triaged"]},
+        }
     finally:
         db.close()
 
@@ -332,7 +335,10 @@ def test_organisation_endpoints_validate_and_reach_only_their_own_organisation(c
     assert client.get(f"/api/v1/orgs/{org['id']}/lifecycles", headers=auth_headers(other_token)).status_code in (403, 404)
     listing = client.get(f"/api/v1/orgs/{org['id']}/lifecycles", headers=auth_headers(token))
     assert listing.status_code == 200
-    assert {x["artefact_type"] for x in listing.json()} == {"pain_point", "open_question", "strategy", "future_state", "guiding_principle"}
+    assert {x["artefact_type"] for x in listing.json()} == {
+            "requirement", "pain_point", "open_question", "strategy", "future_state", "guiding_principle",
+            "project_stage", "component_stage", "project_compliance_requirement",
+        }
     assert other_org["id"] != org["id"]
 
 
@@ -353,7 +359,10 @@ def test_required_state_changes_are_audited(client, admin_token):
         event = db.query(AuditEvent).filter(
             AuditEvent.entity_type == "lifecycle_settings", AuditEvent.organization_id == org["id"]
         ).one()
-        assert event.detail == {"artefact_type": "pain_point", "required_states": ["triaged"]}
+        assert event.detail == {
+            "artefact_type": "pain_point", "required_states": ["triaged"],
+            "before": {"required_states": []}, "after": {"required_states": ["triaged"]},
+        }
     finally:
         db.close()
 

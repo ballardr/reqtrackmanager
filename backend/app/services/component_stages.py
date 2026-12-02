@@ -43,6 +43,7 @@ from app.models.requirement import Baseline, Requirement, RequirementVersion
 from app.models.stage_workflow import ComponentStageState, StageWorkflowPhase
 from app.models.user import User
 from app.schemas.principal import PrincipalRef
+from app.services import approval_policy
 from app.services.audit import log_event
 from app.services.principals import is_principal_member, principal_columns, principal_ref, validate_principal
 from app.services.project_hierarchy import get_project_chain_ids
@@ -50,7 +51,9 @@ from app.services.stage_workflows import (
     WorkflowConflict,
     apply_phase_move,
     effective_workflows,
+    may_lock_phases,
     phase_index,
+    phases_by_workflow,
     start_phase,
 )
 
@@ -226,7 +229,8 @@ def project_tracks(db: Session, project: Project) -> list[Track]:
         (r.component_id, r.stage_id): r
         for r in db.scalars(select(ComponentStageState).where(ComponentStageState.project_id == project.id)).all()
     }
-    starts = {s.id: start_phase(db, s.workflow_id).id for s in stages}
+    workflow_phases = phases_by_workflow(db, list({s.workflow_id for s in stages}))
+    starts = {s.id: workflow_phases[s.workflow_id][0].id for s in stages}
     phases = phase_index(db, set(starts.values()) | {s.phase_id for s in stages} | {r.phase_id for r in rows.values()})
     tracks: list[Track] = []
     for component in components:
@@ -334,12 +338,19 @@ def owner_of(state: ComponentStageState | None) -> PrincipalRef | None:
     return principal_ref(state.owner_type, state.owner_id) if state is not None else None
 
 
-def may_move_locked(db: Session, state: ComponentStageState | None, user_id: uuid.UUID, roles: set[ProjectRole] | frozenset[ProjectRole]) -> bool:
-    """True when the user may move the track into or out of a locked phase: a project manager, or a member of
-    the track's owner (a user, or a group by effective membership)."""
-    if ProjectRole.PROJECT_MANAGER in roles:
+def may_move_locked(
+    db: Session, state: ComponentStageState | None, user: User, project: Project,
+    roles: set[ProjectRole] | frozenset[ProjectRole],
+) -> bool:
+    """True when the user may move the track into or out of a locked phase: a project manager, someone the project's
+    approval policy names for requirements (`stage_workflows.may_lock_phases`), or a member of the track's owner (a user,
+    or a group by effective membership). Where only the policy's approvers may approve requirements, ownership of the
+    track does not admit: moving into a locked phase approves."""
+    if may_lock_phases(db, user, project, roles):
         return True
-    return is_principal_member(db, owner_of(state), user_id)
+    if approval_policy.restriction(db, project.id, "requirement") is not None:
+        return False
+    return is_principal_member(db, owner_of(state), user.id)
 
 
 def move_track(
@@ -363,7 +374,7 @@ def move_track(
     if state.not_applicable:
         raise WorkflowConflict("This stage is not applicable to the component, so its phase cannot change.")
     apply_phase_move(
-        db, project, stage, state, phase, actor, can_lock=may_move_locked(db, state, actor.id, roles),
+        db, project, stage, state, phase, actor, can_lock=may_move_locked(db, state, actor, project, roles),
         cascade_to_requirements=cascade_to_requirements, component_id=component.id,
     )
     return state

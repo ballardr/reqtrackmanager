@@ -1,18 +1,9 @@
 import { createElement } from "react";
 
-import { ProjectScoringSettings } from "../../components/ProjectScoringSettings";
-import { ScoringSchemeEditor } from "../../components/ScoringSchemeEditor";
 import type { TierAModuleDefinition } from "../types";
-import {
-  OrgRequestChannelsPanel, ProjectRequestChannelsPanel,
-} from "./FeedbackListPanels";
-import { CreateRequestDialog } from "./CreateRequestDialog";
-import { OrgRequestsPanel } from "./OrgRequestsPanel";
-import { ProjectRequestsPage } from "./ProjectRequestsPage";
-import { RequestDetailPage } from "./RequestDetailPage";
-import { SubmissionPolicyPanel } from "./SubmissionPolicyPanel";
 import { ORG_REQUEST_INBOX_SECTION_KEY } from "./orgResourceKeys";
 import { REQUEST_STATUS_LABEL } from "./types";
+import { lazyComponent } from "../../utils/lazyComponent";
 
 /**
  * Module: modules/product_feedback/module
@@ -33,6 +24,16 @@ import { REQUEST_STATUS_LABEL } from "./types";
  * module only names its scheme key), the project's submission setting, and the two classified lists (external systems,
  * request channels) through the shared type vocabulary panels.
  */
+
+const ProjectScoringSettings = lazyComponent(() => import("../../components/ProjectScoringSettings"), "ProjectScoringSettings");
+const ScoringSchemeEditor = lazyComponent(() => import("../../components/ScoringSchemeEditor"), "ScoringSchemeEditor");
+const OrgRequestChannelsPanel = lazyComponent(() => import("./FeedbackListPanels"), "OrgRequestChannelsPanel");
+const ProjectRequestChannelsPanel = lazyComponent(() => import("./FeedbackListPanels"), "ProjectRequestChannelsPanel");
+const CreateRequestDialog = lazyComponent(() => import("./CreateRequestDialog"), "CreateRequestDialog", { loading: () => null });
+const OrgRequestsPanel = lazyComponent(() => import("./OrgRequestsPanel"), "OrgRequestsPanel");
+const ProjectRequestsPage = lazyComponent(() => import("./ProjectRequestsPage"), "ProjectRequestsPage");
+const RequestDetailPage = lazyComponent(() => import("./RequestDetailPage"), "RequestDetailPage");
+const SubmissionPolicyPanel = lazyComponent(() => import("./SubmissionPolicyPanel"), "SubmissionPolicyPanel");
 const REQUEST_SCORING_SCHEME = "enhancement_request";
 
 /** The Product Feedback settings share one expandable entry in the project and organisation admin menus. */
@@ -81,6 +82,7 @@ export const moduleDefinition: TierAModuleDefinition = {
       key: "product-feedback-request-channels",
       label: "Request Channels",
       group: PRODUCT_FEEDBACK_ADMIN_GROUP,
+      delegates: { moduleRole: "feedback_list_admin" },
       render: ({ orgId }) => createElement(OrgRequestChannelsPanel, { orgId }),
     },
   ],

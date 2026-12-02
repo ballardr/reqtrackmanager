@@ -138,7 +138,7 @@ export function ProjectConnectionsPage({ chrome }: { chrome?: ArchitectureListCh
     },
   ];
 
-  const shown = useOptionalColumns("architecture_connections", columns);
+  const shown = useOptionalColumns("architecture_connections", columns, { projectId, artefactType: "architecture_connection", rows: connections, rowId: (c) => c.id });
 
   if (!projectId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;
@@ -187,7 +187,7 @@ export function ProjectConnectionsPage({ chrome }: { chrome?: ArchitectureListCh
             <FilterCheckbox label="Open only" checked={openOnly} onChange={setOpenOnly} />
             {folders.panel}
             <ProjectScopeFilter scope={projectScope} />
-            <TagFilterField projectId={projectId} filter={tagFilter} />
+            <TagFilterField projectId={projectId} artefactType="architecture_connection" filter={tagFilter} />
             <SortField list={listSort} columns={columns} />
             <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
           </FilterPanel>

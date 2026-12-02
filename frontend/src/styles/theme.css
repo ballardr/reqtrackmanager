@@ -323,10 +323,111 @@ textarea {
   height: var(--header-height);
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
   padding: 0 var(--space-6);
   position: sticky;
   top: var(--announcement-height);
   z-index: 20;
+}
+
+/* The bar has a fixed height, so nothing in it wraps: the organisation's title and the person's name give way (they are
+   text a person typed), and the controls keep their size. */
+.app-header__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  flex: 0 1 auto;
+  color: var(--color-header-text);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.app-header__brand img {
+  flex: none;
+  height: 24px;
+  max-width: 8rem;
+  object-fit: contain;
+}
+
+.app-header__title {
+  min-width: 0;
+}
+
+.app-header__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.app-header__account {
+  display: flex;
+  align-items: center;
+  color: var(--color-header-text);
+  text-decoration: none;
+}
+
+.app-header__account-icon {
+  display: none;
+}
+
+.app-header__name {
+  display: flex;
+  max-width: 14rem;
+  min-width: 0;
+}
+
+/* A narrow screen: smaller controls, and the account link shows an icon (its accessible name still says who). */
+@media (max-width: 560px) {
+  .app-header {
+    gap: var(--space-3);
+    padding: 0 var(--space-3);
+  }
+
+  .app-header__brand img {
+    max-width: 4rem;
+  }
+
+  .app-header__actions {
+    gap: var(--space-1);
+  }
+
+  .app-header__actions .btn {
+    padding-left: var(--space-3);
+    padding-right: var(--space-3);
+  }
+
+  .app-header__account {
+    justify-content: center;
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: var(--radius-md);
+  }
+
+  .app-header__account-icon {
+    display: block;
+    width: 1rem;
+    height: 1rem;
+  }
+
+  .app-header__name {
+    display: none;
+  }
+}
+
+/* The narrowest phones have no room for the title beside the controls: the logo stands for it, and the title stays the
+   link's accessible name. */
+@media (max-width: 370px) {
+  .app-header__title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 
 .app-header .btn {
@@ -2242,6 +2343,31 @@ a.figure-projects-link:hover {
   line-height: 1.2;
 }
 
+/* An audit event's recorded values: each key beside its value, nested ones indented, long text wrapping anywhere. */
+.audit-value {
+  display: grid;
+  grid-template-columns: minmax(6rem, 12rem) minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+}
+
+.audit-value dd,
+.audit-value dt {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.audit-value__list {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.audit-value__text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .activity-table__day {
   display: block;
 }
@@ -2728,11 +2854,14 @@ td:has(> .disclosure-toggle) {
   vertical-align: bottom;
 }
 
-/* `DirectoryTable`'s row-opening first-column control: a <button>
+/* `.link-button` is the same look for any button that navigates inside a page (the back control of a record header
+   that switches views itself), so it reads like the link a `to` back control draws.
+   `DirectoryTable`'s row-opening first-column control: a <button>
    (`onRowClick`) or <Link> (`rowHref`), styled identically so a row that opens a
    side panel and one that navigates read the same, matching the default
    `a { color: var(--color-primary) }` link look. */
-.directory-table-row-trigger {
+.directory-table-row-trigger,
+.link-button {
   background: none;
   border: none;
   padding: 0;
@@ -2748,6 +2877,13 @@ td:has(> .disclosure-toggle) {
    beyond it and stays at the left edge when the table scrolls sideways; a `hideBelow` column drops when the table is narrow. */
 .directory-table-floor {
   overflow-wrap: anywhere;
+}
+/* A table column is sized from its content, so a one-line name is capped there or it widens the whole table. */
+td .principal-badge .cell-text {
+  max-width: 14rem;
+}
+.directory-table--top td {
+  vertical-align: top;
 }
 td.directory-table-floor,
 th.directory-table-floor {
@@ -2903,6 +3039,14 @@ th.directory-table-floor {
   td {
     border-bottom: none;
     padding: 0.15rem 0.6rem;
+  }
+  /* The header row is hidden, so a stacked cell names its column (`DirectoryTable` sets `data-label`). */
+  td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--color-text-muted);
   }
   tr {
     border-bottom: 1px solid var(--color-border);
@@ -3354,6 +3498,61 @@ th.directory-table-floor {
   grid-column: 1 / -1;
 }
 
+/* A headed group of related settings (`HeadedSection`): a heading row, its body, and a rule above every group that follows
+   another. The title is one step below the card title (1.1rem) so the hierarchy reads at a glance. */
+.headed-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.headed-section + .headed-section {
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-5);
+}
+
+.headed-section__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.headed-section__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.headed-section__title > h3,
+.headed-section__title > h4 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.headed-section__title > h4 {
+  font-size: 0.95rem;
+}
+
+/* The gap of the body spaces its paragraphs, so an empty-state line sits close under the heading. */
+.headed-section__body p {
+  margin: 0;
+}
+
+.headed-section__actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
 /* A full-width rule between groups of fields (`FormDivider`); spans the row inside a `.form-grid`. */
 .form-divider {
   grid-column: 1 / -1;
@@ -3609,6 +3808,8 @@ th.directory-table-floor {
 
 /* The line under a record's title (badges, version, `RecordTags`): when the record has none of them the line leaves no gap. */
 .record-header__line:empty { display: none; }
+/* The height of a `.btn-sm`, the row's add button. */
+.record-tags--pending { height: 1.75rem; }
 
 /* A tag: the user's own colour (inline `--tag-colour`) marks the left edge; the label keeps the theme's text colour. */
 .tag-chip {

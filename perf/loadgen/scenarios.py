@@ -18,7 +18,7 @@ Design decisions:
 - `SCENARIOS` is the single registry; `perf/lib/catalog.py` (host side) lists the same names and a test keeps the
   two in step.
 
-Dependencies: locust.
+Dependencies: locust, gevent.
 """
 
 from __future__ import annotations
@@ -28,6 +28,7 @@ import io
 import random
 import uuid
 
+from gevent.lock import Semaphore
 from locust import HttpUser, constant, constant_throughput, task
 
 SEARCH_WORDS = ("controller", "sensor", "interface", "recover", "audit", "gateway", "firmware", "operator", "latency", "backup")
@@ -48,6 +49,38 @@ OVERVIEW_SPECS = [
 CAPACITY_TIMEOUT = 30
 #: The failure message of a request the server throttled on purpose; `run.py` reports these apart from failures.
 THROTTLED = "throttled"
+
+
+def _linked(artefact_type: str, direction: str = "outgoing", **extra) -> dict:
+    """A rule's link requirement: at least one link to a record of `artefact_type`."""
+    return {"op": "link", "direction": direction, "targets": [{"artefact_type": artefact_type}], **extra}
+
+
+#: The rules the traceability scenarios add to each project they act on, beside the dataset's own rule.
+_PERF_RULES = (
+    {"name": "Perf actions verify requirements", "source_type": "requirement", "level": "required",
+     "requires": _linked("requirement_action", "incoming", link_types={"mode": "untyped"})},
+    {"name": "Perf requirements have context", "source_type": "requirement", "level": "warning",
+     "requires": {"op": "any", "children": [_linked("decision"), _linked("pain_point"), _linked("requirement", "incoming")]}},
+    {"name": "Perf risks trace to requirements", "source_type": "risk", "level": "warning", "requires": _linked("requirement")},
+)
+
+
+def _column(artefact_type: str) -> dict:
+    """A matrix column reached from the one before by a link of any type, in either direction."""
+    return {"targets": [{"artefact_type": artefact_type}], "direction": "either"}
+
+
+#: The matrices the traceability scenarios add: depth (paths multiply), several record types, a grid and one level.
+_PERF_MATRICES = {
+    "Perf chain": {"rows": {"artefact_type": "requirement"}, "levels": [_column("requirement")] * 3},
+    "Perf across types": {"rows": {"artefact_type": "requirement"}, "levels": [_column("decision"), _column("risk"), _column("requirement")]},
+    "Perf grid": {"rows": {"artefact_type": "requirement"}, "levels": [_column("persona")]},
+    "Perf one level": {"rows": {"artefact_type": "requirement"}, "levels": [_column("requirement")]},
+}
+
+_SETUP: dict[str, dict] = {}
+_SETUP_LOCK = Semaphore()
 
 
 class PerfUser(HttpUser):
@@ -101,6 +134,10 @@ class PerfUser(HttpUser):
         """Record types this project has sampled records of (the manifest's `record_types`), except `exclude`."""
         samples = self.project.get("type_samples", {})
         return [t for t in self.environment.shared.record_types if samples.get(t) and t not in exclude]
+
+    def linkable(self, exclude: tuple = ()) -> list[str]:
+        """`typed` without the types that take no links."""
+        return [t for t in self.typed(exclude) if self.environment.shared.record_types[t].get("linkable", True)]
 
     def record_of(self, artefact_type: str) -> str:
         """A sampled record of the type."""
@@ -450,6 +487,379 @@ class ListsByType(_TypeReads):
     """Every record type's list, a record and its comments, equally weighted across the types the dataset holds."""
 
 
+class GovernanceHealth(PerfUser):
+    """Reading a project's governance health computed on demand (the default mode), which counts every governed type and
+    runs the enabled baseline checks as the caller, and its settings. The figure that sets the guidance in the health
+    settings (`ON_DEMAND_GUIDANCE_RECORDS`) is where this request leaves the list budget."""
+
+    wait_time = constant_throughput(1)
+
+    @task(4)
+    def health(self) -> None:
+        self.get(f"{self.base}/modules/traceability/health", "GET /projects/{id}/modules/traceability/health (on demand)", timeout=LONG_TIMEOUT)
+
+    @task(1)
+    def settings(self) -> None:
+        self.get(f"{self.base}/modules/traceability/health/settings", "GET /projects/{id}/modules/traceability/health/settings")
+
+
+class _Traceability(PerfUser):
+    """The shared setup of the traceability and governance scenarios: an organisation administrator and, once per
+    project, the rules, matrices and baseline policy the reads are measured against, written through the public API.
+
+    The setup is idempotent by name, so scenarios run one after another against one dataset share it.
+    """
+
+    abstract = True
+    needs_admin = True
+    wait_time = constant_throughput(1)
+
+    def on_start(self) -> None:
+        super().on_start()
+        try:
+            with _SETUP_LOCK:
+                if self.project["id"] not in _SETUP:
+                    _SETUP[self.project["id"]] = self._configure()
+            self.setup = _SETUP[self.project["id"]]
+            self.prepare()
+        except Exception as exc:
+            self.environment.shared.setup_failure = repr(exc)
+            raise
+
+    def prepare(self) -> None:
+        """A scenario's own setup after the shared one."""
+
+    @property
+    def trace(self) -> str:
+        """The project's traceability API prefix."""
+        return f"{self.base}/modules/traceability"
+
+    def _checked(self, response):
+        """The JSON body of a setup request; a failed one stops the scenario rather than measuring an unset project."""
+        if response.status_code >= 400:
+            raise RuntimeError(f"setup failed with {response.status_code}: {response.text[:200]}")
+        return response.json() if response.content else None
+
+    def _setup_get(self, path: str):
+        return self._checked(self.client.get(path, name="setup: read", timeout=LONG_TIMEOUT))
+
+    def _configure(self) -> dict:
+        """Writes what is missing of the project's rules, matrices and baseline policy.
+
+        Returns:
+            `{"rules": {name: id}, "matrices": {name: id}, "locked_phase": (stage id, phase id) or None}`.
+        """
+        rules = {r["name"]: r["id"] for r in self._setup_get(f"{self.trace}/rules")["rules"]}
+        for body in _PERF_RULES:
+            if body["name"] not in rules:
+                created = self._checked(self.client.post(f"{self.trace}/rules", json=body, name="setup: write"))
+                rules[body["name"]] = created["id"]
+        matrices = {m["name"]: m["id"] for m in self._setup_get(f"{self.trace}/matrices")["matrices"]}
+        for name, definition in _PERF_MATRICES.items():
+            if name not in matrices:
+                created = self._checked(
+                    self.client.post(f"{self.trace}/matrices", json={"name": name, "definition": definition}, name="setup: write")
+                )
+                matrices[name] = created["id"]
+        policy = self._setup_get(f"{self.trace}/baseline-policy")
+        fields = [f["key"] for f in policy["field_options"].get("requirement", [])]
+        self._checked(self.client.put(
+            f"{self.trace}/baseline-policy", name="setup: write", timeout=LONG_TIMEOUT,
+            json={"settings": {
+                "applies_to_stage": True, "applies_to_manual": True, "approval_checks": "manual", "notify_managers": False,
+                "checks": ["traceability:required_fields", "traceability:required_approvals", "traceability:traceability_rules"],
+                "required_fields": [{"artefact_type": "requirement", "field_key": key} for key in fields[:2]],
+            }},
+        ))
+        return {"rules": rules, "matrices": matrices, "locked_phase": self._locked_phase()}
+
+    def _locked_phase(self) -> tuple[str, str] | None:
+        """A stage of the project and a locked phase of its workflow, for the refused stage baseline."""
+        workflows = {w["id"]: w for w in self._setup_get(f"{self.base}/stage-workflows")}
+        for stage in self._setup_get(f"{self.base}/stages"):
+            for phase in workflows.get(stage["workflow_id"], {}).get("phases", []):
+                if phase["kind"] == "locked" and phase["id"] != stage["phase_id"]:
+                    return stage["id"], phase["id"]
+        return None
+
+    def sample(self, count: int) -> str:
+        """`record_id=` query parameters naming `count` requirements (fewer when the sample is smaller)."""
+        ids = self.project["requirement_sample"]
+        return "&".join(f"record_id={i}" for i in random.sample(ids, min(count, len(ids))))
+
+    def record_status_of(self, requirement_id: str, name: str) -> None:
+        """A requirement's status. The dataset archives a few requirements, and an archived record has none (404)."""
+        self.expect("GET", f"{self.trace}/status/requirement/{requirement_id}", name, (200, 404))
+
+    def expect(self, method: str, path: str, name: str, statuses: tuple[int, ...], **kwargs):
+        """A request whose designed answer is one of `statuses` (a refusal is the path being measured)."""
+        with self.client.request(method, path, name=name, catch_response=True, timeout=LONG_TIMEOUT, **kwargs) as response:
+            if response.status_code in statuses:
+                response.success()
+            else:
+                response.failure(f"{response.status_code}: {response.text[:120]}")
+            return response
+
+
+class TraceabilityStatus(_Traceability):
+    """The reads behind a requirement list that shows traceability: the page, its statuses and link columns, a record's
+    leaf results, the orphan filter, and the whole type's status."""
+
+    @task(4)
+    def page_status(self) -> None:
+        self.get(f"{self.trace}/status/requirement?{self.sample(50)}", "GET traceability status (page of 50)")
+
+    @task(4)
+    def page_columns(self) -> None:
+        self.get(f"{self.base}/records/requirement/extensions?{self.sample(50)}", "GET records extensions (page of 50)")
+
+    @task(1)
+    def many_columns(self) -> None:
+        self.get(
+            f"{self.base}/records/requirement/extensions?{self.sample(500)}", "GET records extensions (500 records)",
+            timeout=LONG_TIMEOUT,
+        )
+
+    @task(4)
+    def record_status(self) -> None:
+        self.record_status_of(self.requirement_id(), "GET traceability status (record)")
+
+    @task(2)
+    def hub_status(self) -> None:
+        self.record_status_of(self.hub_id(), "GET traceability status (hub record)")
+
+    @task(3)
+    def orphans(self) -> None:
+        self.get(f"{self.base}/requirements?record_filter=orphans&limit=50", "GET requirements (orphans filter, page)", timeout=LONG_TIMEOUT)
+
+    @task(2)
+    def status_table(self) -> None:
+        self.get(f"{self.trace}/status/requirement?limit=100", "GET traceability status (table page)", timeout=LONG_TIMEOUT)
+
+    @task(1)
+    def status_table_filtered(self) -> None:
+        self.get(
+            f"{self.trace}/status/requirement?limit=100&status=incomplete", "GET traceability status (filtered, whole type)",
+            timeout=LONG_TIMEOUT,
+        )
+
+    @task(1)
+    def type_status(self) -> None:
+        self.get(f"{self.trace}/status/requirement", "GET traceability status (whole type)", timeout=LONG_TIMEOUT)
+
+    @task(1)
+    def exceptions(self) -> None:
+        self.get(f"{self.trace}/exceptions?open_only=true", "GET traceability exceptions (list)", timeout=LONG_TIMEOUT)
+
+
+class TraceabilityMatrix(_Traceability):
+    """Matrix views at depth and breadth and the coverage view, all generated from the links on each request."""
+
+    wait_time = constant(1)
+
+    def _view(self, name: str, query: str, label: str) -> None:
+        matrix_id = self.setup["matrices"][name]
+        self.get(f"{self.trace}/matrices/{matrix_id}/view?{query}", f"GET matrix view ({label})", timeout=LONG_TIMEOUT)
+
+    @task(3)
+    def chain(self) -> None:
+        self._view("Perf chain", "layout=chain&limit=100", "chain, depth 3")
+
+    @task(2)
+    def chain_deep_page(self) -> None:
+        self._view("Perf chain", "layout=chain&limit=100&offset=5000", "chain, deep page")
+
+    @task(2)
+    def across_types(self) -> None:
+        self._view("Perf across types", "layout=chain&limit=100", "chain, across types")
+
+    @task(2)
+    def grid(self) -> None:
+        self._view("Perf grid", "layout=grid&limit=100", "grid")
+
+    @task(1)
+    def coverage(self) -> None:
+        for part in ("types", "matrices"):  # as the Coverage tab asks for them
+            self.get(f"{self.trace}/coverage?include={part}", f"GET traceability coverage ({part})", timeout=LONG_TIMEOUT)
+
+
+class TraceabilityMatrixExport(_Traceability):
+    """Matrix files, which unlike a page enumerate every row. A matrix too large for one file is refused with 413."""
+
+    wait_time = constant(1)
+
+    def _export(self, name: str, layout: str, label: str) -> None:
+        matrix_id = self.setup["matrices"][name]
+        self.expect(
+            "GET", f"{self.trace}/matrices/{matrix_id}/export?layout={layout}&format=csv", f"GET matrix export ({label})", (200, 413),
+        )
+
+    @task(1)
+    def chain(self) -> None:
+        self._export("Perf one level", "chain", "chain csv")
+
+    @task(1)
+    def grid(self) -> None:
+        self._export("Perf grid", "grid", "grid csv")
+
+    @task(1)
+    def deep_chain(self) -> None:
+        self._export("Perf chain", "chain", "deep chain csv")
+
+
+class TraceabilityChanges(_Traceability):
+    """Writes the traceability rules react to: a link made and the status read after it, an exception request, and an
+    approval the project's checks refuse."""
+
+    def prepare(self) -> None:
+        options = self._setup_get(f"{self.base}/artefacts/requirement/{self.requirement_id()}/link-types?other_type=requirement")
+        self.option = options[0] if options else None
+
+    @task(3)
+    def link_then_status(self) -> None:
+        if self.option is None:
+            return
+        source, target = random.sample(self.project["requirement_sample"], 2)
+        links = f"{self.base}/artefacts/requirement/{source}/links"
+        body = {"link_type_id": self.option["link_type_id"], "direction": self.option["direction"],
+                "other_type": "requirement", "other_id": target}
+        with self.client.post(links, json=body, name="POST link (for status)", catch_response=True) as made:
+            if made.status_code in (400, 409):
+                made.success()  # already linked, or the record is locked: not a fault
+                return
+            if made.status_code != 201:
+                made.failure(f"{made.status_code}: {made.text[:120]}")
+                return
+        self.record_status_of(source, "GET traceability status (after link change)")
+        self.client.delete(f"{links}/{made.json()['id']}", name="DELETE link (for status)")
+
+    @task(2)
+    def request_exception(self) -> None:
+        rule_id = self.setup["rules"]["Perf actions verify requirements"]
+        self.expect(
+            "POST", f"{self.trace}/exceptions", "POST traceability exception request", (201, 409, 422),  # 422: an archived sample
+            json={"artefact_type": "requirement", "artefact_id": self.requirement_id(), "rule_id": rule_id,
+                  "reason": "Requested by the load generator."},
+        )
+
+    @task(2)
+    def refused_approval(self) -> None:
+        self.expect(
+            "POST", f"{self.base}/requirements/{self.requirement_id()}/approve", "POST requirement approve (checked)",
+            (200, 403, 404, 409), json={},
+        )
+
+
+class TraceabilityBaseline(_Traceability):
+    """The baseline checks over a whole project: both previews, and a manual and a stage baseline the checks refuse
+    (nothing is stored)."""
+
+    wait_time = constant(1)
+
+    @task(1)
+    def preview_manual(self) -> None:
+        self.get(f"{self.trace}/baseline-checks?kind=manual", "GET baseline checks preview (manual)", timeout=LONG_TIMEOUT)
+
+    @task(1)
+    def preview_stage(self) -> None:
+        if self.setup["locked_phase"]:
+            stage_id, _ = self.setup["locked_phase"]
+            self.get(
+                f"{self.trace}/baseline-checks?kind=stage&stage_id={stage_id}", "GET baseline checks preview (stage)",
+                timeout=LONG_TIMEOUT,
+            )
+
+    @task(1)
+    def refused_manual(self) -> None:
+        self.expect(
+            "POST", f"{self.base}/baselines", "POST baseline (manual, refused)", (409,),
+            json={"label": f"Perf refused {uuid.uuid4().hex[:8]}"},
+        )
+
+    @task(1)
+    def refused_stage(self) -> None:
+        if self.setup["locked_phase"]:
+            stage_id, phase_id = self.setup["locked_phase"]
+            self.expect(
+                "POST", f"{self.base}/stages/{stage_id}/transition", "POST stage transition (refused baseline)", (409,),
+                json={"phase_id": phase_id},
+            )
+
+
+class GovernanceHealthChecks(_Traceability):
+    """On-demand governance health with every baseline check enabled: what a project that blocks on checks reads."""
+
+    wait_time = constant(1)
+
+    def prepare(self) -> None:
+        self._checked(self.client.put(f"{self.trace}/health/settings", json={"mode": "on_demand"}, name="setup: write"))
+
+    @task
+    def health(self) -> None:
+        self.get(f"{self.trace}/health", "GET governance health (on demand, checks)", timeout=LONG_TIMEOUT)
+
+
+class GovernanceHealthSnapshot(_Traceability):
+    """Reading a stored governance health snapshot, and recomputing it, with every baseline check enabled."""
+
+    def prepare(self) -> None:
+        self._checked(self.client.put(
+            f"{self.trace}/health/settings", name="setup: write",
+            json={"mode": "snapshot_interval", "interval_hours": 24, "checks_runner_id": self.persona["user_id"]},
+        ))
+        self.expect("POST", f"{self.trace}/health/refresh", "setup: refresh", (200, 409))
+
+    @task(9)
+    def read(self) -> None:
+        self.get(f"{self.trace}/health", "GET governance health (snapshot)")
+
+    @task(1)
+    def refresh(self) -> None:
+        self.expect("POST", f"{self.trace}/health/refresh", "POST governance health refresh (checks)", (200, 409))
+
+
+class TraceabilityCrossProject(_Traceability):
+    """A parent project's traceability over its descendants (a nested breadth profile)."""
+
+    needs_nested_root = True
+    wait_time = constant(1)
+
+    @task(2)
+    def statuses(self) -> None:
+        self.get(
+            f"{self.trace}/status/requirement?project_scope=children&limit=100",
+            "GET traceability status (table page, project_scope=children)", timeout=LONG_TIMEOUT,
+        )
+
+    @task(1)
+    def statuses_filtered(self) -> None:
+        self.get(
+            f"{self.trace}/status/requirement?project_scope=children&limit=100&status=incomplete",
+            "GET traceability status (filtered, whole type, project_scope=children)", timeout=LONG_TIMEOUT,
+        )
+
+    @task(2)
+    def matrix(self) -> None:
+        matrix_id = self.setup["matrices"]["Perf chain"]
+        self.get(
+            f"{self.trace}/matrices/{matrix_id}/view?layout=chain&limit=100&project_scope=children",
+            "GET matrix view (project_scope=children)", timeout=LONG_TIMEOUT,
+        )
+
+    @task(2)
+    def coverage(self) -> None:
+        for part in ("types", "matrices"):
+            self.get(f"{self.trace}/coverage?include={part}", f"GET traceability coverage (parent project, {part})", timeout=LONG_TIMEOUT)
+
+    @task(2)
+    def record(self) -> None:
+        self.record_status_of(self.hub_id(), "GET traceability status (parent hub record)")
+
+    @task(1)
+    def columns(self) -> None:
+        self.get(f"{self.base}/records/requirement/extensions?{self.sample(50)}", "GET records extensions (parent, page of 50)")
+
+
 class _LinkReads(PerfUser):
     """The link system's reads across types: the graph from a hub or an ordinary record at depth 1 to 3, link candidates
     and the browse step for a type pair, the link types a record offers, and the activity timeline (which reads the
@@ -459,21 +869,21 @@ class _LinkReads(PerfUser):
 
     @task(4)
     def graph_from_hub(self) -> None:
-        types = self.typed(exclude=())
+        types = self.linkable()
         if types:
             t, depth = random.choice(types), random.choice((1, 2, 3))
             self.get(f"{self.base}/artefacts/{t}/{self.hub_of(t)}/link-graph?depth={depth}", f"GET link-graph depth={depth} (hub)")
 
     @task(2)
     def graph_from_record(self) -> None:
-        types = self.typed(exclude=())
+        types = self.linkable()
         if types:
             t = random.choice(types)
             self.get(f"{self.base}/artefacts/{t}/{self.record_of(t)}/link-graph?depth=2", "GET link-graph depth=2 (record)")
 
     @task(3)
     def candidates(self) -> None:
-        types = self.typed(exclude=())
+        types = self.linkable()
         if len(types) > 1:
             t, other = random.sample(types, 2)
             self.get(
@@ -483,14 +893,14 @@ class _LinkReads(PerfUser):
 
     @task(2)
     def browse(self) -> None:
-        types = self.typed(exclude=())
+        types = self.linkable()
         if len(types) > 1:
             t, other = random.sample(types, 2)
             self.get(f"{self.base}/artefacts/{t}/{self.record_of(t)}/link-browse?other_type={other}", f"GET link-browse ({other})")
 
     @task(1)
     def link_types(self) -> None:
-        types = self.typed(exclude=())
+        types = self.linkable()
         if types:
             t = random.choice(types)
             self.get(f"{self.base}/artefacts/{t}/{self.record_of(t)}/link-types?other_type=requirement", "GET link-types")
@@ -525,7 +935,7 @@ class LinksMixed(_LinkReads):
 
     @task(2)
     def link_and_unlink(self) -> None:
-        types = self.typed(exclude=("requirement",))
+        types = self.linkable(exclude=("requirement",))
         if not types:
             return
         t = random.choice(types)
@@ -718,4 +1128,13 @@ SCENARIOS: dict[str, type[PerfUser]] = {
     "import_preview_by_type": ImportPreviewByType,
     "org_bundle_export": OrgBundleExport,
     "capacity_mixed": CapacityMixed,
+    "governance_health": GovernanceHealth,
+    "traceability_status": TraceabilityStatus,
+    "traceability_matrix": TraceabilityMatrix,
+    "traceability_matrix_export": TraceabilityMatrixExport,
+    "traceability_changes": TraceabilityChanges,
+    "traceability_baseline": TraceabilityBaseline,
+    "governance_health_checks": GovernanceHealthChecks,
+    "governance_health_snapshot": GovernanceHealthSnapshot,
+    "traceability_cross_project": TraceabilityCrossProject,
 }

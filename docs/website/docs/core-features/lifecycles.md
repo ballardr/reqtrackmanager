@@ -23,6 +23,10 @@ flowchart LR
 | Guiding Principle | Proposed |
 | Risk | Treatment planned, Treatment in progress |
 | Enhancement request | Under review |
+| Requirement | Reviewed |
+| Project stage, Component stage | Review (the kind of phase; a workflow's own phase names are unchanged) |
+| Element, Connection, Diagram, State machine diagram (Architecture) | Proposed |
+| Compliance requirement assessment | Pending approval (the submit-for-approval step) |
 
 A start state, an end state, a state outside the main path (Rejected, Withdrawn, Retired) and an **approval** state (Approved) are never optional. With the review steps of a Decision turned off, it goes from Draft to Approved through the same approval dialog, and only a person who holds the approval permission can do it.
 
@@ -48,6 +52,8 @@ An organisation administrator opens **Organisation administration, Lifecycles** 
 
 To let one project keep its own choice, select **Exempt a project** under the type, choose the project and, if its nested projects are exempt too, **Include nested projects**. Removing the exemption makes the requirement bind the project again.
 
+An organisation can also require states, forbid skipping steps and require a stage workflow through a [governance profile](../modules/traceability-governance-module/lifecycle-and-approval-policies.md#lifecycle-policy), which can be Enforced, a Default or Opt-in, and a project's page names the profile behind each requirement.
+
 ## Skipping steps on one record
 
 Sometimes one record needs to move past steps the project keeps on, without changing the project's settings. Skipping is **off by default**.
@@ -68,7 +74,9 @@ flowchart LR
 
 ## Who may approve: the creator or another person
 
-Some steps need an approval: a change request, a requirement, a Decision, a Risk acceptance, and a Strategy, Future State or Guiding Principle. By default the person who created a record may approve it if they hold the approval permission, so a team of one can work. The record then shows a **Self-approved** badge, and the history records the approval as made by its creator.
+Some steps need an approval: a change request, a requirement, a Decision, a Risk acceptance, a Compliance requirement assessment, a Pain Point acceptance, and a Strategy, Future State or Guiding Principle. By default the person who created a record may approve it if they hold the approval permission, so a team of one can work. The record then shows a **Self-approved** badge, and the history records the approval as made by its creator.
+
+A **traceability exception** is stricter, because it waives a rule. Of the people who raised or requested it, only an organisation administrator may approve it, and always with a comment. The same settings can require another person even of an administrator.
 
 A project administrator can change this under **Project administration, Lifecycles, Approval**. Each record type with an approval step has three choices:
 

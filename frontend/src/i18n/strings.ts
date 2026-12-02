@@ -38,6 +38,8 @@ const en = {
       comment_added: "New comment on a followed item",
       requirement_review_due: "{Requirement} review due",
       stage_review_auto_approved: "{Stage} review deadline passed — auto-approved",
+      stage_review_deadline: "{Stage} review deadline approaching",
+      stage_baseline_refused: "{Stage} approval refused by a baseline check",
       stage_phase_upcoming: "{Stage} phase starting soon",
       stage_phase_overdue: "{Stage} phase overdue",
       stage_phase_completed: "{Stage} phase completed",
@@ -269,6 +271,8 @@ const en = {
     allRoles: "All roles",
     stagePhaseKindLabel: "{Stage} phase kind",
     allStages: "All {stage} phase kinds",
+    moduleInUse: "Module in use",
+    anyModule: "Any module",
     allOrganisations: (orgPlural: string) => `All ${orgPlural.toLowerCase()}`,
     requirementCount: "{Requirements}",
     organisation: (orgCap: string) => orgCap,
@@ -377,6 +381,7 @@ const en = {
     unlinkActionViaChangeRequestConfirm:
       "This {requirement} is approved — unlinking an action requires a change request. The action itself is not affected either way; it just stops appearing on this {requirement}'s Actions card once approved.",
     noLinkedActions: "No actions linked yet.",
+    linkedActionMenuLabel: (action: string) => `Actions for ${action}`,
     attachments: "Attachments",
     subscribe: "Subscribe",
     unsubscribe: "Unsubscribe",
@@ -421,6 +426,11 @@ const en = {
     changedBy: "Changed by",
     targetVersion: "Target version",
     level: "Level",
+    type: "Type",
+    noType: "No type",
+    allTypes: "All types",
+    sortType: "Type",
+    typeFilterHelp: "Shows only the {requirements} of the chosen type. A type is shown by its name, so the filter also matches the same type in related projects.",
     attachmentsLockedNotice: "This {requirement} is approved — new attachments must be added via a {changeRequest}.",
     created: "{Requirement} created",
     // Create-modal step 2 attaches files; links are chosen in step 1.
@@ -780,6 +790,15 @@ const en = {
     // SidePanel-specific additions.
     groupDetails: (name: string) => `${name} details`,
     groupRoleAtTop: "Group role",
+    requiredGroupBadge: "Required",
+    requiredGroupTooltip: (names: string) =>
+      `Required by ${names}. It cannot be deleted, and the roles it was given cannot be changed, in the {project}.`,
+    requiredGroupRolesLocked: "Set by what requires this group.",
+    customRoleGrantNotAllowed: "Granting a custom role needs an organisation administrator or the right to grant roles.",
+    moduleRolesSection: "Module roles",
+    customRolesSection: "Custom roles",
+    groupExtraRoles: "Module and custom roles",
+    groupExtraRolesFor: (name: string) => `Module and custom roles of ${name}`,
     deleteGroup: "Delete group",
     deleteGroupTitle: (name: string) => `Delete "${name}"?`,
     deleteGroupMessage: "This removes the group and every membership under it. Direct roles and other groups' memberships are unaffected. This cannot be undone.",
@@ -945,6 +964,23 @@ const en = {
     skippedTitle: "Files that were not used",
     skippedHint: "Each file the scan skipped, and why.",
     pdfNote: "PDF reports always use the real font. Word and OpenDocument files name it, so a reader without it sees a similar font.",
+  },
+  // The warnings shown before a module that is in use is switched off (`components/ModuleUseWarning`).
+  moduleUse: {
+    switchOffTitle: (what: string) => `Switch off ${what}?`,
+    switchOffConfirm: "Switch off",
+    keptOn: (what: string, label: string, names: string[]) =>
+      `${what} is kept on in {projects} by the ${label}${names.length === 1 ? "" : "s"} ${names.join(", ")}. Switching it off here stops ${names.length === 1 ? "it" : "them"} applying.`,
+    inUse: (count: number) => (count === 1 ? "1 {project} uses it." : `${count} {projects} use it.`),
+    showProjects: (count: number) => `Show ${count} ${count === 1 ? "{project}" : "{projects}"} (opens in a new tab)`,
+    showProjectsOf: (count: number, of: string) => `Show ${count} ${count === 1 ? "{project}" : "{projects}"} of ${of} (opens in a new tab)`,
+    serverTitle: "Module in use",
+    serverIntro: "This change switches off a module that is in use.",
+    serverConfirm: "Apply change",
+    lossesLabel: "Affected by the change",
+    activeUse: (name: string, moduleName: string) => `${name} has active use of ${moduleName}.`,
+    more: (count: number) => `And ${count} more.`,
+    checking: "Checking current use…",
   },
   serverModules: {
     title: "Modules",
@@ -2001,6 +2037,10 @@ const en = {
     title: "Columns",
     alwaysOn: "This column is always shown",
     reset: "Show the default columns",
+  },
+  recordLinks: {
+    records: "records",
+    notShown: (count: number) => `+${count} not shown`,
   },
   folderTreeList: {
     nameHeader: "Name",
@@ -3070,6 +3110,41 @@ const en = {
       deleteConfirm: "Delete",
     },
   },
+  orgAuditLog: {
+    heading: "Audit log",
+    headingHelp:
+      "The configuration and control changes of the organisation: profiles and their policy, settings, roles, groups and membership, and the exemptions, choices and hidden defaults that name a project. A project's record activity is in that project's history.",
+    tableLabel: "Organisation audit log",
+    exportLabel: "Organisation audit log",
+    exportNote: "Names and addresses are included only where the organisation allows personal data in exports and you may export it.",
+    columnTime: "Time",
+    columnType: "Type",
+    columnAction: "Action",
+    columnSubject: "Subject",
+    columnProject: "Project",
+    columnPerson: "Person",
+    type: "Type",
+    allTypes: "All types",
+    action: "Action",
+    allActions: "All actions",
+    empty: "No events recorded.",
+    emptyFiltered: "No events match these filters.",
+    clearFilters: "Clear filters",
+    loadFailed: "The audit log",
+    detailTitle: "Audit event",
+    recordIdentifier: "Record identifier",
+    before: "Before",
+    after: "After",
+    otherDetails: "Other details",
+    none: "None",
+    yes: "Yes",
+    no: "No",
+    help: {
+      type: "The kind of thing changed. Only types the log holds are listed; several may be chosen.",
+      action: "What was done. Only actions the log holds are listed; several may be chosen.",
+      person: "Shows only what these people did. A group stands for its current members, including members of groups nested in it.",
+    },
+  },
   history: {
     title: "{Project} history",
     since: "From",
@@ -3295,6 +3370,11 @@ const en = {
     addFailed: "Could not add this link.",
     removeFailed: "Could not remove this link.",
     removeLabel: (phrase: string, target: string) => `Remove link: ${phrase} ${target}`,
+    confirmAction: "Confirm link",
+    confirmLabel: (phrase: string, target: string) => `Confirm link: ${phrase} ${target}`,
+    confirmed: "Link confirmed.",
+    confirmFailed: "Could not confirm this link.",
+    rowActionsLabel: (phrase: string, target: string) => `Actions for link: ${phrase} ${target}`,
     quick: {
       label: "Link to",
       placeholder: "Search any record by code or title…",
@@ -3587,6 +3667,7 @@ const en = {
     typeOf: (label: string, module: string) => (module ? `${label} (${module})` : label),
     pathPreview: "Path in this project",
     requiredByOrganisation: "Required by the organisation",
+    requiredByProfiles: (names: string[]) => `Required by governance profile: ${names.join(", ")}`,
     requiredReason: "The organisation requires this state, so it stays on in every project of the organisation.",
     exempt: "Exempt from the organisation's requirement",
     inheritedParent: "Inherited from parent project",
@@ -3608,6 +3689,7 @@ const en = {
     allowSkip: "Allow skipping steps",
     forbidSkip: "Do not allow skipping steps",
     skipBannedByOrganisation: "Not allowed by the organisation",
+    skipBannedByProfiles: (names: string[]) => `Not allowed by governance profile: ${names.join(", ")}`,
     skipExempt: "Exempt from the organisation's ban on skipping steps",
     skipInherited: "Inherited from parent project",
     skipExemptTitle: "Exempt a project from the ban on skipping steps",
@@ -3622,6 +3704,9 @@ const en = {
     separate: "Separate approver required",
     creatorWithComment: "Submitter may approve, with a comment",
     byDefault: "Default: submitter may approve",
+    /** Project panel options of a type whose self-approval is limited to organisation administrators. */
+    orgAdminWithComment: "Organisation administrator who submitted it may approve, with a comment",
+    byDefaultOrgAdmin: "Default: organisation administrator who submitted it may approve",
     followParent: "Follow parent project",
     /** Organisation panel options. */
     projectDecides: "Project decides",
@@ -3633,7 +3718,7 @@ const en = {
     /** Record pages. */
     selfApproved: "Self-approved",
     selfApprovedHelp: (name: string | null, when: string | null) =>
-      `Approved by its creator${name ? `, ${name}` : ""}${when ? ` on ${when}` : ""}.`,
+      `Approved by its submitter${name ? `, ${name}` : ""}${when ? ` on ${when}` : ""}.`,
     needsOtherApprover: "A separate approver is required and you created this record, so a different person must approve it.",
   },
   lifecycle: {
@@ -3861,6 +3946,8 @@ const en = {
     textWarning: "The name is hard to read in this colour on the band.",
   },
   help: {
+    projectGroupExtraRoles:
+      "Roles of switched-on modules and custom {project} roles that every member of the group holds, beside its project roles. A custom role needs the right to grant roles.",
     watchers: "User: notified of every new comment on this record.\nGroup: every member who can view this project is notified of every new comment.\nA person who chose Subscribe in the record menu is listed here too.",
     logoBand: "The colour of the band behind the logo.\nLogin page: the band across the top of the sign-in card, behind the logo and the name.\nEmail: the header of every outgoing email.\nReports: the logo is drawn on a plate of this colour. Reports are unchanged until a colour is chosen.\nWhen no colour is chosen the colour of the top bar is used.",
     serverFooterPosition: "Where the footer of the signed-out pages (sign in, sign up, password reset) sits.\nAfter the content: directly below the sign-in card.\nBottom of the page: at the bottom edge of the window. When the window is shorter than the page the footer follows the content.\nAn organisation may choose its own position for its sign-in page.",
@@ -3966,6 +4053,7 @@ const en = {
     lifecyclesProject: "A lifecycle is the path a record follows, for example a Pain Point from Submitted to Closed. Clear a state this project does not use and a record moves straight past it.\nOnly record types with a state that can be turned off are listed, and only for modules enabled in this project. Approval states, the first and last state, and states such as Rejected or Retired are never optional, so Requirements and Change requests are not listed.\nThe organisation can require a state for every project, which locks it here. A nested project uses its parent project's choice until it sets its own.",
     lifecyclesOrganization: "A lifecycle is the path a record follows, for example a Decision from Draft to Approved. Require a state and no project of the organisation can turn it off; a project that had turned it off uses it again from then on, and its records are not changed.\nOnly record types with a state that can be turned off are listed, for modules enabled in this organisation. Approval states are never optional.\nAn exempt project keeps its own choice for that record type.",
     lifecycleStates: "Turn off a state this project does not use. A record then moves past it: for example a Pain Point goes from Submitted straight to Accepted. A record already in a turned-off state can still be opened, edited and moved on, and turning the state back on restores it.\nA state marked Required is required by the organisation and cannot be turned off here.\nApproval states are never optional, so the approver's permission and comment still apply.",
+    definitionSharing: (label: string) => `Whether child projects that may not define their own ${label} can take this project's.\nOn: they can, where the organisation also lets them inherit.\nOff: they take none from this project.\nChild projects that may define their own are not affected.`,
     lifecycleSkip: "Allow a record of this project to be moved past the steps between its state and a later one, with a reason that is recorded in its history.\nA record can skip only steps that the person moving it may carry out themselves, never a step that needs an approval, and never a step the organisation requires.\nOff by default. The organisation can forbid it for all its projects.",
     lifecycleSkipForbidden: "No project of the organisation may skip steps, whatever its own setting. A project listed under Exempt projects is not bound by this.",
     lifecycleSkipTarget: "The later step the record moves to. Each option names the steps it passes over. The permission to carry out each of those steps, and the target's own permission, are checked when you save.",
@@ -3974,6 +4062,8 @@ const en = {
     lifecycleExemptProject: "The project that the requirement, or the ban on skipping steps, does not bind. Its own choice applies again.",
     lifecycleIncludeChildren: "Off: only this project is exempt.\nOn: its nested child projects are exempt too, including projects added to it later.",
     approvalSeparationProject: "Whether the person who created a record may also approve it.\nDefault: the creator may approve without a comment. A nested project follows its parent project's choice.\nSubmitter may approve, with a comment: the creator may approve, and each such approval needs a comment.\nSeparate approver required: another person with the approval permission must approve the record.\nA record approved by its creator is marked Self-approved and the approval is recorded in its history. If the organisation requires a separate approver, this cannot be changed here.",
+    approvalSeparationProjectOrgAdmins: "Whether an organisation administrator who submitted a record may also approve it. Nobody else may approve a record they submitted.\nDefault: they may, with a comment. A nested project follows its parent project's choice.\nOrganisation administrator may approve, with a comment: the same, chosen for this project.\nSeparate approver required: another person must approve, administrators included.\nA record approved by its submitter is marked Self-approved and the approval is recorded in its history.",
+    approvalSeparationOrganizationOrgAdmins: "Whether every project of the organisation needs a separate approver for this record type.\nProject decides: each project chooses; by default only an organisation administrator may approve a record they submitted, with a comment.\nRequired for every project: nobody may approve a record they submitted, and a project cannot relax it. A project listed under Exempt projects is not bound by the requirement.",
     approvalSeparationOrganization: "Whether every project of the organisation needs a separate approver for this record type.\nProject decides: each project chooses; by default the creator may approve.\nRequired for every project: the creator may never approve their own record, and a project cannot relax it. A project listed under Exempt projects is not bound by the requirement.",
     requirementAliasMode: "Allowed: a requirement can be placed in further components and categories, each with a code of its own.\nDisabled: no new further places can be added; the ones that exist keep working and can be made independent.\nA project follows its parent project, then the organisation, until it sets its own value.\nA project that relies on traceability matrices and coverage figures reads them most clearly with one code per requirement: choose Disabled.",
     recordComponents: "The components and categories this record belongs to, for example Hardware or Hardware / Cooling. A record can belong to several, and every list can be filtered by them.",
@@ -3999,6 +4089,8 @@ const en = {
     // Requirements and change requests
     requirementLevel: "How binding the {requirement} is: a Requirement must be met, a Recommended one should be met unless there is a reason not to, and an Optional one is nice to have.",
     requirementTargetVersion: "The release this {requirement} is planned for. Leave it empty while that is undecided.",
+    requirementTypeRank: "The type's priority as a whole number: 1 is the highest and a larger number is lower. Types with the same rank are peers, and a type with no rank sorts last. Lists, exports and reports can order by it. In a project, leave it empty to use the organisation's rank.",
+    requirementType: "What kind of {requirement} this is, for example Business, Stakeholder or Project, from the list the project offers. The type is part of the {requirement}'s content, so changing it once the {requirement} is approved needs a {changeRequest}. Leave it empty while undecided.",
     requirementClarification: "Extra detail that explains how to read or apply the {requirement} without changing what it requires, such as an interpretation or an example.",
     requirementReviewDate: "When this {requirement} is next due to be checked that it is still right. A review that falls due notifies the assigned reviewer.",
     requirementReminderLead: "How many days before the review date the assigned reviewer is reminded, for example 14.",
@@ -4023,6 +4115,7 @@ const en = {
     searchDefaultFields: "Which fields the header search and a new search look in. ID and Title are always included. You can still change the fields for any one search from the search page.",
     // Project and organisation codes
     orgCode: "A short code for this organisation, used to qualify the codes of organisation-level records (for example ACME-PER-001). Letters and digits only, and different from every project code.",
+    moduleInUseFilter: "Shows only the {projects} in which the chosen module, or part of a module, is in effect.",
     includeUnjoinedProjects: (org: string) => `Adds the {projects} of the ${org}s you administer that you hold no role in. These {projects} cannot be opened; use the gear on a row to manage who has access.`,
     projectReportName: "Some reports use this short name in headers, footers and titles when it is set, so a long {project} name does not have to fit. Leave it blank to use the {project} name.",
     projectCode: "The short code that qualifies this {project}'s record codes outside it (for example ACME-REQ-001). It must be unique in the organisation and follow the organisation's code rules.",
@@ -4622,6 +4715,19 @@ const en = {
     linkTemplatePlaceholder: "https://tracker.example/browse/{key}",
     linkTemplateAria: "Link template",
   },
+  requirementTypes: {
+    heading: "{Requirement} types",
+    orgHelp:
+      "The kinds a {requirement} can be, in the order they are listed and reported, such as Business, Stakeholder and Project {Requirement}. Every project in the organisation offers this list; a project can rename, reorder or disable a type, add its own or hide the ones it does not use.\n"
+      + "The order is for display. A type's rank is its priority: a lower number is higher priority (1 is the top), types with the same rank are peers and a type with no rank sorts last. Which type must trace to which is set by a traceability rule, which can use the rank.",
+    projectHelp:
+      "The kinds a {requirement} in this project can be: the organisation's list plus any added here. A sub-project with no changes of its own shows its parent project's list; changing it makes it its own.\n"
+      + "Hiding a type affects only this project, and {requirements} that already use it keep it. A disabled type stays on its {requirements} but cannot be chosen again.",
+    rank: "Rank",
+    rankPlaceholder: "Rank (1 is highest)",
+    noun: "{Requirement}",
+    inUse: "This type is still used by a {requirement}. Disable it instead of deleting it.",
+  },
   codePrefixes: {
     heading: "Record codes",
     recordType: "Record type",
@@ -4792,10 +4898,24 @@ const en = {
     deleteTitle: (name: string) => `Delete ${name}?`,
     deleteBody: "The dashboard and its layout are removed and cannot be recovered.",
   },
+  projectDefinitions: {
+    /** The notice on a project screen whose kind of policy the organisation does not let the project define. */
+    notAllowed: (label: string, decidedBy: string) =>
+      `The organisation does not allow this project to define its own ${label} (decided by ${decidedBy}).`,
+    inherits: "It takes those of a parent project that may define and shares them.",
+    kept: "Those it already holds are kept and are not in effect; they can be removed.",
+    share: "Share with child projects",
+    shareFailed: "The sharing choice could not be changed.",
+    notInEffect: "Not in effect",
+    fromParent: "From a parent project",
+    removeOwn: (what: string) => `Remove this project's own choice for ${what}`,
+    removeOwnLabel: "Remove own choice",
+  },
   stageWorkflows: {
     heading: "{Stage} workflows",
     newWorkflow: "New workflow",
     editWorkflow: "Edit workflow",
+    moving: "Moving the phase. Any checks run first, which can take a while on a large project…",
     workflowName: "Workflow name",
     phases: "Phases",
     phaseName: "Phase name",
@@ -4815,6 +4935,9 @@ const en = {
       `Used by ${stages} ${stages === 1 ? "stage" : "stages"} and ${tracks} component ${tracks === 1 ? "track" : "tracks"} in ${projects} ${projects === 1 ? "project" : "projects"}`,
     usedByTracks: (tracks: number) => `${tracks} component ${tracks === 1 ? "track" : "tracks"}`,
     lockedNeedsManager: (phase: string) => `${phase} (project manager only)`,
+    moveNeedsManage: (phase: string) => `${phase} (project management only)`,
+    phaseTurnedOff: (phase: string) => `${phase} (turned off in this project)`,
+    phaseNotReachable: (phase: string) => `${phase} (not available from the current phase)`,
     stepsAria: (workflow: string) => `Phases of ${workflow}`,
     scopeOrganisation: "Organisation",
     scopeProject: "This {project}",
@@ -4836,7 +4959,9 @@ const en = {
     loadFailed: "Could not load the workflows.",
   },
   stagePhases: {
-    title: "Delivery status",
+    title: "{Project} status",
+    stagesTab: "{Stage}s",
+    stagesSummary: "Each {stage}'s current phase, progress and expected dates.",
     stagesHeading: "{Project} {stage}s",
     componentsHeading: "By {component}",
     noStages: "This {project} has no {stage}s yet.",
@@ -4844,7 +4969,7 @@ const en = {
     settingsLink: "{Stage} and phase settings",
   },
   deliveryPlan: {
-    viewAria: "Delivery status view",
+    viewAria: "{Stage} view",
     viewTable: "Table view",
     viewTimeline: "Timeline view",
     stagesTable: "Status by {stage}",
@@ -5173,6 +5298,10 @@ const en = {
     organisationOverview: "The organisation overview",
     complianceStatus: "The compliance status",
   },
+  loadFailure: {
+    message: "This part of the application could not be loaded. A new version may have been released.",
+    reload: "Reload",
+  },
   common: {
     requiredLegend: "* required",
     clear: "Clear",
@@ -5235,6 +5364,10 @@ const en = {
     showLess: "Less",
     // `ModuleSettingsList`'s collapsed sub-component disclosure.
     moduleComponentsSummary: (count: number) => `${count} component${count === 1 ? "" : "s"}`,
+    // A sub-component that requires others which are off: it has no effect until they are on, and its own switch is kept.
+    moduleSubComponentBlocked: (names: string[]) => `Inactive until ${names.join(" and ")} ${names.length === 1 ? "is" : "are"} on.`,
+    // A module or sub-component whose switch is locked on, and what locks it.
+    moduleKeptOn: (label: string, names: string[]) => `Kept on by the ${label}${names.length === 1 ? "" : "s"} ${names.join(", ")}.`,
   },
 };
 

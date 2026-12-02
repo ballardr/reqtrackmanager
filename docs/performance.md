@@ -325,6 +325,53 @@ The same four profiles after F20. Nothing else changed measurably: lists, record
 
 Neither run has a level that meets the 1 s p95 budget, because the lowest level run (256 connections) is already past the knee; a lower level (for example 128 or 192, `--capacity-users`) is needed to name a usable capacity, which is a Phase 5 measurement. What limits it now, from `pgstat.csv`: the page-of-50 requirement list (80 s of database time in `capacity`, 10.5 ms a call: O12), the project counter lock (37 s: O11), the dashboard's status count (19 s), and in `capacity_mixed` a cache hit rate of 96% (`shared_buffers` 128 MB: O13). Failures: none.
 
+## Traceability and governance (Docker Desktop on a developer Mac, 6 GiB cap, 4 workers, 2026-11-30)
+
+The scenarios are listed in [perf/README.md](../perf/README.md#traceability-and-governance). One repeat, 1-2 users, so
+latencies are indicative; statement counts are exact. "First" is the first completed measurement, taken after the module
+availability memo and the ids-only baseline read, so the improvement over untuned code is larger still.
+
+| Request, p50 | First, 1,000 | 100 | 1,000 | 5,000 | 20,000 | Budget |
+|--------------|--------------|-----|-------|-------|--------|--------|
+| A record's traceability status | 100 ms | 64 ms | 65 ms | 74 ms | - | 300 ms |
+| List page: statuses of 50 records | 250 ms | 96 ms | 87 ms | 130 ms | 320 ms | 300 ms |
+| List page: link columns of 50 records | 570 ms | 220 ms | 260 ms | 240 ms | - | 300 ms |
+| Status of a whole type (API, files) | 4.4 s | - | 0.56 s | 2.8 s | - | 1 s to 1,000 |
+| Record status table, first page of 100 | (whole type) | - | 0.17 s | 0.39 s | - | 1 s |
+| Record status filtered by status | (whole type) | - | 0.52 s | 3.0 s | - | 30 s |
+| Orphan filter, a page | 2.6 s | 0.1 s | 0.51 s | 2.6 s | 18 s | 1 s to 1,000 |
+| Matrix page, three levels | 4.6 s | 0.2 s | 1.5 s | 4.9 s | 21 s | 30 s |
+| Coverage (before: one request; after: the two parts together) | 16.9 s | 0.7 s | 4.3 s | 22 s | 88 s | 30 s |
+| Baseline check preview | 2.3 s | 0.2 s | 1.6 s | 5.2 s | 22 s | 30 s |
+| Governance health on demand, every check on | 7.3 s | 0.4 s | 1.7 s | 9.3 s | 41 s | advised to 4,000 records |
+| Governance health snapshot read | 120 ms | 83 ms | 86 ms | 77 ms | - | 300 ms |
+| Approve a record the checks judge | 120 ms | 120 ms | 90 ms | 50 ms | - | 300 ms |
+
+| Records in a project (all types) | 800 | 7,700 | 38,000 |
+|----------------------------------|-----|-------|--------|
+| Health on demand with every check | 0.4 s | 1.7 s | 9.3 s |
+
+A parent over 31 projects (3 levels, 5 children each), before and after the nested fixes (F31, F33, F34):
+
+| Request, p50 | 31 x 100 | 31 x 1,000 before | 31 x 1,000 after | Budget |
+|--------------|----------|-------------------|------------------|--------|
+| A record's status | 63 ms | 170 ms | 210 ms | 300 ms |
+| List page: link columns of 50 records | 0.44 s | 0.9 s | 0.52 s | 300 ms |
+| Record status table, first page | 0.85 s | 21 s (the whole type) | 1.9 s | 1 s |
+| Record status filtered by status | 2.5 s | 21 s | 18 s | 30 s |
+| Coverage, record types and matrices | 0.9 s + 1.1 s | 5.6 s + 10 s | 4.2 s + 7 s | 30 s |
+| Matrix page, three levels | 5 s | 58 s | 48 s | 30 s |
+
+31 projects of 5,000 requirements were not measured: the dataset does not fit this host.
+
+```mermaid
+flowchart LR
+    A["Rule, matrix column,<br/>coverage type, check kind"] --> M["memoised read<br/>(one request)"]
+    M --> L["a record's links, read once<br/>as plain rows"]
+    M --> S["a record's summary,<br/>columns only, once"]
+    M --> P["modules, rights, chain,<br/>policy, once"]
+```
+
 ## Closed
 
 | # | Symptom | Cause | Fix | Before to after (T2, 1,000 requirements) | Guard |
@@ -352,6 +399,17 @@ Neither run has a level that meets the 1 s p95 budget, because the lowest level 
 | F21 | **The attachment and record-import-preview scenarios measured refusals, not the work.** About half of attachment uploads failed at every tier on every host (238 of 480 at T0 on the Linux server), and the T3 requirement import preview failed 165 of 165 | The attachment scenario uploaded to a random generated requirement and about half of those are approved, which answers `409` by design (a direct attachment is refused once a requirement is locked); the preview sent the project's whole export, which at 5,000 requirements exceeds the import's 5,000-row and 5 MB cap and answers `413` by design | The attachment scenario creates a draft requirement and uploads to it; the preview scenario cuts the exported CSV to 4,000 rows and 4 MB | Scenario change only, no product change; the 143 MiB object-storage peak and the upload latencies measured before were of the accepted half. **Verified on the Linux server (commit 963ba7c0): 0 failures in 450 attachment uploads at T2 and at T3, 0 in the T2 and T3 import previews** | None (a scenario fix); the failure counts in a bundle show a return |
 | F22 | **A type's own CSV export and import preview issued statements in proportion to the records.** `GET /records/{type}/export` ran 71 statements per request at T0 and 708 at T4, and `POST /records/{type}/import` (the preview) 101 at T0 and 1,946 at T3, in the full run; the guard showed one extra statement per record in the import of every one of 16 types and two per distinct type in the risk, persona and stakeholder exports. The scaling guard did not cover them | The import looked up each named record by its own `find`; the three tables named each row's type with a lookup per type (the shape F19 fixed for the lists) | `RecordTableProvider.find_many` (one statement per 500 codes) for every project and organisation provider, used by the import for the codes in the file; `TypeVocabulary.display_names` in the risk, persona and stakeholder tables, the risk and stakeholder reports and the stakeholder type filter | Statements going from 3 to 9 records, before then after: requirement import 91 to 103, then flat; risk export 91 to 103, then flat; risk import 113 to 131, then flat; persona and stakeholder export 76 to 88, then flat; no check of any type grows now. **Verified on the Linux server (commit 963ba7c0):** statements per request now flat across tiers: the type export 66.9 (T2) and 68.2 (T3), against 98 and 304 (708 at T4) before; the import preview 91.4 (T2) and 94.5 (T3), against 457 and 1,946 before | `test_scaling_shapes.py` (`record_export` and `record_import` for every type; the export imports back with no failed row and an unknown code is still an error) |
 | F23 | **Project and organisation exports held the whole bundle several times in the worker.** One organisation export left a worker 263 MiB larger than idle on a 1,000-requirement project (446 to 709 MiB, one worker, Mac), and it stayed there | The export built every project's data at once, serialised each document to one string (twice its size with indentation), wrote the zip into memory and copied it again (`getvalue()`) before the response | Each project's data is written into the zip as soon as it is collected and dropped; each JSON document is written a piece at a time (`write_json_entry`); the zip is built in a spooled file (memory up to 4 MiB, then a temporary file) and the response streams it in 1 MiB chunks with its length, closing the file on every path | Worker growth after the same four exports: 263 MiB to 178 MiB (437 to 614 MiB, against 446 to 709), outside the 222-263 MiB spread of three unchanged runs. What remains is the project's data itself, held while it is collected. **Verified on the Linux server (commit f93d8abb, 4 workers, a run of 7 scenarios, so not like-for-like with the 21-scenario full run):** per-worker private memory T2 organisation export 1,668 to 622 MiB, project export 806 to 600, project import 862 to 651; T3 import preview 2,327 to 1,088, organisation export 1,525 to 1,108; backend container peak T2 4.39 to 2.75 GiB, T3 4.51 (at its cap) to 4.38; no failed request | `test_bundle_streaming.py` (valid zip with its length, file closed at the end and when the client stops reading, spill to disk, boundary sizes); the export, import and merge suites unchanged |
+| F24 | Traceability and governance reads issued hundreds to thousands of statements at any size: 1,700 for coverage and 360 for a list page's link columns at 30 requirements | Module availability, rights, the ancestor chain, applicable profiles and policies were resolved again for every record type, rule and column | The request memo is opened for these reads (`services.request_memo`) and by the baseline check runner; the chain, profiles, project-wide policy and effective permissions are kept in it | Coverage 1,712 to 270 statements, column read 356 to 113, record status 307 to 54 (30 requirements) | `modules/traceability/tests/test_traceability_statement_counts.py` |
+| F25 | Coverage 17 s, matrix pages 3-5 s, whole-type status 4.4 s at 1,000 requirements | Every rule, column and type built the same links and record versions as ORM objects again (330,000 instances for one coverage read) | Links are read as plain rows once per record (`relationships.link_rows_by_record`); summaries select only their columns and are read once per memoised read | Coverage to 4.3 s, matrix to 1.2 s, whole type to 0.5 s | as F24 |
+| F26 | Baseline previews, refused baselines and health built every architecture record's full content to learn its id | The snapshot provider contract had only a content capture | `BaselineSnapshotProvider.ids`; content is built only when a baseline is stored | See F27 | `tests/test_baseline_checks.py`, `test_architecture_baselines.py` |
+| F27 | Health on demand with checks 7.3 s at 1,000 requirements, and advised against above 300 records | F24 to F26, and the same checks run once per kind of baseline reading everything again | One memoised block across the kinds | 7.3 s to 1.7 s; guidance 4,000 records | `test_governance_health.py` |
+| F28 | Approving one record read the type's whole list for the required-fields check | The check read the record table's list and filtered it | An approval reads the record by its code (`find_many`) | Independent of project size | `test_governance_baseline_policy.py` |
+| F29 | The orphan filter took 2.6 s at 1,000 requirements and 8.5 s at 5,000 | It read every far record of every link to prove each existed | One existing far record settles a record; far records are read a few links at a time | 2.6 s to 0.6 s; 8.5 s to 3.0 s | `test_traceability_record_lists.py` |
+| F30 | Behind a default nginx a list of about 170 rows or more lost its link columns, orphan badges and traceability status (414), and placement and reference columns sent every row id in one request | Record ids in the query string, up to 500 or unbounded | At most 100 ids a request, four at a time (`utils/idBatches`) | 414 at 175 ids to none | `utils/idBatches.stories.tsx` |
+| F31 | A parent project's matrix and list columns asked each of 31 projects in turn for every linked record, and read the same summaries once per project (296 times in one request) | The resolver did not use the project the link names, and core summaries were not kept | The linked project is asked first (`ArtefactResolver.resolve(homes=)`), module switches are prefetched for those projects, and core summaries are kept in the memoised read | List columns over 31 projects of 1,000: 0.9 s to 0.52 s | `modules/traceability/tests/test_traceability_record_lists.py`, `test_traceability_cross_project.py` |
+| F32 | The performance dataset could not be generated, and a nested tier of 1,000 requirements a project failed on a duplicate link | The generator acts as people it creates, who must change their password; cross-level links were drawn with no duplicate check | The perf stack turns the forced change off; links are deduplicated; a scenario whose setup fails stops the run | Generates at every tier | `test_perf_runner.py`, `test_perf_dataset.py` |
+| F33 | A widened matrix built one matrix per project, each resolving every related project and expanding records the others had reached | One naming scope and walk per project | The walks share the request project's naming scope; a record whose expansion cannot differ between walks is expanded once | 58 s to 48 s at 31 x 1,000; outputs identical | `test_traceability_cross_project.py`, `test_traceability_matrices.py` |
+| F34 | The record status table loaded every record of the type: 2.8 s at 5,000 requirements, 21 s and about 11 MB across 31 projects | No paging; the browser filtered and sorted | The server filters, orders and pages; a page by code judges only its own records | First page 0.39 s at 5,000; 1.9 s across 31 x 1,000 | `test_traceability_status.py`, `RecordStatusView.stories.tsx` |
 
 ## What has and has not been measured
 
@@ -437,3 +495,5 @@ whose cost grows with the total number of link events in the project.
 | O7 | The PDF report takes 39 s at 20,000 requirements (over the 30 s heavy budget) and the Word report 15 s; report, project export and project import hold the whole project, so each backend worker peaks near 1 GiB at 5,000 and 20,000 requirements | `latency.csv`, `processes.csv` | Stream or chunk the document build; until then size memory for the heavy requests (worker peak above, times the workers that may run one at once) |
 | O8 | `link-graph` for a hub record takes 0.5-0.6 s at 5,000 and 20,000 requirements on the x86 hosts (1.3 s on the Pi), and `link-candidates` 1.0-1.3 s at 16 users | `latency.csv` | Profile with `--profiling cpu` on a hub; the cost follows the hub's link count |
 | O5 | Four workers hold about 400 MiB each with almost nothing shared | Memory profile | A pre-fork server is its own change; the user decides whether to pursue it |
+| O24 | At 20,000 requirements Coverage takes 53 s (record types) and 35 s (matrices), health on demand with every check 41 s, and the orphan filter 18 s: over the 30 s and 1 s budgets of smaller tiers; the statuses of a 50-record list page take 320 ms (300 ms) | Perf run, T4 | Storing computed coverage and health figures; health already offers snapshot modes |
+| O25 | Over 31 projects of 1,000 requirements a matrix page takes 48 s (30 s budget), the first page of record statuses 1.9 s (1 s) and list link columns 0.52 s (300 ms) | Perf run, nested-3x5 at T2 | Aggregating matrices in the database; counting and ordering a widened status list without reading every record's summary; resolving rights for many projects at once (with O19) |

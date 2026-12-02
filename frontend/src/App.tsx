@@ -1,3 +1,14 @@
+/**
+ * Module: App
+ *
+ * The application's route table and its signed-in shell.
+ *
+ * Design decisions:
+ * - Every page but sign-in is loaded when first opened (`utils/lazyComponent`); module pages do the same in their own
+ *   `module.ts`.
+ *
+ * Dependencies: React Router, `modules/registry`, `utils/lazyComponent`.
+ */
 import { useEffect, useRef, type RefObject } from "react";
 import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 
@@ -10,45 +21,48 @@ import { useUnhandledRequestFailures } from "./hooks/useUnhandledRequestFailures
 import { rememberReturnTo } from "./utils/returnTo";
 import { buildModuleRoutes } from "./modules/buildModuleRoutes";
 import { installedModules } from "./modules/registry";
-import { ActionDetailPage } from "./pages/ActionDetailPage";
-import { ChangeRequestDetailPage } from "./pages/ChangeRequestDetailPage";
-import { ChangeRequestsPage } from "./pages/ChangeRequestsPage";
-import { FavouritesPage } from "./pages/FavouritesPage";
 import { LoginPage } from "./pages/LoginPage";
-import { MyReviewsDuePage } from "./pages/MyReviewsDuePage";
-import { NotificationOpenPage } from "./pages/NotificationOpenPage";
-import { NotificationsPage } from "./pages/NotificationsPage";
-import { OidcCompletePage } from "./pages/OidcCompletePage";
-import { OrgAdminPage } from "./pages/OrgAdminPage";
-import { OrgListPage } from "./pages/OrgListPage";
-import { OrgLoginPage } from "./pages/OrgLoginPage";
-import { OrgOverviewPage } from "./pages/OrgOverviewPage";
-import { OrgResourcesPage } from "./pages/OrgResourcesPage";
-import { PreferencesPage } from "./pages/PreferencesPage";
-import { HelpRedirectPage } from "./pages/HelpRedirectPage";
-import { ReportRunPage } from "./pages/ReportRunPage";
-import { ProjectActionsPage } from "./pages/ProjectActionsPage";
-import { ProjectAdminPage } from "./pages/ProjectAdminPage";
-import { ProjectStagePhasesPage } from "./pages/ProjectStagePhasesPage";
-import { OrgFilesPage } from "./pages/OrgFilesPage";
-import { ProjectFilesPage } from "./pages/ProjectFilesPage";
-import { ProjectHistoryPage } from "./pages/ProjectHistoryPage";
-import { ProjectListPage } from "./pages/ProjectListPage";
-import { ProjectOverviewPage } from "./pages/ProjectOverviewPage";
-import { ProjectReviewsDuePage } from "./pages/ProjectReviewsDuePage";
-import { PoliciesPage, PublicPoliciesPage } from "./pages/PoliciesPage";
-import { ReportLayoutDesignerPage } from "./pages/ReportLayoutDesignerPage";
-import { ReportPackPage } from "./pages/ReportPackPage";
-import { SearchPage } from "./pages/SearchPage";
-import { RequirementDetailPage } from "./pages/RequirementDetailPage";
-import { RequirementsPage } from "./pages/RequirementsPage";
-import { ServerManagementPage } from "./pages/ServerManagementPage";
-import { ServerOrganisationsPage } from "./pages/ServerOrganisationsPage";
-import { ConfirmEmailPage } from "./pages/ConfirmEmailPage";
-import { ForcedPasswordChangePage } from "./pages/ForcedPasswordChangePage";
-import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
-import { ResetPasswordPage } from "./pages/ResetPasswordPage";
-import { SignupPage } from "./pages/SignupPage";
+import { lazyComponent } from "./utils/lazyComponent";
+
+const ActionDetailPage = lazyComponent(() => import("./pages/ActionDetailPage"), "ActionDetailPage");
+const ChangeRequestDetailPage = lazyComponent(() => import("./pages/ChangeRequestDetailPage"), "ChangeRequestDetailPage");
+const ChangeRequestsPage = lazyComponent(() => import("./pages/ChangeRequestsPage"), "ChangeRequestsPage");
+const FavouritesPage = lazyComponent(() => import("./pages/FavouritesPage"), "FavouritesPage");
+const MyReviewsDuePage = lazyComponent(() => import("./pages/MyReviewsDuePage"), "MyReviewsDuePage");
+const NotificationOpenPage = lazyComponent(() => import("./pages/NotificationOpenPage"), "NotificationOpenPage");
+const NotificationsPage = lazyComponent(() => import("./pages/NotificationsPage"), "NotificationsPage");
+const OidcCompletePage = lazyComponent(() => import("./pages/OidcCompletePage"), "OidcCompletePage");
+const OrgAdminPage = lazyComponent(() => import("./pages/OrgAdminPage"), "OrgAdminPage");
+const OrgListPage = lazyComponent(() => import("./pages/OrgListPage"), "OrgListPage");
+const OrgLoginPage = lazyComponent(() => import("./pages/OrgLoginPage"), "OrgLoginPage");
+const OrgOverviewPage = lazyComponent(() => import("./pages/OrgOverviewPage"), "OrgOverviewPage");
+const OrgResourcesPage = lazyComponent(() => import("./pages/OrgResourcesPage"), "OrgResourcesPage");
+const PreferencesPage = lazyComponent(() => import("./pages/PreferencesPage"), "PreferencesPage");
+const HelpRedirectPage = lazyComponent(() => import("./pages/HelpRedirectPage"), "HelpRedirectPage");
+const ReportRunPage = lazyComponent(() => import("./pages/ReportRunPage"), "ReportRunPage");
+const ProjectActionsPage = lazyComponent(() => import("./pages/ProjectActionsPage"), "ProjectActionsPage");
+const ProjectAdminPage = lazyComponent(() => import("./pages/ProjectAdminPage"), "ProjectAdminPage");
+const ProjectStatusPage = lazyComponent(() => import("./pages/ProjectStatusPage"), "ProjectStatusPage");
+const OrgFilesPage = lazyComponent(() => import("./pages/OrgFilesPage"), "OrgFilesPage");
+const ProjectFilesPage = lazyComponent(() => import("./pages/ProjectFilesPage"), "ProjectFilesPage");
+const ProjectHistoryPage = lazyComponent(() => import("./pages/ProjectHistoryPage"), "ProjectHistoryPage");
+const ProjectListPage = lazyComponent(() => import("./pages/ProjectListPage"), "ProjectListPage");
+const ProjectOverviewPage = lazyComponent(() => import("./pages/ProjectOverviewPage"), "ProjectOverviewPage");
+const ProjectReviewsDuePage = lazyComponent(() => import("./pages/ProjectReviewsDuePage"), "ProjectReviewsDuePage");
+const PoliciesPage = lazyComponent(() => import("./pages/PoliciesPage"), "PoliciesPage");
+const PublicPoliciesPage = lazyComponent(() => import("./pages/PoliciesPage"), "PublicPoliciesPage");
+const ReportLayoutDesignerPage = lazyComponent(() => import("./pages/ReportLayoutDesignerPage"), "ReportLayoutDesignerPage");
+const ReportPackPage = lazyComponent(() => import("./pages/ReportPackPage"), "ReportPackPage");
+const SearchPage = lazyComponent(() => import("./pages/SearchPage"), "SearchPage");
+const RequirementDetailPage = lazyComponent(() => import("./pages/RequirementDetailPage"), "RequirementDetailPage");
+const RequirementsPage = lazyComponent(() => import("./pages/RequirementsPage"), "RequirementsPage");
+const ServerManagementPage = lazyComponent(() => import("./pages/ServerManagementPage"), "ServerManagementPage");
+const ServerOrganisationsPage = lazyComponent(() => import("./pages/ServerOrganisationsPage"), "ServerOrganisationsPage");
+const ConfirmEmailPage = lazyComponent(() => import("./pages/ConfirmEmailPage"), "ConfirmEmailPage");
+const ForcedPasswordChangePage = lazyComponent(() => import("./pages/ForcedPasswordChangePage"), "ForcedPasswordChangePage");
+const ForgotPasswordPage = lazyComponent(() => import("./pages/ForgotPasswordPage"), "ForgotPasswordPage");
+const ResetPasswordPage = lazyComponent(() => import("./pages/ResetPasswordPage"), "ResetPasswordPage");
+const SignupPage = lazyComponent(() => import("./pages/SignupPage"), "SignupPage");
 
 /**
  * Sends the Org Admin "Templates & reports" address (`/orgs/:orgId/admin/templates-reports`) to the reports
@@ -157,7 +171,7 @@ function ProtectedRoutes() {
         <Route path="/projects/:projectId/actions/:actionId" element={<ActionDetailPage />} />
         <Route path="/projects/:projectId/files" element={<ProjectFilesPage />} />
         <Route path="/projects/:projectId/admin/:group?/:section?" element={<ProjectAdminPage />} />
-        <Route path="/projects/:projectId/stage-phases" element={<ProjectStagePhasesPage />} />
+        <Route path="/projects/:projectId/stage-phases" element={<ProjectStatusPage />} />
         <Route path="/projects/:projectId/history" element={<ProjectHistoryPage />} />
         <Route path="/projects/:projectId/report-layouts/:layoutId" element={<ReportLayoutDesignerPage />} />
         <Route path="/projects/:projectId/report-packs/:packId" element={<ReportPackPage />} />

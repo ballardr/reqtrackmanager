@@ -48,6 +48,7 @@ from app.models.change_request import (
     ReviewComment,
 )
 from app.models.custom_field import CustomFieldDefinition, CustomFieldEntityKind, CustomFieldType
+from app.models.custom_role import CustomRoleDefinition, ProjectGroupCustomRoleGrant
 from app.models.enums import (
     ArtefactType,
     BaselineKind,
@@ -61,6 +62,7 @@ from app.models.enums import (
     ReviewTargetType,
 )
 from app.models.file import CommentFile, FileAsset, RequirementFile
+from app.models.module_role import ProjectGroupModuleRole
 from app.models.organization import Organization
 from app.models.project import (
     Project,
@@ -83,11 +85,20 @@ from app.models.requirement import (
 from app.models.requirement_alias import RequirementAlias
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.models.user import User
-from app.modules.registry import get_all_module_project_bundle_hooks, get_all_registered_artefact_types
-from app.services import approval_separation, code_prefixes, lifecycles, nav_labels, overview_widgets
-from app.services.audit import log_event
+from app.modules.registry import get_all_module_project_bundle_hooks, get_all_registered_artefact_types, get_module
+from app.services import (
+    approval_separation,
+    code_prefixes,
+    lifecycles,
+    managed_grants,
+    nav_labels,
+    overview_widgets,
+    project_definitions,
+)
+from app.services.audit import log_event, project_detail
 from app.services.bundle_approval_state import count_approval_state, strip_approval_state
 from app.services.bundle_common import (
+    IMPORT_BY_TOKEN_INFO_KEY,
     LEGACY_REPORT_CONTENT_KEYS,
     BundleImportWarnings,
     UserResolver,
@@ -124,6 +135,8 @@ from app.services.report_pack_bundle import export_project_packs, import_project
 from app.services.report_placement_bundle import export_project_placements, import_project_placements
 from app.services.report_snippet_bundle import export_project_snippets, import_project_snippets
 from app.services.requirement_aliases import MODES, aliases_for_requirements
+from app.services.requirement_types import REQUIREMENT_TYPES
+from app.services.requirement_types import type_names as requirement_type_names
 from app.services.scoring_config import export_project_scoring, import_project_scoring
 from app.services.sequences import generate_unique_code
 from app.services.stage_workflow_bundle import (
@@ -374,11 +387,25 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
             return None, None
         return component_prefix_by_id.get(category.component_id), category.prefix
 
+    # Types travel by name (a bundle moves between organisations); read once for every version and proposal.
+    type_name_by_id = requirement_type_names(db, [
+        *db.scalars(
+            select(RequirementVersion.project_type_id).join(Requirement, Requirement.id == RequirementVersion.requirement_id)
+            .where(Requirement.project_id == project.id, RequirementVersion.project_type_id.is_not(None)).distinct()
+        ),
+        *db.scalars(
+            select(ChangeRequestVersion.proposed_project_type_id)
+            .join(ChangeRequest, ChangeRequest.id == ChangeRequestVersion.change_request_id)
+            .where(ChangeRequest.project_id == project.id, ChangeRequestVersion.proposed_project_type_id.is_not(None)).distinct()
+        ),
+    ])
+
     def serialize_requirement_version(v: RequirementVersion) -> dict:
         return {
             "version_number": v.version_number, "valid_from": _j(v.valid_from), "valid_to": _j(v.valid_to),
             "name": v.name, "reasoning": v.reasoning, "clarification": v.clarification, "description": v.description,
             "status": v.status.value, "target_stage": stage_name_by_id.get(v.target_stage_id), "level": v.level.value,
+            "type": type_name_by_id.get(v.project_type_id) if v.project_type_id else None,
             "owner": principal_to_bundle(db, v.owner_type, v.owner_id), "approval_authority_email": email(v.approval_authority_id),
             "sort_order": v.sort_order, "custom_fields": custom_fields_by_name(v.custom_fields),
             "change_request_ref": cr_ref_by_id.get(v.change_request_id) if v.change_request_id else None,
@@ -451,6 +478,9 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
                 "proposed_component_prefix": proposed_component_prefix, "proposed_category_prefix": proposed_category_prefix,
                 "proposed_target_stage": stage_name_by_id.get(cr_version.proposed_target_stage_id) if cr_version.proposed_target_stage_id else None,
                 "proposed_level": cr_version.proposed_level.value if cr_version.proposed_level else None,
+                "proposed_type": (
+                    type_name_by_id.get(cr_version.proposed_project_type_id) if cr_version.proposed_project_type_id else None
+                ),
                 "proposed_review_date": _j(cr_version.proposed_review_date), "proposed_review_lead_days": cr_version.proposed_review_lead_days,
                 "proposed_reviewer": principal_to_bundle(db, cr_version.proposed_reviewer_type, cr_version.proposed_reviewer_id),
                 "changed_fields": cr_version.changed_fields, "reason": cr_version.reason,
@@ -513,16 +543,39 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
         for rr in requirement_reviews if rr.requirement_id in req_code_by_id
     ]
 
+    # A role a requirement granted is not carried: the organisation the bundle arrives in applies its own requirements.
+    managed_rows = managed_grants.managed_role_rows(db, project.id)
+    requirement_refs = managed_grants.export_references(db, project.id)
     groups_json = []
     for group in groups:
         members = db.scalars(select(ProjectGroupMember).where(ProjectGroupMember.project_group_id == group.id)).all()
         group_roles = db.scalars(
             select(ProjectGroupRole.role).where(ProjectGroupRole.project_group_id == group.id)
         ).all()
-        groups_json.append({
-            "name": group.name, "roles": [r.value for r in group_roles],
+        module_roles = db.execute(
+            select(ProjectGroupModuleRole.module_key, ProjectGroupModuleRole.role_key)
+            .where(ProjectGroupModuleRole.project_group_id == group.id)
+            .order_by(ProjectGroupModuleRole.module_key, ProjectGroupModuleRole.role_key)
+        ).all()
+        custom_roles = db.execute(
+            select(CustomRoleDefinition.id, CustomRoleDefinition.name)
+            .join(ProjectGroupCustomRoleGrant, ProjectGroupCustomRoleGrant.custom_role_id == CustomRoleDefinition.id)
+            .where(ProjectGroupCustomRoleGrant.project_group_id == group.id)
+            .order_by(CustomRoleDefinition.name)
+        ).all()
+        entry: dict[str, Any] = {
+            "name": group.name,
+            "roles": [r.value for r in group_roles if (group.id, "project", r.value) not in managed_rows],
+            "module_roles": [
+                {"module_key": m, "role_key": r} for m, r in module_roles
+                if (group.id, "module", f"{m}:{r}") not in managed_rows
+            ],
+            "custom_roles": [name for role_id, name in custom_roles if (group.id, "custom", str(role_id)) not in managed_rows],
             "member_emails": [email(m.user_id) for m in members if m.user_id and email(m.user_id)],
-        })
+        }
+        if group.id in requirement_refs:
+            entry["required_by"] = requirement_refs[group.id]
+        groups_json.append(entry)
 
     module_bundle_json: dict[str, Any] = {
         **export_project_layouts(db, project, file_assets_by_id), **export_project_packs(db, project), **export_project_placements(db, project),
@@ -563,8 +616,10 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
         "code_prefixes": code_prefixes.export_overrides(db, project),
         "lifecycles": lifecycles.export_project(db, project),
         "lifecycle_skip": lifecycles.export_project_skip(db, project),
+        "definition_withheld": project_definitions.export_project(db, project),
         "approval_separation": approval_separation.export_project(db, project),
         "external_systems": export_project_list(db, project, EXTERNAL_SYSTEMS),
+        "requirement_types": export_project_list(db, project, REQUIREMENT_TYPES),
         "custom_field_definitions": [
             {
                 "entity_kind": d.entity_kind.value, "name": d.name, "field_type": d.field_type.value,
@@ -582,7 +637,7 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
         "audit_events": [
             {
                 "entity_type": ev.entity_type, "entity_id": ev.entity_id, "action": ev.action,
-                "actor_email": email(ev.actor_id), "detail": ev.detail, "created_at": _j(ev.created_at),
+                "actor_email": email(ev.actor_id), "detail": project_detail(ev.detail), "created_at": _j(ev.created_at),
             }
             for ev in audit_events
         ],
@@ -737,6 +792,7 @@ def _apply_project_data(
     code_prefixes.import_overrides(db, project, data.get("code_prefixes"), current_user.id, warnings.add)
     lifecycles.import_project(db, project, data.get("lifecycles"), current_user.id, warnings.add)
     lifecycles.import_project_skip(db, project, data.get("lifecycle_skip"))
+    project_definitions.import_project(db, project, data.get("definition_withheld"), warnings.add)
     approval_separation.import_project(db, project, data.get("approval_separation"), warnings.add)
     import_project_layouts(db, project, data, current_user, warnings, file_bytes_by_ref)
     import_project_packs(db, project, data, current_user, warnings)
@@ -804,6 +860,12 @@ def _apply_project_data(
         roles = g["roles"] if "roles" in g else ([g["role"]] if "role" in g else [])
         for role_value in roles:
             db.add(ProjectGroupRole(project_group_id=new_group.id, role=ProjectRole(role_value)))
+        _import_group_roles(db, project, new_group, g, warnings)
+        if g.get("required_by") and not managed_grants.import_reference(db, project, new_group, g["required_by"]):
+            warnings.add(
+                f"The group {new_group.name!r} was required by a policy this organisation does not have; "
+                "it was imported without the roles that policy gave it."
+            )
 
     def import_file_ref(att: dict, uploaded_by_email_key: str) -> FileAsset | None:
         data_bytes = file_bytes_by_ref.get(att["file_ref"])
@@ -823,6 +885,10 @@ def _apply_project_data(
     systems = NameResolver(db, EXTERNAL_SYSTEMS, project.organization_id, project, warnings, "external system")
     systems.import_project_rows(systems_data.get("rows", []) if isinstance(systems_data, dict) else [])
     share_system_resolver(db, systems)
+    # The project's requirement types exist before any requirement that has one; the ones it hides are hidden last.
+    types_data = data.get("requirement_types") or {}
+    requirement_types = NameResolver(db, REQUIREMENT_TYPES, project.organization_id, project, warnings, "requirement type")
+    requirement_types.import_project_rows(types_data.get("rows", []) if isinstance(types_data, dict) else [])
     version_id_by_code_and_number: dict[tuple[str, int], UUID] = {}
     max_seq = 0
     for r in data.get("requirements", []):
@@ -870,7 +936,7 @@ def _apply_project_data(
                 name=v["name"], reasoning=v.get("reasoning", ""), clarification=v.get("clarification", ""),
                 description=v.get("description", ""), status=RequirementStatus(v["status"]),
                 target_stage_id=stage_id_by_name.get(v.get("target_stage")) or fallback_stage_id,
-                level=RequirementLevel(v["level"]),
+                level=RequirementLevel(v["level"]), project_type_id=requirement_types.row_id(v.get("type")),
                 **principal_columns_from_bundle(
                     db, v, "owner", organization_id=project.organization_id, project_id=project.id, users=users,
                     warnings=warnings, context=f"Requirement {r['unique_code']} v{v['version_number']} owner", required=True,
@@ -996,6 +1062,7 @@ def _apply_project_data(
                 proposed_component_id=proposed_component_id, proposed_category_id=proposed_category_id,
                 proposed_target_stage_id=stage_id_by_name.get(v["proposed_target_stage"]) if v.get("proposed_target_stage") else None,
                 proposed_level=RequirementLevel(v["proposed_level"]) if v.get("proposed_level") else None,
+                proposed_project_type_id=requirement_types.row_id(v.get("proposed_type")),
                 proposed_review_date=_date(v.get("proposed_review_date")), proposed_review_lead_days=v.get("proposed_review_lead_days"),
                 **principal_columns_from_bundle(
                     db, v, "proposed_reviewer", organization_id=project.organization_id, project_id=project.id, users=users,
@@ -1091,7 +1158,12 @@ def _apply_project_data(
     for _module_key, hooks in get_all_module_project_bundle_hooks():
         if hooks.import_late is not None:
             hooks.import_late(db, project, data, file_bytes_by_ref, current_user, users, warnings)
+    # Every module's own rows exist by now, so each kind the project may not define is reported once.
+    db.flush()
+    for message in project_definitions.inactive_warnings(db, project):
+        warnings.add(message)
     systems.hide(systems_data.get("hidden", []) if isinstance(systems_data, dict) else [])
+    requirement_types.hide(types_data.get("hidden", []) if isinstance(types_data, dict) else [])
     # After every module: the project's custom scoring models and axes exist by now, and the configuration names them.
     import_project_scoring(db, project, data, warnings)
 
@@ -1154,9 +1226,32 @@ def preview_project_people(
     return classify_people(db, organization_id, data, choices)
 
 
+def _import_group_roles(
+    db: Session, project: Project, group: ProjectGroup, entry: dict[str, Any], warnings: BundleImportWarnings,
+) -> None:
+    """Grants an imported project group the module and custom roles its bundle entry lists, reporting one this
+    deployment or organisation does not offer."""
+    for role in entry.get("module_roles") or []:
+        module_key, role_key = str(role.get("module_key", "")), str(role.get("role_key", ""))
+        definition = get_module(module_key)
+        if definition is None or not any(r.role_key == role_key and r.scope == "project" for r in definition.roles):
+            warnings.add(f"The module role {role_key!r} of the group {group.name!r} was not imported: it is not available here.")
+            continue
+        db.add(ProjectGroupModuleRole(project_group_id=group.id, module_key=module_key, role_key=role_key))
+    for name in entry.get("custom_roles") or []:
+        custom = db.scalar(select(CustomRoleDefinition).where(
+            CustomRoleDefinition.organization_id == project.organization_id, CustomRoleDefinition.name == str(name),
+            CustomRoleDefinition.scope == "project",
+        ))
+        if custom is None:
+            warnings.add(f"The custom role {name!r} of the group {group.name!r} was not imported: it does not exist here.")
+            continue
+        db.add(ProjectGroupCustomRoleGrant(project_group_id=group.id, custom_role_id=custom.id))
+
+
 def import_project_bundle(
     db: Session, *, organization_id: UUID, name: str, summary: str | None, zip_bytes: bytes, current_user: User,
-    skip_files: bool = False, choices: PeopleChoices | None = None,
+    skip_files: bool = False, choices: PeopleChoices | None = None, by_token: bool = False,
 ) -> tuple[Project, list[str]]:
     """Creates a brand-new project in `organization_id` from an exported
     project bundle. Never merges into an existing project — a fresh project
@@ -1164,6 +1259,8 @@ def import_project_bundle(
 
     Args:
         choices: The importer's decisions about the people the bundle names (`services.imported_people`).
+        by_token: Whether the request used a personal access token; module import hooks then leave out what a token
+            may not change (`bundle_common.IMPORT_BY_TOKEN_INFO_KEY`).
         skip_files: Import without the bundle's files; honoured only while files cannot be stored
             (`services.files.resolve_bundle_files`).
 
@@ -1187,7 +1284,12 @@ def import_project_bundle(
     db.add(project)
     db.flush()
 
-    apply_project_data(db, project, data, file_bytes_by_ref, current_user, users, warnings)
+    db.info[IMPORT_BY_TOKEN_INFO_KEY] = by_token
+    try:
+        apply_project_data(db, project, data, file_bytes_by_ref, current_user, users, warnings)
+    finally:
+        db.info.pop(IMPORT_BY_TOKEN_INFO_KEY, None)
+    managed_grants.reconcile_project(db, project, actor=current_user)
 
     db.commit()
     db.refresh(project)

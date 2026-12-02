@@ -1,16 +1,20 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 
+import { freshArgs } from "../testing/freshArgs";
 import { buildFolderApi, openFolderPopover } from "../testing/reportFolderFixtures";
 import { buildLayoutApi, buildLayoutSummary } from "../testing/reportLayoutFixtures";
 import { requiredCaptions } from "../testing/requiredMarkers";
 import { ReportLayoutFormModal } from "./ReportLayoutFormModal";
 
+const fakes = freshArgs({ api: () => buildLayoutApi([]), folderApi: () => buildFolderApi() });
+
 /** The dialog that creates a report layout or edits its name and description. */
 const meta: Meta<typeof ReportLayoutFormModal> = {
   title: "Components/ReportLayoutFormModal",
   component: ReportLayoutFormModal,
-  args: { api: buildLayoutApi([]), folderApi: buildFolderApi(), onClose: fn(), onSaved: fn() },
+  beforeEach: fakes.beforeEach,
+  args: { ...fakes.args, onClose: fn(), onSaved: fn() },
 };
 export default meta;
 

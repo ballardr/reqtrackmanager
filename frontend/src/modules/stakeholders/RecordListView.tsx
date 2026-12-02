@@ -133,6 +133,7 @@ export function RecordListView<R extends ListedRecord, V>({
   extraFilters,
   tagFilter,
   placementType,
+  mixedRecordTypes,
   projectScope,
   includeArchived = false,
   onIncludeArchivedChange,
@@ -181,6 +182,8 @@ export function RecordListView<R extends ListedRecord, V>({
   /** The record type shown, to add the Components column to a project list (needs `tagFilter` for the project). A list
    * that mixes kinds omits it. */
   placementType?: string;
+  /** A list that mixes record types: every type it can show, and the type of one row. */
+  mixedRecordTypes?: { types: string[]; of: (row: R) => string };
   /** The project page's list scope; offers the scope filter and labels rows of related projects. */
   projectScope?: ProjectScopeState;
   includeArchived?: boolean;
@@ -298,7 +301,9 @@ export function RecordListView<R extends ListedRecord, V>({
       : []),
   ];
 
-  const shown = useOptionalColumns(sectionKey, columns);
+  const shown = useOptionalColumns(sectionKey, columns, tagFilter && (mixedRecordTypes || placementType)
+    ? { projectId: tagFilter.projectId, artefactType: mixedRecordTypes?.of ?? placementType ?? "", rows: records, rowId: (record) => record.id }
+    : undefined);
   const newButton = canCreate && (
     <button className="btn btn-primary" onClick={() => setCreating(true)}>
       {newLabel ?? `New ${noun}`}
@@ -329,7 +334,7 @@ export function RecordListView<R extends ListedRecord, V>({
           )}
           {extraFilters}
           {projectScope && <ProjectScopeFilter scope={projectScope} />}
-          {tagFilter && <TagFilterField projectId={tagFilter.projectId} filter={tagFilter.filter} />}
+          {tagFilter && <TagFilterField projectId={tagFilter.projectId} artefactType={mixedRecordTypes?.types ?? placementType ?? ""} filter={tagFilter.filter} />}
           <SortField list={listSort} columns={columns} titleKey="name" />
           {onIncludeArchivedChange && (
             <FilterCheckbox label="Show archived" checked={includeArchived} onChange={onIncludeArchivedChange} />

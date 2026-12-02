@@ -1,6 +1,6 @@
 import { Plus } from "lucide-react";
 import { RecordCode } from "../components/RecordCode";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import type { CollectedLink } from "../api/artefactLinks";
@@ -18,12 +18,12 @@ import { FilterCheckbox, FilterPanel } from "../components/FilterPanel";
 import { FilterSelect } from "../components/FilterSelect";
 import { ListPageLayout } from "../components/ListPageLayout";
 import { PrincipalBadge } from "../components/PrincipalBadge";
-import { SortableHeader } from "../components/SortableHeader";
+import { CellText } from "../components/CellText";
+import { DirectoryTable, type DirectoryColumn } from "../components/DirectoryTable";
 import { SortField } from "../components/SortField";
 import { addSortParams, TIME_SORT_KEYS, useListSort } from "../hooks/useListSort";
 import { useUrlChoice, useUrlFlag, useUrlText } from "../hooks/useUrlFilter";
 import { sortRows, TIME_SORT_VALUES, type SortValue } from "../utils/sortRows";
-import { ReferencesCell } from "../components/ReferencesCell";
 import { Spinner } from "../components/Spinner";
 import { toErrorMessage } from "../context/ToastContext";
 import { t } from "../i18n/strings";
@@ -31,9 +31,7 @@ import { useCommitQuickLinks } from "../hooks/useCommitQuickLinks";
 import { useCommitTags } from "../hooks/useCommitTags";
 import { useCreatedToast } from "../hooks/useCreatedToast";
 import { useProjectScope } from "../hooks/useProjectScope";
-import { placementsText } from "../api/placements";
-import { usePagePlacements } from "../hooks/usePagePlacements";
-import { usePageReferences } from "../hooks/usePageReferences";
+import { useOptionalColumns } from "../hooks/useOptionalColumns";
 import { useTagFilter } from "../hooks/useTagFilter";
 import { ProjectScopeFilter } from "../components/ProjectScopeFilter";
 import { ProjectScopeLabel } from "../components/ProjectScopeLabel";
@@ -47,18 +45,9 @@ import { addSharedListFilters } from "../utils/listFilterParams";
 
 const strings = t();
 
-/** What each sortable column and time key orders by; an outcome by the label a person reads, a missing due date last. */
-const ACTION_SORT_VALUES: Record<string, (action: RequirementAction) => SortValue> = {
-  ...TIME_SORT_VALUES,
-  unique_code: (a) => a.unique_code,
-  title: (a) => a.title,
-  outcome_status: (a) => REQUIREMENT_ACTION_OUTCOME_LABEL[a.outcome_status],
-  due_date: (a) => a.due_date,
-};
-
 const OUTCOME_OPTIONS: RequirementActionOutcome[] = ["pending", "completed", "failed"];
 
-const ACTION_SORT_KEYS = ["unique_code", "title", "outcome_status", "due_date", ...TIME_SORT_KEYS] as const;
+const ACTION_SORT_KEYS = ["unique_code", "title", "action_type", "outcome_status", "assignee", "due_date", ...TIME_SORT_KEYS] as const;
 
 /**
  * Project-wide list of requirement actions (review/test/etc.). A `RequirementAction` has its own
@@ -163,27 +152,65 @@ export function ProjectActionsPage() {
     }
   }
 
-  const sortedActions = useMemo(
-    () => (actions ? sortRows(actions, listSort.sort, ACTION_SORT_VALUES) : actions),
-    [actions, listSort.sort],
-  );
-
-  /** The columns the table can be ordered by, for the Sort by choices. */
-  const sortColumns = [
-    { key: "unique_code", label: strings.actions.uniqueCode, sortable: true },
-    { key: "title", label: strings.actions.name, sortable: true },
-    { key: "outcome_status", label: strings.actions.outcome, sortable: true },
-    { key: "due_date", label: strings.actions.dueDate, sortable: true },
-  ];
-
-  const placed = usePagePlacements(projectId, "requirement_action", (actions ?? []).map((a) => a.id));
-  const showPlaces = Object.keys(placed).length > 0;
-  const referenced = usePageReferences(projectId, "requirement_action", (actions ?? []).map((a) => a.id));
-  const showReferences = Object.keys(referenced).length > 0;
-
   function actionTypeName(id: string) {
     return actionTypes.find((t2) => t2.id === id)?.name ?? "—";
   }
+
+  /** What each sortable column and time key orders by, as a person reads it; a missing value sorts last. */
+  const sortValues: Record<string, (action: RequirementAction) => SortValue> = {
+    ...TIME_SORT_VALUES,
+    unique_code: (a) => a.unique_code,
+    title: (a) => a.title,
+    action_type: (a) => actionTypeName(a.action_type_id),
+    outcome_status: (a) => REQUIREMENT_ACTION_OUTCOME_LABEL[a.outcome_status],
+    assignee: (a) => a.assignee?.label ?? null,
+    due_date: (a) => a.due_date,
+  };
+
+  /** Every column the list can draw; the person chooses the optional ones. */
+  const columns: DirectoryColumn<RequirementAction>[] = [
+    {
+      key: "unique_code", label: strings.actions.uniqueCode, sortable: true,
+      render: (a) => <span className="text-muted"><RecordCode code={a.unique_code} ownerProjectCode={a.from_project_code} /></span>,
+    },
+    {
+      key: "title", label: strings.actions.name, sortable: true,
+      render: (a) => (
+        <>
+          <Link to={`/projects/${rowProjectId(a, projectId ?? "")}/actions/${a.id}`}><CellText lines={2}>{a.title}</CellText></Link>
+          <ProjectScopeLabel row={a} />
+          {a.is_archived && <Badge className="badge-after">{strings.actions.archived}</Badge>}
+        </>
+      ),
+    },
+    {
+      key: "action_type", label: strings.actions.actionType, sortable: true, optional: true,
+      render: (a) => <CellText lines={2} className="text-muted">{actionTypeName(a.action_type_id)}</CellText>,
+    },
+    {
+      key: "outcome_status", label: strings.actions.outcome, sortable: true,
+      render: (a) => (
+        <FilterBadge
+          active={outcomeFilter === a.outcome_status}
+          tone={REQUIREMENT_ACTION_OUTCOME_TONE[a.outcome_status]}
+          onClick={() => toggleOutcomeFilter(a.outcome_status)}
+        >
+          {REQUIREMENT_ACTION_OUTCOME_LABEL[a.outcome_status]}
+        </FilterBadge>
+      ),
+    },
+    {
+      key: "assignee", label: strings.actions.assignee, sortable: true, optional: true,
+      render: (a) => <span className="text-muted"><PrincipalBadge principal={a.assignee} placeholder={strings.reviews.unassigned} /></span>,
+    },
+    {
+      key: "due_date", label: strings.actions.dueDate, sortable: true, optional: true,
+      render: (a) => <span className="text-muted">{a.due_date ?? "—"}</span>,
+    },
+  ];
+  const shown = useOptionalColumns("actions", columns, {
+    projectId, artefactType: "requirement_action", rows: actions, rowId: (a) => a.id,
+  });
 
   return (
     <div className="stack">
@@ -194,6 +221,7 @@ export function ProjectActionsPage() {
             <Plus /> {strings.actions.newAction}
           </button>
         }
+        columnChooser={shown.chooser}
         records={{ projectId: projectId ?? "", recordType: "requirement_action", filters: exportParams().toString(), onImported: reload }}
         filter={
           <FilterPanel sectionKey="projectActionsFilters">
@@ -212,8 +240,8 @@ export function ProjectActionsPage() {
               options={OUTCOME_OPTIONS.map((o) => ({ value: o, label: REQUIREMENT_ACTION_OUTCOME_LABEL[o] }))}
             />
             <ProjectScopeFilter scope={projectScope} />
-            {projectId && <TagFilterField projectId={projectId} filter={tagFilter} />}
-            <SortField list={listSort} columns={sortColumns} codeKey="unique_code" />
+            {projectId && <TagFilterField projectId={projectId} artefactType="requirement_action" filter={tagFilter} />}
+            <SortField list={listSort} columns={columns} codeKey="unique_code" />
             <FilterCheckbox label={strings.actions.includeArchived} checked={includeArchived} onChange={setIncludeArchived} />
           </FilterPanel>
         }
@@ -229,63 +257,18 @@ export function ProjectActionsPage() {
             {!actions && <Spinner />}
             {actions && actions.length === 0 && <p className="text-muted">{strings.actions.empty}</p>}
             {actions && actions.length > 0 && (
-              <div className="card" style={{ overflowX: "auto" }}>
-                <table>
-                  <thead>
-                    <tr>
-                      <SortableHeader
-                        label={strings.actions.uniqueCode} sortKey="unique_code" sort={listSort.sort}
-                        onSort={listSort.onHeaderSort}
-                      />
-                      <SortableHeader
-                        label={strings.actions.name} sortKey="title" sort={listSort.sort}
-                        onSort={listSort.onHeaderSort}
-                      />
-                      <th>{strings.actions.actionType}</th>
-                      <SortableHeader
-                        label={strings.actions.outcome} sortKey="outcome_status" sort={listSort.sort}
-                        onSort={listSort.onHeaderSort}
-                      />
-                      <th>{strings.actions.assignee}</th>
-                      <SortableHeader
-                        label={strings.actions.dueDate} sortKey="due_date" sort={listSort.sort}
-                        onSort={listSort.onHeaderSort}
-                      />
-                      {showPlaces && <th>{strings.placements.label}</th>}
-                      {showReferences && <th>{strings.references.column}</th>}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(sortedActions ?? actions).map((a) => (
-                      <tr
-                        key={a.id}
-                        className="entity-accent-row"
-                        style={{ ["--entity-accent-color" as string]: ENTITY_ACCENT_COLOR.action }}
-                      >
-                        <td className="text-muted"><RecordCode code={a.unique_code} ownerProjectCode={a.from_project_code} /></td>
-                        <td>
-                          <Link to={`/projects/${rowProjectId(a, projectId ?? "")}/actions/${a.id}`}>{a.title}</Link>
-                          <ProjectScopeLabel row={a} />
-                          {a.is_archived && <Badge className="badge-after">{strings.actions.archived}</Badge>}
-                        </td>
-                        <td className="text-muted">{actionTypeName(a.action_type_id)}</td>
-                        <td>
-                          <FilterBadge
-                            active={outcomeFilter === a.outcome_status}
-                            tone={REQUIREMENT_ACTION_OUTCOME_TONE[a.outcome_status]}
-                            onClick={() => toggleOutcomeFilter(a.outcome_status)}
-                          >
-                            {REQUIREMENT_ACTION_OUTCOME_LABEL[a.outcome_status]}
-                          </FilterBadge>
-                        </td>
-                        <td className="text-muted"><PrincipalBadge principal={a.assignee} placeholder={strings.reviews.unassigned} /></td>
-                        <td className="text-muted">{a.due_date ?? "—"}</td>
-                        {showPlaces && <td className="text-muted">{placementsText(placed[a.id])}</td>}
-                        {showReferences && <td><ReferencesCell references={referenced[a.id]} /></td>}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="card">
+                <DirectoryTable
+                  ariaLabel={strings.actions.title}
+                  columns={shown.columns}
+                  rows={sortRows(actions, listSort.sort, sortValues)}
+                  rowKey={(a) => a.id}
+                  sort={listSort.sort}
+                  onSort={listSort.onHeaderSort}
+                  rowAccent={ENTITY_ACCENT_COLOR.action}
+                  placements={{ projectId, artefactType: "requirement_action", rowId: (a) => a.id }}
+                  emptyState={null}
+                />
               </div>
             )}
           </div>
