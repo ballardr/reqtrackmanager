@@ -130,7 +130,9 @@ def _count(model) -> int:
 def _events(action: str, entity_type: str) -> list[AuditEvent]:
     db = SessionLocal()
     try:
-        return list(db.scalars(select(AuditEvent).where(AuditEvent.action == action, AuditEvent.entity_type == entity_type)))
+        return list(db.scalars(select(AuditEvent).where(
+            AuditEvent.action == action, AuditEvent.entity_type == entity_type,
+        ).order_by(AuditEvent.created_at)))
     finally:
         db.close()
 

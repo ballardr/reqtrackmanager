@@ -103,7 +103,9 @@ def _rows(plan: dict, key: str) -> dict[str, dict]:
 def _events(action: str) -> list[AuditEvent]:
     db = SessionLocal()
     try:
-        return list(db.scalars(select(AuditEvent).where(AuditEvent.action == action, AuditEvent.entity_type == FILE_AUDIT_ENTITY_TYPE)))
+        return list(db.scalars(select(AuditEvent).where(
+            AuditEvent.action == action, AuditEvent.entity_type == FILE_AUDIT_ENTITY_TYPE,
+        ).order_by(AuditEvent.created_at)))
     finally:
         db.close()
 
