@@ -12,12 +12,12 @@ moved here from Module 5 Phase 1, and the requests in
 [issue #41](https://github.com/ballardr/reqtrackmanager/issues/41) (Q18). This plan replaces the former separate Module 7
 and Module 8 plans; Module 8 is no longer a separate number.
 
-**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28; Phases 15 and 16 done 2026-11-29; Phases 17 to 22 done 2026-11-30; Phases 23, 24, 24b, 24c, 25, 26 and 27 done 2026-12-01; Phases 28 and 29 done 2026-12-02. Phases 20 to 28 added 2026-11-30 from a review of the built screens (Q32 to Q36); the local CI test review moved from Phase 20 to Phase 29. Phases 26 to 29 (project policy control, project-owned profiles, policy and setup files) added 2026-12-01 from a further review (Q37 to Q40); the UI review, MCP verification, security review and local CI test review moved to Phases 30 to 33. **Decision tags:** every
+**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28; Phases 15 and 16 done 2026-11-29; Phases 17 to 22 done 2026-11-30; Phases 23, 24, 24b, 24c, 25, 26 and 27 done 2026-12-01; Phases 28, 29 and 30 done 2026-12-02. Phases 20 to 28 added 2026-11-30 from a review of the built screens (Q32 to Q36); the local CI test review moved from Phase 20 to Phase 29. Phases 26 to 29 (project policy control, project-owned profiles, policy and setup files) added 2026-12-01 from a further review (Q37 to Q40); the UI review, MCP verification, security review and local CI test review moved to Phases 30 to 33. **Decision tags:** every
 decision says `Decided by: User` or `Decided by: Agent`.
 
 ## Status / Resume Here
 
-34 / 38 phases complete. Phase 30 is next. Phases 20 to 30 are worked one at a time, each started on request; 31 to 33 close the plan.
+35 / 38 phases complete. Phase 31 is next. Phases 20 to 31 are worked one at a time, each started on request; 32 and 33 close the plan.
 
 | # | Phase | Half | Status |
 |---|-------|------|--------|
@@ -55,7 +55,7 @@ decision says `Decided by: User` or `Decided by: Agent`.
 | 27 | Project-owned governance profiles | Governance | [x] Done 2026-12-01 |
 | 28 | Export and import of policies | both | [x] Done 2026-12-02 |
 | 29 | Export and import of the full module setup | both | [x] Done 2026-12-02 |
-| 30 | UI review of the configuration pages and forms | both | [ ] Not started |
+| 30 | UI review of the configuration pages and forms | both | [x] Done 2026-12-02 |
 | 31 | MCP tools verified with an AI client | both | [ ] Not started |
 | 32 | Security review of Phases 20 to 31 | both | [ ] Not started |
 | 33 | Local CI test review (last; before the pull request) | both | [ ] Not started |
@@ -1847,7 +1847,7 @@ import that looks complete, so every skipped item is listed. Outcome: a working 
 - **For Phase 33:** the SSO browser tests need Keycloak (five failed locally for that reason only); a full backend run was done
   for `modules/traceability/tests` (611 passed) and the module-system test files.
 
-## Phase 30 — UI review of the configuration pages and forms
+## Phase 30 — UI review of the configuration pages and forms (done 2026-12-02)
 
 **Scope:** every configuration screen and dialog of the module: the profile pages and each tab, the project policy
 panels, health and cross-project settings, and the rule, matrix, exception, lifecycle, review and approval dialogs.
@@ -1865,6 +1865,27 @@ panels, health and cross-project settings, and the rule, matrix, exception, life
 screens grouped consistently.
 
 **Exit criteria:** a findings list with each item fixed; before and after screenshots shown to the user and accepted.
+
+**Built (account and findings table in `docs/decisions.md`, "Module 7 Phase 30"; pattern in the style guide, "Pattern: headed settings group"):**
+
+- Eight findings, all fixed: hand-written group headings the size of the card title, a flat profile Overview, an unbroken
+  baseline form, three different Lifecycle sections, a flat rule dialog, Add buttons floating above empty lists, a Defined by
+  column breaking mid-word, and table cells with no caption on a phone.
+- `HeadedSection` (`components/HeadedSection.tsx`) moved every settings group of the product onto one heading, help,
+  pill, actions slot and separating rule, core screens included; `FormGrid` gained `legend`; `DirectoryTable` captions its
+  stacked cells; `scripts/check_headed_section.py` (empty baseline) and a `CLAUDE.md` bullet keep it so.
+- **Decided by: User:** all 46 documentation images that still showed "Delivery status" are retaken, and the tooling is kept:
+  `scripts/docs-screenshots.sh` and `tests/playwright/docs-screenshots/` (a manifest of entries, Playwright against a throwaway
+  Compose project seeded with the demonstration data), described in `docs/development.md`, "Documentation screenshots".
+- New and retaken screenshots from earlier phases: profile Overview and Required groups tab, Own profiles, New profile,
+  Profiles with Defined by, Project policies (page, confirmation, the exemption dialog and a refused project screen), Export
+  and Import setup, the Required groups setting, the audit log, the profile and project Approval policy, Projects and the
+  organisation Modules page. The audit event, the approval dialog and the health warning need a record in a particular state
+  and are not in the manifest; `--list` names every image still without an entry.
+- **For Phase 31:** nothing changed in a tool; the review changed layout only.
+- **For Phase 32:** the screenshot stack uses the public demonstration account on its own database and ports.
+- **For Phase 33:** the lifecycle-skip browser test took 22 s of its 30 s under two workers (it passed alone); the full
+  Storybook run is the check for the table caption rule.
 
 ## Phase 31 — MCP tools verified with an AI client
 

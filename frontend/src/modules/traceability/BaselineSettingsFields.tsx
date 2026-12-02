@@ -22,6 +22,7 @@ import { ActionMenu } from "../../components/ActionMenu";
 import { FieldCaption } from "../../components/FieldHelp";
 import { FormActions } from "../../components/FormActions";
 import { CheckboxField } from "../../components/FormFields";
+import { HeadedSection } from "../../components/HeadedSection";
 import { InlineMessage } from "../../components/InlineMessage";
 import { ItemRowList } from "../../components/ItemRowList";
 import { LabeledSelect } from "../../components/LabeledSelect";
@@ -41,9 +42,10 @@ import {
  * @param types The record types a baseline can hold.
  * @param fieldOptions The fields each record type offers, keyed by record type.
  * @param fieldsSlot A control shown above the required-field list (a profile's project choice).
+ * @param nested Whether the fields sit inside another headed group, so their headings are one level lower.
  */
 export function BaselineSettingsFields({
-  settings, onChange, checkOptions, types, fieldOptions, fieldsSlot,
+  settings, onChange, checkOptions, types, fieldOptions, fieldsSlot, nested = false,
 }: {
   settings: BaselineSettings;
   onChange: (settings: BaselineSettings) => void;
@@ -51,12 +53,14 @@ export function BaselineSettingsFields({
   types: BaselineType[];
   fieldOptions: Record<string, BaselineFieldOption[]>;
   fieldsSlot?: ReactNode;
+  nested?: boolean;
 }) {
+  const level = nested ? 4 : 3;
   const [adding, setAdding] = useState(false);
   const typeLabel = (type: string) => types.find((t) => t.artefact_type === type)?.label ?? type;
   const fieldLabel = (type: string, key: string) => fieldOptions[type]?.find((o) => o.key === key)?.label ?? key;
   const inspects = (option: BaselineCheckOption) =>
-    option.artefact_types.length === 0 ? "All record types" : `Record types: ${option.artefact_types.map(typeLabel).join(", ")}`;
+    option.artefact_types.length === 0 ? "Inspects every record type." : `Inspects: ${option.artefact_types.map(typeLabel).join(", ")}.`;
   const problem = baselineProblem(settings);
 
   function toggleCheck(key: string, on: boolean) {
@@ -73,42 +77,47 @@ export function BaselineSettingsFields({
 
   return (
     <div className="stack">
-      <div className="stack" style={{ gap: "var(--space-1)" }}>
-        <FieldCaption label="Baselines the checks run before" help={GOVERNANCE_HELP.baselineKinds} />
-        <div className="row">
-          <CheckboxField
-            helpNotNeeded label="Stage baseline" checked={settings.applies_to_stage}
-            onChange={(on) => onChange({ ...settings, applies_to_stage: on })}
-          />
-          <CheckboxField
-            helpNotNeeded label="Manual baseline" checked={settings.applies_to_manual}
-            onChange={(on) => onChange({ ...settings, applies_to_manual: on })}
-          />
+      <HeadedSection title="When the checks run" level={level}>
+        <div className="stack" style={{ gap: "var(--space-1)" }}>
+          <FieldCaption label="Baselines the checks run before" help={GOVERNANCE_HELP.baselineKinds} />
+          <div className="row">
+            <CheckboxField
+              helpNotNeeded label="Stage baseline" checked={settings.applies_to_stage}
+              onChange={(on) => onChange({ ...settings, applies_to_stage: on })}
+            />
+            <CheckboxField
+              helpNotNeeded label="Manual baseline" checked={settings.applies_to_manual}
+              onChange={(on) => onChange({ ...settings, applies_to_manual: on })}
+            />
+          </div>
+          <InlineMessage>{problem}</InlineMessage>
         </div>
         <LabeledSelect
           label="Check record approvals" help={GOVERNANCE_HELP.baselineApprovals} placeholder={null} autoWidth
           value={settings.approval_checks} options={labelOptions(APPROVAL_CHECK_LABEL)}
           onChange={(value) => onChange({ ...settings, approval_checks: value as ApprovalCheckMode })}
         />
-        <InlineMessage>{problem}</InlineMessage>
-      </div>
-      <CheckboxField
-        label="Notify project managers" help={GOVERNANCE_HELP.baselineNotify} checked={settings.notify_managers}
-        onChange={(on) => onChange({ ...settings, notify_managers: on })}
-      />
-      <div className="stack" style={{ gap: "var(--space-1)" }}>
-        <FieldCaption label="Checks" help={GOVERNANCE_HELP.baselineChecks} />
+        <CheckboxField
+          label="Notify project managers" help={GOVERNANCE_HELP.baselineNotify} checked={settings.notify_managers}
+          onChange={(on) => onChange({ ...settings, notify_managers: on })}
+        />
+      </HeadedSection>
+
+      <HeadedSection title="Checks" help={GOVERNANCE_HELP.baselineChecks} level={level}>
         {checkOptions.length === 0 && <p className="text-muted">No baseline checks are available.</p>}
         {checkOptions.map((option) => (
           <CheckboxField
-            key={option.key} helpNotNeeded label={option.name} hint={inspects(option)} checked={settings.checks.includes(option.key)}
+            key={option.key} label={option.name} help={inspects(option)} checked={settings.checks.includes(option.key)}
             onChange={(on) => toggleCheck(option.key, on)}
           />
         ))}
-      </div>
+      </HeadedSection>
+
       {usesRequiredFields(settings.checks) && (
-        <div className="stack" style={{ gap: "var(--space-2)" }}>
-          <FieldCaption label="Required fields" help={GOVERNANCE_HELP.baselineRequiredFields} />
+        <HeadedSection
+          title="Required fields" help={GOVERNANCE_HELP.baselineRequiredFields} level={level}
+          actions={<button type="button" className="btn" onClick={() => setAdding(true)}>Add required field</button>}
+        >
           {fieldsSlot}
           {settings.required_fields.length === 0 && <p className="text-muted">No fields are required.</p>}
           <ItemRowList
@@ -124,10 +133,7 @@ export function BaselineSettingsFields({
               ),
             }))}
           />
-          <button type="button" className="btn" style={{ alignSelf: "flex-start" }} onClick={() => setAdding(true)}>
-            Add required field
-          </button>
-        </div>
+        </HeadedSection>
       )}
       {adding && (
         <AddRequiredFieldModal

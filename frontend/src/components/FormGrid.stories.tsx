@@ -62,3 +62,20 @@ export const DividerSpansTheRowBetweenGroups: Story = {
     await expect(rule.getBoundingClientRect().bottom).toBeLessThan(canvas.getByLabelText("Name").getBoundingClientRect().top);
   },
 };
+
+/** The required legend is said once: a later grid of the same form turns it off. */
+export const LegendCanBeLeftOutOfALaterGrid: Story = {
+  render: () => (
+    <div style={{ width: 760 }}>
+      <FormGrid>
+        <label className="stack">Title<span className="field-required" aria-hidden="true" /><input className="input" aria-label="Title" /></label>
+      </FormGrid>
+      <FormGrid legend={false}>
+        <label className="stack">Code<span className="field-required" aria-hidden="true" /><input className="input" aria-label="Code" /></label>
+      </FormGrid>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelectorAll(".form-required-legend")).toHaveLength(1);
+  },
+};

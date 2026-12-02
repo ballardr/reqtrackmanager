@@ -22,6 +22,7 @@ import { Badge } from "../../components/Badge";
 import { CellText } from "../../components/CellText";
 import { RecordCode } from "../../components/RecordCode";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import { HeadedSection } from "../../components/HeadedSection";
 import { InlineMessage } from "../../components/InlineMessage";
 import { LabeledSelect } from "../../components/LabeledSelect";
 import { LoadFailed } from "../../components/LoadFailed";
@@ -88,35 +89,34 @@ export function ProjectBaselinePanel({ projectId }: { projectId: string }) {
   return (
     <div className="stack">
       <ProjectDefinitionNotice definition={definition} />
-      <section className="stack" aria-label="Checks in force">
-        <h3 style={{ margin: 0 }}>Checks in force</h3>
+      <HeadedSection title="Checks in force">
         <ChecksInForce checks={data.checks} />
-      </section>
-      <section className="stack" aria-label="Required fields in force">
-        <h3 style={{ margin: 0 }}>Required fields in force</h3>
+      </HeadedSection>
+      <HeadedSection title="Required fields in force">
         <FieldsInForce fields={data.required_fields} types={data.types} />
-      </section>
+      </HeadedSection>
       {data.can_manage && (definition.allowed || data.own !== null) && (
-        <section className="stack" aria-label="Project policy">
-          <div className="row" style={{ alignItems: "center" }}>
-            <h3 style={{ margin: 0 }}>Project policy</h3>
+        <HeadedSection
+          title="Project policy"
+          titleExtra={(
             <OverridePill
               custom={data.own !== null} onReset={() => void followParent()} resetLabel="Use inherited value"
               defaultLabel={data.inherited_from ? `Inherited from ${data.inherited_from}` : "No policy set by this project"}
             />
-          </div>
+          )}
+        >
           {definition.allowed ? (
             <SettingsForm
               dirty={!sameBaseline(draft, own) && baselineProblem(draft) === null} onSave={save} successMessage="Baseline policy saved."
             >
               <BaselineSettingsFields
-                settings={draft} onChange={setDraft} checkOptions={data.check_options} types={data.types} fieldOptions={data.field_options}
+                settings={draft} onChange={setDraft} checkOptions={data.check_options} types={data.types} fieldOptions={data.field_options} nested
               />
             </SettingsForm>
           ) : (
             <p style={{ margin: 0 }}>This project's own baseline policy is kept and is not in effect.</p>
           )}
-        </section>
+        </HeadedSection>
       )}
       {data.can_manage && <BaselinePreviewSection projectId={projectId} />}
     </div>
@@ -231,8 +231,7 @@ function BaselinePreviewSection({ projectId }: { projectId: string }) {
   }
 
   return (
-    <section className="stack" aria-label="Preview a baseline">
-      <h3 style={{ margin: 0 }}>Preview a baseline</h3>
+    <HeadedSection title="Preview a baseline">
       <div className="row" style={{ alignItems: "flex-end" }}>
         <LabeledSelect
           helpNotNeeded label="Kind of baseline" value={kind} placeholder={null} autoWidth
@@ -255,7 +254,7 @@ function BaselinePreviewSection({ projectId }: { projectId: string }) {
           <PreviewResult result={result} />
         </div>
       )}
-    </section>
+    </HeadedSection>
   );
 }
 

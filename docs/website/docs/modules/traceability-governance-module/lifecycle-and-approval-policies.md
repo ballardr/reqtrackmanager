@@ -31,6 +31,12 @@ A required state unites with the states the organisation requires under **Organi
 
 ## Approval policy
 
+| Organisation admin: a profile's Approval tab | Project admin: Approval policy |
+| --- | --- |
+| Approvers and rule for each record type | The policy that applies, with its source |
+| ![The Approval tab of a profile listing the record types with their approvers, rule and a row menu](../../../static/img/screenshots/governance-profile-approval.png) | ![The Approval policy page of the Falcon-3 Inspection Drone project listing each record type with its effective approvers, rule and source](../../../static/img/screenshots/governance-project-approval.png) |
+
+
 Each record type with an approval step has a default rule for who may approve: Requirements and Change requests need a project manager, a Decision needs the permission of its type, a Risk acceptance needs the Risk Acceptor role, and so on. An approval policy names further **roles** and **groups**, and follows one of two rules:
 
 | Rule | Who may approve |

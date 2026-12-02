@@ -19,8 +19,8 @@ import { useCallback, useRef, useState } from "react";
 import { ActionMenu, type ActionMenuItem } from "../../components/ActionMenu";
 import { CellText } from "../../components/CellText";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
-import { FieldHelp } from "../../components/FieldHelp";
 import { CheckboxField } from "../../components/FormFields";
+import { HeadedSection } from "../../components/HeadedSection";
 import { LoadFailed } from "../../components/LoadFailed";
 import { SettingsForm } from "../../components/SettingsForm";
 import { Spinner } from "../../components/Spinner";
@@ -176,32 +176,26 @@ export function OrgProjectPolicyPanel({ orgId }: { orgId: string }) {
   return (
     <div className="stack">
       <SettingsForm dirty={dirty} onSave={save} successMessage="The project policy control is saved.">
-        <div className="row" style={{ gap: "var(--space-1)", alignItems: "center" }}>
-          <h3 style={{ margin: 0 }}>What projects define</h3>
-          <FieldHelp label="What projects define" help={GOVERNANCE_HELP.definitionControl} />
-        </div>
-        <DirectoryTable
-          ariaLabel="Kinds of project policy" columns={kindColumns} rows={sortRows(draft.settings, kindSort, kindValues)}
-          rowKey={(row) => row.kind} sort={kindSort}
-          onSort={(key) => setKindSort((current) => cycleSort(current, key as (typeof KIND_KEYS)[number]))}
-          emptyState={<p className="text-muted">No kind of policy can be controlled.</p>}
-        />
-        <div className="row" style={{ gap: "var(--space-1)", alignItems: "center" }}>
-          <h3 style={{ margin: 0 }}>Exempt projects</h3>
-          <FieldHelp label="Exempt projects" help={GOVERNANCE_HELP.definitionExemptions} />
-        </div>
-        {changeable.size > 0 && (
-          <div className="row" style={{ justifyContent: "flex-end" }}>
-            <button type="button" className="btn" onClick={() => setEditing({})}>Add exemption</button>
-          </div>
-        )}
-        <DirectoryTable
-          ariaLabel="Exempt projects" columns={exemptionColumns}
-          rows={sortRows(draft.exemptions, exemptionSort, exemptionValues)} rowKey={(row) => `${row.project_id}-${row.allows}`}
-          sort={exemptionSort}
-          onSort={(key) => setExemptionSort((current) => cycleSort(current, key as (typeof EXEMPTION_KEYS)[number]))}
-          emptyState={<p className="text-muted">No project is exempt: the settings above apply to every project.</p>}
-        />
+        <HeadedSection title="What projects define" help={GOVERNANCE_HELP.definitionControl}>
+          <DirectoryTable
+            ariaLabel="Kinds of project policy" columns={kindColumns} rows={sortRows(draft.settings, kindSort, kindValues)}
+            rowKey={(row) => row.kind} sort={kindSort}
+            onSort={(key) => setKindSort((current) => cycleSort(current, key as (typeof KIND_KEYS)[number]))}
+            emptyState={<p className="text-muted">No kind of policy can be controlled.</p>}
+          />
+        </HeadedSection>
+        <HeadedSection
+          title="Exempt projects" help={GOVERNANCE_HELP.definitionExemptions}
+          actions={changeable.size > 0 ? <button type="button" className="btn" onClick={() => setEditing({})}>Add exemption</button> : undefined}
+        >
+          <DirectoryTable
+            ariaLabel="Exempt projects" columns={exemptionColumns}
+            rows={sortRows(draft.exemptions, exemptionSort, exemptionValues)} rowKey={(row) => `${row.project_id}-${row.allows}`}
+            sort={exemptionSort}
+            onSort={(key) => setExemptionSort((current) => cycleSort(current, key as (typeof EXEMPTION_KEYS)[number]))}
+            emptyState={<p className="text-muted">No project is exempt: the settings above apply to every project.</p>}
+          />
+        </HeadedSection>
       </SettingsForm>
       {editing && (
         <DefinitionExemptionModal

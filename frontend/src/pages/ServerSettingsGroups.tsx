@@ -16,10 +16,10 @@ import { FOOTER_POSITION_LABEL, type FooterPosition, type ServerSettings, type S
 import { BrandingImageField } from "../components/BrandingImageField";
 import { CollapsibleSection } from "../components/CollapsibleSection";
 import { CompanyDetailsFields } from "../components/CompanyDetailsFields";
-import { FieldHelp } from "../components/FieldHelp";
 import { ColorField, TextField, ToggleField } from "../components/FormFields";
 import { LogoBandField } from "../components/LogoBandField";
 import { FormDivider, FormGrid } from "../components/FormGrid";
+import { HeadedSection } from "../components/HeadedSection";
 import { LabeledSelect } from "../components/LabeledSelect";
 import { SettingsForm } from "../components/SettingsForm";
 import { Spinner } from "../components/Spinner";
@@ -160,42 +160,40 @@ export function ServerDetailsTab() {
         height={40}
       />
       <FormDivider />
-      <span className="row" style={{ gap: "var(--space-2)" }}>
-        <h3 style={{ margin: 0 }}>{strings.serverSettings.emailFooterTitle}</h3>
-        <FieldHelp label={strings.serverSettings.emailFooterTitle} help={strings.serverSettings.emailFooterHint(orgLabel)} />
-      </span>
-      <SettingsForm dirty={dirty} onSave={save} successMessage={strings.serverSettings.detailsSaved}>
-        <CompanyDetailsFields
-          idPrefix="platform-company"
-          value={{ companyName: company, website, address }}
-          onChange={(field, text) => ({ companyName: setCompany, website: setWebsite, address: setAddress })[field](text)}
-          help={{
-            companyName: strings.help.serverEmailFooterCompanyName,
-            website: strings.help.serverEmailFooterWebsite,
-            address: strings.help.serverEmailFooterAddress,
-          }}
-          placeholders={{ companyName: strings.appName }}
-          leading={(
-            <TextField
-              help={strings.help.serverFooterPrefix} label={strings.serverSettings.footerPrefix}
-              value={prefix} onChange={setPrefix} placeholder={strings.serverSettings.footerPrefixExample}
-            />
-          )}
-          trailing={(
-            <>
+      <HeadedSection title={strings.serverSettings.emailFooterTitle} help={strings.serverSettings.emailFooterHint(orgLabel)}>
+        <SettingsForm dirty={dirty} onSave={save} successMessage={strings.serverSettings.detailsSaved}>
+          <CompanyDetailsFields
+            idPrefix="platform-company"
+            value={{ companyName: company, website, address }}
+            onChange={(field, text) => ({ companyName: setCompany, website: setWebsite, address: setAddress })[field](text)}
+            help={{
+              companyName: strings.help.serverEmailFooterCompanyName,
+              website: strings.help.serverEmailFooterWebsite,
+              address: strings.help.serverEmailFooterAddress,
+            }}
+            placeholders={{ companyName: strings.appName }}
+            leading={(
               <TextField
-                help={strings.help.serverCompanyIdLabel} label={strings.serverSettings.companyIdLabel}
-                value={companyIdLabel} onChange={setCompanyIdLabel} placeholder={strings.serverSettings.companyIdLabelExample}
+                help={strings.help.serverFooterPrefix} label={strings.serverSettings.footerPrefix}
+                value={prefix} onChange={setPrefix} placeholder={strings.serverSettings.footerPrefixExample}
               />
-              <TextField help={strings.help.serverCompanyId} label={strings.serverSettings.companyId} value={companyId} onChange={setCompanyId} />
-              <LabeledSelect
-                help={strings.help.serverFooterPosition} label={strings.serverSettings.footerPosition} placeholder={null}
-                value={position} onChange={(value) => setPosition(value as FooterPosition)} options={labelOptions(FOOTER_POSITION_LABEL)} autoWidth
-              />
-            </>
-          )}
-        />
-      </SettingsForm>
+            )}
+            trailing={(
+              <>
+                <TextField
+                  help={strings.help.serverCompanyIdLabel} label={strings.serverSettings.companyIdLabel}
+                  value={companyIdLabel} onChange={setCompanyIdLabel} placeholder={strings.serverSettings.companyIdLabelExample}
+                />
+                <TextField help={strings.help.serverCompanyId} label={strings.serverSettings.companyId} value={companyId} onChange={setCompanyId} />
+                <LabeledSelect
+                  help={strings.help.serverFooterPosition} label={strings.serverSettings.footerPosition} placeholder={null}
+                  value={position} onChange={(value) => setPosition(value as FooterPosition)} options={labelOptions(FOOTER_POSITION_LABEL)} autoWidth
+                />
+              </>
+            )}
+          />
+        </SettingsForm>
+      </HeadedSection>
     </CollapsibleSection>
   );
 }
@@ -276,17 +274,19 @@ export function PlatformBrandingTab() {
           value={logoBand} onChange={setLogoBand} textValue={logoBandText} onTextChange={setLogoBandText}
           logoFileId={settings.default_logo_file_id} title={headerTitle || strings.appName}
         />
-        <h3 style={{ margin: 0 }}>{strings.serverSettings.terminologyTitle}</h3>
-        <FormGrid minColumn="18rem">
-          <TextField
-            help={strings.help.serverOrgLabelSingular} label={strings.serverSettings.orgLabelSingular}
-            value={singular} onChange={setSingular} placeholder={strings.serverSettings.orgLabelSingularDefault}
-          />
-          <TextField
-            help={strings.help.serverOrgLabelPlural} label={strings.serverSettings.orgLabelPlural}
-            value={plural} onChange={setPlural} placeholder={strings.serverSettings.orgLabelPluralDefault}
-          />
-        </FormGrid>
+        <FormDivider />
+        <HeadedSection title={strings.serverSettings.terminologyTitle}>
+          <FormGrid minColumn="18rem">
+            <TextField
+              help={strings.help.serverOrgLabelSingular} label={strings.serverSettings.orgLabelSingular}
+              value={singular} onChange={setSingular} placeholder={strings.serverSettings.orgLabelSingularDefault}
+            />
+            <TextField
+              help={strings.help.serverOrgLabelPlural} label={strings.serverSettings.orgLabelPlural}
+              value={plural} onChange={setPlural} placeholder={strings.serverSettings.orgLabelPluralDefault}
+            />
+          </FormGrid>
+        </HeadedSection>
       </SettingsForm>
     </CollapsibleSection>
   );

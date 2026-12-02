@@ -3040,6 +3040,14 @@ th.directory-table-floor {
     border-bottom: none;
     padding: 0.15rem 0.6rem;
   }
+  /* The header row is hidden, so a stacked cell names its column (`DirectoryTable` sets `data-label`). */
+  td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--color-text-muted);
+  }
   tr {
     border-bottom: 1px solid var(--color-border);
     padding: var(--space-3) 0;
@@ -3488,6 +3496,61 @@ th.directory-table-floor {
 
 .form-grid > .form-grid__full {
   grid-column: 1 / -1;
+}
+
+/* A headed group of related settings (`HeadedSection`): a heading row, its body, and a rule above every group that follows
+   another. The title is one step below the card title (1.1rem) so the hierarchy reads at a glance. */
+.headed-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.headed-section + .headed-section {
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-5);
+}
+
+.headed-section__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.headed-section__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.headed-section__title > h3,
+.headed-section__title > h4 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.headed-section__title > h4 {
+  font-size: 0.95rem;
+}
+
+/* The gap of the body spaces its paragraphs, so an empty-state line sits close under the heading. */
+.headed-section__body p {
+  margin: 0;
+}
+
+.headed-section__actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
 }
 
 /* A full-width rule between groups of fields (`FormDivider`); spans the row inside a `.form-grid`. */

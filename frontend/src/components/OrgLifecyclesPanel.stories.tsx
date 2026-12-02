@@ -47,7 +47,7 @@ export const RequiringAState: Story = {
 
 export const ExemptingAProjectAndItsNestedProjects: Story = {
   play: async ({ canvasElement, args }) => {
-    const canvas = within(await within(canvasElement).findByRole("region", { name: "Pain Point" }));
+    const canvas = within(await within(canvasElement).findByRole("region", { name: /^Pain Point/ }));
     await expect(await canvas.findByText("No project is exempt.")).toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "Exempt a project" }));
     const dialog = within(await within(document.body).findByRole("dialog"));
@@ -68,7 +68,7 @@ export const RemovingAnExemption: Story = {
     })]),
   },
   play: async ({ canvasElement, args }) => {
-    const canvas = within(await within(canvasElement).findByRole("region", { name: "Pain Point" }));
+    const canvas = within(await within(canvasElement).findByRole("region", { name: /^Pain Point/ }));
     await userEvent.click(await canvas.findByRole("button", { name: "Remove the exemption of Solo project" }));
     await waitFor(() => expect(args.api!.removeExemption).toHaveBeenCalledWith("org-1", "pain_point", "p-solo"));
     await expect(await canvas.findByText("No project is exempt.")).toBeInTheDocument();
@@ -82,7 +82,7 @@ export const AProjectAlreadyExemptIsNotOffered: Story = {
     })]),
   },
   play: async ({ canvasElement }) => {
-    const section = within(await within(canvasElement).findByRole("region", { name: "Pain Point" }));
+    const section = within(await within(canvasElement).findByRole("region", { name: /^Pain Point/ }));
     await userEvent.click(await section.findByRole("button", { name: "Exempt a project" }));
     const dialog = within(await within(document.body).findByRole("dialog"));
     const select = await dialog.findByRole("combobox", { name: /Project/ });

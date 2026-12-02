@@ -153,7 +153,7 @@ export function ProjectProfilesPanel({ projectId }: { projectId: string }) {
       key: "name", label: "Profile", sortable: true, minWidth: "12rem",
       render: (row) => <CellText lines={2} detail={row.description}>{row.name}</CellText>,
     },
-    { key: "owner", label: "Defined by", sortable: true, optional: true, render: (row) => <CellText lines={2}>{ownerText(row)}</CellText> },
+    { key: "owner", label: "Defined by", sortable: true, optional: true, minWidth: "8rem", render: (row) => <CellText lines={2}>{ownerText(row)}</CellText> },
     {
       key: "mode", label: "Mode", sortable: true, optional: true,
       headerAction: <FieldHelp label="Mode" help={GOVERNANCE_HELP.profileMode} />,

@@ -31,6 +31,7 @@ import { useProjectDefinition } from "../hooks/useProjectDefinition";
 import { ApprovalSeparationSection } from "./ApprovalSeparationSection";
 import { Badge } from "./Badge";
 import { CheckboxField } from "./FormFields";
+import { HeadedSection } from "./HeadedSection";
 import { LifecycleTrack } from "./LifecycleTrack";
 import { ProjectDefinitionNotice } from "./ProjectDefinitionNotice";
 import { Spinner } from "./Spinner";
@@ -107,8 +108,7 @@ function SkipStepsRow({
   const strings = useStrings();
   const text = strings.lifecycleSettings;
   return (
-    <section className="stack" aria-label={text.skipHeading}>
-      <h3 style={{ margin: 0 }}>{text.skipHeading}</h3>
+    <HeadedSection title={text.skipHeading}>
       <div className="row" style={{ alignItems: "flex-start" }}>
         <CheckboxField
           label={text.allowSkip} checked={skip.chosen} help={strings.help.lifecycleSkip}
@@ -124,7 +124,7 @@ function SkipStepsRow({
         {skip.exempt && <Badge tone="info">{text.skipExempt}</Badge>}
         {skip.source === "parent_project" && <Badge>{text.skipInherited}</Badge>}
       </div>
-    </section>
+    </HeadedSection>
   );
 }
 
@@ -151,19 +151,18 @@ function LifecycleTypeRow({
   }
 
   return (
-    <section className="stack" aria-label={lifecycle.label}>
-      <div className="row" style={{ alignItems: "center" }}>
-        <h3 style={{ margin: 0 }}>{text.typeOf(lifecycle.label, lifecycle.module_name)}</h3>
-        {lifecycle.source === "parent_project" && <Badge>{text.inheritedParent}</Badge>}
-        {!allowed && canManage && lifecycle.own_disabled !== null && (
-          <button
-            type="button" className="btn" aria-label={strings.projectDefinitions.removeOwn(lifecycle.label)}
-            onClick={() => void onSave(lifecycle.artefact_type, null)}
-          >
-            {strings.projectDefinitions.removeOwnLabel}
-          </button>
-        )}
-      </div>
+    <HeadedSection
+      title={text.typeOf(lifecycle.label, lifecycle.module_name)}
+      titleExtra={lifecycle.source === "parent_project" ? <Badge>{text.inheritedParent}</Badge> : undefined}
+      actions={!allowed && canManage && lifecycle.own_disabled !== null ? (
+        <button
+          type="button" className="btn" aria-label={strings.projectDefinitions.removeOwn(lifecycle.label)}
+          onClick={() => void onSave(lifecycle.artefact_type, null)}
+        >
+          {strings.projectDefinitions.removeOwnLabel}
+        </button>
+      ) : undefined}
+    >
       <div className="row" style={{ alignItems: "flex-start" }}>
         {optional.map((state) => (
           <div key={state.key} className="stack" style={{ gap: "var(--space-1)" }}>
@@ -180,6 +179,6 @@ function LifecycleTypeRow({
         {lifecycle.exempt && <Badge tone="info">{text.exempt}</Badge>}
       </div>
       <LifecycleTrack steps={steps} current="" />
-    </section>
+    </HeadedSection>
   );
 }

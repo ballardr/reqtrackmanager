@@ -13,6 +13,7 @@ import { useRef, useState } from "react";
 
 import { Badge } from "../../components/Badge";
 import { CellText } from "../../components/CellText";
+import { HeadedSection } from "../../components/HeadedSection";
 import { Modal } from "../../components/Modal";
 import { ProjectScopeSelect } from "../../components/ProjectScopeSelect";
 import { Spinner } from "../../components/Spinner";
@@ -81,8 +82,7 @@ export function RuleCountsDialog({
             {found.problems.map((problem) => <p key={problem} role="alert" style={{ margin: 0 }}>{problem}</p>)}
             <Counts counts={found} />
             {found.leaves.length > 0 && (
-              <section className="stack" aria-label="Link requirements" style={{ gap: "var(--space-2)" }}>
-                <h3 style={{ margin: 0 }}>Link requirements</h3>
+              <HeadedSection title="Link requirements">
                 {found.leaves.map((leaf) => (
                   <div key={leaf.path} className="row" style={{ justifyContent: "space-between", flexWrap: "nowrap", minWidth: 0 }}>
                     <CellText lines={2}>{leaf.label}</CellText>
@@ -93,13 +93,12 @@ export function RuleCountsDialog({
                     </span>
                   </div>
                 ))}
-              </section>
+              </HeadedSection>
             )}
             {found.projects.length > 1 && found.projects.map((project) => (
-              <section key={project.project_id} className="stack" aria-label={project.from_project_name ?? "This project"} style={{ gap: "var(--space-2)" }}>
-                <h3 style={{ margin: 0 }}>{project.from_project_name ?? "This project"}</h3>
+              <HeadedSection key={project.project_id} title={project.from_project_name ?? "This project"}>
                 <Counts counts={project} />
-              </section>
+              </HeadedSection>
             ))}
           </>
         )}

@@ -22,6 +22,7 @@ import { useStrings } from "../context/TerminologyContext";
 import { toErrorMessage, useToast } from "../context/ToastContext";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
 import { Badge } from "./Badge";
+import { HeadedSection } from "./HeadedSection";
 import { LabeledSelect } from "./LabeledSelect";
 import { Spinner } from "./Spinner";
 
@@ -75,8 +76,7 @@ export function ApprovalSeparationSection({ projectId, api = approvalSeparationA
   ];
 
   return (
-    <section className="stack" aria-label={text.heading}>
-      <h3 style={{ margin: 0 }}>{text.heading}</h3>
+    <HeadedSection title={text.heading}>
       {data.types.length === 0 && <p className="text-muted">{text.noTypes}</p>}
       {data.types.map((type) => {
         const locked = type.required;
@@ -94,6 +94,6 @@ export function ApprovalSeparationSection({ projectId, api = approvalSeparationA
           </div>
         );
       })}
-    </section>
+    </HeadedSection>
   );
 }

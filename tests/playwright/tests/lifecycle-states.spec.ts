@@ -81,7 +81,7 @@ test.describe("Lifecycles: project configuration and organisation requirement", 
       await page.goto(`/projects/${project.id}/admin`);
       await selectProjectAdminGroup(page, "Lifecycles");
       // Several types share these state names, so the row of the Decision type is addressed by its region.
-      const row = page.getByRole("region", { name: "Decision", exact: true });
+      const row = page.getByRole("region", { name: /^Decision( \(.*\))?$/ });
       await row.getByRole("checkbox", { name: "Use Proposed" }).click();
       await expect(row.getByRole("checkbox", { name: "Use Proposed" })).not.toBeChecked();
       await row.getByRole("checkbox", { name: "Use Under review" }).click();

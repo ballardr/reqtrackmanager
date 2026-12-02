@@ -89,11 +89,21 @@ Policy only adds. Required states unite across every source, the shortest review
 
 Every profile change, and every change to its policy, rules and matrices, is recorded as one audit event with the values before and after, so what a profile required on a past date can be read from the [audit log](../../workflows/administering-an-organisation.md#audit-log). An exemption's reason is shown there and not in the project's history. A project hiding or restoring a profile's rule or matrix appears in that project's history. Deleting a profile removes its policy from every project it reached, so an Enforced profile is deleted with a confirmation. Where the profile [requires groups](./required-groups.md), every change that would alter who has access first lists the affected projects.
 
+| Organisation admin: Audit log |
+| --- |
+| The log in which every change to a profile is one event |
+| ![The Audit log page of Organisation Administration listing events with their time, person, kind and subject](../../../static/img/screenshots/governance-audit-log.png) |
+
 A profile travels in the organisation's export with its targets, exemptions and policy. A project's choices travel in its own export, and a project created from a [template](../../core-features/project-templates.md) copies them. An import never relaxes an Enforced profile: a project import carries no exemption and cannot choose away an Enforced profile.
 
 ## Profiles a project owns
 
 A project can own profiles of its own, under **Project administration, Governance, Own profiles**. A project's profile has the same modes, policy, rules, matrices and tabs as an organisation's, and reaches only **the project and the projects nested in it**: its reach, its exemptions and its selected projects stay within that subtree, and a project moved out of it is no longer reached. A programme can therefore set a policy once for all its sub-projects.
+
+| Project admin: Own profiles | Project admin: Profiles |
+| --- | --- |
+| The profiles the project owns, and the dialog that creates one | Every profile that reaches the project, with who defines it |
+| ![The New profile dialog of the Own profiles page with the name Drone programme standards, Default mode and the reach This project and its nested projects](../../../static/img/screenshots/governance-own-profile-new.png) | ![The Profiles section of the Falcon-3 Inspection Drone project with a Defined by column naming the organisation or the project for each profile](../../../static/img/screenshots/governance-project-profiles.png) |
 
 ```mermaid
 flowchart TD

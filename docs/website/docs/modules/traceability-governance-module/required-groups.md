@@ -51,6 +51,12 @@ Switching the module, or its Required groups part, off for the whole organisatio
 
 ## The right to grant a group's roles
 
+| Organisation admin: Required groups |
+| --- |
+| The setting, and the required groups in place across the profiles |
+| ![The Required groups page of Organisation Administration with the Require the right to grant a group's roles toggle and a table of the required groups in place](../../../static/img/screenshots/governance-grant-authority.png) |
+
+
 By default, anyone who manages organisation governance can require any group with any role. An organisation can instead require the person to be able to grant those roles themselves: **Organisation administration, Governance, Required groups**, **Require the right to grant a group's roles**.
 
 ```mermaid

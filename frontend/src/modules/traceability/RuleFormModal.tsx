@@ -14,10 +14,10 @@
  */
 import { useState } from "react";
 
-import { FieldCaption } from "../../components/FieldHelp";
 import { FormActions } from "../../components/FormActions";
 import { CheckboxField, TextAreaField, TextField } from "../../components/FormFields";
-import { FormDivider, FormGrid, FormGridFull } from "../../components/FormGrid";
+import { FormGrid, FormGridFull } from "../../components/FormGrid";
+import { HeadedSection } from "../../components/HeadedSection";
 import { LabeledSelect } from "../../components/LabeledSelect";
 import { Modal } from "../../components/Modal";
 import { toErrorMessage } from "../../context/ToastContext";
@@ -88,57 +88,52 @@ export function RuleFormModal({
   return (
     <Modal title={initial ? "Edit rule" : "New rule"} onClose={onClose} size="lg">
       <div className="stack">
-        <FormGrid minColumn="18rem">
-          <FormGridFull>
-            <TextField required helpNotNeeded label="Name" value={name} onChange={setName} inputProps={{ maxLength: 200 }} />
-          </FormGridFull>
-          <FormGridFull>
-            <TextAreaField
-              helpNotNeeded plainText="Configuration text shown in lists" label="Description" value={description}
-              onChange={setDescription} inputProps={{ maxLength: 500 }}
-            />
-          </FormGridFull>
-          <LabeledSelect
-            required label="Level" help={RULE_HELP.level} value={level} placeholder={null} options={labelOptions(RULE_LEVEL_LABEL)}
-            onChange={(value) => setLevel(value as RuleLevel)}
-          />
-          <CheckboxField heading="State" label="Switched on" help={RULE_HELP.enabled} checked={enabled} onChange={setEnabled} />
-          <LabeledSelect
-            required label="Record type" help={RULE_HELP.sourceType} value={sourceType}
-            options={offeredTypes(options, [start?.source_type]).filter((t) => t.can_be_source).map((t) => ({ value: t.artefact_type, label: t.label }))}
-            onChange={(value) => { setSourceType(value); setSourceSubtype(""); }}
-          />
-          {source && source.subtypes.length > 0 && (
-            <LabeledSelect
-              label="Sub-type" help={RULE_HELP.sourceSubtype} value={sourceSubtype} placeholder="Any sub-type" onChange={setSourceSubtype}
-              options={source.subtypes.map((subtype) => ({ value: subtype, label: subtype }))}
-            />
-          )}
-          <FormDivider />
-          <FormGridFull>
-            <div className="stack" style={{ gap: "var(--space-1)" }}>
-              <FieldCaption label="Requires" help={RULE_HELP.requires} required />
-              <RuleTreeEditor
-                name="Requires" kind="requires" value={requires} onChange={setRequires} options={options} sourceType={sourceType}
-                maxParts={options.max_nodes} maxDepth={options.max_depth}
-              />
-            </div>
-          </FormGridFull>
-          <FormGridFull>
-            <div className="stack" style={{ gap: "var(--space-1)" }}>
-              <FieldCaption label="Applies when" help={RULE_HELP.appliesWhen} />
-              <RuleTreeEditor
-                name="Applies when" kind="scope" value={appliesWhen} onChange={setAppliesWhen} options={options} sourceType={sourceType}
-                maxParts={options.max_nodes} maxDepth={options.max_depth}
-              />
-            </div>
-          </FormGridFull>
-          {problem && (
+        <HeadedSection title="Details">
+          <FormGrid minColumn="18rem">
             <FormGridFull>
-              <p className="text-muted" style={{ margin: 0 }}>{problem}</p>
+              <TextField required helpNotNeeded label="Name" value={name} onChange={setName} inputProps={{ maxLength: 200 }} />
             </FormGridFull>
-          )}
-        </FormGrid>
+            <FormGridFull>
+              <TextAreaField
+                helpNotNeeded plainText="Configuration text shown in lists" label="Description" value={description}
+                onChange={setDescription} inputProps={{ maxLength: 500 }}
+              />
+            </FormGridFull>
+            <LabeledSelect
+              required label="Level" help={RULE_HELP.level} value={level} placeholder={null} options={labelOptions(RULE_LEVEL_LABEL)}
+              onChange={(value) => setLevel(value as RuleLevel)}
+            />
+            <CheckboxField heading="State" label="Switched on" help={RULE_HELP.enabled} checked={enabled} onChange={setEnabled} />
+          </FormGrid>
+        </HeadedSection>
+        <HeadedSection title="Applies to">
+          <FormGrid minColumn="18rem" legend={false}>
+            <LabeledSelect
+              required label="Record type" help={RULE_HELP.sourceType} value={sourceType}
+              options={offeredTypes(options, [start?.source_type]).filter((t) => t.can_be_source).map((t) => ({ value: t.artefact_type, label: t.label }))}
+              onChange={(value) => { setSourceType(value); setSourceSubtype(""); }}
+            />
+            {source && source.subtypes.length > 0 && (
+              <LabeledSelect
+                label="Sub-type" help={RULE_HELP.sourceSubtype} value={sourceSubtype} placeholder="Any sub-type" onChange={setSourceSubtype}
+                options={source.subtypes.map((subtype) => ({ value: subtype, label: subtype }))}
+              />
+            )}
+          </FormGrid>
+        </HeadedSection>
+        <HeadedSection title="Requires" help={RULE_HELP.requires} required>
+          <RuleTreeEditor
+            name="Requires" kind="requires" value={requires} onChange={setRequires} options={options} sourceType={sourceType}
+            maxParts={options.max_nodes} maxDepth={options.max_depth}
+          />
+        </HeadedSection>
+        <HeadedSection title="Applies when" help={RULE_HELP.appliesWhen}>
+          <RuleTreeEditor
+            name="Applies when" kind="scope" value={appliesWhen} onChange={setAppliesWhen} options={options} sourceType={sourceType}
+            maxParts={options.max_nodes} maxDepth={options.max_depth}
+          />
+        </HeadedSection>
+        {problem && <p className="text-muted" style={{ margin: 0 }}>{problem}</p>}
         <FormActions
           error={error} onCancel={onClose} onSave={() => void save()} saveDisabled={!ready} cancelDisabled={busy}
           saveLabel={initial ? "Save" : "Create"}

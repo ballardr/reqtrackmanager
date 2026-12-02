@@ -111,6 +111,17 @@ export const BasicSortableTable: Story = {
   },
 };
 
+/** Each cell after the first carries its column's text label, which the stacked phone layout draws above the value. */
+export const CellsAfterTheFirstCarryTheirColumnLabel: Story = {
+  render: () => <SortDemo />,
+  play: async ({ canvasElement }) => {
+    const row = within(canvasElement).getAllByRole("row")[1];
+    const cells = Array.from(row.querySelectorAll("td"));
+    await expect(cells[0]).not.toHaveAttribute("data-label");
+    await expect(cells[1]).toHaveAttribute("data-label", "Email");
+  },
+};
+
 function HeaderActionDemo() {
   const [sort, setSort] = useState<SortState | null>(null);
   const [pressed, setPressed] = useState(0);

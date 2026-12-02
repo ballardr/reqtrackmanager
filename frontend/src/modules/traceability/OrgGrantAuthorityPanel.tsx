@@ -20,6 +20,7 @@ import { Badge } from "../../components/Badge";
 import { CellText } from "../../components/CellText";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
 import { ToggleField } from "../../components/FormFields";
+import { HeadedSection } from "../../components/HeadedSection";
 import { LoadFailed } from "../../components/LoadFailed";
 import { SettingsForm } from "../../components/SettingsForm";
 import { Spinner } from "../../components/Spinner";
@@ -88,31 +89,34 @@ export function OrgGrantAuthorityPanel({ orgId }: { orgId: string }) {
 
   return (
     <div className="stack">
-      <SettingsForm
-        dirty={required !== saved.required} onSave={save} successMessage="The required group setting is saved."
-        confirm={{
-          when: saved.required && !required,
-          title: "Stop checking the right to grant",
-          message: "Anyone who manages organisation governance will be able to give access to projects through required groups, including roles they could not grant themselves.",
-          confirmLabel: "Stop checking",
-        }}
-      >
-        <ToggleField
-          label="Require the right to grant a group's roles" help={GOVERNANCE_HELP.grantAuthority}
-          checked={required} onChange={setRequired} disabled={!saved.can_change}
-          hint={saved.can_change ? undefined : "Only an organisation administrator can change this."}
+      <HeadedSection title="Right to grant">
+        <SettingsForm
+          dirty={required !== saved.required} onSave={save} successMessage="The required group setting is saved."
+          confirm={{
+            when: saved.required && !required,
+            title: "Stop checking the right to grant",
+            message: "Anyone who manages organisation governance will be able to give access to projects through required groups, including roles they could not grant themselves.",
+            confirmLabel: "Stop checking",
+          }}
+        >
+          <ToggleField
+            label="Require the right to grant a group's roles" help={GOVERNANCE_HELP.grantAuthority}
+            checked={required} onChange={setRequired} disabled={!saved.can_change}
+            hint={saved.can_change ? undefined : "Only an organisation administrator can change this."}
+          />
+        </SettingsForm>
+      </HeadedSection>
+      <HeadedSection title="Required groups in place">
+        <DirectoryTable
+          ariaLabel="Required groups in place"
+          columns={COLUMNS}
+          rows={sortRows(saved.groups, sort, SORT_VALUES)}
+          rowKey={(row) => row.required_group_id}
+          sort={sort}
+          onSort={(key) => setSort((current) => cycleSort(current, key as (typeof SORT_KEYS)[number]))}
+          emptyState={<p className="text-muted">No profile requires a group.</p>}
         />
-      </SettingsForm>
-      <h3 style={{ margin: 0 }}>Required groups in place</h3>
-      <DirectoryTable
-        ariaLabel="Required groups in place"
-        columns={COLUMNS}
-        rows={sortRows(saved.groups, sort, SORT_VALUES)}
-        rowKey={(row) => row.required_group_id}
-        sort={sort}
-        onSort={(key) => setSort((current) => cycleSort(current, key as (typeof SORT_KEYS)[number]))}
-        emptyState={<p className="text-muted">No profile requires a group.</p>}
-      />
+      </HeadedSection>
     </div>
   );
 }

@@ -18,6 +18,11 @@ flowchart TD
 
 The settings are under **Organisation administration, Governance, Project policies**. A person who manages organisation governance changes the six governance kinds (lifecycle settings, stage workflows, approval, review, baseline and governance profiles); a person who manages organisation traceability changes rules and matrices. Only a signed-in person saves; an access token and an AI assistant read the settings and never change them.
 
+| Organisation admin: Project policies | Saving a change |
+| --- | --- |
+| Each kind of policy with its Projects define their own checkbox, and the Exempt projects list with its Add exemption button | Saving lists each project where policy would stop applying |
+| ![The Project policies page of Organisation Administration listing the eight kinds of policy, each allowed, and an Exempt projects list with an Add exemption button](../../../static/img/screenshots/governance-project-policies.png) | ![The What this change does dialog listing the Falcon-3 Avionics Subsystem project, whose traceability rules would stop applying, with a Save change button](../../../static/img/screenshots/governance-project-policies-confirm.png) |
+
 ## Settings and exemptions
 
 | Part | What it does |
@@ -33,6 +38,12 @@ The nearest exemption applies: the project's own, then that of a parent which in
 A project's [governance profile](./profiles.md#profiles-a-project-owns) reaches the projects nested in it by its own targets. For that kind, **Takes a parent project's** and **Share with child projects** do not apply: a project that is not allowed to define profiles keeps its own and they do not apply, but it is still bound by the profiles of a parent project that is allowed to.
 
 ## What the project sees
+
+| Project admin: Traceability rules where the organisation does not allow own rules |
+| --- |
+| The notice names what decided, and the rules of the profiles still apply |
+| ![The Traceability rules page of the Falcon-3 Inspection Drone project with a notice that the organisation does not allow the project to define its own traceability rules and the two rules that come from profiles](../../../static/img/screenshots/governance-project-policy-refused.png) |
+
 
 On each policy screen of a project that is not allowed, a notice says so and names what decided. The project's own rows are **kept and not in effect**: they are marked, cannot be edited and can only be removed. The new policy buttons are not offered, and a request to add or change one is refused. Organisation profiles and the built-in defaults still apply.
 

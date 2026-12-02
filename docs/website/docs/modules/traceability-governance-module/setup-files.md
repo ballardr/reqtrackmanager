@@ -14,6 +14,11 @@ flowchart LR
     V --> A["Import"]
 ```
 
+| Organisation admin: Export setup | Organisation admin: Import setup |
+| --- | --- |
+| Choose the sections the file holds | A file with a changed profile and a removed one, in Replace mode |
+| ![The Export setup dialog listing the sections of the organisation setup, each with a checkbox](../../../static/img/screenshots/governance-setup-export.png) | ![The Import setup dialog with a file chosen, the Replace import mode and the sections and profiles the file holds](../../../static/img/screenshots/governance-setup-import.png) |
+
 ## What a file carries
 
 | Section | Organisation file | Project file |

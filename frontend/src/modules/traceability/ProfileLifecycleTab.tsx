@@ -18,8 +18,9 @@ import { useCallback, useState } from "react";
 
 import { Badge } from "../../components/Badge";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { FieldCaption } from "../../components/FieldHelp";
 import { CheckboxField } from "../../components/FormFields";
+import { FormGrid } from "../../components/FormGrid";
+import { HeadedSection } from "../../components/HeadedSection";
 import { LabeledSelect } from "../../components/LabeledSelect";
 import { LoadFailed } from "../../components/LoadFailed";
 import { SettingsForm } from "../../components/SettingsForm";
@@ -108,8 +109,7 @@ export function ProfileLifecycleTab({ orgId, profileId }: { orgId: string; profi
 
   return (
     <div className="stack">
-      <section className="stack" aria-label="Required states">
-        <h3 style={{ margin: 0 }}>Required states</h3>
+      <HeadedSection title="Required states">
         <PolicyTable
           ariaLabel="Required states by record type"
           rows={lifecycle.types}
@@ -126,37 +126,31 @@ export function ProfileLifecycleTab({ orgId, profileId }: { orgId: string; profi
           rowMenu={(row) => [{ label: "Edit required states", onSelect: () => setEditing(row) }]}
           rowMenuLabel={(row) => `Actions for ${row.label} required states`}
         />
-      </section>
+      </HeadedSection>
 
-      <section className="stack" aria-label="Skipping steps">
+      <HeadedSection title="Skipping steps">
         <CheckboxField
           label="Forbid skipping steps" checked={lifecycle.skip_forbidden} help={GOVERNANCE_HELP.lifecycleSkip}
-          heading="Skipping steps" onChange={(forbidden) => void saveSkip(forbidden)}
+          onChange={(forbidden) => void saveSkip(forbidden)}
         />
-      </section>
+      </HeadedSection>
 
-      <section className="stack" aria-label="Required stage workflow">
-        <h3 style={{ margin: 0 }}>Required stage workflow</h3>
+      <HeadedSection
+        title="Required stage workflow"
+        titleExtra={workflow.workflow_id ? (
+          <>
+            <Badge tone="accent">{workflow.workflow_name ?? ""}</Badge>
+            <span className="text-muted">{STAGE_WORKFLOW_MODE_LABEL[workflow.mode]}</span>
+          </>
+        ) : workflow.options.length > 0 ? <span className="text-muted">None required</span> : undefined}
+        actions={workflow.workflow_id ? <button type="button" className="btn" onClick={() => setRemoving(true)}>Remove requirement</button> : undefined}
+      >
         {workflow.options.length === 0 ? (
           <p className="text-muted">This organisation has no stage workflows. Define one before a profile can require it.</p>
         ) : (
-          <>
-            <div className="row" style={{ gap: "var(--space-2)" }}>
-              <FieldCaption label="Current requirement" help={GOVERNANCE_HELP.stageWorkflow} />
-              {workflow.workflow_id ? (
-                <>
-                  <Badge tone="accent">{workflow.workflow_name ?? ""}</Badge>
-                  <span className="text-muted">{STAGE_WORKFLOW_MODE_LABEL[workflow.mode]}</span>
-                </>
-              ) : <span className="text-muted">None</span>}
-            </div>
-            <StageWorkflowForm
-              key={`${workflow.workflow_id ?? ""}:${workflow.mode}`} workflow={workflow}
-              onSave={saveWorkflow} onRemove={() => setRemoving(true)}
-            />
-          </>
+          <StageWorkflowForm key={`${workflow.workflow_id ?? ""}:${workflow.mode}`} workflow={workflow} onSave={saveWorkflow} />
         )}
-      </section>
+      </HeadedSection>
 
       {editing && (
         <LifecycleRequiredModal
@@ -179,22 +173,20 @@ export function ProfileLifecycleTab({ orgId, profileId }: { orgId: string; profi
  *
  * @param workflow The profile's current stage workflow policy and the workflows to choose from.
  * @param onSave Saves the choice; rejects to report a failure beside the Save button.
- * @param onRemove Starts the confirmed removal; the control is drawn only while a workflow is required.
  */
 function StageWorkflowForm({
-  workflow, onSave, onRemove,
+  workflow, onSave,
 }: {
   workflow: ProfileStageWorkflow;
   onSave: (workflowId: string, mode: StageWorkflowMode) => Promise<void>;
-  onRemove: () => void;
 }) {
   const [workflowId, setWorkflowId] = useState(workflow.workflow_id ?? "");
   const [mode, setMode] = useState<StageWorkflowMode>(workflow.mode);
   const dirty = workflowId !== "" && (workflowId !== (workflow.workflow_id ?? "") || mode !== workflow.mode);
 
   return (
-    <div className="stack">
-      <SettingsForm dirty={dirty} onSave={() => onSave(workflowId, mode)} successMessage="Required stage workflow saved.">
+    <SettingsForm dirty={dirty} onSave={() => onSave(workflowId, mode)} successMessage="Required stage workflow saved.">
+      <FormGrid minColumn="18rem">
         <LabeledSelect
           required label="Stage workflow" help={GOVERNANCE_HELP.stageWorkflow} value={workflowId} onChange={setWorkflowId}
           placeholder="Select a workflow" options={workflow.options.map((o) => ({ value: o.id, label: o.name }))}
@@ -203,10 +195,7 @@ function StageWorkflowForm({
           label="How it binds projects" help={GOVERNANCE_HELP.stageWorkflowMode} value={mode} placeholder={null}
           onChange={(value) => setMode(value as StageWorkflowMode)} options={MODE_OPTIONS}
         />
-      </SettingsForm>
-      {workflow.workflow_id && (
-        <button type="button" className="btn" style={{ alignSelf: "flex-start" }} onClick={onRemove}>Remove requirement</button>
-      )}
-    </div>
+      </FormGrid>
+    </SettingsForm>
   );
 }

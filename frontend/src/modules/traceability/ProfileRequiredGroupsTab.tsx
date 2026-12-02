@@ -18,6 +18,7 @@ import { useCallback, useState } from "react";
 import { ActionMenu } from "../../components/ActionMenu";
 import { Badge } from "../../components/Badge";
 import { CellText } from "../../components/CellText";
+import { HeadedSection } from "../../components/HeadedSection";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
 import { LoadFailed } from "../../components/LoadFailed";
@@ -130,16 +131,20 @@ export function ProfileRequiredGroupsTab({
 
   return (
     <div className="stack">
-      <div className="row" style={{ justifyContent: "flex-end" }}>
-        <button type="button" className="btn btn-primary" onClick={() => setDialog({ kind: "create" })}>
-          <Plus size={16} aria-hidden="true" /> Add required group
-        </button>
-      </div>
-      <DirectoryTable
-        ariaLabel="Required groups" columns={columns} rows={sortRows(data.groups, sort, SORT_VALUES)} rowKey={(row) => row.id}
-        sort={sort} onSort={(key) => setSort((current) => cycleSort(current, key as (typeof SORT_KEYS)[number]))}
-        emptyState={<p className="text-muted">This profile requires no group.</p>}
-      />
+      <HeadedSection
+        title="Required groups"
+        actions={(
+          <button type="button" className="btn btn-primary" onClick={() => setDialog({ kind: "create" })}>
+            <Plus size={16} aria-hidden="true" /> Add required group
+          </button>
+        )}
+      >
+        <DirectoryTable
+          ariaLabel="Required groups" columns={columns} rows={sortRows(data.groups, sort, SORT_VALUES)} rowKey={(row) => row.id}
+          sort={sort} onSort={(key) => setSort((current) => cycleSort(current, key as (typeof SORT_KEYS)[number]))}
+          emptyState={<p className="text-muted">This profile requires no group.</p>}
+        />
+      </HeadedSection>
       {(dialog?.kind === "create" || dialog?.kind === "edit") && (
         <RequiredGroupModal
           orgId={orgId} options={data.role_options} initial={dialog.kind === "edit" ? dialog.row : undefined}

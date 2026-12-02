@@ -11,7 +11,8 @@
  * A column can hold a floor width (`minWidth`, the Name column's 12rem: its text wraps beyond it and the other columns
  * give way first, and it stays at the left edge when the table scrolls sideways), drop when the table is narrow (`hideBelow`)
  * and be chosen by the person (`optional`, `defaultHidden`: see `useOptionalColumns`, which filters the columns
- * before they reach this table). `rowAccent` draws the record type's accent stripe on each row. `alignTop` starts
+ * before they reach this table). Below 720px the rows stack as cards and each cell after the first is captioned with its
+ * column's text label (`data-label`), since the header row is hidden. `rowAccent` draws the record type's accent stripe on each row. `alignTop` starts
  * every cell at the top of its row, for a table whose cells hold several lines each. Excluded: a search box (`FilterPanel`'s own), `.side-grid` wrapping, an add slot and
  * any fetch or mutate logic.
  */
@@ -240,7 +241,7 @@ export function DirectoryTable<Row>({
                   </td>
                 )}
                 {columns.map((column, index) => (
-                  <td key={column.key} {...cellProps(column)}>
+                  <td key={column.key} {...cellProps(column)} data-label={index > 0 && typeof column.label === "string" ? column.label : undefined}>
                     {index === 0
                       ? renderFirstCell({ row, content: column.render(row), onRowClick, rowHref })
                       : column.render(row)}

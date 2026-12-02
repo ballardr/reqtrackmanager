@@ -1,0 +1,23 @@
+# Overrides for the throwaway stack the documentation screenshots are taken from (scripts/docs-screenshots.sh):
+# its own Compose project, its own named volumes and database, and ports away from the development stack's, so a run
+# never reads or changes the development data. Frontend on 13000, backend on 18000.
+services:
+  db:
+    ports: !reset []
+  storage:
+    container_name: reqtrack-docs-shots-storage
+    ports: !reset []
+  mailhog:
+    ports: !reset []
+  backend:
+    ports: !override
+      - "18000:8000"
+    environment:
+      CORS_ORIGINS: http://localhost:13000
+      PUBLIC_BACKEND_URL: http://localhost:18000
+      FRONTEND_BASE_URL: http://localhost:13000
+  frontend:
+    ports: !override
+      - "13000:3000"
+    environment:
+      VITE_API_BASE_URL: http://localhost:18000

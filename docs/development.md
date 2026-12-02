@@ -145,6 +145,33 @@ For a preview that doesn't need a local Node install, or to see it alongside the
 
 Changing `docs/website/package.json` follows the same lockfile-sync discipline as the frontend: run `docs/website/scripts/sync-lockfile.sh` (it refuses to run under the wrong Node major version, per `docs/website/.nvmrc`) rather than a bare `npm install`.
 
+### Documentation screenshots
+
+The images in `docs/website/static/img/screenshots/` are taken by a script, never by hand, so every image shows the same demonstration data and is refreshed in one run when the interface changes.
+
+```mermaid
+flowchart LR
+    S["scripts/docs-screenshots.sh"] --> C["Throwaway Compose project docs-shots<br/>(ports 13000 and 18000, own volumes)"]
+    C --> D["seed_demo_data.py<br/>(about ten minutes)"]
+    D --> P["Playwright: manifest.ts<br/>one entry per image"]
+    P --> I["docs/website/static/img/screenshots/"]
+    P --> X["Stack removed (unless --keep)"]
+```
+
+```bash
+scripts/docs-screenshots.sh                    # build, start, seed, take every image, remove the stack
+scripts/docs-screenshots.sh --keep --only requirements-list,risk-matrix   # a few images; the stack stays for the next run
+scripts/docs-screenshots.sh --list             # images in the folder that have no entry in the manifest
+scripts/docs-screenshots.sh --down             # remove the stack and its volumes
+python3 tests/playwright/docs-screenshots/compare.py <dir-of-new-images>   # which images differ most from the committed ones
+```
+
+- **It never touches the development stack.** The stack is its own Compose project with its own database, so the data of earlier test runs cannot leak into an image. Use `--out <dir>` to write elsewhere and compare with `compare.py` before replacing the committed images.
+- **An entry** in `tests/playwright/docs-screenshots/manifest.ts` is a file name and the steps that open the page or dialog: `ctx.project`, `ctx.rail`, `ctx.open`, `ctx.admin`, `ctx.orgAdmin`, `ctx.scrollTo` and `ctx.shot`. An entry states the record-type names it needs (`terms`): the demonstration project's own "Spec" and "ECR", or the product's names, which the run sets once.
+- **Add an image**: append an entry, run it with `--only`, read the image, then reference it from the page of `docs/website/docs/` that shows it. The images are 1440 x 900 unless the entry asks for the whole page.
+- **Not in the manifest yet**: `--list` names them. Entries that change data (the organisation's project policy control) put it back before they end.
+- It uses the Playwright library directly; the MCP browser tools are not involved. Dismiss the demonstration notice before an image (the helper does).
+
 ## Performance profiling
 
 [perf/README.md](../perf/README.md) describes the portable profiling runner (`perf/run_profile.sh <host-label> --plan|--quick|--full`): an isolated Compose project, dataset tiers from 30 to 20,000 requirements per project, Locust scenarios, and anonymised results bundles under `perf/results/`. It is run by hand on the hosts that matter; CI never runs timed performance tests, only the tests that pin its safety and the dataset generator (`backend/tests/test_perf_runner.py`, `test_perf_dataset.py`).

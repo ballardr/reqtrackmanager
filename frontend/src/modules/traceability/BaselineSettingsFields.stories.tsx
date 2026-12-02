@@ -35,6 +35,16 @@ export default meta;
 
 type Story = StoryObj<typeof Harness>;
 
+/** The settings are three headed groups, so a reader sees which fields belong together. */
+export const FieldsAreInHeadedGroups: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    for (const name of ["When the checks run", "Checks", "Required fields"]) {
+      await expect(canvas.getByRole("region", { name })).toBeVisible();
+    }
+  },
+};
+
 export const ShowsTheCurrentPolicy: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -42,7 +52,7 @@ export const ShowsTheCurrentPolicy: Story = {
     await expect(canvas.getByRole("checkbox", { name: "Manual baseline" })).toBeChecked();
     await expect(canvas.getByRole("checkbox", { name: "Required fields" })).toBeChecked();
     await expect(canvas.getByRole("checkbox", { name: "Required approvals" })).not.toBeChecked();
-    await expect(canvas.getByText("Record types: Requirement")).toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "Help: Required approvals" })).toBeVisible();
     await expect(canvas.getByText("Requirement · Reasoning")).toBeInTheDocument();
   },
 };

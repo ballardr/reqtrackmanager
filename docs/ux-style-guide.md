@@ -215,6 +215,25 @@ A group of fields that belong together has **one Save** beneath the group (`Sett
 
 A **lone toggle, a per-row control or a file** is not a group and acts at once with a toast (Principle 7); a file cannot be staged, so a picture uploads when chosen. A lone select whose change affects who may use the product or what every organisation may use keeps a Save (public sign-up) or asks first with a Tier 1 confirmation (the default module entitlement policy). The same applies at every tier: server administration, organisation administration and project settings.
 
+## Pattern: headed settings group
+
+A page, tab or dialog that holds more than one group of related settings draws each group as a **`HeadedSection`** (`frontend/src/components/HeadedSection.tsx`), never a hand-written `<section>` with an `<h3>`: a heading row (the title, an optional `(?)` for what the group covers, an optional pill for where its value comes from, and the group's actions on the right), then the body. A rule separates one group from the next, so a reader sees which fields belong together and what one Save covers. The heading is one step below the card title (`h3`, or `h4` through `level={4}` for a group inside a group); a title that names a required group is marked with `required`.
+
+```mermaid
+flowchart TD
+    C["Card or dialog title (h2)"] --> G1["HeadedSection: title, (?), pill, actions"]
+    C --> G2["HeadedSection"]
+    G1 --> B1["Body: SettingsForm and one Save, or a table, or text"]
+    G2 --> N["HeadedSection level 4: a group inside the group"]
+```
+
+- **The group's one add action is in its heading row** (`actions`), never a button floating above an empty list or below the table: Add exemption, Add required field, Issue token. A page or list still has at most one primary button.
+- **Related short fields share a row** through `FormGrid` (Name beside Mode); a long field spans the row with `FormGridFull`. The required legend is said once per form: a later `FormGrid` of the same form passes `legend={false}`.
+- **A group with a Save** puts its `SettingsForm` in the body, as in "Pattern: settings group save"; one Save may cover several adjacent groups when they are one draft (the organisation's control of project policies).
+- **An empty state is one line under the heading**, with no margin of its own; the body's gap spaces it.
+- **A table stacked on a phone names each cell**: below 720px `DirectoryTable` draws every cell after the first with its column's text label above the value, because the header row is hidden.
+- `scripts/check_headed_section.py` fails a hand-written `<h3 style={{ margin: 0 }}>` group heading; the files whose headings are content, not a group of settings (report output, a licence card), are named in the script with their reason.
+
 ## Pattern: scoring and inherited settings
 
 *(New 2026-10-04 — Module 1 Phase 10, the generic scoring-matrix core. Applies to any layered setting or rating, not only scoring.)*

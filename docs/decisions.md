@@ -21580,3 +21580,46 @@ removals in place (each is its own audited change).
 
 Tests: `modules/traceability/tests/test_governance_setup_files.py`, `test_governance_policy_files.py` (replace),
 stories of the new components, `governance.spec.ts` ("Setup files"). The MCP verification with an AI client is Phase 31.
+
+## Module 7 Phase 30: configuration screens in headed groups (2026-12-02)
+
+Every configuration screen and dialog of the module was reviewed in the running stack, empty and populated, at desktop (1440 px) and
+phone (390 px) width, against `docs/ux-style-guide.md`. The findings and their fixes:
+
+| # | Finding | Fix |
+|---|---|---|
+| 1 | Group headings were hand-written `<h3 style={{ margin: 0 }}>` with the browser's default size, so a group read as large as the card title above it, and groups differed from screen to screen | `HeadedSection` (`components/HeadedSection.tsx`): one heading size, `help`, a pill slot, an actions slot, a rule between groups; every settings and dialog group of the product moved to it, core screens included (lifecycle settings, approval separation, service-user tokens, server settings) |
+| 2 | Profile Overview stacked full-width fields under a Save per group | Name and Mode share a row in `FormGrid`; the groups are headed, each with its one Save |
+| 3 | The baseline policy form was one unbroken column of captions, checkboxes and hints | Three groups (When the checks run, Checks, Required fields); what each check inspects moved from permanent hint text to its `(?)` |
+| 4 | The Lifecycle tab's three sections each looked different | Each is a `HeadedSection`; the required stage workflow shows its current requirement beside the title and its Remove action in the heading row |
+| 5 | The rule dialog was long and flat | Details, Applies to, Requires and Applies when are headed groups |
+| 6 | A primary or secondary Add button floated above an empty list (Required groups tab, Exemptions, Exempt projects), and empty-state lines had a browser margin on top of the gap | The Add control is in the group's heading row; the body removes paragraph margins |
+| 7 | The project's Profiles table broke "Organisation" mid-word in the Defined by column | The column has a floor width |
+| 8 | On a phone every table stacked its cells with no caption, so "Yes" and "No choice" had no meaning | `DirectoryTable` sets `data-label` on each cell after the first; the stacked layout draws it above the value |
+
+Built (**Decided by: Agent**; the choice of tooling for the documentation images is **Decided by: User**):
+
+- `HeadedSection` and its style guide pattern ("Pattern: headed settings group"), `FormGrid`'s `legend` switch (the required legend is said once per
+  form), `scripts/check_headed_section.py` with `backend/tests/test_headed_section.py` (empty baseline; the exempt files hold content headings,
+  each with its reason) and a bullet in `CLAUDE.md`.
+- Stories for each changed component, a `LongText` story for `HeadedSection`, `governance-layout.spec.ts`, and the changed accessible names
+  (a lifecycle group is named by its heading, which carries the module name) updated in the three specs that addressed them.
+- **Documentation screenshots are reproducible.** The images were taken by scripts that were not kept, so 46 of them still showed "Delivery status"
+  in the navigation rail. The user chose to retake them all and to keep the tooling: `scripts/docs-screenshots.sh` starts a throwaway Compose project
+  (`docs-shots`, ports 13000 and 18000, its own volumes), seeds the demonstration data, runs `tests/playwright/docs-screenshots/` (a manifest of
+  entries, a context of helpers, `compare.py` to find a capture of the wrong state without opening every image) and removes the stack. It uses the
+  Playwright library directly, never the MCP browser tools, and never touches the development stack's data (which carries the leftovers of test
+  runs). `docs/development.md` describes how to add an image.
+- The demonstration seed names the project's record types "Spec", "ECR" and "Phase" for the terminology feature, which the older images do not
+  show; an entry states the terms it needs (`terms`) and the run sets them through the project's terminology endpoint.
+
+**Security review (identify, verify, remediate).** The phase changes presentation only: no endpoint, permission, query or stored value.
+
+| Identified | Verified and remedied |
+|---|---|
+| A group shown to a person who may not change it | Each group keeps the same `canManage`/permission props as before; the row menus and Add controls moved, their conditions did not (stories assert the unavailable states) |
+| The screenshot stack reading or changing real data | A separate Compose project with its own database and volumes; the script names only the `docs-shots` project; the persona is the public demonstration account |
+| A `data-label` leaking text | It repeats the column's visible header text only, drawn by CSS |
+
+Tests: `components/HeadedSection.stories.tsx`, `DirectoryTable.stories.tsx`, `FormGrid.stories.tsx`, the traceability stories,
+`tests/playwright/tests/modules/traceability/governance-layout.spec.ts`, `backend/tests/test_headed_section.py`.

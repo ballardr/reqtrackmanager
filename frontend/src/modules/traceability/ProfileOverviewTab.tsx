@@ -27,7 +27,9 @@ import { CappedList } from "../../components/CappedList";
 import { CellText } from "../../components/CellText";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import { FormGrid, FormGridFull } from "../../components/FormGrid";
 import { TextAreaField, TextField } from "../../components/FormFields";
+import { HeadedSection } from "../../components/HeadedSection";
 import { LabeledSelect } from "../../components/LabeledSelect";
 import { SettingsForm } from "../../components/SettingsForm";
 import { cycleSort } from "../../components/sortState";
@@ -136,8 +138,7 @@ export function ProfileOverviewTab({
 
   return (
     <div className="stack">
-      <section className="stack" aria-label="Details">
-        <h3 style={{ margin: 0 }}>Details</h3>
+      <HeadedSection title="Details">
         <SettingsForm
           dirty={detailsDirty && name.trim() !== ""} successMessage="Profile saved."
           confirm={{
@@ -150,20 +151,23 @@ export function ProfileOverviewTab({
             onChange(await profileApi.update(orgId, profile.id, { name: name.trim(), description: description.trim(), mode }));
           }}
         >
-          <TextField helpNotNeeded required label="Name" value={name} onChange={setName} inputProps={{ maxLength: 200 }} />
-          <TextAreaField
-            helpNotNeeded plainText="Configuration text shown in lists" label="Description" value={description} onChange={setDescription}
-            inputProps={{ maxLength: 500 }}
-          />
-          <LabeledSelect
-            required label="Mode" help={GOVERNANCE_HELP.profileMode} value={mode} placeholder={null} autoWidth
-            options={PROFILE_MODE_OPTIONS} onChange={(value) => setMode(value as ProfileMode)}
-          />
+          <FormGrid minColumn="18rem">
+            <TextField helpNotNeeded required label="Name" value={name} onChange={setName} inputProps={{ maxLength: 200 }} />
+            <LabeledSelect
+              required label="Mode" help={GOVERNANCE_HELP.profileMode} value={mode} placeholder={null}
+              options={PROFILE_MODE_OPTIONS} onChange={(value) => setMode(value as ProfileMode)}
+            />
+            <FormGridFull>
+              <TextAreaField
+                helpNotNeeded plainText="Configuration text shown in lists" label="Description" value={description} onChange={setDescription}
+                inputProps={{ maxLength: 500 }}
+              />
+            </FormGridFull>
+          </FormGrid>
         </SettingsForm>
-      </section>
+      </HeadedSection>
 
-      <section className="stack" aria-label="Reach">
-        <h3 style={{ margin: 0 }}>Reach</h3>
+      <HeadedSection title="Reach">
         <SettingsForm
           dirty={reachDirty} successMessage="Reach saved."
           onSave={async () => {
@@ -174,14 +178,10 @@ export function ProfileOverviewTab({
         >
           <ProfileTargetsField orgId={orgId} within={profile.owner_project_id ?? undefined} targetKind={targetKind} targets={targets} names={names} onChange={(kind, next) => { setTargetKind(kind); setTargets(next); }} />
         </SettingsForm>
-      </section>
+      </HeadedSection>
 
       {profile.mode === "enforced" && (
-        <section className="stack" aria-label="Exemptions">
-          <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
-            <h3 style={{ margin: 0 }}>Exemptions</h3>
-            <button type="button" className="btn" onClick={() => setExempting(true)}>Add exemption</button>
-          </div>
+        <HeadedSection title="Exemptions" actions={<button type="button" className="btn" onClick={() => setExempting(true)}>Add exemption</button>}>
           {profile.exemptions.length === 0 ? (
             <p className="text-muted">No project is exempt from this profile.</p>
           ) : (
@@ -195,11 +195,10 @@ export function ProfileOverviewTab({
               )}
             />
           )}
-        </section>
+        </HeadedSection>
       )}
 
-      <section className="stack" aria-label="Effect on projects">
-        <h3 style={{ margin: 0 }}>Effect on projects</h3>
+      <HeadedSection title="Effect on projects">
         {profile.projects.length === 0 ? (
           <p className="text-muted">No project is reached by this profile.</p>
         ) : (
@@ -213,7 +212,7 @@ export function ProfileOverviewTab({
             )}
           />
         )}
-      </section>
+      </HeadedSection>
 
       {exempting && (
         <ProfileExemptionModal
