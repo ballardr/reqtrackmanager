@@ -48,7 +48,7 @@ from sqlalchemy.orm import Session
 from app.models.project import Project
 from app.modules import registry
 from app.modules.seams import ReviewPolicy
-from app.modules.traceability._shared import REVIEW_DEFINITION_KIND
+from app.modules.traceability._shared import REVIEW_DEFINITION_KIND, removal_actor_id
 from app.modules.traceability.models import GovernanceProfile, GovernanceReviewPolicy
 from app.modules.traceability.profile_resolution import applicable_profiles
 from app.schemas.principal import PrincipalRef
@@ -565,3 +565,32 @@ def row_key(row: Mapping[str, Any]) -> str:
 def export_project(db: Session, project: Project) -> list[dict[str, Any]]:
     """`ProfileContributor.export_project`: the project's own rows in the profile row shape."""
     return [{"kind": KIND_REVIEW, **entry} for entry in export_project_rows(db, project)]
+
+
+def remove_rows(db: Session, profile_id: uuid.UUID, rows: Sequence[dict[str, Any]], warn: Callable[[str], None]) -> None:
+    """`ProfileContributor.remove_rows`: removes the profile's review settings for each given type through
+    `set_profile_settings`, so each removal is audited as on the screen. A type that can no longer be set is reported
+    through `warn` and kept."""
+    profile = db.get(GovernanceProfile, profile_id)
+    if profile is None:
+        return
+    actor_id = removal_actor_id()
+    for entry in rows:
+        artefact_type = row_key(entry)
+        try:
+            set_profile_settings(db, profile=profile, artefact_type=artefact_type, settings=ReviewSettings(), actor_id=actor_id)
+        except HTTPException as error:
+            warn(f"The review policy for {artefact_type or 'an unnamed type'} was not removed: {error.detail}")
+
+
+def remove_project(db: Session, project: Project, rows: Sequence[dict[str, Any]], warn: Callable[[str], None]) -> None:
+    """`ProfileContributor.remove_project`: removes the project's own review settings for each given type through
+    `set_project_settings`, so the project follows its nearest ancestor again for it; a type that cannot be removed is
+    reported through `warn`."""
+    actor_id = removal_actor_id()
+    for entry in rows:
+        artefact_type = row_key(entry)
+        try:
+            set_project_settings(db, project=project, artefact_type=artefact_type, settings=None, actor_id=actor_id)
+        except HTTPException as error:
+            warn(f"The review policy for {artefact_type or 'an unnamed type'} was not removed: {error.detail}")

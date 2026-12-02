@@ -12,17 +12,22 @@
  * - Draw an Enforced profile with its outcome only, since only the organisation lifts it.
  * - List the groups each profile requires, and show what a choice would do to the project's access before saving it.
  *
+ * - Offer Export setup and Import setup in the list actions menu for a person who manages the project's governance: the
+ *   project's whole governance setup travels in one file (`SetupFileExportModal`, `SetupFileImportModal`). This is the
+ *   entry for every project, including one that may not own profiles.
+ *
  * Design decisions: the switch is unavailable (with its reason in a tooltip) for a person without the right to manage the
  * project's governance. What each mode means is in the column's `(?)` help and the tooltips, never in permanent text.
  *
  * Dependencies: `projectGovernanceApi`, `DirectoryTable`, `ToggleSwitch`, `Tooltip`, `useAccessConfirm`.
  */
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { Badge } from "../../components/Badge";
 import { CellText } from "../../components/CellText";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
 import { FieldHelp } from "../../components/FieldHelp";
+import { ListActionsMenu, ListMenuItems } from "../../components/ListActions";
 import { LoadFailed } from "../../components/LoadFailed";
 import { Spinner } from "../../components/Spinner";
 import { cycleSort } from "../../components/sortState";
@@ -37,6 +42,8 @@ import { useUrlSort } from "../../hooks/useUrlFilter";
 import { sortRows, type SortValue } from "../../utils/sortRows";
 import { projectGovernanceApi } from "./api";
 import { GOVERNANCE_HELP } from "./help";
+import { SetupFileExportModal } from "./SetupFileExportModal";
+import { SetupFileImportModal } from "./SetupFileImportModal";
 import { useAccessConfirm } from "./useAccessConfirm";
 import {
   PROFILE_MODE_DESCRIPTION,
@@ -108,6 +115,14 @@ export function ProjectProfilesPanel({ projectId }: { projectId: string }) {
   const [data, setData] = useState<ProjectProfiles | null>(null);
   const [failed, setFailed] = useState(false);
   const [sort, setSort] = useUrlSort(SORT_KEYS);
+  const [fileDialog, setFileDialog] = useState<"export" | "import" | null>(null);
+  const menuItems = useMemo(
+    () => [
+      { label: "Export setup…", onSelect: () => setFileDialog("export") },
+      { label: "Import setup…", onSelect: () => setFileDialog("import") },
+    ],
+    [],
+  );
 
   const load = useCallback(async () => {
     try {
@@ -187,7 +202,12 @@ export function ProjectProfilesPanel({ projectId }: { projectId: string }) {
 
   return (
     <div className="stack">
-      {data.profiles.length > 0 && <div className="row" style={{ justifyContent: "flex-end" }}>{shown.chooser}</div>}
+      {(data.profiles.length > 0 || data.can_manage) && (
+        <div className="row" style={{ justifyContent: "flex-end" }}>
+          {data.profiles.length > 0 && shown.chooser}
+          {data.can_manage && <ListActionsMenu><ListMenuItems items={menuItems} /></ListActionsMenu>}
+        </div>
+      )}
       <DirectoryTable
         ariaLabel="Governance profiles that reach this project"
         columns={shown.columns}
@@ -197,6 +217,13 @@ export function ProjectProfilesPanel({ projectId }: { projectId: string }) {
         onSort={(key) => setSort((current) => cycleSort(current, key as (typeof SORT_KEYS)[number]))}
         emptyState={<p className="text-muted">No governance profile reaches this project.</p>}
       />
+      {fileDialog === "export" && <SetupFileExportModal scope={{ kind: "project", projectId }} onClose={() => setFileDialog(null)} />}
+      {fileDialog === "import" && (
+        <SetupFileImportModal
+          scope={{ kind: "project", projectId }} existingNames={data.profiles.filter((p) => p.owner_project_id === projectId).map((p) => p.name)}
+          onClose={() => setFileDialog(null)} onApplied={() => void load()}
+        />
+      )}
       {accessDialog}
     </div>
   );

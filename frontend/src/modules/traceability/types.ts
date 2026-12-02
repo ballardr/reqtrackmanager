@@ -806,7 +806,7 @@ export interface PolicyFile {
 
 /** What an import does to one profile, field, target, exemption or policy row. */
 export type PolicyPlanState =
-  | "create" | "change" | "unchanged" | "refused" | "skipped" | "add" | "unmatched" | "update" | "left_out";
+  | "create" | "change" | "unchanged" | "refused" | "skipped" | "add" | "unmatched" | "update" | "left_out" | "remove";
 
 export const POLICY_PLAN_STATE_LABEL: Record<PolicyPlanState, string> = {
   create: "New",
@@ -818,6 +818,7 @@ export const POLICY_PLAN_STATE_LABEL: Record<PolicyPlanState, string> = {
   unmatched: "Not found",
   update: "Changed",
   left_out: "Left out",
+  remove: "Removed",
 };
 
 export const POLICY_PLAN_STATE_TONE: Record<PolicyPlanState, BadgeTone> = {
@@ -830,6 +831,7 @@ export const POLICY_PLAN_STATE_TONE: Record<PolicyPlanState, BadgeTone> = {
   unmatched: "warning",
   update: "accent",
   left_out: "muted",
+  remove: "danger",
 };
 
 export interface PolicyFieldPlan {
@@ -899,4 +901,105 @@ export interface PolicySelection {
 export interface PolicyImportChoices {
   selections: PolicySelection[];
   include_own_policies: boolean;
+}
+
+// --- setup files ---------------------------------------------------------------------------------
+
+/** A section a setup file can carry at a level, and whether the person may export and import it. */
+export interface SetupSection {
+  key: string;
+  name: string;
+  description: string;
+  available: boolean;
+  reason: string | null;
+}
+
+/** A module setup file as the server exports it; the browser only passes it back, so each section's data stays opaque. */
+export interface SetupFile {
+  format: string;
+  version: number;
+  module: string;
+  source: { level: "organisation" | "project"; project_code: string | null };
+  sections: Record<string, unknown>;
+  omitted: Record<string, string>;
+}
+
+/** What an import does to a whole section. */
+export type SetupSectionState = "update" | "unchanged" | "skipped" | "refused" | "left_out";
+
+export const SETUP_SECTION_STATE_LABEL: Record<SetupSectionState, string> = {
+  update: "Changed",
+  unchanged: "Unchanged",
+  skipped: "Skipped",
+  refused: "Refused",
+  left_out: "Left out",
+};
+
+export const SETUP_SECTION_STATE_TONE: Record<SetupSectionState, BadgeTone> = {
+  update: "accent",
+  unchanged: "muted",
+  skipped: "warning",
+  refused: "danger",
+  left_out: "muted",
+};
+
+/** What an import does to one setting or row of a section. */
+export type SetupRowState = "create" | "change" | "unchanged" | "remove" | "keep" | "refused" | "skipped";
+
+export const SETUP_ROW_STATE_LABEL: Record<SetupRowState, string> = {
+  create: "New",
+  change: "Changed",
+  unchanged: "Unchanged",
+  remove: "Removed",
+  keep: "Kept",
+  refused: "Refused",
+  skipped: "Skipped",
+};
+
+export const SETUP_ROW_STATE_TONE: Record<SetupRowState, BadgeTone> = {
+  create: "accent",
+  change: "accent",
+  unchanged: "muted",
+  remove: "danger",
+  keep: "muted",
+  refused: "danger",
+  skipped: "warning",
+};
+
+export interface SetupRowPlan {
+  key: string;
+  label: string;
+  state: SetupRowState;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  reason: string | null;
+}
+
+export interface SetupSectionPlan {
+  key: string;
+  name: string;
+  description: string;
+  state: SetupSectionState;
+  reason: string | null;
+  rows: SetupRowPlan[];
+  warnings: string[];
+  /** The section's own account of the change; the policy section's is a `PolicyPlan`. */
+  detail: Record<string, unknown> | null;
+}
+
+/** The preview or result of a setup import. `digest` is sent back with the apply. */
+export interface SetupPlan {
+  replace: boolean;
+  sections: SetupSectionPlan[];
+  warnings: string[];
+  counts: Record<string, number>;
+  digest: string;
+  can_apply: boolean;
+}
+
+/** What the person chose besides the file: the sections imported, merge or replace, and a section's own choices. */
+export interface SetupImportChoices {
+  include: Record<string, boolean>;
+  replace: boolean;
+  options: Record<string, unknown>;
 }

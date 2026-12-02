@@ -396,7 +396,7 @@ def _export_health_settings(db: Session, project: Project) -> dict[str, Any]:
     }
 
 
-def _organization_member_id(db: Session, organization_id: uuid.UUID, email: str) -> uuid.UUID | None:
+def organization_member_id(db: Session, organization_id: uuid.UUID, email: str) -> uuid.UUID | None:
     """The id of the organisation's own member with this address; never an imported stand-in."""
     user = db.scalar(
         select(User).join(UserOrgRole, UserOrgRole.user_id == User.id)
@@ -416,7 +416,7 @@ def _import_health_settings(db: Session, project: Project, data: dict[str, Any],
     entry = entry if isinstance(entry, Mapping) else {}
     runner_id: uuid.UUID | None = None
     if isinstance(runner_entry, Mapping) and runner_entry.get("email"):
-        runner_id = _organization_member_id(db, project.organization_id, str(runner_entry["email"]))
+        runner_id = organization_member_id(db, project.organization_id, str(runner_entry["email"]))
         if runner_id is None or health.runner_problem(db, project, runner_id) is not None:
             warnings.add("The governance health check runner in the bundle is not a member of this project and was not applied.")
             runner_id = None

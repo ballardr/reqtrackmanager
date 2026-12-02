@@ -6,6 +6,7 @@ import { expectStressStable, stressText } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
 import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { ProjectProfilesPanel } from "./ProjectProfilesPanel";
+import { SETUP_SECTIONS } from "./setupFileFixtures";
 import type { ProjectProfile, ProjectProfiles } from "./types";
 
 const PROJECT_ID = "project-1";
@@ -52,6 +53,33 @@ export const ListsProfiles: Story = {
     await expect(canvas.getByRole("switch", { name: "Audit ready applies to this project" })).toHaveAttribute("aria-checked", "false");
     await expect(canvas.queryByRole("switch", { name: "Safety critical applies to this project" })).toBeNull();
     await expect(canvas.getByRole("button", { name: /columns/i })).toBeInTheDocument();
+  },
+};
+
+/** A person who manages the project's governance has the setup file in the list actions menu. */
+export const OffersTheSetupFile: Story = {
+  beforeEach: () => {
+    spyOn(api, "get").mockImplementation(async (path: string) => (path.endsWith("/setup-files/sections") ? SETUP_SECTIONS : PROFILES));
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    await userEvent.click(await canvas.findByRole("button", { name: "List actions" }));
+    await expect(body.getByRole("menuitem", { name: "Export setup…" })).toBeInTheDocument();
+    await userEvent.click(body.getByRole("menuitem", { name: "Import setup…" }));
+    await expect(await body.findByRole("dialog", { name: "Import setup" })).toBeInTheDocument();
+  },
+};
+
+/** Without the right to manage the project's governance the setup file is absent, not unavailable. */
+export const HidesTheSetupFileWithoutTheRight: Story = {
+  beforeEach: () => {
+    spyOn(api, "get").mockResolvedValue({ ...PROFILES, can_manage: false });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("table", { name: "Governance profiles that reach this project" });
+    await expect(canvas.queryByRole("button", { name: "List actions" })).toBeNull();
   },
 };
 

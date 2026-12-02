@@ -49,6 +49,7 @@ from app.modules.seams import (
     RecordSubtypeResolver,
     ReviewAdapter,
     RuleConditionField,
+    SetupFileDefinition,
 )
 from app.services import reading_terms
 
@@ -2623,6 +2624,8 @@ class ModuleDefinition:
             (`services.governance_seams.resolve_policy`).
         profile_contributors: `ProfileContributor`s: tables of policy rows a governance profile can own, counted, exported
             and imported by the profile mechanism without per-table code (`get_profile_contributors`).
+        setup_file: `SetupFileDefinition`: the module's setup file (its configuration as named sections, exported and
+            imported with a preview by `services.setup_files`, `get_setup_files`). `None` for a module with none.
         health_providers: `HealthProvider`s: how each of the module's record types reports its progress to the
             governance health view (`get_health_providers`; core registers the Requirement's and the Change Request's).
         rule_condition_fields: `RuleConditionField`s: record properties a traceability rule's "applies when" condition may
@@ -2742,6 +2745,7 @@ class ModuleDefinition:
     managed_group_providers: tuple[ManagedGroupProvider, ...] = field(default=())
     hold_provider: ModuleHoldProvider | None = None
     definition_kinds: tuple[ProjectDefinitionKind, ...] = field(default=())
+    setup_file: SetupFileDefinition | None = None
 
     def __post_init__(self) -> None:
         """Rejects a sub-component `requires` list that names an unknown key, the sub-component itself or forms a cycle,
@@ -5085,6 +5089,11 @@ def get_record_column_contributors() -> list[tuple[str, RecordColumnContributor]
 def get_profile_contributors() -> list[tuple[str, ProfileContributor]]:
     """Every module's `profile_contributors` as `(module_key, contributor)` in registry order."""
     return [(key, c) for key, definition in get_module_registry().items() for c in definition.profile_contributors]
+
+
+def get_setup_files() -> list[tuple[str, SetupFileDefinition]]:
+    """Every module's `setup_file` as `(module_key, definition)` in registry order."""
+    return [(key, d.setup_file) for key, d in get_module_registry().items() if d.setup_file is not None]
 
 
 def get_module_definition_kinds() -> list[tuple[str, ProjectDefinitionKind]]:

@@ -126,6 +126,7 @@ from app.modules.traceability.schemas import (
     StageWorkflowOptionOut,
     StageWorkflowRequirementSet,
 )
+from app.routers import setup_files as setup_files_routes
 from app.services import approval_policy as core_approval
 from app.services import managed_grants
 from app.services.principals import principal_out
@@ -138,6 +139,8 @@ from app.services.rbac import (
 )
 from app.services.request_memo import memoized_reads
 
+setup_file_routers = setup_files_routes.routers_for(TRACEABILITY_MODULE_KEY)
+
 router = APIRouter(
     prefix=f"/api/v1/orgs/{{organization_id}}/modules/{TRACEABILITY_MODULE_KEY}", tags=["traceability"],
     dependencies=[Depends(memoized_reads)],
@@ -149,6 +152,7 @@ router.include_router(matrix_router.org_routes)
 router.include_router(cross_project_router.org_routes)
 router.include_router(definition_router.org_routes)
 router.include_router(policy_file_router.org_routes)
+router.include_router(setup_file_routers[0])
 
 _module_on = require_org_module_enabled(TRACEABILITY_MODULE_KEY)
 _manage = profile_manager(MANAGE_ORG_GOVERNANCE, MANAGE_PROJECT_GOVERNANCE)

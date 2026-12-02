@@ -56,7 +56,7 @@ from sqlalchemy.orm import Session
 from app.models.project import Project
 from app.modules import registry
 from app.modules.seams import BaselinePolicy
-from app.modules.traceability._shared import BASELINE_DEFINITION_KIND
+from app.modules.traceability._shared import BASELINE_DEFINITION_KIND, removal_actor_id
 from app.modules.traceability.enums import ApprovalCheckMode
 from app.modules.traceability.models import (
     GovernanceBaselineCheck,
@@ -778,3 +778,26 @@ def import_project(db: Session, project: Project, rows: Sequence[dict[str, Any]]
     """`ProfileContributor.import_project`: writes the file's baseline row as the project's own."""
     for entry in rows:
         import_project_row(db, project, entry, warn)
+
+
+def remove_rows(db: Session, profile_id: uuid.UUID, rows: Sequence[dict[str, Any]], warn: Callable[[str], None]) -> None:
+    """`ProfileContributor.remove_rows`: removes the profile's baseline policy through `set_profile_settings` (a policy with
+    no check and no field is stored as none), so the removal is audited as on the screen."""
+    profile = db.get(GovernanceProfile, profile_id)
+    if profile is None or not rows:
+        return
+    try:
+        set_profile_settings(db, profile=profile, settings=BaselineSettings(), actor_id=removal_actor_id())
+    except HTTPException as error:
+        warn(f"The baseline policy was not removed: {error.detail}")
+
+
+def remove_project(db: Session, project: Project, rows: Sequence[dict[str, Any]], warn: Callable[[str], None]) -> None:
+    """`ProfileContributor.remove_project`: removes the project's own baseline policy through `set_project_settings`, so the
+    project follows its nearest ancestor again."""
+    if not rows:
+        return
+    try:
+        set_project_settings(db, project=project, settings=None, actor_id=removal_actor_id())
+    except HTTPException as error:
+        warn(f"The baseline policy was not removed: {error.detail}")

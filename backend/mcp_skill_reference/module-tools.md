@@ -2333,6 +2333,7 @@ Rules and gotchas:
 - A project's own profile is changed with the same profile tools as an organisation's, given the project's organisation id and the profile id; the caller needs the owning project's governance right, not the organisation's, and a refusal with 409 names what the organisation decided. Its changes tell the managers of the projects it reaches.
 - Changing an **Enforced** profile (creating one, editing its policy or targets, or setting its mode to Enforced) changes the rules for every project it reaches. It also keeps this module and all its parts switched on in those projects, including ones that had them off. Confirm with the user before doing it.
 - **Policy files.** `traceability_export_governance_policy_file` and `traceability_export_project_governance_policy_file` return a profile set (and a project's own policy) as one file; `traceability_preview_governance_policy_import` and `traceability_preview_project_governance_policy_import` show what importing a file would do, row by row with before and after, and write nothing (they are `POST` calls, so they need write mode). Applying is a person's act in the application. Read the preview's states to the user: `refused` rows (an Enforced profile takes only additions, a reach is never narrowed, a mode is never loosened by a file), `skipped` rows (a kind the importer has no right to, one the organisation does not let a project define, required groups in a project's profile) and `unmatched` projects (no project of that code here; a file never widens a profile). Do not paste a file into a shared place: a review policy's default owner is an email address.
+- **Setup files.** `traceability_export_governance_setup_file` and `traceability_export_project_governance_setup_file` return the whole module setup as one file of named sections (switches, governance policy, control of what projects define, health and cross-project settings, profile choices, hidden rules and matrices, requirement types, lifecycle settings, stage workflows; never records). `traceability_preview_governance_setup_import` and `traceability_preview_project_governance_setup_import` show what importing a file would do, section by section, and write nothing (`POST` calls, so they need write mode). Applying is a person's act in the application. `replace` false merges; true also removes what the file lacks from each imported section, so read every `remove` row to the user. A section with state `skipped` names why (a right the caller lacks, a part not switched on), `refused` was rolled back. Pass the section key in `section` to export one part. A file can hold a person's email address (a health check runner, a review owner): do not paste it into a shared place.
 - There is no tool to delete a profile or to add or remove an exemption: those lift a control an organisation enforces and stay a person's act in the application. There is no tool to approve, reject or finalise a baseline.
 - A required stage workflow changes which workflow new stages start in and, in `restrict` mode, which workflows a project may use; existing stages are never moved. Removing the requirement is a person's act in the application.
 - A baseline policy's `approval_checks` extends its checks to approvals: `manual` (a person approving one record), `automated` (a stage approved at its review deadline) or `manual_and_automated`. The check `traceability:traceability_rules` makes the project's Required traceability rules refuse; without it a Required rule is not enforced.
@@ -2423,6 +2424,30 @@ Parameters: `project_id*` (uuid, in path), `profile_id` (uuid, in query), `inclu
 What importing a policy file into the project's own profiles and own policy would create, change, leave unchanged, refuse or skip, writing nothing. A kind the organisation does not let the project define is skipped with the reason. Applying is a person's act in the application.
 
 Parameters: `project_id*` (uuid, in path), `file*` (object, in body), `selections` (array, in body), `include_own_policies` (boolean, in body)
+
+#### `traceability_export_governance_setup_file` (read)
+
+The organisation's whole Traceability and Governance setup as one versioned file made of named sections: module and part switches, governance policy (profiles), the control of what projects define, health and cross-project settings, requirement types, lifecycle settings and stage workflows. No records. Pass `section` (a key from the file's `sections`) to carry one section, none for all. Read only; the file can hold a person's email address, so do not paste it into a shared place.
+
+Parameters: `organization_id*` (uuid, in path), `section` (string, in query)
+
+#### `traceability_preview_governance_setup_import` (write)
+
+What importing a setup file into the organisation would create, change, remove, leave unchanged, refuse or skip, section by section and row by row with before and after, writing nothing. A section the caller lacks the right for, or whose part is not switched on, is skipped with the reason. Applying is a person's act in the application: a token cannot apply an import.
+
+Parameters: `organization_id*` (uuid, in path), `file*` (object, in body), `include` (object, in body), `replace` (boolean, in body), `options` (object, in body)
+
+#### `traceability_export_project_governance_setup_file` (read)
+
+A project's whole Traceability and Governance setup as one versioned file made of named sections: module and part switches, its own policy and profiles, profile choices, hidden rules and matrices, health settings, requirement types, lifecycle settings and stage workflows. No records. Pass `section` to carry one section. Read only; the file can hold a person's email address.
+
+Parameters: `project_id*` (uuid, in path), `section` (string, in query)
+
+#### `traceability_preview_project_governance_setup_import` (write)
+
+What importing a setup file into the project would create, change, remove, leave unchanged, refuse or skip, section by section, writing nothing. Applying is a person's act in the application.
+
+Parameters: `project_id*` (uuid, in path), `file*` (object, in body), `include` (object, in body), `replace` (boolean, in body), `options` (object, in body)
 
 #### `traceability_create_project_governance_profile` (write)
 

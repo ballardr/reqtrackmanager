@@ -76,6 +76,7 @@ def _run(
     return policy_file.run(
         db, organization=organization, project=project, user=user, file=payload.file.model_dump(),
         selections=_selections(payload), include_own_policies=payload.include_own_policies, apply=apply,
+        replace=payload.replace,
     )
 
 

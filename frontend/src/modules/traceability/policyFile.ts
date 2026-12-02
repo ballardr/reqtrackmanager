@@ -1,7 +1,7 @@
 /**
  * Module: modules/traceability/policyFile
  *
- * Reading, writing and describing a governance policy file in the browser.
+ * Reading, writing and describing a governance policy file in the browser, and the JSON download shared with the setup file.
  *
  * Responsibilities:
  * - Read a chosen file as JSON and check its format name and version before anything is sent (`readPolicyFile`); the
@@ -55,12 +55,23 @@ export async function readPolicyFile(file: File): Promise<PolicyFile> {
  * @param name The name to save it under, without the extension.
  */
 export function savePolicyFile(file: PolicyFile, name: string): void {
-  const safe = name.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "governance-policies";
+  saveJsonFile(file, name, "governance-policies");
+}
+
+/**
+ * Saves an exported JSON file to the person's computer.
+ *
+ * @param file The document the server returned.
+ * @param name The name to save it under, without the extension; characters a file name cannot hold become hyphens.
+ * @param fallback The name used when `name` leaves nothing.
+ */
+export function saveJsonFile(file: unknown, name: string, fallback: string): void {
+  const safe = name.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || fallback;
   downloadBlob(new Blob([JSON.stringify(file, null, 2)], { type: "application/json" }), `${safe}.json`);
 }
 
-/** @param value One value of a policy row. @returns It as short text. */
-function show(value: unknown): string {
+/** @param value One value of a policy or setup row. @returns It as short text. */
+export function showValue(value: unknown): string {
   if (value === null || value === undefined || value === "") return "none";
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return String(value);
   return JSON.stringify(value);
@@ -69,7 +80,7 @@ function show(value: unknown): string {
 /**
  * @param row A policy row of a plan.
  * @returns One line per value that differs between the row now and the row as it would be (`key: before → after`); a new row
- *   lists its values and a refused or skipped one lists what the file asked for.
+ *   lists its values, a refused or skipped one lists what the file asked for and a removed one lists the values it loses.
  */
 export function rowChangeLines(row: PolicyRowPlan): string[] {
   const after = row.after ?? {};
@@ -77,10 +88,11 @@ export function rowChangeLines(row: PolicyRowPlan): string[] {
   const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((key) => key !== "kind");
   if (row.state === "change") {
     return keys.filter((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]))
-      .map((key) => `${key}: ${show(before[key])} → ${show(after[key])}`);
+      .map((key) => `${key}: ${showValue(before[key])} → ${showValue(after[key])}`);
   }
   if (row.state === "unchanged") return [];
-  return keys.map((key) => `${key}: ${show(after[key])}`);
+  if (row.state === "remove") return keys.map((key) => `${key}: ${showValue(before[key])}`);
+  return keys.map((key) => `${key}: ${showValue(after[key])}`);
 }
 
 /**

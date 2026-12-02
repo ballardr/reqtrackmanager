@@ -53,7 +53,7 @@ from app.models.project import Project
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.modules import registry
 from app.modules.traceability import rule_evaluation, rule_tree
-from app.modules.traceability._shared import RULE_DEFINITION_KIND
+from app.modules.traceability._shared import RULE_DEFINITION_KIND, removal_actor_id
 from app.modules.traceability.cross_project import CrossProjectView
 from app.modules.traceability.enums import ProfileMode, RuleLevel
 from app.modules.traceability.models import (
@@ -873,3 +873,28 @@ def row_key(row: Mapping[str, Any]) -> str:
 def export_project(db: Session, project: Project) -> list[dict[str, Any]]:
     """`ProfileContributor.export_project`: the project's own rules in the profile row shape."""
     return [{"kind": KIND_RULES, **entry} for entry in export_project_rows(db, project)]
+
+
+def _remove_named(
+    db: Session, owned: Sequence[GovernanceTraceabilityRule], rows: Sequence[Mapping[str, Any]], warn: Callable[[str], None],
+) -> None:
+    """Deletes the owner's rules named by `rows` (by `row_key`) through `delete_rule`; a name the owner does not hold is reported."""
+    by_key = {row_key({"name": rule.name}): rule for rule in owned}
+    actor_id = removal_actor_id()
+    for entry in rows:
+        rule = by_key.get(row_key(entry))
+        if rule is None:
+            warn(f"The traceability rule {str(entry.get('name', ''))!r} was not removed: it does not exist here.")
+        else:
+            delete_rule(db, rule=rule, actor_id=actor_id)
+
+
+def remove_rows(db: Session, profile_id: uuid.UUID, rows: Sequence[dict[str, Any]], warn: Callable[[str], None]) -> None:
+    """`ProfileContributor.remove_rows`: deletes the profile's rules named by `rows` through `delete_rule`, so each deletion is
+    audited as on the screen and the exceptions to the rule keep its name."""
+    _remove_named(db, profile_rules(db, profile_id), rows, warn)
+
+
+def remove_project(db: Session, project: Project, rows: Sequence[dict[str, Any]], warn: Callable[[str], None]) -> None:
+    """`ProfileContributor.remove_project`: deletes the project's own rules named by `rows` through `delete_rule`."""
+    _remove_named(db, own_rules(db, project.id), rows, warn)

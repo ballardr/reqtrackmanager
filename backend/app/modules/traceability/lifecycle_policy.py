@@ -45,6 +45,7 @@ from sqlalchemy.orm import Session
 from app.models.organization import Organization
 from app.modules.registry import LifecycleDefinition, get_lifecycles
 from app.modules.seams import LifecyclePolicy
+from app.modules.traceability._shared import removal_actor_id
 from app.modules.traceability.models import (
     GovernanceLifecycleRequirement,
     GovernanceLifecycleSkipPolicy,
@@ -296,3 +297,21 @@ def import_rows(db: Session, profile_id: uuid.UUID, rows: Sequence[dict[str, Any
 def row_key(row: Mapping[str, Any]) -> str:
     """`ProfileContributor.row_key`: a required-states row is identified by its record type; the skip row is one."""
     return KIND_SKIP if row.get("kind") == KIND_SKIP else f"{KIND_REQUIRED}:{row.get('artefact_type', '')}"
+
+
+def remove_rows(db: Session, profile_id: uuid.UUID, rows: Sequence[dict[str, Any]], warn: Callable[[str], None]) -> None:
+    """`ProfileContributor.remove_rows`: clears the required states of each given type (`set_required`) and lets the
+    profile allow skipping steps again (`set_skip_forbidden`), so each removal is audited as on the screen. A type that
+    cannot be set is reported through `warn` and kept."""
+    profile = db.get(GovernanceProfile, profile_id)
+    if profile is None:
+        return
+    actor_id = removal_actor_id()
+    for entry in rows:
+        try:
+            if entry.get("kind") == KIND_SKIP:
+                set_skip_forbidden(db, profile=profile, forbidden=False, actor_id=actor_id)
+            else:
+                set_required(db, profile=profile, artefact_type=str(entry.get("artefact_type", "")), required=[], actor_id=actor_id)
+        except HTTPException as error:
+            warn(f"The lifecycle policy {row_key(entry)!r} was not removed: {error.detail}")

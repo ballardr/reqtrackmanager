@@ -114,6 +114,11 @@ def _rows(plan: dict, profile: str | None = None) -> dict[tuple[str, str], dict]
     return {(r["policy_key"], r["row_key"]): r for p in entries for r in p["rows"]}
 
 
+def _plan_states(plan: dict) -> dict[tuple[str, str], str]:
+    """The plan's row states by (policy key, row key)."""
+    return {key: row["state"] for key, row in _rows(plan).items()}
+
+
 def _count(model) -> int:
     db = SessionLocal()
     try:
@@ -389,6 +394,231 @@ def test_a_rule_of_the_same_name_is_updated_in_place_so_its_identity_is_kept(org
         assert rule.id == before_id and rule.description == "Changed in the file"
     finally:
         db.close()
+
+
+# --- replace: an import that also removes what the file lacks -----------------------------------------
+
+
+def test_replace_removes_a_row_the_file_lacks_and_audits_it_under_the_importer(org):
+    profile = org.profile("Trimmed", mode="default")
+    org.set_baseline(profile["id"], fields=[DESCRIPTION_FIELD])
+    org.set_review(profile["id"], 30)
+    edited = copy.deepcopy(org.export())
+    del edited["profiles"][0]["policies"][REVIEW]
+    plan = org.preview(edited, replace=True)
+    rows = _rows(plan)
+    assert rows[(REVIEW, "requirement")]["state"] == "remove" and rows[(REVIEW, "requirement")]["before"]["interval_days"] == 30
+    assert rows[(BASELINE, "baseline")]["state"] == "unchanged"
+    assert plan["counts"]["row_remove"] == 1 and plan["can_apply"]
+    assert REVIEW in org.export()["profiles"][0]["policies"], "a preview removes nothing"
+    org.apply(edited, plan["digest"], replace=True)
+    assert set(org.export()["profiles"][0]["policies"]) == {BASELINE}
+    imported = [
+        e for e in _events("policy_imported", "governance_profile")
+        if str(e.organization_id) == org.org_id and (e.detail or {}).get("removed_rows")
+    ]
+    assert [(e.detail or {})["removed_rows"] for e in imported] == [[f"{REVIEW}:requirement"]] and "30" not in str(imported[0].detail)
+    removed = [e for e in _events("review_updated", "governance_profile") if str(e.organization_id) == org.org_id]
+    assert removed and all(e.actor_id is not None for e in removed)
+    done = [e for e in _events("imported", policy_file.FILE_AUDIT_ENTITY_TYPE) if str(e.organization_id) == org.org_id]
+    assert [(e.detail or {})["replace"] for e in done] == [True]
+
+
+def test_replace_deletes_a_rule_the_file_lacks_through_the_screens_delete_with_its_audit_event(org):
+    profile = org.profile("Rules", mode="default")
+    _add_profile_rule(org.client, org.token, org.org_id, profile["id"], _body("Needs a parent"))
+    _add_profile_rule(org.client, org.token, org.org_id, profile["id"], _body("Needs a child"))
+    edited = copy.deepcopy(org.export())
+    edited["profiles"][0]["policies"][RULES] = [r for r in edited["profiles"][0]["policies"][RULES] if r["name"] == "Needs a parent"]
+    plan = org.preview(edited, replace=True)
+    assert _plan_states(plan) == {(RULES, "needs a parent"): "unchanged", (RULES, "needs a child"): "remove"}
+    org.apply(edited, plan["digest"], replace=True)
+    assert [r["name"] for r in org.export()["profiles"][0]["policies"][RULES]] == ["Needs a parent"]
+    deleted = [e for e in _events("deleted", "governance_traceability_rule") if str(e.organization_id) == org.org_id]
+    assert [(e.actor_id is not None) for e in deleted] == [True]
+
+
+def test_replace_treats_a_kind_missing_from_the_file_as_no_rows(org):
+    profile = org.profile("Bare", mode="default")
+    org.set_baseline(profile["id"], fields=[DESCRIPTION_FIELD])
+    org.set_review(profile["id"], 7)
+    edited = copy.deepcopy(org.export())
+    edited["profiles"][0]["policies"] = {}
+    org.import_file(edited, replace=True)
+    assert org.export()["profiles"][0]["policies"] == {}
+
+
+def test_replace_deletes_a_profile_the_file_lacks_but_keeps_one_the_person_left_out(org):
+    kept, lacking, left_out = org.profile("Kept", mode="default"), org.profile("Lacking", mode="default"), org.profile("Left out", mode="default")
+    org.set_review(lacking["id"], 9)
+    file = org.export(kept["id"], left_out["id"])
+    selections = [{"file_name": "Left out", "include": False}]
+    plan = org.preview(file, selections, replace=True)
+    states = {(p["file_name"], p["target_name"]): p["state"] for p in plan["profiles"]}
+    assert states == {("Kept", "Kept"): "unchanged", ("Left out", "Left out"): "left_out", ("", "Lacking"): "remove"}
+    assert plan["counts"]["profile_remove"] == 1 and plan["can_apply"] and set(org.profiles()) == {"Kept", "Lacking", "Left out"}
+    org.apply(file, plan["digest"], selections, replace=True)
+    assert set(org.profiles()) == {"Kept", "Left out"}
+    deleted = [e for e in _events("deleted", "governance_profile") if str(e.organization_id) == org.org_id]
+    assert [e.entity_id for e in deleted] == [lacking["id"]] and all(e.actor_id is not None for e in deleted)
+
+
+def test_replace_follows_a_destination_choice_when_matching_profiles_by_name(org):
+    source, target = org.profile("Source", mode="default"), org.profile("Target", mode="default")
+    file = org.export(source["id"])
+    org.client.delete(org.url(f"/profiles/{source['id']}"), headers=org.headers)
+    org.import_file(file, [{"file_name": "Source", "target_name": "Target"}], replace=True)
+    assert set(org.profiles()) == {"Target"} and target["id"]
+
+
+def test_replace_never_deletes_an_enforced_profile_and_reports_why(org):
+    org.profile("Kept", mode="default")
+    binding = org.profile("Binding", mode="enforced")
+    org.set_review(binding["id"], 12)
+    file = org.export(org.profiles()["Kept"]["id"])
+    plan = org.preview(file, replace=True)
+    refused = [p for p in plan["profiles"] if p["target_name"] == "Binding"]
+    assert [(p["state"], bool(p["reason"])) for p in refused] == [("refused", True)]
+    assert "profile_remove" not in plan["counts"] and not plan["can_apply"]
+    org.import_file(file, replace=True)
+    assert set(org.profiles()) == {"Kept", "Binding"}
+    assert org.export(binding["id"])["profiles"][0]["policies"][REVIEW][0]["interval_days"] == 12
+
+
+def test_replace_removes_nothing_from_an_enforced_profile_and_warns(org):
+    binding = org.profile("Binding", mode="enforced", target_kind="selected_projects", targets=[
+        {"project_id": org.parent["id"], "include_children": False}, {"project_id": org.other["id"], "include_children": False},
+    ])
+    org.set_baseline(binding["id"], fields=[DESCRIPTION_FIELD])
+    org.set_review(binding["id"], 12)
+    edited = copy.deepcopy(org.export())
+    entry = edited["profiles"][0]
+    del entry["policies"][REVIEW]
+    entry["targets"] = [{"project_code": org.parent["code"], "include_children": False}]
+    plan = org.preview(edited, replace=True)
+    (result,) = plan["profiles"]
+    assert result["state"] == "unchanged" and any("Enforced" in w and "removed" in w for w in result["warnings"])
+    assert not plan["can_apply"] and "row_remove" not in plan["counts"]
+    org.import_file(edited, replace=True)
+    after = org.export()["profiles"][0]
+    assert set(after["policies"]) == {BASELINE, REVIEW} and len(after["targets"]) == 2
+
+
+def test_replace_removes_a_target_the_file_lacks_and_may_narrow_the_reach_of_an_unenforced_profile(org):
+    org.profile("Reach", mode="default", target_kind="selected_projects", targets=[
+        {"project_id": org.parent["id"], "include_children": True}, {"project_id": org.other["id"], "include_children": False},
+    ])
+    edited = copy.deepcopy(org.export())
+    edited["profiles"][0]["targets"] = [{"project_code": org.parent["code"], "include_children": False}]
+    plan = org.preview(edited, replace=True)
+    reach = {r["project_code"]: r["state"] for r in plan["profiles"][0]["reach"]}
+    assert reach == {org.parent["code"]: "change", org.other["code"]: "remove"} and plan["counts"]["reach_remove"] == 1
+    org.apply(edited, plan["digest"], replace=True)
+    assert org.export()["profiles"][0]["targets"] == [{"project_code": org.parent["code"], "include_children": False}]
+    wide = org.profile("Wide", mode="default")
+    narrowed = copy.deepcopy(org.export(wide["id"]))
+    narrowed["profiles"][0]["target_kind"] = "selected_projects"
+    narrowed["profiles"][0]["targets"] = [{"project_code": org.other["code"], "include_children": False}]
+    org.import_file(narrowed, replace=True)
+    stored = org.export(wide["id"])["profiles"][0]
+    assert stored["target_kind"] == "selected_projects" and [t["project_code"] for t in stored["targets"]] == [org.other["code"]]
+
+
+def test_replace_removes_an_exemption_the_file_lacks_from_an_unenforced_profile(org):
+    profile = org.profile("Lapsed", mode="enforced")
+    resp = org.client.post(
+        org.url(f"/profiles/{profile['id']}/exemptions"),
+        json={"project_id": org.other["id"], "include_children": False, "reason": "Pilot"}, headers=org.headers,
+    )
+    assert resp.status_code == 200, resp.text
+    resp = org.client.patch(org.url(f"/profiles/{profile['id']}"), json={"mode": "default"}, headers=org.headers)
+    assert resp.status_code == 200, resp.text
+    edited = copy.deepcopy(org.export())
+    assert edited["profiles"][0]["exemptions"]
+    edited["profiles"][0]["exemptions"] = []
+    merged = org.preview(edited)
+    assert merged["profiles"][0]["reach"] == [] and not merged["can_apply"]
+    plan = org.preview(edited, replace=True)
+    assert [(r["kind"], r["state"]) for r in plan["profiles"][0]["reach"]] == [("exemption", "remove")]
+    org.apply(edited, plan["digest"], replace=True)
+    assert org.export()["profiles"][0]["exemptions"] == []
+
+
+def test_a_merge_import_still_removes_nothing(org):
+    org.profile("Kept", mode="default")
+    lacking = org.profile("Lacking", mode="default", target_kind="selected_projects", targets=[
+        {"project_id": org.other["id"], "include_children": False},
+    ])
+    org.set_review(lacking["id"], 9)
+    file = org.export(org.profiles()["Kept"]["id"])
+    plan = org.preview(file)
+    assert not plan["can_apply"] and not {"profile_remove", "row_remove", "reach_remove"} & set(plan["counts"])
+    org.import_file(file)
+    assert set(org.profiles()) == {"Kept", "Lacking"}
+    assert org.export(lacking["id"])["profiles"][0]["policies"][REVIEW][0]["interval_days"] == 9
+
+
+def test_a_replace_preview_writes_nothing_and_its_digest_is_the_one_an_apply_needs(org):
+    org.profile("Kept", mode="default")
+    lacking = org.profile("Lacking", mode="default")
+    org.set_review(lacking["id"], 9)
+    file = org.export(org.profiles()["Kept"]["id"])
+    before = (_count(GovernanceProfile), len(_events("deleted", "governance_profile")))
+    plan = org.preview(file, replace=True)
+    assert (_count(GovernanceProfile), len(_events("deleted", "governance_profile"))) == before
+    assert org.preview(file, replace=True)["digest"] == plan["digest"]
+    merge = org.preview(file)
+    assert merge["digest"] != plan["digest"]
+    org.apply(file, merge["digest"], status=409, replace=True)
+    assert set(org.profiles()) == {"Kept", "Lacking"}
+    org.apply(file, plan["digest"], replace=True)
+    assert set(org.profiles()) == {"Kept"}
+    assert not org.preview(file, replace=True)["can_apply"]
+
+
+def test_replace_skips_and_never_removes_a_kind_the_importer_may_not_change(world):
+    resp = world.client.post(_project_url(world.parent["id"], "/rules"), json=_body("Needs a parent"), headers=auth_headers(world.token))
+    assert resp.status_code == 201, resp.text
+    _set_project_baseline(world, world.parent["id"])
+    file = _project_export(world, world.parent["id"])
+    assert set(file["own_policies"]) == {BASELINE, RULES}
+    file["own_policies"] = {}
+    plan = _project_preview(world, world.parent["id"], file, replace=True)
+    assert [(r["policy_key"], r["state"]) for r in plan["own_policies"]["rows"]] == [(BASELINE, "remove")]
+    _project_apply(world, world.parent["id"], file, plan["digest"], replace=True)
+    kept = _project_export(world, world.parent["id"])
+    assert set(kept["own_policies"]) == {RULES}, "the importer has no traceability right, so the rule stays"
+    events = [
+        e for e in _events("own_policy_imported", policy_file.FILE_AUDIT_ENTITY_TYPE) if str(e.project_id) == world.parent["id"]
+    ]
+    assert [(e.detail or {})["removed_rows"] for e in events] == [[f"{BASELINE}:baseline"]]
+
+
+def test_own_policies_replace_removes_rows_only_when_the_file_carries_the_section(world):
+    _set_project_baseline(world, world.parent["id"])
+    file = _project_export(world, world.parent["id"])
+    without = {k: v for k, v in file.items() if k != "own_policies"}
+    assert not _project_preview(world, world.parent["id"], without, replace=True)["can_apply"]
+    emptied = {**file, "own_policies": {}}
+    assert _project_preview(world, world.parent["id"], emptied)["own_policies"] is None, "a merge ignores an empty section"
+    plan = _project_preview(world, world.parent["id"], emptied, replace=True)
+    assert plan["own_policies"]["state"] == "update" and plan["counts"]["row_remove"] == 1
+    _project_apply(world, world.parent["id"], emptied, plan["digest"], replace=True)
+    assert _project_export(world, world.parent["id"])["own_policies"] == {}
+    assert not _project_preview(world, world.parent["id"], emptied, replace=True)["can_apply"]
+
+
+def test_replace_at_project_level_deletes_an_unnamed_own_profile_but_not_an_enforced_one(world):
+    world.own(world.parent["id"], "Kept", mode="default")
+    world.own(world.parent["id"], "Lacking", mode="default")
+    world.own(world.parent["id"], "Binding", mode="enforced")
+    file = _project_export(world, world.parent["id"])
+    file["profiles"] = [p for p in file["profiles"] if p["name"] == "Kept"]
+    plan = _project_preview(world, world.parent["id"], file, replace=True)
+    states = {p["target_name"]: p["state"] for p in plan["profiles"]}
+    assert states == {"Kept": "unchanged", "Lacking": "remove", "Binding": "refused"}
+    _project_apply(world, world.parent["id"], file, plan["digest"], replace=True)
+    assert sorted(p["name"] for p in world.owned(world.parent["id"])["profiles"]) == ["Binding", "Kept"]
 
 
 # --- audit ------------------------------------------------------------------------------------------

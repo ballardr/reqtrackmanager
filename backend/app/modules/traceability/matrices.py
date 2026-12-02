@@ -46,7 +46,7 @@ from app.models.project import Project
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.modules import registry
 from app.modules.traceability import matrix_definition, rules
-from app.modules.traceability._shared import MATRIX_DEFINITION_KIND
+from app.modules.traceability._shared import MATRIX_DEFINITION_KIND, removal_actor_id
 from app.modules.traceability.enums import ProfileMode
 from app.modules.traceability.matrix_definition import Matrix
 from app.modules.traceability.models import (
@@ -632,3 +632,29 @@ def row_key(row: Mapping[str, Any]) -> str:
 def export_project(db: Session, project: Project) -> list[dict[str, Any]]:
     """`ProfileContributor.export_project`: the project's own matrices in the profile row shape."""
     return [{"kind": KIND_MATRICES, **entry} for entry in export_project_rows(db, project)]
+
+
+def _remove_named(
+    db: Session, owned: Sequence[GovernanceTraceabilityMatrix], rows: Sequence[Mapping[str, Any]], warn: Callable[[str], None],
+) -> None:
+    """Deletes the owner's matrices named by `rows` (by `row_key`) through `delete_matrix`; a name the owner does not hold is
+    reported."""
+    by_key = {row_key({"name": matrix.name}): matrix for matrix in owned}
+    actor_id = removal_actor_id()
+    for entry in rows:
+        matrix = by_key.get(row_key(entry))
+        if matrix is None:
+            warn(f"The traceability matrix {str(entry.get('name', ''))!r} was not removed: it does not exist here.")
+        else:
+            delete_matrix(db, row=matrix, actor_id=actor_id)
+
+
+def remove_rows(db: Session, profile_id: uuid.UUID, rows: Sequence[dict[str, Any]], warn: Callable[[str], None]) -> None:
+    """`ProfileContributor.remove_rows`: deletes the profile's matrices named by `rows` through `delete_matrix`, so each
+    deletion is audited as on the screen and every project's hiding of it is forgotten."""
+    _remove_named(db, profile_matrices(db, profile_id), rows, warn)
+
+
+def remove_project(db: Session, project: Project, rows: Sequence[dict[str, Any]], warn: Callable[[str], None]) -> None:
+    """`ProfileContributor.remove_project`: deletes the project's own matrices named by `rows` through `delete_matrix`."""
+    _remove_named(db, own_matrices(db, project.id), rows, warn)

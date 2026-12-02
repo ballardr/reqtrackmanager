@@ -8,6 +8,7 @@ import { TextStress } from "../../testing/TextStress";
 import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { DEFAULT_PROFILE, ENFORCED_PROFILE, ORG_ID, ORG_PROJECTS, OPT_IN_PROFILE, profileScreenResponse } from "./profileFixtures";
 import { OrgProfilesPanel } from "./OrgProfilesPanel";
+import { SETUP_SECTIONS } from "./setupFileFixtures";
 
 const BASE = `/api/v1/orgs/${ORG_ID}/modules/traceability/profiles`;
 const PROFILES = [ENFORCED_PROFILE, DEFAULT_PROFILE, OPT_IN_PROFILE];
@@ -26,6 +27,7 @@ type Story = StoryObj<typeof OrgProfilesPanel>;
 function mockReads(profiles = PROFILES) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
     if (path === BASE) return profiles;
+    if (path.endsWith("/setup-files/sections")) return SETUP_SECTIONS;
     const opened = profiles.find((p) => path.endsWith(`/profiles/${p.id}`));
     const found = profileScreenResponse(path, opened ?? ENFORCED_PROFILE);
     if (found !== undefined) return found;
@@ -43,6 +45,34 @@ export const ListsProfiles: Story = {
     await expect(within(table).getByText("2 projects")).toBeInTheDocument();
     await expect(within(table).getByText("Approval policy 2, Review policy 1")).toBeInTheDocument();
     await expectHeaderOrdersText(table, "Name");
+  },
+};
+
+/** The list actions menu offers the policy file and the whole setup file, each opening its dialog. */
+export const OffersPolicyAndSetupFiles: Story = {
+  beforeEach: () => mockReads(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    await canvas.findByRole("table", { name: "Governance profiles" });
+    await userEvent.click(canvas.getByRole("button", { name: "List actions" }));
+    await expect(body.getByRole("menuitem", { name: "Export policies…" })).toBeInTheDocument();
+    await expect(body.getByRole("menuitem", { name: "Import policies…" })).toBeInTheDocument();
+    await userEvent.click(body.getByRole("menuitem", { name: "Export setup…" }));
+    await expect(await body.findByRole("dialog", { name: "Export setup" })).toBeInTheDocument();
+  },
+};
+
+/** The import row opens the setup import dialog. */
+export const OpensTheSetupImport: Story = {
+  beforeEach: () => mockReads(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    await canvas.findByRole("table", { name: "Governance profiles" });
+    await userEvent.click(canvas.getByRole("button", { name: "List actions" }));
+    await userEvent.click(body.getByRole("menuitem", { name: "Import setup…" }));
+    await expect(await body.findByRole("dialog", { name: "Import setup" })).toBeInTheDocument();
   },
 };
 

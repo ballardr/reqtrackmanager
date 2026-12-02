@@ -27,6 +27,25 @@ export const ShowsEveryChange: Story = {
   },
 };
 
+/** A profile and a row that a Replace import removes are named, with the values they lose. */
+export const ShowsRemovals: Story = {
+  args: {
+    profiles: [{
+      file_name: "", target_name: "Legacy review", owner: "organisation", state: "remove", reason: null, fields: [], reach: [], warnings: [],
+      rows: [{
+        policy_key: "traceability:review", policy_name: "Review policy", row_key: "risk", state: "remove",
+        before: { kind: "review", artefact_type: "risk", interval_days: 60 }, after: null, reason: null,
+      }],
+    }],
+  },
+  play: async ({ canvasElement }) => {
+    const view = within(canvasElement);
+    await expect(view.getByText("Legacy review")).toBeInTheDocument();
+    await expect(view.getAllByText("Removed").length).toBe(2);
+    await expect(view.getByText("interval_days: 60")).toBeInTheDocument();
+  },
+};
+
 /** The project's own policy and the notes about what could not be resolved follow the profiles. */
 export const OwnPolicyAndNotes: Story = {
   args: {

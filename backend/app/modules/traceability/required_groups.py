@@ -51,7 +51,7 @@ from app.modules.seams import (
     ResolvedRequirement,
 )
 from app.modules.traceability import grant_authority
-from app.modules.traceability._shared import REQUIRED_GROUPS, TRACEABILITY_MODULE_KEY
+from app.modules.traceability._shared import REQUIRED_GROUPS, TRACEABILITY_MODULE_KEY, removal_actor_id
 from app.modules.traceability.enums import ProfileMode, ProfileTargetKind
 from app.modules.traceability.models import (
     REQUIRED_GROUP_NAME_MAX_LENGTH,
@@ -501,3 +501,26 @@ def row_key(row: Mapping[str, Any]) -> str:
     """`ProfileContributor.row_key`: a required group is identified by its organisation group or its project group name."""
     org_group = row.get("org_group")
     return f"org:{str(org_group).casefold()}" if org_group is not None else f"own:{str(row.get('group_name', '')).casefold()}"
+
+
+def remove_rows(db: Session, profile_id: uuid.UUID, rows: Sequence[dict[str, Any]], warn: Callable[[str], None]) -> None:
+    """`ProfileContributor.remove_rows`: removes the profile's required groups named by `rows` through `remove`, so each
+    removal is audited as on the screen. A group the profile's approval policy still names is reported through `warn` and
+    kept."""
+    profile = db.get(GovernanceProfile, profile_id)
+    if profile is None:
+        return
+    held = {
+        row_key({"org_group": item.org_group_name, "group_name": item.row.group_name}): item.row
+        for item in rows_of(db, [profile_id])
+    }
+    actor_id = removal_actor_id()
+    for entry in rows:
+        row = held.get(row_key(entry))
+        if row is None:
+            warn("A required group was not removed: it does not exist here.")
+            continue
+        try:
+            remove(db, profile=profile, row=row, actor_id=actor_id)
+        except HTTPException as error:
+            warn(f"A required group of the profile {profile.name!r} was not removed: {error.detail}")

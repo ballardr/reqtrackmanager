@@ -799,3 +799,104 @@ test.describe("Policy files", () => {
     });
   });
 });
+
+test.describe("Setup files", () => {
+  test("an organisation exports its setup, imports it back with Merge, and confirms a Replace before it removes a profile", async ({ page }) => {
+    test.setTimeout(150_000);
+    const { org } = await setUpOrg(page, "GovSetup", false, MODULE_NAME);
+    const profileName = `Setup profile ${Date.now()}`;
+    const otherName = `Extra profile ${Date.now()}`;
+    let saved = "";
+
+    await test.step("create a profile that holds a review policy", async () => {
+      await page.goto(orgAdminUrl(org.id));
+      await selectOrgAdminGroup(page, "Profiles", "Governance");
+      await createProfile(page, profileName, "Default");
+      await page.getByRole("tab", { name: "Review" }).click();
+      await page.getByRole("button", { name: "Actions for Requirement" }).click();
+      await page.getByRole("menuitem", { name: "Edit review settings" }).click();
+      const dialog = page.getByRole("dialog", { name: "Edit review settings: Requirement" });
+      await dialog.getByLabel("Review interval (days)").fill("45");
+      await dialog.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByRole("row", { name: /Requirement/ }).getByText("45")).toBeVisible();
+      await page.getByRole("button", { name: "Profiles" }).first().click();
+    });
+
+    await test.step("export the setup from the list actions menu", async () => {
+      await page.getByRole("button", { name: "List actions", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Export setup…" }).click();
+      const dialog = page.getByRole("dialog", { name: "Export setup" });
+      await expect(dialog.getByRole("checkbox", { name: "Governance policy" })).toBeChecked();
+      const downloaded = page.waitForEvent("download");
+      await dialog.getByRole("button", { name: "Export", exact: true }).click();
+      const download = await downloaded;
+      expect(download.suggestedFilename()).toMatch(/^setup-organisation-\d{4}-\d{2}-\d{2}\.json$/);
+      saved = fs.readFileSync(await download.path(), "utf-8");
+      const file = JSON.parse(saved);
+      expect(file.format).toBe("reqtrack-module-setup");
+      expect(file.sections["traceability:policy"].profiles[0].name).toBe(profileName);
+      await expect(page.getByText("The setup file was exported.")).toBeVisible();
+    });
+
+    await test.step("delete the profile and merge the file back", async () => {
+      await page.getByRole("button", { name: `Actions for ${profileName}` }).click();
+      await page.getByRole("menuitem", { name: "Delete profile" }).click();
+      await page.getByRole("dialog", { name: "Delete profile" }).getByRole("button", { name: "Delete profile" }).click();
+      await expect(page.getByText("No governance profiles")).toBeVisible();
+
+      await page.getByRole("button", { name: "List actions", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Import setup…" }).click();
+      const dialog = page.getByRole("dialog", { name: "Import setup" });
+      await expect(dialog.getByRole("button", { name: "Import", exact: true })).toBeDisabled();
+      await dialog.getByLabel("Setup file").setInputFiles({ name: "setup.json", mimeType: "application/json", buffer: Buffer.from(saved) });
+      await expect(dialog.getByRole("checkbox", { name: "Governance policy" })).toBeChecked();
+      await expect(dialog.getByText("interval_days: 45")).toBeVisible();
+      await dialog.getByRole("button", { name: "Import", exact: true }).click();
+      await expect(page.getByText(/The setup file was imported/)).toBeVisible();
+      await expect(page.getByRole("table", { name: "Governance profiles" }).getByText(profileName)).toBeVisible();
+    });
+
+    await test.step("Replace previews the removal and asks before it imports", async () => {
+      await createProfile(page, otherName, "Default");
+      await page.getByRole("button", { name: "Profiles" }).first().click();
+      await page.getByRole("button", { name: "List actions", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Import setup…" }).click();
+      const dialog = page.getByRole("dialog", { name: "Import setup" });
+      await dialog.getByLabel("Setup file").setInputFiles({ name: "setup.json", mimeType: "application/json", buffer: Buffer.from(saved) });
+      await dialog.getByLabel("Import mode").selectOption({ label: "Replace" });
+      await expect(dialog.getByText("Removed").first()).toBeVisible();
+      await dialog.getByRole("button", { name: "Import", exact: true }).click();
+
+      const confirm = page.getByRole("dialog", { name: "Replace setup" });
+      await expect(confirm.getByText(/This import removes \d+ settings?\./)).toBeVisible();
+      await confirm.getByRole("button", { name: "Cancel" }).click();
+      await expect(confirm).toHaveCount(0);
+      await dialog.getByRole("button", { name: "Import", exact: true }).click();
+      await page.getByRole("dialog", { name: "Replace setup" }).getByRole("button", { name: "Replace and import" }).click();
+
+      await expect(page.getByText(/The setup file was imported/)).toBeVisible();
+      const table = page.getByRole("table", { name: "Governance profiles" });
+      await expect(table.getByText(profileName)).toBeVisible();
+      await expect(table.getByText(otherName)).toHaveCount(0);
+    });
+  });
+
+  test("a project exports its setup from the Profiles section", async ({ page }) => {
+    test.setTimeout(90_000);
+    const { project } = await setUpOrg(page, "GovSetupProject", false, MODULE_NAME);
+
+    await page.goto(projectAdminUrl(project.id));
+    await selectProjectAdminGroup(page, "Profiles", "Governance");
+    await page.getByRole("button", { name: "List actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Export setup…" }).click();
+    const dialog = page.getByRole("dialog", { name: "Export setup" });
+    await expect(dialog.getByRole("checkbox").first()).toBeVisible();
+    const downloaded = page.waitForEvent("download");
+    await dialog.getByRole("button", { name: "Export", exact: true }).click();
+    const download = await downloaded;
+    expect(download.suggestedFilename()).toContain(`setup-project-${project.code}-`);
+    const file = JSON.parse(fs.readFileSync(await download.path(), "utf-8"));
+    expect(file.source.level).toBe("project");
+    expect(file.module).toBe("traceability");
+  });
+});

@@ -45,6 +45,7 @@ from sqlalchemy.orm import Session
 
 from app.models.stage_workflow import StageWorkflow
 from app.modules.seams import StageWorkflowPolicy
+from app.modules.traceability._shared import removal_actor_id
 from app.modules.traceability.enums import StageWorkflowMode
 from app.modules.traceability.models import GovernanceProfile, GovernanceStageWorkflowPolicy
 from app.modules.traceability.profile_resolution import applicable_profiles
@@ -278,3 +279,12 @@ def import_rows(db: Session, profile_id: uuid.UUID, rows: Sequence[dict[str, Any
 def row_key(row: Mapping[str, Any]) -> str:
     """`ProfileContributor.row_key`: a profile requires one stage workflow."""
     return KIND_STAGE_WORKFLOW
+
+
+def remove_rows(db: Session, profile_id: uuid.UUID, rows: Sequence[dict[str, Any]], warn: Callable[[str], None]) -> None:
+    """`ProfileContributor.remove_rows`: removes the profile's workflow requirement through `clear_requirement`, so the
+    removal is audited as on the screen."""
+    profile = db.get(GovernanceProfile, profile_id)
+    if profile is None or not rows:
+        return
+    clear_requirement(db, profile=profile, actor_id=removal_actor_id())

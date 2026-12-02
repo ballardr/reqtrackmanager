@@ -46,6 +46,10 @@ import type {
   ProjectReview,
   RequiredGroupValues,
   ReviewSettingsValues,
+  SetupFile,
+  SetupImportChoices,
+  SetupPlan,
+  SetupSection,
   StageWorkflowMode,
 } from "./types";
 
@@ -193,6 +197,29 @@ export const policyFileApi = {
   applyProject: (projectId: string, file: PolicyFile, choices: PolicyImportChoices, digest: string) =>
     api.post<PolicyPlan>(`${projectBase(projectId)}/policy-files/apply`, { file, ...choices, preview_digest: digest }),
 };
+
+/** Export and import of the module's setup file (several sections at once), at the organisation and at a project. */
+export const setupFileApi = {
+  sectionsOrganization: (organizationId: string) => api.get<SetupSection[]>(`${orgBase(organizationId)}/setup-files/sections`),
+  exportOrganization: (organizationId: string, sections: string[]) =>
+    api.get<SetupFile>(`${orgBase(organizationId)}/setup-files/export${sectionQuery(sections)}`),
+  previewOrganization: (organizationId: string, file: SetupFile, choices: SetupImportChoices) =>
+    api.post<SetupPlan>(`${orgBase(organizationId)}/setup-files/preview`, { file, ...choices }),
+  applyOrganization: (organizationId: string, file: SetupFile, choices: SetupImportChoices, digest: string) =>
+    api.post<SetupPlan>(`${orgBase(organizationId)}/setup-files/apply`, { file, ...choices, preview_digest: digest }),
+  sectionsProject: (projectId: string) => api.get<SetupSection[]>(`${projectBase(projectId)}/setup-files/sections`),
+  exportProject: (projectId: string, sections: string[]) =>
+    api.get<SetupFile>(`${projectBase(projectId)}/setup-files/export${sectionQuery(sections)}`),
+  previewProject: (projectId: string, file: SetupFile, choices: SetupImportChoices) =>
+    api.post<SetupPlan>(`${projectBase(projectId)}/setup-files/preview`, { file, ...choices }),
+  applyProject: (projectId: string, file: SetupFile, choices: SetupImportChoices, digest: string) =>
+    api.post<SetupPlan>(`${projectBase(projectId)}/setup-files/apply`, { file, ...choices, preview_digest: digest }),
+};
+
+/** @param sections The section keys to export (none exports all). @returns The query string. */
+function sectionQuery(sections: string[]): string {
+  return sections.length > 0 ? `?${sections.map((key) => `section=${encodeURIComponent(key)}`).join("&")}` : "";
+}
 
 /** @param profileIds The profiles to export (none exports all). @param extra More query parameters. @returns The query string. */
 function profileQuery(profileIds: string[], extra: string[] = []): string {

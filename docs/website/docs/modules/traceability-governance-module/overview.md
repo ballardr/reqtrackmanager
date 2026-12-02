@@ -125,6 +125,7 @@ Governance:
 - [Review policies](./review-policies.md): interval, reminder lead and default owner.
 - [Baseline policies](./baseline-policies.md): the checks that run before a baseline.
 - [Governance health](./governance-health.md): progress per record type, reviews due and check results, in three modes.
+- [Setup files](./setup-files.md): the whole configuration as one file, imported with a preview as a merge or a replace.
 
 Traceability:
 

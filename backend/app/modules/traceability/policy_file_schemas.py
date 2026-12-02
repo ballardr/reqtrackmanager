@@ -7,7 +7,7 @@ Responsibilities:
 - Validate an uploaded policy file as untrusted input: its format name, version, and the size of every list and of the
   whole document, so a hostile or oversized file is refused before any of it is read.
 - Describe the import preview and result (`PlanOut`), the choices a person makes per file profile (`ProfileSelection`),
-  and the export request.
+  whether the import replaces what the file lacks (`PolicyImportIn.replace`), and the export request.
 
 Design decisions:
 - Policy rows are carried as opaque mappings: each kind's own importer validates its rows, so this file names no kind.
@@ -154,11 +154,14 @@ class PolicyImportIn(BaseModel):
         file: The policy file.
         selections: Per-profile choices; a profile with none goes to its own name.
         include_own_policies: Whether a project's own policy rows in the file are imported.
+        replace: Whether the import also removes what the file lacks (profiles, rows, targets and exemptions; an Enforced
+            profile is never changed that way); a merge when false.
     """
 
     file: PolicyFile
     selections: list[ProfileSelection] = Field(default_factory=list, max_length=MAX_PROFILES)
     include_own_policies: bool = True
+    replace: bool = False
 
 
 class PolicyApplyIn(PolicyImportIn):
@@ -234,7 +237,8 @@ class PlanOut(BaseModel):
         profiles: One entry per profile of the file.
         own_policies: The project's own policy, absent when the file carries none.
         warnings: File-level notes.
-        counts: Profiles and rows by state (`profile_create`, `row_change`, ...).
+        counts: Profiles and rows by state (`profile_create`, `row_change`, `profile_remove`, `row_remove`, ...) and
+            `reach_remove` for removed targets and exemptions.
         digest: Fingerprint of the plan; an apply must carry the one it was previewed with.
         can_apply: Whether applying would write anything.
     """

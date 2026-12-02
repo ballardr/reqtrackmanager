@@ -245,6 +245,68 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
             ],
         ),
         McpToolDefinition(
+            name="export_governance_setup_file",
+            description=(
+                "The organisation's whole Traceability and Governance setup as one versioned file made of named sections: "
+                "module and part switches, governance policy (profiles), the control of what projects define, health and "
+                "cross-project settings, requirement types, lifecycle settings and stage workflows. No records. Pass `section` "
+                "(a key from the file's `sections`) to carry one section, none for all. Read only; the file can hold a "
+                "person's email address, so do not paste it into a shared place."
+            ),
+            method="GET", path_template=f"{_ORG}/setup-files/export",
+            params=[_ORG_ID, _query("section", "string", "One section key, such as `traceability:policy`; all when omitted.")],
+        ),
+        McpToolDefinition(
+            name="preview_governance_setup_import",
+            description=(
+                "What importing a setup file into the organisation would create, change, remove, leave unchanged, refuse or "
+                "skip, section by section and row by row with before and after, writing nothing. A section the caller lacks "
+                "the right for, or whose part is not switched on, is skipped with the reason. Applying is a person's act in "
+                "the application: a token cannot apply an import."
+            ),
+            method="POST", path_template=f"{_ORG}/setup-files/preview",
+            params=[
+                _ORG_ID,
+                _body("file", "object", "The setup file, as `export_governance_setup_file` returns it.", required=True),
+                _body(
+                    "include", "object",
+                    'Per section key, whether to import it: `{"traceability:policy": false}`. A section with none is imported.',
+                ),
+                _body(
+                    "replace", "boolean",
+                    "False (default) merges: what the file names is added or updated and the rest is kept. True also removes, "
+                    "from each imported section, what the file lacks; the preview lists each removal.",
+                ),
+                _body("options", "object", "A section's own choices by key (the policy section's per-profile destinations)."),
+            ],
+        ),
+        McpToolDefinition(
+            name="export_project_governance_setup_file",
+            description=(
+                "A project's whole Traceability and Governance setup as one versioned file made of named sections: module and "
+                "part switches, its own policy and profiles, profile choices, hidden rules and matrices, health settings, "
+                "requirement types, lifecycle settings and stage workflows. No records. Pass `section` to carry one section. "
+                "Read only; the file can hold a person's email address."
+            ),
+            method="GET", path_template=f"{_PROJECT}/setup-files/export",
+            params=[_PROJECT_ID, _query("section", "string", "One section key, such as `traceability:choices`; all when omitted.")],
+        ),
+        McpToolDefinition(
+            name="preview_project_governance_setup_import",
+            description=(
+                "What importing a setup file into the project would create, change, remove, leave unchanged, refuse or skip, "
+                "section by section, writing nothing. Applying is a person's act in the application."
+            ),
+            method="POST", path_template=f"{_PROJECT}/setup-files/preview",
+            params=[
+                _PROJECT_ID,
+                _body("file", "object", "The setup file.", required=True),
+                _body("include", "object", "Per section key, whether to import it."),
+                _body("replace", "boolean", "True also removes, from each imported section, what the file lacks (default false)."),
+                _body("options", "object", "A section's own choices by key."),
+            ],
+        ),
+        McpToolDefinition(
             name="create_project_governance_profile",
             description=(
                 "Creates a governance profile the project owns. It reaches the project and the projects nested in it, whose "

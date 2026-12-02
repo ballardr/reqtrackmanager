@@ -21478,3 +21478,105 @@ long on a very large file.
 
 Tests: `modules/traceability/tests/test_governance_policy_files.py` (33), stories of the three new components,
 `governance.spec.ts` ("Policy files"). The MCP verification with an AI client is Phase 31.
+
+## Module 7 Phase 29: export and import of the full module setup (2026-12-02)
+
+A module's whole configuration, without records or secrets, is written to one versioned JSON file of named sections and read
+back at the organisation or the project level with a preview. Contract in `docs/modules.md` §4l23.
+
+```mermaid
+flowchart TD
+    F["Setup file<br/>{ module, source, sections }"] --> V["Validate: format, version, section count, size"]
+    V --> S["Per section, in order"]
+    S --> R{"Right held and<br/>part switched on?"}
+    R -->|no| SK["skipped + reason"]
+    R -->|yes| W["Savepoint: write through the screens'<br/>functions (merge, or replace)"]
+    W -->|HTTPException| RF["refused: section undone"]
+    W --> D["Diff rows before and after"]
+    SK --> P["Plan: sections and rows by state + digest"]
+    RF --> P
+    D --> P
+    P -->|preview| RB["Roll back"]
+    P -->|apply with the digest| CM["Commit + one event"]
+```
+
+Choices made at the start of the phase (all **Decided by: User**, answers to the three questions):
+
+- **Merge and replace.** The proposal was merge only. The user chose **merge, plus an optional replace** that also removes what
+  the file lacks, so the preview lists each removal and the dialog asks a second confirmation.
+- **Switches.** The proposal was that an import never switches the module on. The user chose to **carry and apply everything**:
+  an import may switch the module and its parts on or off, within the entitlement and floor, with holds still refused.
+- **One project per import**, as proposed.
+
+Built (**Decided by: Agent** unless stated):
+
+- **A generic registration point.** `ModuleDefinition.setup_file` (`SetupFileDefinition`: permissions, own `sections`, named
+  `core_sections`) and `SetupSection` (`export`, `apply`, `bundle_keys`, rights, `sub_component`, `works_when_module_off`) in
+  `modules/seams.py`; core owns the engine (`services/setup_files.py`), the core sections (`services/setup_sections_core.py`:
+  requirement types, lifecycle settings, stage workflows, and `vocabulary_section` for any `TypeVocabulary`) and the switches
+  section factory (`services/setup_module_switches.py`). Core imports nothing from the module; the module's routers include
+  `routers.setup_files.routers_for(key)`, so the paths sit under the module's prefix and its MCP tools can name them.
+- **The module switches have one write path.** The four endpoint bodies (organisation and project, module and sub-component)
+  moved to `services/module_switches.py`; the settings endpoints and the setup import both call it, so holds, the
+  organisation's floor, entitlement and audit are the same. Only a value that differs from the destination's is written.
+- **Same one-function plan** as the policy file: `setup_files.run` previews and applies, a preview is the apply rolled back,
+  the apply carries the fingerprint. A section that raises is `refused` alone; a section whose right is missing or whose
+  part is off is `skipped`; a row a writer could not write is `refused` with the reason (writers return a refusal map, because
+  an existing row whose update failed would otherwise read as unchanged).
+- **The policy is one section.** `traceability:policy` wraps `policy_file.run` with its own plan as the section's `detail`;
+  rules, matrices and the approval, review and baseline rows of a project are in it as the project's own policy, and the hidden
+  profile rules and matrices, profile choices and health settings are their own sections. The organisation's rules and
+  matrices are the profiles' rows: the organisation has no rule library outside its profiles.
+- **Replace.** The policy file gained `replace` (a contributor's `remove_rows`/`remove_project`, run under the importer as the
+  actor): a profile or row the file lacks is removed from a profile that is not Enforced; an Enforced profile is never deleted
+  or reduced by a file, because removing a requirement relaxes enforcement (a stated integrity reason). Core and module
+  sections remove only what the screens remove (a type in use, a workflow a stage follows and a requirement a profile names are
+  refused and kept). The module switches and the single-value settings (health, cross-project counting, group authority) are
+  never reset by replace.
+- **Order of existing entries** (requirement types) is the destination's; the file's order places only entries it creates.
+- **A person in a file.** The health check runner is exported by email and applied only to an organisation member who holds a
+  role in the project; otherwise it is reported and left out.
+- **Rights.** The route needs `manage_org_governance` or `manage_project_governance`; each section needs what its screen needs
+  (organisation administrator or project settings authority for the switches, requirement types, lifecycle settings and stage
+  workflows; the traceability right for cross-project counting and hidden rules and matrices) and its part switched on. The control
+  of what projects define is saved after `require_authority` checks each changed kind. A token may export and preview and cannot
+  apply. A section the exporter may not change is left out of the export and named under `omitted`.
+- **Audit.** One `exported` and one `imported` event (`setup_file`) with section keys, states, counts and the `replace` flag, never
+  values; each write is audited by the function it calls.
+- **Time shapes.** None of the values is a time or a date (intervals are hours or days; a project is named by code).
+- **Seeds, perf, nested projects, bundles.** No model field, table or enum value changed, so the seed scripts, the scaling probes
+  and the bundles need no change, and no new project-scoped definition table exists to decide a nested-project fallback for.
+- **Coverage guard.** `test_every_project_configuration_key_of_a_module_with_a_setup_file_has_a_section` fails for a
+  `template_configuration_keys` key that no section names in `bundle_keys`.
+- MCP tools (60 in all): `export_governance_setup_file`, `preview_governance_setup_import`,
+  `export_project_governance_setup_file`, `preview_project_governance_setup_import`; the previews are `POST` calls and need write
+  mode. They are exercised with an AI client in the plan's MCP verification phase.
+- Limits: 60 sections, 20,000 policy rows within the policy section and 8 MB of JSON per file, checked by the schema.
+- UI: "Export setup…" and "Import setup…" are rows of the Profiles list actions menu and of the project's Governance Profiles
+  section (`SetupFileExportModal`, `SetupFileImportModal`, `SetupPlanView`, `SetupSectionList`); the per-profile destination
+  fields were extracted from the policy import dialog into `PolicyDestinationFields` and both dialogs use them. Replace is
+  confirmed at the first tier of confirmation (a dialog stating how many settings are removed) because the preview has already
+  shown every removal. **Decided by: Agent.**
+
+**Security review (identify, verify, remediate).** Authorization, tenant isolation, escalation, audit, untrusted input.
+
+| Identified | Verified and remedied |
+|---|---|
+| A replace relaxing an Enforced profile | An Enforced profile is never deleted, and none of its rows, reach or exemptions are removed; tested |
+| An import switching on a module the organisation is not entitled to, or off one something holds | The writes are the settings endpoints' own functions: 403 without entitlement, 400 above the organisation's floor, 409 for a hold; each refuses its row only; tested |
+| A person with only the governance right changing settings that need project settings authority | Each section carries its own rule (`allowed`, permission atom); the section is skipped with the reason; tested |
+| Control of project policy loosened by a person without authority over a kind | `require_authority` runs before the save for each changed kind; a 403 refuses the section |
+| A health check runner nominated through a file | Applied only to a member of the organisation holding a role in the project, never an imported stand-in; otherwise reported and left out |
+| Another organisation's or project's data | The route's permission resolves at the path's organisation or project, a project code resolves only inside the destination organisation, a foreign organisation is 403/404; tested |
+| A stale or probing preview | The digest comparison answers 409; a preview needs the same right and rolls back; no event |
+| Oversized or malformed file | Section count, key length and size are checked before any section is read; each section validates its own shape and a wrong shape refuses that section alone; tested |
+| Personal data in a file | Email address of a check runner and a review owner; audited with section keys only; accepted and recorded (SOC 2 Known Gap 20) |
+| Audit values | Events hold keys, states and counts |
+| Silent no-op reported as unchanged | Found while building: a writer that fails on an existing row must say so. Remedied: writers return a refusal map and the plan marks the row refused; tested |
+
+Not covered: the reverse proxy's request-size limit is not read by the application; an apply is one request that can take long
+on a very large file; replace of a section removes in the section's own order, so a refused removal leaves the earlier
+removals in place (each is its own audited change).
+
+Tests: `modules/traceability/tests/test_governance_setup_files.py`, `test_governance_policy_files.py` (replace),
+stories of the new components, `governance.spec.ts` ("Setup files"). The MCP verification with an AI client is Phase 31.

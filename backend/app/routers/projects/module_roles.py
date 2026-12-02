@@ -48,7 +48,7 @@ from app.schemas.org import (
     ProjectModuleSubComponentOut,
 )
 from app.security import create_module_frame_token
-from app.services import managed_grants, module_use
+from app.services import managed_grants, module_switches, module_use
 from app.services.audit import log_event
 from app.services.notifications import notify
 from app.services.rbac import (
@@ -312,41 +312,8 @@ def update_project_module_enablement(
 
     404s if `module_key` isn't registered.
     """
-    definition = get_module_registry().get(module_key)
-    if definition is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Module not found.")
-    if payload.enabled and not is_module_enabled(db, project.organization_id, module_key):
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST,
-            "This module is disabled for your organisation — ask an organisation admin to enable it before "
-            "setting a project override.",
-        )
-    if not payload.enabled and is_module_enabled(db, project.organization_id, module_key):
-        hold = project_module_hold(db, project_id, module_key)
-        if hold is not None:
-            raise HTTPException(
-                status.HTTP_409_CONFLICT, module_use.kept_on_message(definition.name, module_key, hold.sources, hold.source_label),
-            )
-
-    row = db.scalar(
-        select(ProjectModuleEnablement).where(
-            ProjectModuleEnablement.project_id == project_id,
-            ProjectModuleEnablement.module_key == module_key,
-        )
-    )
-    if row is None:
-        row = ProjectModuleEnablement(project_id=project_id, module_key=module_key)
-        db.add(row)
-    row.enabled = payload.enabled
-    row.updated_by = current_user.id
-    log_event(
-        # `entity_id=module_key` alone, without `project_id` (its own `AuditEvent` column): see the
-        # sub-component endpoint below; `AuditEvent.entity_id` is `String(64)` and a UUID plus colon-joined
-        # keys can overflow it.
-        db, entity_type="project_module", entity_id=module_key,
-        action="module.enablement_updated", actor_id=current_user.id, project_id=project_id,
-        detail={"module_key": module_key, "enabled": payload.enabled},
-    )
+    definition = module_switches.module_definition(module_key)
+    row = module_switches.set_project_module(db, project, module_key, enabled=payload.enabled, actor_id=current_user.id)
     managed_grants.sync_project(db, project, actor=current_user, by_token=by_token)
     db.commit()
     db.refresh(row)
@@ -374,7 +341,7 @@ def _project_subcomponent_out(
     org_enabled, org_default_project_enabled = resolve_org_subcomponent_state(
         db, project.organization_id, module_key, sub.key,
     ) or (False, False)
-    hold_sources, hold_label = _subcomponent_hold(db, project, module_key, sub.key)
+    hold_sources, hold_label = module_switches.subcomponent_hold(db, project, module_key, sub.key)
     return ProjectModuleSubComponentOut(
         module_key=module_key, subcomponent_key=sub.key, name=sub.name,
         effective_enabled=is_module_subcomponent_enabled(db, project.id, module_key, sub.key),
@@ -385,18 +352,6 @@ def _project_subcomponent_out(
         blocked_by=[needed.name for needed in unmet_subcomponent_requirements(db, project.id, module_key, sub.key)],
         kept_on_by=hold_sources, kept_on_label=hold_label,
     )
-
-
-def _subcomponent_hold(db: Session, project: Project, module_key: str, subcomponent_key: str) -> tuple[list[str], str | None]:
-    """What keeps one sub-component on in the project, and what those are called; `([], None)` when nothing does or the
-    organisation has the module or the sub-component off (a hold never crosses that floor)."""
-    org_state = resolve_org_subcomponent_state(db, project.organization_id, module_key, subcomponent_key)
-    if org_state is None or not org_state[0] or not is_module_enabled(db, project.organization_id, module_key):
-        return [], None
-    hold = project_module_hold(db, project.id, module_key)
-    if hold is None or subcomponent_key not in hold.sub_components:
-        return [], None
-    return list(hold.sources), module_use.kept_on_label(module_key, hold)
 
 
 @router.get("/{project_id}/modules/{module_key}/subcomponents", response_model=list[ProjectModuleSubComponentOut])
@@ -461,46 +416,9 @@ def update_project_module_subcomponent_enablement(
     404s if `module_key`/`subcomponent_key` isn't registered; 409, naming what does, when switching off a
     sub-component something keeps on for the project.
     """
-    definition = get_module_registry().get(module_key)
-    if definition is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Module not found.")
-    subcomponent = next((s for s in definition.sub_components if s.key == subcomponent_key), None)
-    if subcomponent is None or subcomponent.organization_only:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Sub-component not found.")
-    org_state = resolve_org_subcomponent_state(db, project.organization_id, module_key, subcomponent_key)
-    if payload.enabled and not (is_module_enabled(db, project.organization_id, module_key) and org_state and org_state[0]):
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST,
-            "This sub-component is turned off for your organisation — ask an organisation admin to enable it first.",
-        )
-    if not payload.enabled:
-        sources, label = _subcomponent_hold(db, project, module_key, subcomponent_key)
-        if sources:
-            raise HTTPException(
-                status.HTTP_409_CONFLICT, module_use.kept_on_message(subcomponent.name, module_key, sources, label),
-            )
-
-    row = db.scalar(
-        select(ProjectModuleSubComponentEnablement).where(
-            ProjectModuleSubComponentEnablement.project_id == project_id,
-            ProjectModuleSubComponentEnablement.module_key == module_key,
-            ProjectModuleSubComponentEnablement.subcomponent_key == subcomponent_key,
-        )
-    )
-    if row is None:
-        row = ProjectModuleSubComponentEnablement(
-            project_id=project_id, module_key=module_key, subcomponent_key=subcomponent_key,
-        )
-        db.add(row)
-    row.enabled = payload.enabled
-    row.updated_by = current_user.id
-    log_event(
-        db, entity_type="project_module_subcomponent",
-        # `f"{module_key}:{subcomponent_key}"`, without `project_id`: `AuditEvent.entity_id` is `String(64)`
-        # and a UUID (36 chars) plus two colon-joined keys can overflow it.
-        entity_id=f"{module_key}:{subcomponent_key}",
-        action="module.subcomponent_enablement_updated", actor_id=current_user.id, project_id=project_id,
-        detail={"module_key": module_key, "subcomponent_key": subcomponent_key, "enabled": payload.enabled},
+    subcomponent = module_switches.sub_component_definition(module_switches.module_definition(module_key), subcomponent_key)
+    row = module_switches.set_project_subcomponent(
+        db, project, module_key, subcomponent_key, enabled=payload.enabled, actor_id=current_user.id,
     )
     managed_grants.sync_project(db, project, actor=current_user, by_token=by_token)
     db.commit()

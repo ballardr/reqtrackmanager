@@ -110,6 +110,7 @@ from app.modules.traceability.schemas import (
     ProjectReviewTypeOut,
     RequiredGroupSummaryOut,
 )
+from app.routers import setup_files as setup_files_routes
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.services import baseline as core_baseline
 from app.services import managed_grants, project_definitions
@@ -125,6 +126,8 @@ from app.services.rbac import (
 )
 from app.services.request_memo import memoized_reads
 
+setup_file_routers = setup_files_routes.routers_for(TRACEABILITY_MODULE_KEY)
+
 router = APIRouter(
     prefix=f"/api/v1/projects/{{project_id}}/modules/{TRACEABILITY_MODULE_KEY}", tags=["traceability"],
     dependencies=[Depends(memoized_reads)],
@@ -135,6 +138,7 @@ router.include_router(rules_router.project_routes)
 router.include_router(exception_router.project_routes)
 router.include_router(matrix_router.project_routes)
 router.include_router(policy_file_router.project_routes)
+router.include_router(setup_file_routers[1])
 router.include_router(
     definition_router.project_routes, dependencies=[Depends(require_project_module_enabled(TRACEABILITY_MODULE_KEY))],
 )

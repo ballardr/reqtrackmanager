@@ -107,6 +107,7 @@ from app.modules.traceability import (
     review_policy,
     rule_fields,
     rules,
+    setup_sections,
     stage_workflow_policy,
     status,
 )
@@ -262,6 +263,7 @@ MODULE_DEFINITION = ModuleDefinition(
         PolicyResolver(seam=GovernanceSeam.PROJECT_DEFINITION, resolve_project=definition_control.resolve_policy),
     ),
     definition_kinds=definition_control.DEFINITION_KINDS,
+    setup_file=setup_sections.SETUP_FILE,
     baseline_check_providers=(
         BaselineCheckProvider(
             key=baseline_checks.REQUIRED_FIELDS_KEY, name="Required fields", artefact_types=(),
@@ -285,29 +287,33 @@ MODULE_DEFINITION = ModuleDefinition(
         ProfileContributor(
             key=REQUIRED_GROUPS, name="Required groups", count_rows=required_groups.count_rows,
             export_rows=required_groups.export_rows, import_rows=required_groups.import_rows, sub_component=REQUIRED_GROUPS,
-            row_key=required_groups.row_key,
+            row_key=required_groups.row_key, remove_rows=required_groups.remove_rows,
         ),
         ProfileContributor(
             key="lifecycle", name="Lifecycle policy", count_rows=lifecycle_policy.count_rows,
             export_rows=lifecycle_policy.export_rows, import_rows=lifecycle_policy.import_rows,
             sub_component=LIFECYCLE_POLICIES, row_key=lifecycle_policy.row_key, definition_kind=LIFECYCLE_KIND,
+            remove_rows=lifecycle_policy.remove_rows,
         ),
         ProfileContributor(
             key="stage_workflow", name="Stage workflow policy", count_rows=stage_workflow_policy.count_rows,
             export_rows=stage_workflow_policy.export_rows, import_rows=stage_workflow_policy.import_rows,
             sub_component=LIFECYCLE_POLICIES, row_key=stage_workflow_policy.row_key, definition_kind=STAGE_WORKFLOW_KIND,
+            remove_rows=stage_workflow_policy.remove_rows,
         ),
         ProfileContributor(
             key="approval", name="Approval policy", count_rows=approval_policy.count_rows,
             export_rows=approval_policy.export_rows, import_rows=approval_policy.import_rows,
             sub_component=APPROVAL_POLICIES, row_key=approval_policy.row_key, definition_kind=APPROVAL_DEFINITION_KIND,
             export_project=approval_policy.export_project, import_project=approval_policy.import_project_rows,
+            remove_rows=approval_policy.remove_rows, remove_project=approval_policy.remove_project,
         ),
         ProfileContributor(
             key="review", name="Review policy", count_rows=review_policy.count_rows,
             export_rows=review_policy.export_rows, import_rows=review_policy.import_rows, sub_component=REVIEW_POLICIES,
             audit_rows=review_policy.audit_rows, row_key=review_policy.row_key, definition_kind=REVIEW_DEFINITION_KIND,
             export_project=review_policy.export_project, import_project=review_policy.import_project_rows,
+            remove_rows=review_policy.remove_rows, remove_project=review_policy.remove_project,
         ),
         ProfileContributor(
             key="traceability_rules", name="Traceability rules", count_rows=rules.count_rows,
@@ -315,6 +321,7 @@ MODULE_DEFINITION = ModuleDefinition(
             row_key=rules.row_key, definition_kind=RULE_DEFINITION_KIND, org_permission=MANAGE_ORG_TRACEABILITY,
             project_permission=MANAGE_PROJECT_TRACEABILITY,
             export_project=rules.export_project, import_project=rules.import_project_rows,
+            remove_rows=rules.remove_rows, remove_project=rules.remove_project,
         ),
         ProfileContributor(
             key="traceability_matrices", name="Traceability matrices", count_rows=matrices.count_rows,
@@ -322,12 +329,14 @@ MODULE_DEFINITION = ModuleDefinition(
             row_key=matrices.row_key, definition_kind=MATRIX_DEFINITION_KIND, org_permission=MANAGE_ORG_TRACEABILITY,
             project_permission=MANAGE_PROJECT_TRACEABILITY,
             export_project=matrices.export_project, import_project=matrices.import_project_rows,
+            remove_rows=matrices.remove_rows, remove_project=matrices.remove_project,
         ),
         ProfileContributor(
             key="baseline", name="Baseline policy", count_rows=baseline_policy.count_rows,
             export_rows=baseline_policy.export_rows, import_rows=baseline_policy.import_rows, sub_component=BASELINE_POLICIES,
             row_key=baseline_policy.row_key, definition_kind=BASELINE_DEFINITION_KIND,
             export_project=baseline_policy.export_project, import_project=baseline_policy.import_project,
+            remove_rows=baseline_policy.remove_rows, remove_project=baseline_policy.remove_project,
         ),
     ),
     artefact_types=(EXCEPTION_ARTEFACT_TYPE,),

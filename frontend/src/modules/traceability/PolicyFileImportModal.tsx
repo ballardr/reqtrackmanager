@@ -18,22 +18,20 @@
  */
 import { useRef, useState } from "react";
 
-import { CheckboxField, FileField, TextField } from "../../components/FormFields";
+import { FileField } from "../../components/FormFields";
 import { FormActions } from "../../components/FormActions";
 import { FormGrid, FormGridFull } from "../../components/FormGrid";
-import { LabeledSelect } from "../../components/LabeledSelect";
 import { Modal } from "../../components/Modal";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { policyFileApi } from "./api";
 import { GOVERNANCE_HELP } from "./help";
-import { importChoices, readPolicyFile } from "./policyFile";
+import { readPolicyFile } from "./policyFile";
+import { PolicyDestinationFields } from "./PolicyDestinationFields";
 import type { PolicyFileScope } from "./PolicyFileExportModal";
 import { PolicyPlanView } from "./PolicyPlanView";
 import type { PolicyFile, PolicyPlan } from "./types";
-
-const SAME_NAME = "";
-const NEW_PROFILE = "__new__";
+import { usePolicyChoices } from "./usePolicyChoices";
 
 /**
  * @param scope The organisation or project imported into.
@@ -54,15 +52,9 @@ export function PolicyFileImportModal({
   const [applyError, setApplyError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [destination, setDestination] = useState<Record<string, string>>({});
-  const [newName, setNewName] = useState<Record<string, string>>({});
-  const [included, setIncluded] = useState<Record<string, boolean>>({});
-  const [ownPolicies, setOwnPolicies] = useState(true);
   const latest = useRef(0);
-  const names = file ? file.profiles.map((p) => p.name) : [];
-  const targets = Object.fromEntries(names.map((n) => [n, destination[n] === NEW_PROFILE ? (newName[n] ?? "").trim() : destination[n] ?? ""]));
-  const choices = importChoices(names, targets, included, ownPolicies);
-  const incomplete = names.some((n) => destination[n] === NEW_PROFILE && included[n] !== false && !(newName[n] ?? "").trim());
+  const state = usePolicyChoices(file ? file.profiles.map((p) => p.name) : []);
+  const { choices, incomplete } = state;
 
   // The plan is the server's, asked for again when the file or a choice changes; a slower, older answer is dropped.
   useLoadOnChange(
@@ -90,6 +82,7 @@ export function PolicyFileImportModal({
     setFile(null);
     setError(null);
     setApplyError(null);
+    state.reset();
     if (!chosen) return;
     try {
       setFile(await readPolicyFile(chosen));
@@ -121,12 +114,6 @@ export function PolicyFileImportModal({
     }
   }
 
-  const destinationOptions = [
-    { value: SAME_NAME, label: "Same name" },
-    ...existingNames.map((n) => ({ value: n, label: n })),
-    { value: NEW_PROFILE, label: "A new profile…" },
-  ];
-
   return (
     <Modal title="Import policies" onClose={onClose} size="lg">
       <div className="stack">
@@ -138,38 +125,8 @@ export function PolicyFileImportModal({
           <FormGridFull>
             <FileField label="Policy file" accept=".json,application/json" onChange={(f) => void choose(f)} help={GOVERNANCE_HELP.policyFileSource} required />
           </FormGridFull>
-          {file && names.map((name) => (
-            <FormGridFull key={name}>
-              <div className="stack" aria-label={`Destination of ${name}`}>
-                <CheckboxField
-                  label={name} checked={included[name] !== false} onChange={(checked) => setIncluded((c) => ({ ...c, [name]: checked }))}
-                  helpNotNeeded
-                />
-                {included[name] !== false && (
-                  <>
-                    <LabeledSelect
-                      label="Import into" value={destination[name] ?? SAME_NAME} placeholder={null} options={destinationOptions}
-                      onChange={(value) => setDestination((c) => ({ ...c, [name]: value }))}
-                      help={GOVERNANCE_HELP.policyFileDestination}
-                    />
-                    {destination[name] === NEW_PROFILE && (
-                      <TextField
-                        label="New profile name" value={newName[name] ?? ""} required
-                        onChange={(value) => setNewName((c) => ({ ...c, [name]: value }))} help={GOVERNANCE_HELP.policyFileNewName}
-                      />
-                    )}
-                  </>
-                )}
-              </div>
-            </FormGridFull>
-          ))}
-          {file && scope.kind === "project" && file.own_policies && (
-            <FormGridFull>
-              <CheckboxField
-                label="Import the file's own policy into this project" checked={ownPolicies} onChange={setOwnPolicies}
-                help={GOVERNANCE_HELP.policyFileOwnImport}
-              />
-            </FormGridFull>
+          {file && (
+            <PolicyDestinationFields state={state} existingNames={existingNames} offerOwnPolicies={scope.kind === "project" && !!file.own_policies} />
           )}
         </FormGrid>
         {loading && !plan && <p role="status" className="text-muted">Reading the file…</p>}

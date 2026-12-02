@@ -9,8 +9,9 @@ Responsibilities:
   registered `ProfileContributor`), and a project's own policy rows, by portable key (project code, role, group and link
   type names).
 - Plan an import (`run`): resolve each file profile to a destination profile, write it through the same functions the
-  screens use, and report what was created, changed, left unchanged, refused or skipped, with each changed row before and
-  after. A preview runs the same plan inside a savepoint that is rolled back, so the preview and the apply cannot differ.
+  screens use, and report what was created, changed, removed, left unchanged, refused or skipped, with each changed row
+  before and after. A preview runs the same plan inside a savepoint that is rolled back, so the preview and the apply cannot
+  differ.
 - Refuse, never apply, what an import must not do (see the decisions below), and skip a policy kind the importer has no
   right to change or the organisation does not let a project define.
 - Fingerprint a plan (`digest`), so an apply of a plan the data has since moved away from is refused.
@@ -21,8 +22,17 @@ Design decisions:
 - A kind joins the file by registering a `ProfileContributor`: its `export_rows`/`import_rows` give the rows, `row_key`
   the identity that tells a changed row from a new one, `definition_kind` and the permission fields the checks of the
   screens. The file code names no kind.
-- An import deletes nothing: a row, target or exemption the file lacks is untouched, a target set only grows, and a
-  profile's reach never narrows (`all_projects` to `selected_projects` is refused).
+- An import deletes nothing unless `replace` is chosen: a row, target or exemption the file lacks is untouched, a target
+  set only grows, and a profile's reach never narrows (`all_projects` to `selected_projects` is refused).
+- With `replace` the destination is made to match the file: a profile of the destination owner that the file does not name
+  (after the person's destination choices; a profile left out of the import still counts as named), and on a matched
+  profile each row, target and exemption the file lacks, are removed through the functions the screens use (a row through
+  its contributor's `remove_rows`/`remove_project`), and a reach may narrow. A project's own policy is replaced only when
+  the file carries an `own_policies` section. A kind the importer cannot change, or that is not switched on, is skipped and
+  never removed from.
+- An Enforced profile is never deleted or reduced by a file, with or without `replace`: removing a requirement would
+  relax enforcement, and that is a change made on screen where its effect is shown. It is reported as refused (a whole
+  profile) or with a warning (what was withheld).
 - On a profile that is Enforced before the import only additions are applied: an existing row that differs, a mode
   change and an exemption are refused and listed, to be made on screen where the person sees their effect. Other profiles
   take every change the importer's rights allow.
@@ -32,8 +42,12 @@ Design decisions:
   project, so a profile that reached its own project reaches the one it is imported into.
 - Required groups grant access, so they are not carried into a project's profile (the bundle rule): they are listed as
   skipped there.
-- Audit: one event per profile that an import created or changed, with row keys and no values (a row can hold a person's
-  email address), and one event for the import or export itself with counts.
+- Row removals are audited under the importing user through the `removal_actor` context, because the contributors' removal
+  hook takes no actor.
+- Rows are removed after every kind has been written and in the reverse of registration order, so a kind another kind
+  refers to (required groups, named by an approval policy) is removed last.
+- Audit: one event per profile that an import created or changed, with row keys (written and removed) and no values (a row
+  can hold a person's email address), and one event for the import or export itself with counts.
 
 Dependencies: `modules.traceability.profiles` (writes), `profile_resolution`, `modules.registry` (contributors),
 `services.project_definitions` (the organisation's control of what a project defines), `services.rbac`, `services.managed_grants`, `services.audit`.
@@ -58,7 +72,7 @@ from app.models.user import User
 from app.modules import registry
 from app.modules.seams import ProfileContributor
 from app.modules.traceability import profile_resolution, profiles
-from app.modules.traceability._shared import PROFILE_DEFINITION_KIND, REQUIRED_GROUPS
+from app.modules.traceability._shared import PROFILE_DEFINITION_KIND, REQUIRED_GROUPS, removal_actor
 from app.modules.traceability.enums import ProfileMode, ProfileTargetKind
 from app.modules.traceability.models import (
     GovernanceProfile,
@@ -74,7 +88,7 @@ FORMAT = "reqtrack-governance-policies"
 VERSION = 1
 FILE_AUDIT_ENTITY_TYPE = "governance_policy_file"
 
-State = Literal["create", "change", "unchanged", "refused", "skipped", "add", "unmatched", "update", "left_out"]
+State = Literal["create", "change", "unchanged", "refused", "skipped", "add", "unmatched", "update", "left_out", "remove"]
 
 
 @dataclass
@@ -105,7 +119,7 @@ class ReachPlan:
         project_code: The project's code in the file.
         project_name: The matched project's name, `None` when unmatched.
         include_children: Whether nested projects are included.
-        state: `add`, `change`, `unchanged`, `unmatched` or `refused`.
+        state: `add`, `change`, `unchanged`, `unmatched`, `refused` or `remove`.
         reason: Why it was not applied.
     """
 
@@ -125,8 +139,8 @@ class RowPlan:
         policy_key: The contributor key (`traceability:approval`).
         policy_name: The kind's display name.
         row_key: The row's identity within its profile.
-        state: `create`, `change`, `unchanged`, `refused` or `skipped`.
-        before: The row now, for a change.
+        state: `create`, `change`, `unchanged`, `refused`, `skipped` or `remove` (a row the file lacks, removed by `replace`).
+        before: The row now, for a change or a removal.
         after: The row as it would be.
         reason: Why it was refused or skipped.
     """
@@ -145,11 +159,12 @@ class ProfilePlan:
     """What the file does to one profile.
 
     Attributes:
-        file_name: The profile's name in the file.
+        file_name: The profile's name in the file; empty for a profile `replace` removes because the file lacks it.
         target_name: The destination profile's name.
         owner: `organisation` or `project`.
-        state: `create`, `update`, `unchanged`, `refused` or `left_out`.
-        reason: Why the whole profile was refused.
+        state: `create`, `update`, `unchanged`, `refused`, `left_out` or `remove` (a destination profile the file lacks,
+            deleted by `replace`).
+        reason: Why the whole profile was refused (or an Enforced profile kept).
         fields: Field changes.
         reach: Targets and exemptions.
         rows: Policy rows.
@@ -352,7 +367,9 @@ class _Context:
     held: set[str]
     remap: dict[str, str]
     codes: dict[str, Project]
+    replace: bool = False
     announce: list[tuple[GovernanceProfile, str]] = field(default_factory=list)
+    removed: list[tuple[GovernanceProfile, list[Project]]] = field(default_factory=list)
 
 
 def _held_permissions(db: Session, organization: Organization, project: Project | None, user: User) -> set[str]:
@@ -427,52 +444,99 @@ def _reader(ctx: _Context, c: ProfileContributor, profile: GovernanceProfile | N
     return lambda: []
 
 
+def _key_of(c: ProfileContributor, row: Mapping[str, Any]) -> str:
+    """The identity of `row` within its profile or project: `row_key`, else the whole content."""
+    return c.row_key(row) if c.row_key is not None else canonical(row)
+
+
+def _remove_plans(
+    ctx: _Context, key: str, c: ProfileContributor, profile: GovernanceProfile | None, *, own: bool,
+    gone: Sequence[dict[str, Any]], read: Callable[[], list[dict[str, Any]]],
+) -> tuple[list[RowPlan], list[str]]:
+    """Removes the rows of one kind the file lacks and classifies each (`remove`, or `refused` when it is still held)."""
+    local: list[str] = []
+    if own and c.remove_project is not None and ctx.project is not None:
+        c.remove_project(ctx.db, ctx.project, gone, local.append)
+    elif profile is not None and c.remove_rows is not None:
+        c.remove_rows(ctx.db, profile.id, gone, local.append)
+    ctx.db.flush()
+    held = _row_map(c, read())
+    plans: list[RowPlan] = []
+    for row in gone:
+        row_key = _key_of(c, row)
+        if row_key in held:
+            plans.append(RowPlan(key, c.name, row_key, "refused", row, None, local[0] if local else "The row could not be removed."))
+        else:
+            plans.append(RowPlan(key, c.name, row_key, "remove", row))
+    return plans, local
+
+
 def _write_rows(
     ctx: _Context, profile: GovernanceProfile | None, *, entry_policies: Mapping[str, Sequence[Mapping[str, Any]]],
-    enforced_before: bool, is_new: bool, own: bool,
-) -> tuple[list[RowPlan], list[str]]:
+    enforced_before: bool, is_new: bool, own: bool, replace: bool = False,
+) -> tuple[list[RowPlan], list[str], bool]:
     """Writes the file's rows for a profile (or the project's own policy) and classifies them.
 
     On a profile that was Enforced before the import only rows it lacks are written; a row it has that differs is refused.
+    With `replace`, the rows the file lacks are then removed (kinds in reverse registration order), except on a profile
+    that was Enforced before the import, where they are only counted as withheld.
+
+    Returns:
+        The row plans, the warnings, and whether `replace` would have removed a row but the profile's Enforced mode
+        withheld it.
     """
     plans: list[RowPlan] = []
     warnings: list[str] = []
+    withheld = False
     known = dict(_contributors(include_required_groups=True))
     for key in entry_policies:
         if key not in known:
             warnings.append(f"The policy kind {key!r} is not available here and was not imported.")
+    pending: list[tuple[str, ProfileContributor, list[dict[str, Any]], Callable[[], list[dict[str, Any]]]]] = []
     for key, c in known.items():
         rows = [dict(r) for r in entry_policies.get(key) or []]
-        if not rows:
+        if not rows and not replace:
             continue
         if own and (c.export_project is None or c.import_project is None):
             continue
         reason = _kind_unavailable(ctx, key, c, own=own, profile=profile)
         if reason is not None:
-            plans += [RowPlan(key, c.name, c.row_key(r) if c.row_key else canonical(r), "skipped", None, r, reason) for r in rows]
+            plans += [RowPlan(key, c.name, _key_of(c, r), "skipped", None, r, reason) for r in rows]
             continue
         read = _reader(ctx, c, profile, own=own)
         before = read()
-        refused: dict[str, str] = {}
-        to_write = rows
-        if enforced_before and not is_new:
-            before_map = _row_map(c, before)
-            to_write = []
-            for row in rows:
-                row_key = c.row_key(row) if c.row_key else canonical(row)
-                if row_key not in before_map:
-                    to_write.append(row)
-                elif canonical(before_map[row_key]) != canonical(row):
-                    refused[row_key] = "The profile is Enforced; an existing row is changed on screen, not by a file."
-        local: list[str] = []
-        if own and c.import_project is not None and ctx.project is not None:
-            c.import_project(ctx.db, ctx.project, to_write, local.append)
-        elif profile is not None:
-            c.import_rows(ctx.db, profile.id, to_write, local.append)
-        ctx.db.flush()
-        plans += _row_plans(key, c, rows, before, read(), refused, local)
+        if rows:
+            refused: dict[str, str] = {}
+            to_write = rows
+            if enforced_before and not is_new:
+                before_map = _row_map(c, before)
+                to_write = []
+                for row in rows:
+                    row_key = _key_of(c, row)
+                    if row_key not in before_map:
+                        to_write.append(row)
+                    elif canonical(before_map[row_key]) != canonical(row):
+                        refused[row_key] = "The profile is Enforced; an existing row is changed on screen, not by a file."
+            local: list[str] = []
+            if own and c.import_project is not None and ctx.project is not None:
+                c.import_project(ctx.db, ctx.project, to_write, local.append)
+            elif profile is not None:
+                c.import_rows(ctx.db, profile.id, to_write, local.append)
+            ctx.db.flush()
+            plans += _row_plans(key, c, rows, before, read(), refused, local)
+            warnings += local
+        if replace and (c.remove_project if own else c.remove_rows) is not None:
+            in_file = {_key_of(c, r) for r in rows}
+            gone = [r for r in before if _key_of(c, r) not in in_file]
+            if gone and enforced_before and not is_new:
+                withheld = True
+            elif gone:
+                pending.append((key, c, gone, read))
+    for key, c, gone, read in reversed(pending):
+        removed, local = _remove_plans(ctx, key, c, profile, own=own, gone=gone, read=read)
+        plans += removed
         warnings += local
-    return plans, warnings
+    return plans, warnings, withheld
 
 
 def _resolve_project(ctx: _Context, code: str) -> Project | None:
@@ -483,11 +547,16 @@ def _resolve_project(ctx: _Context, code: str) -> Project | None:
 def _apply_reach(
     ctx: _Context, profile: GovernanceProfile, entry: Mapping[str, Any], *, was_enforced: bool, is_new: bool,
 ) -> tuple[list[FieldPlan], list[ReachPlan]]:
-    """Applies a file profile's mode, reach and exemptions to the destination profile and classifies each."""
+    """Applies a file profile's mode, reach and exemptions to the destination profile and classifies each.
+
+    With `replace`, on a profile that was not Enforced, the reach may narrow and the targets and exemptions the file lacks
+    are removed; an Enforced profile keeps them (the caller warns).
+    """
     fields: list[FieldPlan] = []
     reach: list[ReachPlan] = []
     db = ctx.db
     actor = ctx.user.id
+    replacing = ctx.replace and not was_enforced and not is_new
     description = str(entry.get("description") or "").strip()
     if not is_new and description != profile.description:
         fields.append(FieldPlan("description", profile.description, description, "change"))
@@ -508,13 +577,14 @@ def _apply_reach(
     kind_now = profile.target_kind
     kind_after = kind_now
     if not is_new and file_kind != kind_now:
-        if kind_now == ProfileTargetKind.ALL_PROJECTS.value:
+        if kind_now == ProfileTargetKind.ALL_PROJECTS.value and not replacing:
             fields.append(FieldPlan(
                 "target_kind", kind_now, file_kind, "refused", "An import never narrows the projects a profile reaches.",
             ))
         else:
             fields.append(FieldPlan("target_kind", kind_now, file_kind, "change"))
             kind_after = file_kind
+    in_file: set[uuid.UUID] = set()
     for target in entry.get("targets") or []:
         code = str(target.get("project_code", ""))
         project = _resolve_project(ctx, code)
@@ -529,13 +599,22 @@ def _apply_reach(
                 "A project's profile reaches only that project and the projects nested in it.",
             ))
         elif project.id not in wanted:
+            in_file.add(project.id)
             wanted[project.id] = children
             reach.append(ReachPlan("target", code, project.name, children, "add"))
-        elif children and not wanted[project.id]:
-            wanted[project.id] = True
+        elif (children and not wanted[project.id]) or (replacing and children != wanted[project.id]):
+            in_file.add(project.id)
+            wanted[project.id] = children
             reach.append(ReachPlan("target", code, project.name, children, "change"))
         else:
+            in_file.add(project.id)
             reach.append(ReachPlan("target", code, project.name, children, "unchanged"))
+    if replacing and kind_after == ProfileTargetKind.SELECTED_PROJECTS.value:
+        for project_id in [pid for pid in wanted if pid not in in_file]:
+            removed_project = db.get(Project, project_id)
+            code = "" if removed_project is None else removed_project.code
+            name = None if removed_project is None else removed_project.name
+            reach.append(ReachPlan("target", code, name, wanted.pop(project_id), "remove"))
     if kind_after != kind_now or wanted != current_specs:
         profiles.set_targets(
             db, profile=profile, target_kind=kind_after,
@@ -544,6 +623,7 @@ def _apply_reach(
     existing_exemptions = {
         e.project_id: e for e in db.scalars(select(GovernanceProfileExemption).where(GovernanceProfileExemption.profile_id == profile.id))
     }
+    exempt_in_file: set[uuid.UUID] = set()
     for exemption in entry.get("exemptions") or []:
         code = str(exemption.get("project_code", ""))
         project = _resolve_project(ctx, code)
@@ -552,6 +632,7 @@ def _apply_reach(
         if project is None:
             reach.append(ReachPlan("exemption", code, None, children, "unmatched", "No project with this code in the organisation."))
             continue
+        exempt_in_file.add(project.id)
         held = existing_exemptions.get(project.id)
         if held is not None and held.include_children == children and held.reason == reason.strip():
             reach.append(ReachPlan("exemption", code, project.name, children, "unchanged"))
@@ -569,6 +650,16 @@ def _apply_reach(
                 reach.append(ReachPlan("exemption", code, project.name, children, "refused", str(error.detail)))
             else:
                 reach.append(ReachPlan("exemption", code, project.name, children, "add" if held is None else "change"))
+    if replacing:
+        for project_id, lapsed in existing_exemptions.items():
+            if project_id in exempt_in_file:
+                continue
+            lapsed_project = db.get(Project, project_id)
+            profiles.remove_exemption(db, profile=profile, project_id=project_id, actor_id=actor)
+            reach.append(ReachPlan(
+                "exemption", "" if lapsed_project is None else lapsed_project.code,
+                None if lapsed_project is None else lapsed_project.name, lapsed.include_children, "remove",
+            ))
     return fields, reach
 
 
@@ -610,22 +701,29 @@ def _plan_profile(ctx: _Context, entry: Mapping[str, Any], selection: Selection)
         else:
             profile = existing
             plan.fields, plan.reach = _apply_reach(ctx, profile, entry, was_enforced=was_enforced, is_new=False)
-        plan.rows, row_warnings = _write_rows(
+        plan.rows, row_warnings, withheld = _write_rows(
             ctx, profile, entry_policies=policies, enforced_before=was_enforced, is_new=existing is None, own=False,
+            replace=ctx.replace,
         )
         plan.warnings += row_warnings
+        if ctx.replace and was_enforced and (withheld or _reach_withheld(ctx, profile, entry)):
+            plan.warnings.append(
+                "The profile is Enforced, so nothing the file lacks was removed. Remove it on screen, where its effect is shown."
+            )
         changed = [r for r in plan.rows if r.state in ("create", "change")]
+        removed = [r for r in plan.rows if r.state == "remove"]
         field_changes = [f for f in plan.fields if f.state == "change"]
-        reach_changes = [r for r in plan.reach if r.state in ("add", "change")]
+        reach_changes = [r for r in plan.reach if r.state in ("add", "change", "remove")]
         if existing is not None:
-            plan.state = "update" if changed or field_changes or reach_changes else "unchanged"
-        if changed or field_changes or reach_changes:
+            plan.state = "update" if changed or removed or field_changes or reach_changes else "unchanged"
+        if changed or removed or field_changes or reach_changes:
             log_event(
                 db, entity_type=profiles.AUDIT_ENTITY_TYPE, entity_id=profile.id, action="policy_imported",
                 actor_id=ctx.user.id, organization_id=ctx.organization.id, project_id=profile.project_id,
                 detail={
                     "name": profile.name, "created_rows": [f"{r.policy_key}:{r.row_key}" for r in changed if r.state == "create"],
                     "changed_rows": [f"{r.policy_key}:{r.row_key}" for r in changed if r.state == "change"],
+                    "removed_rows": [f"{r.policy_key}:{r.row_key}" for r in removed],
                     "fields": [f.field for f in field_changes], "reach": len(reach_changes),
                 },
             )
@@ -638,6 +736,68 @@ def _plan_profile(ctx: _Context, entry: Mapping[str, Any], selection: Selection)
     return plan
 
 
+def _reach_withheld(ctx: _Context, profile: GovernanceProfile, entry: Mapping[str, Any]) -> bool:
+    """Whether `replace` would have removed a target or exemption of an Enforced profile, which the file never removes."""
+    db = ctx.db
+    in_file = {
+        p.id for t in entry.get("targets") or [] if (p := _resolve_project(ctx, str(t.get("project_code", "")))) is not None
+    }
+    exempt_in_file = {
+        p.id for e in entry.get("exemptions") or [] if (p := _resolve_project(ctx, str(e.get("project_code", "")))) is not None
+    }
+    targets = set(db.scalars(select(GovernanceProfileTarget.project_id).where(GovernanceProfileTarget.profile_id == profile.id)))
+    exemptions = set(db.scalars(select(GovernanceProfileExemption.project_id).where(GovernanceProfileExemption.profile_id == profile.id)))
+    return bool(targets - in_file) or bool(exemptions - exempt_in_file)
+
+
+def _plan_removals(ctx: _Context, named: set[str]) -> list[ProfilePlan]:
+    """Deletes the destination owner's profiles the file does not name and reports each.
+
+    Args:
+        ctx: The run.
+        named: The destination names (case-folded) of every file profile, including one left out of the import.
+
+    Returns:
+        One plan per unnamed profile: `remove`, or `refused` for an Enforced profile or one that cannot be deleted.
+    """
+    db = ctx.db
+    owner: Literal["organisation", "project"] = "project" if ctx.project is not None else "organisation"
+    owned = (
+        profile_resolution.owned_profiles(db, ctx.project.id) if ctx.project is not None
+        else list(db.scalars(
+            select(GovernanceProfile).where(
+                GovernanceProfile.organization_id == ctx.organization.id, GovernanceProfile.project_id.is_(None),
+            ).order_by(GovernanceProfile.name, GovernanceProfile.id)
+        ))
+    )
+    plans: list[ProfilePlan] = []
+    for profile in owned:
+        if profile.name.casefold() in named:
+            continue
+        plan = ProfilePlan("", profile.name, owner, "remove")
+        plans.append(plan)
+        if profile.mode == ProfileMode.ENFORCED.value:
+            plan.state, plan.reason = "refused", "An Enforced profile is never removed by a file; delete it on screen, where its effect is shown."
+            continue
+        if ctx.project is not None:
+            try:
+                project_definitions.require_may_define(db, ctx.project, PROFILE_DEFINITION_KIND)
+            except HTTPException as error:
+                plan.state, plan.reason = "refused", str(error.detail)
+                continue
+        reached = profiles.reached_projects(db, profile)
+        savepoint = db.begin_nested()
+        try:
+            profiles.delete_profile(db, profile=profile, actor_id=ctx.user.id)
+        except HTTPException as error:
+            savepoint.rollback()
+            plan.state, plan.reason = "refused", str(error.detail)
+            continue
+        savepoint.commit()
+        ctx.removed.append((profile, reached))
+    return plans
+
+
 def _plan_own_policies(ctx: _Context, policies: Mapping[str, Sequence[Mapping[str, Any]]]) -> OwnPoliciesPlan:
     """Writes the file's own-policy rows as the project's own."""
     if ctx.project is None:
@@ -646,22 +806,26 @@ def _plan_own_policies(ctx: _Context, policies: Mapping[str, Sequence[Mapping[st
         )
     savepoint = ctx.db.begin_nested()
     try:
-        rows, warnings = _write_rows(ctx, None, entry_policies=policies, enforced_before=False, is_new=False, own=True)
+        rows, warnings, _ = _write_rows(
+            ctx, None, entry_policies=policies, enforced_before=False, is_new=False, own=True, replace=ctx.replace,
+        )
     except HTTPException as error:
         savepoint.rollback()
         return OwnPoliciesPlan("refused", str(error.detail))
     savepoint.commit()
     changed = [r for r in rows if r.state in ("create", "change")]
-    if changed:
+    removed = [r for r in rows if r.state == "remove"]
+    if changed or removed:
         log_event(
             ctx.db, entity_type=FILE_AUDIT_ENTITY_TYPE, entity_id=ctx.project.id, action="own_policy_imported",
             actor_id=ctx.user.id, organization_id=ctx.organization.id, project_id=ctx.project.id,
             detail={
                 "created_rows": [f"{r.policy_key}:{r.row_key}" for r in changed if r.state == "create"],
                 "changed_rows": [f"{r.policy_key}:{r.row_key}" for r in changed if r.state == "change"],
+                "removed_rows": [f"{r.policy_key}:{r.row_key}" for r in removed],
             },
         )
-    return OwnPoliciesPlan("update" if changed else "unchanged", None, rows, warnings)
+    return OwnPoliciesPlan("update" if changed or removed else "unchanged", None, rows, warnings)
 
 
 def _counts(plan: Plan) -> dict[str, int]:
@@ -671,6 +835,9 @@ def _counts(plan: Plan) -> dict[str, int]:
         counts[f"profile_{p.state}"] = counts.get(f"profile_{p.state}", 0) + 1
         for r in p.rows:
             counts[f"row_{r.state}"] = counts.get(f"row_{r.state}", 0) + 1
+        for reach in p.reach:
+            if reach.state == "remove":
+                counts["reach_remove"] = counts.get("reach_remove", 0) + 1
     if plan.own_policies is not None:
         for r in plan.own_policies.rows:
             counts[f"row_{r.state}"] = counts.get(f"row_{r.state}", 0) + 1
@@ -687,12 +854,13 @@ def digest_of(plan: Plan) -> str:
 def has_changes(plan: Plan) -> bool:
     """Whether applying the plan would write anything."""
     counts = plan.counts
-    return any(counts.get(key, 0) for key in ("profile_create", "profile_update", "row_create", "row_change"))
+    keys = ("profile_create", "profile_update", "profile_remove", "row_create", "row_change", "row_remove", "reach_remove")
+    return any(counts.get(key, 0) for key in keys)
 
 
 def run(
     db: Session, *, organization: Organization, project: Project | None, user: User, file: Mapping[str, Any],
-    selections: Sequence[Selection], include_own_policies: bool, apply: bool,
+    selections: Sequence[Selection], include_own_policies: bool, apply: bool, replace: bool = False,
 ) -> Plan:
     """Reads a file against the destination and, when `apply`, keeps the writes it makes.
 
@@ -708,6 +876,7 @@ def run(
         selections: Per file profile, where it goes and whether to import it; a profile with none goes to its own name.
         include_own_policies: Whether the file's own-policy rows are applied (a project destination only).
         apply: Keep the writes.
+        replace: Also remove what the file lacks (see the module's decisions); a merge when false.
 
     Returns:
         The plan, with its fingerprint.
@@ -724,33 +893,43 @@ def run(
         p.code: p for p in db.scalars(select(Project).where(Project.organization_id == organization.id))
         if reachable is None or p.id in reachable
     }
-    ctx = _Context(db, organization, project, user, _held_permissions(db, organization, project, user), remap, codes)
+    ctx = _Context(db, organization, project, user, _held_permissions(db, organization, project, user), remap, codes, replace)
     by_name = {s.file_name: s for s in selections}
     plan = Plan(profiles=[], own_policies=None, warnings=[])
     db.flush()
     outer = db.begin_nested()
     try:
-        with managed_grants.grant_authority(db, organization.id, user, always=project is not None):
+        with removal_actor(user.id), managed_grants.grant_authority(db, organization.id, user, always=project is not None):
+            named: set[str] = set()
             for entry in file.get("profiles") or []:
                 name = str(entry.get("name", ""))
-                plan.profiles.append(_plan_profile(ctx, entry, by_name.get(name, Selection(name))))
+                selection = by_name.get(name, Selection(name))
+                named.add((selection.target_name or name).strip().casefold())
+                plan.profiles.append(_plan_profile(ctx, entry, selection))
             own = file.get("own_policies")
-            if own and include_own_policies:
+            if own is not None and include_own_policies and (own or replace):
                 plan.own_policies = _plan_own_policies(ctx, own)
             elif own:
                 plan.own_policies = OwnPoliciesPlan("skipped", "Left out of this import.")
+            if replace:
+                plan.profiles += _plan_removals(ctx, named)
         if apply:
             for profile, what in ctx.announce:
                 profiles.notify_reached(
                     db, profile=profile, reached=profiles.reached_projects(db, profile), actor=user, what=what,
                 )
-            if ctx.announce:
+            for profile, reached in ctx.removed:
+                profiles.notify_reached(db, profile=profile, reached=reached, actor=user, what="was deleted by a file import")
+            if ctx.announce or ctx.removed:
                 managed_grants.sync_organization(db, organization.id, actor=user)
             log_event(
                 db, entity_type=FILE_AUDIT_ENTITY_TYPE, entity_id=(project.id if project is not None else organization.id),
                 action="imported", actor_id=user.id, organization_id=organization.id,
                 project_id=None if project is None else project.id,
-                detail={"profiles": len(plan.profiles), "changed": len(ctx.announce)},
+                detail={
+                    "profiles": len(plan.profiles), "changed": len(ctx.announce), "removed_profiles": len(ctx.removed),
+                    "replace": replace,
+                },
             )
     except BaseException:
         outer.rollback()

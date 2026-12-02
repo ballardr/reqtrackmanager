@@ -206,6 +206,10 @@ A named record standing in for someone an import bundle names who is not a membe
 
 The part of a requirement that never changes once created: its project, component, category, generated ID, creator, and archival state. Distinct from its versioned content. See [Requirements, versions, and the lifecycle](../concepts/requirements-versions-and-lifecycle.md).
 
+#### Import mode
+
+The choice made when importing a [setup file](#setup-file). **Merge** adds and updates what the file names and leaves everything else as it is. **Replace** also removes, from each selected section, what the file lacks, except where the preview shows that it is kept, and asks for confirmation before it imports. See [Setup files](../modules/traceability-governance-module/setup-files.md).
+
 #### Initial state
 
 The filled dot where a state machine diagram starts. An Active diagram needs exactly one initial state at the top level. It can carry a symbol label, text drawn inside the dot or beside it. See [State machine diagrams](../modules/system-architecture-module/state-machine-diagrams.md).
@@ -310,6 +314,10 @@ The recorded agreement of one person to the current version of a [policy](#polic
 
 One JSON file holding an organisation's governance profiles, or a project's own profiles and policy, with the projects they reach named by project code. It is imported with a preview that shows what would be created, changed, refused and skipped, and it never deletes or narrows anything. See [Exporting and importing policy](../modules/traceability-governance-module/profiles.md#exporting-and-importing-policy).
 
+#### Setup file
+
+One JSON file holding the whole configuration of a module for an organisation or a project, in named sections (switches, policy, settings, requirement types, lifecycle settings, stage workflows), with no records. It is imported with a preview, as a **Merge** that adds and updates or a **Replace** that also removes what the file lacks. See [Setup files](../modules/traceability-governance-module/setup-files.md).
+
 #### Port
 
 A named point where a connection meets an element, one for each interface, for example "CAN bus" or "Power in". A port is optional; it lets a connection say which interface it uses. Each port has a direction (In, Out or Both) and, optionally, the connection type it expects. See [Elements, ports and connections](../modules/system-architecture-module/elements-ports-and-connections.md).
@@ -409,6 +417,10 @@ A setting, for each record type with an approval step, that requires a person ot
 #### Service user
 
 An account of one organisation that has no password and cannot sign in, used by an integration (an AI assistant, a build job) instead of a named person. An organisation administrator creates it, names who is responsible for it, and issues and revokes its [personal access tokens](../core-features/personal-access-tokens.md#service-users). Everything it does is recorded under its own name.
+
+#### Setup section
+
+One part of a [setup file](#setup-file), such as the module and part switches, the governance policy or a project's profile choices. Each section is chosen separately on export and on import, and a section the person has no right to use is shown as unavailable with its reason, never written or applied. See [Setup files](../modules/traceability-governance-module/setup-files.md).
 
 #### Shared resource
 

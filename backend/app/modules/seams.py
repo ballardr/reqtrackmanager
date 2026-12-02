@@ -667,6 +667,11 @@ class ProfileContributor:
             `export_rows`; `None` when a project holds no rows of its own of this kind.
         import_project: `import_project(db, project, rows, warn)` writes rows as the project's own, reporting through
             `warn`. It flushes and never commits.
+        remove_rows: `remove_rows(db, profile_id, rows, warn)` deletes the given profile rows (in `export_rows` shape,
+            identified by `row_key`) through the delete functions and audit events the screens use, reporting a row it
+            cannot remove through `warn`. It flushes and never commits. `None` when a kind cannot be removed by a file.
+        remove_project: `remove_project(db, project, rows, warn)` does the same for a project's own rows (it pairs with
+            `export_project` and `import_project`).
     """
 
     key: str
@@ -682,6 +687,8 @@ class ProfileContributor:
     project_permission: str | None = None
     export_project: Callable[[Session, Project], list[dict[str, Any]]] | None = None
     import_project: Callable[[Session, Project, Sequence[dict[str, Any]], Callable[[str], None]], None] | None = None
+    remove_rows: Callable[[Session, uuid.UUID, Sequence[dict[str, Any]], Callable[[str], None]], None] | None = None
+    remove_project: Callable[[Session, Project, Sequence[dict[str, Any]], Callable[[str], None]], None] | None = None
 
 
 @dataclass(frozen=True)
@@ -889,3 +896,138 @@ class RecordColumnContributor:
     values: Callable[[Session, Any, str, Sequence[uuid.UUID], uuid.UUID], dict[uuid.UUID, dict[str, ContributedCell]]]
     applies_to: Callable[[str], bool]
     sub_component: str | None = None
+
+
+# --- setup files -----------------------------------------------------------------------------------------
+
+SetupLevel = Literal["organisation", "project"]
+SetupState = Literal["create", "change", "unchanged", "remove", "keep", "refused", "skipped"]
+
+
+@dataclass
+class SetupScope:
+    """Where one setup-file run reads and writes, and who runs it.
+
+    Attributes:
+        db: Active session. A run writes inside savepoints, so a section never commits.
+        organization: The destination organisation.
+        project: The destination project, `None` for the organisation level.
+        user: The importer or exporter; their rights decide what is skipped.
+        held: The permission atoms the user holds at the destination's level.
+        replace: Whether the import also removes what the file lacks (a merge when false).
+        options: The caller's per-section choices, by section key (a policy file's per-profile destinations).
+    """
+
+    db: Session
+    organization: Any
+    project: Project | None
+    user: Any
+    held: set[str]
+    replace: bool = False
+    options: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def level(self) -> SetupLevel:
+        """`project` when the destination is a project, else `organisation`."""
+        return "project" if self.project is not None else "organisation"
+
+
+@dataclass
+class SetupRowChange:
+    """One setting or row of a section and what an import does to it.
+
+    Attributes:
+        key: The row's identity within its section (a type name, a setting name).
+        label: How it reads on screen.
+        state: `create`, `change`, `unchanged`, `remove` (replace only), `keep` (a row the file lacks that a merge
+            leaves), `refused` (a rule stops it) or `skipped` (a right or a part that is not switched on).
+        before: The row now, for a change or removal.
+        after: The row as it would be.
+        reason: Why it was refused or skipped.
+    """
+
+    key: str
+    label: str
+    state: SetupState
+    before: dict[str, Any] | None = None
+    after: dict[str, Any] | None = None
+    reason: str | None = None
+
+
+@dataclass
+class SetupOutcome:
+    """What one section's apply did (or, in a preview, would do).
+
+    Attributes:
+        rows: The section's rows by state.
+        warnings: What could not be resolved here (a person who is not a member, a project code not found).
+        detail: A section's own plan when its rows are not a flat list (the policy section's profiles); shown by the
+            screen that knows its shape, never inspected by the engine.
+        changed: Whether the section wrote anything beyond what `rows` shows; `rows` with a `create`, `change` or `remove`
+            state count on their own.
+    """
+
+    rows: list[SetupRowChange] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    detail: dict[str, Any] | None = None
+    changed: bool = False
+
+
+@dataclass(frozen=True)
+class SetupSection:
+    """One named part of a module's setup file: how it is read, written and checked.
+
+    Attributes:
+        key: Stable identifier, unique within its owner; the file names a section `<owner>:<key>` (`core:` for a section
+            core registers, else the module key).
+        name: Formal display name.
+        description: One or two sentences on what the section carries, for the help text of its checkbox.
+        levels: The levels at which the section exists.
+        export: `export(scope)` returns the section's JSON-serialisable data, referring to other records by portable key
+            (a project code, a role, a group, an email address).
+        apply: `apply(scope, data)` writes the data through the functions the screens use and returns the outcome. It
+            honours `scope.replace`, refuses what must not be changed by a file with a `refused` row, flushes and never
+            commits.
+        bundle_keys: The project bundle keys (`ModuleProjectBundleHooks.template_configuration_keys`) this section carries;
+            a test fails for a configuration key no section names.
+        org_permission: The permission atom an organisation-level import of the section needs beside the file's own gate.
+        project_permission: The permission atom a project-level import needs beside the file's own gate.
+        allowed: `allowed(scope)` returns why the importer may not change the section (a role the atoms do not express),
+            or `None`.
+        sub_component: The owner's sub-component the section belongs to; skipped while it is not in effect.
+        works_when_module_off: Whether the section can be written while the owning module is off (the switches that turn it
+            on); every other section of a module is skipped there.
+    """
+
+    key: str
+    name: str
+    description: str
+    levels: tuple[SetupLevel, ...]
+    export: Callable[[SetupScope], Any]
+    apply: Callable[[SetupScope, Any], SetupOutcome]
+    bundle_keys: frozenset[str] = frozenset()
+    org_permission: str | None = None
+    project_permission: str | None = None
+    allowed: Callable[[SetupScope], str | None] | None = None
+    sub_component: str | None = None
+    works_when_module_off: bool = False
+
+
+@dataclass(frozen=True)
+class SetupFileDefinition:
+    """A module's setup file: who may use it, its own sections and the core sections it carries.
+
+    Attributes:
+        org_permission: The permission atom that exports and imports the file at organisation level.
+        project_permission: The permission atom at project level.
+        sections: The module's own sections, in the order they are written (the switches first).
+        core_sections: Keys of the sections core registers (`services.setup_sections_core`) this file also carries, such as
+            `requirement_types`; written after the module's own.
+        format: Format name of the file.
+    """
+
+    org_permission: str
+    project_permission: str
+    sections: tuple[SetupSection, ...]
+    core_sections: tuple[str, ...] = ()
+    format: str = "reqtrack-module-setup"

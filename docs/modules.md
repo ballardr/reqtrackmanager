@@ -2083,6 +2083,55 @@ flowchart LR
 - **A new kind** joins by registering a `ProfileContributor` with `row_key`; a test in `test_governance_policy_files.py` fails for a contributor without one
   and the file engine names no kind.
 
+### 4l23. Setup files
+
+A module's **setup file** is its configuration as one versioned JSON file made of named sections, exported and imported at the
+organisation and the project level with a preview (`services/setup_files.py`, routes in `routers/setup_files.py`). It carries
+no records (exceptions and other records stay in the bundles) and no secrets. A module opts in with
+`ModuleDefinition.setup_file = SetupFileDefinition(...)` (`modules/seams.py`); core imports nothing from the module.
+
+```mermaid
+flowchart LR
+    X["export<br/>GET setup-files/export"] --> FILE["{ format, version, module, source,<br/>sections{ key: data } }"]
+    FILE --> PV["preview<br/>POST setup-files/preview"]
+    PV --> PLAN["per section: rows by state + digest"]
+    PLAN --> AP["apply<br/>POST setup-files/apply<br/>(preview_digest)"]
+    PV -.->|savepoints rolled back| DB[(configuration)]
+    AP -->|savepoints kept| DB
+```
+
+| Member | Role |
+|---|---|
+| `SetupFileDefinition` | The module's file: the permission atoms that export and import it at each level, its own `sections` in write order, and the `core_sections` it also carries |
+| `SetupSection` | One part: `export(scope)` (portable keys), `apply(scope, data)` (writes through the screens' functions, honours `scope.replace`), `bundle_keys`, `org_permission`/`project_permission`, `allowed`, `sub_component`, `works_when_module_off` |
+| `services.setup_files.run` | One function for preview and apply: per section, checks the right and that the part is on, writes inside a savepoint and classifies each row |
+| `rows_section` / `diff_rows` | A section of keyed rows needs only a reader, a writer, an optional remover and a row key |
+| `services.setup_sections_core` | Sections core registers (`requirement_types`, `lifecycle`, `stage_workflows`) and `vocabulary_section` for any `TypeVocabulary` |
+| `services.setup_module_switches` | The switches section of a module (module and sub-component state, both levels) over `services.module_switches` |
+| `routers.setup_files.routers_for` | The organisation and project routers a module includes in its own routers (so its MCP tools can name them) |
+
+- **File keys.** A section is `<module key>:<key>` or `core:<key>`. A row names projects by code, profiles and types by name and
+  people by email address (a health check runner), never by id.
+- **Merge and replace.** Merge writes what the file names and keeps the rest. Replace also removes, from each imported section,
+  what the file lacks, through the section's own remover; a row the screens would refuse to remove (a type in use, a held
+  switch, an Enforced profile, a workflow a stage follows) is listed as refused and kept. Single-value settings (health,
+  cross-project, group authority, switches) are never reset by replace.
+- **States.** Each section is `update`, `unchanged`, `skipped` (a right the importer lacks, the module or part not switched
+  on), `refused` (the section raised; its writes are rolled back, the others are kept) or `left_out` (the person unticked it).
+  Each row is `create`, `change`, `unchanged`, `remove`, `keep`, `refused` or `skipped`.
+- **Switches.** The module's own switches section works while the module is off (it is what switches it on) and may switch the
+  module and its parts on or off within the organisation's entitlement and floor, with holds and requirements enforced by the
+  same functions as the settings screens (`services.module_switches`). Only a value that differs is written.
+- **Rights.** The route needs the definition's permission; each section also needs its own (`allowed`, `org_permission`,
+  `project_permission`) and its part switched on. A token may export and preview, never apply. A section the importer may not
+  change is left out of an export and named in `omitted`.
+- **Policy.** The Traceability section `policy` is the policy file (§4l22) as one section, with its own plan as `detail` and its
+  per-profile choices in `options["traceability:policy"]`.
+- **Coverage.** `backend/tests/test_governance_setup_files.py` fails when a key in a module's `template_configuration_keys` is
+  named by no section's `bundle_keys`.
+- **Audit.** One `exported` and one `imported` event (`setup_file`) with section keys, states and counts, never values; each
+  write is audited by the function it calls.
+
 ### 4l13. External references on every record
 
 A record can point to the same work in an outside tool (a Jira epic, a ServiceNow ticket, a customer's register), and be found from either side. One core table, `external_references`, serves every registered artefact type, keyed by the type string like tags and placements, so a module adds a type with no per-module code. A module declares nothing for it; the only optional hook is a sub-component keyed `external_references` (`services.external_references.EXTERNAL_REFERENCES_SUBCOMPONENT_KEY`), which lets an administrator switch the feature off for that module's types (the endpoints then answer 404 and stored references are kept; Product Feedback declares it).

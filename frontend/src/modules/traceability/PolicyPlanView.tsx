@@ -53,11 +53,12 @@ function RowLine({ row }: { row: PolicyRowPlan }) {
  * @param name The heading, the profile's name in the file and where it goes.
  */
 function ProfileSection({ profile }: { profile: PolicyProfilePlan }) {
-  const renamed = profile.target_name !== profile.file_name;
+  // A profile a Replace import removes has no name in the file.
+  const renamed = profile.file_name !== "" && profile.target_name !== profile.file_name;
   return (
     <li data-stress-row style={WRAP}>
       <StateBadge state={profile.state} />{" "}
-      <strong style={WRAP}>{profile.file_name}</strong>
+      <strong style={WRAP}>{profile.file_name || profile.target_name}</strong>
       {renamed && <span style={WRAP}> into {profile.target_name}</span>}
       {profile.reason && <p className="text-muted" style={{ margin: 0, ...WRAP }}>{profile.reason}</p>}
       <ul style={{ margin: 0, paddingLeft: "1.25rem" }} aria-label={`Changes to ${profile.target_name}`}>
@@ -97,7 +98,7 @@ export function PolicyPlanView({
   return (
     <div className="stack" aria-label="What the import does">
       <ul className="stack" style={{ margin: 0, paddingLeft: "1.25rem" }} aria-label="Profiles in the file">
-        {profiles.map((profile) => <ProfileSection key={profile.file_name} profile={profile} />)}
+        {profiles.map((profile) => <ProfileSection key={`${profile.file_name}:${profile.target_name}`} profile={profile} />)}
       </ul>
       {ownPolicies && (
         <div>

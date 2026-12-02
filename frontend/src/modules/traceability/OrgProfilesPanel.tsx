@@ -9,6 +9,7 @@
  * - Create a profile through `ProfileFormModal` and open it; delete one after a confirmation that names what is removed
  *   and, where it requires groups, the projects whose access changes.
  * - Offer a column chooser for the Reaches, Exemptions and Policy columns (Exemptions off by default).
+ * - Offer Export and Import of the policy file and of the whole governance setup file in the list actions menu.
  * - Keep the opened profile in the address, so a profile page is bookmarkable and Back returns to the list.
  *
  * Design decisions: the profile page replaces the list inside the section rather than being a route, because an
@@ -40,6 +41,8 @@ import { PolicyFileExportModal } from "./PolicyFileExportModal";
 import { PolicyFileImportModal } from "./PolicyFileImportModal";
 import { ProfileFormModal } from "./ProfileFormModal";
 import { ProfilePage } from "./ProfilePage";
+import { SetupFileExportModal } from "./SetupFileExportModal";
+import { SetupFileImportModal } from "./SetupFileImportModal";
 import { requiresGroups } from "./profileOptions";
 import { useAccessConfirm } from "./useAccessConfirm";
 import { PROFILE_MODE_LABEL, PROFILE_MODE_TONE, type Profile } from "./types";
@@ -73,11 +76,13 @@ export function OrgProfilesPanel({ orgId }: { orgId: string }) {
   const [failed, setFailed] = useState(false);
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<Profile | null>(null);
-  const [fileDialog, setFileDialog] = useState<"export" | "import" | null>(null);
+  const [fileDialog, setFileDialog] = useState<"export" | "import" | "export-setup" | "import-setup" | null>(null);
   const menuItems = useMemo(
     () => [
       { label: "Export policies…", onSelect: () => setFileDialog("export") },
       { label: "Import policies…", onSelect: () => setFileDialog("import") },
+      { label: "Export setup…", onSelect: () => setFileDialog("export-setup") },
+      { label: "Import setup…", onSelect: () => setFileDialog("import-setup") },
     ],
     [],
   );
@@ -175,6 +180,15 @@ export function OrgProfilesPanel({ orgId }: { orgId: string }) {
       )}
       {fileDialog === "import" && (
         <PolicyFileImportModal
+          scope={{ kind: "organisation", organizationId: orgId }} existingNames={profiles.map((p) => p.name)}
+          onClose={() => setFileDialog(null)} onApplied={() => void load()}
+        />
+      )}
+      {fileDialog === "export-setup" && (
+        <SetupFileExportModal scope={{ kind: "organisation", organizationId: orgId }} onClose={() => setFileDialog(null)} />
+      )}
+      {fileDialog === "import-setup" && (
+        <SetupFileImportModal
           scope={{ kind: "organisation", organizationId: orgId }} existingNames={profiles.map((p) => p.name)}
           onClose={() => setFileDialog(null)} onApplied={() => void load()}
         />

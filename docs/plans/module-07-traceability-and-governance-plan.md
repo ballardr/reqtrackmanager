@@ -12,12 +12,12 @@ moved here from Module 5 Phase 1, and the requests in
 [issue #41](https://github.com/ballardr/reqtrackmanager/issues/41) (Q18). This plan replaces the former separate Module 7
 and Module 8 plans; Module 8 is no longer a separate number.
 
-**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28; Phases 15 and 16 done 2026-11-29; Phases 17 to 22 done 2026-11-30; Phases 23, 24, 24b, 24c, 25, 26 and 27 done 2026-12-01; Phase 28 done 2026-12-02. Phases 20 to 28 added 2026-11-30 from a review of the built screens (Q32 to Q36); the local CI test review moved from Phase 20 to Phase 29. Phases 26 to 29 (project policy control, project-owned profiles, policy and setup files) added 2026-12-01 from a further review (Q37 to Q40); the UI review, MCP verification, security review and local CI test review moved to Phases 30 to 33. **Decision tags:** every
+**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28; Phases 15 and 16 done 2026-11-29; Phases 17 to 22 done 2026-11-30; Phases 23, 24, 24b, 24c, 25, 26 and 27 done 2026-12-01; Phases 28 and 29 done 2026-12-02. Phases 20 to 28 added 2026-11-30 from a review of the built screens (Q32 to Q36); the local CI test review moved from Phase 20 to Phase 29. Phases 26 to 29 (project policy control, project-owned profiles, policy and setup files) added 2026-12-01 from a further review (Q37 to Q40); the UI review, MCP verification, security review and local CI test review moved to Phases 30 to 33. **Decision tags:** every
 decision says `Decided by: User` or `Decided by: Agent`.
 
 ## Status / Resume Here
 
-33 / 38 phases complete. Phase 29 is next. Phases 20 to 30 are worked one at a time, each started on request; 31 to 33 close the plan.
+34 / 38 phases complete. Phase 30 is next. Phases 20 to 30 are worked one at a time, each started on request; 31 to 33 close the plan.
 
 | # | Phase | Half | Status |
 |---|-------|------|--------|
@@ -54,7 +54,7 @@ decision says `Decided by: User` or `Decided by: Agent`.
 | 26 | Organisation control over project-defined policies | both | [x] Done 2026-12-01 |
 | 27 | Project-owned governance profiles | Governance | [x] Done 2026-12-01 |
 | 28 | Export and import of policies | both | [x] Done 2026-12-02 |
-| 29 | Export and import of the full module setup | both | [ ] Not started |
+| 29 | Export and import of the full module setup | both | [x] Done 2026-12-02 |
 | 30 | UI review of the configuration pages and forms | both | [ ] Not started |
 | 31 | MCP tools verified with an AI client | both | [ ] Not started |
 | 32 | Security review of Phases 20 to 31 | both | [ ] Not started |
@@ -1798,7 +1798,7 @@ move as files, with the changes seen first.
 - **For Phase 32:** an import creating an Enforced profile in an organisation; the file size against the reverse proxy's
   request limit; an apply on a very large file.
 
-## Phase 29 — Export and import of the full module setup
+## Phase 29 — Export and import of the full module setup (done 2026-12-02)
 
 **Scope** (Q40), needs Phase 28:
 
@@ -1823,6 +1823,29 @@ move as files, with the changes seen first.
 
 **Why / risk / outcome:** setting up a second organisation or deployment means re-entering every screen. Risk: a partial
 import that looks complete, so every skipped item is listed. Outcome: a working setup is reproduced from one file.
+
+**Built (account in `docs/decisions.md`, "Module 7 Phase 29"; contract in `docs/modules.md` §4l23):**
+
+- **Decided by: User** at the start of the phase: **merge plus an optional replace** (against the proposal of merge only), an import
+  may **switch the module and its parts on or off** (against "never switches the module on"), one project per import (as proposed).
+- Generic: `ModuleDefinition.setup_file` (`SetupFileDefinition`, `SetupSection`), the engine `services/setup_files.py`, the core
+  sections (requirement types, lifecycle settings, stage workflows; `vocabulary_section` for any typed list), the switches factory,
+  `services/module_switches.py` (the settings endpoints' write path, now shared) and `routers/setup_files.py` included in the
+  module's own routers. The module registers ten sections; a test fails for a `template_configuration_keys` key no section names.
+- Replace: the policy file gained `replace` (`ProfileContributor.remove_rows`/`remove_project`); an Enforced profile is never
+  deleted or reduced by a file; sections remove only what the screens remove.
+- Four MCP tools (60 in all, previews are `POST`), the export and import dialogs on the Profiles list and the project's Profiles
+  section, `PolicyDestinationFields` extracted from the policy import dialog, a plan state `remove` in `PolicyPlanView`, stories,
+  a browser test, website page, glossary, SOC 2 (item 20, Known Gap 20), style guide pattern and tests.
+- **For Phase 30:** screenshots of the Export setup and Import setup dialogs, the preview with a removal and the Replace
+  confirmation; the checkbox-over-select layouts of `SetupSectionList` and `PolicyDestinationFields` are not column grids, so their
+  `LongText` stories use `orphanedControlViolations` and `sidewaysOverflow` instead of `expectStressStable`.
+- **For Phase 31:** exercise the four setup tools (a 404 for a foreign organisation, a 403 without the right, a 422 for a file of
+  another version, a section named that does not exist) and read the preview's `skipped` and `refused` reasons.
+- **For Phase 32:** a replace import deleting a non-Enforced profile; a switches import turning the module on; file size against
+  the reverse proxy's limit; the control of project policy saved by a file.
+- **For Phase 33:** the SSO browser tests need Keycloak (five failed locally for that reason only); a full backend run was done
+  for `modules/traceability/tests` (611 passed) and the module-system test files.
 
 ## Phase 30 — UI review of the configuration pages and forms
 

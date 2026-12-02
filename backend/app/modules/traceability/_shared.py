@@ -6,6 +6,8 @@ keys and its permission atoms.
 
 Responsibilities:
 - Name each constant once so the module definition, its services and its tests agree.
+- Carry the acting user of a policy file import to the contributors' row removals (`removal_actor`), whose seam has no actor
+  parameter, so each removal is audited under the person who imported the file.
 
 Design decisions:
 - The five atoms are bare administrative permissions the module contributes through
@@ -18,6 +20,11 @@ Dependencies: none.
 """
 
 from __future__ import annotations
+
+import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 TRACEABILITY_MODULE_KEY = "traceability"
 
@@ -67,3 +74,38 @@ PROFILE_DEFINITION_KIND = "governance_profile"
 
 #: The audit entity type of the organisation's control over what projects define.
 DEFINITION_CONTROL_ENTITY_TYPE = "governance_definition_control"
+
+
+_REMOVAL_ACTOR: ContextVar[uuid.UUID | None] = ContextVar("traceability_removal_actor", default=None)
+
+
+@contextmanager
+def removal_actor(actor_id: uuid.UUID) -> Iterator[None]:
+    """Names the user a policy file import acts as while its contributors remove rows.
+
+    Args:
+        actor_id: The importing user.
+
+    Yields:
+        Nothing; `removal_actor_id` returns `actor_id` inside the block.
+    """
+    token = _REMOVAL_ACTOR.set(actor_id)
+    try:
+        yield
+    finally:
+        _REMOVAL_ACTOR.reset(token)
+
+
+def removal_actor_id() -> uuid.UUID:
+    """The user a row removal is audited under.
+
+    Returns:
+        The user named by the enclosing `removal_actor` block.
+
+    Raises:
+        RuntimeError: When called outside a `removal_actor` block, so a removal is never audited without a person.
+    """
+    actor_id = _REMOVAL_ACTOR.get()
+    if actor_id is None:
+        raise RuntimeError("A policy row removal needs an acting user.")
+    return actor_id
