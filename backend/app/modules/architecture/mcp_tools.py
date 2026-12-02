@@ -32,9 +32,11 @@ from app.modules.registry import McpToolDefinition
 _STATUSES = "One of draft, proposed, active, retired, rejected; the server refuses a move it does not allow."
 
 
-def _param(name: str, kind: str, description: str, *, where: str, required: bool = False) -> dict:
+def _param(name: str, kind: str, description: str, *, where: str, required: bool = False, nullable: bool = False) -> dict:
     """One tool parameter in the manifest's shape."""
-    return {"name": name, "type": kind, "required": required, "in": where, "description": description}
+    return {
+        "name": name, "type": kind, "required": required, "in": where, "description": description, "nullable": nullable,
+    }
 
 
 def _path(name: str, description: str) -> dict:
@@ -42,9 +44,9 @@ def _path(name: str, description: str) -> dict:
     return _param(name, "uuid", description, where="path", required=True)
 
 
-def _body(name: str, kind: str, description: str, *, required: bool = False) -> dict:
-    """A body field; a field left out of an update is kept."""
-    return _param(name, kind, description, where="body", required=required)
+def _body(name: str, kind: str, description: str, *, required: bool = False, nullable: bool = False) -> dict:
+    """A body field; a field left out of an update is kept, and a `nullable` one accepts `null` to clear it."""
+    return _param(name, kind, description, where="body", required=required, nullable=nullable)
 
 
 def _query(name: str, kind: str, description: str) -> dict:
@@ -92,14 +94,17 @@ def _required(fields: list[dict], names: set[str]) -> list[dict]:
 _PORT_FIELDS = [
     _body("name", "string", "The port's name, unique on its element."),
     _body("direction", "string", "in, out or both, seen from the element."),
-    _body("connection_type_id", "uuid", "The connection type the port carries (from `architecture_list_connection_types`)."),
+    _body(
+        "connection_type_id", "uuid",
+        "The connection type the port carries (from `architecture_list_connection_types`); null clears it.", nullable=True,
+    ),
 ]
 
 _ELEMENT_FIELDS = [
     _body("description", "string", "What the element is and does."),
     _body("display_note", "string", "A short note drawn inside the element's box (up to 500 characters)."),
     _body("element_type_id", "uuid", "The element type (from `architecture_list_element_types`)."),
-    _body("parent_id", "uuid", "The element this one sits inside; null on an update makes it a top-level element."),
+    _body("parent_id", "uuid", "The element this one sits inside; null on an update makes it a top-level element.", nullable=True),
     _body("owner", "object", 'Who owns it: {"type": "user" | "org_group" | "project_group", "id": uuid}.'),
     _body("folder_id", "uuid", "The folder the element is listed in."),
 ]
@@ -108,9 +113,9 @@ _CONNECTION_FIELDS = [
     _body("name", "string", "A short name; may be empty."),
     _body("connection_type_id", "uuid", "The connection type (from `architecture_list_connection_types`)."),
     _body("source_element_id", "uuid", "The element the connection starts at."),
-    _body("source_port_id", "uuid", "A port on the source element."),
+    _body("source_port_id", "uuid", "A port on the source element; null clears it.", nullable=True),
     _body("target_element_id", "uuid", "The element the connection ends at."),
-    _body("target_port_id", "uuid", "A port on the target element."),
+    _body("target_port_id", "uuid", "A port on the target element; null clears it.", nullable=True),
     _body("protocol", "string", "The protocol or detail; left out takes the connection type's default, an empty string means none."),
     _body("description", "string", "What the connection carries and why."),
     _body("folder_id", "uuid", "The folder the connection is listed in."),
@@ -119,7 +124,7 @@ _CONNECTION_FIELDS = [
 _STATE_FIELDS = [
     _body("description", "string", "What the state means."),
     _body("kind", "string", "state, initial, final or choice (initial is the single start marker of a level)."),
-    _body("parent_state_id", "uuid", "The composite state this one is inside; null on an update makes it top level."),
+    _body("parent_state_id", "uuid", "The composite state this one is inside; null on an update makes it top level.", nullable=True),
     _body("entry_action", "string", "What happens on entering the state."),
     _body("exit_action", "string", "What happens on leaving the state."),
     _body("activity", "string", "What continues while in the state."),

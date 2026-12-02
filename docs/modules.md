@@ -4103,6 +4103,12 @@ McpToolDefinition(
 )
 ```
 
+A body parameter whose value may be an explicit JSON `null` (it clears a field or follows an ancestor)
+declares `"nullable": True`; `mcp-server` then offers `null` in its schema and sends it. Any other
+parameter given `null` is treated as left out. A `uuid`, `date` or `datetime` type is offered to clients as
+a formatted `string`. `backend/tests/test_module_mcp_tool_params.py` fails a scalar parameter described as
+taking `null` that is not `nullable`.
+
 The manifest builder (`GET /api/v1/system/modules/mcp-tools`, normal
 bearer-token authentication, no exemption) turns this into a real tool
 `mcp-server` can register — but derives the security-relevant parts

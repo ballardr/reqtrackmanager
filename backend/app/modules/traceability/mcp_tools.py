@@ -37,8 +37,11 @@ def _path(name: str, type_: str, description: str) -> dict:
     return {"name": name, "type": type_, "required": True, "in": "path", "description": description}
 
 
-def _body(name: str, type_: str, description: str, *, required: bool = False) -> dict:
-    return {"name": name, "type": type_, "required": required, "in": "body", "description": description}
+def _body(name: str, type_: str, description: str, *, required: bool = False, nullable: bool = False) -> dict:
+    return {
+        "name": name, "type": type_, "required": required, "in": "body", "description": description,
+        "nullable": nullable,
+    }
 
 
 def _query(name: str, type_: str, description: str, *, required: bool = False) -> dict:
@@ -64,6 +67,7 @@ _PROJECT_POLICY_ROLES = _body(
     "roles", "array",
     'Roles that may approve the type in the project: `[{"kind": "project" | "module" | "custom", "key": ...}]`; `[]` names '
     "none; null removes the project's own policy so it follows the nearest ancestor project's.",
+    nullable=True,
 )
 _POLICY_GROUPS = _body(
     "groups", "array",
@@ -138,18 +142,19 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
         McpToolDefinition(
             name="set_governance_health_settings",
             description=(
-                "Sets the project's own health mode, snapshot interval and baseline check runner (every field is replaced; null"
-                " follows the organisation's default)."
+                "Sets the project's own health mode, snapshot interval and baseline check runner (every field is replaced, so send"
+                " each one to keep; null follows the organisation's default)."
             ),
             method="PUT", path_template=f"{_PROJECT}/health/settings",
             params=[
                 _PROJECT_ID,
-                _body("mode", "string", f"{_MODE} null follows the organisation's default."),
-                _body("interval_hours", "integer", f"{_INTERVAL} null follows the organisation's default."),
+                _body("mode", "string", f"{_MODE} null follows the organisation's default.", nullable=True),
+                _body("interval_hours", "integer", f"{_INTERVAL} null follows the organisation's default.", nullable=True),
                 _body(
                     "checks_runner_id", "uuid",
                     "A user who holds a role in the project; the baseline checks of a snapshot run as them. "
                     "null: only a person who refreshes runs them.",
+                    nullable=True,
                 ),
             ],
         ),
@@ -333,7 +338,7 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
             name="set_project_governance_profile_choice",
             description="Opts the project out of a Default profile or in to an Opt-in profile (an Enforced profile cannot be chosen away).",
             method="PUT", path_template=f"{_PROJECT}/profiles/{{profile_id}}/choice",
-            params=[_PROJECT_ID, _PROFILE_ID, _body("opted_in", "boolean", "true opts in, false opts out, null clears the choice.")],
+            params=[_PROJECT_ID, _PROFILE_ID, _body("opted_in", "boolean", "true opts in, false opts out, null clears the choice.", nullable=True)],
         ),
         McpToolDefinition(
             name="get_project_approval_policies",
@@ -369,7 +374,7 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
             method="PUT", path_template=f"{_PROJECT}/review-policies/{{artefact_type}}",
             params=[
                 _PROJECT_ID, _TYPE,
-                _body("settings", "object", "`{interval_days, lead_days, default_owner}`, each optional; null follows the ancestor."),
+                _body("settings", "object", "`{interval_days, lead_days, default_owner}`, each optional; null follows the ancestor.", nullable=True),
             ],
         ),
         McpToolDefinition(
@@ -392,7 +397,7 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
                 _body(
                     "settings", "object",
                     "`{applies_to_stage, applies_to_manual, approval_checks, "
-                    "notify_managers, checks[], required_fields[]}`; null follows the ancestor.",
+                    "notify_managers, checks[], required_fields[]}`; null follows the ancestor.", nullable=True,
                 ),
             ],
         ),
@@ -406,7 +411,7 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
             params=[
                 _PROJECT_ID,
                 _query("kind", "string", "`stage` (needs stage_id) or `manual`.", required=True),
-                _query("stage_id", "uuid", "The stage whose baseline is previewed."),
+                _query("stage_id", "uuid", "The stage whose baseline is previewed (its id is in `list_stages`)."),
                 _query("component_id", "uuid", "A component's own baseline of the stage."),
             ],
         ),
@@ -565,7 +570,8 @@ _RULE_BODY = [
     _body("level", "string", "`informational` (default), `warning` or `required`."),
     _body(
         "applies_when", "object",
-        'Which records are in scope: `all`, `any`, `not` and `{"op": "condition", "field": ..., "operator": ..., "value": ...}`.',
+        'Which records are in scope: `all`, `any`, `not` and `{"op": "condition", "field": ..., "operator": ..., "value": ...}`. '
+        "A group holds at least one part; leave the field out for a rule that applies to every record of the type.",
     ),
     _body("description", "string", "A short summary."),
     _body("enabled", "boolean", "Whether the rule is evaluated (default true)."),
@@ -612,7 +618,8 @@ def _traceability_tools() -> tuple[McpToolDefinition, ...]:
             name="create_traceability_rule",
             description=(
                 "Creates a rule the project owns. A project with a rule of its own stops following its ancestor's rules. "
-                "A Required rule can refuse baselines and approvals."
+                "A Required rule can refuse baselines and approvals only while the project's baseline policy runs the traceability "
+                "check; the answer's `enforced` and `not_enforced_reason` say whether it does."
             ),
             method="POST", path_template=f"{_PROJECT}/rules", params=[_PROJECT_ID, *_RULE_BODY],
         ),

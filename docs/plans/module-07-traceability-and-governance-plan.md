@@ -12,12 +12,12 @@ moved here from Module 5 Phase 1, and the requests in
 [issue #41](https://github.com/ballardr/reqtrackmanager/issues/41) (Q18). This plan replaces the former separate Module 7
 and Module 8 plans; Module 8 is no longer a separate number.
 
-**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28; Phases 15 and 16 done 2026-11-29; Phases 17 to 22 done 2026-11-30; Phases 23, 24, 24b, 24c, 25, 26 and 27 done 2026-12-01; Phases 28, 29 and 30 done 2026-12-02. Phases 20 to 28 added 2026-11-30 from a review of the built screens (Q32 to Q36); the local CI test review moved from Phase 20 to Phase 29. Phases 26 to 29 (project policy control, project-owned profiles, policy and setup files) added 2026-12-01 from a further review (Q37 to Q40); the UI review, MCP verification, security review and local CI test review moved to Phases 30 to 33. **Decision tags:** every
+**Status:** Proposed, 2026-11-09. Phase 0 done 2026-11-25. Phases 1, 1b, 2, 3, 4, 5 and 6 done 2026-11-26; Phase 7 (steps 7a to 7k), Phase 7.5 (steps a to g), Phases 8, 9, 10 and 11 done 2026-11-26. Phases 12, 13 and 14 done 2026-11-28; Phases 15 and 16 done 2026-11-29; Phases 17 to 22 done 2026-11-30; Phases 23, 24, 24b, 24c, 25, 26 and 27 done 2026-12-01; Phases 28, 29, 30 and 31 done 2026-12-02. Phases 20 to 28 added 2026-11-30 from a review of the built screens (Q32 to Q36); the local CI test review moved from Phase 20 to Phase 29. Phases 26 to 29 (project policy control, project-owned profiles, policy and setup files) added 2026-12-01 from a further review (Q37 to Q40); the UI review, MCP verification, security review and local CI test review moved to Phases 30 to 33. **Decision tags:** every
 decision says `Decided by: User` or `Decided by: Agent`.
 
 ## Status / Resume Here
 
-35 / 38 phases complete. Phase 31 is next. Phases 20 to 31 are worked one at a time, each started on request; 32 and 33 close the plan.
+36 / 38 phases complete. Phase 32 is next. Phases 20 to 32 are worked one at a time, each started on request; 33 closes the plan.
 
 | # | Phase | Half | Status |
 |---|-------|------|--------|
@@ -56,7 +56,7 @@ decision says `Decided by: User` or `Decided by: Agent`.
 | 28 | Export and import of policies | both | [x] Done 2026-12-02 |
 | 29 | Export and import of the full module setup | both | [x] Done 2026-12-02 |
 | 30 | UI review of the configuration pages and forms | both | [x] Done 2026-12-02 |
-| 31 | MCP tools verified with an AI client | both | [ ] Not started |
+| 31 | MCP tools verified with an AI client | both | [x] Done 2026-12-02 |
 | 32 | Security review of Phases 20 to 31 | both | [ ] Not started |
 | 33 | Local CI test review (last; before the pull request) | both | [ ] Not started |
 
@@ -1899,6 +1899,18 @@ screens grouped consistently.
 
 **Why / risk / outcome:** tool tests pass while a client cannot work out how to call a tool. Outcome: each tool is proven
 usable from its name, description and schema.
+
+**Done 2026-12-02** (account and the per-tool table: `docs/decisions.md`, "Module 7 Phase 31"). A fresh session with no repository context
+exercised all 60 tools. It found three defects, each fixed and re-run: a declared type `uuid` written into the tool schema (a validating client
+rejected 403 of the server's 496 tools), `null` never sent (a policy or profile choice could not be cleared through a token; parameters now declare
+`nullable`), and three misleading descriptions.
+
+**Notes for later phases**
+
+- **For Phase 32:** the new `nullable` manifest key lets a client send `null` for a declared body parameter; the proxied route's checks still apply.
+  The approval-loosening refusal for a token was seen working (403).
+- **For Phase 33:** `mcp-server/tests/test_server.py::test_tools_are_discoverable` fails against a stack with writes disabled; the CI stack enables
+  them (it passes with `MCP_WRITES_ENABLED=true`).
 
 ## Phase 32 — Security review of Phases 20 to 31
 

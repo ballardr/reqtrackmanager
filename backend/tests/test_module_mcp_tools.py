@@ -136,7 +136,7 @@ def test_manifest_includes_valid_get_tool(fake_module):
     assert tool.mutates is False
     assert tool.method == "GET"
     assert tool.path_template == f"{ROUTER_PREFIX}/things"
-    assert tool.params == [_ORG_ID_PARAM | {"description": ""}]
+    assert tool.params == [_ORG_ID_PARAM | {"description": "", "nullable": False}]
 
 
 def test_manifest_derives_mutates_from_method_not_declaration(fake_module):
@@ -165,7 +165,7 @@ def test_manifest_drops_malformed_param_but_keeps_the_tool(fake_module):
     tools = build_mcp_tool_manifest()
     tool = _by_name(tools, f"{FAKE_MODULE_KEY}_malformed_param_tool")
     assert tool is not None
-    assert tool.params == [_ORG_ID_PARAM | {"description": ""}]
+    assert tool.params == [_ORG_ID_PARAM | {"description": "", "nullable": False}]
 
 
 def test_manifest_always_prefixes_tool_name_even_if_self_prefixed(fake_module):

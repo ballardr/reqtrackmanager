@@ -3235,6 +3235,7 @@ class _ModuleToolParam:
     required: bool
     description: str
     location: str  # "path" | "query" | "body" — the backend manifest's "in" key.
+    nullable: bool = False  # a body parameter that accepts an explicit JSON null (clears a field, follows an ancestor).
 
 
 @dataclass(frozen=True)
@@ -3252,13 +3253,37 @@ class _ModuleToolSpec:
     params: tuple[_ModuleToolParam, ...] = ()
 
 
+_JSON_SCHEMA_TYPES = frozenset({"string", "number", "integer", "boolean", "array", "object", "null"})
+# Declared parameter types that are not JSON Schema types, as their JSON Schema form: a client that validates tool
+# schemas (the Claude API does) refuses a tool whose property has `"type": "uuid"`.
+_SCHEMA_FOR_DECLARED_TYPE: dict[str, dict] = {
+    "uuid": {"type": "string", "format": "uuid"},
+    "date": {"type": "string", "format": "date"},
+    "datetime": {"type": "string", "format": "date-time"},
+}
+
+
+def _property_schema(param: _ModuleToolParam) -> dict:
+    """The JSON Schema of one declared parameter: a JSON Schema type passes through, a known alias (`uuid`, `date`,
+    `datetime`) becomes a formatted string and any other value leaves the type unconstrained, so a tool is never
+    rejected by a client for a type name it does not know. A nullable body parameter also accepts `null`."""
+    if param.type in _JSON_SCHEMA_TYPES:
+        schema: dict = {"type": param.type}
+    else:
+        schema = dict(_SCHEMA_FOR_DECLARED_TYPE.get(param.type, {}))
+    if param.nullable and param.location == "body":
+        schema = {"anyOf": [schema, {"type": "null"}]}
+    schema["description"] = param.description
+    return schema
+
+
 def _json_schema_for_params(params: tuple[_ModuleToolParam, ...]) -> dict:
     """Builds the MCP tool `inputSchema` for a declarative module tool from
-    its manifest-declared params — a straightforward JSON Schema object,
-    since real validation happens at the backend endpoint this tool proxies
-    to (the same single source of truth every other request already goes
-    through), not here."""
-    properties = {param.name: {"type": param.type, "description": param.description} for param in params}
+    its manifest-declared params — a JSON Schema object whose property types
+    are all valid JSON Schema, since real validation happens at the backend
+    endpoint this tool proxies to (the same single source of truth every
+    other request already goes through), not here."""
+    properties = {param.name: _property_schema(param) for param in params}
     required = [param.name for param in params if param.required]
     return {"type": "object", "properties": properties, "required": required}
 
@@ -3279,6 +3304,9 @@ class _DeclarativeModuleTool(Tool):
         for param in self.spec.params:
             value = arguments.get(param.name)
             if value is None:
+                if param.nullable and param.location == "body" and param.name in arguments:
+                    body[param.name] = None  # an explicit null the backend reads as "clear" or "follow the ancestor"
+                    continue
                 if param.required:
                     raise ValueError(f"Missing required argument {param.name!r} for tool {self.name!r}.")
                 continue
@@ -3319,7 +3347,7 @@ def _parse_module_tool_manifest(entries: list[dict]) -> list[_ModuleToolSpec]:
             params = tuple(
                 _ModuleToolParam(
                     name=p["name"], type=p["type"], required=bool(p["required"]),
-                    description=p.get("description", ""), location=p["in"],
+                    description=p.get("description", ""), location=p["in"], nullable=bool(p.get("nullable", False)),
                 )
                 for p in entry.get("params", [])
             )

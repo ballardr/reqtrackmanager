@@ -26,8 +26,11 @@ _ORG_ID = {"name": "organization_id", "type": "uuid", "required": True, "in": "p
 _REQUEST_ID = {"name": "request_id", "type": "uuid", "required": True, "in": "path", "description": "The enhancement request."}
 
 
-def _body(name: str, type_: str, description: str, *, required: bool = False) -> dict:
-    return {"name": name, "type": type_, "required": required, "in": "body", "description": description}
+def _body(name: str, type_: str, description: str, *, required: bool = False, nullable: bool = False) -> dict:
+    return {
+        "name": name, "type": type_, "required": required, "in": "body", "description": description,
+        "nullable": nullable,
+    }
 
 
 def _query(name: str, type_: str, description: str) -> dict:
@@ -36,7 +39,7 @@ def _query(name: str, type_: str, description: str) -> dict:
 
 _REQUEST_FIELDS = [
     _body("description", "string", "The proposed solution, in the requester's terms."),
-    _body("owner", "object", 'Who looks after it: {"type": "user" | "org_group" | "project_group", "id": uuid}; null clears it.'),
+    _body("owner", "object", 'Who looks after it: {"type": "user" | "org_group" | "project_group", "id": uuid}; null clears it.', nullable=True),
     _body(
         "levels", "object",
         'Scoring levels by axis key, e.g. {"impact": <level id>, "effort": null}: the ids come from '
@@ -55,7 +58,7 @@ _CREATE_REFERENCES = _body(
 _REFERENCE_ID = {"name": "reference_id", "type": "uuid", "required": True, "in": "path", "description": "The external reference."}
 _REFERENCE_FIELDS = [
     _body("key", "string", "The item's key in that system, e.g. PROJ-123."),
-    _body("url", "string", "Link to the item (an absolute http or https URL); null clears it on update."),
+    _body("url", "string", "Link to the item (an absolute http or https URL); null clears it on update.", nullable=True),
     _body("role", "string", "origin (the request came from this item) or delivery (it is built there); default delivery."),
 ]
 _SCORING_MODEL = _query(
@@ -261,7 +264,7 @@ def build_mcp_tools() -> tuple[McpToolDefinition, ...]:
             params=[
                 _PROJECT_ID, _REQUEST_ID,
                 _body("parties", "array", 'Requesters, each {"artefact_type": "stakeholder" | "persona", "id": uuid}.', required=True),
-                _body("channel_id", "uuid", "The channel (list_request_channels); null clears it."),
+                _body("channel_id", "uuid", "The channel (list_request_channels); null clears it.", nullable=True),
             ],
         ),
         McpToolDefinition(

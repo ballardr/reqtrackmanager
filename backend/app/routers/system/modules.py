@@ -167,7 +167,7 @@ class OrgModuleEntitlementUpdate(BaseModel):
 class ModuleMcpToolOut(BaseModel):
     """One module-contributed `mcp-server/` tool: the wire shape of `app.modules.registry.ResolvedMcpTool`,
     already verified by `build_mcp_tool_manifest`. `params` is passed through as plain dicts (`{"name", "type",
-    "required", "in", "description"}` per entry) rather than a nested model, as `McpToolDefinition.params`:
+    "required", "in", "description", "nullable"}` per entry) rather than a nested model, as `McpToolDefinition.params`:
     they are display/JSON-Schema hints for the calling AI assistant, not values this endpoint validates."""
 
     name: str

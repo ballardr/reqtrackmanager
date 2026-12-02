@@ -426,8 +426,11 @@ class McpToolDefinition:
             (logged). It must name an explicit `{organization_id}` or
             `{project_id}`: there is no implicit current organisation.
         params: One dict per parameter: `{"name", "type", "required", "in":
-            "path" | "query" | "body", "description"}` (`description` may be
-            omitted). `type` is a JSON-Schema display hint, not a security
+            "path" | "query" | "body", "description", "nullable"}` (`description`
+            and `nullable` may be omitted). A body parameter declared
+            `nullable` accepts an explicit JSON `null` (a value that clears a
+            field or follows an ancestor); any other parameter given `null` is
+            treated as left out. `type` is a JSON-Schema display hint, not a security
             boundary; the proxied endpoint validates. A malformed entry
             excludes only that parameter (logged).
     """
@@ -759,6 +762,7 @@ def build_mcp_tool_manifest() -> list[ResolvedMcpTool]:
                     {
                         "name": param_name, "type": param_type, "required": required,
                         "in": location, "description": str(param.get("description", "")),
+                        "nullable": bool(param.get("nullable", False)),
                     }
                 )
 

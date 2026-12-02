@@ -2373,7 +2373,7 @@ Parameters: `project_id*` (uuid, in path)
 
 #### `traceability_set_governance_health_settings` (write)
 
-Sets the project's own health mode, snapshot interval and baseline check runner (every field is replaced; null follows the organisation's default).
+Sets the project's own health mode, snapshot interval and baseline check runner (every field is replaced, so send each one to keep; null follows the organisation's default).
 
 Parameters: `project_id*` (uuid, in path), `mode` (string, in body), `interval_hours` (integer, in body), `checks_runner_id` (uuid, in body)
 
@@ -2631,7 +2631,7 @@ Parameters: `project_id*` (uuid, in path)
 
 #### `traceability_create_traceability_rule` (write)
 
-Creates a rule the project owns. A project with a rule of its own stops following its ancestor's rules. A Required rule can refuse baselines and approvals.
+Creates a rule the project owns. A project with a rule of its own stops following its ancestor's rules. A Required rule can refuse baselines and approvals only while the project's baseline policy runs the traceability check; the answer's `enforced` and `not_enforced_reason` say whether it does.
 
 Parameters: `project_id*` (uuid, in path), `name*` (string, in body), `source_type*` (string, in body), `requires*` (object, in body), `source_subtype` (string, in body), `level` (string, in body), `applies_when` (object, in body), `description` (string, in body), `enabled` (boolean, in body)
 

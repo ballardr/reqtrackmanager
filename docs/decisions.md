@@ -21623,3 +21623,108 @@ Built (**Decided by: Agent**; the choice of tooling for the documentation images
 
 Tests: `components/HeadedSection.stories.tsx`, `DirectoryTable.stories.tsx`, `FormGrid.stories.tsx`, the traceability stories,
 `tests/playwright/tests/modules/traceability/governance-layout.spec.ts`, `backend/tests/test_headed_section.py`.
+
+
+## Module 7 Phase 31: MCP tools verified with an AI client (2026-12-02)
+
+**Method (Decided by: Agent, from the repository rule).** The development stack was rebuilt (`backend`, `mcp-server`) and seeded with the
+demonstration data. A personal access token of the demonstration administrator, limited to the demonstration organisation, was issued for the
+run and revoked afterwards (the revoked token answers 401). The tester was a fresh `claude -p` session started in an empty directory, with only
+the MCP server's tools (no built-in tools, no settings, no skills, no repository), a neutral system prompt and tasks written in plain language
+without tool names. It reported per task which tool it used, the outcome and anything unclear. Six task batches covered every one of the
+module's 60 tools; the three failures below were fixed and the affected tasks run again with a new session.
+
+**Failures found and fixed.**
+
+| # | Failure | Cause | Fix |
+|---|---|---|---|
+| 1 | The tester saw no module tool at all ("excluded for schema validation errors"): 403 of the server's 496 tools, across eight modules | The server copied a declared parameter type such as `uuid` into the tool's JSON Schema as `"type": "uuid"`, which is not a JSON Schema type, so a client that validates schemas refuses the tool. The server's own tests read the tools through a client that does not validate | `mcp-server/server.py` `_property_schema`: `uuid`, `date` and `datetime` become formatted strings and any other unknown name leaves the property unconstrained; `test_input_schema_uses_only_json_schema_types`; a live check lists every tool and finds no invalid type |
+| 2 | `null` could not be sent: clearing a project's own review, approval or baseline policy, the choice of an optional profile and the health settings answered 422 "Field required", leaving a project opted in to a profile and restricted to one approving group with no way back through a token | The proxy dropped every `None` argument, so a parameter documented as "null follows the ancestor" or "null clears the choice" was never sent | A parameter may declare `nullable` (`McpToolDefinition.params`, `ResolvedMcpTool`): the server offers `null` in its schema and sends it for a body parameter; any other parameter given `null` is treated as left out. Declared in the Traceability, Risk, Product Feedback, Architecture, Stakeholders and Compliance modules wherever a description says `null`; `backend/tests/test_module_mcp_tool_params.py` fails a scalar parameter described as taking `null` that is not `nullable`, and a nullable path or query parameter; `docs/modules.md` states the rule. Re-run: every clear and reversal succeeded first time |
+| 3 | Three descriptions led the tester astray: an empty `all` group in a rule's scope answered 422 with no hint, `preview_baseline_checks` named no source for `stage_id`, a new rule's `enforced: false` was not explained | Descriptions | Reworded (`applies_when`, `stage_id`, `set_governance_health_settings`, `create_traceability_rule`); the generated module tool reference regenerated |
+
+**Not defects (the tester asked).** Loosening an Enforced profile's review policy through a token succeeded: an organisation administrator edits
+the organisation's own profile, and only a loosening of an *approval* restriction is refused for a token (it widens who may approve). A made-up
+organisation id answers 403 "not scoped", the same as a real one the token does not cover, so an id's existence is not disclosed. An exception
+shows `approve` in its `actions` for a person who holds the right; no tool approves it (a person's act). The deliberately absent tools (delete a
+profile, change a required group, approve an exception, loosen an approval restriction) were each searched for and not found, as intended.
+
+The run changed the demonstration data (a project-owned profile "PH31 project profile" remains: no route deletes it, by design of the owner's
+controls); the tester's rules, matrices, organisation profile and exception were removed or withdrawn afterwards and the approval restriction and
+profile choice it could not undo (fix 2) were restored.
+
+**Per tool (task and result).**
+
+| Tool | Task | Result |
+|---|---|---|
+| `traceability_get_governance_health` | Show the project's governance health | Worked (snapshot, share complete per category) |
+| `traceability_refresh_governance_health` | Recompute the stored figure now | Worked (409 in live mode, as described) |
+| `traceability_get_governance_health_settings` | Show how health is kept | Worked |
+| `traceability_set_governance_health_settings` | Change to a 24 h snapshot, back to live; later clear both to follow the organisation | Worked; clearing needed `null` (fix 2) |
+| `traceability_get_project_definition_control` | Does the organisation control what the project defines | Worked |
+| `traceability_get_project_definition_status` | Overall governance status | Worked |
+| `traceability_list_project_governance_profiles` | Profiles reaching the project and their outcome | Worked |
+| `traceability_list_project_owned_governance_profiles` | Profiles the project owns | Worked |
+| `traceability_create_project_governance_profile` | Create a project-owned profile | Worked |
+| `traceability_set_project_governance_profile_choice` | Opt in to an opt-in profile, then clear the choice | Opt in worked; clearing needed `null` (fix 2), then worked |
+| `traceability_get_project_approval_policies` | Show approvers by record type | Worked |
+| `traceability_set_project_approval_policy` | Name a role, name a group as the only approver, clear | Worked; clearing needed `null` (fix 2); loosening a restriction refused 403 as documented |
+| `traceability_get_project_review_policies` | Show review cadence | Worked |
+| `traceability_set_project_review_policy` | Set 90 days / 14 days, then follow the ancestor | Worked; clearing needed `null` (fix 2) |
+| `traceability_get_project_baseline_policy` | Show baseline checks | Worked |
+| `traceability_set_project_baseline_policy` | Checks also before a manual baseline, then follow the ancestor | Worked; clearing needed `null` (fix 2) |
+| `traceability_preview_baseline_checks` | Preview what baseline checks would find | Worked; `stage_id` source named in the description (fix 3) |
+| `traceability_export_governance_policy_file` | Export the organisation's policies | Worked (4 profiles, 13 rows) |
+| `traceability_preview_governance_policy_import` | Preview importing it back; an empty file; a file of version 999 | Worked; 422 for both bad files |
+| `traceability_export_project_governance_policy_file` | Export the project's policies | Worked |
+| `traceability_preview_project_governance_policy_import` | Preview importing it back | Worked |
+| `traceability_export_governance_setup_file` | Export the organisation's complete setup | Worked (9 sections, 31 rows) |
+| `traceability_preview_governance_setup_import` | Preview importing it back | Worked |
+| `traceability_export_project_governance_setup_file` | Export the project's complete setup | Worked (9 sections, 16 rows) |
+| `traceability_preview_project_governance_setup_import` | Preview importing it back | Worked |
+| `traceability_get_governance_health_defaults` | Show the organisation default | Worked |
+| `traceability_set_governance_health_defaults` | Change to 24 h and back | Worked |
+| `traceability_list_governance_profiles` | List the organisation's profiles | Worked |
+| `traceability_get_governance_profile` | Open a profile in detail | Worked |
+| `traceability_create_governance_profile` | Create an opt-in profile | Worked |
+| `traceability_update_governance_profile` | Change its description | Worked |
+| `traceability_set_governance_profile_targets` | Target one project | Worked |
+| `traceability_get_profile_lifecycle_policy` | Show a profile's lifecycle policy | Worked |
+| `traceability_set_profile_lifecycle_required` | Require a step | Worked |
+| `traceability_set_profile_lifecycle_skip` | Forbid or allow skipping steps | Worked (a profile-wide switch) |
+| `traceability_get_profile_stage_workflow_policy` | Show the stage workflow policy | Worked |
+| `traceability_set_profile_stage_workflow_policy` | Set the default workflow | Worked |
+| `traceability_get_profile_approval_policy` | Show a profile's approval policy | Worked |
+| `traceability_set_profile_approval_policy` | Name a role for requirements | Worked |
+| `traceability_get_profile_review_policy` | Show a profile's review policy | Worked |
+| `traceability_set_profile_review_policy` | Set a 60 day interval; weaken and restore an enforced profile's interval | Worked (an organisation administrator edits the organisation's own profile; no refusal is owed) |
+| `traceability_get_profile_baseline_policy` | Show a profile's baseline policy | Worked |
+| `traceability_set_profile_baseline_policy` | Checks for manual baselines | Worked |
+| `traceability_list_profile_required_groups` | Show required groups | Worked (empty) |
+| `traceability_list_traceability_rules` | List the project's rules | Worked |
+| `traceability_get_traceability_rule_options` | Find what a rule can be built from | Worked |
+| `traceability_create_traceability_rule` | Create a rule; one with no scope condition | Worked; the empty-group error and the enforcement note are now in the description (fix 3) |
+| `traceability_get_traceability_status` | Records against the rules | Worked |
+| `traceability_list_traceability_matrices` | List saved matrices | Worked |
+| `traceability_get_traceability_matrix_options` | Options for a matrix | Worked |
+| `traceability_get_traceability_matrix` | Open a saved matrix | Worked |
+| `traceability_generate_traceability_matrix` | Generate a one-off matrix | Worked |
+| `traceability_create_traceability_matrix` | Save a matrix | Worked |
+| `traceability_get_traceability_coverage` | Coverage figures | Worked |
+| `traceability_list_traceability_exceptions` | List exceptions | Worked |
+| `traceability_request_traceability_exception` | Request an exception | Worked; no tool approves it (a person's act, as designed) |
+| `traceability_list_profile_traceability_rules` | List a profile's rules | Worked |
+| `traceability_create_profile_traceability_rule` | Add a rule to a profile | Worked after correcting an empty group (fix 3) |
+| `traceability_list_profile_traceability_matrices` | List a profile's matrices | Worked |
+| `traceability_create_profile_traceability_matrix` | Add a matrix to a profile | Worked |
+
+**Security review (identify, verify, remediate).**
+
+| Identified | Verified and remedied |
+|---|---|
+| A client sending `null` where the backend accepts it, clearing a control a person set | Only a parameter its module declared `nullable` sends it; the backend route's own validation, permission and audit still apply, and the check that refuses a token's loosening of an approval restriction ran as before (the tester received the 403) |
+| The test token | Limited to one organisation, expired 2027-03-02 by default, revoked after the run; the config file holding it was deleted; it was never printed |
+| The tester reaching real data | The local stack, seeded demonstration data only; the tester had no shell, file or network tool |
+| The manifest's new `nullable` key | A boolean copied from a declaration; it widens what a client may send, never what the backend accepts |
+
+Tests: `mcp-server/tests/test_module_tools.py` (schema types, nullable send and drop), `backend/tests/test_module_mcp_tool_params.py`,
+`backend/tests/test_module_mcp_tools.py` (manifest shape), `backend/tests/test_mcp_skill_reference.py` (regenerated reference).
