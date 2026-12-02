@@ -202,18 +202,21 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
     components = list(
         db.scalars(select(ProjectComponent).where(ProjectComponent.project_id == project.id).order_by(ProjectComponent.sort_order))
     )
-    categories = list(db.scalars(select(ProjectCategory).where(ProjectCategory.project_id == project.id)))
+    categories = list(db.scalars(
+        select(ProjectCategory).where(ProjectCategory.project_id == project.id)
+        .order_by(ProjectCategory.sort_order, ProjectCategory.name, ProjectCategory.id)
+    ))
     definitions = list(
         db.scalars(select(CustomFieldDefinition).where(CustomFieldDefinition.project_id == project.id).order_by(CustomFieldDefinition.sort_order))
     )
-    groups = list(db.scalars(select(ProjectGroup).where(ProjectGroup.project_id == project.id)))
+    groups = list(db.scalars(select(ProjectGroup).where(ProjectGroup.project_id == project.id).order_by(ProjectGroup.name, ProjectGroup.id)))
     requirements = list(db.scalars(select(Requirement).where(Requirement.project_id == project.id).order_by(Requirement.unique_code)))
     req_ids = [r.id for r in requirements]
     change_requests = list(
         db.scalars(select(ChangeRequest).where(ChangeRequest.project_id == project.id).order_by(ChangeRequest.created_at)).all()
     )
     cr_ids = [cr.id for cr in change_requests]
-    baselines = list(db.scalars(select(Baseline).where(Baseline.project_id == project.id)))
+    baselines = list(db.scalars(select(Baseline).where(Baseline.project_id == project.id).order_by(Baseline.created_at, Baseline.id)))
 
     stage_name_by_id = {s.id: s.name for s in stages}
     component_prefix_by_id = {c.id: c.prefix for c in components}
@@ -224,6 +227,7 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
     cr_ref_by_id = {cr.id: cr.unique_code for cr in change_requests}
 
     versions = list(
+        # query-order-ok: grouped by requirement and sorted by version number below
         db.scalars(select(RequirementVersion).where(RequirementVersion.requirement_id.in_(req_ids)))
         if req_ids else []
     )
@@ -245,7 +249,7 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
                 ArtefactLink.source_type == ArtefactType.REQUIREMENT, ArtefactLink.source_id.in_(req_ids),
                 ArtefactLink.target_type == ArtefactType.REQUIREMENT,
                 ArtefactLink.source_project_id.is_(None),
-            )
+            ).order_by(ArtefactLink.created_at, ArtefactLink.id)
         )
         if req_ids else []
     )
@@ -271,6 +275,7 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
             .join(FileAsset, FileAsset.id == RequirementFile.file_id)
             .join(User, User.id == RequirementFile.linked_by)
             .where(RequirementFile.requirement_id.in_(req_ids))
+            .order_by(RequirementFile.created_at, RequirementFile.id)
         ).all():
             file_assets_by_id[asset.id] = asset
             attachments_by_req.setdefault(req_file.requirement_id, []).append({
@@ -280,11 +285,13 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
             })
 
     requirement_comments_raw = list(
-        db.scalars(select(ReviewComment).where(ReviewComment.target_type == ReviewTargetType.REQUIREMENT, ReviewComment.target_id.in_(req_ids)))
+        db.scalars(select(ReviewComment).where(ReviewComment.target_type == ReviewTargetType.REQUIREMENT, ReviewComment.target_id.in_(req_ids))
+            .order_by(ReviewComment.created_at, ReviewComment.id))
         if req_ids else []
     )
     cr_comments_raw = list(
-        db.scalars(select(ReviewComment).where(ReviewComment.target_type == ReviewTargetType.CHANGE_REQUEST, ReviewComment.target_id.in_(cr_ids)))
+        db.scalars(select(ReviewComment).where(ReviewComment.target_type == ReviewTargetType.CHANGE_REQUEST, ReviewComment.target_id.in_(cr_ids))
+            .order_by(ReviewComment.created_at, ReviewComment.id))
         if cr_ids else []
     )
     comment_ids = [c.id for c in requirement_comments_raw + cr_comments_raw]
@@ -295,6 +302,7 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
             .join(FileAsset, FileAsset.id == CommentFile.file_id)
             .join(User, User.id == CommentFile.uploaded_by)
             .where(CommentFile.comment_id.in_(comment_ids))
+            .order_by(CommentFile.created_at, CommentFile.id)
         ).all():
             file_assets_by_id[asset.id] = asset
             comment_attachments_by_comment.setdefault(comment_file.comment_id, []).append({
@@ -302,6 +310,7 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
                 "content_type": asset.content_type, "uploaded_by_email": uploader.email,
             })
 
+    # query-order-ok: grouped by change request and sorted by version number below
     cr_versions = list(db.scalars(select(ChangeRequestVersion).where(ChangeRequestVersion.change_request_id.in_(cr_ids))) if cr_ids else [])
     cr_versions_by_cr: dict[UUID, list[ChangeRequestVersion]] = {}
     for cr_version in cr_versions:
@@ -309,12 +318,14 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
     for cr_version_list in cr_versions_by_cr.values():
         cr_version_list.sort(key=lambda v: v.version_number)
 
-    cr_tasks = list(db.scalars(select(ChangeRequestTask).where(ChangeRequestTask.change_request_id.in_(cr_ids))) if cr_ids else [])
+    cr_tasks = list(db.scalars(select(ChangeRequestTask).where(ChangeRequestTask.change_request_id.in_(cr_ids))
+        .order_by(ChangeRequestTask.created_at, ChangeRequestTask.id)) if cr_ids else [])
     cr_tasks_by_cr: dict[UUID, list[ChangeRequestTask]] = {}
     for t in cr_tasks:
         cr_tasks_by_cr.setdefault(t.change_request_id, []).append(t)
 
-    cr_votes = list(db.scalars(select(ChangeRequestVote).where(ChangeRequestVote.change_request_id.in_(cr_ids))) if cr_ids else [])
+    cr_votes = list(db.scalars(select(ChangeRequestVote).where(ChangeRequestVote.change_request_id.in_(cr_ids))
+        .order_by(ChangeRequestVote.voted_at, ChangeRequestVote.id)) if cr_ids else [])
     cr_votes_by_cr: dict[UUID, list[ChangeRequestVote]] = {}
     for cr_vote in cr_votes:
         cr_votes_by_cr.setdefault(cr_vote.change_request_id, []).append(cr_vote)
@@ -324,12 +335,14 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
         cr_comments_by_cr.setdefault(c.target_id, []).append(c)
 
     baseline_ids = [b.id for b in baselines]
-    baseline_items = list(db.scalars(select(BaselineItem).where(BaselineItem.baseline_id.in_(baseline_ids))) if baseline_ids else [])
+    baseline_items = list(db.scalars(select(BaselineItem).where(BaselineItem.baseline_id.in_(baseline_ids))
+        .order_by(BaselineItem.item_type, BaselineItem.id)) if baseline_ids else [])
     baseline_items_by_baseline: dict[UUID, list[BaselineItem]] = {}
     for item in baseline_items:
         baseline_items_by_baseline.setdefault(item.baseline_id, []).append(item)
 
-    requirement_reviews = list(db.scalars(select(RequirementReview).where(RequirementReview.requirement_id.in_(req_ids))) if req_ids else [])
+    requirement_reviews = list(db.scalars(select(RequirementReview).where(RequirementReview.requirement_id.in_(req_ids))
+        .order_by(RequirementReview.reviewed_at, RequirementReview.id)) if req_ids else [])
     audit_events = list(
         db.scalars(select(AuditEvent).where(AuditEvent.project_id == project.id).order_by(AuditEvent.created_at)).all()
     )
@@ -369,7 +382,8 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
         if ev.actor_id:
             user_ids.add(ev.actor_id)
     for group in groups:
-        for member in db.scalars(select(ProjectGroupMember).where(ProjectGroupMember.project_group_id == group.id)).all():
+        for member in db.scalars(select(ProjectGroupMember).where(ProjectGroupMember.project_group_id == group.id)
+                                 .order_by(ProjectGroupMember.created_at, ProjectGroupMember.id)).all():
             if member.user_id:
                 user_ids.add(member.user_id)
     user_ids.discard(None)
@@ -389,11 +403,11 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
 
     # Types travel by name (a bundle moves between organisations); read once for every version and proposal.
     type_name_by_id = requirement_type_names(db, [
-        *db.scalars(
+        *db.scalars(  # query-order-ok: distinct ids resolved to names in a dict
             select(RequirementVersion.project_type_id).join(Requirement, Requirement.id == RequirementVersion.requirement_id)
             .where(Requirement.project_id == project.id, RequirementVersion.project_type_id.is_not(None)).distinct()
         ),
-        *db.scalars(
+        *db.scalars(  # query-order-ok: distinct ids resolved to names in a dict
             select(ChangeRequestVersion.proposed_project_type_id)
             .join(ChangeRequest, ChangeRequest.id == ChangeRequestVersion.change_request_id)
             .where(ChangeRequest.project_id == project.id, ChangeRequestVersion.proposed_project_type_id.is_not(None)).distinct()
@@ -548,9 +562,12 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
     requirement_refs = managed_grants.export_references(db, project.id)
     groups_json = []
     for group in groups:
-        members = db.scalars(select(ProjectGroupMember).where(ProjectGroupMember.project_group_id == group.id)).all()
+        members = db.scalars(
+            select(ProjectGroupMember).where(ProjectGroupMember.project_group_id == group.id)
+            .order_by(ProjectGroupMember.created_at, ProjectGroupMember.id)
+        ).all()
         group_roles = db.scalars(
-            select(ProjectGroupRole.role).where(ProjectGroupRole.project_group_id == group.id)
+            select(ProjectGroupRole.role).where(ProjectGroupRole.project_group_id == group.id).order_by(ProjectGroupRole.role)
         ).all()
         module_roles = db.execute(
             select(ProjectGroupModuleRole.module_key, ProjectGroupModuleRole.role_key)

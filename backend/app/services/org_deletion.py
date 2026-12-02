@@ -63,19 +63,19 @@ def delete_organization_cascade(db: Session, organization_id: UUID) -> list[UUID
         The ids of the organisation's imported people, now detached; pass them to
         `services.imported_people.dispose_of_released` after the organisation row's deletion is flushed.
     """
-    project_ids = list(db.scalars(select(Project.id).where(Project.organization_id == organization_id)).all())
+    project_ids = list(db.scalars(select(Project.id).where(Project.organization_id == organization_id)).all())  # query-order-ok: ids feed IN filters
 
     module_artefact_ids = get_module_artefact_ids_in_organization(db, organization_id)
     artefact_ids: set[UUID] = set(module_artefact_ids)
     if project_ids:
         requirement_ids = list(
-            db.scalars(select(Requirement.id).where(Requirement.project_id.in_(project_ids))).all()
+            db.scalars(select(Requirement.id).where(Requirement.project_id.in_(project_ids))).all()  # query-order-ok: ids feed IN filters
         )
         change_request_ids = list(
-            db.scalars(select(ChangeRequest.id).where(ChangeRequest.project_id.in_(project_ids))).all()
+            db.scalars(select(ChangeRequest.id).where(ChangeRequest.project_id.in_(project_ids))).all()  # query-order-ok: ids feed IN filters
         )
         action_ids = list(
-            db.scalars(select(RequirementAction.id).where(RequirementAction.project_id.in_(project_ids))).all()
+            db.scalars(select(RequirementAction.id).where(RequirementAction.project_id.in_(project_ids))).all()  # query-order-ok: ids feed IN filters
         )
         artefact_ids.update(requirement_ids, action_ids)
         entity_ids = [*requirement_ids, *change_request_ids, *action_ids, *module_artefact_ids]
@@ -106,7 +106,7 @@ def delete_organization_cascade(db: Session, organization_id: UUID) -> list[UUID
 
     # Stored report output is not a FileAsset: its object is named on the provenance row the cascade deletes.
     storage = get_storage_backend()
-    for output_key in db.scalars(
+    for output_key in db.scalars(  # query-order-ok: every row is deleted or updated
         select(GeneratedReport.output_key).where(
             GeneratedReport.organization_id == organization_id, GeneratedReport.output_key.is_not(None)
         )
@@ -114,13 +114,14 @@ def delete_organization_cascade(db: Session, organization_id: UUID) -> list[UUID
         if output_key is not None:  # the query excludes rows without one
             storage.delete(output_key)
 
+    # query-order-ok: every row is deleted or updated
     file_assets = list(db.scalars(select(FileAsset).where(FileAsset.organization_id == organization_id)).all())
     for file_asset in file_assets:
         delete_file(db, file_asset)
 
     org_id_str = str(organization_id)
     pats = list(
-        db.scalars(
+        db.scalars(  # query-order-ok: every row is deleted or updated
             select(PersonalAccessToken).where(
                 PersonalAccessToken.revoked_at.is_(None),
                 PersonalAccessToken.allowed_organization_ids.contains([org_id_str]),

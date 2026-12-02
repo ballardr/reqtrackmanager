@@ -179,7 +179,9 @@ def check_file_objects(db: Session, actual: DrStats, storage: FileStorageBackend
             f"{files.missing} of {files.checked} file records have no stored object",
             {"missing_file_ids": files.missing_file_ids},
         )
-    rows = db.execute(select(FileAsset.id, FileAsset.storage_key, FileAsset.size_bytes).where(FileAsset.storage_backend == storage.name)).all()
+    rows = db.execute(select(FileAsset.id, FileAsset.storage_key, FileAsset.size_bytes).where(FileAsset.storage_backend == storage.name)
+        .order_by(FileAsset.id)
+    ).all()
     sample = rng.sample(rows, min(sample_size, len(rows)))
     wrong: list[str] = []
     for file_id, key, size in sample:
@@ -361,7 +363,7 @@ def check_credential_recovery(db: Session, client: httpx.Client) -> Check:
         db: A session on the restored database.
         client: An HTTP client whose base URL is the stack's own backend.
     """
-    users = list(db.scalars(select(User).where(User.auth_backend == "native")))
+    users = list(db.scalars(select(User).where(User.auth_backend == "native").order_by(User.created_at, User.id)))
     local = [u for u in users if has_local_credential(u)]
     unmarked = [u for u in local if not u.must_reset_credentials]
     if not local:

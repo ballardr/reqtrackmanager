@@ -171,7 +171,7 @@ def list_org_users(
     )
     if not include_archived:
         listed = listed.where(User.is_archived.is_(False))
-    rows = db.execute(listed).all()
+    rows = db.execute(listed.order_by(User.display_name, User.email, UserOrgRole.role)).all()
     by_user: dict[UUID, OrgUserOut] = {}
     for user, role in rows:
         if user.id not in by_user:
@@ -198,7 +198,9 @@ def list_org_users(
     # The access review's flags on each service user, for administrators only (like the sign-in data above).
     service_ids = [uid for uid, out in by_user.items() if out.is_service_account]
     if is_admin and service_ids:
-        for profile in db.scalars(select(ServiceUserProfile).where(ServiceUserProfile.user_id.in_(service_ids))):
+        for profile in db.scalars(  # query-order-ok: sets one flag object per user
+            select(ServiceUserProfile).where(ServiceUserProfile.user_id.in_(service_ids))
+        ):
             out = by_user[profile.user_id]
             out.service_flags = service_users.access_flags(profile, set(out.roles))
 
@@ -216,6 +218,7 @@ def list_org_users(
                 UserModuleRole.project_id.is_(None),
                 UserModuleRole.user_id.in_(by_user.keys()),
             )
+            .order_by(UserModuleRole.module_key, UserModuleRole.role_key)
         ).all()
         for user_id, module_key, role_key in module_role_rows:
             if (module_key, role_key) in enabled_org_role_keys:
@@ -234,6 +237,7 @@ def list_org_users(
                 UserCustomRoleGrant.scope_entity_id.is_(None),
                 UserCustomRoleGrant.user_id.in_(by_user.keys()),
             )
+            .order_by(CustomRoleDefinition.name, CustomRoleDefinition.id)
         ).all()
         for user_id, custom_role_id, name in custom_role_rows:
             by_user[user_id].custom_roles.append(CustomRoleGrantOut(custom_role_id=custom_role_id, name=name))
@@ -537,7 +541,7 @@ def search_org_users(
     rows = db.execute(
         select(User, UserOrgRole.role).join(UserOrgRole, UserOrgRole.user_id == User.id).where(
             UserOrgRole.organization_id == organization_id, User.is_archived.is_(False)
-        )
+        ).order_by(User.display_name, User.email, UserOrgRole.role)
     ).all()
     by_handle = handles.search_user_ids(db, organization_id, needle)
     by_user: dict[UUID, OrgUserOut] = {}
@@ -602,10 +606,12 @@ def list_outside_domain_users(
     if not org.auto_accept_email_domain:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "This organisation has no email domain configured.")
     member_ids = set(
-        db.scalars(select(UserOrgRole.user_id).where(UserOrgRole.organization_id == organization_id)).all()
+        db.scalars(select(UserOrgRole.user_id).where(UserOrgRole.organization_id == organization_id)).all()  # query-order-ok: set
     )
     domain_suffix = f"@{org.auto_accept_email_domain.lower()}"
-    candidates = db.scalars(select(User).where(User.is_archived.is_(False), User.is_service_account.is_(False))).all()
+    candidates = db.scalars(
+        select(User).where(User.is_archived.is_(False), User.is_service_account.is_(False)).order_by(User.display_name, User.email)
+    ).all()
     return [
         OutsideDomainUserOut(user_id=u.id, email=u.email, display_name=u.display_name)
         for u in candidates
@@ -633,7 +639,7 @@ def _org_users_with_project_access(db: Session, organization_id: UUID) -> set[UU
                 .join(ProjectGroup, ProjectGroup.id == ProjectGroupMember.project_group_id)
                 .join(Project, Project.id == ProjectGroup.project_id)
                 .where(Project.organization_id == organization_id, ProjectGroupMember.user_id.is_not(None))
-            ).all()
+            ).all()  # query-order-ok: collected into a set
         )
     )
     return direct_role_ids | direct_group_ids
@@ -969,7 +975,7 @@ def leave_organization(
 
     from app.models.project import Project, ProjectGroup  # local import to avoid cycle at module load
 
-    projects = db.scalars(select(Project).where(Project.organization_id == organization_id)).all()
+    projects = db.scalars(select(Project).where(Project.organization_id == organization_id).order_by(Project.name, Project.id)).all()
     blocking_projects = sole_managed_projects(db, current_user.id, projects)
     if blocking_projects:
         raise HTTPException(
@@ -1118,7 +1124,7 @@ def deactivate_org_user(
 
     from app.models.project import Project  # local import to avoid cycle at module load
 
-    projects = db.scalars(select(Project).where(Project.organization_id == organization_id)).all()
+    projects = db.scalars(select(Project).where(Project.organization_id == organization_id).order_by(Project.name, Project.id)).all()
     project_ids = [project.id for project in projects]
     lock_projects_for_update(db, project_ids)
 

@@ -129,12 +129,14 @@ def list_org_groups(
     out = []
     for g in groups:
         member_ids = present(db.scalars(
-            select(OrgGroupMember.user_id).where(OrgGroupMember.org_group_id == g.id, OrgGroupMember.user_id.is_not(None))
+            select(OrgGroupMember.user_id)
+            .where(OrgGroupMember.org_group_id == g.id, OrgGroupMember.user_id.is_not(None))
+            .order_by(OrgGroupMember.created_at, OrgGroupMember.id)
         ).all())
         nested_group_ids = present(db.scalars(
-            select(OrgGroupMember.member_org_group_id).where(
-                OrgGroupMember.org_group_id == g.id, OrgGroupMember.member_org_group_id.is_not(None)
-            )
+            select(OrgGroupMember.member_org_group_id)
+            .where(OrgGroupMember.org_group_id == g.id, OrgGroupMember.member_org_group_id.is_not(None))
+            .order_by(OrgGroupMember.created_at, OrgGroupMember.id)
         ).all())
         out.append(
             OrgGroupOut(
@@ -212,12 +214,14 @@ def update_org_group(
     db.commit()
     db.refresh(group)
     member_ids = present(db.scalars(
-        select(OrgGroupMember.user_id).where(OrgGroupMember.org_group_id == group.id, OrgGroupMember.user_id.is_not(None))
+        select(OrgGroupMember.user_id)
+        .where(OrgGroupMember.org_group_id == group.id, OrgGroupMember.user_id.is_not(None))
+        .order_by(OrgGroupMember.created_at, OrgGroupMember.id)
     ).all())
     nested_group_ids = present(db.scalars(
-        select(OrgGroupMember.member_org_group_id).where(
-            OrgGroupMember.org_group_id == group.id, OrgGroupMember.member_org_group_id.is_not(None)
-        )
+        select(OrgGroupMember.member_org_group_id)
+        .where(OrgGroupMember.org_group_id == group.id, OrgGroupMember.member_org_group_id.is_not(None))
+        .order_by(OrgGroupMember.created_at, OrgGroupMember.id)
     ).all())
     return OrgGroupOut(
         id=group.id, name=group.name, member_user_ids=list(member_ids), member_org_group_ids=list(nested_group_ids),

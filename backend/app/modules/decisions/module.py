@@ -186,6 +186,7 @@ def _get_many_decision_summaries_in_project(
 
     from app.modules.decisions.models import Decision
 
+    # query-order-ok: the caller keys the summaries by id
     rows = db.scalars(select(Decision).where(Decision.id.in_(decision_ids), Decision.project_id == project_id)).all()
     return _decision_summaries(db, rows)
 

@@ -172,7 +172,7 @@ def test_the_issued_token_authenticates_as_the_service_user_and_the_secret_is_sh
         assert pat is not None and pat.token_hash != secret and secret not in json.dumps(pat.allowed_organization_ids)
         assert pat.created_by_user_id is not None and pat.created_by_user_id != pat.user_id
         assert [str(i) for i in pat.allowed_organization_ids] == [world["org"]]
-        events = db.scalars(select(AuditEvent).where(AuditEvent.entity_id == str(pat.id))).all()
+        events = db.scalars(select(AuditEvent).where(AuditEvent.entity_id == str(pat.id)).order_by(AuditEvent.created_at, AuditEvent.id)).all()
         assert [e.action for e in events] == ["service_user_pat_issued"]
         assert events[0].actor_id == pat.created_by_user_id and secret not in json.dumps(events[0].detail or {})
     finally:
@@ -576,6 +576,7 @@ def test_the_organisation_bundle_carries_configuration_and_never_a_token_hash_or
     new_org = uuid.UUID(imported.json()["organization"]["id"])
     db = SessionLocal()
     try:
+        # query-order-ok: exactly one row is asserted
         rows = db.execute(
             select(User, ServiceUserProfile).join(ServiceUserProfile, ServiceUserProfile.user_id == User.id)
             .where(ServiceUserProfile.organization_id == new_org)

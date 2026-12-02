@@ -119,6 +119,7 @@ def export_project_actions(db: Session, project: Project, assets: dict[uuid.UUID
                 .join(FileAsset, FileAsset.id == CommentFile.file_id)
                 .join(User, User.id == CommentFile.uploaded_by)
                 .where(CommentFile.comment_id.in_(comment_ids))
+                .order_by(CommentFile.created_at, CommentFile.id)
             ).all():
                 assets[asset.id] = asset
                 attachments_by_comment.setdefault(comment_file.comment_id, []).append({

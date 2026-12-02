@@ -143,10 +143,12 @@ def test_snapshot_id_is_validated_before_it_reaches_sql(client):
 
 def test_file_probe_names_missing_records_by_id_only(client):
     with SessionLocal() as db:
-        org = db.scalars(select(Organization)).first() or Organization(name="O", slug=f"o-{uuid.uuid4().hex[:8]}")
+        org = db.scalars(select(Organization).order_by(Organization.created_at, Organization.id)).first() or Organization(
+            name="O", slug=f"o-{uuid.uuid4().hex[:8]}"
+        )
         db.add(org)
         db.flush()
-        admin = db.scalars(select(User).where(User.is_server_admin.is_(True))).first()
+        admin = db.scalars(select(User).where(User.is_server_admin.is_(True)).order_by(User.created_at, User.id)).first()
         present = _file_asset(db, org.id, admin.id, "org/present_secret-name.txt")
         absent = _file_asset(db, org.id, admin.id, "org/absent_secret-name.txt")
         _file_asset(db, org.id, admin.id, "elsewhere", backend="local")

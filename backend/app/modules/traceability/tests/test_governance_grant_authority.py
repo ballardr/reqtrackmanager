@@ -82,7 +82,7 @@ def test_only_a_signed_in_organisation_administrator_switches_it_and_the_switch_
     with SessionLocal() as db:
         events = db.scalars(select(AuditEvent).where(
             AuditEvent.entity_type == grant_authority.AUDIT_ENTITY_TYPE, AuditEvent.entity_id == world.org_id,
-        ).order_by(AuditEvent.created_at)).all()
+        ).order_by(AuditEvent.created_at, AuditEvent.id)).all()
         assert [e.detail for e in events] == [{"before": {"required": False}, "after": {"required": True}}]
     assert world.check(False)["required"] is False
 

@@ -511,7 +511,7 @@ def expire(db: Session, *, now: datetime | None = None) -> dict[str, int]:
     now = now or _now()
     expired = 0
     backend = get_storage_backend()
-    for row in db.scalars(
+    for row in db.scalars(  # query-order-ok: every row is processed independently
         select(GeneratedReport).where(GeneratedReport.status == STATUS_READY, GeneratedReport.expires_at <= now)
     ).all():
         try:
@@ -526,7 +526,7 @@ def expire(db: Session, *, now: datetime | None = None) -> dict[str, int]:
     # A pack job may spend its own bound between entries and then one entry's full timeout.
     pack_lost_before = now - timedelta(seconds=report_pack_run.ASYNC_MAX_PACK_SECONDS + ASYNC_TIMEOUT_SECONDS) - _RUNNING_GRACE
     lost = 0
-    for row in db.scalars(
+    for row in db.scalars(  # query-order-ok: every row is processed independently
         select(GeneratedReport).where(
             GeneratedReport.status == STATUS_RUNNING,
             ((GeneratedReport.format == "zip") & (GeneratedReport.started_at < pack_lost_before))

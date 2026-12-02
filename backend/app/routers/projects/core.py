@@ -553,13 +553,16 @@ def list_projects(
             if organization_id is not None:
                 conditions.append(Project.organization_id == organization_id)
             projects = list(db.scalars(
-                select(Project).join(Organization, Organization.id == Project.organization_id).where(*conditions)
+                select(Project)
+                .join(Organization, Organization.id == Project.organization_id)
+                .where(*conditions)
+                .order_by(Project.name, Project.id)
             ).all())
 
         if include_unjoined and administered_ids:
             # One extra read of the administered organisations' projects the caller holds no role in. Which of them
             # count towards the unfiltered total follows the same mandatory scope as the member projects above.
-            unjoined_projects = list(db.scalars(select(Project).where(*unjoined_scope)).all())
+            unjoined_projects = list(db.scalars(select(Project).where(*unjoined_scope).order_by(Project.name, Project.id)).all())
             response.headers["X-Total-Unfiltered-Count"] = str(
                 int(response.headers["X-Total-Unfiltered-Count"]) + len(unjoined_projects)
             )
@@ -634,7 +637,7 @@ def list_projects(
                 select(Project.id, Project.parent_project_id, Project.name).where(
                     Project.parent_project_id.in_(project_ids),
                     or_(Project.id.in_(accessible_ids), Project.organization_id.in_(admin_org_ids)),
-                )
+                ).order_by(Project.name, Project.id)
             ).all():
                 children_by_parent.setdefault(child_parent_id, []).append(
                     ProjectAncestorOut(id=child_id, name=child_name)

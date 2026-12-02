@@ -104,6 +104,7 @@ def list_requirement_files(
         select(FileAsset)
         .join(RequirementFile, RequirementFile.file_id == FileAsset.id)
         .where(RequirementFile.requirement_id == requirement_id)
+        .order_by(RequirementFile.created_at, RequirementFile.id)
     ).all()
 
 

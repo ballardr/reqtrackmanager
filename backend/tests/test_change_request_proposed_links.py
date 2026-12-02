@@ -87,7 +87,9 @@ def _links_of(*artefact_ids: uuid.UUID) -> list[ArtefactLink]:
     db = SessionLocal()
     try:
         return list(db.scalars(
-            select(ArtefactLink).where(ArtefactLink.source_id.in_(artefact_ids) | ArtefactLink.target_id.in_(artefact_ids))
+            select(ArtefactLink)
+            .where(ArtefactLink.source_id.in_(artefact_ids) | ArtefactLink.target_id.in_(artefact_ids))
+            .order_by(ArtefactLink.created_at, ArtefactLink.id)
         ).all())
     finally:
         db.close()
@@ -98,7 +100,7 @@ def _audit(entity_type: str, action: str) -> list[AuditEvent]:
     try:
         return list(db.scalars(select(AuditEvent).where(
             AuditEvent.entity_type == entity_type, AuditEvent.action == action
-        )).all())
+        ).order_by(AuditEvent.created_at, AuditEvent.id)).all())
     finally:
         db.close()
 

@@ -59,7 +59,7 @@ def _take_account_lock(db: Session, key: str, wait_seconds: int) -> bool:
     lock_key = {"k": f"login:{key}"}
     if wait_seconds <= 0:
         return bool(db.scalar(text("SELECT pg_try_advisory_xact_lock(hashtextextended(:k, 0))"), lock_key))
-    db.execute(text("SELECT set_config('lock_timeout', :ms, true)"), {"ms": str(wait_seconds * 1000)})
+    db.execute(text("SELECT set_config('lock_timeout', :ms, true)"), {"ms": str(wait_seconds * 1000)})  # query-order-ok: single-row statement
     try:
         db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"), lock_key)
     except OperationalError as exc:
@@ -67,7 +67,7 @@ def _take_account_lock(db: Session, key: str, wait_seconds: int) -> bool:
             raise
         db.rollback()
         return False
-    db.execute(text("SELECT set_config('lock_timeout', '0', true)"))
+    db.execute(text("SELECT set_config('lock_timeout', '0', true)"))  # query-order-ok: single-row statement
     return True
 
 

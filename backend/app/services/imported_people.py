@@ -332,6 +332,7 @@ def unused_stand_ins(db: Session, organization: Organization, *, now: datetime |
     cutoff = (now or datetime.now(UTC)) - timedelta(days=days)
     candidates = db.scalars(
         select(User).where(User.imported_organization_id == organization.id, User.created_at < cutoff)
+        .order_by(User.created_at, User.id)
     ).all()
     return [u for u in candidates if not references(db, u.id)]
 
@@ -401,6 +402,7 @@ def release_stand_ins(db: Session, organization_id: uuid.UUID) -> list[uuid.UUID
     Returns:
         The ids of the detached stand-ins, for `dispose_of_released` once the organisation's rows are gone.
     """
+    # query-order-ok: ids feed an update and a disposal of each
     ids = list(db.scalars(select(User.id).where(User.imported_organization_id == organization_id)))
     db.execute(update(User).where(User.id.in_(ids)).values(imported_organization_id=None, imported_key=None))
     return ids

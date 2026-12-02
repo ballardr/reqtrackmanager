@@ -55,7 +55,7 @@ def comments_to_out(db: Session, comments: list[ReviewComment], current_user_id:
     attachments: dict[UUID, list[FileAsset]] = {}
     for comment_id, asset in db.execute(
         select(CommentFile.comment_id, FileAsset).join(FileAsset, CommentFile.file_id == FileAsset.id)
-        .where(CommentFile.comment_id.in_(ids))
+        .where(CommentFile.comment_id.in_(ids)).order_by(FileAsset.created_at, FileAsset.id)
     ).all():
         attachments.setdefault(comment_id, []).append(asset)
     out = []
@@ -298,7 +298,9 @@ def remove_subscriptions_and_favorites_for_projects(db: Session, user_id: UUID, 
     """
     if not project_ids:
         return
+    # query-order-ok: ids feed an IN list for a delete
     requirement_ids = db.scalars(select(Requirement.id).where(Requirement.project_id.in_(project_ids))).all()
+    # query-order-ok: ids feed an IN list for a delete
     cr_ids = db.scalars(select(ChangeRequest.id).where(ChangeRequest.project_id.in_(project_ids))).all()
     entity_ids = list(requirement_ids) + list(cr_ids)
     if entity_ids:
@@ -326,7 +328,7 @@ def get_subscriber_ids(db: Session, entity_type: str, entity_id: UUID, *, exclud
     loses access (`remove_subscriptions_and_favorites_for_projects`), a group can include people
     with no access to this project at all.
     """
-    rows = db.execute(
+    rows = db.execute(  # query-order-ok: rows are collected into sets of ids
         select(Subscription.subscriber_type, Subscription.subscriber_id).where(
             Subscription.entity_type == entity_type, Subscription.entity_id == entity_id,
         )

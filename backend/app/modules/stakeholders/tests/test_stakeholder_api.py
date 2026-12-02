@@ -481,6 +481,7 @@ def test_erase_leaves_no_rows_files_links_or_personal_data(client, admin_token):
         assert _count(db, StakeholderFile, stakeholder_id=uuid.UUID(sid)) == 0
         for f in (comment_file, direct_file):
             assert _count(db, FileAsset, id=uuid.UUID(f["id"])) == 0
+        # query-order-ok: asserted empty
         links = db.scalars(select(ArtefactLink).where(
             (ArtefactLink.source_id.in_(uuids)) | (ArtefactLink.target_id.in_(uuids))
         )).all()
@@ -488,6 +489,7 @@ def test_erase_leaves_no_rows_files_links_or_personal_data(client, admin_token):
         # Another stakeholder's link to the same persona is untouched.
         assert _count(db, ArtefactLink, source_id=uuid.UUID(bystander["id"])) == 1
         # The audit trail records the erasure by id and actor only.
+        # query-order-ok: the events are read as a set of actions and a joined text
         events = db.scalars(select(AuditEvent).where(AuditEvent.entity_id == sid)).all()
         assert "erased" in {e.action for e in events}
         blob = " ".join(f"{e.action} {e.detail}" for e in events).lower()
@@ -754,6 +756,7 @@ def test_every_mutating_action_is_audit_logged_without_personal_data(client, adm
     client.delete(f"{_org_base(org['id'])}/stakeholder-types/{org_type['id']}", headers=h)
 
     with SessionLocal() as db:
+        # query-order-ok: the actions are compared as a set
         events = db.scalars(select(AuditEvent).where(AuditEvent.entity_id == stakeholder["id"])).all()
         type_actions = {
             (e.entity_type, e.action) for e in db.scalars(

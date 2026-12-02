@@ -79,7 +79,7 @@ def project_counts(db: Session, pid: UUID) -> ProjectCounts:
     ).one()
     counts.completed = completed
     if counts.requirements:
-        for status_value, total in db.execute(
+        for status_value, total in db.execute(  # query-order-ok: fills a dict keyed by status
             select(RequirementVersion.status, func.count())
             .join(Requirement, Requirement.id == RequirementVersion.requirement_id)
             .where(*live, RequirementVersion.valid_to.is_(None))

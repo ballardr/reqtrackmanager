@@ -276,7 +276,7 @@ def rows_of(db: Session, profile_ids: Sequence[uuid.UUID]) -> list[RequiredGroup
     of reads."""
     if not profile_ids:
         return []
-    rows = db.execute(
+    rows = db.execute(  # query-order-ok: sorted below
         select(GovernanceRequiredGroup, OrgGroup.name)
         .outerjoin(OrgGroup, OrgGroup.id == GovernanceRequiredGroup.org_group_id)
         .where(GovernanceRequiredGroup.profile_id.in_(profile_ids))
@@ -356,7 +356,7 @@ def has_requirements(db: Session, organization_id: uuid.UUID) -> bool:
 
 def portable_ref(db: Session, requirement_id: uuid.UUID) -> dict[str, str] | None:
     """`ManagedGroupProvider.portable_ref`: a defined group by its profile's and its own name."""
-    found = db.execute(
+    found = db.execute(  # query-order-ok: one row, selected by the requirement's primary key
         select(GovernanceProfile.name, GovernanceRequiredGroup.group_name)
         .join(GovernanceRequiredGroup, GovernanceRequiredGroup.profile_id == GovernanceProfile.id)
         .where(GovernanceRequiredGroup.id == requirement_id)

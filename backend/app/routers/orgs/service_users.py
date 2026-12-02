@@ -64,7 +64,7 @@ def _outs(db: Session, rows: list[tuple[User, ServiceUserProfile]]) -> list[Serv
     user_ids = [u.id for u, _ in rows]
     organization_id = rows[0][1].organization_id
     roles: dict[UUID, set[OrgRole]] = {}
-    for user_id, role in db.execute(
+    for user_id, role in db.execute(  # query-order-ok: collects roles into a set per user
         select(UserOrgRole.user_id, UserOrgRole.role).where(
             UserOrgRole.organization_id == organization_id, UserOrgRole.user_id.in_(user_ids)
         )
@@ -73,7 +73,9 @@ def _outs(db: Session, rows: list[tuple[User, ServiceUserProfile]]) -> list[Serv
     now = datetime.now(UTC)
     active: dict[UUID, int] = {}
     last_used: dict[UUID, datetime] = {}
-    for pat in db.scalars(select(PersonalAccessToken).where(PersonalAccessToken.user_id.in_(user_ids))):
+    for pat in db.scalars(  # query-order-ok: aggregates a count and a maximum per user
+        select(PersonalAccessToken).where(PersonalAccessToken.user_id.in_(user_ids))
+    ):
         if pat.last_used_at is not None and (pat.user_id not in last_used or pat.last_used_at > last_used[pat.user_id]):
             last_used[pat.user_id] = pat.last_used_at
         if pat.revoked_at is None and now < effective_expiry(db, pat):
@@ -103,7 +105,9 @@ def _outs(db: Session, rows: list[tuple[User, ServiceUserProfile]]) -> list[Serv
 
 def _token_out(db: Session, pat: PersonalAccessToken, creators: dict[UUID, str]) -> dict:
     projects = (
-        db.scalars(select(Project).where(Project.id.in_([UUID(i) for i in pat.allowed_project_ids]))).all()
+        db.scalars(
+            select(Project).where(Project.id.in_([UUID(i) for i in pat.allowed_project_ids])).order_by(Project.name, Project.id)
+        ).all()
         if pat.allowed_project_ids else []
     )
     issuer = pat.created_by_user_id or pat.user_id

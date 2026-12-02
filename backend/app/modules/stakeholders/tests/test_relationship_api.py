@@ -340,6 +340,7 @@ def test_relationship_changes_are_audit_logged(client, admin_token):
         actions = [
             e.action for e in db.scalars(
                 select(AuditEvent).where(AuditEvent.entity_type == "persona", AuditEvent.entity_id == persona["id"])
+                .order_by(AuditEvent.created_at, AuditEvent.id)
             ).all()
         ]
     assert "relationship_added" in actions and "relationship_removed" in actions

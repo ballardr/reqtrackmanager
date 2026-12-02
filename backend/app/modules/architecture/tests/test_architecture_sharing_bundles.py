@@ -145,8 +145,16 @@ def test_the_organisation_bundle_carries_organisation_elements_and_collections_w
     assert imported.status_code == 201, imported.text
     new_org = uuid.UUID(imported.json()["organization"]["id"])
     with SessionLocal() as db:
+        # query-order-ok: a dict keyed by name
         elements = {e.name: e for e in db.scalars(select(ArchitectureElement).where(ArchitectureElement.organization_id == new_org))}
-        collections = list(db.scalars(select(ArchitectureCollection).where(ArchitectureCollection.organization_id == new_org)))
+        collections = list(
+            db.scalars(
+                select(ArchitectureCollection)
+                .where(ArchitectureCollection.organization_id == new_org)
+                .order_by(ArchitectureCollection.name, ArchitectureCollection.id)
+            )
+        )
+        # query-order-ok: asserted empty
         grants = list(db.scalars(select(ArchitectureCollectionGrant).where(
             ArchitectureCollectionGrant.collection_id.in_([c.id for c in collections]),
         )))

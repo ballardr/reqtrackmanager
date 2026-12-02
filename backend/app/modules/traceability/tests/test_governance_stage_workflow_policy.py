@@ -255,6 +255,6 @@ def test_the_requirement_is_counted_beside_the_profile_and_travels_in_the_organi
     assert resp.status_code in (200, 201), resp.text
     imported_id = resp.json().get("id") or resp.json()["organization"]["id"]
     with SessionLocal() as db:
-        rows = list(db.scalars(select(GovernanceStageWorkflowPolicy)))
+        rows = list(db.scalars(select(GovernanceStageWorkflowPolicy)))  # query-order-ok: only counted
         assert [r.mode for r in rows].count("restrict") == 2  # the source and the imported organisation
     assert imported_id != org["id"]

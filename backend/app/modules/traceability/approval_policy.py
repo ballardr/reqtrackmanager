@@ -226,7 +226,7 @@ def _specs(db: Session, policies: Sequence[GovernanceApprovalPolicy]) -> dict[uu
         if (role := make_role(row.role_kind, row.role_key)) is not None:
             roles[row.policy_id].append(role)
     groups: dict[uuid.UUID, list[GroupRef]] = defaultdict(list)
-    for group in db.scalars(
+    for group in db.scalars(  # query-order-ok: each policy's groups are sorted below
         select(GovernanceApprovalPolicyGroup).where(GovernanceApprovalPolicyGroup.policy_id.in_(ids))
     ):
         groups[group.policy_id].append(_group_ref(group))
@@ -330,13 +330,17 @@ def _group_names(db: Session, refs: Sequence[GroupRef]) -> dict[GroupRef, str]:
         by_kind[ref.kind].append(ref.id)
     names: dict[GroupRef, str] = {}
     if ids := by_kind.get(GROUP_ORG):
-        for group_id, name in db.execute(select(OrgGroup.id, OrgGroup.name).where(OrgGroup.id.in_(ids))).tuples():
+        for group_id, name in db.execute(  # query-order-ok: fills a dict keyed by group
+            select(OrgGroup.id, OrgGroup.name).where(OrgGroup.id.in_(ids))
+        ).tuples():
             names[GroupRef(GROUP_ORG, group_id)] = name
     if ids := by_kind.get(GROUP_PROJECT):
-        for group_id, name in db.execute(select(ProjectGroup.id, ProjectGroup.name).where(ProjectGroup.id.in_(ids))).tuples():
+        for group_id, name in db.execute(  # query-order-ok: fills a dict keyed by group
+            select(ProjectGroup.id, ProjectGroup.name).where(ProjectGroup.id.in_(ids))
+        ).tuples():
             names[GroupRef(GROUP_PROJECT, group_id)] = name
     if ids := by_kind.get(GROUP_REQUIRED):
-        for requirement_id, defined, existing in db.execute(
+        for requirement_id, defined, existing in db.execute(  # query-order-ok: fills a dict keyed by group
             select(GovernanceRequiredGroup.id, GovernanceRequiredGroup.group_name, OrgGroup.name)
             .outerjoin(OrgGroup, OrgGroup.id == GovernanceRequiredGroup.org_group_id)
             .where(GovernanceRequiredGroup.id.in_(ids))
@@ -500,7 +504,9 @@ def profile_policy(
     Returns:
         `(gate, policy)` in type-name order; `None` for a type the profile sets nothing for.
     """
-    rows = list(db.scalars(select(GovernanceApprovalPolicy).where(GovernanceApprovalPolicy.profile_id == profile.id)))
+    rows = list(db.scalars(  # query-order-ok: indexed by type; the result follows `approval_types`
+        select(GovernanceApprovalPolicy).where(GovernanceApprovalPolicy.profile_id == profile.id)
+    ))
     specs = _specs(db, rows)
     by_type = {row.artefact_type: specs[row.id] for row in rows}
     return [(gate, by_type.get(gate.artefact_type)) for gate in approval_types(db, profile.organization_id)]
@@ -521,7 +527,7 @@ def _project_rows(
     query = select(GovernanceApprovalPolicy).where(or_(*owner_filters))
     if artefact_type is not None:
         query = query.where(GovernanceApprovalPolicy.artefact_type == artefact_type)
-    policies = list(db.scalars(query))
+    policies = list(db.scalars(query))  # query-order-ok: indexed into dicts by owner and type
     specs = _specs(db, policies)
     by_profile = {(p.profile_id, p.artefact_type): specs[p.id] for p in policies if p.profile_id is not None}
     by_project = {(p.project_id, p.artefact_type): specs[p.id] for p in policies if p.project_id is not None}
@@ -689,9 +695,11 @@ def group_options(
         )
     ]
     if profile_id is not None:
-        rows = list(db.scalars(select(GovernanceRequiredGroup).where(GovernanceRequiredGroup.profile_id == profile_id)))
+        rows = list(db.scalars(  # query-order-ok: sorted by name below
+            select(GovernanceRequiredGroup).where(GovernanceRequiredGroup.profile_id == profile_id)
+        ))
         names = _group_names(db, [GroupRef(GROUP_REQUIRED, row.id) for row in rows])
-        for row in sorted(rows, key=lambda r: names.get(GroupRef(GROUP_REQUIRED, r.id), "").casefold()):
+        for row in sorted(rows, key=lambda r: (names.get(GroupRef(GROUP_REQUIRED, r.id), "").casefold(), str(r.id))):
             ref = GroupRef(GROUP_REQUIRED, row.id)
             count = None if row.org_group_id is None else len(rbac.effective_org_group_member_ids(db, row.org_group_id))
             options.append(GroupOption(ref, names.get(ref, ""), count))
@@ -716,7 +724,7 @@ _Restrictions = dict[tuple[str, uuid.UUID, str], tuple[frozenset[str], bool]]
 
 def _restrictions(db: Session, organization_id: uuid.UUID) -> _Restrictions:
     """Every restriction of the organisation: each profile's own, and what each project's merged policy restricts."""
-    rows = list(db.scalars(
+    rows = list(db.scalars(  # query-order-ok: collected into a dict keyed by owner and type
         select(GovernanceApprovalPolicy)
         .outerjoin(GovernanceProfile, GovernanceProfile.id == GovernanceApprovalPolicy.profile_id)
         .outerjoin(Project, Project.id == GovernanceApprovalPolicy.project_id)
@@ -734,7 +742,9 @@ def _restrictions(db: Session, organization_id: uuid.UUID) -> _Restrictions:
             spec = specs[row.id]
             named = {f"{r.kind}:{r.key}" for r in spec.roles} | {f"{g.kind}:{g.id}" for g in spec.groups}
             found[("profile", row.profile_id, row.artefact_type)] = (frozenset(named), spec.change_requests)
-    for project_id in db.scalars(select(Project.id).where(Project.organization_id == organization_id)):
+    for project_id in db.scalars(  # query-order-ok: fills a dict keyed by project
+        select(Project.id).where(Project.organization_id == organization_id)
+    ):
         sources, _, _ = _merge(db, project_id, get_project_chain_ids(db, project_id), None)
         for type_key, listed in sources.items():
             effective = _effective(db, project_id, listed)
@@ -900,7 +910,9 @@ def export_rows(db: Session, profile_id: uuid.UUID) -> list[dict[str, Any]]:
     profile = db.get(GovernanceProfile, profile_id)
     if profile is None:
         return []
-    policies = list(db.scalars(select(GovernanceApprovalPolicy).where(GovernanceApprovalPolicy.profile_id == profile_id)))
+    policies = list(db.scalars(  # query-order-ok: `_export` sorts by type
+        select(GovernanceApprovalPolicy).where(GovernanceApprovalPolicy.profile_id == profile_id)
+    ))
     return [{"kind": KIND_APPROVAL, **entry} for entry in _export(db, profile.organization_id, policies)]
 
 
@@ -1009,7 +1021,9 @@ def import_rows(db: Session, profile_id: uuid.UUID, rows: Sequence[dict[str, Any
 
 def export_project_rows(db: Session, project: Project) -> list[dict[str, Any]]:
     """The project's own policy rows as bundle entries, ordered by type (an entry with no roles is a kept choice)."""
-    policies = list(db.scalars(select(GovernanceApprovalPolicy).where(GovernanceApprovalPolicy.project_id == project.id)))
+    policies = list(db.scalars(  # query-order-ok: `_export` sorts by type
+        select(GovernanceApprovalPolicy).where(GovernanceApprovalPolicy.project_id == project.id)
+    ))
     return _export(db, project.organization_id, policies)
 
 

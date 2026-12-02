@@ -51,7 +51,7 @@ def stakeholder_parties(
         db, project_id, STAKEHOLDERS_MODULE_KEY, "stakeholder",
     ):
         return {}
-    rows = db.scalars(select(Stakeholder).where(
+    rows = db.scalars(select(Stakeholder).where(  # query-order-ok: returned as a dict keyed by id
         Stakeholder.id.in_(list(ids)),
         or_(
             (Stakeholder.scope == StakeholderScope.PROJECT) & (Stakeholder.project_id == project_id),
@@ -87,7 +87,7 @@ def persona_parties(
         db, project_id, STAKEHOLDERS_MODULE_KEY, "persona",
     ):
         return {}
-    rows = db.scalars(select(Persona).where(
+    rows = db.scalars(select(Persona).where(  # query-order-ok: returned as a dict keyed by id
         Persona.id.in_(list(ids)),
         or_(
             (Persona.scope == PersonaScope.PROJECT) & (Persona.project_id == project_id),
@@ -111,7 +111,7 @@ def engagement_parties(
     project = db.get(Project, project_id)
     if project is None or not ids:
         return {}
-    engagement_ids = list(db.scalars(select(Engagement.id).where(
+    engagement_ids = list(db.scalars(select(Engagement.id).where(  # query-order-ok: keys of a dict keyed by id
         Engagement.id.in_(list(ids)), Engagement.project_id == project_id,
     )))
     out: dict[uuid.UUID, list[DemandParty]] = {eid: [] for eid in engagement_ids}
@@ -122,7 +122,7 @@ def engagement_parties(
         type_id = link_type_id_if_exists(db, project.organization_id, forward)
         if type_id is None:
             continue
-        for source_id, target_id in db.execute(select(ArtefactLink.source_id, ArtefactLink.target_id).where(
+        for source_id, target_id in db.execute(select(ArtefactLink.source_id, ArtefactLink.target_id).where(  # query-order-ok: fills sets
             ArtefactLink.source_type == ENGAGEMENT_ARTEFACT_TYPE, ArtefactLink.source_id.in_(engagement_ids),
             ArtefactLink.target_type == target_type, ArtefactLink.link_type_id == type_id,
             ArtefactLink.source_project_id.is_(None),

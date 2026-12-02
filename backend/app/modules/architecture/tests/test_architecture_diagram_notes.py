@@ -229,7 +229,7 @@ def test_the_database_refuses_a_leader_row_that_does_not_match_its_kind(client, 
         "SET element_id = :element",
     )
     with SessionLocal() as db:
-        leader = db.scalars(select(ArchitectureNoteLeader)).first()
+        leader = db.scalars(select(ArchitectureNoteLeader).order_by(ArchitectureNoteLeader.created_at, ArchitectureNoteLeader.id)).first()
         assert leader is not None
         for change in refused:
             try:
@@ -244,6 +244,7 @@ def test_the_database_refuses_a_leader_row_that_does_not_match_its_kind(client, 
                 raise AssertionError(f"accepted: {change}")
     # The note table has no leader column left to disagree with.
     with SessionLocal() as db:
+        # query-order-ok: existence check
         assert db.scalars(select(ArchitectureDiagramNote)).first() is not None
 
 

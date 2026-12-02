@@ -319,6 +319,7 @@ def delete_state_machine(db: Session, project: Any, actor: User, diagram_id: uui
         RuleError: 404 if absent.
     """
     diagram = get_state_machine(db, Viewer.of_user(actor, project), project.id, diagram_id, lock=True)
+    # query-order-ok: forgets every state of the diagram
     for state_id in db.scalars(select(ArchitectureState.id).where(ArchitectureState.state_machine_diagram_id == diagram.id)):
         _forget(db, STATE_ARTEFACT_TYPE, state_id)
     _forget(db, STATE_MACHINE_ARTEFACT_TYPE, diagram.id)

@@ -120,7 +120,9 @@ def _db_subtree(db: Session, group: StakeholderGroup) -> dict[uuid.UUID, Stakeho
     found = {group.id: group}
     frontier = [group.id]
     while frontier and len(found) < 5000:
-        children = db.scalars(select(StakeholderGroup).where(StakeholderGroup.parent_group_id.in_(frontier))).all()
+        children = db.scalars(  # query-order-ok: collected into a dict keyed by id
+            select(StakeholderGroup).where(StakeholderGroup.parent_group_id.in_(frontier))
+        ).all()
         frontier = []
         for child in children:
             if child.id not in found:
@@ -298,7 +300,10 @@ def delete_group(db: Session, group: StakeholderGroup) -> tuple[int, int]:
         GroupRuleError: 409 if a promoted child's name clashes with a sibling at the new level, or
             promotion would put a stakeholder in two branches of an exclusive parent.
     """
-    children = list(db.scalars(select(StakeholderGroup).where(StakeholderGroup.parent_group_id == group.id)))
+    children = list(db.scalars(
+        select(StakeholderGroup).where(StakeholderGroup.parent_group_id == group.id)
+        .order_by(StakeholderGroup.name, StakeholderGroup.id)
+    ))
     for child in children:
         clash = db.scalar(select(StakeholderGroup.id).where(
             *sibling_filters(child.scope, child.organization_id, child.project_id, group.parent_group_id),
@@ -344,7 +349,8 @@ def _exclusive_conflict(
 ) -> str | None:
     """Why adding the stakeholder to `group` would break an `exclusive_children` ancestor, else None."""
     mine = [group, *ancestor_chain(universe, group.id)]
-    existing = db.scalars(select(StakeholderGroupMember.group_id).where(
+    # An exclusive ancestor holds at most one branch of the stakeholder, so the first conflict does not depend on order.
+    existing = db.scalars(select(StakeholderGroupMember.group_id).where(  # query-order-ok: see above
         StakeholderGroupMember.stakeholder_id == stakeholder_id, StakeholderGroupMember.group_id != group.id
     )).all()
     for i, node in enumerate(mine[1:], start=1):
@@ -429,9 +435,11 @@ def assert_exclusive_integrity(db: Session, group: StakeholderGroup) -> None:
         subtree = _db_subtree(db, node)
 
         branches: dict[uuid.UUID, set[uuid.UUID]] = defaultdict(set)
-        for sid, gid in db.execute(select(StakeholderGroupMember.stakeholder_id, StakeholderGroupMember.group_id).where(
-            StakeholderGroupMember.group_id.in_(list(subtree))
-        )).all():
+        for sid, gid in db.execute(  # query-order-ok: fills sets keyed by stakeholder
+            select(StakeholderGroupMember.stakeholder_id, StakeholderGroupMember.group_id).where(
+                StakeholderGroupMember.group_id.in_(list(subtree))
+            )
+        ).all():
             branch = _branch_in(subtree, node.id, subtree[gid])
             if branch is not None:
                 branches[sid].add(branch)
@@ -478,9 +486,11 @@ def group_refs(
     out: dict[uuid.UUID, list[GroupRef]] = {sid: [] for sid in stakeholder_ids}
     if not stakeholder_ids or not universe:
         return out
-    rows = db.execute(select(StakeholderGroupMember.stakeholder_id, StakeholderGroupMember.group_id).where(
-        StakeholderGroupMember.stakeholder_id.in_(stakeholder_ids), StakeholderGroupMember.group_id.in_(list(universe))
-    )).all()
+    rows = db.execute(  # query-order-ok: each stakeholder's refs are sorted below
+        select(StakeholderGroupMember.stakeholder_id, StakeholderGroupMember.group_id).where(
+            StakeholderGroupMember.stakeholder_id.in_(stakeholder_ids), StakeholderGroupMember.group_id.in_(list(universe))
+        )
+    ).all()
     for sid, gid in rows:
         g = universe[gid]
         out[sid].append(GroupRef(
@@ -488,7 +498,7 @@ def group_refs(
             organization_id=g.organization_id,
         ))
     for refs in out.values():
-        refs.sort(key=lambda r: r.name.lower())
+        refs.sort(key=lambda r: (r.name.lower(), str(r.id)))
     return out
 
 

@@ -180,7 +180,7 @@ def notify_server_admins(db: Session, *, notification_type: NotificationType | s
     Returns:
         How many admins were notified.
     """
-    admins = db.scalars(
+    admins = db.scalars(  # query-order-ok: each admin is notified independently
         select(User).where(User.is_server_admin.is_(True), User.is_active.is_(True), User.is_archived.is_(False))
     ).all()
     count = 0
@@ -220,7 +220,7 @@ async def send_daily_digests(db: Session) -> None:
 
     Types the user has opted out of by email (`email_enabled` false) are left out.
     """
-    users = db.scalars(select(User).where(User.email_digest_mode == DigestMode.DAILY)).all()
+    users = db.scalars(select(User).where(User.email_digest_mode == DigestMode.DAILY)).all()  # query-order-ok: each user's digest is independent
     for user in users:
         if not can_receive_email(user):
             continue
@@ -231,7 +231,7 @@ async def send_daily_digests(db: Session) -> None:
             select(Notification).where(
                 Notification.user_id == user.id, Notification.emailed_at.is_(None),
                 Notification.type.not_in(email_opted_out),
-            )
+            ).order_by(Notification.created_at, Notification.id)
         ).all()
         if not pending:
             continue

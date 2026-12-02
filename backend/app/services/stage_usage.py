@@ -37,6 +37,7 @@ def stages_in_use(db: Session, project: Project) -> bool:
         True if it has several stages, or a stage that moved on, has an owner, review deadline or completion, or any
         phase schedule row exists, or component phases are on.
     """
+    # query-order-ok: only the count and an any-match are read
     stages = list(db.scalars(select(ProjectStage).where(ProjectStage.project_id == project.id)).all())
     if len(stages) > 1:
         return True

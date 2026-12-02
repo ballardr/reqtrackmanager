@@ -75,6 +75,7 @@ def collect_boundary_coverage(db: Session, req: ReportContext) -> ReportResult:
             e.id: e for e in db.scalars(select(ArchitectureElement).where(ArchitectureElement.project_id == project.id))
         }
         parents = {i: e.parent_id for i, e in elements.items()}
+        # query-order-ok: `req.order_records` orders the connections on the next statement
         connections = list(db.scalars(
             select(ArchitectureConnection).where(
                 ArchitectureConnection.project_id == project.id, ArchitectureConnection.is_archived.is_(False),

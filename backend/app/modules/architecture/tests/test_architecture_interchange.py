@@ -89,7 +89,9 @@ def test_the_file_round_trips_into_another_project_and_the_preview_stores_nothin
     assert _count(client, token, source["id"], "elements") == 3
 
     with SessionLocal() as db:
-        events = list(db.scalars(select(AuditEvent).where(AuditEvent.entity_type == "architecture_interchange")))
+        events = list(
+            db.scalars(select(AuditEvent).where(AuditEvent.entity_type == "architecture_interchange").order_by(AuditEvent.created_at, AuditEvent.id))
+        )
     detail = events[0].detail or {}
     assert len(events) == 1 and detail["created"]["elements"] == 3
     assert "Telemetry" not in json.dumps(detail)

@@ -95,11 +95,12 @@ def any_required(db: Session) -> bool:
 
 def applicable(db: Session, user: User) -> list[PendingPolicy]:
     """Every required, published policy that applies to `user`, accepted or not, by organisation then title."""
+    # query-order-ok: selects organisations into a dict
     org_ids = list(db.scalars(select(UserOrgRole.organization_id).where(UserOrgRole.user_id == user.id).distinct()))
     orgs = {}
     if org_ids:
         orgs = {o.id: o for o in db.scalars(select(Organization).where(Organization.id.in_(org_ids), Organization.is_active.is_(True)))}
-    rows = list(db.scalars(select(PolicyDocument).where(
+    rows = list(db.scalars(select(PolicyDocument).where(  # query-order-ok: sorted below
         PolicyDocument.state == PolicyState.PUBLISHED, PolicyDocument.requires_acknowledgement.is_(True),
         (PolicyDocument.organization_id.is_(None)) | (PolicyDocument.organization_id.in_(list(orgs))),
     )))
@@ -141,7 +142,7 @@ def acknowledge(db: Session, user: User, policy_id: uuid.UUID, version: int) -> 
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Policy not found.")
     if item.version.version != version:
         raise HTTPException(status.HTTP_409_CONFLICT, "The policy has changed. Read the current version before accepting it.")
-    existing = db.scalars(select(PolicyAcknowledgement).where(
+    existing = db.scalars(select(PolicyAcknowledgement).where(  # query-order-ok: unique key (policy, version, user)
         PolicyAcknowledgement.policy_id == policy_id, PolicyAcknowledgement.version == version, PolicyAcknowledgement.user_id == user.id,
     )).first()
     if existing is not None:
@@ -225,7 +226,7 @@ def required_people(db: Session, row: PolicyDocument) -> list[User]:
         )))
     else:
         audience = org_policies.audience_of(db, [row.id])[row.id]
-        members = db.scalars(
+        members = db.scalars(  # query-order-ok: sorted below
             select(User).join(UserOrgRole, UserOrgRole.user_id == User.id).where(
                 UserOrgRole.organization_id == row.organization_id, User.is_active.is_(True), User.is_archived.is_(False),
                 User.is_service_account.is_(False),

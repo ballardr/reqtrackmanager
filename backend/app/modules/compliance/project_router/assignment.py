@@ -70,7 +70,9 @@ def list_project_compliance(
     the org-wide standards listing, this project-scoped list is small enough
     that a query flag isn't worth adding yet."""
     return db.scalars(
-        select(ProjectCompliance).where(ProjectCompliance.project_id == project_id)
+        select(ProjectCompliance)
+        .where(ProjectCompliance.project_id == project_id)
+        .order_by(ProjectCompliance.created_at, ProjectCompliance.id)
     ).all()
 
 
@@ -297,9 +299,9 @@ def get_project_status(
     def rows_for(pid: UUID) -> list[ProjectComplianceStatusOut]:
         """This project's active assignments with their status."""
         assignments = db.scalars(
-            select(ProjectCompliance).where(
-                ProjectCompliance.project_id == pid, ProjectCompliance.is_archived.is_(False)
-            )
+            select(ProjectCompliance)
+            .where(ProjectCompliance.project_id == pid, ProjectCompliance.is_archived.is_(False))
+            .order_by(ProjectCompliance.created_at, ProjectCompliance.id)
         ).all()
         return [build_status_out(db, pc) for pc in assignments]
 

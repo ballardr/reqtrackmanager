@@ -176,9 +176,14 @@ def validation_by_diagram(db: Session, diagram_ids: Iterable[uuid.UUID]) -> dict
     if not ids:
         return {}
     states: dict[uuid.UUID, list[ArchitectureState]] = defaultdict(list)
-    for row in db.scalars(select(ArchitectureState).where(ArchitectureState.state_machine_diagram_id.in_(ids))):
+    for row in db.scalars(
+        select(ArchitectureState).where(ArchitectureState.state_machine_diagram_id.in_(ids)).order_by(ArchitectureState.unique_code)
+    ):
         states[row.state_machine_diagram_id].append(row)
     transitions: dict[uuid.UUID, list[ArchitectureTransition]] = defaultdict(list)
-    for t in db.scalars(select(ArchitectureTransition).where(ArchitectureTransition.state_machine_diagram_id.in_(ids))):
+    for t in db.scalars(
+        select(ArchitectureTransition).where(ArchitectureTransition.state_machine_diagram_id.in_(ids))
+        .order_by(ArchitectureTransition.sort_order, ArchitectureTransition.id)
+    ):
         transitions[t.state_machine_diagram_id].append(t)
     return {i: check(states.get(i, []), transitions.get(i, [])) for i in ids}

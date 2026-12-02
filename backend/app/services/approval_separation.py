@@ -187,7 +187,7 @@ def resolve_project_separations(db: Session, project: Project) -> list[ResolvedS
     """
     chain = get_project_chain_ids(db, project.id)
     own_rows: dict[str, dict[uuid.UUID, bool]] = {}
-    for row in db.scalars(
+    for row in db.scalars(  # query-order-ok: fills a dict keyed by type and project
         select(ProjectApprovalSeparationSetting).where(ProjectApprovalSeparationSetting.project_id.in_(chain))
     ):
         own_rows.setdefault(row.artefact_type, {})[row.project_id] = row.separate_approver
@@ -198,7 +198,7 @@ def resolve_project_separations(db: Session, project: Project) -> list[ResolvedS
     ))
     exemptions: dict[str, list[OrganizationApprovalSeparationExemption]] = {}
     if required:
-        for ex in db.scalars(
+        for ex in db.scalars(  # query-order-ok: read through any() over the exemptions
             select(OrganizationApprovalSeparationExemption).where(
                 OrganizationApprovalSeparationExemption.organization_id == project.organization_id,
                 OrganizationApprovalSeparationExemption.project_id.in_(chain),
@@ -262,7 +262,7 @@ def resolve_separation(
             chosen, source = rows[ancestor], _source(depth)
             break
     exempt = required and _exempt(
-        list(db.scalars(
+        list(db.scalars(  # query-order-ok: read through any() over the exemptions
             select(OrganizationApprovalSeparationExemption).where(
                 OrganizationApprovalSeparationExemption.organization_id == organization_id,
                 OrganizationApprovalSeparationExemption.artefact_type == artefact_type,

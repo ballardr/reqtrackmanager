@@ -111,7 +111,7 @@ def _notifications(user_id: str) -> list[Notification]:
     try:
         return list(db.scalars(select(Notification).where(
             Notification.user_id == uuid_lib.UUID(user_id), Notification.type == PROFILE_CHANGED_TYPE,
-        )))
+        ).order_by(Notification.created_at, Notification.id)))
     finally:
         db.close()
 
@@ -437,6 +437,7 @@ def _owned_by(project_id: str) -> dict[str, dict]:
     db = SessionLocal()
     try:
         out = {}
+        # query-order-ok: fills a dict keyed by profile name
         for profile in db.scalars(select(GovernanceProfile).where(GovernanceProfile.project_id == uuid_lib.UUID(project_id))):
             targets = db.scalars(select(GovernanceProfileTarget).where(GovernanceProfileTarget.profile_id == profile.id)).all()
             out[profile.name] = {

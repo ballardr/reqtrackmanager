@@ -286,7 +286,7 @@ def probe_encrypted_columns(db: Session, existing_tables: set[str]) -> dict[str,
         if table_name not in existing_tables:
             continue
         column = Base.metadata.tables[table_name].c[column_name]
-        values = db.execute(select(cast(column, String)).where(column.is_not(None))).scalars()
+        values = db.execute(select(cast(column, String)).where(column.is_not(None))).scalars()  # query-order-ok: rows are counted
         rows = bad = 0
         for value in values:
             rows += 1

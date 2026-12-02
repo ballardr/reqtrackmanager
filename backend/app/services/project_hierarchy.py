@@ -172,6 +172,7 @@ def build_project_tree(db: Session, organization_id: UUID, accessible_ids: set[U
     """
     projects = db.scalars(
         select(Project).where(Project.organization_id == organization_id, Project.id.in_(accessible_ids))
+        .order_by(Project.name, Project.id)
     ).all()
     by_id = {p.id: p for p in projects}
 

@@ -167,7 +167,7 @@ def request_extras(db: Session, requests: Sequence[EnhancementRequest]) -> Reque
     ids = [r.id for r in requests]
     if not ids:
         return extras
-    rows = db.execute(
+    rows = db.execute(  # query-order-ok: fills a count per canonical and a dict keyed by duplicate id
         select(EnhancementRequestMerge.duplicate_id, EnhancementRequestMerge.canonical_id).where(
             (EnhancementRequestMerge.duplicate_id.in_(ids)) | (EnhancementRequestMerge.canonical_id.in_(ids)),
             EnhancementRequestMerge.unmerged_at.is_(None),

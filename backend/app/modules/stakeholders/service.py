@@ -316,7 +316,7 @@ def resolve_persona_weights(
     chain = [project_id, *(p.id for p in reversed(get_ancestor_chain(db, project_id)))]
     overrides: dict[uuid.UUID, dict[uuid.UUID, float]] = {}
     if own_weights:
-        for row in db.scalars(
+        for row in db.scalars(  # query-order-ok: fills a dict keyed by persona and project
             select(ProjectPersonaWeight).where(
                 ProjectPersonaWeight.persona_id.in_(list(own_weights)), ProjectPersonaWeight.project_id.in_(chain)
             )
@@ -650,7 +650,9 @@ def _resolve_visibility(
     nearest_first = [project_id, *(p.id for p in reversed(get_ancestor_chain(db, project_id)))]
     depth = {pid: i for i, pid in enumerate(nearest_first)}
     resolved: dict[uuid.UUID, tuple[int, bool]] = {}
-    for row in db.scalars(select(override_model).where(override_model.project_id.in_(nearest_first))).all():
+    for row in db.scalars(  # query-order-ok: keeps the nearest row per record
+        select(override_model).where(override_model.project_id.in_(nearest_first))
+    ).all():
         record_id = getattr(row, record_attr)
         if record_id not in resolved or depth[row.project_id] < resolved[record_id][0]:
             resolved[record_id] = (depth[row.project_id], row.hidden)
@@ -982,7 +984,7 @@ def erase_stakeholder(db: Session, stakeholder: Stakeholder, actor: User) -> Non
     db.execute(delete(StakeholderGroupMember).where(StakeholderGroupMember.stakeholder_id == stakeholder.id))
     # The attachment rows cascade from the stakeholder; the bytes must be
     # removed explicitly, so delete the assets (their FK cascades the links).
-    for asset in db.scalars(select(FileAsset).where(FileAsset.id.in_(file_ids))).all() if file_ids else []:
+    for asset in db.scalars(select(FileAsset).where(FileAsset.id.in_(file_ids))).all() if file_ids else []:  # query-order-ok: deletes all
         delete_file(db, asset)
     db.flush()
     log_event(

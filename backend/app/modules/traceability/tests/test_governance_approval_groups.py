@@ -247,7 +247,7 @@ def test_the_review_deadline_does_not_approve_a_restricted_stage(client, admin_t
     try:
         auto_approve_overdue_stage_reviews(db)
         auto_approve_overdue_stage_reviews(db)
-        told = db.scalars(select(Notification).where(Notification.entity_id == stage)).all()
+        told = db.scalars(select(Notification).where(Notification.entity_id == stage).order_by(Notification.created_at, Notification.id)).all()
         bodies = [n.body for n in told if n.title.endswith("awaits an approver")]
     finally:
         db.close()

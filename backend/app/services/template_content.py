@@ -74,10 +74,11 @@ def copy_module_enablement(db: Session, source: Project, new_project: Project) -
         new_project: The new project (already flushed).
     """
     registry = get_module_registry()
+    # query-order-ok: each row is copied independently
     for row in db.scalars(select(ProjectModuleEnablement).where(ProjectModuleEnablement.project_id == source.id)).all():
         if row.module_key in registry and is_module_enabled(db, new_project.organization_id, row.module_key):
             db.add(ProjectModuleEnablement(project_id=new_project.id, module_key=row.module_key, enabled=row.enabled))
-    for sub in db.scalars(
+    for sub in db.scalars(  # query-order-ok: each row is copied independently
         select(ProjectModuleSubComponentEnablement).where(ProjectModuleSubComponentEnablement.project_id == source.id)
     ).all():
         state = resolve_org_subcomponent_state(db, new_project.organization_id, sub.module_key, sub.subcomponent_key)

@@ -167,6 +167,7 @@ def test_a_queued_run_is_produced_stored_and_announced(world, db):
     assert row.created_at < row.started_at  # created_at is when it was asked for
     retention = report_run_jobs.effective_retention_days(db.get(Organization, row.organization_id))
     assert abs((row.expires_at - row.finished_at) - timedelta(days=retention)) < timedelta(seconds=5)
+    # query-order-ok: exactly one row is asserted
     notes = db.scalars(select(Notification).where(Notification.entity_id == run["id"])).all()
     assert len(notes) == 1 and notes[0].type == "report_run_finished" and notes[0].title.startswith("Report ready")
 
@@ -517,6 +518,7 @@ def test_old_provenance_rows_are_deleted_and_active_ones_never(world, db):
     project, layout, queued = prepared(world)
     assert project_run(world, project, layout, format="pdf").status_code == 200  # a completed row
     old = datetime.now(UTC) - timedelta(days=get_settings().report_run_record_retention_days + 5)
+    # query-order-ok: every row is updated
     for row in db.scalars(select(GeneratedReport).where(GeneratedReport.layout_id == uuid.UUID(layout["id"]))).all():
         row.created_at = old
     db.commit()

@@ -182,7 +182,9 @@ def _target_kind(value: str) -> ProfileTargetKind:
 
 def _target_values(db: Session, profile: GovernanceProfile) -> list[dict[str, object]]:
     """The profile's targets as the audit trail records them, by project id and name."""
-    rows = list(db.scalars(select(GovernanceProfileTarget).where(GovernanceProfileTarget.profile_id == profile.id)))
+    rows = list(db.scalars(  # query-order-ok: sorted by project name below
+        select(GovernanceProfileTarget).where(GovernanceProfileTarget.profile_id == profile.id)
+    ))
     names = project_names(db, [row.project_id for row in rows])
     return sorted(
         (
@@ -203,7 +205,7 @@ def _profile_values(db: Session, profile: GovernanceProfile) -> dict[str, object
 
 def _removed_values(db: Session, profile: GovernanceProfile) -> dict[str, object]:
     """Everything that goes with a deleted profile: itself, its exemptions and every kind of policy row it owns."""
-    exemptions = list(db.scalars(
+    exemptions = list(db.scalars(  # query-order-ok: sorted by project id below
         select(GovernanceProfileExemption).where(GovernanceProfileExemption.profile_id == profile.id)
     ))
     names = project_names(db, [row.project_id for row in exemptions])

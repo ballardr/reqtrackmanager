@@ -433,7 +433,7 @@ def _descendant_org_group_ids(db: Session, group_ids: set[UUID]) -> set[UUID]:
         iterations += 1
         children = set(
             present(
-                db.scalars(
+                db.scalars(  # query-order-ok: collected into a set
                     select(OrgGroupMember.member_org_group_id).where(
                         OrgGroupMember.org_group_id.in_(frontier), OrgGroupMember.member_org_group_id.is_not(None)
                     )
@@ -459,7 +459,7 @@ def effective_org_group_member_ids(db: Session, org_group_id: UUID) -> set[UUID]
     """
     all_group_ids = {org_group_id} | _descendant_org_group_ids(db, {org_group_id})
     return set(
-        present(db.scalars(
+        present(db.scalars(  # query-order-ok: collected into a set
             select(OrgGroupMember.user_id).where(
                 OrgGroupMember.org_group_id.in_(all_group_ids), OrgGroupMember.user_id.is_not(None)
             )
@@ -497,7 +497,7 @@ def effective_project_group_member_ids(db: Session, project_group_id: UUID) -> s
         if same_org:
             all_group_ids = same_org | _descendant_org_group_ids(db, same_org)
             user_ids.update(
-                present(db.scalars(
+                present(db.scalars(  # query-order-ok: collected into a set
                     select(OrgGroupMember.user_id).where(
                         OrgGroupMember.org_group_id.in_(all_group_ids), OrgGroupMember.user_id.is_not(None)
                     )
@@ -521,7 +521,7 @@ def project_group_ids_for_user(db: Session, user_id: UUID, project_id: UUID) -> 
     (the inverse of `effective_project_group_member_ids`; same membership rules).
     """
     organization_id = db.scalar(select(Project.organization_id).where(Project.id == project_id))
-    rows = db.execute(
+    rows = db.execute(  # query-order-ok: collected into a set
         select(ProjectGroupMember.project_group_id, ProjectGroupMember.user_id, ProjectGroupMember.org_group_id,
                ProjectGroupMember.source_project_id)
         .join(ProjectGroup, ProjectGroup.id == ProjectGroupMember.project_group_id)
@@ -639,7 +639,7 @@ def _direct_effective_project_roles_by_kind_for_projects(
     if not ids:
         return result
 
-    for project_id, role in db.execute(
+    for project_id, role in db.execute(  # query-order-ok: fills sets keyed by project
         select(UserProjectRole.project_id, UserProjectRole.role).where(
             UserProjectRole.user_id == user_id, UserProjectRole.project_id.in_(ids)
         )
@@ -649,7 +649,7 @@ def _direct_effective_project_roles_by_kind_for_projects(
     # Source 2: same-project group membership, for each role the group holds (`ProjectGroupRole`).
     # Joining through the grant table yields one row per (group, granted role) pair, so a group
     # holding two roles yields two entries.
-    for project_id, role, group_id, group_name in db.execute(
+    for project_id, role, group_id, group_name in db.execute(  # query-order-ok: fills sets keyed by project
         select(ProjectGroup.project_id, ProjectGroupRole.role, ProjectGroup.id, ProjectGroup.name)
         .join(ProjectGroup, ProjectGroup.id == ProjectGroupRole.project_group_id)
         .join(ProjectGroupMember, ProjectGroupMember.project_group_id == ProjectGroup.id)
@@ -661,7 +661,7 @@ def _direct_effective_project_roles_by_kind_for_projects(
     if user_org_group_ids:
         # Defence in depth: endpoints reject cross-organisation nesting at write time, and the read
         # side also requires the org group to belong to the project's organisation.
-        for project_id, role, group_id, group_name in db.execute(
+        for project_id, role, group_id, group_name in db.execute(  # query-order-ok: fills sets keyed by project
             select(ProjectGroup.project_id, ProjectGroupRole.role, OrgGroup.id, OrgGroup.name)
             .join(ProjectGroup, ProjectGroup.id == ProjectGroupRole.project_group_id)
             .join(ProjectGroupMember, ProjectGroupMember.project_group_id == ProjectGroup.id)
@@ -677,7 +677,7 @@ def _direct_effective_project_roles_by_kind_for_projects(
 
         # Source 8: org groups holding a role on this project directly (`OrgGroupProjectRole`), not
         # nested in a `ProjectGroup`. Same cross-tenant check as above.
-        for project_id, role, group_id, group_name in db.execute(
+        for project_id, role, group_id, group_name in db.execute(  # query-order-ok: fills sets keyed by project
             select(OrgGroupProjectRole.project_id, OrgGroupProjectRole.role, OrgGroup.id, OrgGroup.name)
             .join(OrgGroup, OrgGroup.id == OrgGroupProjectRole.org_group_id)
             .join(Project, Project.id == OrgGroupProjectRole.project_id)
@@ -692,7 +692,7 @@ def _direct_effective_project_roles_by_kind_for_projects(
     # Source 7: project-referencing group members ("this group = that other project's direct
     # members"): one hop only, via `_direct_project_member_ids_base`, so it never recurses.
     SourceProject = aliased(Project)
-    project_ref_rows = db.execute(
+    project_ref_rows = db.execute(  # query-order-ok: fills sets keyed by project
         select(ProjectGroup.project_id, ProjectGroupRole.role, ProjectGroupMember.source_project_id)
         .join(ProjectGroup, ProjectGroup.id == ProjectGroupRole.project_group_id)
         .join(ProjectGroupMember, ProjectGroupMember.project_group_id == ProjectGroup.id)
@@ -711,7 +711,7 @@ def _direct_effective_project_roles_by_kind_for_projects(
         if user_id in member_cache[source_id]:
             result[project_id]["direct_project_ref"].add(ProjectRole(role))
 
-    for project_id, visibility, organization_id in db.execute(
+    for project_id, visibility, organization_id in db.execute(  # query-order-ok: fills sets keyed by project
         select(Project.id, Project.visibility, Project.organization_id).where(Project.id.in_(ids))
     ).all():
         if visibility == ProjectVisibility.ORG_WIDE and get_effective_org_roles(db, user_id, organization_id):
@@ -762,7 +762,7 @@ def _project_inheritance_row(db: Session, project_id: UUID):
     """`(parent_project_id, role_inheritance_mode, role_inheritance_filter_role)`
     for one project, or None — memoized inside `memoize_user_lookups` and
     preloaded in bulk by `prefetch_project_roles`."""
-    return _memoized(("inheritance_row", project_id), lambda: db.execute(
+    return _memoized(("inheritance_row", project_id), lambda: db.execute(  # query-order-ok: unique key (project id)
         select(Project.parent_project_id, Project.role_inheritance_mode, Project.role_inheritance_filter_role)
         .where(Project.id == project_id)
     ).first())
@@ -850,7 +850,7 @@ def _direct_project_member_ids_base(db: Session, project_id: UUID) -> set[UUID]:
         db.scalars(select(UserProjectRole.user_id).where(UserProjectRole.project_id == project_id)).all()
     )
     user_ids.update(
-        present(db.scalars(
+        present(db.scalars(  # query-order-ok: collected into a set
             select(ProjectGroupMember.user_id)
             .join(ProjectGroup, ProjectGroup.id == ProjectGroupMember.project_group_id)
             .join(ProjectGroupRole, ProjectGroupRole.project_group_id == ProjectGroup.id)
@@ -858,7 +858,7 @@ def _direct_project_member_ids_base(db: Session, project_id: UUID) -> set[UUID]:
         ).all())
     )
     nested_org_group_ids = set(present(
-        db.scalars(
+        db.scalars(  # query-order-ok: collected into a set
             select(ProjectGroupMember.org_group_id)
             .join(ProjectGroup, ProjectGroup.id == ProjectGroupMember.project_group_id)
             .join(ProjectGroupRole, ProjectGroupRole.project_group_id == ProjectGroup.id)
@@ -868,7 +868,7 @@ def _direct_project_member_ids_base(db: Session, project_id: UUID) -> set[UUID]:
     if nested_org_group_ids:
         all_org_group_ids = nested_org_group_ids | _descendant_org_group_ids(db, nested_org_group_ids)
         user_ids.update(
-            present(db.scalars(
+            present(db.scalars(  # query-order-ok: collected into a set
                 select(OrgGroupMember.user_id).where(
                     OrgGroupMember.org_group_id.in_(all_org_group_ids), OrgGroupMember.user_id.is_not(None)
                 )
@@ -887,7 +887,7 @@ def _direct_project_member_ids_base(db: Session, project_id: UUID) -> set[UUID]:
     if direct_role_group_ids:
         all_direct_role_group_ids = direct_role_group_ids | _descendant_org_group_ids(db, direct_role_group_ids)
         user_ids.update(
-            present(db.scalars(
+            present(db.scalars(  # query-order-ok: collected into a set
                 select(OrgGroupMember.user_id).where(
                     OrgGroupMember.org_group_id.in_(all_direct_role_group_ids), OrgGroupMember.user_id.is_not(None)
                 )
@@ -916,7 +916,7 @@ def _direct_project_member_ids(db: Session, project_id: UUID) -> set[UUID]:
     user_ids = _direct_project_member_ids_base(db, project_id)
     SourceProject = aliased(Project)
     source_ids = set(present(
-        db.scalars(
+        db.scalars(  # query-order-ok: collected into a set
             select(ProjectGroupMember.source_project_id)
             .join(ProjectGroup, ProjectGroup.id == ProjectGroupMember.project_group_id)
             .join(Project, Project.id == ProjectGroup.project_id)
@@ -953,7 +953,7 @@ def _direct_project_role_holder_ids(db: Session, project_id: UUID, role: Project
         ).all()
     )
     user_ids.update(
-        present(db.scalars(
+        present(db.scalars(  # query-order-ok: collected into a set
             select(ProjectGroupMember.user_id)
             .join(ProjectGroup, ProjectGroup.id == ProjectGroupMember.project_group_id)
             .join(ProjectGroupRole, ProjectGroupRole.project_group_id == ProjectGroup.id)
@@ -964,7 +964,7 @@ def _direct_project_role_holder_ids(db: Session, project_id: UUID, role: Project
         ).all())
     )
     nested_org_group_ids = set(present(
-        db.scalars(
+        db.scalars(  # query-order-ok: collected into a set
             select(ProjectGroupMember.org_group_id)
             .join(ProjectGroup, ProjectGroup.id == ProjectGroupMember.project_group_id)
             .join(ProjectGroupRole, ProjectGroupRole.project_group_id == ProjectGroup.id)
@@ -977,7 +977,7 @@ def _direct_project_role_holder_ids(db: Session, project_id: UUID, role: Project
     if nested_org_group_ids:
         all_org_group_ids = nested_org_group_ids | _descendant_org_group_ids(db, nested_org_group_ids)
         user_ids.update(
-            present(db.scalars(
+            present(db.scalars(  # query-order-ok: collected into a set
                 select(OrgGroupMember.user_id).where(
                     OrgGroupMember.org_group_id.in_(all_org_group_ids), OrgGroupMember.user_id.is_not(None)
                 )
@@ -1001,7 +1001,7 @@ def _direct_project_role_holder_ids(db: Session, project_id: UUID, role: Project
     if direct_role_group_ids:
         all_direct_role_group_ids = direct_role_group_ids | _descendant_org_group_ids(db, direct_role_group_ids)
         user_ids.update(
-            present(db.scalars(
+            present(db.scalars(  # query-order-ok: collected into a set
                 select(OrgGroupMember.user_id).where(
                     OrgGroupMember.org_group_id.in_(all_direct_role_group_ids), OrgGroupMember.user_id.is_not(None)
                 )
@@ -1013,7 +1013,7 @@ def _direct_project_role_holder_ids(db: Session, project_id: UUID, role: Project
     # direction as `_direct_project_member_ids`'s own third arm.
     SourceProject = aliased(Project)
     project_ref_source_ids = set(
-        present(db.scalars(
+        present(db.scalars(  # query-order-ok: collected into a set
             select(ProjectGroupMember.source_project_id)
             .join(ProjectGroup, ProjectGroup.id == ProjectGroupMember.project_group_id)
             .join(ProjectGroupRole, ProjectGroupRole.project_group_id == ProjectGroup.id)
@@ -1051,7 +1051,7 @@ def _forward_contributed_member_ids(db: Session, project_id: UUID) -> set[UUID]:
     iterations = 0
     while iterations < _PROJECT_INHERITANCE_ITERATION_CAP:
         iterations += 1
-        row = db.execute(
+        row = db.execute(  # query-order-ok: unique key (project id)
             select(Project.parent_project_id, Project.role_inheritance_mode, Project.role_inheritance_filter_role)
             .where(Project.id == current_id)
         ).first()
@@ -1138,6 +1138,7 @@ def _member_source_rows(
                 Project.organization_id == OwnerProject.organization_id,
                 ProjectMemberSource.source_project_id != ProjectMemberSource.project_id,
             )
+            .order_by(ProjectMemberSource.created_at, ProjectMemberSource.id)
         ).all()
         if source_project_id is not None  # always true: the join above matched it to a project
     ]
@@ -1186,7 +1187,7 @@ def _direct_project_roles_excluding_org_wide(db: Session, user_id: UUID, project
     )
     roles.update(
         ProjectRole(r)
-        for r in db.scalars(
+        for r in db.scalars(  # query-order-ok: collected into a set
             select(ProjectGroupRole.role)
             .join(ProjectGroup, ProjectGroup.id == ProjectGroupRole.project_group_id)
             .join(ProjectGroupMember, ProjectGroupMember.project_group_id == ProjectGroup.id)
@@ -1197,7 +1198,7 @@ def _direct_project_roles_excluding_org_wide(db: Session, user_id: UUID, project
     if user_org_group_ids:
         roles.update(
             ProjectRole(r)
-            for r in db.scalars(
+            for r in db.scalars(  # query-order-ok: collected into a set
                 select(ProjectGroupRole.role)
                 .join(ProjectGroup, ProjectGroup.id == ProjectGroupRole.project_group_id)
                 .join(ProjectGroupMember, ProjectGroupMember.project_group_id == ProjectGroup.id)
@@ -1214,7 +1215,7 @@ def _direct_project_roles_excluding_org_wide(db: Session, user_id: UUID, project
         # cross-tenant check above, so a `MIRROR_ALL` member-source row mirrors this mechanism's roles too.
         roles.update(
             ProjectRole(r)
-            for r in db.scalars(
+            for r in db.scalars(  # query-order-ok: collected into a set
                 select(OrgGroupProjectRole.role)
                 .join(OrgGroup, OrgGroup.id == OrgGroupProjectRole.org_group_id)
                 .join(Project, Project.id == OrgGroupProjectRole.project_id)
@@ -1294,7 +1295,7 @@ def _group_forward_inherited_roles(db: Session, org_group_id: UUID, project_id: 
     iterations = 0
     while iterations < _PROJECT_INHERITANCE_ITERATION_CAP:
         iterations += 1
-        row = db.execute(
+        row = db.execute(  # query-order-ok: unique key (project id)
             select(Project.parent_project_id, Project.role_inheritance_mode, Project.role_inheritance_filter_role)
             .where(Project.id == current_id)
         ).first()
@@ -1492,7 +1493,7 @@ def _direct_project_managers(db: Session, project_id: UUID) -> set[UUID]:
         ).all()
     )
     manager_ids.update(
-        present(db.scalars(
+        present(db.scalars(  # query-order-ok: collected into a set
             select(ProjectGroupMember.user_id)
             .join(ProjectGroup, ProjectGroup.id == ProjectGroupMember.project_group_id)
             .join(ProjectGroupRole, ProjectGroupRole.project_group_id == ProjectGroup.id)
@@ -1545,7 +1546,7 @@ def get_effective_project_managers(
     iterations = 0
     while iterations < _PROJECT_INHERITANCE_ITERATION_CAP:
         iterations += 1
-        row = db.execute(
+        row = db.execute(  # query-order-ok: unique key (project id)
             select(Project.parent_project_id, Project.role_inheritance_mode, Project.role_inheritance_filter_role)
             .where(Project.id == current_id)
         ).first()
@@ -1699,7 +1700,7 @@ def get_project_users_by_role(db: Session, project_id: UUID, role: ProjectRole) 
     iterations = 0
     while iterations < _PROJECT_INHERITANCE_ITERATION_CAP:
         iterations += 1
-        row = db.execute(
+        row = db.execute(  # query-order-ok: unique key (project id)
             select(Project.parent_project_id, Project.role_inheritance_mode, Project.role_inheritance_filter_role)
             .where(Project.id == current_id)
         ).first()
@@ -1823,7 +1824,7 @@ def get_effective_project_members_with_provenance(db: Session, project_id: UUID)
     iterations = 0
     while iterations < _PROJECT_INHERITANCE_ITERATION_CAP:
         iterations += 1
-        row = db.execute(
+        row = db.execute(  # query-order-ok: unique key (project id)
             select(Project.parent_project_id, Project.role_inheritance_mode, Project.role_inheritance_filter_role)
             .where(Project.id == current_id)
         ).first()
@@ -2657,12 +2658,12 @@ def module_role_holder_ids(db: Session, project_id: UUID, module_key: str, role_
         UserModuleRole.module_key == module_key, UserModuleRole.role_key == role_key,
         UserModuleRole.project_id == project_id,
     )))
-    for org_group_id in db.scalars(select(GroupModuleRole.org_group_id).where(
+    for org_group_id in db.scalars(select(GroupModuleRole.org_group_id).where(  # query-order-ok: unions members into a set
         GroupModuleRole.module_key == module_key, GroupModuleRole.role_key == role_key,
         GroupModuleRole.project_id == project_id,
     )):
         holders |= effective_org_group_member_ids(db, org_group_id)
-    for group_id in db.scalars(
+    for group_id in db.scalars(  # query-order-ok: unions members into a set
         select(ProjectGroupModuleRole.project_group_id)
         .join(ProjectGroup, ProjectGroup.id == ProjectGroupModuleRole.project_group_id)
         .where(

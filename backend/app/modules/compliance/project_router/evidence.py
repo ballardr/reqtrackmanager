@@ -175,7 +175,11 @@ def list_evidence(
 
     def rows_for(pid: UUID) -> list:
         """This endpoint's rows for one project of the scope."""
-        evidence_rows = db.scalars(select(ComplianceEvidence).where(ComplianceEvidence.project_id == pid)).all()
+        evidence_rows = db.scalars(
+            select(ComplianceEvidence)
+            .where(ComplianceEvidence.project_id == pid)
+            .order_by(ComplianceEvidence.unique_code, ComplianceEvidence.id)
+        ).all()
         evidence_rows = tag_filter.keep(db, pid, "compliance_evidence", evidence_rows)
         return build_evidence_outs(db, list(evidence_rows))
 
@@ -475,6 +479,7 @@ def list_evidence_files(
         select(FileAsset)
         .join(ComplianceEvidenceFile, ComplianceEvidenceFile.file_id == FileAsset.id)
         .where(ComplianceEvidenceFile.evidence_id == evidence.id)
+        .order_by(ComplianceEvidenceFile.created_at, FileAsset.id)
     ).all()
 
 

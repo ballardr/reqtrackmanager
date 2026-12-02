@@ -823,6 +823,7 @@ def resolve_effective_pain_point_types(db: Session, project_id: uuid.UUID, organ
     org_types = db.scalars(
         select(PainPointTypeDefinition)
         .where(PainPointTypeDefinition.organization_id == organization_id, PainPointTypeDefinition.is_active.is_(True))
+        .order_by(PainPointTypeDefinition.sort_order, PainPointTypeDefinition.name, PainPointTypeDefinition.id)
     ).all()
     overrides = {
         row.org_type_id: row
@@ -835,7 +836,7 @@ def resolve_effective_pain_point_types(db: Session, project_id: uuid.UUID, organ
     local_rows = db.scalars(
         select(ProjectPainPointType).where(
             ProjectPainPointType.project_id == project_id, ProjectPainPointType.org_type_id.is_(None)
-        )
+        ).order_by(ProjectPainPointType.created_at, ProjectPainPointType.id)
     ).all()
 
     hidden = definition_suppression.get_suppressed_ids(db, project_id, PAIN_POINT_TYPE_KIND)

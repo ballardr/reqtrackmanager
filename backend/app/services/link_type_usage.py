@@ -193,10 +193,13 @@ def _artefact_project_ids(db: Session, ends: set[tuple[str, uuid.UUID]]) -> dict
     for artefact_type, ids in by_type.items():
         rows: Sequence[tuple[uuid.UUID, uuid.UUID | None]]
         if artefact_type == ArtefactType.REQUIREMENT.value:
+            # query-order-ok: fills a dict keyed by id
             rows = db.execute(select(Requirement.id, Requirement.project_id).where(Requirement.id.in_(ids))).tuples().all()
         elif artefact_type == ArtefactType.REQUIREMENT_ACTION.value:
+            # query-order-ok: fills a dict keyed by id
             rows = db.execute(select(RequirementAction.id, RequirementAction.project_id).where(RequirementAction.id.in_(ids))).tuples().all()
         elif artefact_type == ArtefactType.CHANGE_REQUEST.value:
+            # query-order-ok: fills a dict keyed by id
             rows = db.execute(select(ChangeRequest.id, ChangeRequest.project_id).where(ChangeRequest.id.in_(ids))).tuples().all()
         else:
             rows = []
@@ -411,6 +414,7 @@ def compute_usage(
         HTTPException: 404 if the type is not in the organisation at this scope.
     """
     link_type = _get_link_type(db, organization_id, link_type_id, project)
+    # query-order-ok: links are counted and grouped into sets
     links = list(db.scalars(select(ArtefactLink).where(ArtefactLink.link_type_id == link_type_id)).all())
     owner_id = project.id if project is not None else None
     project_count: int | None = None
@@ -505,7 +509,8 @@ def delete_link_type(
         if org_wide <= 1:
             raise HTTPException(status.HTTP_409_CONFLICT, "An organisation must always have at least one requirement link type.")
 
-    links = list(db.scalars(select(ArtefactLink).where(ArtefactLink.link_type_id == link_type_id)).all())
+    links = list(db.scalars(select(ArtefactLink).where(ArtefactLink.link_type_id == link_type_id)
+                                .order_by(ArtefactLink.created_at, ArtefactLink.id)).all())
     link_projects = _link_projects(db, links) if links else {}
 
     parents = _project_parents(db, organization_id)
@@ -655,7 +660,7 @@ def _pending_change_request_rows(db: Session, link_type_id: uuid.UUID) -> list[_
     """Every link proposed on a change request (open or historic) that names the type, with its project."""
     return [
         _PendingRow(row.id, row.project_id, row.status in _PENDING_STATUSES)
-        for row in db.execute(
+        for row in db.execute(  # query-order-ok: rows are counted and filtered per project
             select(ChangeRequestProposedLink.id, ChangeRequest.project_id, ChangeRequest.status)
             .join(ChangeRequestVersion, ChangeRequestVersion.id == ChangeRequestProposedLink.change_request_version_id)
             .join(ChangeRequest, ChangeRequest.id == ChangeRequestVersion.change_request_id)

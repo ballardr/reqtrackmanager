@@ -155,7 +155,7 @@ def _resolve(rows_by_tier: list[tuple[Source, list[ReportPlacement]]]) -> dict[s
 
 def resolve_for_organization(db: Session, organization_id: uuid.UUID) -> dict[str, Resolved]:
     """The organisation tier's placements by key."""
-    rows = db.scalars(
+    rows = db.scalars(  # query-order-ok: one row per key; fills dicts keyed by key
         select(ReportPlacement).where(ReportPlacement.organization_id == organization_id, ReportPlacement.project_id.is_(None))
     ).all()
     return _resolve([("organization", list(rows))])
@@ -164,7 +164,7 @@ def resolve_for_organization(db: Session, organization_id: uuid.UUID) -> dict[st
 def resolve_for_project(db: Session, project: Project) -> dict[str, Resolved]:
     """A project's placements layered over its ancestors' and the organisation's, nearest first."""
     chain = get_project_chain_ids(db, project.id)  # the project, then its parent ... the root
-    rows = db.scalars(
+    rows = db.scalars(  # query-order-ok: one row per key per tier; fills dicts keyed by key
         select(ReportPlacement).where(
             ReportPlacement.organization_id == project.organization_id,
             (ReportPlacement.project_id.is_(None)) | (ReportPlacement.project_id.in_(chain)),
@@ -303,7 +303,7 @@ def set_placement(
         new_folder = None if folder is None else clean_folder(folder)
     except ValueError as exc:
         raise PlacementError(str(exc)) from exc
-    row = db.scalars(
+    row = db.scalars(  # query-order-ok: unique key (owner, report key)
         select(ReportPlacement).where(
             ReportPlacement.organization_id == organization_id, ReportPlacement.report_key == key,
             ReportPlacement.project_id.is_(None) if project_id is None else ReportPlacement.project_id == project_id,

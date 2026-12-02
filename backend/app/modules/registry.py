@@ -133,7 +133,9 @@ def prefetch_project_module_state(db: Session, project_ids: Collection[uuid.UUID
     from app.models.module import ProjectModuleEnablement, ProjectModuleSubComponentEnablement
     from app.models.project import Project
 
-    for project_id, organization_id in db.execute(select(Project.id, Project.organization_id).where(Project.id.in_(ids))).all():
+    for project_id, organization_id in db.execute(  # query-order-ok: fills a memo keyed by project
+        select(Project.id, Project.organization_id).where(Project.id.in_(ids))
+    ).all():
         memo[("_project_organization_id", (project_id,), ())] = organization_id
     module_rows = {
         (row.project_id, row.module_key): row
@@ -3578,7 +3580,7 @@ def _project_ids_without_row(db: Session, organization_id: uuid.UUID, row_model,
 
     has_row = select(row_model.project_id).where(*(getattr(row_model, k) == v for k, v in row_filters.items()))
     return list(
-        db.scalars(
+        db.scalars(  # query-order-ok: callers insert one row per project, so order has no effect
             select(Project.id).where(Project.organization_id == organization_id, Project.id.not_in(has_row))
         )
     )

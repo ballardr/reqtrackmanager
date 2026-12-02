@@ -473,7 +473,7 @@ def list_system_users(
         cutoff = datetime.now(UTC) - timedelta(days=stale_since_days)
         query = query.where((User.last_login_at.is_(None)) | (User.last_login_at < cutoff))
 
-    users = list(db.scalars(query).all())
+    users = list(db.scalars(query.order_by(User.email)).all())
     if search:
         needle = search.lower()
         users = [u for u in users if needle in u.display_name.lower() or needle in u.email.lower()]
@@ -513,7 +513,9 @@ def list_system_users(
     server_roles_by_user: dict[UUID, list[ServerRole]] = {}
     if user_ids:
         for user_id, role in db.execute(
-            select(UserServerRole.user_id, UserServerRole.role).where(UserServerRole.user_id.in_(user_ids))
+            select(UserServerRole.user_id, UserServerRole.role)
+            .where(UserServerRole.user_id.in_(user_ids))
+            .order_by(UserServerRole.user_id, UserServerRole.role)
         ).all():
             server_roles_by_user.setdefault(user_id, []).append(role)
     org_ids_by_user, org_names_by_id, group_names_by_user = lookups if lookups is not None else _directory_lookups(db, user_ids)
@@ -550,7 +552,7 @@ def _directory_lookups(
     """
     org_ids_by_user: dict[UUID, set[UUID]] = {}
     if user_ids:
-        for user_id, organization_id in db.execute(
+        for user_id, organization_id in db.execute(  # query-order-ok: collects organisation ids into a set per user
             select(UserOrgRole.user_id, UserOrgRole.organization_id)
             .where(UserOrgRole.user_id.in_(user_ids))
             .distinct()

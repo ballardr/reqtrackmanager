@@ -348,7 +348,7 @@ def _linked_titles(
     out: dict[UUID, list[tuple[str, UUID]]] = {}
     if not ids:
         return out
-    for source_id, target_type, target_id in db.execute(
+    for source_id, target_type, target_id in db.execute(  # query-order-ok: `_titled_links` sorts by type and title
         select(ArtefactLink.source_id, ArtefactLink.target_type, ArtefactLink.target_id)
         .join(RequirementLinkTypeDefinition, RequirementLinkTypeDefinition.id == ArtefactLink.link_type_id)
         .where(
@@ -397,7 +397,9 @@ def _add_requesters_and_merges(
     requested_by = _linked_titles(db, project, ids, REQUESTED_BY_FORWARD, REQUESTER_TYPES)
     addresses = _linked_titles(db, project, ids, ADDRESSES_FORWARD, (PAIN_POINT_TYPE,))
     informed: dict[UUID, list[EnhancementRequestInformed]] = {}
-    for row in db.scalars(select(EnhancementRequestInformed).where(EnhancementRequestInformed.request_id.in_(ids))) if ids else ():
+    for row in db.scalars(  # query-order-ok: the exported `informed` list is sorted by type and title
+        select(EnhancementRequestInformed).where(EnhancementRequestInformed.request_id.in_(ids))
+    ) if ids else ():
         informed.setdefault(row.request_id, []).append(row)
     wanted: dict[str, set[UUID]] = {}
     for linked in (requested_by, addresses):

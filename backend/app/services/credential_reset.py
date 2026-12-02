@@ -225,6 +225,7 @@ def redeem_token(db: Session, raw_token: str, new_password: str) -> User:
 
 def _branding_organization_id(db: Session, user: User) -> uuid.UUID | None:
     """The organisation whose branding the email uses: the user's only organisation, else the platform's."""
+    # query-order-ok: read only when exactly one organisation exists
     org_ids = list(db.scalars(select(UserOrgRole.organization_id).where(UserOrgRole.user_id == user.id).distinct()))
     return org_ids[0] if len(org_ids) == 1 else None
 

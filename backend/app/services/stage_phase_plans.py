@@ -90,7 +90,8 @@ def set_lead_days(db: Session, project: Project, days: int | None, actor_id: uui
 
 def project_plans(db: Session, project: Project) -> list[StagePhasePlan]:
     """Every plan row of the project, in one query."""
-    return list(db.scalars(select(StagePhasePlan).where(StagePhasePlan.project_id == project.id)).all())
+    return list(db.scalars(select(StagePhasePlan).where(StagePhasePlan.project_id == project.id)
+                                .order_by(StagePhasePlan.created_at, StagePhasePlan.id)).all())
 
 
 def _find(db: Session, stage_id: uuid.UUID, component_id: uuid.UUID | None, phase_id: uuid.UUID) -> StagePhasePlan | None:
@@ -422,7 +423,7 @@ def _phase_pending_reminders(db: Session) -> list[ReviewReminder]:
                 StagePhasePlan.expected_from.is_not(None) & (StagePhasePlan.upcoming_notified_for.is_distinct_from(StagePhasePlan.expected_from)),
                 StagePhasePlan.expected_to.is_not(None) & (StagePhasePlan.overdue_notified_for.is_distinct_from(StagePhasePlan.expected_to)),
             ),
-        )
+        ).order_by(StagePhasePlan.created_at, StagePhasePlan.id)
     ).all())
     reminders: list[ReviewReminder] = []
     for item in scheduled_phases(db, rows, skip_archived=True):

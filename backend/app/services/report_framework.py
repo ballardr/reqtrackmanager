@@ -432,11 +432,11 @@ def readable_projects(
         candidate_ids = {root_project.id}
         if include_children:
             candidate_ids |= get_descendant_project_ids(db, root_project.id)
-        candidates = list(db.scalars(
+        candidates = list(db.scalars(  # query-order-ok: sorted by name below
             select(Project).where(Project.id.in_(candidate_ids), Project.organization_id == organization.id)
         ).all())
     else:
-        candidates = list(db.scalars(select(Project).where(Project.organization_id == organization.id)).all())
+        candidates = list(db.scalars(select(Project).where(Project.organization_id == organization.id)).all())  # query-order-ok: sorted by name below
     with memoize_user_lookups():
         prefetch_project_roles(db, user.id, [p.id for p in candidates])
         readable = [
@@ -472,7 +472,7 @@ def scope_projects(
     """
     if root_project is None and definition.org_scope == "all_org_projects":
         projects = [
-            p for p in db.scalars(select(Project).where(Project.organization_id == organization.id)).all()
+            p for p in db.scalars(select(Project).where(Project.organization_id == organization.id)).all()  # query-order-ok: sorted by name below
             if session_may_reach_project(db, p.id)  # a token limited to some projects does not cover the others
         ]
         return sorted(projects, key=lambda p: (p.name.lower(), str(p.id)))

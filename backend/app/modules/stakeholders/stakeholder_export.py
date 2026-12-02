@@ -149,7 +149,7 @@ def _export_groups(
     wanted = [g for g in universe.values() if g.scope == scope]
     members_of: dict[UUID, list[UUID]] = {g.id: [] for g in wanted}
     if wanted:
-        for group_id, stakeholder_id in db.execute(
+        for group_id, stakeholder_id in db.execute(  # query-order-ok: member names are sorted below
             select(StakeholderGroupMember.group_id, StakeholderGroupMember.stakeholder_id)
             .where(StakeholderGroupMember.group_id.in_(list(members_of)))
         ):
@@ -399,7 +399,10 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
         stakeholders_json.append(entry)
 
     types_json = []
-    own_rows = list(db.scalars(select(ProjectStakeholderType).where(ProjectStakeholderType.project_id == project.id)))
+    own_rows = list(db.scalars(
+        select(ProjectStakeholderType).where(ProjectStakeholderType.project_id == project.id)
+        .order_by(ProjectStakeholderType.created_at, ProjectStakeholderType.id)
+    ))
     own_org_ids = {r.org_type_id for r in own_rows if r.org_type_id is not None}
     own_org_types = {
         t.id: t for t in db.scalars(select(StakeholderTypeDefinition).where(StakeholderTypeDefinition.id.in_(own_org_ids)))
@@ -413,6 +416,7 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
     visibility_json = []
     for visibility_row in db.scalars(
         select(ProjectStakeholderVisibility).where(ProjectStakeholderVisibility.project_id == project.id)
+        .order_by(ProjectStakeholderVisibility.created_at, ProjectStakeholderVisibility.id)
     ):
         target = db.get(Stakeholder, visibility_row.stakeholder_id)
         if target is not None and target.scope == StakeholderScope.ORGANIZATION:

@@ -58,9 +58,9 @@ def list_required_action_assessments(
     """Lists this requirement's required-action assessments (§6/§25)."""
     _project_compliance, pcr = _get_pcr_or_404(db, project_id, project_compliance_id, pcr_id)
     return assessments_to_out(db, db.scalars(
-        select(ComplianceRequiredActionAssessment).where(
-            ComplianceRequiredActionAssessment.project_compliance_requirement_id == pcr.id
-        )
+        select(ComplianceRequiredActionAssessment)
+        .where(ComplianceRequiredActionAssessment.project_compliance_requirement_id == pcr.id)
+        .order_by(ComplianceRequiredActionAssessment.created_at, ComplianceRequiredActionAssessment.id)
     ).all())
 
 
@@ -193,5 +193,9 @@ def list_required_action_assessment_evidence(
     evidence_ids = [link.source_id for link in links if link.source_type == ARTEFACT_TYPE_EVIDENCE]
     if not evidence_ids:
         return []
-    evidence_rows = db.scalars(select(ComplianceEvidence).where(ComplianceEvidence.id.in_(evidence_ids))).all()
+    evidence_rows = db.scalars(
+        select(ComplianceEvidence)
+        .where(ComplianceEvidence.id.in_(evidence_ids))
+        .order_by(ComplianceEvidence.unique_code, ComplianceEvidence.id)
+    ).all()
     return build_evidence_outs(db, list(evidence_rows))

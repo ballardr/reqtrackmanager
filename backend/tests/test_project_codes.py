@@ -193,7 +193,7 @@ def test_code_may_be_changed_only_under_manual_assignment(client, admin_in_new_o
     assert patch("A-B").status_code == 400
 
     with SessionLocal() as db:
-        events = db.scalars(select(AuditEvent).where(AuditEvent.action == "code_changed")).all()
+        events = db.scalars(select(AuditEvent).where(AuditEvent.action == "code_changed").order_by(AuditEvent.created_at, AuditEvent.id)).all()
     assert [e.detail for e in events] == [{"from": project["code"], "to": "NEWC"}]
 
 
@@ -236,7 +236,9 @@ def test_policy_change_is_audited(client, admin_in_new_org):
     org, token = admin_in_new_org
     _put_policy(client, token, org["id"], assignment="manual")
     with SessionLocal() as db:
-        events = db.scalars(select(AuditEvent).where(AuditEvent.action == "code_policy_updated")).all()
+        events = db.scalars(
+            select(AuditEvent).where(AuditEvent.action == "code_policy_updated").order_by(AuditEvent.created_at, AuditEvent.id)
+        ).all()
     assert len(events) == 1
     assert events[0].detail["assignment"] == "manual"
 
@@ -275,7 +277,7 @@ def test_locked_codes_refuse_a_project_manager_but_not_an_organisation_administr
     assert changed.status_code == 200
     assert changed.json()["code"] == "NEWC"
     with SessionLocal() as db:
-        events = db.scalars(select(AuditEvent).where(AuditEvent.action == "code_changed")).all()
+        events = db.scalars(select(AuditEvent).where(AuditEvent.action == "code_changed").order_by(AuditEvent.created_at, AuditEvent.id)).all()
     assert [e.detail for e in events] == [{"from": project["code"], "to": "NEWC"}]
 
 
@@ -324,7 +326,9 @@ def test_locking_is_an_organisation_administrator_action_and_is_audited(client, 
 
     assert _put_policy(client, token, org["id"], assignment="manual", locked=True).status_code == 200
     with SessionLocal() as db:
-        events = db.scalars(select(AuditEvent).where(AuditEvent.action == "code_policy_updated")).all()
+        events = db.scalars(
+            select(AuditEvent).where(AuditEvent.action == "code_policy_updated").order_by(AuditEvent.created_at, AuditEvent.id)
+        ).all()
     assert [e.detail["locked"] for e in events] == [True]
 
 

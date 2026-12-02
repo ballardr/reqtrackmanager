@@ -75,7 +75,7 @@ def resolve_project_snippets(db: Session, project: Project) -> list[ScopedSnippe
         within a tier by name. A farther snippet whose name a nearer one already uses is left out.
     """
     chain = get_project_chain_ids(db, project.id)  # the project itself first, then its parent ... the root
-    rows = list(db.scalars(
+    rows = list(db.scalars(  # query-order-ok: sorted below
         select(SavedReportSnippet).where(
             SavedReportSnippet.organization_id == project.organization_id,
             (SavedReportSnippet.project_id.in_(chain)) | (SavedReportSnippet.project_id.is_(None)),

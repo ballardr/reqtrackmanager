@@ -83,6 +83,7 @@ def auto_approve_overdue_stage_reviews(db: Session) -> None:
             ProjectStage.review_deadline.is_not(None),
             ProjectStage.review_deadline <= now,
         )
+        .order_by(ProjectStage.review_deadline, ProjectStage.id)
     ).all()
 
     for stage in overdue_stages:
@@ -271,7 +272,7 @@ def complete_stage(
             query = query.where(Requirement.component_id == component_id)
         elif tracked := tracked_component_ids(db, project, stage):
             query = query.where(Requirement.component_id.not_in(tracked))
-        targeting = db.scalars(query).all()
+        targeting = db.scalars(query).all()  # query-order-ok: each requirement is completed independently
         # Sets the completion overlay directly (C-G-11), as `routers.requirements.complete_requirement` does: a
         # cascaded stage completion changes no content, so it creates no `RequirementVersion`.
         for requirement in targeting:
@@ -288,6 +289,7 @@ def _deadline_stages(db: Session, *where: ColumnElement[bool]) -> list[ProjectSt
     return list(db.scalars(
         select(ProjectStage).join(StageWorkflowPhase, StageWorkflowPhase.id == ProjectStage.phase_id)
         .where(StageWorkflowPhase.kind == StagePhaseKind.REVIEW, ProjectStage.review_deadline.is_not(None), *where)
+        .order_by(ProjectStage.review_deadline, ProjectStage.id)
     ).all())
 
 
@@ -321,6 +323,7 @@ def _stage_review_pending(db: Session) -> list[ReviewReminder]:
 
 def _stage_review_mark(db: Session, marks: Sequence[ReminderMark], when: datetime) -> None:
     """Records the reminders sent by stamping the deadline date each was sent for."""
+    # query-order-ok: each stage is stamped independently
     for stage in db.scalars(select(ProjectStage).where(ProjectStage.id.in_({m.artefact_id for m in marks}))).all():
         stage.review_deadline_reminded_for = next(m.due_on for m in marks if m.artefact_id == stage.id)
     db.flush()

@@ -180,7 +180,8 @@ def export_component_phases(
     db: Session, project: Project, components: list[ProjectComponent], stages: list[ProjectStage],
 ) -> dict[str, Any]:
     """The project's component-phases switch and every stored track, as `project.json` sections."""
-    rows = list(db.scalars(select(ComponentStageState).where(ComponentStageState.project_id == project.id)).all())
+    rows = list(db.scalars(select(ComponentStageState).where(ComponentStageState.project_id == project.id)
+                         .order_by(ComponentStageState.created_at, ComponentStageState.id)).all())
     prefix = {c.id: c.prefix for c in components}
     stage_name = {s.id: s.name for s in stages}
     workflow_ids, phase_ids = {r.workflow_id for r in rows}, {r.phase_id for r in rows}
@@ -254,7 +255,8 @@ def export_phase_schedule(
     stage_name = {s.id: s.name for s in stages}
     phase_ids: set[uuid.UUID] = set()
     rows = [
-        r for r in db.scalars(select(StagePhasePlan).where(StagePhasePlan.project_id == project.id)).all()
+        r for r in db.scalars(select(StagePhasePlan).where(StagePhasePlan.project_id == project.id)
+                                   .order_by(StagePhasePlan.created_at, StagePhasePlan.id)).all()
         if r.stage_id in stage_name and (r.component_id is None or r.component_id in prefix)
     ]
     phase_ids = {r.phase_id for r in rows}

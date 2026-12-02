@@ -77,7 +77,7 @@ def resolve_project_packs(db: Session, project: Project) -> list[ScopedPack]:
         left out.
     """
     chain = get_project_chain_ids(db, project.id)  # the project itself first, then its parent ... the root
-    rows = list(db.scalars(
+    rows = list(db.scalars(  # query-order-ok: sorted below
         select(ReportPack).where(
             ReportPack.organization_id == project.organization_id,
             (ReportPack.project_id.in_(chain)) | (ReportPack.project_id.is_(None)),

@@ -363,7 +363,7 @@ def collect_project_compliance_report(
     query = select(ProjectCompliance).where(ProjectCompliance.project_id == project.id)
     if not include_archived:
         query = query.where(ProjectCompliance.is_archived.is_(False))
-    assignments = list(db.scalars(query).all())
+    assignments = list(db.scalars(query.order_by(ProjectCompliance.created_at, ProjectCompliance.id)).all())
 
     data = ProjectComplianceReportData(filtered=standard_id is not None or standard_version_id is not None or requirement_id is not None)
     all_requirement_ids: set[uuid.UUID] = set()
@@ -378,7 +378,9 @@ def collect_project_compliance_report(
             continue
         requirements = list(
             db.scalars(
-                select(ComplianceRequirement).where(ComplianceRequirement.standard_version_id == version.id)
+                select(ComplianceRequirement)
+                .where(ComplianceRequirement.standard_version_id == version.id)
+                .order_by(ComplianceRequirement.sort_order, ComplianceRequirement.id)
             ).all()
         )
         by_id = {r.id: r for r in requirements}
@@ -393,7 +395,9 @@ def collect_project_compliance_report(
         # links for every requirement under this one assignment, gathered in
         # a handful of `IN (...)` queries rather than N+1 per requirement.
         required_actions = list(
-            db.scalars(select(ComplianceRequiredAction).where(ComplianceRequiredAction.requirement_id.in_(by_id))).all()
+            db.scalars(  # query-order-ok: only counted per requirement
+                select(ComplianceRequiredAction).where(ComplianceRequiredAction.requirement_id.in_(by_id))
+            ).all()
         ) if by_id else []
         actions_by_requirement: dict[uuid.UUID, list[ComplianceRequiredAction]] = {}
         for action in required_actions:
@@ -401,7 +405,7 @@ def collect_project_compliance_report(
 
         pcr_ids = [pcr.id for pcr in pcrs]
         assessments = list(
-            db.scalars(
+            db.scalars(  # query-order-ok: only fills dicts and id lists keyed by assessment
                 select(ComplianceRequiredActionAssessment).where(
                     ComplianceRequiredActionAssessment.project_compliance_requirement_id.in_(pcr_ids)
                 )
@@ -424,7 +428,9 @@ def collect_project_compliance_report(
         ]
         evidence_ids = {link.source_id for link in req_evidence_links} | {link.source_id for link in action_evidence_links}
         evidence_rows_for_ids = (
-            db.scalars(select(ComplianceEvidence).where(ComplianceEvidence.id.in_(evidence_ids))).all() if evidence_ids else []
+            db.scalars(  # query-order-ok: only fills dicts keyed by evidence id
+                select(ComplianceEvidence).where(ComplianceEvidence.id.in_(evidence_ids))
+            ).all() if evidence_ids else []
         )
         linked_codes, _ = _evidence_codes(db, project, list(evidence_rows_for_ids), own_project=True)
         evidence_title_by_id = {e.id: f"{linked_codes[e.id]} {e.title}" for e in evidence_rows_for_ids}
@@ -503,7 +509,13 @@ def collect_project_compliance_report(
 
     # Evidence register: every piece of evidence of the project (§13: evidence is project-scoped and may be unlinked, or
     # linked only to an assignment excluded by `include_archived=False`).
-    evidence_rows = list(db.scalars(select(ComplianceEvidence).where(ComplianceEvidence.project_id == project.id)).all())
+    evidence_rows = list(
+        db.scalars(
+            select(ComplianceEvidence)
+            .where(ComplianceEvidence.project_id == project.id)
+            .order_by(ComplianceEvidence.unique_code, ComplianceEvidence.id)  # not-a-list: stable input to the report's own ordering
+        ).all()
+    )
     evidence_provider_emails = _emails_by_id(db, {e.provided_by for e in evidence_rows})
     register_codes, register_tags = _evidence_codes(db, project, evidence_rows, own_project=True)
     evidence_outs = {e.id: o for e, o in zip(evidence_rows, build_evidence_outs(db, evidence_rows), strict=True)}
@@ -522,7 +534,8 @@ def collect_project_compliance_report(
     if all_requirement_ids:
         mappings = list(
             db.scalars(
-                select(ComplianceRequirementMapping).where(
+                select(ComplianceRequirementMapping)
+                .where(
                     ComplianceRequirementMapping.organization_id == organization_id,
                     ComplianceRequirementMapping.is_archived.is_(False),
                     (
@@ -530,6 +543,7 @@ def collect_project_compliance_report(
                         | ComplianceRequirementMapping.to_requirement_id.in_(all_requirement_ids)
                     ),
                 )
+                .order_by(ComplianceRequirementMapping.created_at, ComplianceRequirementMapping.id)
             ).all()
         )
         other_ids = {m.from_requirement_id for m in mappings} | {m.to_requirement_id for m in mappings}
@@ -795,12 +809,17 @@ def _requirement_top_level_ancestors_for_standard(db: Session, standard_id: uuid
     surrounding tree, and can span more than one version of the filtered
     standard across different projects."""
     version_ids = [
-        v.id for v in db.scalars(select(ComplianceStandardVersion).where(ComplianceStandardVersion.standard_id == standard_id)).all()
+        v.id
+        for v in db.scalars(  # query-order-ok: only builds an id filter
+            select(ComplianceStandardVersion).where(ComplianceStandardVersion.standard_id == standard_id)
+        ).all()
     ]
     if not version_ids:
         return {}
     requirements = list(
-        db.scalars(select(ComplianceRequirement).where(ComplianceRequirement.standard_version_id.in_(version_ids))).all()
+        db.scalars(  # query-order-ok: only fills dicts keyed by requirement id
+            select(ComplianceRequirement).where(ComplianceRequirement.standard_version_id.in_(version_ids))
+        ).all()
     )
     by_id = {r.id: r for r in requirements}
     return {r.id: _top_level_ancestor_id(r, by_id) for r in requirements}
@@ -844,7 +863,12 @@ def collect_org_compliance_report(
     Returns:
         The collected report data.
     """
-    projects = list(db.scalars(select(Project).where(Project.organization_id == organization_id)).all())
+    projects = list(
+        db.scalars(
+            # not-a-list: stable input to the report's own ordering
+            select(Project).where(Project.organization_id == organization_id).order_by(Project.name, Project.id)
+        ).all()
+    )
     if project_id is not None:
         projects = [p for p in projects if p.id == project_id]
     any_filter_applied = project_id is not None or standard_id is not None or standard_version_id is not None or requirement_id is not None
@@ -859,9 +883,9 @@ def collect_org_compliance_report(
     for project in projects:
         assignments = list(
             db.scalars(
-                select(ProjectCompliance).where(
-                    ProjectCompliance.project_id == project.id, ProjectCompliance.is_archived.is_(False)
-                )
+                select(ProjectCompliance)
+                .where(ProjectCompliance.project_id == project.id, ProjectCompliance.is_archived.is_(False))
+                .order_by(ProjectCompliance.created_at, ProjectCompliance.id)
             ).all()
         )
         for pc in assignments:

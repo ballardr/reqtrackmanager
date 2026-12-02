@@ -108,7 +108,7 @@ def get_project_children(
         if admin_bypass
         else (Project.parent_project_id == project_id) & Project.id.in_(accessible_ids)
     )
-    children = db.scalars(select(Project).where(children_filter)).all()
+    children = db.scalars(select(Project).where(children_filter).order_by(Project.name, Project.id)).all()
     favorite_ids = set(
         db.scalars(select(FavoriteProject.project_id).where(FavoriteProject.user_id == current_user.id)).all()
     )
@@ -174,6 +174,7 @@ def list_member_sources(
         )
         .join(Project, Project.id == ProjectMemberSource.source_project_id)
         .where(ProjectMemberSource.project_id == project_id)
+        .order_by(Project.name, ProjectMemberSource.source_project_id)
     ).all()
     return [
         ProjectMemberSourceOut(source_project_id=sid, source_project_name=name, mirror_mode=mode, mirror_filter_role=filter_role)
@@ -344,7 +345,7 @@ def get_effective_members(
         module_role_rows = db.execute(
             select(UserModuleRole.user_id, UserModuleRole.module_key, UserModuleRole.role_key).where(
                 UserModuleRole.project_id == project_id
-            )
+            ).order_by(UserModuleRole.module_key, UserModuleRole.role_key)
         ).all()
         for user_id, module_key, role_key in module_role_rows:
             if (module_key, role_key) in enabled_project_role_keys:

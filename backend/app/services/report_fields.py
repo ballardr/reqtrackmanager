@@ -432,7 +432,7 @@ def load_records(
     rows: list[Any] = []
     for start in range(0, len(id_list), _CHUNK):
         chunk = id_list[start:start + _CHUNK]
-        rows.extend(db.execute(
+        rows.extend(db.execute(  # query-order-ok: fills a dict keyed by record id
             select(*selected).select_from(provider.from_clause).where(cols.id.in_(chunk), *provider.where)
         ).all())
 

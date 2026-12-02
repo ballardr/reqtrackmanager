@@ -41,7 +41,7 @@ def _baselines_out(db: Session, baselines: list[Baseline]) -> list[BaselineOut]:
     ids = [b.id for b in baselines]
     counts: dict[UUID, dict[str, int]] = {}
     if ids:
-        for baseline_id, item_type, n in db.execute(
+        for baseline_id, item_type, n in db.execute(  # query-order-ok: fills a dict keyed by baseline and type
             select(BaselineItem.baseline_id, BaselineItem.item_type, func.count())
             .where(BaselineItem.baseline_id.in_(ids)).group_by(BaselineItem.baseline_id, BaselineItem.item_type)
         ):

@@ -213,6 +213,7 @@ def test_audit_events_carry_the_key_version_and_length_but_never_the_text(client
     _publish(client, admin_token, made["id"], "Confidential note")
     client.post(f"{SYSTEM}/{made['id']}/unpublish", headers=auth_headers(admin_token))
     with SessionLocal() as db:
+        # query-order-ok: the events are read as a set and looked up by action
         events = db.scalars(select(AuditEvent).where(AuditEvent.entity_type == "policy", AuditEvent.entity_id == made["id"])).all()
     assert {e.action for e in events} == {"created", "published", "unpublished"}
     for event in events:

@@ -392,7 +392,7 @@ def find_record_by_qualified_code(
     ).scalar_one_or_none()
     if requirement is not None:
         return result("requirement", requirement, unique_code)
-    alias = db.execute(
+    alias = db.execute(  # query-order-ok: unique key (project, code)
         select(RequirementAlias.requirement_id, RequirementAlias.is_retired).where(
             RequirementAlias.project_id == project.id, RequirementAlias.unique_code == unique_code
         )
@@ -405,7 +405,7 @@ def find_record_by_qualified_code(
             found.artefact_type, found.id, found.project_id, found.qualified_code, found.label,
             "retired_alias" if alias.is_retired else "alias",
         )
-    action = db.execute(
+    action = db.execute(  # query-order-ok: unique key (project, code)
         select(RequirementAction.id, RequirementAction.title).where(
             RequirementAction.project_id == project.id, RequirementAction.unique_code == unique_code
         )

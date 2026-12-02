@@ -241,7 +241,11 @@ def test_a_change_is_audited_without_the_handle_text(client, admin_token, org_id
     user = _user_id("audited@example.com")
     client.put(f"/api/v1/orgs/{org_id}/users/{user}/handle", json={"handle": "secret.handle"}, headers=auth_headers(admin_token))
     with SessionLocal() as db:
-        events = db.scalars(select(AuditEvent).where(AuditEvent.action == "handle_changed", AuditEvent.entity_id == str(user))).all()
+        events = db.scalars(
+            select(AuditEvent)
+            .where(AuditEvent.action == "handle_changed", AuditEvent.entity_id == str(user))
+            .order_by(AuditEvent.created_at, AuditEvent.id)
+        ).all()
         assert len(events) == 1
         assert events[0].detail == {"source": "manual"} and "secret.handle" not in json.dumps(events[0].detail)
 
@@ -360,6 +364,7 @@ def test_erasing_a_person_keeps_only_the_hash_so_the_handle_is_still_not_reissue
         db.commit()
         user = db.get(User, victim)
         assert user.given_name is None and user.family_name is None
+        # query-order-ok: exactly one row is asserted
         rows = db.scalars(select(OrganizationHandle).where(OrganizationHandle.handle_hash == handles.hash_handle(org, "persong"))).all()
         assert len(rows) == 1 and rows[0].handle is None and rows[0].user_id is None
     create_org_user(client, admin_token, org_id, "heir@example.com")

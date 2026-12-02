@@ -373,7 +373,9 @@ def test_scoring_is_audit_logged_once_per_real_change(client, admin_token):
     _put(client, token, pid, pp["id"], entries)
     _put(client, token, pid, pp["id"], entries)  # no change -> no second event
     with SessionLocal() as db:
-        events = db.scalars(select(AuditEvent).where(AuditEvent.entity_id == pp["id"], AuditEvent.action == "scored")).all()
+        events = db.scalars(
+            select(AuditEvent).where(AuditEvent.entity_id == pp["id"], AuditEvent.action == "scored").order_by(AuditEvent.created_at, AuditEvent.id)
+        ).all()
     assert len(events) == 1 and events[0].detail == {"general": True, "scored_targets": 0}
 
 

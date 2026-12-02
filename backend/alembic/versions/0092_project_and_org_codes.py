@@ -54,13 +54,14 @@ def upgrade() -> None:
     op.execute("ALTER TABLE organizations ADD COLUMN IF NOT EXISTS enforce_code_everywhere BOOLEAN NOT NULL DEFAULT false")
     op.execute("ALTER TABLE projects ADD COLUMN IF NOT EXISTS code VARCHAR(10)")
 
+    # query-order-ok: each organisation's code derives from its own name only
     for org_id, name in conn.execute(text("SELECT id, name FROM organizations WHERE code IS NULL")).all():
         conn.execute(text("UPDATE organizations SET code = :code WHERE id = :id"), {"code": next(_candidates(name)), "id": org_id})
 
-    orgs = conn.execute(text("SELECT id, code FROM organizations")).all()
+    orgs = conn.execute(text("SELECT id, code FROM organizations")).all()  # query-order-ok: organisations are processed independently
     for org_id, org_code in orgs:
         taken = {org_code}
-        taken.update(
+        taken.update(  # query-order-ok: absorbed into a set
             code for (code,) in conn.execute(
                 text("SELECT code FROM projects WHERE organization_id = :o AND code IS NOT NULL"), {"o": org_id}
             ).all()

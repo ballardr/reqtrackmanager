@@ -225,7 +225,7 @@ def find_user_ids(db: Session, organization_id: uuid.UUID, typed: str) -> list[u
         select(OrganizationHandle.user_id).join(UserOrgRole, UserOrgRole.user_id == OrganizationHandle.user_id).where(
             OrganizationHandle.organization_id == organization_id, UserOrgRole.organization_id == organization_id,
             OrganizationHandle.handle == handle, OrganizationHandle.released_at.is_(None),
-        ).distinct()
+        ).distinct().order_by(OrganizationHandle.user_id)
     ))
 
 

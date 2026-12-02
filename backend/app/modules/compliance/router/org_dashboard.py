@@ -147,7 +147,7 @@ def list_all_project_compliance(
     )
     if not include_archived:
         query = query.where(ProjectCompliance.is_archived.is_(False))
-    assignments = db.scalars(query).all()
+    assignments = db.scalars(query.order_by(ProjectCompliance.created_at, ProjectCompliance.id)).all()
     return [build_status_out(db, pc) for pc in assignments]
 
 
@@ -171,7 +171,9 @@ def _projects_with(db: Session, organization_id: UUID, project_id_column: Instru
         The projects, so a listing never queries a project that has nothing to report.
     """
     return list(db.scalars(
-        select(Project).where(Project.organization_id == organization_id, Project.id.in_(select(project_id_column)))
+        select(Project)
+        .where(Project.organization_id == organization_id, Project.id.in_(select(project_id_column)))
+        .order_by(Project.name, Project.id)
     ).all())
 
 

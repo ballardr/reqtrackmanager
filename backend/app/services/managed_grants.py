@@ -237,7 +237,7 @@ def _defined_group(
         for candidate in db.scalars(select(ManagedProjectGroup).where(
             ManagedProjectGroup.project_id == project.id, ManagedProjectGroup.source_key == source_key,
             ManagedProjectGroup.source_id == required.source_id,
-        )):
+        ).order_by(ManagedProjectGroup.created_at, ManagedProjectGroup.id)):
             if candidate.requested_name.lower() == name.lower() and (source_key, candidate.requirement_id) not in wanted:
                 candidate.requirement_id = required.requirement_id
                 db.flush()
@@ -289,7 +289,7 @@ def _owners(db: Session, project_id: uuid.UUID, group_type: str, group_id: uuid.
     return list(db.scalars(select(ManagedGrant).where(
         ManagedGrant.project_id == project_id, ManagedGrant.group_type == group_type, ManagedGrant.group_id == group_id,
         ManagedGrant.kind == kind, ManagedGrant.role_key == role_key,
-    )))
+    ).order_by(ManagedGrant.created_at, ManagedGrant.id)))
 
 
 def _members_of(db: Session, group_type: str, group_id: uuid.UUID) -> set[uuid.UUID]:
@@ -485,7 +485,7 @@ def reconcile_organization(
 
 def reconcile_all(db: Session) -> None:
     """Reconciles every organisation and commits each one: the scheduled safety net for a change no route reconciled."""
-    for organization_id in db.scalars(select(Organization.id)).all():
+    for organization_id in db.scalars(select(Organization.id).order_by(Organization.id)).all():
         reconcile_organization(db, organization_id, actor=None)
         db.commit()
 
@@ -513,7 +513,7 @@ def sync_organization(db: Session, organization_id: uuid.UUID, *, actor: User | 
 def sync_every_organization(db: Session, *, actor: User | None, by_token: bool = False) -> None:
     """`sync_organization` for every organisation, after a server-wide change of module state."""
     db.flush()
-    for organization_id in db.scalars(select(Organization.id)).all():
+    for organization_id in db.scalars(select(Organization.id).order_by(Organization.id)).all():
         sync_organization(db, organization_id, actor=actor, by_token=by_token)
 
 
@@ -697,7 +697,7 @@ def locks_for(db: Session, project_id: uuid.UUID) -> Locks:
     """The project's locked groups and roles, in one read."""
     groups: dict[tuple[str, uuid.UUID], set[str]] = {}
     roles: dict[tuple[str, uuid.UUID, str, str], set[str]] = {}
-    for row in db.scalars(select(ManagedGrant).where(ManagedGrant.project_id == project_id)):
+    for row in db.scalars(select(ManagedGrant).where(ManagedGrant.project_id == project_id)):  # query-order-ok: collected into name sets
         if row.kind == PRESENCE:
             groups.setdefault((row.group_type, row.group_id), set()).add(row.source_name)
         else:
@@ -779,6 +779,7 @@ def export_references(db: Session, project_id: uuid.UUID) -> dict[uuid.UUID, dic
     """The bundle reference of the requirement behind each project group a requirement defines, by group id."""
     providers = dict(registry.get_managed_group_providers())
     references: dict[uuid.UUID, dict[str, str]] = {}
+    # query-order-ok: fills a dict keyed by group id
     for mapping in db.scalars(select(ManagedProjectGroup).where(ManagedProjectGroup.project_id == project_id)):
         provider = providers.get(mapping.source_key)
         reference = None if provider is None else provider.portable_ref(db, mapping.requirement_id)
@@ -820,6 +821,7 @@ def copy_group_records(db: Session, source_project_id: uuid.UUID, new_project_id
     Args:
         group_ids: The template's group ids mapped to the copies.
     """
+    # query-order-ok: each mapping is copied independently
     for mapping in db.scalars(select(ManagedProjectGroup).where(ManagedProjectGroup.project_id == source_project_id)):
         new_group_id = group_ids.get(mapping.project_group_id)
         if new_group_id is None:

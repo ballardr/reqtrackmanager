@@ -156,7 +156,7 @@ def list_project_groups(
     groups = list(db.scalars(query.order_by(*ordering)).all())
     if sort == "roles" and groups:
         held: dict[UUID, set[ProjectRole]] = {}
-        for group_id, role in db.execute(
+        for group_id, role in db.execute(  # query-order-ok: collects roles into a set per group
             select(ProjectGroupRole.project_group_id, ProjectGroupRole.role).where(
                 ProjectGroupRole.project_group_id.in_([g.id for g in groups])
             )
@@ -175,8 +175,14 @@ def list_project_groups(
     module_roles, custom_roles = _held_roles(db, [g.id for g in groups])
     out = []
     for g in groups:
-        members = db.scalars(select(ProjectGroupMember).where(ProjectGroupMember.project_group_id == g.id)).all()
-        roles = db.scalars(select(ProjectGroupRole.role).where(ProjectGroupRole.project_group_id == g.id)).all()
+        members = db.scalars(
+            select(ProjectGroupMember)
+            .where(ProjectGroupMember.project_group_id == g.id)
+            .order_by(ProjectGroupMember.created_at, ProjectGroupMember.id)
+        ).all()
+        roles = db.scalars(
+            select(ProjectGroupRole.role).where(ProjectGroupRole.project_group_id == g.id).order_by(ProjectGroupRole.role)
+        ).all()
         out.append(ProjectGroupOut(
             id=g.id, name=g.name, roles=list(roles),
             member_user_ids=[m.user_id for m in members if m.user_id],
@@ -562,7 +568,11 @@ def delete_project_group(
     )
     bypass = actor_bypasses_project_managers(db, current_user, project)
 
-    group_roles = list(db.scalars(select(ProjectGroupRole.role).where(ProjectGroupRole.project_group_id == group_id)).all())
+    group_roles = list(
+        db.scalars(
+            select(ProjectGroupRole.role).where(ProjectGroupRole.project_group_id == group_id).order_by(ProjectGroupRole.role)
+        ).all()
+    )
     is_manager_group = ProjectRole.PROJECT_MANAGER in group_roles
     if is_manager_group:
         lock_project_for_update(db, project.id)
@@ -727,7 +737,7 @@ def remove_project_group_member(
                     ),
                     OrgGroupMember.user_id.is_not(None),
                 )
-            ).all())
+            ).all())  # query-order-ok: collected into a set
         )
     else:
         affected_user_ids = (

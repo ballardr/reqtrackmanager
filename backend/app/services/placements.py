@@ -246,7 +246,7 @@ def resolve_pairs(db: Session, project: Project, pairs: Sequence[PlacementPair])
     category_ids = {p.category_id for p in unique if p.category_id is not None}
     category_component: dict[uuid.UUID, uuid.UUID] = {}
     if category_ids:
-        for category_id, component_id in db.execute(
+        for category_id, component_id in db.execute(  # query-order-ok: fills a dict keyed by category id
             select(ProjectCategory.id, ProjectCategory.component_id).where(
                 ProjectCategory.id.in_(category_ids), ProjectCategory.project_id == project.id
             )
@@ -371,7 +371,7 @@ def _reassign_category_aliases(db: Session, category_id: uuid.UUID, target: Proj
     Returns:
         How many aliases were moved or retired.
     """
-    aliases = list(db.scalars(
+    aliases = list(db.scalars(  # query-order-ok: a record holds one active alias per category
         select(RequirementAlias).where(RequirementAlias.category_id == category_id, RequirementAlias.is_retired.is_(False))
     ))
     if not aliases:
@@ -449,8 +449,10 @@ class PlacementCells:
         self._type = artefact_type
         self._components: dict[uuid.UUID, ProjectComponent] = {}
         self._categories: dict[uuid.UUID, ProjectCategory] = {}
+        # query-order-ok: fills a dict keyed by id
         for component in db.scalars(select(ProjectComponent).where(ProjectComponent.project_id == project.id)):
             self._components[component.id] = component
+        # query-order-ok: fills a dict keyed by id
         for category in db.scalars(select(ProjectCategory).where(ProjectCategory.project_id == project.id)):
             self._categories[category.id] = category
         self._wanted: set[uuid.UUID] = set()
@@ -581,12 +583,12 @@ def _entries_for(db: Session, found: dict[uuid.UUID, list[PlacementPair]]) -> di
     components: dict[uuid.UUID, str] = {}
     categories: dict[uuid.UUID, str] = {}
     if component_ids:
-        for component_id, prefix in db.execute(
+        for component_id, prefix in db.execute(  # query-order-ok: fills a dict keyed by id
             select(ProjectComponent.id, ProjectComponent.prefix).where(ProjectComponent.id.in_(component_ids))
         ).tuples():
             components[component_id] = prefix
     if category_ids:
-        for category_id, prefix in db.execute(
+        for category_id, prefix in db.execute(  # query-order-ok: fills a dict keyed by id
             select(ProjectCategory.id, ProjectCategory.prefix).where(ProjectCategory.id.in_(category_ids))
         ).tuples():
             categories[category_id] = prefix

@@ -729,7 +729,7 @@ def collect_strategy_cascade(db: Session, req: ReportContext) -> ReportResult:
     project_strategies = list(db.scalars(select(Strategy).where(
         Strategy.scope == StrategyScope.PROJECT, Strategy.project_id.in_([p.id for p in projects]),
         Strategy.is_archived.is_(False),
-    )).all())
+    ).order_by(Strategy.unique_code, Strategy.id)).all())  # not-a-list: stable input to the report's own ordering
     ps_ids = [s.id for s in project_strategies]
     org_links_out = _outgoing(db, STRATEGY_TYPE, ps_ids, STRATEGY_TYPE)
     org_links_in = _incoming(db, STRATEGY_TYPE, ps_ids, STRATEGY_TYPE)
@@ -742,6 +742,7 @@ def collect_strategy_cascade(db: Session, req: ReportContext) -> ReportResult:
     } if related_ids else {}
     all_strategies = {**{s.id: s for s in project_strategies}, **org_strategies}
     versions = _current_versions(db, StrategyVersion, "strategy_id", list(all_strategies))
+    project_strategies = req.order_records(project_strategies, code=lambda s: s.unique_code, title=lambda s: versions[s.id].title)
     future_states = _future_states_in_scope(db, req, req.eligible(db, "future_state"), list(all_strategies))
     fs_by_strategy = _outgoing(db, STRATEGY_TYPE, list(all_strategies), FUTURE_STATE_TYPE)
     req_by_strategy = _outgoing(db, STRATEGY_TYPE, list(all_strategies), REQUIREMENT_TYPE)
@@ -813,10 +814,13 @@ def collect_strategy_cascade(db: Session, req: ReportContext) -> ReportResult:
     ]
     fs_strategy_links = _incoming(db, FUTURE_STATE_TYPE, list(future_states), STRATEGY_TYPE)
     visible_strategies = _all_visible_strategy_ids(db, req)
-    fs_no_strategy = [
-        fs for fs in future_states.values()
-        if fs.project_id is not None and not any(sid in visible_strategies for sid in fs_strategy_links.get(fs.id, []))
-    ]
+    fs_no_strategy = req.order_records(
+        [
+            fs for fs in future_states.values()
+            if fs.project_id is not None and not any(sid in visible_strategies for sid in fs_strategy_links.get(fs.id, []))
+        ],
+        code=lambda fs: fs.unique_code, title=lambda fs: fs_versions[fs.id].title,
+    )
     cols = ["Artefact", "Code", "Title", "Status", "Project", "Tags"]
     strategy_tags = req.tag_text(db, STRATEGY_TYPE, [s.id for s in project_strategies])
     future_state_tags = req.tag_text(db, FUTURE_STATE_TYPE, [fs.id for fs in fs_no_strategy])
@@ -875,13 +879,13 @@ def _future_states_in_scope(
     found = {fs.id: fs for fs in db.scalars(select(FutureState).where(
         FutureState.scope == FutureStateScope.PROJECT, FutureState.project_id.in_([p.id for p in projects]),
         FutureState.is_archived.is_(False),
-    )).all()}
+    ).order_by(FutureState.unique_code, FutureState.id)).all()}  # not-a-list: stable input to the report's own ordering
     linked = {t for ts in _outgoing(db, STRATEGY_TYPE, strategy_ids, FUTURE_STATE_TYPE).values() for t in ts}
     if linked - set(found):
         for fs in db.scalars(select(FutureState).where(
             FutureState.id.in_(linked - set(found)), FutureState.scope == FutureStateScope.ORGANIZATION,
             FutureState.organization_id == req.organization.id, FutureState.is_archived.is_(False),
-        )).all():
+        ).order_by(FutureState.unique_code, FutureState.id)).all():  # not-a-list: stable input to the report's own ordering
             found[fs.id] = fs
     return found
 
@@ -1013,7 +1017,7 @@ def collect_open_question_register(db: Session, req: ReportContext) -> ReportRes
     questions = list(db.scalars(select(OpenQuestion).where(
         OpenQuestion.project_id.in_([p.id for p in projects]), OpenQuestion.is_archived.is_(False),
         OpenQuestion.status.in_(OPEN_QUESTION_OPEN_STATUSES),
-    )).all()) if projects else []
+    ).order_by(OpenQuestion.unique_code, OpenQuestion.id)).all()) if projects else []  # not-a-list: stable input to the report's own ordering
     owners = _owner_text(db, questions)
     question_tags = req.tag_text(db, OPEN_QUESTION_TYPE, [q.id for q in questions])
     items = [
@@ -1076,7 +1080,7 @@ def collect_future_state_roadmap(db: Session, req: ReportContext) -> ReportResul
     states = list(db.scalars(select(FutureState).where(
         FutureState.scope == FutureStateScope.PROJECT, FutureState.project_id.in_([p.id for p in projects]),
         FutureState.is_archived.is_(False),
-    )).all()) if projects else []
+    ).order_by(FutureState.unique_code, FutureState.id)).all()) if projects else []  # not-a-list: stable input to the report's own ordering
     versions = _current_versions(db, FutureStateVersion, "future_state_id", [s.id for s in states])
     items = []
     state_tags = req.tag_text(db, FUTURE_STATE_TYPE, [s.id for s in states])
@@ -1154,7 +1158,7 @@ def collect_guiding_principle_usage(db: Session, req: ReportContext) -> ReportRe
         (GuidingPrinciple.project_id.in_([p.id for p in projects]))
         | ((GuidingPrinciple.scope == GuidingPrincipleScope.ORGANIZATION)
            & (GuidingPrinciple.organization_id == req.organization.id)),
-    )).all()) if projects else []
+    ).order_by(GuidingPrinciple.unique_code, GuidingPrinciple.id)).all()) if projects else []  # not-a-list: stable input to the report's own ordering
     versions = _current_versions(db, GuidingPrincipleVersion, "guiding_principle_id", [p.id for p in principles])
     active = [p for p in principles if versions[p.id].status is GuidingPrincipleStatus.ACTIVE]
     ids = [p.id for p in active]
@@ -1254,7 +1258,7 @@ def collect_change_history(db: Session, req: ReportContext) -> ReportResult:
         artefacts = list(db.scalars(select(root).where(
             root.is_archived.is_(False),
             (root.project_id.in_(enabled)) | ((root.scope == org_scope) & (root.organization_id == req.organization.id)),
-        )).all())
+        ).order_by(root.unique_code, root.id)).all())  # not-a-list: stable input to the report's own ordering
         by_artefact: dict[uuid.UUID, list[Any]] = defaultdict(list)
         for v in db.scalars(select(version_model).where(getattr(version_model, fk).in_([a.id for a in artefacts]))
                             .order_by(version_model.version_number)).all() if artefacts else []:

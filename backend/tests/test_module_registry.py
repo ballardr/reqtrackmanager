@@ -455,7 +455,7 @@ def test_apply_external_module_migrations_applies_for_an_external_module_when_al
         apply_external_module_migrations(engine)
         assert len(ran_with) == 1
         with engine.connect() as conn:
-            conn.execute(text("SELECT * FROM widget"))  # table must actually exist now
+            conn.execute(text("SELECT * FROM widget"))  # query-order-ok: only proves the table exists
     finally:
         monkeypatch.undo()
         get_settings.cache_clear()

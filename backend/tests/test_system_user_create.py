@@ -28,7 +28,9 @@ def _audit(entity_type, entity_id):
     db = SessionLocal()
     try:
         return db.scalars(
-            select(AuditEvent).where(AuditEvent.entity_type == entity_type, AuditEvent.entity_id == str(entity_id))
+            select(AuditEvent)
+            .where(AuditEvent.entity_type == entity_type, AuditEvent.entity_id == str(entity_id))
+            .order_by(AuditEvent.created_at, AuditEvent.id)
         ).all()
     finally:
         db.close()

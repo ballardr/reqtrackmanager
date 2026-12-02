@@ -227,10 +227,12 @@ def test_deleting_the_project_removes_its_folders(world, db):
 
     project = world.project("Gone")
     add(world, project_url(project), "Temp")
+    # query-order-ok: existence check
     assert db.scalars(select(ReportFolder).where(ReportFolder.project_id == project["id"])).first() is not None
     db.execute(text("SET session_replication_role = DEFAULT"))
     db.execute(delete(Project).where(Project.id == project["id"]))
     db.flush()
+    # query-order-ok: existence check
     assert db.scalars(select(ReportFolder).where(ReportFolder.project_id == project["id"])).first() is None
 
 

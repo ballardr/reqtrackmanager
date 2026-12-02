@@ -577,7 +577,7 @@ def move_requirement(
         select(Requirement).where(
             Requirement.project_id == project_id, Requirement.component_id == requirement.component_id,
             Requirement.category_id == requirement.category_id, Requirement.is_archived.is_(False),
-        )
+        ).order_by(Requirement.created_at, Requirement.id)
     ).all())
     versions = {r.id: get_current_version(db, r.id) for r in siblings}
     siblings.sort(key=lambda r: versions[r.id].sort_order)

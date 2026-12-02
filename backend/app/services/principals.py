@@ -443,11 +443,13 @@ def group_ref_from_text(
     if wanted in (None, PrincipalType.ORG_GROUP):
         matches += [
             PrincipalRef(type=PrincipalType.ORG_GROUP, id=i)
+            # query-order-ok: only a single match is used
             for i in db.scalars(select(OrgGroup.id).where(OrgGroup.organization_id == organization_id, OrgGroup.name == name))
         ]
     if project_id is not None and wanted in (None, PrincipalType.PROJECT_GROUP) and not matches:
         matches += [
             PrincipalRef(type=PrincipalType.PROJECT_GROUP, id=i)
+            # query-order-ok: only a single match is used
             for i in db.scalars(select(ProjectGroup.id).where(ProjectGroup.project_id == project_id, ProjectGroup.name == name))
         ]
     if len(matches) == 1:
@@ -562,7 +564,7 @@ def prepare_group_deletion(
         type_column, id_column = reference_columns(reference)
         record_column = getattr(reference.model, reference.record_id_field)
         row_id_column = sa_inspect(reference.model).primary_key[0]
-        rows = db.execute(select(row_id_column, record_column).where(_naming_rows_clause(reference, group))).all()
+        rows = db.execute(select(row_id_column, record_column).where(_naming_rows_clause(reference, group)).order_by(row_id_column)).all()
         ids = [row_id for row_id, _ in rows]
         if not ids:
             continue
@@ -678,7 +680,7 @@ def principal_from_bundle(
             if user_cache is not None:
                 user_cache[cache_key] = found
     elif kind == PrincipalType.ORG_GROUP.value and data.get("name"):
-        matches = db.scalars(
+        matches = db.scalars(  # query-order-ok: only a single match is used
             select(OrgGroup.id).where(OrgGroup.organization_id == organization_id, OrgGroup.name == data["name"])
         ).all()
         found = matches[0] if len(matches) == 1 else None

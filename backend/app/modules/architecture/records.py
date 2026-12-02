@@ -428,6 +428,7 @@ def _check_parent(db: Session, owner: ElementOwner, element_id: uuid.UUID | None
         RuleError: 400 if the parent has another owner or is archived, the move makes a cycle, or the tree
             would be deeper than `MAX_DEPTH`.
     """
+    # query-order-ok: builds id-keyed maps and a lookup by id
     rows = db.execute(
         select(ArchitectureElement.id, ArchitectureElement.parent_id, ArchitectureElement.is_archived)
         .where(owner.element_filter)
@@ -1044,6 +1045,7 @@ def element_outs(
         live = ArchitectureConnection.is_archived.is_(False)
         shared_ids = {e.id for e in elements if viewer_project_id is not None and e.project_id != viewer_project_id}
         for column in (ArchitectureConnection.source_element_id, ArchitectureConnection.target_element_id):
+            # query-order-ok: sums counts into a dict keyed by element id
             for element_id, project_id, count in db.execute(
                 select(column, ArchitectureConnection.project_id, func.count()).where(column.in_(ids), live)
                 .group_by(column, ArchitectureConnection.project_id)

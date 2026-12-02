@@ -297,7 +297,7 @@ def workflow_usage(db: Session, workflow_ids: Sequence[uuid.UUID], project_id: u
         names[workflow_id].append(name)
         stage_projects[workflow_id].add(owner_project)
     tracks: dict[uuid.UUID, int] = {w: 0 for w in workflow_ids}
-    for workflow_id, owner_project in db.execute(track_query):
+    for workflow_id, owner_project in db.execute(track_query):  # query-order-ok: rows are counted
         tracks[workflow_id] += 1
         stage_projects[workflow_id].add(owner_project)
     return {

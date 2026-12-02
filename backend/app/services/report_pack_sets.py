@@ -266,14 +266,14 @@ def effective_sets(db: Session, pack: ReportPack, project: Project | None) -> li
     project and its ancestors; a nearer set shadows a farther one of the same name.
     """
     chain = get_project_chain_ids(db, project.id) if project is not None else []
-    rows = list(db.scalars(select(ReportPackVariableSet).where(
+    rows = list(db.scalars(select(ReportPackVariableSet).where(  # query-order-ok: sorted by scope depth and name below
         ReportPackVariableSet.pack_id == pack.id,
         (ReportPackVariableSet.project_id.is_(None)) | (ReportPackVariableSet.project_id.in_(chain)),
     )).all())
     pack_set_ids = [r.id for r in rows if r.project_id is None]
     by_set: dict[uuid.UUID, dict[uuid.UUID, Mapping[str, Any]]] = {}
     if pack_set_ids and chain:
-        for ov in db.scalars(select(ReportPackSetOverride).where(
+        for ov in db.scalars(select(ReportPackSetOverride).where(  # query-order-ok: fills a dict keyed by set and project
             ReportPackSetOverride.set_id.in_(pack_set_ids), ReportPackSetOverride.project_id.in_(chain),
         )):
             by_set.setdefault(ov.set_id, {})[ov.project_id] = ov.variable_values

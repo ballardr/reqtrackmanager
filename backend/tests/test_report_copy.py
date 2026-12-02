@@ -458,6 +458,7 @@ def test_one_audit_event_records_counts_and_ids_and_never_names_or_text(world, d
 
     copied(world, source, target, layout_ids=[layout["id"]], pack_ids=[pack["id"]])
 
+    # query-order-ok: filtered to one event by project
     events = db.scalars(select(AuditEvent).where(AuditEvent.action == "reports_copied")).all()
     (event,) = (e for e in events if e.project_id == uuid.UUID(target["id"]))
     assert event.detail["layouts"] == 1 and event.detail["packs"] == 1 and event.detail["source_project_id"] == source["id"]

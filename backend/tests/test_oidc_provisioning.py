@@ -323,6 +323,7 @@ def test_sync_org_groups_from_claims_grants_membership_in_a_synced_group():
         sync_org_groups_from_claims(db, user, org, {"groups": ["eng-team"]})
         db.commit()
 
+        # query-order-ok: tested for membership
         member_ids = db.scalars(
             select(OrgGroupMember.user_id).where(OrgGroupMember.org_group_id == group.id)
         ).all()
@@ -349,6 +350,7 @@ def test_sync_org_groups_grants_nothing_when_no_group_matches():
         sync_org_groups_from_claims(db, user, org, {"groups": ["unrelated-group"]})
         db.commit()
 
+        # query-order-ok: tested for membership
         member_ids = db.scalars(
             select(OrgGroupMember.user_id).where(OrgGroupMember.org_group_id == group.id)
         ).all()
@@ -376,6 +378,7 @@ def test_sync_org_groups_revokes_membership_once_matching_group_claim_disappears
         )
         sync_org_groups_from_claims(db, user, org, {"groups": ["eng-team"]})
         db.commit()
+        # query-order-ok: tested for membership
         member_ids = db.scalars(
             select(OrgGroupMember.user_id).where(OrgGroupMember.org_group_id == group.id)
         ).all()
@@ -383,6 +386,7 @@ def test_sync_org_groups_revokes_membership_once_matching_group_claim_disappears
 
         sync_org_groups_from_claims(db, user, org, {"groups": ["some-other-group"]})
         db.commit()
+        # query-order-ok: tested for membership
         member_ids = db.scalars(
             select(OrgGroupMember.user_id).where(OrgGroupMember.org_group_id == group.id)
         ).all()
@@ -423,11 +427,13 @@ def test_sync_org_groups_never_touches_an_unsynced_group_or_nested_group_edges()
         sync_org_groups_from_claims(db, user, org, {"groups": ["manual team", "unrelated"]})
         db.commit()
 
+        # query-order-ok: tested for membership
         manual_member_ids = db.scalars(
             select(OrgGroupMember.user_id).where(OrgGroupMember.org_group_id == manual_group.id)
         ).all()
         assert user.id in manual_member_ids  # untouched, even though the claim name superficially matches
 
+        # query-order-ok: tested for membership
         nested_edges = db.scalars(
             select(OrgGroupMember.member_org_group_id).where(OrgGroupMember.org_group_id == synced_group.id)
         ).all()
@@ -457,6 +463,7 @@ def test_sync_org_groups_leaves_existing_membership_alone_when_idp_asserts_no_gr
         sync_org_groups_from_claims(db, user, org, {})  # no groups/roles claim in this login's token at all
         db.commit()
 
+        # query-order-ok: tested for membership
         member_ids = db.scalars(
             select(OrgGroupMember.user_id).where(OrgGroupMember.org_group_id == group.id)
         ).all()

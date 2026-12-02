@@ -86,8 +86,10 @@ def all_orgs_sso_only(db: Session, user_id: uuid.UUID) -> bool:
     non-SSO-only org keeps native login working for that membership, since
     their password remains a legitimate credential there.
     """
-    org_ids = list(db.scalars(select(UserOrgRole.organization_id).where(UserOrgRole.user_id == user_id)).all())
+    org_ids = set(db.scalars(select(UserOrgRole.organization_id).where(UserOrgRole.user_id == user_id)).all())  # query-order-ok: set
     if not org_ids:
         return False
-    sso_only_flags = db.scalars(select(Organization.sso_only).where(Organization.id.in_(org_ids))).all()
+    sso_only_flags = db.scalars(
+        select(Organization.sso_only).where(Organization.id.in_(org_ids))  # query-order-ok: all() over the flags ignores order
+    ).all()
     return all(sso_only_flags)

@@ -64,6 +64,7 @@ def list_decision_files(
     decision = _get_decision_in_project(db, project_id, decision_id)
     return db.scalars(
         select(FileAsset).join(DecisionFile, DecisionFile.file_id == FileAsset.id).where(DecisionFile.decision_id == decision.id)
+        .order_by(FileAsset.created_at, FileAsset.id)
     ).all()
 
 

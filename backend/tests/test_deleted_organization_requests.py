@@ -22,6 +22,6 @@ def test_link_type_seeding_for_a_deleted_organisation_creates_nothing(client, mo
 
 def test_the_report_catalogue_of_a_deleted_organisation_is_empty(client):
     with SessionLocal() as db:
-        user = db.scalars(select(User)).first()
+        user = db.scalars(select(User).order_by(User.created_at, User.id)).first()
         assert user is not None
         assert org_entries(db, user, uuid.uuid4()) == []

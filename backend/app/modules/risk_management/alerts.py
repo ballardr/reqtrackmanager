@@ -96,7 +96,7 @@ def on_artefact_changed(db: Session, change: ArtefactChange) -> None:
     verdicts = db.scalars(
         select(RiskTreatmentAssessment).join(ArtefactLink, ArtefactLink.id == RiskTreatmentAssessment.link_id).where(
             RiskTreatmentAssessment.status == TreatmentAssessmentStatus.EFFECTIVE, or_(here, there),
-        )
+        ).order_by(RiskTreatmentAssessment.risk_id, RiskTreatmentAssessment.id)
     ).all()
     by_risk: dict[uuid.UUID, list[RiskTreatmentAssessment]] = {}
     for verdict in verdicts:

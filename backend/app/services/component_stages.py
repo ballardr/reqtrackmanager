@@ -166,6 +166,7 @@ def requirement_phase_lookup(db: Session, project: Project) -> Callable[[uuid.UU
     stages = {s.id: s for s in db.scalars(select(ProjectStage).where(ProjectStage.project_id == project.id)).all()}
     states: dict[tuple[uuid.UUID, uuid.UUID], ComponentStageState] = {}
     if phases_enabled(db, project):
+        # query-order-ok: fills a dict keyed by component and stage
         for st in db.scalars(select(ComponentStageState).where(ComponentStageState.project_id == project.id)).all():
             states[(st.component_id, st.stage_id)] = st
     phases = phase_index(db, {s.phase_id for s in stages.values()} | {st.phase_id for st in states.values()})
@@ -190,8 +191,10 @@ def requirement_phase_clause(db: Session, project: Project, name: str) -> Column
     Built from the project's stages and tracks read once, so the filter is a plain SQL condition and paging stays in the database.
     """
     needle = name.strip().lower()
+    # query-order-ok: read as id and pair sets for a filter condition
     stages = list(db.scalars(select(ProjectStage).where(ProjectStage.project_id == project.id)).all())
     states = (
+        # query-order-ok: read as id and pair sets for a filter condition
         list(db.scalars(select(ComponentStageState).where(ComponentStageState.project_id == project.id)).all())
         if phases_enabled(db, project) else []
     )

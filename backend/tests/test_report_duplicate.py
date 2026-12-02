@@ -362,6 +362,7 @@ def test_one_audit_event_names_ids_and_the_tier_but_never_names_or_text(world, d
 
     result = duplicated(world, project, kind="layout", source_id=layout["id"])
 
+    # query-order-ok: exactly one event is asserted
     events = db.scalars(select(AuditEvent).where(AuditEvent.action == "duplicated", AuditEvent.entity_id == result["new_id"])).all()
     (event,) = events
     assert event.detail["source_id"] == layout["id"] and event.detail["tier"] == "project"

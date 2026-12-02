@@ -60,11 +60,13 @@ def test_a_template_clone_copies_requests_as_new_and_the_people_as_drafts(client
         assert set(versions) == {"Export the list", "Dark mode"}
         assert all(v.status.value == "new" and not v.decline_reason for v in versions.values())
 
+        # query-order-ok: exactly one row is asserted
         personas = list(db.scalars(select(Persona).where(Persona.project_id == new_id)))
         assert len(personas) == 1
         persona_version = db.scalar(select(PersonaVersion).where(PersonaVersion.persona_id == personas[0].id, PersonaVersion.valid_to.is_(None)))
         assert persona_version is not None and persona_version.name == "Ada Operator" and persona_version.status.value == "draft"
         assert persona_version.weight == 2.0
+        # query-order-ok: exactly one row is asserted
         stakeholders = list(db.scalars(select(Stakeholder).where(Stakeholder.project_id == new_id)))
         assert len(stakeholders) == 1
         stakeholder_version = db.scalar(select(StakeholderVersion).where(

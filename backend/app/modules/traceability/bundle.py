@@ -155,7 +155,9 @@ def export_org_project_data(db: Session, org: Organization, project_ref_by_id: M
     by_id = {p.id: p.name for p in _organization_profiles(db, org.id)}
     targets = [
         {"profile": by_id[t.profile_id], "project_ref": project_ref_by_id[t.project_id], "include_children": t.include_children}
-        for t in db.scalars(select(GovernanceProfileTarget).where(GovernanceProfileTarget.profile_id.in_(by_id)))
+        for t in db.scalars(  # query-order-ok: `_entry_order` sorts the entries
+            select(GovernanceProfileTarget).where(GovernanceProfileTarget.profile_id.in_(by_id))
+        )
         if t.project_id in project_ref_by_id
     ] if by_id else []
     exemptions = [
@@ -163,7 +165,9 @@ def export_org_project_data(db: Session, org: Organization, project_ref_by_id: M
             "profile": by_id[e.profile_id], "project_ref": project_ref_by_id[e.project_id],
             "include_children": e.include_children, "reason": e.reason,
         }
-        for e in db.scalars(select(GovernanceProfileExemption).where(GovernanceProfileExemption.profile_id.in_(by_id)))
+        for e in db.scalars(  # query-order-ok: `_entry_order` sorts the entries
+            select(GovernanceProfileExemption).where(GovernanceProfileExemption.profile_id.in_(by_id))
+        )
         if e.project_id in project_ref_by_id
     ] if by_id else []
     return {

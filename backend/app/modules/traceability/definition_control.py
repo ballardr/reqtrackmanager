@@ -605,7 +605,7 @@ def _by_type(model: Any) -> Callable[[Session, Collection[uuid.UUID]], dict[uuid
 
     def owned(db: Session, project_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, frozenset[str]]:
         found: dict[uuid.UUID, set[str]] = {}
-        for project_id, artefact_type in db.execute(
+        for project_id, artefact_type in db.execute(  # query-order-ok: fills sets keyed by project
             select(model.project_id, model.artefact_type).where(model.project_id.in_(project_ids))
         ).tuples():
             found.setdefault(project_id, set()).add(artefact_type)
@@ -618,7 +618,7 @@ def _as_whole(model: Any) -> Callable[[Session, Collection[uuid.UUID]], dict[uui
     """`ProjectDefinitionKind.owned` for a kind inherited as a whole."""
 
     def owned(db: Session, project_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, frozenset[str]]:
-        ids = db.scalars(select(model.project_id).where(model.project_id.in_(project_ids)).distinct())
+        ids = db.scalars(select(model.project_id).where(model.project_id.in_(project_ids)).distinct())  # query-order-ok: dict keys
         return {project_id: frozenset({WHOLE}) for project_id in ids}
 
     return owned
@@ -627,7 +627,7 @@ def _as_whole(model: Any) -> Callable[[Session, Collection[uuid.UUID]], dict[uui
 def _profiles_owned(db: Session, project_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, frozenset[str]]:
     """`ProjectDefinitionKind.owned` for a project's profiles: one item per profile, by name."""
     found: dict[uuid.UUID, set[str]] = {}
-    for project_id, name in db.execute(
+    for project_id, name in db.execute(  # query-order-ok: fills sets keyed by project
         select(GovernanceProfile.project_id, GovernanceProfile.name).where(GovernanceProfile.project_id.in_(project_ids))
     ).tuples():
         if project_id is not None:

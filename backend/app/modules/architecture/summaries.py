@@ -163,6 +163,7 @@ def _get_diagram(db: Session, diagram_id: UUID) -> ArtefactSummary | None:
 
 
 def _list_diagrams(db: Session, project_id: UUID) -> list[ArtefactSummary]:
+    # query-order-ok: the summaries are sorted by label below
     rows = db.scalars(select(ArchitectureDiagram).where(
         ArchitectureDiagram.project_id == project_id, ArchitectureDiagram.is_archived.is_(False),
     )).all()
@@ -170,6 +171,7 @@ def _list_diagrams(db: Session, project_id: UUID) -> list[ArtefactSummary]:
 
 
 def _get_many_diagrams(db: Session, project_id: UUID, ids: Sequence[UUID]) -> list[ArtefactSummary]:
+    # query-order-ok: the caller keys the summaries by id
     return _diagram_summaries(db.scalars(select(ArchitectureDiagram).where(
         ArchitectureDiagram.id.in_(ids), ArchitectureDiagram.project_id == project_id,
     )).all())
@@ -204,6 +206,7 @@ def _get_machine(db: Session, machine_id: UUID) -> ArtefactSummary | None:
 
 
 def _list_machines(db: Session, project_id: UUID) -> list[ArtefactSummary]:
+    # query-order-ok: the summaries are sorted by label below
     rows = db.scalars(select(ArchitectureStateMachineDiagram).where(
         ArchitectureStateMachineDiagram.project_id == project_id, ArchitectureStateMachineDiagram.is_archived.is_(False),
     )).all()
@@ -211,6 +214,7 @@ def _list_machines(db: Session, project_id: UUID) -> list[ArtefactSummary]:
 
 
 def _get_many_machines(db: Session, project_id: UUID, ids: Sequence[UUID]) -> list[ArtefactSummary]:
+    # query-order-ok: the caller keys the summaries by id
     rows = db.scalars(select(ArchitectureStateMachineDiagram).where(
         ArchitectureStateMachineDiagram.id.in_(ids), ArchitectureStateMachineDiagram.project_id == project_id,
     )).all()
@@ -228,6 +232,7 @@ def _state_summaries(db: Session, project_id: UUID, rows: Sequence[ArchitectureS
     if not diagram_ids:
         return []
     machines = {
+        # query-order-ok: fills a dict keyed by diagram id
         d.id: d for d in _readable_machines(db, project_id, db.scalars(
             select(ArchitectureStateMachineDiagram).where(ArchitectureStateMachineDiagram.id.in_(diagram_ids))
         ).all())
@@ -248,11 +253,13 @@ def _get_state(db: Session, state_id: UUID) -> ArtefactSummary | None:
 
 
 def _list_states(db: Session, project_id: UUID) -> list[ArtefactSummary]:
+    # query-order-ok: the summaries are sorted by label below
     rows = db.scalars(select(ArchitectureState).where(ArchitectureState.project_id == project_id)).all()
     return sorted((s for s in _state_summaries(db, project_id, rows) if not s.is_archived), key=lambda s: s.label)
 
 
 def _get_many_states(db: Session, project_id: UUID, ids: Sequence[UUID]) -> list[ArtefactSummary]:
+    # query-order-ok: the caller keys the summaries by id
     rows = db.scalars(select(ArchitectureState).where(ArchitectureState.id.in_(ids), ArchitectureState.project_id == project_id)).all()
     return _state_summaries(db, project_id, rows)
 

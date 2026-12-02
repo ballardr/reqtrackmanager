@@ -106,7 +106,7 @@ def get_service_user(db: Session, organization_id: uuid.UUID, user_id: uuid.UUID
         HTTPException: 404 when the account is not a service user of this organisation (an ordinary account and
             another organisation's service user read the same).
     """
-    row = db.execute(
+    row = db.execute(  # query-order-ok: unique key (user id)
         select(User, ServiceUserProfile).join(ServiceUserProfile, ServiceUserProfile.user_id == User.id).where(
             User.id == user_id, User.is_service_account.is_(True), ServiceUserProfile.organization_id == organization_id,
         )

@@ -317,7 +317,7 @@ def participant_counts(db: Session, project: Project, engagement_ids: Sequence[u
         return {}
     hidden = hidden_stakeholder_ids(db, project.id)
     counts: dict[uuid.UUID, int] = {}
-    for source_id, target_id in db.execute(
+    for source_id, target_id in db.execute(  # query-order-ok: counted per engagement
         select(ArtefactLink.source_id, ArtefactLink.target_id).where(
             ArtefactLink.source_type == ENGAGEMENT_ARTEFACT_TYPE, ArtefactLink.source_id.in_(list(engagement_ids)),
             ArtefactLink.target_type == STAKEHOLDER_ARTEFACT_TYPE, ArtefactLink.link_type_id == type_id,
@@ -478,7 +478,8 @@ def erase_engagement(db: Session, engagement: Engagement, actor: User) -> None:
     file_ids = set(db.scalars(select(EngagementFile.file_id).where(EngagementFile.engagement_id == engagement.id)))
     comment_ids = select(EngagementComment.id).where(EngagementComment.engagement_id == engagement.id)
     file_ids |= set(db.scalars(select(EngagementCommentFile.file_id).where(EngagementCommentFile.comment_id.in_(comment_ids))))
-    for finding_id in db.scalars(select(ResearchFinding.id).where(ResearchFinding.engagement_id == engagement.id)).all():
+    findings = select(ResearchFinding.id).where(ResearchFinding.engagement_id == engagement.id)
+    for finding_id in db.scalars(findings).all():  # query-order-ok: deletes every link of every finding
         for link in get_all_links(db, FINDING_ARTEFACT_TYPE, finding_id, include_cross_project=True):
             delete_link(db, link)
     for link in get_all_links(db, ENGAGEMENT_ARTEFACT_TYPE, engagement.id, include_cross_project=True):
@@ -487,7 +488,7 @@ def erase_engagement(db: Session, engagement: Engagement, actor: User) -> None:
     forget_record_placements(db, ENGAGEMENT_ARTEFACT_TYPE, engagement.id)
     forget_record_references(db, ENGAGEMENT_ARTEFACT_TYPE, engagement.id)
     # The attachment rows cascade from the engagement; the bytes must be removed explicitly, so delete the assets.
-    for asset in db.scalars(select(FileAsset).where(FileAsset.id.in_(file_ids))).all() if file_ids else []:
+    for asset in db.scalars(select(FileAsset).where(FileAsset.id.in_(file_ids))).all() if file_ids else []:  # query-order-ok: deletes all
         delete_file(db, asset)
     db.flush()
     log_event(

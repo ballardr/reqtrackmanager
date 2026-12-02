@@ -149,15 +149,28 @@ def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
     in `version_number` order, so a clone's source always has its `ref` already (never a forward reference). Archived
     standards, versions and mappings are included: a bundle is a backup, not a live listing.
     """
-    standards = list(db.scalars(select(ComplianceStandard).where(ComplianceStandard.organization_id == org.id)))
+    standards = list(
+        db.scalars(
+            select(ComplianceStandard)
+            .where(ComplianceStandard.organization_id == org.id)
+            .order_by(ComplianceStandard.reference, ComplianceStandard.id)
+        )
+    )
     action_types = list(
-        db.scalars(select(ComplianceActionTypeDefinition).where(ComplianceActionTypeDefinition.organization_id == org.id))
+        db.scalars(
+            select(ComplianceActionTypeDefinition)
+            .where(ComplianceActionTypeDefinition.organization_id == org.id)
+            .order_by(ComplianceActionTypeDefinition.sort_order, ComplianceActionTypeDefinition.name,
+                      ComplianceActionTypeDefinition.id)
+        )
     )
     relationship_types = list(
         db.scalars(
-            select(ComplianceMappingRelationshipTypeDefinition).where(
-                ComplianceMappingRelationshipTypeDefinition.organization_id == org.id
-            )
+            select(ComplianceMappingRelationshipTypeDefinition)
+            .where(ComplianceMappingRelationshipTypeDefinition.organization_id == org.id)
+            .order_by(ComplianceMappingRelationshipTypeDefinition.sort_order,
+                      ComplianceMappingRelationshipTypeDefinition.name,
+                      ComplianceMappingRelationshipTypeDefinition.id)
         )
     )
     action_type_name_by_id = {t.id: t.name for t in action_types}
@@ -186,7 +199,9 @@ def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
                 user_ids.add(version.retired_by)
             requirements = list(
                 db.scalars(
-                    select(ComplianceRequirement).where(ComplianceRequirement.standard_version_id == version.id)
+                    select(ComplianceRequirement)
+                    .where(ComplianceRequirement.standard_version_id == version.id)
+                    .order_by(ComplianceRequirement.sort_order, ComplianceRequirement.id)
                 ).all()
             )
             all_requirements.extend(requirements)
@@ -199,9 +214,9 @@ def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
             if requirements:
                 actions = list(
                     db.scalars(
-                        select(ComplianceRequiredAction).where(
-                            ComplianceRequiredAction.requirement_id.in_([r.id for r in requirements])
-                        )
+                        select(ComplianceRequiredAction)
+                        .where(ComplianceRequiredAction.requirement_id.in_([r.id for r in requirements]))
+                        .order_by(ComplianceRequiredAction.sort_order, ComplianceRequiredAction.id)
                     ).all()
                 )
                 all_required_actions.extend(actions)
@@ -249,7 +264,11 @@ def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
         })
 
     mappings = list(
-        db.scalars(select(ComplianceRequirementMapping).where(ComplianceRequirementMapping.organization_id == org.id))
+        db.scalars(
+            select(ComplianceRequirementMapping)
+            .where(ComplianceRequirementMapping.organization_id == org.id)
+            .order_by(ComplianceRequirementMapping.created_at, ComplianceRequirementMapping.id)
+        )
     )
     for m in mappings:
         user_ids.add(m.created_by)
@@ -632,7 +651,11 @@ def export_standard_data(db: Session, standard: ComplianceStandard) -> dict[str,
     for version in standard.versions:
         user_ids |= {version.created_by, version.published_by, version.retired_by}
         requirements = list(
-            db.scalars(select(ComplianceRequirement).where(ComplianceRequirement.standard_version_id == version.id)).all()
+            db.scalars(
+                select(ComplianceRequirement)
+                .where(ComplianceRequirement.standard_version_id == version.id)
+                .order_by(ComplianceRequirement.sort_order, ComplianceRequirement.id)
+            ).all()
         )
         for i, r in enumerate(requirements):
             requirement_ref_by_id[r.id] = f"{standard.reference}::v{version.version_number}::{i + 1}"
@@ -642,9 +665,9 @@ def export_standard_data(db: Session, standard: ComplianceStandard) -> dict[str,
         if requirements:
             actions = list(
                 db.scalars(
-                    select(ComplianceRequiredAction).where(
-                        ComplianceRequiredAction.requirement_id.in_([r.id for r in requirements])
-                    )
+                    select(ComplianceRequiredAction)
+                    .where(ComplianceRequiredAction.requirement_id.in_([r.id for r in requirements]))
+                    .order_by(ComplianceRequiredAction.sort_order, ComplianceRequiredAction.id)
                 ).all()
             )
             all_required_actions.extend(actions)
@@ -656,7 +679,11 @@ def export_standard_data(db: Session, standard: ComplianceStandard) -> dict[str,
     # Only the action types this standard's own required actions use, resolved by name after the loop above.
     action_type_ids = {a.action_type_id for a in all_required_actions}
     action_types_used = (
-        list(db.scalars(select(ComplianceActionTypeDefinition).where(ComplianceActionTypeDefinition.id.in_(action_type_ids))))
+        list(
+            db.scalars(  # query-order-ok: only fills a name lookup keyed by id
+                select(ComplianceActionTypeDefinition).where(ComplianceActionTypeDefinition.id.in_(action_type_ids))
+            )
+        )
         if action_type_ids else []
     )
     action_type_name_by_id = {t.id: t.name for t in action_types_used}
@@ -696,13 +723,15 @@ def export_standard_data(db: Session, standard: ComplianceStandard) -> dict[str,
     mappings = (
         list(
             db.scalars(
-                select(ComplianceRequirementMapping).where(
+                select(ComplianceRequirementMapping)
+                .where(
                     ComplianceRequirementMapping.organization_id == standard.organization_id,
                     (
                         ComplianceRequirementMapping.from_requirement_id.in_(list(requirement_ref_by_id))
                         | ComplianceRequirementMapping.to_requirement_id.in_(list(requirement_ref_by_id))
                     ),
                 )
+                .order_by(ComplianceRequirementMapping.created_at, ComplianceRequirementMapping.id)
             )
         )
         if requirement_ref_by_id else []
@@ -710,7 +739,7 @@ def export_standard_data(db: Session, standard: ComplianceStandard) -> dict[str,
     relationship_type_ids = {m.relationship_type_id for m in mappings}
     relationship_types_used = (
         list(
-            db.scalars(
+            db.scalars(  # query-order-ok: only fills a name lookup keyed by id
                 select(ComplianceMappingRelationshipTypeDefinition).where(
                     ComplianceMappingRelationshipTypeDefinition.id.in_(relationship_type_ids)
                 )
@@ -800,7 +829,11 @@ def _resolve_mapping_side(
     )
     if target_version is None:
         return None
-    for r in db.scalars(select(ComplianceRequirement).where(ComplianceRequirement.standard_version_id == target_version.id)):
+    for r in db.scalars(
+        select(ComplianceRequirement)
+        .where(ComplianceRequirement.standard_version_id == target_version.id)
+        .order_by(ComplianceRequirement.sort_order, ComplianceRequirement.id)
+    ):
         if _requirement_key(r) == external["requirement_key"]:
             return r.id
     return None
@@ -972,7 +1005,13 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
         A `(compliance_json, file_assets_by_id)` pair, merged into `collect_project_data`'s own return values.
     """
     file_assets_by_id: dict[UUID, FileAsset] = {}
-    assignments = list(db.scalars(select(ProjectCompliance).where(ProjectCompliance.project_id == project.id)).all())
+    assignments = list(
+        db.scalars(
+            select(ProjectCompliance)
+            .where(ProjectCompliance.project_id == project.id)
+            .order_by(ProjectCompliance.created_at, ProjectCompliance.id)
+        ).all()
+    )
     evidence_rows = list(
         db.scalars(
             select(ComplianceEvidence).where(ComplianceEvidence.project_id == project.id).order_by(ComplianceEvidence.created_at)
@@ -985,25 +1024,31 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
         version = get_or_404(db, ComplianceStandardVersion, pc.standard_version_id, "Compliance standard version")
         standard = get_or_404(db, ComplianceStandard, version.standard_id, "Compliance standard")
         requirements = list(
-            db.scalars(select(ComplianceRequirement).where(ComplianceRequirement.standard_version_id == version.id)).all()
+            db.scalars(  # query-order-ok: only fills a lookup keyed by id
+                select(ComplianceRequirement).where(ComplianceRequirement.standard_version_id == version.id)
+            ).all()
         )
         requirement_by_id = {r.id: r for r in requirements}
         pcrs = list(
-            db.scalars(select(ProjectComplianceRequirement).where(ProjectComplianceRequirement.project_compliance_id == pc.id)).all()
+            db.scalars(
+                select(ProjectComplianceRequirement)
+                .where(ProjectComplianceRequirement.project_compliance_id == pc.id)
+                .order_by(ProjectComplianceRequirement.created_at, ProjectComplianceRequirement.id)
+            ).all()
         )
         pcr_ids = [pcr.id for pcr in pcrs]
 
         actions_by_requirement_id: dict[UUID, list[ComplianceRequiredAction]] = {}
         if requirements:
-            for a in db.scalars(
+            for a in db.scalars(  # query-order-ok: only fills a lookup keyed by id
                 select(ComplianceRequiredAction).where(ComplianceRequiredAction.requirement_id.in_(requirement_by_id))
             ).all():
                 actions_by_requirement_id.setdefault(a.requirement_id, []).append(a)
         assessments = list(
             db.scalars(
-                select(ComplianceRequiredActionAssessment).where(
-                    ComplianceRequiredActionAssessment.project_compliance_requirement_id.in_(pcr_ids)
-                )
+                select(ComplianceRequiredActionAssessment)
+                .where(ComplianceRequiredActionAssessment.project_compliance_requirement_id.in_(pcr_ids))
+                .order_by(ComplianceRequiredActionAssessment.created_at, ComplianceRequiredActionAssessment.id)
             ).all()
         ) if pcr_ids else []
         assessments_by_pcr_id: dict[UUID, list[ComplianceRequiredActionAssessment]] = {}
@@ -1062,10 +1107,18 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
             })
 
         reviews_json = []
-        for review in db.scalars(select(ComplianceReview).where(ComplianceReview.project_compliance_id == pc.id)).all():
+        for review in db.scalars(
+            select(ComplianceReview)
+            .where(ComplianceReview.project_compliance_id == pc.id)
+            .order_by(ComplianceReview.created_at, ComplianceReview.id)
+        ).all():
             evidence_refs = [
                 evidence_ref_by_id[link.evidence_id]
-                for link in db.scalars(select(ComplianceReviewEvidenceLink).where(ComplianceReviewEvidenceLink.review_id == review.id))
+                for link in db.scalars(
+                    select(ComplianceReviewEvidenceLink)
+                    .where(ComplianceReviewEvidenceLink.review_id == review.id)
+                    .order_by(ComplianceReviewEvidenceLink.created_at, ComplianceReviewEvidenceLink.id)
+                )
                 if link.evidence_id in evidence_ref_by_id
             ]
             reviews_json.append({
@@ -1093,13 +1146,18 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
     revalidations_by_evidence: dict[UUID, list[ComplianceEvidenceRevalidation]] = {}
     files_by_evidence: dict[UUID, list[tuple]] = {}
     if evidence_ids:
-        for row in db.scalars(select(ComplianceEvidenceRevalidation).where(ComplianceEvidenceRevalidation.evidence_id.in_(evidence_ids))):
+        for row in db.scalars(
+            select(ComplianceEvidenceRevalidation)
+            .where(ComplianceEvidenceRevalidation.evidence_id.in_(evidence_ids))
+            .order_by(ComplianceEvidenceRevalidation.created_at, ComplianceEvidenceRevalidation.id)
+        ):
             revalidations_by_evidence.setdefault(row.evidence_id, []).append(row)
         for _ef, asset, uploader in db.execute(
             select(ComplianceEvidenceFile, FileAsset, User)
             .join(FileAsset, FileAsset.id == ComplianceEvidenceFile.file_id)
             .join(User, User.id == ComplianceEvidenceFile.linked_by)
             .where(ComplianceEvidenceFile.evidence_id.in_(evidence_ids))
+            .order_by(ComplianceEvidenceFile.created_at, ComplianceEvidenceFile.id)
         ).all():
             files_by_evidence.setdefault(_ef.evidence_id, []).append((asset, uploader))
     for e in evidence_rows:
@@ -1438,7 +1496,11 @@ def import_project_data(
         db.flush()
 
         requirements = list(
-            db.scalars(select(ComplianceRequirement).where(ComplianceRequirement.standard_version_id == version.id)).all()
+            db.scalars(
+                select(ComplianceRequirement)
+                .where(ComplianceRequirement.standard_version_id == version.id)
+                .order_by(ComplianceRequirement.sort_order, ComplianceRequirement.id)
+            ).all()
         )
         requirement_id_by_key: dict[str, UUID] = {}
         for r in requirements:
@@ -1492,7 +1554,11 @@ def import_project_data(
                     )
 
             actions = list(
-                db.scalars(select(ComplianceRequiredAction).where(ComplianceRequiredAction.requirement_id == requirement_id)).all()
+                db.scalars(
+                    select(ComplianceRequiredAction)
+                    .where(ComplianceRequiredAction.requirement_id == requirement_id)
+                    .order_by(ComplianceRequiredAction.sort_order, ComplianceRequiredAction.id)
+                ).all()
             )
             action_id_by_key: dict[str, UUID] = {}
             for a in actions:

@@ -160,7 +160,7 @@ def _pending_reminders(db: Session) -> Sequence[ReviewReminder]:
                 Risk.review_due_notified_for.is_distinct_from(RiskVersion.review_date),
                 Risk.review_overdue_notified_for.is_distinct_from(RiskVersion.review_date),
             ),
-        )
+        ).order_by(RiskVersion.review_date, Risk.unique_code, Risk.id)
     ).all()
     return [
         ReviewReminder(
@@ -177,7 +177,7 @@ def _mark_reminded(db: Session, marks: Sequence[ReminderMark], when: datetime) -
     """`ReviewAdapter.mark_reminded` for risks: stamps the due date each reminder was sent for on the risk, so the next
     reschedule re-arms it."""
     by_id = {m.artefact_id: m for m in marks}
-    for risk in db.scalars(select(Risk).where(Risk.id.in_(list(by_id)))):
+    for risk in db.scalars(select(Risk).where(Risk.id.in_(list(by_id)))):  # query-order-ok: updates every row
         mark = by_id[risk.id]
         if mark.overdue:
             risk.review_overdue_notified_for = mark.due_on

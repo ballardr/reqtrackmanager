@@ -480,7 +480,10 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
     refs: dict[str, dict[uuid.UUID, str]] = {}
 
     type_rows = []
-    own_rows = list(db.scalars(select(ProjectPainPointType).where(ProjectPainPointType.project_id == project.id)))
+    own_rows = list(db.scalars(
+        select(ProjectPainPointType).where(ProjectPainPointType.project_id == project.id)
+        .order_by(ProjectPainPointType.created_at, ProjectPainPointType.id)
+    ))
     own_org_types = {
         t.id: t for t in db.scalars(select(PainPointTypeDefinition).where(
             PainPointTypeDefinition.id.in_({r.org_type_id for r in own_rows if r.org_type_id is not None})

@@ -45,13 +45,19 @@ def test_organisation_defaults_round_trip_without_doubling_the_seeds(client, adm
     assert imported.status_code == 201, imported.text
     new_org_id = uuid.UUID(imported.json()["organization"]["id"])
     with SessionLocal() as db:
+        # query-order-ok: the rows are looked up by name and compared as sets
         elements = list(db.scalars(select(ArchitectureElementType).where(ArchitectureElementType.organization_id == new_org_id)))
+        # query-order-ok: the rows are looked up by name and compared as sets
         connections = list(db.scalars(select(ArchitectureConnectionType).where(ArchitectureConnectionType.organization_id == new_org_id)))
     assert len({e.name for e in elements}) == len(elements) and {"Radar", "System"} <= {e.name for e in elements}
     radar = next(e for e in elements if e.name == "Radar")
     assert radar.shape == "ellipse"
     with SessionLocal() as db:
-        names = [d.name for d in db.scalars(select(ArchitectureDomain).where(ArchitectureDomain.id.in_(radar.domain_ids)))]
+        names = [
+            d.name for d in db.scalars(
+                select(ArchitectureDomain).where(ArchitectureDomain.id.in_(radar.domain_ids)).order_by(ArchitectureDomain.name, ArchitectureDomain.id)
+            )
+        ]
     assert names == ["Hardware"]
     lin = next(c for c in connections if c.name == "LIN")
     assert lin.directional is False and len({c.name for c in connections}) == len(connections)

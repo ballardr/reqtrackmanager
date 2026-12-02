@@ -26,6 +26,7 @@ STUBS = {
     "scripts/check-playwright-image-sync.py": "playwright-sync",
     "scripts/check_doc_links.py": "doc-links",
     "scripts/check_comment_style.py": "comment-style",
+    "scripts/check_query_order.py": "query-order",
     "perf/scrub_check.py": "perf-scrub",
     "scripts/check_licences.py": "licences",
     "scripts/check_cla.py": "cla",
@@ -63,7 +64,7 @@ DOCS = "do" + "cs/"
     [
         (["notes.txt.bin"], []),
         (["image.png"], []),
-        (["backend/app/x.py"], ["comment-style --staged", "doc-links --staged"]),
+        (["backend/app/x.py"], ["comment-style --staged", "doc-links --staged", "query-order --staged"]),
         ([DOCS + "guide.md"], ["doc-links --staged"]),
         (["frontend/src/a.tsx"], ["comment-style --staged", "doc-links --staged"]),
         ([".github/workflows/ci.yml"], ["comment-style --staged", "doc-links --staged", "playwright-sync"]),

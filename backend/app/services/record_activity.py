@@ -57,7 +57,7 @@ def _own_events(db: Session, artefact_type: str, artefact_id: uuid.UUID) -> list
     events = db.scalars(
         select(AuditEvent).where(
             AuditEvent.entity_type == artefact_type, AuditEvent.entity_id == str(artefact_id)
-        )
+        ).order_by(AuditEvent.created_at, AuditEvent.id)
     ).all()
     return [
         _entry(e, detail=scrub_secrets(e.detail) if e.detail else None)
@@ -80,7 +80,7 @@ def _generic_link_entries(
                 AuditEvent.detail["source_id"].astext == str(artefact_id),
                 AuditEvent.detail["target_id"].astext == str(artefact_id),
             ),
-        )
+        ).order_by(AuditEvent.created_at, AuditEvent.id)
     ).all()
     candidates: list[tuple[AuditEvent, str, uuid.UUID, str]] = []
     wanted: dict[str, set[uuid.UUID]] = {}
@@ -133,7 +133,7 @@ def _legacy_link_entries(
                 (AuditEvent.project_id.is_(None)) & (AuditEvent.organization_id == project.organization_id),
             ),
             cast(AuditEvent.detail, String).contains(str(artefact_id)),
-        )
+        ).order_by(AuditEvent.created_at, AuditEvent.id)
     ).all()
     return [_entry(e, detail=scrub_secrets(e.detail) if e.detail else None) for e in events]
 

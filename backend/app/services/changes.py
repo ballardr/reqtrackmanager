@@ -558,7 +558,7 @@ def _title_versioned_entries(db: Session, entries: list[ChangeEntryOut]) -> None
             db.execute(select(Requirement.id, Requirement.unique_code).where(Requirement.id.in_(req_ids))).tuples().all()
         )
         current_names: dict[UUID, tuple[str, int]] = {}
-        for req_id, name, version_number in db.execute(
+        for req_id, name, version_number in db.execute(  # query-order-ok: keeps the highest version per record
             select(RequirementVersion.requirement_id, RequirementVersion.name, RequirementVersion.version_number)
             .where(RequirementVersion.requirement_id.in_(req_ids))
         ).all():
@@ -577,7 +577,7 @@ def _title_versioned_entries(db: Session, entries: list[ChangeEntryOut]) -> None
     if cr_entries:
         cr_ids = {UUID(e.entity_id) for e in cr_entries}
         current_titles: dict[UUID, tuple[str | None, int]] = {}
-        for cr_id, proposed_name, version_number in db.execute(
+        for cr_id, proposed_name, version_number in db.execute(  # query-order-ok: keeps the highest version per record
             select(ChangeRequestVersion.change_request_id, ChangeRequestVersion.proposed_name, ChangeRequestVersion.version_number)
             .where(ChangeRequestVersion.change_request_id.in_(cr_ids))
         ).all():
@@ -597,7 +597,7 @@ def _title_versioned_entries(db: Session, entries: list[ChangeEntryOut]) -> None
             fallback_requirement_ids = {rid for rid in cr_to_requirement.values() if rid is not None}
             requirement_current_names: dict[UUID, tuple[str, int]] = {}
             if fallback_requirement_ids:
-                for req_id, name, version_number in db.execute(
+                for req_id, name, version_number in db.execute(  # query-order-ok: keeps the highest version per record
                     select(RequirementVersion.requirement_id, RequirementVersion.name, RequirementVersion.version_number)
                     .where(RequirementVersion.requirement_id.in_(fallback_requirement_ids))
                 ).all():

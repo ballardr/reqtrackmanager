@@ -668,6 +668,7 @@ def render_diagram(db: Session, view: DiagramView) -> str:
     symbol_ids = {n.symbol_id for n in visible if n.symbol_id}
     symbols: dict[uuid.UUID, str] = {}
     if symbol_ids:
+        # query-order-ok: fills a dict keyed by symbol id
         for row in db.scalars(select(ArchitectureSymbol).where(ArchitectureSymbol.id.in_(symbol_ids))):
             try:
                 symbols[row.id] = symbol_svg(db, row)

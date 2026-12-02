@@ -406,6 +406,7 @@ def _supersede_predecessors(db: Session, decision: Decision, actor_id: uuid.UUID
         return
     predecessors = db.scalars(
         select(Decision).where(Decision.id.in_(predecessor_ids), Decision.status == DecisionStatus.APPROVED)
+        .order_by(Decision.unique_code, Decision.id)
     ).all()
     for predecessor in predecessors:
         predecessor.status = DecisionStatus.SUPERSEDED

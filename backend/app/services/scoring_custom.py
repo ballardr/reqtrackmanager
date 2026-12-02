@@ -483,7 +483,7 @@ def delete_axis(
     scheme = registered.scheme
     row = _owned_axis(db, organization_id, scheme.key, axis_key, project_id)
     users = [
-        m.label for m in db.scalars(select(ScoringCustomModel).where(
+        m.label for m in db.scalars(select(ScoringCustomModel).where(  # query-order-ok: labels are sorted for the message
             ScoringCustomModel.organization_id == organization_id, ScoringCustomModel.scheme_key == scheme.key))
         if axis_key in {a["axis_key"] for a in m.definition["axes"]}
     ]

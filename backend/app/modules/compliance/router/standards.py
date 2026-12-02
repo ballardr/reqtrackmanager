@@ -199,7 +199,7 @@ def get_standard_project_summary(
     )
     if not include_archived:
         query = query.where(ProjectCompliance.is_archived.is_(False))
-    assignments = db.scalars(query).all()
+    assignments = db.scalars(query.order_by(ProjectCompliance.created_at, ProjectCompliance.id)).all()
     return [build_status_out(db, pc) for pc in assignments]
 
 
@@ -455,7 +455,7 @@ def exclude_project_from_standard_default(
         detail={"standard_id": str(standard.id), "reason": payload.reason},
     )
 
-    version_ids = db.scalars(
+    version_ids = db.scalars(  # query-order-ok: only builds an id filter
         select(ComplianceStandardVersion.id).where(ComplianceStandardVersion.standard_id == standard.id)
     ).all()
     active_assignments = db.scalars(
@@ -463,7 +463,7 @@ def exclude_project_from_standard_default(
             ProjectCompliance.project_id == payload.project_id,
             ProjectCompliance.standard_version_id.in_(version_ids),
             ProjectCompliance.is_archived.is_(False),
-        )
+        ).order_by(ProjectCompliance.created_at, ProjectCompliance.id)
     ).all()
     for assignment in active_assignments:
         assignment.is_archived = True

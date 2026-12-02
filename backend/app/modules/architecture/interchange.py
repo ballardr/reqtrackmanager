@@ -146,6 +146,7 @@ def empty_hidden_refs(db: Session, viewer: Viewer, project: Project, data: dict[
         ArchitectureStateMachineDiagram.project_id == project.id
     )))
     candidates.update(
+        # query-order-ok: collected into a set
         scope for scope in db.scalars(select(ArchitectureDiagram.scope_element_id).where(ArchitectureDiagram.project_id == project.id))
         if scope is not None
     )

@@ -700,7 +700,7 @@ def list_project_strategy_files(
     return db.scalars(
         select(FileAsset).join(StrategyFile, StrategyFile.file_id == FileAsset.id).where(
             StrategyFile.strategy_id == strategy.id
-        )
+        ).order_by(FileAsset.created_at, FileAsset.id)
     ).all()
 
 
@@ -1170,7 +1170,7 @@ def list_project_future_state_files(
     return db.scalars(
         select(FileAsset).join(FutureStateFile, FutureStateFile.file_id == FileAsset.id).where(
             FutureStateFile.future_state_id == future_state.id
-        )
+        ).order_by(FileAsset.created_at, FileAsset.id)
     ).all()
 
 
@@ -1911,7 +1911,7 @@ def list_project_pain_point_files(
     return db.scalars(
         select(FileAsset).join(PainPointFile, PainPointFile.file_id == FileAsset.id).where(
             PainPointFile.pain_point_id == pain_point.id
-        )
+        ).order_by(FileAsset.created_at, FileAsset.id)
     ).all()
 
 
@@ -2413,7 +2413,7 @@ def list_project_guiding_principle_files(
     return db.scalars(
         select(FileAsset).join(GuidingPrincipleFile, GuidingPrincipleFile.file_id == FileAsset.id).where(
             GuidingPrincipleFile.guiding_principle_id == guiding_principle.id
-        )
+        ).order_by(FileAsset.created_at, FileAsset.id)
     ).all()
 
 
@@ -2815,7 +2815,7 @@ def list_project_open_question_files(
     return db.scalars(
         select(FileAsset).join(OpenQuestionFile, OpenQuestionFile.file_id == FileAsset.id).where(
             OpenQuestionFile.open_question_id == open_question.id
-        )
+        ).order_by(FileAsset.created_at, FileAsset.id)
     ).all()
 
 

@@ -126,7 +126,7 @@ def _audit(project_id: str) -> list[AuditEvent]:
     try:
         return list(db.scalars(select(AuditEvent).where(
             AuditEvent.entity_type == managed_grants.AUDIT_ENTITY_TYPE, AuditEvent.project_id == uuid_lib.UUID(project_id),
-        ).order_by(AuditEvent.created_at)))
+        ).order_by(AuditEvent.created_at, AuditEvent.id)))
     finally:
         db.close()
 
@@ -577,12 +577,15 @@ def test_the_organisation_bundle_carries_requirements_and_their_roles(world, adm
         from app.modules.traceability import required_groups
         from app.modules.traceability.models import GovernanceProfile
 
+        # query-order-ok: the rows built from these ids are compared sorted
         profile_ids = list(db.scalars(select(GovernanceProfile.id).where(GovernanceProfile.organization_id == uuid_lib.UUID(org_id))))
         rows = required_groups.rows_of(db, profile_ids)
         assert sorted((r.org_group_name or r.row.group_name, len(r.roles)) for r in rows) == [("Safety", 2), ("Team", 1)]
         project = db.scalar(select(Project).where(Project.organization_id == uuid_lib.UUID(org_id)))
         assert project is not None
-        names = [g.name for g in db.scalars(select(ProjectGroup).where(ProjectGroup.project_id == project.id))]
+        names = [
+            g.name for g in db.scalars(select(ProjectGroup).where(ProjectGroup.project_id == project.id).order_by(ProjectGroup.name, ProjectGroup.id))
+        ]
         assert names == ["Team"]
         granted = db.scalars(select(OrgGroupProjectRole.role).where(OrgGroupProjectRole.project_id == project.id)).all()
         assert granted == [ProjectRole.STAKEHOLDER]

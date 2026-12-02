@@ -222,7 +222,7 @@ def _notify_projects_of_standard_update(
     affected_assignments = db.scalars(
         select(ProjectCompliance).where(
             ProjectCompliance.standard_version_id.in_(other_version_ids), ProjectCompliance.is_archived.is_(False)
-        )
+        ).order_by(ProjectCompliance.created_at, ProjectCompliance.id)
     ).all()
     for assignment in affected_assignments:
         for recipient_id in get_effective_compliance_officers(db, assignment.project_id):

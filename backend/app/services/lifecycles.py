@@ -393,12 +393,12 @@ def resolve_project_lifecycles(db: Session, project: Project) -> dict[str, Resol
         for row in db.scalars(select(ProjectLifecycleSetting).where(ProjectLifecycleSetting.project_id.in_(chain)))
     }
     required: dict[str, set[str]] = {}
-    for req in db.scalars(
+    for req in db.scalars(  # query-order-ok: fills a dict of sets keyed by type
         select(OrganizationLifecycleRequirement).where(OrganizationLifecycleRequirement.organization_id == project.organization_id)
     ):
         required.setdefault(req.artefact_type, set()).add(req.state)
     exempt_types: set[str] = set()
-    for ex in db.scalars(
+    for ex in db.scalars(  # query-order-ok: fills a set of types
         select(OrganizationLifecycleExemption).where(
             OrganizationLifecycleExemption.organization_id == project.organization_id,
             OrganizationLifecycleExemption.project_id.in_(chain),
@@ -885,7 +885,7 @@ def organization_lifecycles(db: Session, organization: Organization) -> list[dic
         (`[(project id, include_children)]`).
     """
     required: dict[str, set[str]] = {}
-    for req in db.scalars(
+    for req in db.scalars(  # query-order-ok: fills a dict of sets keyed by type
         select(OrganizationLifecycleRequirement).where(OrganizationLifecycleRequirement.organization_id == organization.id)
     ):
         required.setdefault(req.artefact_type, set()).add(req.state)

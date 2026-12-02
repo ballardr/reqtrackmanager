@@ -54,12 +54,12 @@ WHOLE = "set"
 def _lifecycle_owned(db: Session, project_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, frozenset[str]]:
     """The record types each project chose lifecycle states for, with `SKIP_ITEM` where it chose about skipping."""
     found: dict[uuid.UUID, set[str]] = {}
-    for project_id, artefact_type in db.execute(
+    for project_id, artefact_type in db.execute(  # query-order-ok: fills sets keyed by project
         select(ProjectLifecycleSetting.project_id, ProjectLifecycleSetting.artefact_type)
         .where(ProjectLifecycleSetting.project_id.in_(project_ids))
     ).tuples():
         found.setdefault(project_id, set()).add(artefact_type)
-    for project_id in db.scalars(
+    for project_id in db.scalars(  # query-order-ok: fills sets keyed by project
         select(ProjectLifecycleSkipSetting.project_id).where(ProjectLifecycleSkipSetting.project_id.in_(project_ids))
     ):
         found.setdefault(project_id, set()).add(SKIP_ITEM)
@@ -244,7 +244,7 @@ def withheld_by_kind(db: Session, project_ids: Collection[uuid.UUID]) -> dict[st
     """`{kind: projects that do not share it}` among the given projects, in one read."""
     found: dict[str, set[uuid.UUID]] = {}
     if project_ids:
-        for kind, project_id in db.execute(
+        for kind, project_id in db.execute(  # query-order-ok: fills sets keyed by kind
             select(ProjectDefinitionWithheld.kind, ProjectDefinitionWithheld.project_id)
             .where(ProjectDefinitionWithheld.project_id.in_(project_ids))
         ).tuples():

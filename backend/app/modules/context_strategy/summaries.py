@@ -91,10 +91,12 @@ def _simple_provider(
         return None if row is None else build(db, [row])[0]
 
     def list_for_project(db: Session, project_id: UUID) -> list[ArtefactSummary]:
+        # query-order-ok: the summaries are sorted by label below
         rows = db.scalars(select(model).where(model.project_id == project_id, model.is_archived.is_(False))).all()
         return sorted(build(db, rows), key=lambda s: s.label.lower())
 
     def get_many_in_project(db: Session, project_id: UUID, ids: Sequence[UUID]) -> list[ArtefactSummary]:
+        # query-order-ok: the caller keys the summaries by id
         rows = db.scalars(select(model).where(model.id.in_(ids), model.project_id == project_id)).all()
         return build(db, rows)
 

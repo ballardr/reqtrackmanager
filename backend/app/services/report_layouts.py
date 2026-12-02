@@ -125,7 +125,7 @@ def _assert_name_free(
         ReportLayout.organization_id == organization_id,
         ReportLayout.project_id.is_(None) if project_id is None else ReportLayout.project_id == project_id,
     ]
-    for existing_id, existing_name in db.execute(select(ReportLayout.id, ReportLayout.name).where(*owner)):
+    for existing_id, existing_name in db.execute(select(ReportLayout.id, ReportLayout.name).where(*owner)):  # query-order-ok: existence check
         if existing_name.casefold() == name.casefold() and existing_id != except_id:
             raise LayoutNameTakenError(f'A layout called "{name}" already exists here.')
 

@@ -153,13 +153,13 @@ class _Resolver:
         for model_row in db.scalars(select(ScoringCustomModel).where(
             ScoringCustomModel.organization_id == project.organization_id,
             (ScoringCustomModel.project_id.is_(None)) | (ScoringCustomModel.project_id == project.id),
-        )):
+        ).order_by(ScoringCustomModel.scheme_key, ScoringCustomModel.key, ScoringCustomModel.id)):
             self.models[(model_row.scheme_key, f"label:{model_row.label}")] = model_row.key
             self.models[(model_row.scheme_key, model_row.key)] = model_row.key
         for axis_row in db.scalars(select(ScoringCustomAxis).where(
             ScoringCustomAxis.organization_id == project.organization_id,
             (ScoringCustomAxis.project_id.is_(None)) | (ScoringCustomAxis.project_id == project.id),
-        )):
+        ).order_by(ScoringCustomAxis.scheme_key, ScoringCustomAxis.key, ScoringCustomAxis.id)):
             self.axes[(axis_row.scheme_key, f"label:{axis_row.label}")] = axis_row.key
             self.axes[(axis_row.scheme_key, axis_row.key)] = axis_row.key
         self.levels: dict[tuple[str, str, str], uuid.UUID] = {

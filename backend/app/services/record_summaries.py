@@ -84,7 +84,7 @@ def _list_summaries(db: Session, project_id: uuid.UUID, artefact_type: str) -> l
     if columns is None:
         return [s for s in registry.list_artefact_summaries(db, project_id, artefact_type) if s.project_id == project_id]
     id_column, project_column = columns
-    ids = list(db.scalars(select(id_column).where(project_column == project_id)))
+    ids = list(db.scalars(select(id_column).where(project_column == project_id).order_by(id_column)))
     return list(core_summaries(db, [project_id], artefact_type, ids).values()) if ids else []
 
 

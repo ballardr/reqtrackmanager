@@ -317,7 +317,7 @@ def delete_matrix(db: Session, *, row: GovernanceTraceabilityMatrix, actor_id: u
 
 def forget_profile_matrices(db: Session, profile_id: uuid.UUID) -> None:
     """Removes every project's hiding of the definitions a profile owns, before the profile is deleted."""
-    for matrix_id in db.scalars(
+    for matrix_id in db.scalars(  # query-order-ok: forgets every matrix
         select(GovernanceTraceabilityMatrix.id).where(GovernanceTraceabilityMatrix.profile_id == profile_id)
     ).all():
         definition_suppression.forget_definition(db, MATRIX_KIND, matrix_id)

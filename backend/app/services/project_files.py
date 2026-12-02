@@ -143,7 +143,7 @@ def file_rows(
     entries: list[dict] = []
 
     if filters.wants("requirement_attachment"):
-        for asset, linked_at, project_id, req_id, req_code, req_name in db.execute(
+        for asset, linked_at, project_id, req_id, req_code, req_name in db.execute(  # query-order-ok: entries are sorted below
             select(
                 FileAsset, RequirementFile.created_at, Requirement.project_id, Requirement.id, Requirement.unique_code,
                 RequirementVersion.name,
@@ -164,7 +164,7 @@ def file_rows(
     # Joined directly on RequirementAction.project_id rather than via a linked requirement: an action may be linked
     # to zero, one, or several requirements (via untyped `ArtefactLink` rows), so it has no single owning requirement.
     if filters.wants("action_attachment"):
-        for asset, linked_at, project_id, action_id, action_code, action_title in db.execute(
+        for asset, linked_at, project_id, action_id, action_code, action_title in db.execute(  # query-order-ok: entries are sorted below
             select(
                 FileAsset, RequirementActionFile.created_at, RequirementAction.project_id, RequirementAction.id,
                 RequirementAction.unique_code, RequirementAction.title,
@@ -179,7 +179,7 @@ def file_rows(
             })
 
     if filters.wants("comment_attachment"):
-        for asset, uploaded_at, project_id, comment_id, req_id, req_code, req_name in db.execute(
+        for asset, uploaded_at, project_id, comment_id, req_id, req_code, req_name in db.execute(  # query-order-ok: entries are sorted below
             select(
                 FileAsset, CommentFile.created_at, Requirement.project_id, ReviewComment.id, Requirement.id,
                 Requirement.unique_code, RequirementVersion.name,
@@ -204,14 +204,14 @@ def file_rows(
 
     # The projects' report image libraries: pictures owned by a project itself, attached to no record.
     if filters.wants("report_image"):
-        for asset in db.scalars(
+        for asset in db.scalars(  # query-order-ok: entries are sorted below
             select(FileAsset).where(FileAsset.project_id.in_(project_ids), FileAsset.is_org_resource.is_(False), *conditions)
         ):
             entries.append({
                 "file": asset, "linked_at": asset.created_at, "source": "report_image", "project_id": asset.project_id,
             })
 
-    entries.sort(key=lambda e: e["linked_at"], reverse=True)
+    entries.sort(key=lambda e: (e["linked_at"], e["file"].id), reverse=True)
 
     uploader_ids = {e["file"].uploaded_by for e in entries}
     uploader_names: dict[uuid.UUID, str] = (

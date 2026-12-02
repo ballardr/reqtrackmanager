@@ -81,7 +81,7 @@ def _link_audit(link_id: str) -> list[AuditEvent]:
     try:
         return list(db.scalars(select(AuditEvent).where(
             AuditEvent.entity_type == "artefact_link", AuditEvent.entity_id == str(link_id)
-        )).all())
+        ).order_by(AuditEvent.created_at, AuditEvent.id)).all())
     finally:
         db.close()
 
@@ -347,7 +347,7 @@ def _links_between(first: uuid.UUID, second: uuid.UUID) -> list:
     try:
         return list(db.scalars(select(ArtefactLink).where(
             ArtefactLink.source_id.in_([first, second]), ArtefactLink.target_id.in_([first, second])
-        )).all())
+        ).order_by(ArtefactLink.created_at, ArtefactLink.id)).all())
     finally:
         db.close()
 

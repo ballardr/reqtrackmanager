@@ -292,7 +292,7 @@ def _reconcile_one_project(
     if latest_version is None:
         return None
 
-    version_ids = db.scalars(
+    version_ids = db.scalars(  # query-order-ok: only builds an id filter
         select(ComplianceStandardVersion.id).where(ComplianceStandardVersion.standard_id == standard.id)
     ).all()
     already_tracked = db.scalar(
@@ -350,7 +350,9 @@ def reconcile_standard_applicability(
         ).all()
     )
     projects = db.scalars(
-        select(Project).where(Project.organization_id == standard.organization_id, Project.is_archived.is_(False))
+        select(Project)
+        .where(Project.organization_id == standard.organization_id, Project.is_archived.is_(False))
+        .order_by(Project.name, Project.id)
     ).all()
     reconciled: list[ProjectCompliance] = []
     for project in projects:
@@ -383,7 +385,7 @@ def reconcile_new_project_for_all_standards(
             ComplianceStandard.organization_id == project.organization_id,
             ComplianceStandard.applicability_default == ComplianceStandardApplicabilityDefault.APPLIES_TO_ALL_PROJECTS,
             ComplianceStandard.is_archived.is_(False),
-        )
+        ).order_by(ComplianceStandard.reference, ComplianceStandard.id)
     ).all()
     reconciled: list[ProjectCompliance] = []
     for standard in standards:
@@ -490,7 +492,9 @@ def materialize_assessment_rows(
     function does not accept or infer any initial values.
     """
     requirements = db.scalars(
-        select(ComplianceRequirement).where(ComplianceRequirement.standard_version_id == standard_version_id)
+        select(ComplianceRequirement)
+        .where(ComplianceRequirement.standard_version_id == standard_version_id)
+        .order_by(ComplianceRequirement.sort_order, ComplianceRequirement.id)
     ).all()
     for requirement in requirements:
         pcr = ProjectComplianceRequirement(project_compliance_id=project_compliance_id, requirement_id=requirement.id)
@@ -498,7 +502,9 @@ def materialize_assessment_rows(
         db.flush()
 
         required_actions = db.scalars(
-            select(ComplianceRequiredAction).where(ComplianceRequiredAction.requirement_id == requirement.id)
+            select(ComplianceRequiredAction)
+            .where(ComplianceRequiredAction.requirement_id == requirement.id)
+            .order_by(ComplianceRequiredAction.sort_order, ComplianceRequiredAction.id)
         ).all()
         for action in required_actions:
             db.add(
@@ -715,15 +721,17 @@ def load_pcrs_and_applicability(
     if requirements is None:
         requirements = list(
             db.scalars(
-                select(ComplianceRequirement).where(ComplianceRequirement.standard_version_id == standard_version_id)
+                select(ComplianceRequirement)
+                .where(ComplianceRequirement.standard_version_id == standard_version_id)
+                .order_by(ComplianceRequirement.sort_order, ComplianceRequirement.id)
             ).all()
         )
     if pcrs is None:
         pcrs = list(
             db.scalars(
-                select(ProjectComplianceRequirement).where(
-                    ProjectComplianceRequirement.project_compliance_id == project_compliance_id
-                )
+                select(ProjectComplianceRequirement)
+                .where(ProjectComplianceRequirement.project_compliance_id == project_compliance_id)
+                .order_by(ProjectComplianceRequirement.created_at, ProjectComplianceRequirement.id)
             ).all()
         )
     pcr_by_requirement_id = {pcr.requirement_id: pcr for pcr in pcrs}
@@ -856,7 +864,7 @@ def find_pcrs_linked_to_evidence(db: Session, *, evidence_id: uuid.UUID) -> list
     via_action_ids = set()
     if action_assessment_ids:
         via_action_ids = set(
-            db.scalars(
+            db.scalars(  # query-order-ok: collected into a set
                 select(ComplianceRequiredActionAssessment.project_compliance_requirement_id).where(
                     ComplianceRequiredActionAssessment.id.in_(action_assessment_ids)
                 )
@@ -865,7 +873,13 @@ def find_pcrs_linked_to_evidence(db: Session, *, evidence_id: uuid.UUID) -> list
     pcr_ids = direct_ids | via_action_ids
     if not pcr_ids:
         return []
-    return list(db.scalars(select(ProjectComplianceRequirement).where(ProjectComplianceRequirement.id.in_(pcr_ids))).all())
+    return list(
+        db.scalars(
+            select(ProjectComplianceRequirement)
+            .where(ProjectComplianceRequirement.id.in_(pcr_ids))
+            .order_by(ProjectComplianceRequirement.created_at, ProjectComplianceRequirement.id)
+        ).all()
+    )
 
 
 # --- Evidence ------------------------------------------------------------
@@ -974,9 +988,9 @@ def list_expiring_or_expired_evidence(db: Session, *, project_id: uuid.UUID) -> 
     worth surfacing as needing attention (see `ComplianceEvidenceValidityState`'s
     own docstring on why "applicable" and "valid" are different axes)."""
     all_evidence = db.scalars(
-        select(ComplianceEvidence).where(
-            ComplianceEvidence.project_id == project_id, ComplianceEvidence.is_archived.is_(False)
-        )
+        select(ComplianceEvidence)
+        .where(ComplianceEvidence.project_id == project_id, ComplianceEvidence.is_archived.is_(False))
+        .order_by(ComplianceEvidence.unique_code, ComplianceEvidence.id)
     ).all()
     return [
         evidence
@@ -1070,7 +1084,9 @@ def build_review_out(
     labels = labels if labels is not None else principal_labels_for(db, [review], "owner")
     linked_evidence_ids = list(
         db.scalars(
-            select(ComplianceReviewEvidenceLink.evidence_id).where(ComplianceReviewEvidenceLink.review_id == review.id)
+            select(ComplianceReviewEvidenceLink.evidence_id)
+            .where(ComplianceReviewEvidenceLink.review_id == review.id)
+            .order_by(ComplianceReviewEvidenceLink.created_at, ComplianceReviewEvidenceLink.id)
         ).all()
     )
     standard: ComplianceStandard | None = None
@@ -1358,7 +1374,7 @@ def validate_fallback_group_member_removal(
     if current_members != {member_user_id}:
         return None
 
-    standard_ids = db.scalars(
+    standard_ids = db.scalars(  # query-order-ok: a failing standard gives the same message whichever comes first
         select(ComplianceStandard.id).where(
             ComplianceStandard.organization_id == settings.organization_id,
             ComplianceStandard.is_archived.is_(False),
@@ -1395,7 +1411,7 @@ def validate_fallback_group_deletion(db: Session, org_group_id: uuid.UUID) -> st
     )
     if settings is None:
         return None
-    standard_ids = db.scalars(
+    standard_ids = db.scalars(  # query-order-ok: a failing standard gives the same message whichever comes first
         select(ComplianceStandard.id).where(
             ComplianceStandard.organization_id == settings.organization_id,
             ComplianceStandard.is_archived.is_(False),
@@ -1588,6 +1604,7 @@ def diff_standard_versions(
                 ComplianceStandardVersion.id == ComplianceRequirement.standard_version_id,
             )
             .where(ComplianceStandardVersion.standard_id == standard_id)
+            .order_by(ComplianceRequirement.sort_order, ComplianceRequirement.id)
         ).all()
     )
     all_requirements_by_id = {r.id: r for r in all_requirements}
@@ -1596,11 +1613,13 @@ def diff_standard_versions(
 
     all_mappings = list(
         db.scalars(
-            select(ComplianceRequirementMapping).where(
+            select(ComplianceRequirementMapping)
+            .where(
                 ComplianceRequirementMapping.is_archived.is_(False),
                 (ComplianceRequirementMapping.from_requirement_id.in_(all_requirements_by_id))
                 | (ComplianceRequirementMapping.to_requirement_id.in_(all_requirements_by_id)),
             )
+            .order_by(ComplianceRequirementMapping.created_at, ComplianceRequirementMapping.id)
         ).all()
     )
     targets_by_requirement_id: dict[uuid.UUID, set[uuid.UUID]] = {}
@@ -1875,9 +1894,9 @@ def migrate_project_compliance(
         ).all()
     }
     new_pcrs = db.scalars(
-        select(ProjectComplianceRequirement).where(
-            ProjectComplianceRequirement.project_compliance_id == new_project_compliance.id
-        )
+        select(ProjectComplianceRequirement)
+        .where(ProjectComplianceRequirement.project_compliance_id == new_project_compliance.id)
+        .order_by(ProjectComplianceRequirement.created_at, ProjectComplianceRequirement.id)
     ).all()
 
     impacts: list[ProjectComplianceMigrationImpact] = []
@@ -2036,9 +2055,10 @@ class ComplianceVersionCache:
         """
         db = self._db
         assignments = db.scalars(
-            select(ProjectCompliance).join(Project, Project.id == ProjectCompliance.project_id).where(
-                Project.organization_id == organization_id, ProjectCompliance.is_archived.is_(False)
-            )
+            select(ProjectCompliance)
+            .join(Project, Project.id == ProjectCompliance.project_id)
+            .where(Project.organization_id == organization_id, ProjectCompliance.is_archived.is_(False))
+            .order_by(ProjectCompliance.created_at, ProjectCompliance.id)
         ).all()
         self._assignments = {}
         for assignment in assignments:
@@ -2046,32 +2066,45 @@ class ComplianceVersionCache:
         version_ids = {a.standard_version_id for a in assignments}
         if not version_ids:
             return
-        versions = db.scalars(select(ComplianceStandardVersion).where(ComplianceStandardVersion.id.in_(version_ids))).all()
+        versions = db.scalars(  # query-order-ok: only fills dicts keyed by id
+            select(ComplianceStandardVersion).where(ComplianceStandardVersion.id.in_(version_ids))
+        ).all()
         self._versions.update({v.id: v for v in versions})
         standard_ids = {v.standard_id for v in versions}
         self._standards.update({
-            st.id: st for st in db.scalars(select(ComplianceStandard).where(ComplianceStandard.id.in_(standard_ids))).all()
+            st.id: st
+            for st in db.scalars(  # query-order-ok: only fills a dict keyed by id
+                select(ComplianceStandard).where(ComplianceStandard.id.in_(standard_ids))
+            ).all()
         })
         for version_id in version_ids:
             self._requirements.setdefault(version_id, [])
         for requirement in db.scalars(
-            select(ComplianceRequirement).where(ComplianceRequirement.standard_version_id.in_(version_ids))
+            select(ComplianceRequirement)
+            .where(ComplianceRequirement.standard_version_id.in_(version_ids))
+            .order_by(ComplianceRequirement.sort_order, ComplianceRequirement.id)
         ).all():
             self._requirements[requirement.standard_version_id].append(requirement)
         for assignment in assignments:
             self._pcrs.setdefault(assignment.id, [])
-        for pcr in db.scalars(select(ProjectComplianceRequirement).where(
-            ProjectComplianceRequirement.project_compliance_id.in_([a.id for a in assignments])
-        )).all():
+        for pcr in db.scalars(
+            select(ProjectComplianceRequirement)
+            .where(ProjectComplianceRequirement.project_compliance_id.in_([a.id for a in assignments]))
+            .order_by(ProjectComplianceRequirement.created_at, ProjectComplianceRequirement.id)
+        ).all():
             self._pcrs[pcr.project_compliance_id].append(pcr)
         self._reviews_by_assignment = {}
-        for review in db.scalars(select(ComplianceReview).where(
-            ComplianceReview.status == ComplianceReviewStatus.SCHEDULED,
-            or_(
-                ComplianceReview.project_compliance_id.in_([a.id for a in assignments]),
-                ComplianceReview.standard_id.in_(standard_ids),
-            ),
-        )).all():
+        for review in db.scalars(
+            select(ComplianceReview)
+            .where(
+                ComplianceReview.status == ComplianceReviewStatus.SCHEDULED,
+                or_(
+                    ComplianceReview.project_compliance_id.in_([a.id for a in assignments]),
+                    ComplianceReview.standard_id.in_(standard_ids),
+                ),
+            )
+            .order_by(ComplianceReview.next_due_date, ComplianceReview.id)
+        ).all():
             if review.project_compliance_id is not None:
                 self._reviews_by_assignment.setdefault(review.project_compliance_id, []).append(review)
             if review.standard_id is not None:
@@ -2088,15 +2121,23 @@ class ComplianceVersionCache:
             ]
         reviews: list[ComplianceReview] = []
         if project_compliance_ids:
-            reviews.extend(self._db.scalars(select(ComplianceReview).where(
-                ComplianceReview.project_compliance_id.in_(project_compliance_ids),
-                ComplianceReview.status == ComplianceReviewStatus.SCHEDULED,
-            )).all())
+            reviews.extend(self._db.scalars(
+                select(ComplianceReview)
+                .where(
+                    ComplianceReview.project_compliance_id.in_(project_compliance_ids),
+                    ComplianceReview.status == ComplianceReviewStatus.SCHEDULED,
+                )
+                .order_by(ComplianceReview.next_due_date, ComplianceReview.id)
+            ).all())
         if standard_ids:
-            reviews.extend(self._db.scalars(select(ComplianceReview).where(
-                ComplianceReview.standard_id.in_(standard_ids),
-                ComplianceReview.status == ComplianceReviewStatus.SCHEDULED,
-            )).all())
+            reviews.extend(self._db.scalars(
+                select(ComplianceReview)
+                .where(
+                    ComplianceReview.standard_id.in_(standard_ids),
+                    ComplianceReview.status == ComplianceReviewStatus.SCHEDULED,
+                )
+                .order_by(ComplianceReview.next_due_date, ComplianceReview.id)
+            ).all())
         return reviews
 
     def assignments(self, project_id: uuid.UUID) -> list[ProjectCompliance]:
@@ -2104,9 +2145,9 @@ class ComplianceVersionCache:
         if self._assignments is not None:
             return self._assignments.get(project_id, [])
         return list(self._db.scalars(
-            select(ProjectCompliance).where(
-                ProjectCompliance.project_id == project_id, ProjectCompliance.is_archived.is_(False)
-            )
+            select(ProjectCompliance)
+            .where(ProjectCompliance.project_id == project_id, ProjectCompliance.is_archived.is_(False))
+            .order_by(ProjectCompliance.created_at, ProjectCompliance.id)
         ).all())
 
     def pcrs(self, project_compliance_id: uuid.UUID) -> list[ProjectComplianceRequirement] | None:
@@ -2143,7 +2184,9 @@ class ComplianceVersionCache:
         """Every requirement in the version."""
         if version_id not in self._requirements:
             self._requirements[version_id] = list(self._db.scalars(
-                select(ComplianceRequirement).where(ComplianceRequirement.standard_version_id == version_id)
+                select(ComplianceRequirement)
+                .where(ComplianceRequirement.standard_version_id == version_id)
+                .order_by(ComplianceRequirement.sort_order, ComplianceRequirement.id)
             ).all())
         return self._requirements[version_id]
 
@@ -2152,7 +2195,7 @@ class ComplianceVersionCache:
         if version_id not in self._required_actions:
             requirement_ids = [r.id for r in self.requirements(version_id)]
             self._required_actions[version_id] = {
-                a.id: a for a in self._db.scalars(
+                a.id: a for a in self._db.scalars(  # query-order-ok: only fills a dict keyed by id
                     select(ComplianceRequiredAction).where(ComplianceRequiredAction.requirement_id.in_(requirement_ids))
                 ).all()
             } if requirement_ids else {}
@@ -2282,10 +2325,12 @@ def list_outstanding_required_actions_for_project(
         assessments_by_pcr: dict[uuid.UUID, list[ComplianceRequiredActionAssessment]] = {}
         if pcrs:
             for assessment in db.scalars(
-                select(ComplianceRequiredActionAssessment).where(
+                select(ComplianceRequiredActionAssessment)
+                .where(
                     ComplianceRequiredActionAssessment.project_compliance_requirement_id.in_([p.id for p in pcrs]),
                     ComplianceRequiredActionAssessment.is_completed.is_(False),
                 )
+                .order_by(ComplianceRequiredActionAssessment.created_at, ComplianceRequiredActionAssessment.id)
             ).all():
                 assessments_by_pcr.setdefault(assessment.project_compliance_requirement_id, []).append(assessment)
         assignee_labels = principal_labels_for(db, [a for rows in assessments_by_pcr.values() for a in rows], "assignee")

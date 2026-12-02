@@ -291,7 +291,7 @@ def signup(
                     Organization.allow_self_signup.is_(True),
                     Organization.is_active.is_(True),
                     Organization.auto_accept_email_domain.isnot(None),
-                )
+                ).order_by(Organization.name, Organization.id)
             ).all()
             matches = [o for o in candidates if (o.auto_accept_email_domain or "").lower() == domain]
             if len(matches) != 1:
@@ -434,19 +434,22 @@ def read_my_memberships(current_user: User = Depends(get_current_user), db: Sess
     project-accessible user has one (C-U-02, `_require_user_in_org`), so project-only access is not missed.
     """
     org_ids = set(
-        db.scalars(select(UserOrgRole.organization_id).where(UserOrgRole.user_id == current_user.id)).all()
+        db.scalars(select(UserOrgRole.organization_id).where(UserOrgRole.user_id == current_user.id)).all()  # query-order-ok: set
     )
     allowed_orgs = db.info.get("pat_allowed_org_ids")  # a Personal Access Token sees only its own organisations
     if allowed_orgs is not None:
         org_ids &= allowed_orgs
-    orgs = db.scalars(select(Organization).where(Organization.id.in_(org_ids))).all() if org_ids else []
+    orgs = (
+        db.scalars(select(Organization).where(Organization.id.in_(org_ids)).order_by(Organization.name, Organization.id)).all()
+        if org_ids else []
+    )
 
     out = []
     for org in orgs:
         org_roles = get_effective_org_roles(db, current_user.id, org.id)
         direct_group_ids, inherited_group_ids = get_user_org_group_ids(db, current_user.id, org.id)
         group_rows = db.scalars(
-            select(OrgGroup).where(OrgGroup.id.in_(direct_group_ids | inherited_group_ids))
+            select(OrgGroup).where(OrgGroup.id.in_(direct_group_ids | inherited_group_ids))  # query-order-ok: sorted by name below
         ).all()
         groups = [
             MyOrgGroupOut(id=g.id, name=g.name, direct=g.id in direct_group_ids)
@@ -454,7 +457,9 @@ def read_my_memberships(current_user: User = Depends(get_current_user), db: Sess
         ]
 
         projects = []
-        for project in db.scalars(select(Project).where(Project.organization_id == org.id, Project.is_archived.is_(False))):
+        for project in db.scalars(
+            select(Project).where(Project.organization_id == org.id, Project.is_archived.is_(False)).order_by(Project.name, Project.id)
+        ):
             roles = get_effective_project_roles(db, current_user.id, project.id) if session_may_reach_project(db, project.id) else set()
             if roles:
                 projects.append(

@@ -378,13 +378,13 @@ def build_record_filters(
         component_ids: list[uuid.UUID] = []
         category_ids: list[uuid.UUID] = []
         if components:
-            component_ids = list(db.scalars(
+            component_ids = list(db.scalars(  # query-order-ok: ids feed an IN filter
                 select(ProjectComponent.id).where(ProjectComponent.project_id == project_id, ProjectComponent.prefix.in_(components))
             ).all())
         if categories:
             wanted = [tuple(value.split("/", 1)) for value in categories if "/" in value]
             if wanted:
-                rows = db.execute(
+                rows = db.execute(  # query-order-ok: ids feed an IN filter
                     select(ProjectCategory.id, ProjectComponent.prefix, ProjectCategory.prefix)
                     .join(ProjectComponent, ProjectComponent.id == ProjectCategory.component_id)
                     .where(ProjectComponent.project_id == project_id, ProjectCategory.prefix.in_({w[1] for w in wanted}))

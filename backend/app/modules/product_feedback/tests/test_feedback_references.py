@@ -313,7 +313,7 @@ def test_setting_a_channel_is_audited_with_the_parties_and_a_channel_in_use_cann
     with SessionLocal() as db:
         events = list(db.scalars(select(AuditEvent).where(
             AuditEvent.entity_id == request["id"], AuditEvent.action == "requester_channel_set",
-        )))
+        ).order_by(AuditEvent.created_at, AuditEvent.id)))
     detail = events[0].detail or {}
     assert len(events) == 1 and detail["parties"] == [{"type": "stakeholder", "id": ann["id"]}]
     assert detail["changed"] == 1 and "Chat" not in str(detail)
@@ -397,6 +397,7 @@ def test_the_organisations_lists_and_inbox_references_survive_an_organisation_ro
         refs = list(db.scalars(
             select(ExternalReference).join(EnhancementRequest, EnhancementRequest.id == ExternalReference.artefact_id)
             .where(ExternalReference.artefact_type == "enhancement_request", EnhancementRequest.organization_id == new_org)
+            .order_by(ExternalReference.key, ExternalReference.id)
         ))
         assert set(SYSTEMS) | {"Linear"} == names and "Town hall" in channels and len(channels) == len(CHANNELS) + 1
         assert [r.key for r in refs] == ["L-1"]

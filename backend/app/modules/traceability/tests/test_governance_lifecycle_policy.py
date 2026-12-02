@@ -410,6 +410,7 @@ def _rows(org_id: str) -> dict[str, dict]:
     db = SessionLocal()
     try:
         out: dict[str, dict] = {}
+        # query-order-ok: fills a dict keyed by profile name
         for profile in db.scalars(select(GovernanceProfile).where(GovernanceProfile.organization_id == uuid_lib.UUID(org_id))):
             out[profile.name] = {
                 "required": sorted(

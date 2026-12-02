@@ -235,7 +235,7 @@ def _group_to_scim(db: Session, group: OrgGroup) -> dict[str, Any]:
     member_ids = db.scalars(
         select(OrgGroupMember.user_id).where(
             OrgGroupMember.org_group_id == group.id, OrgGroupMember.user_id.is_not(None)
-        )
+        ).order_by(OrgGroupMember.created_at, OrgGroupMember.id)
     ).all()
     return {
         "schemas": [SCIM_GROUP_SCHEMA],
@@ -610,7 +610,7 @@ def replace_group(
                     select(OrgGroupMember.user_id).where(
                         OrgGroupMember.org_group_id == group.id, OrgGroupMember.user_id.is_not(None)
                     )
-                ).all()
+                ).all()  # query-order-ok: collected into a set
             )
         )
         for user_id in desired - current:
@@ -689,10 +689,18 @@ def delete_group(group_id: UUID, org: Organization = Depends(require_scim_org), 
     if block_message is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, block_message)
     affected_project_group_ids = list(
-        db.scalars(select(ProjectGroupMember.project_group_id).where(ProjectGroupMember.org_group_id == group.id)).all()
+        db.scalars(
+            select(ProjectGroupMember.project_group_id)
+            .where(ProjectGroupMember.org_group_id == group.id)
+            .order_by(ProjectGroupMember.project_group_id)
+        ).all()
     )
     was_nested_inside_org_group_ids = list(
-        db.scalars(select(OrgGroupMember.org_group_id).where(OrgGroupMember.member_org_group_id == group.id)).all()
+        db.scalars(
+            select(OrgGroupMember.org_group_id)
+            .where(OrgGroupMember.member_org_group_id == group.id)
+            .order_by(OrgGroupMember.org_group_id)
+        ).all()
     )
     db.execute(delete(OrgGroupMember).where(OrgGroupMember.org_group_id == group.id))
     db.execute(delete(OrgGroupMember).where(OrgGroupMember.member_org_group_id == group.id))

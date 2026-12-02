@@ -64,7 +64,7 @@ def _collect_rows(db: Session, project_id: UUID, payload: ReportRequest, user_id
     query = select(Requirement).where(Requirement.project_id == project_id)
     if not payload.include_archived:
         query = query.where(Requirement.is_archived.is_(False))
-    requirements = db.scalars(query).all()
+    requirements = db.scalars(query).all()  # query-order-ok: the rows are sorted by code below
     # The current versions and tags of every requirement are read in one statement each, not one per row.
     ids = [req.id for req in requirements]
     versions = {v.requirement_id: v for v in db.scalars(select(RequirementVersion).where(

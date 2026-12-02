@@ -119,6 +119,7 @@ def export_exceptions(db: Session, project: Project) -> tuple[list[dict[str, Any
             select(TraceabilityExceptionCommentFile.comment_id, FileAsset, TraceabilityExceptionCommentFile.uploaded_by)
             .join(FileAsset, FileAsset.id == TraceabilityExceptionCommentFile.file_id)
             .where(TraceabilityExceptionCommentFile.comment_id.in_(comment_ids))
+            .order_by(TraceabilityExceptionCommentFile.created_at, TraceabilityExceptionCommentFile.id)
         ):
             comment_files.setdefault(comment_id, []).append((asset, uploader))
     people: set[uuid.UUID] = {c.author_id for thread in comments.values() for c in thread}

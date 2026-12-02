@@ -151,7 +151,10 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
     levels = _level_refs(db, project)
 
     types_json = []
-    own_rows = list(db.scalars(select(ProjectRiskType).where(ProjectRiskType.project_id == project.id)))
+    own_rows = list(db.scalars(
+        select(ProjectRiskType).where(ProjectRiskType.project_id == project.id)
+        .order_by(ProjectRiskType.created_at, ProjectRiskType.id)
+    ))
     own_org_types = {
         t.id: t for t in db.scalars(select(RiskTypeDefinition).where(
             RiskTypeDefinition.id.in_({r.org_type_id for r in own_rows if r.org_type_id is not None})

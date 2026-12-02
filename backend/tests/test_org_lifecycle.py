@@ -254,6 +254,7 @@ def test_delete_cascades_through_everything_including_non_fk_references(client, 
     with app_engine.begin() as conn:
         audit_ids_before = [
             row[0]
+            # query-order-ok: the ids are counted and used in an IN list
             for row in conn.execute(
                 text("SELECT id FROM audit_events WHERE organization_id = :id"), {"id": org["id"]}
             ).all()

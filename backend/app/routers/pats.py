@@ -39,14 +39,18 @@ router = APIRouter(prefix="/api/v1/me/pats", tags=["personal-access-tokens"])
 
 
 def _resolve_org_refs(db: Session, org_id_strs: list[str]) -> list[PersonalAccessTokenOrgRef]:
-    orgs = db.scalars(select(Organization).where(Organization.id.in_(UUID(i) for i in org_id_strs))).all()
+    orgs = db.scalars(
+        select(Organization).where(Organization.id.in_(UUID(i) for i in org_id_strs)).order_by(Organization.name, Organization.id)
+    ).all()
     return [PersonalAccessTokenOrgRef(id=org.id, name=org.name) for org in orgs]
 
 
 def _resolve_project_refs(db: Session, project_id_strs: list[str]) -> list[PersonalAccessTokenProjectRef]:
     if not project_id_strs:
         return []
-    projects = db.scalars(select(Project).where(Project.id.in_(UUID(i) for i in project_id_strs))).all()
+    projects = db.scalars(
+        select(Project).where(Project.id.in_(UUID(i) for i in project_id_strs)).order_by(Project.name, Project.id)
+    ).all()
     return [PersonalAccessTokenProjectRef(id=p.id, name=p.name) for p in projects]
 
 

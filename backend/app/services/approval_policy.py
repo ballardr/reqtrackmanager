@@ -364,7 +364,7 @@ def role_options(db: Session, organization_id: uuid.UUID) -> list[RoleOption]:
     ]
     custom_options = [
         RoleOption(ApproverRole(KIND_CUSTOM, str(role.id)), role.name, scope)
-        for role in db.scalars(
+        for role in db.scalars(  # query-order-ok: sorted by label below
             select(CustomRoleDefinition).where(
                 CustomRoleDefinition.organization_id == organization_id, CustomRoleDefinition.scope.in_(_ROLE_SCOPES),
             )

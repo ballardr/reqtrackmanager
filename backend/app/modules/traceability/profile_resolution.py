@@ -204,14 +204,19 @@ def _load_rows(
     if not profiles:
         return ProfileRows([], [], [], [])
     ids = [p.id for p in profiles]
-    target_query = select(GovernanceProfileTarget).where(GovernanceProfileTarget.profile_id.in_(ids))
-    exemption_query = select(GovernanceProfileExemption).where(GovernanceProfileExemption.profile_id.in_(ids))
+    target_query = select(GovernanceProfileTarget).where(GovernanceProfileTarget.profile_id.in_(ids)).order_by(
+        GovernanceProfileTarget.created_at, GovernanceProfileTarget.id
+    )
+    exemption_query = select(GovernanceProfileExemption).where(GovernanceProfileExemption.profile_id.in_(ids)).order_by(
+        GovernanceProfileExemption.created_at, GovernanceProfileExemption.id
+    )
     choice_query = select(GovernanceProfileChoice).where(GovernanceProfileChoice.profile_id.in_(ids))
     if project_id is not None:
         target_query = target_query.where(GovernanceProfileTarget.project_id.in_(chain))
         exemption_query = exemption_query.where(GovernanceProfileExemption.project_id.in_(chain))
         choice_query = choice_query.where(GovernanceProfileChoice.project_id == project_id)
-    return ProfileRows(profiles, list(db.scalars(target_query)), list(db.scalars(exemption_query)), list(db.scalars(choice_query)))
+    choices = list(db.scalars(choice_query))  # query-order-ok: fills a dict keyed by profile and project
+    return ProfileRows(profiles, list(db.scalars(target_query)), list(db.scalars(exemption_query)), choices)
 
 
 def rows_for_project(db: Session, project: Project) -> tuple[ProfileRows, list[uuid.UUID]]:
@@ -378,8 +383,14 @@ def rows_for_profile_list(db: Session, profiles: Sequence[GovernanceProfile]) ->
     ids = [p.id for p in ordered]
     return ProfileRows(
         ordered,
-        list(db.scalars(select(GovernanceProfileTarget).where(GovernanceProfileTarget.profile_id.in_(ids)))),
-        list(db.scalars(select(GovernanceProfileExemption).where(GovernanceProfileExemption.profile_id.in_(ids)))),
+        list(db.scalars(
+            select(GovernanceProfileTarget).where(GovernanceProfileTarget.profile_id.in_(ids))
+            .order_by(GovernanceProfileTarget.created_at, GovernanceProfileTarget.id)
+        )),
+        list(db.scalars(
+            select(GovernanceProfileExemption).where(GovernanceProfileExemption.profile_id.in_(ids))
+            .order_by(GovernanceProfileExemption.created_at, GovernanceProfileExemption.id)
+        )),
         [],
     )
 

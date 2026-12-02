@@ -213,6 +213,7 @@ def test_a_shared_element_the_project_cannot_read_is_not_named_in_a_snapshot(cli
     content = client.get(f"{project_base(project['id'])}/baselines/{hidden['id']}/items/{row['id']}", headers=auth_headers(token)).json()["content"]
     assert content["target_ref"] == {}
     with SessionLocal() as db:
+        # query-order-ok: the text is only searched for absent substrings
         text = str([i.snapshot for i in db.scalars(select(BaselineItem).where(BaselineItem.baseline_id == uuid.UUID(hidden["id"])))])
     assert "Platform" not in text and "organization" not in text
 

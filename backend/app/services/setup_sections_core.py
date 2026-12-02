@@ -100,6 +100,7 @@ def vocabulary_section(
             return [
                 {"name": r.name, "is_active": r.is_active, **{c: getattr(r, c) for c in vocabulary.extra_columns}} for r in entries
             ]
+        # query-order-ok: sorted by row key below
         own = list(db.scalars(select(vocabulary.project_model).where(vocabulary.project_model.project_id == scope.project.id)))
         org_ids = {r.org_type_id for r in own if r.org_type_id is not None}
         org_names = {

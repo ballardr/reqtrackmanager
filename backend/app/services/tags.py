@@ -220,7 +220,7 @@ def offered_tags(db: Session, scope: TagScope) -> dict[str, Tag]:
     if project is None:
         return {}
     offered = {t.name_key: t for t in vocabulary_for_project(db, project).tags}
-    for tag in db.scalars(select(Tag).where(Tag.project_id == scope.project_id)).all():
+    for tag in db.scalars(select(Tag).where(Tag.project_id == scope.project_id)).all():  # query-order-ok: fills a dict keyed by name key
         offered[tag.name_key] = tag
     return offered
 
@@ -823,7 +823,7 @@ def merge_tags(db: Session, *, scope: TagScope, actor_id: uuid.UUID, source_id: 
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Choose a different tag to merge into.")
     source, target = _load_tag(db, scope, source_id), _load_tag(db, scope, target_id)
     already = select(ArtefactTag.artefact_type, ArtefactTag.artefact_id).where(ArtefactTag.tag_id == target.id)
-    rows = db.scalars(select(ArtefactTag).where(ArtefactTag.tag_id == source.id)).all()
+    rows = db.scalars(select(ArtefactTag).where(ArtefactTag.tag_id == source.id)).all()  # query-order-ok: copies each tag assignment independently
     have = {(t, i) for t, i in db.execute(already).all()}
     moved = 0
     for row in rows:
@@ -1042,7 +1042,7 @@ def usage_by_type(db: Session, scope: TagScope, artefact_type: str | None = None
     if artefact_type:
         query = query.where(ArtefactTag.artefact_type == artefact_type)
     grouped: dict[str, list[UsageRow]] = defaultdict(list)
-    for a_type, tag, count, last in db.execute(query).all():
+    for a_type, tag, count, last in db.execute(query).all():  # query-order-ok: grouped and sorted below
         grouped[a_type].append(UsageRow(tag, count, last))
     tables = [
         TypeUsage(a_type, get_artefact_type_label(a_type), sorted(rows, key=lambda r: (-r.count, r.tag.name.lower())))

@@ -113,6 +113,7 @@ def _get_many_in_project(db: Session, project_id: uuid.UUID, ids: Sequence[uuid.
     return _summaries(list(db.scalars(
         select(TraceabilityException)
         .where(TraceabilityException.project_id == project_id, TraceabilityException.id.in_(ids))
+        .order_by(TraceabilityException.unique_code)
     )))
 
 

@@ -181,7 +181,7 @@ def remove_member_from_organization(
     if not get_effective_org_roles(db, user_id, organization_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "User not found in this organisation.")
 
-    projects = db.scalars(select(Project).where(Project.organization_id == organization_id)).all()
+    projects = db.scalars(select(Project).where(Project.organization_id == organization_id).order_by(Project.name, Project.id)).all()
     blocking_projects = sole_managed_projects(db, user_id, projects)
     if blocking_projects:
         raise HTTPException(

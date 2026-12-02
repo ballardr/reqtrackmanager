@@ -224,7 +224,7 @@ def sync_scoring_levels(db: Session) -> None:
     upgraded after organisations exist still gets its levels."""
     if not get_all_registered_scoring_schemes():
         return
-    for organization_id in db.scalars(select(Organization.id)).all():
+    for organization_id in db.scalars(select(Organization.id)).all():  # query-order-ok: each organisation is seeded independently
         seed_missing_scoring_levels(db, organization_id)
     db.commit()
 
@@ -526,7 +526,7 @@ def resolve_enabled_models(
     chain = _project_lookup_chain(db, project_id) if project_id is not None else []
     scopes: list[tuple[UUID | None, str]] = [(pid, "project" if i == 0 else "ancestor") for i, pid in enumerate(chain)]
     scopes.append((None, "org"))
-    rows = db.execute(
+    rows = db.execute(  # query-order-ok: fills a dict of sets keyed by scope
         select(ScoringEnabledModel.project_id, ScoringEnabledModel.model_key).where(
             ScoringEnabledModel.organization_id == organization_id, ScoringEnabledModel.scheme_key == scheme.key,
             (ScoringEnabledModel.project_id.in_(chain) | ScoringEnabledModel.project_id.is_(None)) if chain
@@ -688,7 +688,7 @@ def effective_thresholds(
     chain = _project_lookup_chain(db, project_id)
     ids = {lvl.id for levels in derived.values() for lvl in levels}
     found: dict[UUID, dict[UUID, Decimal]] = {}
-    for row in db.scalars(select(ScoringThresholdRow).where(
+    for row in db.scalars(select(ScoringThresholdRow).where(  # query-order-ok: fills a dict keyed by project
         ScoringThresholdRow.project_id.in_(chain), ScoringThresholdRow.level_id.in_(ids),
     )):
         found.setdefault(row.project_id, {})[row.level_id] = row.threshold

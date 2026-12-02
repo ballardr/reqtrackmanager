@@ -52,7 +52,9 @@ def _save(client, token, project_id, code, cells, expected=None, record_type=PAI
 def _events(record_id: str) -> list[str]:
     """The actions of the audit events recorded for one record."""
     with SessionLocal() as db:
-        return [e.action for e in db.scalars(select(AuditEvent).where(AuditEvent.entity_id == record_id))]
+        return [
+            e.action for e in db.scalars(select(AuditEvent).where(AuditEvent.entity_id == record_id).order_by(AuditEvent.created_at, AuditEvent.id))
+        ]
 
 
 def _row(grid: dict, code: str) -> dict:

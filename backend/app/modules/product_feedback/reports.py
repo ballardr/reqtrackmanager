@@ -171,7 +171,7 @@ def _load_rows(
         & (EnhancementRequest.scope == EnhancementRequestScope.ORGANIZATION)
     ) if inbox else None
     where = or_(*(c for c in (owned, in_inbox) if c is not None))
-    pairs = db.execute(
+    pairs = db.execute(  # query-order-ok: `ctx.order_records` orders the rows below
         select(EnhancementRequest, EnhancementRequestVersion)
         .join(EnhancementRequestVersion, EnhancementRequestVersion.request_id == EnhancementRequest.id)
         .where(
@@ -566,7 +566,7 @@ def _pain_points_with_requirement(db: Session, pain_point_ids: Sequence[uuid.UUI
         return set()
     ids = list(pain_point_ids)
     found: set[uuid.UUID] = set()
-    for source_type, source_id, _target_type, target_id in db.execute(
+    for source_type, source_id, _target_type, target_id in db.execute(  # query-order-ok: fills a set
         select(ArtefactLink.source_type, ArtefactLink.source_id, ArtefactLink.target_type, ArtefactLink.target_id).where(
             ArtefactLink.source_project_id.is_(None),
             or_(

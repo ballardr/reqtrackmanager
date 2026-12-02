@@ -243,6 +243,7 @@ def _write_org_bundle(db: Session, org: Organization, exported_by: User, zf: zip
         db.execute(
             select(UserOrgRole.role, User).join(User, User.id == UserOrgRole.user_id)
             .where(UserOrgRole.organization_id == org.id, User.is_service_account.is_(False))
+            .order_by(User.email, User.id)
         )
         .all()
     )
@@ -261,7 +262,7 @@ def _write_org_bundle(db: Session, org: Organization, exported_by: User, zf: zip
         for role, user in member_rows
     ]
 
-    org_groups = list(db.scalars(select(OrgGroup).where(OrgGroup.organization_id == org.id)))
+    org_groups = list(db.scalars(select(OrgGroup).where(OrgGroup.organization_id == org.id).order_by(OrgGroup.name, OrgGroup.id)))
     org_groups_json = []
     for g in org_groups:
         members = list(
@@ -269,7 +270,7 @@ def _write_org_bundle(db: Session, org: Organization, exported_by: User, zf: zip
                 select(User.email).join(OrgGroupMember, OrgGroupMember.user_id == User.id).where(
                     OrgGroupMember.org_group_id == g.id, OrgGroupMember.user_id.is_not(None),
                     User.is_service_account.is_(False),
-                )
+                ).order_by(User.email, User.id)
             ).scalars()
         )
         # Groups directly nested inside this one, by name (re-linked on import in a second pass,
@@ -279,6 +280,7 @@ def _write_org_bundle(db: Session, org: Organization, exported_by: User, zf: zip
                 select(OrgGroup.name)
                 .join(OrgGroupMember, OrgGroupMember.member_org_group_id == OrgGroup.id)
                 .where(OrgGroupMember.org_group_id == g.id)
+                .order_by(OrgGroup.name, OrgGroup.id)
             ).scalars()
         )
         org_groups_json.append({
@@ -547,7 +549,7 @@ def _import_org_groups(
                 existing_idp_synced_names.add(idp_synced_group_name)
         elif merge_by_name:
             existing_member_ids = set(
-                present(db.scalars(
+                present(db.scalars(  # query-order-ok: collected into a set
                     select(OrgGroupMember.user_id).where(
                         OrgGroupMember.org_group_id == group.id, OrgGroupMember.user_id.is_not(None)
                     )
@@ -569,7 +571,7 @@ def _import_org_groups(
     for g in data.get("org_groups", []):
         group = groups_by_bundle_name[g["name"].strip().lower()]
         existing_nested_ids: set[UUID] = set(
-            present(db.scalars(
+            present(db.scalars(  # query-order-ok: collected into a set
                 select(OrgGroupMember.member_org_group_id).where(
                     OrgGroupMember.org_group_id == group.id, OrgGroupMember.member_org_group_id.is_not(None)
                 )

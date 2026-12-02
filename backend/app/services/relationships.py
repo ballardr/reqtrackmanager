@@ -174,7 +174,7 @@ def get_links_from(
             select(ArtefactLink).where(
                 ArtefactLink.source_type == source_type, ArtefactLink.source_id == source_id,
                 *_same_project_only(include_cross_project),
-            )
+            ).order_by(ArtefactLink.created_at, ArtefactLink.id)
         ).all()
     )
 
@@ -190,7 +190,7 @@ def get_links_to(
             select(ArtefactLink).where(
                 ArtefactLink.target_type == target_type, ArtefactLink.target_id == target_id,
                 *_same_project_only(include_cross_project),
-            )
+            ).order_by(ArtefactLink.created_at, ArtefactLink.id)
         ).all()
     )
 
@@ -211,7 +211,7 @@ def get_links_to_many(
             select(ArtefactLink).where(
                 ArtefactLink.target_type == target_type, ArtefactLink.target_id.in_(target_ids),
                 *_same_project_only(include_cross_project),
-            )
+            ).order_by(ArtefactLink.created_at, ArtefactLink.id)
         ).all()
     )
 
@@ -230,7 +230,7 @@ def get_links_from_many(
             select(ArtefactLink).where(
                 ArtefactLink.source_type == source_type, ArtefactLink.source_id.in_(source_ids),
                 *_same_project_only(include_cross_project),
-            )
+            ).order_by(ArtefactLink.created_at, ArtefactLink.id)
         ).all()
     )
 
@@ -330,7 +330,7 @@ def get_all_links(
                 ((ArtefactLink.source_type == artefact_type) & (ArtefactLink.source_id == artefact_id))
                 | ((ArtefactLink.target_type == artefact_type) & (ArtefactLink.target_id == artefact_id)),
                 *_same_project_only(include_cross_project),
-            )
+            ).order_by(ArtefactLink.created_at, ArtefactLink.id)
         ).all()
     )
 

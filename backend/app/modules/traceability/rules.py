@@ -373,7 +373,9 @@ def delete_rule(db: Session, *, rule: GovernanceTraceabilityRule, actor_id: uuid
 
 def forget_profile_rules(db: Session, profile_id: uuid.UUID) -> None:
     """Removes every project's hiding of the rules a profile owns, before the profile (and so its rules) is deleted."""
-    owned = list(db.scalars(select(GovernanceTraceabilityRule.id).where(GovernanceTraceabilityRule.profile_id == profile_id)))
+    owned = list(db.scalars(  # query-order-ok: forgets every rule
+        select(GovernanceTraceabilityRule.id).where(GovernanceTraceabilityRule.profile_id == profile_id)
+    ))
     _keep_rule_names(db, owned)
     for rule_id in owned:
         definition_suppression.forget_definition(db, RULE_KIND, rule_id)

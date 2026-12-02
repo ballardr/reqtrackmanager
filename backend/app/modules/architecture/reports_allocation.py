@@ -51,6 +51,7 @@ def _requirement_linked_connections(db: Session, connection_ids: set[uuid.UUID])
     if not connection_ids:
         return set()
     linked: set[uuid.UUID] = set()
+    # query-order-ok: fills a set
     for link in db.scalars(select(ArtefactLink).where(
         ((ArtefactLink.source_type == CONNECTION_ARTEFACT_TYPE) & ArtefactLink.source_id.in_(connection_ids)
          & (ArtefactLink.target_type == allocation.REQUIREMENT_TYPE))

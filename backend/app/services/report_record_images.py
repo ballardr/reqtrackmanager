@@ -79,6 +79,7 @@ def record_files(db: Session, artefact_type: str, record_ids: Iterable[uuid.UUID
         select(provider.record_column, FileAsset)
         .join(provider.link, provider.link.file_id == FileAsset.id)
         .where(provider.record_column.in_(ids), FileAsset.confidential.is_(False))
+        .order_by(FileAsset.created_at, FileAsset.id)
     ).all()
     for record_id, asset in rows:
         found[record_id].append(asset)

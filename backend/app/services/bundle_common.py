@@ -378,6 +378,7 @@ def _file_link_rows(db: Session, file_model: type[Any], fk: str, record_ids: lis
     for record_id, asset, linked_by in db.execute(
         select(column, FileAsset, User).join(file_model, file_model.file_id == FileAsset.id)
         .join(User, User.id == file_model.linked_by).where(column.in_(record_ids))
+        .order_by(FileAsset.created_at, FileAsset.id)
     ).all():
         found.setdefault(record_id, []).append((asset, linked_by.email))
     return found

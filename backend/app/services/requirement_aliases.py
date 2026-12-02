@@ -266,7 +266,7 @@ def find_many_by_code(db: Session, project_id: uuid.UUID, codes: Sequence[str]) 
     }
     rest = [c for c in wanted if c not in found]
     if rest:
-        for alias, requirement in db.execute(
+        for alias, requirement in db.execute(  # query-order-ok: fills a dict keyed by code
             select(RequirementAlias, Requirement)
             .join(Requirement, Requirement.id == RequirementAlias.requirement_id)
             .where(RequirementAlias.project_id == project_id, RequirementAlias.unique_code.in_(rest))
@@ -544,7 +544,7 @@ def _copy_attachments(
     stored again so removing it from one requirement never removes it from the other."""
     assets = db.scalars(
         select(FileAsset).join(RequirementFile, FileAsset.id == RequirementFile.file_id)
-        .where(RequirementFile.requirement_id == original.id)
+        .where(RequirementFile.requirement_id == original.id).order_by(FileAsset.created_at, FileAsset.id)
     ).all()
     for asset in assets:
         if asset.is_org_resource:

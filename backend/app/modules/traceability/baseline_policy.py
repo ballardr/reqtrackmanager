@@ -481,11 +481,11 @@ def _settings_by_policy(db: Session, policies: Sequence[GovernanceBaselinePolicy
     checks: dict[uuid.UUID, list[str]] = defaultdict(list)
     fields: dict[uuid.UUID, list[RequiredField]] = defaultdict(list)
     if ids:
-        for policy_id, key in db.execute(
+        for policy_id, key in db.execute(  # query-order-ok: `normalised` sorts the checks
             select(GovernanceBaselineCheck.policy_id, GovernanceBaselineCheck.check_key).where(GovernanceBaselineCheck.policy_id.in_(ids))
         ).tuples():
             checks[policy_id].append(key)
-        for policy_id, artefact_type, field_key in db.execute(
+        for policy_id, artefact_type, field_key in db.execute(  # query-order-ok: `normalised` sorts the fields
             select(
                 GovernanceBaselineRequiredField.policy_id, GovernanceBaselineRequiredField.artefact_type,
                 GovernanceBaselineRequiredField.field_key,
@@ -515,7 +515,9 @@ def _sources(
         owner_filters.append(GovernanceBaselinePolicy.project_id.in_(chain))
     if not owner_filters:
         return [], None, None
-    policies = list(db.scalars(select(GovernanceBaselinePolicy).where(or_(*owner_filters))))
+    policies = list(db.scalars(  # query-order-ok: indexed into dicts by owner
+        select(GovernanceBaselinePolicy).where(or_(*owner_filters))
+    ))
     settings = _settings_by_policy(db, policies)
     by_profile = {p.profile_id: settings[p.id] for p in policies if p.profile_id is not None}
     by_project = {p.project_id: settings[p.id] for p in policies if p.project_id is not None}
@@ -659,7 +661,9 @@ def _project_names(db: Session, project_ids: Sequence[uuid.UUID]) -> Mapping[uui
 def count_rows(db: Session, profile_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, int]:
     """`ProfileContributor.count_rows`: per profile, the checks it enables (a profile with a policy and no check counts
     its required fields, so a policy is never counted as nothing)."""
-    policies = list(db.scalars(select(GovernanceBaselinePolicy).where(GovernanceBaselinePolicy.profile_id.in_(profile_ids))))
+    policies = list(db.scalars(  # query-order-ok: counted per profile
+        select(GovernanceBaselinePolicy).where(GovernanceBaselinePolicy.profile_id.in_(profile_ids))
+    ))
     settings = _settings_by_policy(db, policies)
     return {
         p.profile_id: max(len(settings[p.id].checks), 1 if settings[p.id].required_fields else 0)

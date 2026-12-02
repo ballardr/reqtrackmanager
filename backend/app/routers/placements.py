@@ -82,12 +82,12 @@ def _names(db: Session, pairs: list[PlacementPair]) -> dict[UUID, str]:
     component_ids = {p.component_id for p in pairs}
     category_ids = {p.category_id for p in pairs if p.category_id is not None}
     if component_ids:
-        for row_id, name in db.execute(
+        for row_id, name in db.execute(  # query-order-ok: fills a dict keyed by id
             select(ProjectComponent.id, ProjectComponent.name).where(ProjectComponent.id.in_(component_ids))
         ).tuples():
             names[row_id] = name
     if category_ids:
-        for row_id, name in db.execute(
+        for row_id, name in db.execute(  # query-order-ok: fills a dict keyed by id
             select(ProjectCategory.id, ProjectCategory.name).where(ProjectCategory.id.in_(category_ids))
         ).tuples():
             names[row_id] = name

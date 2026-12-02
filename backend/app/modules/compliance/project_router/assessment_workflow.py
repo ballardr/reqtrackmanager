@@ -247,5 +247,9 @@ def list_requirement_evidence(
     evidence_ids = [link.source_id for link in links if link.source_type == ARTEFACT_TYPE_EVIDENCE]
     if not evidence_ids:
         return []
-    evidence_rows = db.scalars(select(ComplianceEvidence).where(ComplianceEvidence.id.in_(evidence_ids))).all()
+    evidence_rows = db.scalars(
+        select(ComplianceEvidence)
+        .where(ComplianceEvidence.id.in_(evidence_ids))
+        .order_by(ComplianceEvidence.unique_code, ComplianceEvidence.id)
+    ).all()
     return [build_evidence_out(db, evidence) for evidence in evidence_rows]
