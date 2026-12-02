@@ -77,7 +77,9 @@ def _exempt(client, token, org_id, profile_id, project_id, *, include_children=F
 def _audit(entity_id: str) -> list[AuditEvent]:
     db = SessionLocal()
     try:
-        return list(db.scalars(select(AuditEvent).where(AuditEvent.entity_type == "governance_profile", AuditEvent.entity_id == entity_id)))
+        return list(db.scalars(select(AuditEvent).where(
+            AuditEvent.entity_type == "governance_profile", AuditEvent.entity_id == entity_id,
+        ).order_by(AuditEvent.created_at)))
     finally:
         db.close()
 

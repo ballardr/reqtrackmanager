@@ -126,7 +126,7 @@ def _audit(project_id: str) -> list[AuditEvent]:
     try:
         return list(db.scalars(select(AuditEvent).where(
             AuditEvent.entity_type == managed_grants.AUDIT_ENTITY_TYPE, AuditEvent.project_id == uuid_lib.UUID(project_id),
-        )))
+        ).order_by(AuditEvent.created_at)))
     finally:
         db.close()
 
