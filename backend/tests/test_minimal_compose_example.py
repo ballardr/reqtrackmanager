@@ -46,6 +46,26 @@ def test_database_and_storage_publish_no_port() -> None:
     assert services["backend"]["ports"] == ["${BACKEND_BIND_ADDRESS:-127.0.0.1}:8000:8000"]
 
 
+def test_mcp_server_binds_loopback_and_trusts_only_listed_proxies() -> None:
+    """The MCP server is published on loopback unless `MCP_BIND_ADDRESS` widens it, and reads the trusted proxy list."""
+    services = _compose()["services"]
+    assert services["mcp-server"]["ports"] == ["${MCP_BIND_ADDRESS:-127.0.0.1}:8100:8100"]
+    for name in ("backend", "mcp-server"):
+        assert services[name]["environment"]["FORWARDED_ALLOW_IPS"] == "${FORWARDED_ALLOW_IPS:-127.0.0.1}"
+    assert "MCP_SERVER_PUBLIC_URL" in services["mcp-server"]["environment"]
+
+
+def test_full_stack_publishes_the_mcp_server_like_the_minimal_one() -> None:
+    """The full deployment makes the same choices for the MCP server as the minimal example."""
+    full = yaml.load((ROOT / "deployments" / "full" / "docker-compose.yml").read_text(), Loader=_ComposeLoader)  # noqa: S506 - SafeLoader subclass
+    minimal = _compose()["services"]["mcp-server"]
+    published = full["services"]["mcp-server"]
+    assert published["ports"] == minimal["ports"]
+    assert published["environment"]["FORWARDED_ALLOW_IPS"] == minimal["environment"]["FORWARDED_ALLOW_IPS"]
+    assert published["environment"]["MCP_SERVER_PUBLIC_URL"] == minimal["environment"]["MCP_SERVER_PUBLIC_URL"]
+    assert full["services"]["backend"]["environment"]["FORWARDED_ALLOW_IPS"] == "${FORWARDED_ALLOW_IPS:-127.0.0.1}"
+
+
 def test_keeps_the_strong_secret_check_and_requires_every_secret() -> None:
     """No insecure default: each secret is required, and the backend refuses placeholders."""
     backend = _compose()["services"]["backend"]["environment"]

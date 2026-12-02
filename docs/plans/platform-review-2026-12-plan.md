@@ -6,13 +6,13 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 
 ## Status / Resume Here
 
-2 / 26 phases complete.
+3 / 26 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
 | 1 | MCP: valid input schemas | Blocker: no module tool is usable by an Anthropic API client | [x] |
 | 2 | MCP: correct call behaviour | Empty responses, null, partial updates | [x] |
-| 3 | MCP: transport and proxy | Redirect to plain HTTP, sign-in page URL, documented nginx block | [ ] |
+| 3 | MCP: transport and proxy | Redirect to plain HTTP, sign-in page URL, documented nginx block | [x] |
 | 4 | People: organisation-unique handles | Name fields and a generation rule per organisation; can be turned off | [ ] |
 | 5 | People: member role visibility | Project setting; an organisation can enforce the limit | [ ] |
 | 5b | People: delegated group managers | Organisation and project groups | [ ] |
@@ -179,7 +179,7 @@ Every phase: tests as listed, plus the standing checklist.
 - **Why:** the access token must never travel unencrypted because of a server answer.
 - **Risk addressed:** token disclosure through a redirect or a wrong URL on the sign-in page.
 - **Outcome:** `/mcp` and `/mcp/` both serve without redirect; every URL shown carries the public scheme.
-- **Scope:** no slash redirect; honour forwarded headers from the trusted proxy (`FORWARDED_ALLOW_IPS`, both IPv4 and IPv4-mapped forms); optional `MCP_PUBLIC_URL` for the sign-in page; `MCP_BIND_ADDRESS` (D14); correct the nginx block in `docs/mcp-server.md` and verify it against a real nginx, as the API block was.
+- **Scope:** no slash redirect; honour forwarded headers from the trusted proxy (`FORWARDED_ALLOW_IPS`, both IPv4 and IPv4-mapped forms); the existing `MCP_SERVER_PUBLIC_URL` for the sign-in page; `MCP_BIND_ADDRESS` (D14); correct the nginx block in `docs/mcp-server.md` and verify it against a real nginx, as the API block was.
 - **Policy:** read the encryption and access control policies first.
 - **Tests:** no redirect; forwarded scheme honoured only from a trusted address; IPv6 listener unchanged.
 

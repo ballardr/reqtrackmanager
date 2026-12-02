@@ -243,7 +243,7 @@ Part of both Compose stacks already — no extra step beyond the normal `docker 
 cd tests/container && docker compose up -d --build   # dev/test; also available in the root deployments/full/docker-compose.yml
 ```
 
-It listens on `:8100`, with the MCP endpoint at `http://localhost:8100/mcp` and a plain liveness check at `http://localhost:8100/health`. `REQTRACK_API_URL` (default `http://backend:8000`, the Compose-internal address) points it at the backend.
+It listens on `:8100` (IPv4 and IPv6; published on the loopback address of the host by the production Compose files, see [Deploying it for remote clients](#deploying-it-for-remote-clients-copilot-studio-etc)), with the MCP endpoint at `http://localhost:8100/mcp` and a plain liveness check at `http://localhost:8100/health`. `REQTRACK_API_URL` (default `http://backend:8000`, the Compose-internal address) points it at the backend.
 
 ## Setting up Claude Code
 
@@ -350,22 +350,59 @@ No OAuth flow, no client registration, no server-specific SDK — it's a standar
 
 ## Deploying it for remote clients (Copilot Studio, etc.)
 
-A cloud service like Copilot Studio needs a publicly-reachable URL, not `localhost`. The same reverse-proxy pattern documented in [deployment.md](deployment.md#same-origin-subpath-deployment-avoiding-cors) for the REST API applies here — add one more `location` block:
+A cloud service like Copilot Studio needs a publicly reachable HTTPS address, not `localhost`. A reverse proxy terminates TLS and forwards to the server; the same proxy pattern as the REST API ([deployment.md](deployment.md#tls-and-reverse-proxy)) applies.
+
+```mermaid
+flowchart LR
+    Client["AI client"] -->|"HTTPS, bearer token"| Proxy["Reverse proxy (TLS)"]
+    Proxy -->|"HTTP + X-Forwarded-For / -Proto"| MCP["mcp-server :8100"]
+    MCP -->|"same bearer token"| API["backend :8000"]
+```
+
+`/mcp` and `/mcp/` are the same endpoint and are answered directly; the server never redirects a request, so a client cannot be sent to a plain `http://` address with its token.
+
+**Option 1: a host name of its own (recommended).** The server's sign-in page (`/login`) and the endpoint are at the root of one origin, so they work together:
 
 ```nginx
-location /mcp/ {
-    proxy_pass http://mcp-server:8100;
-    proxy_set_header Host $host;
-    # Streamable HTTP keeps a connection open for server-initiated
-    # messages — make sure buffering/timeouts don't cut that off:
-    proxy_buffering off;
-    proxy_read_timeout 3600s;
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name mcp.example.com;
+    # ssl_certificate / ssl_certificate_key as for the rest of the site
+
+    location / {
+        proxy_pass http://mcp-server:8100;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # Streamable HTTP keeps a connection open for server-initiated messages.
+        proxy_buffering off;
+        proxy_read_timeout 3600s;
+    }
 }
 ```
 
-Then the MCP URL you give any remote client is `https://my.website.com/mcp/mcp` (the proxy's own `/mcp/` prefix, plus the server's own `/mcp` endpoint path underneath it) — or adjust the `location` match/`proxy_pass` target if you'd rather it resolve to a cleaner external path.
+The MCP address is `https://mcp.example.com/mcp`.
 
-**Always put this behind TLS in production**, same as the rest of the stack (see deployment.md's "TLS and reverse proxy") — the bearer token travels in a plain HTTP header, exactly like every other authenticated request this app makes, and is only as safe as the transport it rides over.
+**Option 2: the endpoint on a path of an existing host.** Only the endpoint is exposed (people sign in on option 1's host, or mint a token in the application). The `proxy_pass` has no path, so the request path reaches the server unchanged:
+
+```nginx
+location ~ ^/mcp/?$ {
+    proxy_pass http://mcp-server:8100;
+    # the same proxy_http_version, proxy_set_header, proxy_buffering and proxy_read_timeout lines as above
+}
+```
+
+The MCP address is `https://my.website.com/mcp`.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `FORWARDED_ALLOW_IPS` | `127.0.0.1` | The proxy addresses (comma-separated addresses or networks) whose `X-Forwarded-For` and `X-Forwarded-Proto` the server believes. List the proxy's address on the Compose network; each IPv4 entry is also matched in its IPv4-mapped form (`::ffff:<address>`) because the server listens dual-stack. Any other peer cannot set the scheme or the client address. Read by the backend as well |
+| `MCP_SERVER_PUBLIC_URL` | `http://localhost:8100` | The address a browser uses for this server (`https://mcp.example.com`). The sign-in page shows `<address>/mcp` as the endpoint to configure, and the backend uses it as the single sign-on return address. Without it the page uses the address of the request, which is only correct when the proxy's headers are trusted. A value that is not an `http(s)` address stops the server at start-up |
+| `MCP_BIND_ADDRESS` | `127.0.0.1` | The host address the Compose files publish port 8100 on. A proxy on the same host or the Compose network does not need more; set `0.0.0.0` (or `::`) only for a proxy on another host, and then limit the port to that proxy with a firewall |
+
+**Always put this behind TLS in production**: the bearer token travels in a plain HTTP header, exactly like every other authenticated request this app makes, and is only as safe as the transport it rides over. Port 8100 speaks plain HTTP and must not be reachable from the internet directly.
 
 ## Known limitations
 

@@ -134,6 +134,8 @@ services:
       PUBLIC_BACKEND_URL: ${PUBLIC_API_BASE_URL-http://localhost:8000}
       FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:3000}
       MCP_SERVER_PUBLIC_URL: ${MCP_SERVER_PUBLIC_URL:-http://localhost:8100}
+      # The proxy addresses trusted to set the client address and scheme (docs/deployment.md, "TLS and reverse proxy").
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
       # Header Help link: the public docs site by default; set HELP_URL to an internally
       # hosted copy (the `docs` profile) or HELP_ENABLED=false to remove the link.
       HELP_ENABLED: ${HELP_ENABLED:-true}
@@ -379,11 +381,17 @@ services:
       # and a project manager to enable it for their organisation/project. See docs/mcp-server.md's "Write mode"
       # section.
       MCP_WRITES_ENABLED: ${MCP_WRITES_ENABLED:-true}
+      # The address a browser uses for this server; the sign-in page shows it as the MCP address to configure.
+      MCP_SERVER_PUBLIC_URL: ${MCP_SERVER_PUBLIC_URL:-http://localhost:8100}
+      # The proxy addresses trusted to set the request scheme and client address (docs/mcp-server.md).
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
     depends_on:
       backend:
         condition: service_healthy
+    # Published on the loopback address only, like the backend: a reverse proxy on the same host or the Compose network
+    # is the public entry. MCP_BIND_ADDRESS=0.0.0.0 (or ::) publishes it for a proxy on another host.
     ports:
-      - "8100:8100"
+      - "${MCP_BIND_ADDRESS:-127.0.0.1}:8100:8100"
     healthcheck:
       test: ["CMD", "curl", "-f", "http://127.0.0.1:8100/health"]
       interval: 10s

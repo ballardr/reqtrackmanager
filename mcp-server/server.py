@@ -46,8 +46,11 @@ from fastmcp.server.dependencies import get_http_headers
 from fastmcp.server.middleware import Middleware
 from fastmcp.tools import Tool, ToolResult
 from mcp.types import TextContent
+from starlette.middleware import Middleware as StarletteMiddleware
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse
+
+from transport import TrailingSlashMiddleware, public_mcp_url, uvicorn_options, validated_public_url
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +59,9 @@ REQTRACK_API_URL = os.environ.get("REQTRACK_API_URL", "http://backend:8000").rst
 # HTML/JS sent to a browser (the SSO button's target), so it must be the backend's externally reachable address
 # (the backend's PUBLIC_BACKEND_URL).
 REQTRACK_PUBLIC_API_URL = os.environ.get("REQTRACK_PUBLIC_API_URL", "http://localhost:8000").rstrip("/")
+# The browser-reachable address of this server (the same setting the backend reads for the single sign-on return
+# address). Optional: unset, the sign-in page builds the MCP address from the request it is answering.
+MCP_SERVER_PUBLIC_URL = validated_public_url(os.environ.get("MCP_SERVER_PUBLIC_URL"))
 _HTTP_TIMEOUT = 30.0
 # A tool call waits as long as the web client waits for a read: coverage, matrices and health checks of a large or
 # parent project take longer than the sign-in and manifest requests `_HTTP_TIMEOUT` bounds.
@@ -3920,13 +3926,12 @@ async def _get_org_login_info(slug: str) -> dict | None:
 
 
 def _mcp_url_for(request: Request) -> str:
-    """Builds this server's own MCP endpoint URL from the incoming request's
-    own scheme/host, so the displayed URL is correct whether reached via
-    localhost:8100 directly or through a reverse proxy on a public
-    hostname — the exact address the user's browser just used to load this
-    page is by definition a reachable one.
+    """The MCP endpoint address shown on the sign-in page.
+
+    `MCP_SERVER_PUBLIC_URL` when set; otherwise the address of the request being answered, which is correct when the
+    page is reached directly and behind a proxy that passes its scheme and host (`FORWARDED_ALLOW_IPS`).
     """
-    return f"{str(request.base_url).rstrip('/')}/mcp"
+    return public_mcp_url(MCP_SERVER_PUBLIC_URL, str(request.base_url))
 
 
 _NO_STORE_HEADERS = {"Cache-Control": "no-store, no-cache, must-revalidate"}
@@ -4099,4 +4104,11 @@ if __name__ == "__main__":
     import uvicorn
 
     _listen_socket = uvicorn.Config(app=None, host="::", port=8100).bind_socket()
-    mcp.run(transport="http", host="::", port=8100, sockets=[_listen_socket])
+    mcp.run(
+        transport="http",
+        host="::",
+        port=8100,
+        sockets=[_listen_socket],
+        middleware=[StarletteMiddleware(TrailingSlashMiddleware)],
+        uvicorn_config=uvicorn_options(),
+    )
