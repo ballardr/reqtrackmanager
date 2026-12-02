@@ -223,7 +223,7 @@ def build_mcp_tools() -> tuple[McpToolDefinition, ...]:
                 "Feedback Triager role; refused (409) unless the request is delivered or declined and every party is "
                 "one of its requesters (get_request_demand lists them)."
             ),
-            method="PUT", path_template=f"{_REQUEST}/informed",
+            method="PUT", replaces=True, path_template=f"{_REQUEST}/informed",
             params=[
                 _PROJECT_ID, _REQUEST_ID,
                 _body("parties", "array", 'Requesters, each {"artefact_type": "stakeholder" | "persona", "id": uuid}.', required=True),
@@ -260,7 +260,7 @@ def build_mcp_tools() -> tuple[McpToolDefinition, ...]:
                 "through an Engagement is shown as an Engagement and needs none. Needs the Feedback Triager role; "
                 "refused (409) unless every party is a current requester (get_request_demand lists them)."
             ),
-            method="PUT", path_template=f"{_REQUEST}/requester-channel",
+            method="PUT", replaces=True, path_template=f"{_REQUEST}/requester-channel",
             params=[
                 _PROJECT_ID, _REQUEST_ID,
                 _body("parties", "array", 'Requesters, each {"artefact_type": "stakeholder" | "persona", "id": uuid}.', required=True),

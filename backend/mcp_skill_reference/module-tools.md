@@ -111,9 +111,9 @@ Parameters: `organization_id*` (uuid, in path), `reference*` (string, in body), 
 
 #### `compliance_update_standard` (write)
 
-Updates a compliance standard's name/description/issuing organisation/owner (its reference is immutable).
+Updates a compliance standard's name/description/issuing organisation/owner (its reference is immutable). An argument you leave out keeps its current value.
 
-Parameters: `organization_id*` (uuid, in path), `standard_id*` (uuid, in path), `name*` (string, in body), `description` (string, in body), `issuing_organisation` (string, in body), `owner*` (object, in body)
+Parameters: `organization_id*` (uuid, in path), `standard_id*` (uuid, in path), `name` (string, in body), `description` (string, in body), `issuing_organisation` (string, in body), `owner` (object, in body)
 
 #### `compliance_archive_standard` (write)
 
@@ -153,7 +153,7 @@ Parameters: `organization_id*` (uuid, in path), `standard_id*` (uuid, in path), 
 
 #### `compliance_update_standard_version` (write)
 
-Updates a standard version's editable summary (the only field still editable once a version leaves draft).
+Updates a standard version's editable summary (the only field still editable once a version leaves draft). Replaces the stored values: an argument you leave out returns to its default.
 
 Parameters: `organization_id*` (uuid, in path), `standard_id*` (uuid, in path), `version_id*` (uuid, in path), `summary` (string, in body)
 
@@ -177,15 +177,15 @@ Parameters: `organization_id*` (uuid, in path), `standard_id*` (uuid, in path), 
 
 #### `compliance_update_requirement` (write)
 
-Updates a requirement's reference/name/description/reasoning in a draft standard version.
+Updates a requirement's reference/name/description/reasoning in a draft standard version. An argument you leave out keeps its current value.
 
-Parameters: `organization_id*` (uuid, in path), `standard_id*` (uuid, in path), `version_id*` (uuid, in path), `requirement_id*` (uuid, in path), `reference` (string, in body), `name*` (string, in body), `description` (string, in body), `reasoning` (string, in body)
+Parameters: `organization_id*` (uuid, in path), `standard_id*` (uuid, in path), `version_id*` (uuid, in path), `requirement_id*` (uuid, in path), `reference` (string, in body), `name` (string, in body), `description` (string, in body), `reasoning` (string, in body)
 
 #### `compliance_clarify_requirement` (write)
 
-Makes a non-substantive clarification edit to a requirement that already belongs to a published version; requires a clarification note.
+Makes a non-substantive clarification edit to a requirement that already belongs to a published version; requires a clarification note. An argument you leave out keeps its current value.
 
-Parameters: `organization_id*` (uuid, in path), `standard_id*` (uuid, in path), `version_id*` (uuid, in path), `requirement_id*` (uuid, in path), `reference` (string, in body), `name*` (string, in body), `description` (string, in body), `reasoning` (string, in body), `clarification_note*` (string, in body)
+Parameters: `organization_id*` (uuid, in path), `standard_id*` (uuid, in path), `version_id*` (uuid, in path), `requirement_id*` (uuid, in path), `reference` (string, in body), `name` (string, in body), `description` (string, in body), `reasoning` (string, in body), `clarification_note*` (string, in body)
 
 #### `compliance_delete_requirement` (write)
 
@@ -207,9 +207,9 @@ Parameters: `organization_id*` (uuid, in path), `standard_id*` (uuid, in path), 
 
 #### `compliance_update_required_action` (write)
 
-Updates a required action in a draft standard version.
+Updates a required action in a draft standard version. An argument you leave out keeps its current value.
 
-Parameters: `organization_id*` (uuid, in path), `standard_id*` (uuid, in path), `version_id*` (uuid, in path), `requirement_id*` (uuid, in path), `action_id*` (uuid, in path), `action_type_id*` (uuid, in body), `name*` (string, in body), `description` (string, in body), `is_mandatory` (boolean, in body)
+Parameters: `organization_id*` (uuid, in path), `standard_id*` (uuid, in path), `version_id*` (uuid, in path), `requirement_id*` (uuid, in path), `action_id*` (uuid, in path), `action_type_id` (uuid, in body), `name` (string, in body), `description` (string, in body), `is_mandatory` (boolean, in body)
 
 #### `compliance_delete_required_action` (write)
 
@@ -261,7 +261,7 @@ Parameters: `organization_id*` (uuid, in path), `relationship_type_id*` (uuid, i
 
 #### `compliance_update_mapping_relationship_type` (write)
 
-Updates a mapping relationship type's name and/or implies_equivalence flag.
+Updates a mapping relationship type's name and/or implies_equivalence flag. Replaces the stored values: an argument you leave out returns to its default.
 
 Parameters: `organization_id*` (uuid, in path), `relationship_type_id*` (uuid, in path), `name*` (string, in body), `implies_equivalence` (boolean, in body)
 
@@ -315,9 +315,9 @@ Parameters: `organization_id*` (uuid, in path), `standard_id*` (uuid, in path), 
 
 #### `compliance_update_standard_review` (write)
 
-Updates a scheduled (not yet completed) standard-level review.
+Updates a scheduled (not yet completed) standard-level review. An argument you leave out keeps its current value.
 
-Parameters: `organization_id*` (uuid, in path), `standard_id*` (uuid, in path), `review_id*` (uuid, in path), `frequency_label*` (string, in body), `recurrence_days` (integer, in body), `next_due_date*` (string, in body), `owner` (object, in body), `notes` (string, in body)
+Parameters: `organization_id*` (uuid, in path), `standard_id*` (uuid, in path), `review_id*` (uuid, in path), `frequency_label` (string, in body), `recurrence_days` (integer, in body), `next_due_date` (string, in body), `owner` (object, in body), `notes` (string, in body)
 
 #### `compliance_delete_standard_review` (write)
 
@@ -339,15 +339,15 @@ Parameters: `project_id*` (uuid, in path), `project_compliance_id*` (uuid, in pa
 
 #### `compliance_update_requirement_applicability` (write)
 
-Sets a project requirement's explicit applicability decision (applicable / not_applicable / unset).
+Sets a project requirement's explicit applicability decision (applicable / not_applicable / unset). An argument you leave out keeps its current value.
 
 Parameters: `project_id*` (uuid, in path), `project_compliance_id*` (uuid, in path), `pcr_id*` (uuid, in path), `applicability*` (string, in body), `justification` (string, in body)
 
 #### `compliance_update_requirement_assessment` (write)
 
-Sets a project requirement's compliance status (compliant / non_compliant / not_assessed).
+Sets a project requirement's compliance status (compliant / non_compliant / not_assessed). An argument you leave out keeps its current value.
 
-Parameters: `project_id*` (uuid, in path), `project_compliance_id*` (uuid, in path), `pcr_id*` (uuid, in path), `compliance_status*` (string, in body), `justification` (string, in body), `notes` (string, in body)
+Parameters: `project_id*` (uuid, in path), `project_compliance_id*` (uuid, in path), `pcr_id*` (uuid, in path), `compliance_status` (string, in body), `justification` (string, in body), `notes` (string, in body)
 
 #### `compliance_submit_requirement_for_approval` (write)
 
@@ -369,7 +369,7 @@ Parameters: `project_id*` (uuid, in path), `project_compliance_id*` (uuid, in pa
 
 #### `compliance_update_required_action_assessment` (write)
 
-Updates a required action assessment's assignee/due date/notes (not its completion — use complete/uncomplete).
+Updates a required action assessment's assignee/due date/notes (not its completion — use complete/uncomplete). An argument you leave out keeps its current value.
 
 Parameters: `project_id*` (uuid, in path), `project_compliance_id*` (uuid, in path), `pcr_id*` (uuid, in path), `assessment_id*` (uuid, in path), `assignee` (object, in body), `due_date` (string, in body), `notes` (string, in body)
 
@@ -393,9 +393,9 @@ Parameters: `project_id*` (uuid, in path), `title*` (string, in body), `descript
 
 #### `compliance_update_evidence` (write)
 
-Updates a piece of evidence's title/description/issuing organisation/issued date/notes (its expiry date can only change via revalidate_evidence).
+Updates a piece of evidence's title/description/issuing organisation/issued date/notes (its expiry date can only change via revalidate_evidence). An argument you leave out keeps its current value.
 
-Parameters: `project_id*` (uuid, in path), `evidence_id*` (uuid, in path), `title*` (string, in body), `description` (string, in body), `issuing_organisation` (string, in body), `issued_date` (string, in body), `notes` (string, in body)
+Parameters: `project_id*` (uuid, in path), `evidence_id*` (uuid, in path), `title` (string, in body), `description` (string, in body), `issuing_organisation` (string, in body), `issued_date` (string, in body), `notes` (string, in body)
 
 #### `compliance_archive_evidence` (write)
 
@@ -459,9 +459,9 @@ Parameters: `project_id*` (uuid, in path), `project_compliance_id*` (uuid, in pa
 
 #### `compliance_update_project_review` (write)
 
-Updates a scheduled (not yet completed) project-level review.
+Updates a scheduled (not yet completed) project-level review. An argument you leave out keeps its current value.
 
-Parameters: `project_id*` (uuid, in path), `review_id*` (uuid, in path), `frequency_label*` (string, in body), `recurrence_days` (integer, in body), `next_due_date*` (string, in body), `owner` (object, in body), `notes` (string, in body)
+Parameters: `project_id*` (uuid, in path), `review_id*` (uuid, in path), `frequency_label` (string, in body), `recurrence_days` (integer, in body), `next_due_date` (string, in body), `owner` (object, in body), `notes` (string, in body)
 
 #### `compliance_delete_project_review` (write)
 
@@ -720,9 +720,9 @@ Parameters: `project_id*` (uuid, in path), `title*` (string, in body), `objectiv
 
 #### `context_strategy_update_strategy` (write)
 
-Replaces a Strategy's content, creating a new version.
+Edits a Strategy's content, creating a new version. An argument you leave out keeps its current value.
 
-Parameters: `project_id*` (uuid, in path), `strategy_id*` (uuid, in path), `title*` (string, in body), `objective*` (string, in body), `current_state` (string, in body), `desired_future_state` (string, in body), `rationale` (string, in body), `expected_outcomes` (string, in body), `constraints` (string, in body), `measures_of_success` (string, in body), `priority` (string, in body), `time_horizon` (string, in body)
+Parameters: `project_id*` (uuid, in path), `strategy_id*` (uuid, in path), `title` (string, in body), `objective` (string, in body), `current_state` (string, in body), `desired_future_state` (string, in body), `rationale` (string, in body), `expected_outcomes` (string, in body), `constraints` (string, in body), `measures_of_success` (string, in body), `priority` (string, in body), `time_horizon` (string, in body), `change_note` (string, in body)
 
 #### `context_strategy_create_future_state` (write)
 
@@ -732,9 +732,9 @@ Parameters: `project_id*` (uuid, in path), `title*` (string, in body), `current_
 
 #### `context_strategy_update_future_state` (write)
 
-Replaces a Future State's content, creating a new version.
+Edits a Future State's content, creating a new version. An argument you leave out keeps its current value.
 
-Parameters: `project_id*` (uuid, in path), `future_state_id*` (uuid, in path), `title*` (string, in body), `current_state` (string, in body), `desired_state` (string, in body), `target_date` (string, in body), `outcomes` (string, in body), `success_measures` (string, in body), `constraints` (string, in body), `assumptions` (string, in body)
+Parameters: `project_id*` (uuid, in path), `future_state_id*` (uuid, in path), `title` (string, in body), `current_state` (string, in body), `desired_state` (string, in body), `target_date` (string, in body), `outcomes` (string, in body), `success_measures` (string, in body), `constraints` (string, in body), `assumptions` (string, in body), `change_note` (string, in body)
 
 #### `context_strategy_create_pain_point` (write)
 
@@ -744,9 +744,9 @@ Parameters: `project_id*` (uuid, in path), `pain_point_type_id*` (uuid, in body)
 
 #### `context_strategy_update_pain_point` (write)
 
-Updates a Pain Point's content.
+Updates a Pain Point's content. An argument you leave out keeps its current value.
 
-Parameters: `project_id*` (uuid, in path), `pain_point_id*` (uuid, in path), `pain_point_type_id*` (uuid, in body), `title*` (string, in body), `description` (string, in body), `source` (string, in body), `impact` (string, in body), `evidence` (string, in body), `priority` (string, in body), `is_intentional` (boolean, in body), `owner` (object, in body)
+Parameters: `project_id*` (uuid, in path), `pain_point_id*` (uuid, in path), `pain_point_type_id` (uuid, in body), `title` (string, in body), `description` (string, in body), `source` (string, in body), `impact` (string, in body), `evidence` (string, in body), `priority` (string, in body), `date_identified` (string, in body), `is_intentional` (boolean, in body), `owner` (object, in body)
 
 #### `context_strategy_list_pain_point_scores` (read)
 
@@ -774,9 +774,9 @@ Parameters: `project_id*` (uuid, in path), `name*` (string, in body), `principle
 
 #### `context_strategy_update_guiding_principle` (write)
 
-Replaces a Guiding Principle's content, creating a new version.
+Edits a Guiding Principle's content, creating a new version. An argument you leave out keeps its current value.
 
-Parameters: `project_id*` (uuid, in path), `guiding_principle_id*` (uuid, in path), `name*` (string, in body), `principle_statement*` (string, in body), `rationale` (string, in body), `priority` (string, in body), `owner` (object, in body)
+Parameters: `project_id*` (uuid, in path), `guiding_principle_id*` (uuid, in path), `name` (string, in body), `principle_statement` (string, in body), `rationale` (string, in body), `priority` (string, in body), `owner` (object, in body), `change_note` (string, in body)
 
 #### `context_strategy_create_open_question` (write)
 
@@ -786,9 +786,9 @@ Parameters: `project_id*` (uuid, in path), `question*` (string, in body), `conte
 
 #### `context_strategy_update_open_question` (write)
 
-Updates an Open Question's content.
+Updates an Open Question's content. An argument you leave out keeps its current value.
 
-Parameters: `project_id*` (uuid, in path), `open_question_id*` (uuid, in path), `question*` (string, in body), `context` (string, in body), `evidence` (string, in body), `priority` (string, in body), `due_date` (string, in body), `owner` (object, in body)
+Parameters: `project_id*` (uuid, in path), `open_question_id*` (uuid, in path), `question` (string, in body), `context` (string, in body), `evidence` (string, in body), `priority` (string, in body), `due_date` (string, in body), `owner` (object, in body)
 
 #### `context_strategy_create_strategy_relationship` (write)
 
@@ -1689,7 +1689,7 @@ Parameters: `project_id*` (uuid, in path), `risk_id*` (uuid, in path), `status*`
 
 #### `risk_management_assess_risk_treatment` (write)
 
-Records whether one treatment link actually reduces the Risk: effective, ineffective, proposed or needs_reassessment. effective and ineffective need a rationale. The risk's owner or a Risk Manager only.
+Records whether one treatment link actually reduces the Risk: effective, ineffective, proposed or needs_reassessment. effective and ineffective need a rationale. The risk's owner or a Risk Manager only. Replaces the stored values: an argument you leave out returns to its default.
 
 Parameters: `project_id*` (uuid, in path), `risk_id*` (uuid, in path), `link_id*` (uuid, in path), `status*` (string, in body), `rationale` (string, in body)
 
@@ -1871,7 +1871,7 @@ Parameters: `project_id*` (uuid, in path), `request_id*` (uuid, in path)
 
 #### `product_feedback_mark_requesters_informed` (write)
 
-Records that requesters were told the outcome of a delivered or declined request (informed=false withdraws the record). Nothing is sent to anyone: tell them first, then record it. Needs the Feedback Triager role; refused (409) unless the request is delivered or declined and every party is one of its requesters (get_request_demand lists them).
+Records that requesters were told the outcome of a delivered or declined request (informed=false withdraws the record). Nothing is sent to anyone: tell them first, then record it. Needs the Feedback Triager role; refused (409) unless the request is delivered or declined and every party is one of its requesters (get_request_demand lists them). Replaces the stored values: an argument you leave out returns to its default.
 
 Parameters: `project_id*` (uuid, in path), `request_id*` (uuid, in path), `parties*` (array, in body), `informed` (boolean, in body), `note` (string, in body)
 
@@ -1895,7 +1895,7 @@ Parameters: `project_id*` (uuid, in path), `request_id*` (uuid, in path), `refer
 
 #### `product_feedback_set_requester_channel` (write)
 
-Records how requesters asked (their channel), or clears it with channel_id null. A requester reached through an Engagement is shown as an Engagement and needs none. Needs the Feedback Triager role; refused (409) unless every party is a current requester (get_request_demand lists them).
+Records how requesters asked (their channel), or clears it with channel_id null. A requester reached through an Engagement is shown as an Engagement and needs none. Needs the Feedback Triager role; refused (409) unless every party is a current requester (get_request_demand lists them). Replaces the stored values: an argument you leave out returns to its default.
 
 Parameters: `project_id*` (uuid, in path), `request_id*` (uuid, in path), `parties*` (array, in body), `channel_id` (uuid, in body)
 
@@ -2373,7 +2373,7 @@ Parameters: `project_id*` (uuid, in path)
 
 #### `traceability_set_governance_health_settings` (write)
 
-Sets the project's own health mode, snapshot interval and baseline check runner (every field is replaced, so send each one to keep; null follows the organisation's default).
+Sets the project's own health mode, snapshot interval and baseline check runner (null follows the organisation's default). Replaces the stored values: an argument you leave out returns to its default.
 
 Parameters: `project_id*` (uuid, in path), `mode` (string, in body), `interval_hours` (integer, in body), `checks_runner_id` (uuid, in body)
 
@@ -2457,7 +2457,7 @@ Parameters: `project_id*` (uuid, in path), `name*` (string, in body), `mode*` (s
 
 #### `traceability_set_project_governance_profile_choice` (write)
 
-Opts the project out of a Default profile or in to an Opt-in profile (an Enforced profile cannot be chosen away).
+Opts the project out of a Default profile or in to an Opt-in profile (an Enforced profile cannot be chosen away). Replaces the stored values: an argument you leave out returns to its default.
 
 Parameters: `project_id*` (uuid, in path), `profile_id*` (uuid, in path), `opted_in` (boolean, in body)
 
@@ -2469,7 +2469,7 @@ Parameters: `project_id*` (uuid, in path)
 
 #### `traceability_set_project_approval_policy` (write)
 
-Sets who may approve one record type in the project: roles and groups beside the usual approvers, or only these. Sends the whole policy, so read it first and repeat what must stay. Never performs an approval.
+Sets who may approve one record type in the project: roles and groups beside the usual approvers, or only these. Sends the whole policy, so read it first and repeat what must stay. Never performs an approval. Replaces the stored values: an argument you leave out returns to its default.
 
 Parameters: `project_id*` (uuid, in path), `artefact_type*` (string, in path), `roles` (array, in body), `groups` (array, in body), `only_these_may_approve` (boolean, in body), `covers_change_requests` (boolean, in body)
 
@@ -2481,7 +2481,7 @@ Parameters: `project_id*` (uuid, in path)
 
 #### `traceability_set_project_review_policy` (write)
 
-Sets the review settings the project gives one record type (`settings` null follows the nearest ancestor project; an object with nothing set is a choice of none).
+Sets the review settings the project gives one record type (`settings` null follows the nearest ancestor project; an object with nothing set is a choice of none). Replaces the stored values: an argument you leave out returns to its default.
 
 Parameters: `project_id*` (uuid, in path), `artefact_type*` (string, in path), `settings` (object, in body)
 
@@ -2493,7 +2493,7 @@ Parameters: `project_id*` (uuid, in path)
 
 #### `traceability_set_project_baseline_policy` (write)
 
-Sets the project's own baseline policy (`settings` null follows the nearest ancestor project; settings with no check is a choice of none).
+Sets the project's own baseline policy (`settings` null follows the nearest ancestor project; settings with no check is a choice of none). Replaces the stored values: an argument you leave out returns to its default.
 
 Parameters: `project_id*` (uuid, in path), `settings` (object, in body)
 
@@ -2511,7 +2511,7 @@ Parameters: `organization_id*` (uuid, in path)
 
 #### `traceability_set_governance_health_defaults` (write)
 
-Sets the default health mode and snapshot interval of every project that sets none of its own.
+Sets the default health mode and snapshot interval of every project that sets none of its own. Replaces the stored values: an argument you leave out returns to its default.
 
 Parameters: `organization_id*` (uuid, in path), `mode*` (string, in body), `interval_hours` (integer, in body)
 
@@ -2541,7 +2541,7 @@ Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `
 
 #### `traceability_set_governance_profile_targets` (write)
 
-Replaces the projects a profile reaches.
+Replaces the projects a profile reaches. Replaces the stored values: an argument you leave out returns to its default.
 
 Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `target_kind*` (string, in body), `targets` (array, in body)
 
@@ -2571,7 +2571,7 @@ Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
 
 #### `traceability_set_profile_stage_workflow_policy` (write)
 
-Makes a profile require an organisation stage workflow: new stages of its projects start in it and a project cannot hide it. In `restrict` mode a project may use only the workflows its profiles name.
+Makes a profile require an organisation stage workflow: new stages of its projects start in it and a project cannot hide it. In `restrict` mode a project may use only the workflows its profiles name. Replaces the stored values: an argument you leave out returns to its default.
 
 Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `workflow_id*` (uuid, in body), `mode` (string, in body)
 
@@ -2583,7 +2583,7 @@ Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
 
 #### `traceability_set_profile_approval_policy` (write)
 
-Sets who may approve one record type in every project the profile applies to: beside the usual approvers, or only these. Sends the whole policy. Never performs an approval.
+Sets who may approve one record type in every project the profile applies to: beside the usual approvers, or only these. Sends the whole policy. Never performs an approval. Replaces the stored values: an argument you leave out returns to its default.
 
 Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `artefact_type*` (string, in path), `roles*` (array, in body), `groups` (array, in body), `only_these_may_approve` (boolean, in body), `covers_change_requests` (boolean, in body)
 
@@ -2595,7 +2595,7 @@ Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
 
 #### `traceability_set_profile_review_policy` (write)
 
-Sets the review settings a profile gives one record type (nothing set removes them).
+Sets the review settings a profile gives one record type (nothing set removes them). Replaces the stored values: an argument you leave out returns to its default.
 
 Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `artefact_type*` (string, in path), `interval_days` (integer, in body), `lead_days` (integer, in body), `default_owner` (object, in body)
 
@@ -2607,7 +2607,7 @@ Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
 
 #### `traceability_set_profile_baseline_policy` (write)
 
-Sets the baseline policy a profile gives its projects.
+Sets the baseline policy a profile gives its projects. Replaces the stored values: an argument you leave out returns to its default.
 
 Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `applies_to_stage` (boolean, in body), `applies_to_manual` (boolean, in body), `approval_checks` (string, in body), `notify_managers` (boolean, in body), `checks` (array, in body), `required_fields` (array, in body)
 

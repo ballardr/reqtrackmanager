@@ -149,7 +149,7 @@ def build_mcp_tools() -> tuple[McpToolDefinition, ...]:
                 "Records whether one treatment link actually reduces the Risk: effective, ineffective, proposed or "
                 "needs_reassessment. effective and ineffective need a rationale. The risk's owner or a Risk Manager only."
             ),
-            method="PUT", path_template=f"{_RISK}/treatments/{{link_id}}",
+            method="PUT", replaces=True, path_template=f"{_RISK}/treatments/{{link_id}}",
             params=[_PROJECT_ID, _RISK_ID,
                     {"name": "link_id", "type": "uuid", "required": True, "in": "path",
                      "description": "The treatment link (link_id from list_risk_treatments)."},

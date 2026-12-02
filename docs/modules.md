@@ -4113,6 +4113,18 @@ model. `mcp-server` closes each tool's schema (`additionalProperties: false`) an
 `backend/tests/test_module_mcp_tool_params.py` fails a scalar parameter described as taking `null` that is not
 `nullable`, a declared tool missing from the manifest and an array without `items`.
 
+A `PUT` or `PATCH` tool says what an argument left out does, because an AI client leaves one out to mean "no
+change". A route that already treats an omitted field as unchanged (every request-model field defaults to `None`)
+declares nothing. A route that resets omitted fields to defaults declares one of two things:
+
+| Declaration | Behaviour | Test |
+| --- | --- | --- |
+| `merge=True` (and `merge_path` when the record is read from another path) | `mcp-server` reads the record, carries over every request field the record also holds, applies the caller's arguments and sends the whole body. The manifest lists the carried fields as `merge_fields`, makes them optional (not `version`, the caller's lock) and appends `MERGE_DESCRIPTION`. An explicit `null` on a `nullable` parameter clears the field. | The fields have the same shape in the request and the record; the route accepts the merged body (`context_strategy/tests/test_context_strategy_mcp_merge.py`). |
+| `replaces=True` | The route sets every stored value from the arguments. The manifest appends `REPLACE_DESCRIPTION`. | `backend/tests/test_mcp_update_tools.py` fails a tool with an optional body parameter that is neither. |
+
+A merge declaration with no `GET` route on the module's router, or one that uses a path parameter the tool lacks, is
+excluded.
+
 The manifest builder (`GET /api/v1/system/modules/mcp-tools`, normal
 bearer-token authentication, no exemption) turns this into a real tool
 `mcp-server` can register — but derives the security-relevant parts

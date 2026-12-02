@@ -437,6 +437,16 @@ class McpToolDefinition:
             `enum`, `items` and `nullable` details are read from the route's own
             request models (`mcp_param_schema`), never declared here. A malformed
             entry excludes only that parameter (logged).
+        merge: A `PUT` or `PATCH` tool whose route replaces every field of its request model (an omitted field is
+            reset to the model's default). The MCP server reads the record with `GET`, carries each request-model
+            field the record also holds, and applies the caller's arguments on top, so an omitted argument leaves the
+            field unchanged. The manifest requires the `GET` route, lists the carried fields as `merge_fields` and
+            makes each of those body parameters optional, except `version`.
+        replaces: A `PUT` or `PATCH` tool that sets the stored values from its arguments, so an argument left out
+            returns to its default. The manifest appends `REPLACE_DESCRIPTION` so a caller is told. A tool with neither
+            `merge` nor `replaces` must leave an omitted field unchanged in the route itself.
+        merge_path: The `GET` path that reads the record, when it is not the tool's own path; it may use only the
+            tool's path parameters.
     """
 
     name: str
@@ -444,6 +454,9 @@ class McpToolDefinition:
     method: Literal["GET", "POST", "PUT", "PATCH", "DELETE"]
     path_template: str
     params: list[dict] = field(default_factory=list)
+    merge: bool = False
+    merge_path: str | None = None
+    replaces: bool = False
 
 
 @dataclass(frozen=True)
@@ -459,6 +472,10 @@ class ResolvedMcpTool:
     declaration (`mutates`; the very fact this entry exists at all implies
     its `path_template` fell inside its declaring module's own router and
     did not resolve to a route marked as an approval action).
+
+    `merge_path` and `merge_fields` are set only for a merging tool (`McpToolDefinition.merge`): the `GET` path of the
+    record and the request fields the record also holds, which the MCP server carries over from the record's current
+    state before applying the caller's arguments.
     """
 
     name: str
@@ -467,6 +484,8 @@ class ResolvedMcpTool:
     path_template: str
     mutates: bool
     params: list[dict]
+    merge_path: str = ""
+    merge_fields: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -640,6 +659,42 @@ APPROVAL_ACTION_ROUTE_EXTRA: dict = {APPROVAL_ACTION_EXTRA_KEY: True}
 
 _VALID_MCP_TOOL_PARAM_LOCATIONS = {"path", "query", "body"}
 
+#: Appended to the description of a merging tool, so a caller knows an omitted argument is not a change.
+MERGE_DESCRIPTION = "An argument you leave out keeps its current value."
+#: Appended to the description of a tool that sets the stored values from its arguments.
+REPLACE_DESCRIPTION = "Replaces the stored values: an argument you leave out returns to its default."
+
+
+def _described(tool: McpToolDefinition) -> str:
+    """The tool's description with the sentence that says what an omitted argument does, for a merging or replacing tool.
+
+    Args:
+        tool: The declaration.
+
+    Returns:
+        The description to publish.
+    """
+    if tool.merge:
+        return f"{tool.description} {MERGE_DESCRIPTION}"
+    if tool.replaces:
+        return f"{tool.description} {REPLACE_DESCRIPTION}"
+    return tool.description
+
+
+def _response_field_names(route: object) -> set[str] | None:
+    """The field names of a route's pydantic response model, or `None` when the response is not a model with fields
+    (a list, a plain dict or no declared model).
+
+    Args:
+        route: A FastAPI route.
+
+    Returns:
+        The names of the response model's fields, or `None` when they cannot be read.
+    """
+    model = getattr(route, "response_model", None)
+    fields = getattr(model, "model_fields", None)
+    return set(fields) if isinstance(fields, dict) else None
+
 
 def build_mcp_tool_manifest() -> list[ResolvedMcpTool]:
     """Builds the verified manifest of every module-contributed MCP tool across
@@ -741,9 +796,30 @@ def build_mcp_tool_manifest() -> list[ResolvedMcpTool]:
                 )
                 continue
 
+            merge_path = ""
+            if tool.merge:
+                merge_path = tool.merge_path or tool.path_template
+                path_names = set(re.findall(r"{(\w+)}", tool.path_template))
+                if (
+                    declared_method not in ("PUT", "PATCH")
+                    or (merge_path, "GET") not in routes_by_path_and_method
+                    or not set(re.findall(r"{(\w+)}", merge_path)) <= path_names
+                ):
+                    logger.warning(
+                        "Module %r's MCP tool %r declares merge without a PUT/PATCH and a GET route %r on its own "
+                        "router that uses only the tool's path parameters; excluding",
+                        definition.key, tool.name, merge_path,
+                    )
+                    continue
+
             valid_params: list[dict] = []
             unknown_type = False
             hints = derive_param_hints(route)
+            merge_fields: tuple[str, ...] = ()
+            if tool.merge:
+                request_fields = {name for location, name in hints if location == "body"}
+                held = _response_field_names(routes_by_path_and_method[(merge_path, "GET")])
+                merge_fields = tuple(sorted(request_fields if held is None else request_fields & held))
             for param in tool.params:
                 try:
                     param_name = str(param["name"])
@@ -771,6 +847,8 @@ def build_mcp_tool_manifest() -> list[ResolvedMcpTool]:
                         definition.key, tool.name, param_name, location,
                     )
                     continue
+                if param_name in merge_fields and location == "body" and param_name != "version":
+                    required = False  # the current record supplies it
                 valid_params.append(
                     apply_hints(
                         {
@@ -786,9 +864,11 @@ def build_mcp_tool_manifest() -> list[ResolvedMcpTool]:
 
             resolved.append(
                 ResolvedMcpTool(
-                    name=full_name, description=tool.description, method=declared_method,
+                    name=full_name,
+                    description=_described(tool),
+                    method=declared_method,
                     path_template=tool.path_template, mutates=declared_method != "GET",
-                    params=valid_params,
+                    params=valid_params, merge_path=merge_path, merge_fields=merge_fields,
                 )
             )
     return resolved

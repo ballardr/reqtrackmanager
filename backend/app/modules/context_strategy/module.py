@@ -256,9 +256,12 @@ def _owner_param(what: str) -> dict:
     }
 
 
-_PAIN_POINT_UPDATE_PARAMS = [
-    p for p in _PAIN_POINT_CREATE_PARAMS if p["name"] != "date_identified"
-] + [_owner_param("Pain Point")]
+_PAIN_POINT_UPDATE_PARAMS = [*_PAIN_POINT_CREATE_PARAMS, _owner_param("Pain Point")]
+
+_CHANGE_NOTE_PARAM = {
+    "name": "change_note", "type": "string", "required": False, "in": "body",
+    "description": "Why this edit was made, recorded with the new version.",
+}
 
 _GUIDING_PRINCIPLE_CREATE_UPDATE_PARAMS = [
     {"name": "name", "type": "string", "required": True, "in": "body", "description": "Short display name."},
@@ -365,9 +368,11 @@ def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
             params=[_PROJECT_ID_PARAM, *_STRATEGY_CREATE_UPDATE_PARAMS],
         ),
         McpToolDefinition(
-            name="update_strategy", description="Replaces a Strategy's content, creating a new version.", method="PUT",
+            name="update_strategy",
+            description="Edits a Strategy's content, creating a new version.",
+            method="PUT", merge=True,
             path_template=f"{_PROJECT_ROUTER_PREFIX}/strategies/{{strategy_id}}",
-            params=[_PROJECT_ID_PARAM, _id_param("strategy", "The Strategy to update."), *_STRATEGY_CREATE_UPDATE_PARAMS],
+            params=[_PROJECT_ID_PARAM, _id_param("strategy", "The Strategy to update."), *_STRATEGY_CREATE_UPDATE_PARAMS, _CHANGE_NOTE_PARAM],
         ),
         McpToolDefinition(
             name="create_future_state", description="Creates a new Future State in Draft status.", method="POST",
@@ -375,9 +380,13 @@ def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
             params=[_PROJECT_ID_PARAM, *_FUTURE_STATE_CREATE_UPDATE_PARAMS],
         ),
         McpToolDefinition(
-            name="update_future_state", description="Replaces a Future State's content, creating a new version.",
-            method="PUT", path_template=f"{_PROJECT_ROUTER_PREFIX}/future-states/{{future_state_id}}",
-            params=[_PROJECT_ID_PARAM, _id_param("future_state", "The Future State to update."), *_FUTURE_STATE_CREATE_UPDATE_PARAMS],
+            name="update_future_state",
+            description="Edits a Future State's content, creating a new version.",
+            method="PUT", merge=True, path_template=f"{_PROJECT_ROUTER_PREFIX}/future-states/{{future_state_id}}",
+            params=[
+                _PROJECT_ID_PARAM, _id_param("future_state", "The Future State to update."),
+                *_FUTURE_STATE_CREATE_UPDATE_PARAMS, _CHANGE_NOTE_PARAM,
+            ],
         ),
         McpToolDefinition(
             name="create_pain_point",
@@ -386,7 +395,9 @@ def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
             params=[_PROJECT_ID_PARAM, *_PAIN_POINT_CREATE_PARAMS],
         ),
         McpToolDefinition(
-            name="update_pain_point", description="Updates a Pain Point's content.", method="PUT",
+            name="update_pain_point",
+            description="Updates a Pain Point's content.",
+            method="PUT", merge=True,
             path_template=f"{_PROJECT_ROUTER_PREFIX}/pain-points/{{pain_point_id}}",
             params=[_PROJECT_ID_PARAM, _id_param("pain_point", "The Pain Point to update."), *_PAIN_POINT_UPDATE_PARAMS],
         ),
@@ -425,9 +436,14 @@ def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
             params=[_PROJECT_ID_PARAM, *_GUIDING_PRINCIPLE_CREATE_UPDATE_PARAMS],
         ),
         McpToolDefinition(
-            name="update_guiding_principle", description="Replaces a Guiding Principle's content, creating a new version.",
-            method="PUT", path_template=f"{_PROJECT_ROUTER_PREFIX}/guiding-principles/{{guiding_principle_id}}",
-            params=[_PROJECT_ID_PARAM, _id_param("guiding_principle", "The Guiding Principle to update."), *_GUIDING_PRINCIPLE_CREATE_UPDATE_PARAMS],
+            name="update_guiding_principle",
+            description="Edits a Guiding Principle's content, creating a new version.",
+            method="PUT", merge=True,
+            path_template=f"{_PROJECT_ROUTER_PREFIX}/guiding-principles/{{guiding_principle_id}}",
+            params=[
+                _PROJECT_ID_PARAM, _id_param("guiding_principle", "The Guiding Principle to update."),
+                *_GUIDING_PRINCIPLE_CREATE_UPDATE_PARAMS, _CHANGE_NOTE_PARAM,
+            ],
         ),
         McpToolDefinition(
             name="create_open_question", description="Submits a new Open Question (any project member may do this).",
@@ -435,7 +451,9 @@ def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
             params=[_PROJECT_ID_PARAM, *_OPEN_QUESTION_CREATE_UPDATE_PARAMS],
         ),
         McpToolDefinition(
-            name="update_open_question", description="Updates an Open Question's content.", method="PUT",
+            name="update_open_question",
+            description="Updates an Open Question's content.",
+            method="PUT", merge=True,
             path_template=f"{_PROJECT_ROUTER_PREFIX}/open-questions/{{open_question_id}}",
             params=[
                 _PROJECT_ID_PARAM, _id_param("open_question", "The Open Question to update."),

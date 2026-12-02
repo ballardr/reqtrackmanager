@@ -6,12 +6,12 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 
 ## Status / Resume Here
 
-1 / 26 phases complete.
+2 / 26 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
 | 1 | MCP: valid input schemas | Blocker: no module tool is usable by an Anthropic API client | [x] |
-| 2 | MCP: correct call behaviour | Empty responses, null, partial updates | [ ] |
+| 2 | MCP: correct call behaviour | Empty responses, null, partial updates | [x] |
 | 3 | MCP: transport and proxy | Redirect to plain HTTP, sign-in page URL, documented nginx block | [ ] |
 | 4 | People: organisation-unique handles | Name fields and a generation rule per organisation; can be turned off | [ ] |
 | 5 | People: member role visibility | Project setting; an organisation can enforce the limit | [ ] |

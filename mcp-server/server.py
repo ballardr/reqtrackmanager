@@ -28,6 +28,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import contextvars
 import html
 import json
 import logging
@@ -44,6 +45,7 @@ from fastmcp import FastMCP
 from fastmcp.server.dependencies import get_http_headers
 from fastmcp.server.middleware import Middleware
 from fastmcp.tools import Tool, ToolResult
+from mcp.types import TextContent
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse
 
@@ -314,6 +316,18 @@ def _require_organization_id(organization_id: str | None) -> str:
     return _require_uuid(resolved, "organization_id")
 
 
+# Names of the arguments the caller sent as an explicit JSON `null` on the current tool call. A function parameter
+# defaulting to `None` cannot tell "left out" from "set to null"; a tool that can clear a field reads this instead.
+_explicit_null_arguments: contextvars.ContextVar[frozenset[str]] = contextvars.ContextVar(
+    "explicit_null_arguments", default=frozenset()
+)
+
+
+def _sent_null(name: str) -> bool:
+    """Whether the caller sent `name` as an explicit `null` on this tool call (as opposed to leaving it out)."""
+    return name in _explicit_null_arguments.get()
+
+
 def _detail(response: httpx.Response) -> str:
     """Extracts FastAPI's `{"detail": "..."}` error body shape into a plain
     string when present, falling back to the raw response text otherwise —
@@ -368,6 +382,8 @@ async def _call_backend(
             e.g. an unknown component_id, or editing a locked requirement.
         RuntimeError: any other non-2xx backend response, or a network-level
             failure reaching the backend at all.
+
+    A successful response with no body is returned as a 200 whose JSON is `{"success": true}`.
     """
     headers = _forward_auth_header()
     # Marks every request as MCP-originated. It is not authentication (a spoofable header is enough, see
@@ -408,6 +424,10 @@ async def _call_backend(
         raise ValueError(f"ReqTrackManager rejected this request ({response.status_code}): {_detail(response)}")
     if response.is_error:
         raise RuntimeError(f"ReqTrackManager returned an unexpected error ({response.status_code}): {_detail(response)}")
+    if not response.content and "content-disposition" not in response.headers:
+        # A success with no body (a delete answers 204): every caller parses JSON, so it gets an explicit result
+        # rather than a parse error reported as a failure of an operation that succeeded.
+        return httpx.Response(200, json={"success": True}, request=response.request)
     return response
 
 
@@ -2074,10 +2094,9 @@ if MCP_WRITES_ENABLED:
 
         This tool has no `status` parameter and can never approve, complete,
         or otherwise transition a requirement's workflow state — see this
-        module's docstring for why. It also can't distinguish "clear
-        review_date/review_lead_days/reviewer entirely" from "I didn't
-        mention it" (both look like a missing argument); use the
-        ReqTrackManager UI if you need to genuinely blank one of those out.
+        module's docstring for why. Passing an explicit `null` for
+        `review_date`, `review_lead_days`, `reviewer` or `type_id` clears
+        that field; leaving the argument out keeps it.
 
         Rejected with a clear error if the requirement is locked (status
         "approved" or "completed") — at that point ReqTrackManager requires
@@ -2097,13 +2116,13 @@ if MCP_WRITES_ENABLED:
             keywords: Replaces the requirement's tags (its keywords) if given; omit to leave them unchanged.
             custom_fields: Replaces the full custom field value map if given; omit to leave unchanged.
             review_date / review_lead_days / reviewer: Review scheduling fields (`reviewer` is a
-                principal, same shape as `owner`); omit any you're not changing.
+                principal, same shape as `owner`); omit any you're not changing, or pass `null` to clear it.
             additional_places: Makes the requirement sit in exactly its own place plus these further places
                 (`[{"component_id": uuid, "category_id": uuid}]`, each with an alias code); a place left out is
                 retired (its code still resolves); omit to leave them as they are. Refused (409) when a new place is
                 wanted and the project's alias setting is Disabled.
-            type_id: Sets the requirement's type (an `id` from `list_requirement_types`); omit to leave it unchanged
-                (clearing a type is done in the ReqTrackManager UI).
+            type_id: Sets the requirement's type (an `id` from `list_requirement_types`); omit to leave it unchanged,
+                or pass `null` to clear it.
             change_note: Optional note explaining why this edit was made,
                 recorded in the requirement's version history (C-A-09).
 
@@ -2128,9 +2147,15 @@ if MCP_WRITES_ENABLED:
             "level": level if level is not None else current["level"],
             "custom_fields": custom_fields if custom_fields is not None else current["custom_fields"],
             "change_note": change_note,
-            "review_date": review_date if review_date is not None else current["review_date"],
-            "review_lead_days": review_lead_days if review_lead_days is not None else current["review_lead_days"],
-            "reviewer": _require_principal(reviewer, "reviewer") or current["reviewer"],
+            "review_date": None if _sent_null("review_date") else (
+                review_date if review_date is not None else current["review_date"]
+            ),
+            "review_lead_days": None if _sent_null("review_lead_days") else (
+                review_lead_days if review_lead_days is not None else current["review_lead_days"]
+            ),
+            "reviewer": None if _sent_null("reviewer") else (
+                _require_principal(reviewer, "reviewer") or current["reviewer"]
+            ),
             # Deliberately no "status" key: this server never sends a status transition (see the module docstring).
         }
         if keywords is not None:
@@ -2140,8 +2165,10 @@ if MCP_WRITES_ENABLED:
             # Omitted leaves the further places alone; a stale copy sent back would retire places added since the read.
             body["additional_places"] = _require_places(additional_places, "additional_places")
         if type_id:
-            # Omitted leaves the type as it is, so only a chosen type is sent.
+            # Omitted leaves the type as it is, so only a chosen type (or an explicit null, which clears it) is sent.
             body["type_id"] = _require_uuid(type_id, "type_id")
+        elif _sent_null("type_id"):
+            body["type_id"] = None
         response = await _call_backend("PUT", f"/api/v1/projects/{pid}/requirements/{rid}", json=body)
         return response.json()
 
@@ -3253,6 +3280,8 @@ class _ModuleToolSpec:
     path_template: str
     mutates: bool
     params: tuple[_ModuleToolParam, ...] = ()
+    merge_path: str = ""  # a tool that merges: the GET path of the record it edits...
+    merge_fields: tuple[str, ...] = ()  # ...and the request fields carried over from it.
 
 
 _JSON_SCHEMA_TYPES = frozenset({"string", "number", "integer", "boolean", "array", "object", "null"})
@@ -3297,6 +3326,35 @@ def _json_schema_for_params(params: tuple[_ModuleToolParam, ...]) -> dict:
     return {"type": "object", "properties": properties, "required": required, "additionalProperties": False}
 
 
+def merge_with_current(current: object, fields: tuple[str, ...], supplied: dict) -> dict:
+    """The request body of a tool that merges: each request-model field the record currently holds, replaced by the
+    argument the caller supplied. A field the caller left out keeps its current value; an explicit `null` the caller
+    sent for a nullable field clears it. A current value of `null` is left out, so the route's own default applies.
+
+    Args:
+        current: The record as the backend returns it for a read.
+        fields: The request model's field names (`merge_fields` of the manifest entry).
+        supplied: The body arguments the caller passed, an explicit `null` included.
+
+    Returns:
+        The body to send.
+
+    Raises:
+        RuntimeError: If the backend's read did not return an object.
+    """
+    if not isinstance(current, dict):
+        raise RuntimeError("ReqTrackManager returned an unexpected shape for the record being edited.")
+    merged = {name: current[name] for name in fields if current.get(name) is not None}
+    merged.update(supplied)
+    return merged
+
+
+def _tool_result(payload: object) -> ToolResult:
+    """A tool result carrying `payload` as JSON text, so an empty list or an absent value is still a visible result
+    (`[]`, `null`) and not a response with no content."""
+    return ToolResult(content=json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
+
+
 class _DeclarativeModuleTool(Tool):
     """A single module-contributed MCP tool, backed entirely by one
     `_call_backend` proxy call built from its `_ModuleToolSpec` — the
@@ -3308,6 +3366,7 @@ class _DeclarativeModuleTool(Tool):
 
     async def run(self, arguments: dict) -> ToolResult:
         path = self.spec.path_template
+        merge_path = self.spec.merge_path
         query: dict = {}
         body: dict = {}
         unknown = sorted(set(arguments) - {param.name for param in self.spec.params})
@@ -3330,12 +3389,16 @@ class _DeclarativeModuleTool(Tool):
                 # URL-encoded (as in `_get_org_login_info`): the parameters' types are unknown, so every path value is
                 # encoded to rule out path-segment injection (`/`, `..`).
                 path = path.replace("{" + param.name + "}", quote(str(value), safe=""))
+                merge_path = merge_path.replace("{" + param.name + "}", quote(str(value), safe=""))
             elif param.location == "query":
                 query[param.name] = value
             else:
                 body[param.name] = value
+        if self.spec.merge_fields:
+            current = (await _call_backend("GET", merge_path)).json()
+            body = merge_with_current(current, self.spec.merge_fields, body)
         response = await _call_backend(self.spec.method, path, params=query or None, json=body or None)
-        return ToolResult(content=response.json())
+        return _tool_result(response.json())
 
 
 def _register_declarative_tool(spec: _ModuleToolSpec) -> None:
@@ -3372,6 +3435,7 @@ def _parse_module_tool_manifest(entries: list[dict]) -> list[_ModuleToolSpec]:
                 _ModuleToolSpec(
                     name=entry["name"], description=entry["description"], method=entry["method"],
                     path_template=entry["path_template"], mutates=bool(entry["mutates"]), params=params,
+                    merge_path=entry.get("merge_path") or "", merge_fields=tuple(entry.get("merge_fields") or ()),
                 )
             )
         except (KeyError, TypeError):
@@ -3479,6 +3543,35 @@ class ModuleToolsRefreshMiddleware(Middleware):
 
 
 mcp.add_middleware(ModuleToolsRefreshMiddleware())
+
+def _with_visible_content(result: ToolResult) -> ToolResult:
+    """`result` with its structured value as text when it has no content blocks, so a client that reads only the text
+    sees `[]` or `null` and not an empty response."""
+    if result.content:
+        return result
+    structured = result.structured_content
+    payload = structured["result"] if isinstance(structured, dict) and set(structured) == {"result"} else structured
+    return ToolResult(
+        content=[TextContent(type="text", text=json.dumps(payload, ensure_ascii=False, separators=(",", ":")))],
+        structured_content=structured, meta=result.meta,
+    )
+
+
+class CallBehaviourMiddleware(Middleware):
+    """Records which arguments of a tool call were an explicit `null`, and gives a call that returns nothing a visible
+    result."""
+
+    async def on_call_tool(self, context, call_next):
+        arguments = getattr(context.message, "arguments", None) or {}
+        token = _explicit_null_arguments.set(frozenset(name for name, value in arguments.items() if value is None))
+        try:
+            result = await call_next(context)
+        finally:
+            _explicit_null_arguments.reset(token)
+        return _with_visible_content(result)
+
+
+mcp.add_middleware(CallBehaviourMiddleware())
 
 
 _PAGE_STYLE = """
