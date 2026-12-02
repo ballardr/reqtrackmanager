@@ -992,7 +992,10 @@ export const CommentModeReportsWhatAClickLandedOn: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     const report = args.onCanvasPoint as ReturnType<typeof fn>;
-    await userEvent.click(await canvas.findByLabelText("Gateway, node"));
+    const gateway = await canvas.findByLabelText("Gateway, node");
+    // A click before the canvas has initialised and fitted its view is dropped.
+    await settled(canvasElement);
+    await userEvent.click(gateway);
     await waitFor(() => expect(report).toHaveBeenCalledTimes(1));
     expect(report.mock.calls[0][1]).toEqual({ kind: "node", id: "gateway" });
     await userEvent.click(canvasElement.querySelector(".react-flow__pane") as HTMLElement);

@@ -21939,3 +21939,14 @@ Files: `backend/app/handle_rules.py`, `backend/app/models/handle.py`, `backend/a
 **Verification:** `backend/tests/test_query_order.py` (each flagged shape, each skipped shape, the marker), `test_pre_commit_hook.py` (the new check runs for staged backend files), the full backend suite once, alone, and the changed test files a second time; `scripts/check_mypy.py` at zero; the invite and single sign-on tests that need a mail server pass with a local mail catcher (they fail on the host only because the `mailhog` name does not resolve).
 
 Files: `scripts/check_query_order.py`, `backend/tests/test_query_order.py`, `.githooks/pre-commit`, `.github/workflows/ci.yml`, `docs/development.md`, and the queries across `backend/app` and `backend/tests`.
+
+## CI: Pages upload and deploy in separate jobs, and a story waits for the canvas
+
+**Decided by: Agent** (the user asked for the failure to be fixed at its cause).
+
+- **Finding:** the documentation-site deploy failed on first attempts with `Found 0 artifact(s)` straight after the upload step reported a finalised artefact, and failed on a re-run with `Multiple artifacts named "github-pages"`. Both come from upload and `deploy-pages` sharing one job: `deploy-pages` lists the run's artefacts through the API a few seconds after the upload and can read the list before the new artefact is visible, and re-running the job uploads a second artefact.
+- **Change:** `docs-pages-build` builds the site and uploads the artefact; `docs-deploy` (`needs: docs-pages-build`, same name and main-only gate) only deploys it. The job start-up gap removes the read race, and "Re-run failed jobs" repeats only the deploy. "Re-run all jobs" after a successful upload can still leave two artefacts; the artefacts expire after one day.
+- **Story:** `GraphCanvas` "Comment Mode Reports What A Click Landed On" clicked a node before the canvas had initialised, and the node click handler returns while the flow instance is unset. The story now waits with `settled`, as the drag stories do.
+- **Verification:** the story passes alone; the workflow parses and `docs-deploy` keeps its name. The deploy change is confirmed only by the next run on `main`.
+
+Files: `.github/workflows/ci.yml`, `docs/website/README.md`, `frontend/src/components/GraphCanvas.stories.tsx`.
