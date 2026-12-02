@@ -43,6 +43,8 @@ class Organization(UUIDPKMixin, TimestampMixin, Base):
             use; it sends through the deployment-wide SMTP_HOST in `config.py` (docs/decisions.md).
             `smtp_password` is encrypted at rest (`EncryptedString`), as `oidc_client_secret`, because it
             is a credential.
+        handles_enabled / handles_self_service / handle_rule: Whether handles are shown, whether members may
+            change their own, and the rule new ones are generated from (`services.handles`).
         slug: URL-safe identifier used to resolve this organisation's
             branded login page at `/login/{slug}` (E-P-03).
         sso_enabled / sso_only: Whether this organisation's login page offers
@@ -147,6 +149,12 @@ class Organization(UUIDPKMixin, TimestampMixin, Base):
     requirement_aliases: Mapped[str] = mapped_column(String(10), default="allowed", server_default=text("'allowed'"))
     nav_label_overrides: Mapped[dict[str, str]] = mapped_column(JSONB, default=dict, server_default=text("'{}'::jsonb"))
     overview_widgets: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
+    #: Whether people's handles are shown and searchable in this organisation. They are generated and kept either way.
+    handles_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    #: Whether members may change their own handle; off leaves that to organisation administrators.
+    handles_self_service: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    #: The template new handles are generated from (`handle_rules`). Existing handles are never rewritten by a change.
+    handle_rule: Mapped[str] = mapped_column(String(100), default="{family}{given:1}", server_default=text("'{family}{given:1}'"))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     require_2fa: Mapped[bool] = mapped_column(Boolean, default=False)
     allow_self_signup: Mapped[bool] = mapped_column(Boolean, default=False)

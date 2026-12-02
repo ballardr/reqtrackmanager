@@ -554,6 +554,9 @@ export interface User {
   id: string;
   email: string;
   display_name: string;
+  /** Optional name parts that feed the organisation's handle rule. */
+  given_name?: string | null;
+  family_name?: string | null;
   is_server_admin: boolean;
   is_active: boolean;
   landing_preference: string;
@@ -971,6 +974,8 @@ export interface OrgUser {
   user_id: string;
   email: string;
   display_name: string;
+  /** The person's handle in this organisation, without the `@`; null while the organisation hides handles. */
+  handle?: string | null;
   is_active: boolean;
   is_archived: boolean;
   roles: OrgRole[];
@@ -1247,6 +1252,8 @@ export interface MemberSourceProvenance {
 export interface EffectiveMember {
   user_id: string;
   display_name: string;
+  /** The person's handle in the project's organisation, without the `@`; null while handles are hidden. */
+  handle?: string | null;
   email: string;
   effective_role: ProjectRole;
   /** A service user: shown with the Service badge. */
@@ -2833,6 +2840,11 @@ export interface MyProjectMembership {
 export interface MyOrgMembership {
   organization_id: string;
   organization_name: string;
+  /** The caller's handle here, without the `@`; null while the organisation hides handles. */
+  handle?: string | null;
+  handles_enabled?: boolean;
+  /** Whether the caller may change their own handle here (an administrator always may). */
+  handles_self_service?: boolean;
   org_roles: OrgRole[];
   groups: MyOrgGroup[];
   projects: MyProjectMembership[];
@@ -3281,4 +3293,30 @@ export interface ServerAccess {
   can_delete_organizations: boolean;
   can_manage_entitlements: boolean;
   can_administer_server: boolean;
+}
+
+/** An organisation's handle settings (`GET /orgs/{id}/handles/settings`). */
+export interface HandleSettings {
+  enabled: boolean;
+  /** Members may change their own handle; when false only administrators can. */
+  self_service: boolean;
+  rule: string;
+  presets: string[];
+  reserved: string[];
+}
+
+/** One line of a handle rule preview or a regeneration plan. */
+export interface HandlePreviewRow {
+  user_id: string | null;
+  display_name: string;
+  current: string | null;
+  proposed: string;
+  /** The current handle was set manually, so regeneration leaves it unless chosen. */
+  manual: boolean;
+}
+
+/** Organisation groups that share one name. */
+export interface DuplicateGroupName {
+  name: string;
+  group_ids: string[];
 }

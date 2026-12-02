@@ -44,6 +44,7 @@ from app.database import Base
 from app.models.enums import PrincipalType
 from app.models.organization import Organization, UserOrgRole
 from app.models.user import User
+from app.services import handles
 
 #: Value of `User.auth_backend` on a stand-in; no backend answers to it, so no sign-in path matches.
 IMPORTED_BACKEND = "imported"
@@ -387,7 +388,7 @@ def anonymise(db: Session, user: User) -> None:
     if not is_imported_person(user):
         raise ValueError("Only an imported person can be anonymised.")
     user.display_name = "Former person"
-    db.flush()
+    handles.erase_person(db, user)
 
 
 def release_stand_ins(db: Session, organization_id: uuid.UUID) -> list[uuid.UUID]:
@@ -420,5 +421,5 @@ def dispose_of_released(db: Session, user_ids: list[uuid.UUID]) -> tuple[int, in
     kept = referenced_ids(db, user_ids)
     unused = set(user_ids) - kept
     db.execute(delete(User).where(User.id.in_(unused)))
-    db.execute(update(User).where(User.id.in_(kept)).values(display_name="Former person"))
+    db.execute(update(User).where(User.id.in_(kept)).values(display_name="Former person", given_name=None, family_name=None))
     return len(unused), len(kept)

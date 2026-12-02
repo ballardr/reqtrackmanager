@@ -36,7 +36,7 @@ from app.schemas.project import (
     ProjectMemberSourceOut,
 )
 from app.schemas.project_scope import ProjectScopeOptionsOut
-from app.services import managed_grants
+from app.services import handles, managed_grants
 from app.services.audit import log_event
 from app.services.project_hierarchy import get_ancestor_chain
 from app.services.project_scope import scope_options
@@ -352,6 +352,7 @@ def get_effective_members(
                     ModuleRoleGrantOut(module_key=module_key, role_key=role_key)
                 )
 
+    handle_of = handles.visible_handles(db, project.organization_id, provenance.keys())
     out: list[EffectiveMemberOut] = []
     for user_id, entries in provenance.items():
         user = db.get(User, user_id)
@@ -370,8 +371,8 @@ def get_effective_members(
             effective_role = ProjectRole.MEMBER
         out.append(
             EffectiveMemberOut(
-                user_id=user_id, display_name=user.display_name, email=user.email, effective_role=effective_role,
-                is_service_account=user.is_service_account,
+                user_id=user_id, display_name=user.display_name, handle=handle_of.get(user_id), email=user.email,
+                effective_role=effective_role, is_service_account=user.is_service_account,
                 sources=[
                     MemberSourceProvenanceOut.model_validate({
                         "kind": e["kind"], "role": e["role"], "via_project_id": e["via_project_id"],
@@ -387,7 +388,10 @@ def get_effective_members(
     out.sort(key=lambda m: m.display_name.lower())
     if search:
         needle = search.lower()
-        out = [m for m in out if needle in m.display_name.lower() or needle in m.email.lower()]
+        out = [
+            m for m in out
+            if needle in m.display_name.lower() or needle in m.email.lower() or (m.handle is not None and needle.removeprefix("@") in m.handle)
+        ]
 
     response.headers["X-Total-Count"] = str(len(out))
     if limit is not None:

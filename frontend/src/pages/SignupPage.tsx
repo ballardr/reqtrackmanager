@@ -28,6 +28,8 @@ export function SignupPage() {
 
   const [config, setConfig] = useState<SignupConfig | null>(null);
   const [displayName, setDisplayName] = useState("");
+  const [givenName, setGivenName] = useState("");
+  const [familyName, setFamilyName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +46,7 @@ export function SignupPage() {
     setError(null);
     setSubmitting(true);
     try {
-      const user = await signup(email, password, displayName, inviteToken);
+      const user = await signup(email, password, displayName, inviteToken, { given_name: givenName, family_name: familyName });
       if (user === null) {
         setAwaitingConfirmation(true);
         return;
@@ -112,6 +114,8 @@ export function SignupPage() {
         onChange={setDisplayName}
         inputProps={{ autoFocus: true }}
       />
+      <TextField help={strings.help.givenName} label={strings.signup.givenName} value={givenName} onChange={setGivenName} />
+      <TextField help={strings.help.familyName} label={strings.signup.familyName} value={familyName} onChange={setFamilyName} />
       <TextField helpNotNeeded required
         label={strings.signup.email}
         value={email}

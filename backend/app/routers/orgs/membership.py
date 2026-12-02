@@ -48,7 +48,7 @@ from app.schemas.org import (
     UserAccessOut,
     UserAccessProject,
 )
-from app.services import credential_reset, engagement, invites, service_users
+from app.services import credential_reset, engagement, handles, invites, service_users
 from app.services.audit import log_event
 from app.services.list_sort import natural_key, order_records
 from app.services.lookups import present
@@ -131,7 +131,7 @@ def list_org_users(
     is_service_account: bool | None = None,
     include_archived: bool = False,
     search: str | None = None,
-    sort: str | None = Query(None, pattern="^(display_name|email|last_login_at|roles|status|2fa)$"),
+    sort: str | None = Query(None, pattern="^(display_name|handle|email|last_login_at|roles|status|2fa)$"),
     order: str = Query("asc", pattern="^(asc|desc)$"),
     limit: int | None = Query(None, ge=1),
     offset: int = Query(0, ge=0),
@@ -191,6 +191,9 @@ def list_org_users(
                 has_deliverable_email=service_users.can_receive_email(user),
             )
         by_user[user.id].roles.append(role)
+
+    for user_id, handle in handles.visible_handles(db, organization_id, by_user.keys()).items():
+        by_user[user_id].handle = handle
 
     # The access review's flags on each service user, for administrators only (like the sign-in data above).
     service_ids = [uid for uid, out in by_user.items() if out.is_service_account]
@@ -255,7 +258,11 @@ def list_org_users(
         results = [r for r in results if (r.user_id in access_ids) == has_project_access]
     if search:
         needle = search.lower()
-        results = [r for r in results if needle in r.display_name.lower() or needle in r.email.lower()]
+        by_handle = needle.removeprefix("@")
+        results = [
+            r for r in results
+            if needle in r.display_name.lower() or needle in r.email.lower() or (r.handle is not None and by_handle in r.handle)
+        ]
 
     if sort is not None and sort in _DERIVED_USER_SORT_KEYS:
         sort_key: str = sort
@@ -274,6 +281,8 @@ def list_org_users(
                 # Nulls (never logged in) always sort last, in either
                 # direction — see docstring.
                 return (value is None, value)
+            if value is None:
+                return ""
             return value.lower()
         results.sort(key=_sort_value, reverse=(order == "desc"))
     else:
@@ -530,9 +539,10 @@ def search_org_users(
             UserOrgRole.organization_id == organization_id, User.is_archived.is_(False)
         )
     ).all()
+    by_handle = handles.search_user_ids(db, organization_id, needle)
     by_user: dict[UUID, OrgUserOut] = {}
     for user, role in rows:
-        if needle not in user.display_name.lower() and needle not in user.email.lower():
+        if needle not in user.display_name.lower() and needle not in user.email.lower() and user.id not in by_handle:
             continue
         if user.id not in by_user:
             by_user[user.id] = OrgUserOut(
@@ -542,6 +552,8 @@ def search_org_users(
             )
         by_user[user.id].roles.append(role)
     members = list(by_user.values())[:8]
+    for user_id, handle in handles.visible_handles(db, organization_id, [m.user_id for m in members]).items():
+        by_user[user_id].handle = handle
 
     external: ExternalUserMatch | None = None
     if _looks_like_email(needle) and not any(m.email.lower() == needle for m in members):

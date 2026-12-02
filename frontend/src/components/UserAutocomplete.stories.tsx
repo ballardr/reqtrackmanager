@@ -56,6 +56,20 @@ export const LocalFilterMode: Story = {
   },
 };
 
+/** A person is found by the handle too (with or without the `@`), and the option shows it beside the name. */
+export const FindsAPersonByHandle: Story = {
+  args: { users: [{ ...localUsers[0], handle: "morgana" }, { ...localUsers[1], handle: "leej" }] },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByPlaceholderText("Add a user…"), "@leej");
+    await expect(canvas.getByText("Jamie Lee")).toBeInTheDocument();
+    await expect(canvas.getByText("@leej")).toBeInTheDocument();
+    await expect(canvas.queryByText("Alex Morgan")).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByText("Jamie Lee"));
+    await expect(args.onSelect).toHaveBeenCalledWith("u2");
+  },
+};
+
 /** Passing `groups` also matches org groups by name, client-side, alongside the user matches, rendered with a `Users`
  * icon and an "Organisation group" badge; selecting one calls `onSelectGroup` (not `onSelect`). */
 export const GroupMatchRendersAndSelects: Story = {

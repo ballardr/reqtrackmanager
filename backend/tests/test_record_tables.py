@@ -337,6 +337,27 @@ def test_an_owner_is_an_email_or_a_group_and_both_round_trip(world, client):
     assert other_group["failed"] == 1
 
 
+def test_an_owner_can_be_typed_as_a_handle_and_a_handle_of_another_organisation_is_unknown(client, admin_token):
+    mine, theirs = World(client, admin_token, "Handle Mine"), World(client, admin_token, "Handle Theirs")
+    project = mine.project()
+    mine.requirement(project, "Owned")
+    code = _rows(_export(mine, project))[0]["code"]
+
+    def handle_of(world) -> str:
+        users = client.get(f"/api/v1/orgs/{world.org['id']}/users", headers=auth_headers(world.token)).json()
+        return next(u["handle"] for u in users if u["user_id"] == str(world.user_id))
+
+    assert _import(mine, project, _csv(["code", "owner"], [code, f"@{handle_of(mine)}"]), apply=True).json()["updated"] == 1
+    # The other organisation's person reads exactly like an unknown handle, even when the handle text is the same.
+    client.put(
+        f"/api/v1/orgs/{theirs.org['id']}/users/{theirs.user_id}/handle", json={"handle": "only.theirs"},
+        headers=auth_headers(theirs.token),
+    )
+    for typed in ("@only.theirs", "@no.such.handle"):
+        result = _import(mine, project, _csv(["code", "owner"], [code, typed])).json()
+        assert result["failed"] == 1 and "Unknown owner" in result["rows"][0]["message"]
+
+
 def test_a_user_of_another_organisation_reads_like_an_unknown_email(client, admin_token):
     mine, theirs = World(client, admin_token, "Mine"), World(client, admin_token, "Theirs")
     project = mine.project()

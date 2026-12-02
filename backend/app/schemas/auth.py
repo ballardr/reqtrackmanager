@@ -39,6 +39,8 @@ class SignupRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=MIN_PASSWORD_LENGTH)
     display_name: str = Field(min_length=1, max_length=255)
+    given_name: str | None = Field(default=None, max_length=255)
+    family_name: str | None = Field(default=None, max_length=255)
     invite_token: str | None = None
 
     @model_validator(mode="after")
@@ -74,6 +76,8 @@ class UserOut(BaseModel):
     id: UUID
     email: str
     display_name: str
+    given_name: str | None = None
+    family_name: str | None = None
     is_server_admin: bool
     is_active: bool
     landing_preference: str
@@ -180,6 +184,8 @@ class UserPreferencesUpdate(BaseModel):
     landing_preference: str | None = Field(default=None, description="'auto', 'overview', or a project id")
     theme_preference: str | None = Field(default=None, pattern="^(light|dark|system)$")
     display_name: str | None = Field(default=None, max_length=255)
+    given_name: str | None = Field(default=None, max_length=255)
+    family_name: str | None = Field(default=None, max_length=255)
     pronouns: str | None = Field(default=None, max_length=50)
     email_digest_mode: DigestMode | None = None
     ui_preferences: dict[str, Any] | None = Field(
@@ -208,6 +214,11 @@ class MyProjectMembershipOut(BaseModel):
 class MyOrgMembershipOut(BaseModel):
     organization_id: UUID
     organization_name: str
+    #: The caller's handle here (without `@`); null while the organisation has turned handles off.
+    handle: str | None = None
+    handles_enabled: bool = True
+    #: Whether the caller may change their own handle in this organisation.
+    handles_self_service: bool = True
     org_roles: list[OrgRole]
     groups: list[MyOrgGroupOut]
     projects: list[MyProjectMembershipOut]

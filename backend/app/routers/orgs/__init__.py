@@ -4,7 +4,7 @@ Module: routers.orgs
 Aggregates the `orgs` package's per-concern routers into the single `/api/v1/orgs` router `main.py` mounts:
 `core` (creation, import/export/merge, disable/enable/delete, listing, overview stats), `membership` (users,
 pending invites, access summaries, org-role and module-role grants, leave/remove/deactivate/archive),
-`groups`, `resources` (shared file resources), `files` (the organisation Files list), `records` (lookup by
+`groups`, `handles` (member handles and their rule), `resources` (shared file resources), `files` (the organisation Files list), `records` (lookup by
 qualified code), `branding`, `settings` (advanced settings, module enablement, SSO/OIDC, SCIM), `org_pats`
 (org-admin PAT incident response), `service_users`, `taxonomies` (project statuses, requirement link
 types), `audit_log` (the organisation audit log), `custom_roles` (Fine-Grained Access Control vocabulary,
@@ -26,6 +26,7 @@ from app.routers.orgs import (
     custom_roles,
     files,
     groups,
+    handles,
     imported_people,
     membership,
     org_pats,
@@ -48,6 +49,7 @@ router = APIRouter()
 router.include_router(core.router, prefix=_PREFIX)
 router.include_router(membership.router, prefix=_PREFIX)
 router.include_router(groups.router, prefix=_PREFIX)
+router.include_router(handles.router, prefix=_PREFIX)
 router.include_router(resources.router, prefix=_PREFIX)
 router.include_router(files.router, prefix=_PREFIX)
 router.include_router(records.router, prefix=_PREFIX)

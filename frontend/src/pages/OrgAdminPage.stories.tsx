@@ -3,8 +3,9 @@ import { expect, screen, spyOn, userEvent, waitFor, within } from "storybook/tes
 
 import { ApiError, api } from "../api/client";
 import type { ServiceUser } from "../api/serviceUsers";
-import type { ArtefactLinkRule, ArtefactTypeOption, CustomRoleDefinition, CustomRolePreset, EntityScope, LinkTypeDefinition, ModuleRoleDefinition, ModuleUse, OrgAccess, OrgAdvancedSettings, OrgGroup, OrgModule, OrgModuleSubComponent, OrgPendingInvite, OrgPersonalAccessToken, OrgRole, OrgSsoConfig, OrgUser, Organization, OutsideDomainUser, Permission, ProjectStatusDefinition, UserAccess } from "../api/types";
+import type { ArtefactLinkRule, ArtefactTypeOption, CustomRoleDefinition, CustomRolePreset, DuplicateGroupName, EntityScope, LinkTypeDefinition, ModuleRoleDefinition, ModuleUse, OrgAccess, OrgAdvancedSettings, OrgGroup, OrgModule, OrgModuleSubComponent, OrgPendingInvite, OrgPersonalAccessToken, OrgRole, OrgSsoConfig, OrgUser, Organization, OutsideDomainUser, Permission, ProjectStatusDefinition, UserAccess } from "../api/types";
 import { installedModules } from "../modules/registry";
+import { buildHandleSettings } from "../testing/handleFixtures";
 import { buildServiceUser } from "../testing/serviceUserFixtures";
 import { buildLinkType, buildProjectStatus, buildUser, withRouter, withStatefulAuth, withToast, openAddDialog } from "../testing/storybook-helpers";
 import { OrgAdminPage } from "./OrgAdminPage";
@@ -94,6 +95,8 @@ function mockOrgAdminApis(overrides: {
   /** Link types panel: the artefact types the
    * restriction pickers offer, and the "By artefact type" rules. */
   artefactTypes?: ArtefactTypeOption[]; artefactRules?: ArtefactLinkRule[];
+  /** Groups created before names had to be unique that still share a name (`GET .../groups/duplicate-names`); defaults to none. */
+  duplicateGroupNames?: DuplicateGroupName[];
 } = {}) {
   const statuses = overrides.projectStatuses ?? [buildProjectStatus({ id: "st1", name: "Proposed", sort_order: 0 }), buildProjectStatus({ id: "st2", name: "Active", sort_order: 1 })];
   const types = overrides.linkTypes ?? [buildLinkType({ id: "lt1", forward_name: "Depends on", reverse_name: "Is a dependency of", sort_order: 0 })];
@@ -115,6 +118,8 @@ function mockOrgAdminApis(overrides: {
     // The org-only pending-invites list.
     if (path.includes("/pending-invites")) return orgPendingInvites;
     if (path.includes("/imported-people")) return { retention_days: null, people: [] };
+    if (path.includes("/groups/duplicate-names")) return overrides.duplicateGroupNames ?? [];
+    if (path.includes("/handles/settings")) return buildHandleSettings();
     if (path.includes("/groups")) return orgGroups;
     if (path.includes("/resources")) return [];
     if (path.includes("archived=false")) return [];
@@ -262,6 +267,31 @@ export const UsersColumnChooserHidesOptionalColumns: Story = {
     await waitFor(() => expect(heads()).not.toContain("2FA"));
     await userEvent.click(within(dialog).getByRole("button", { name: "Show the default columns" }));
     await waitFor(() => expect(heads()).toContain("2FA"));
+  },
+};
+
+/** The Users list shows each member's handle, and the Handles section reads the organisation's rule. */
+export const UsersShowHandlesAndTheHandleRule: Story = {
+  beforeEach: () => mockOrgAdminApis({ users: [{ ...orgUser, handle: "morgana" }] }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByRole("heading", { name: "Acme Corp" })).toBeInTheDocument());
+    await userEvent.click(canvas.getByRole("link", { name: "Users" }));
+    const table = await canvas.findByRole("table", { name: /users$/i });
+    await expect(within(table).getByRole("columnheader", { name: /Handle/ })).toBeInTheDocument();
+    await expect(await within(table).findByText("@morgana")).toBeInTheDocument();
+    await expect(await canvas.findByRole("combobox", { name: /Rule for new handles/ })).toHaveValue("{family}{given:1}");
+  },
+};
+
+/** Groups that share a name are named in a notice above the group list; nothing is renamed for the administrator. */
+export const GroupsNameTheDuplicateNames: Story = {
+  beforeEach: () => mockOrgAdminApis({ duplicateGroupNames: [{ name: "Platform", group_ids: ["g1", "g2"] }] }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByRole("heading", { name: "Acme Corp" })).toBeInTheDocument());
+    await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
+    await expect(await canvas.findByText(/These group names are used more than once: Platform/)).toBeInTheDocument();
   },
 };
 

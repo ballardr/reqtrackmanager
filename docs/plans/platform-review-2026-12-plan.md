@@ -6,17 +6,19 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 
 ## Status / Resume Here
 
-3 / 26 phases complete.
+4 / 28 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
 | 1 | MCP: valid input schemas | Blocker: no module tool is usable by an Anthropic API client | [x] |
 | 2 | MCP: correct call behaviour | Empty responses, null, partial updates | [x] |
 | 3 | MCP: transport and proxy | Redirect to plain HTTP, sign-in page URL, documented nginx block | [x] |
-| 4 | People: organisation-unique handles | Name fields and a generation rule per organisation; can be turned off | [ ] |
+| 4 | People: organisation-unique handles | Name fields and a generation rule per organisation; can be turned off | [x] |
+| T | Review: query ordering in tests and code | Every multi-row query has an `ORDER BY`; flaky-test cause; a check script guards it | [ ] |
 | 5 | People: member role visibility | Project setting; an organisation can enforce the limit | [ ] |
 | 5b | People: delegated group managers | Organisation and project groups | [ ] |
 | 5c | People: group change audit and history | Closes gaps in what is recorded today | [ ] |
+| 5d | People: person hover card | Name, handle and what role visibility allows, on hover or focus | [ ] |
 | 6 | MCP: missing lookups, Decision drafting, response size | | [ ] |
 | 7 | MCP: read how a project is configured | | [ ] |
 | 8 | MCP: toolset filtering | | [ ] |
@@ -43,14 +45,14 @@ flowchart LR
         P1[1 Schemas] --> P2[2 Behaviour] --> P3[3 Transport] --> P6[6 Lookups] --> P7[7 Configuration] --> P8[8 Toolsets] --> P9[9 Stages] --> P10[10 Actions]
     end
     subgraph People
-        P4[4 Handles] --> P5[5 Role visibility] --> P5b[5b Group managers] --> P5c[5c Group history]
+        P4[4 Handles] --> PT[T Query ordering] --> P5[5 Role visibility] --> P5b[5b Group managers] --> P5c[5c Group history] --> P5d[5d Hover card]
     end
     subgraph Diagrams
         P11[11 Anchors] --> P12[12 Placement] --> P13[13 Text API] --> P14[14 Text editor] --> P15[15 Mermaid]
         P12 --> P16[16 Peek]
     end
     P5 --> P6
-    P5c --> P20
+    P5d --> P20
     P10 --> P20[20 AI check]
     P15 --> P20
     P16 --> P20
@@ -214,6 +216,20 @@ Every phase: tests as listed, plus the standing checklist.
 - **Policy:** names and handles are personal data: read the data classification and retention policies; identify, verify, remediate for the identity provider mappings.
 - **Tests:** each part and the fallbacks, clashes and concurrent joins, no reuse, regeneration, SCIM and sign-on mapping, erasure, the off state in the API and pickers, bundle round trip, duplicate group names; Storybook and Playwright.
 
+### T. Review: query ordering in tests and code
+
+- **Why:** `CLAUDE.md` (Testing Requirements) requires an explicit `ORDER BY` on every query that returns more than one row. Postgres returns rows in no defined order otherwise; an audit-event list asserted in order failed on `main` in CI while passing locally, and unordered queries are the suspected cause of other intermittent failures (**Decided by: Agent**).
+- **Risk addressed:** a test or screen that depends on the order Postgres happens to return, passing locally and failing on another run, machine or table size.
+- **Outcome:** no multi-row query in the backend tests, and none whose order reaches a person or an API response in the application, lacks an `ORDER BY`; a check script keeps it so; intermittent failures traced to ordering are closed.
+- **Scope:**
+  - **Inventory first.** Write `scripts/check_query_order.py` (AST scan of `backend/`): flags a `select(...)`, `db.scalars(...)`, `.all()`, `.first()`, `.scalars()` or `.execute()` list result with no `.order_by(...)`, and raw SQL with no `ORDER BY`; skips single-row, aggregate, existence and `scalar_one`/`get` shapes and a result the test passes through `set(...)` or `sorted(...)`. A deliberate exception carries `query-order-ok: <reason>`. Report the counts per directory before changing anything.
+  - **Tests (priority).** Fix every flagged query in `backend/tests/` and `backend/app/modules/*/tests/`, starting with those that assert on a list, index (`[0]`, `[-1]`) or compare to a literal sequence. Order by the meaningful column (`created_at`, code, name) with `id` as the final tie-breaker where the column can repeat. Check Playwright specs and `mcp-server/tests` for assertions on API list order the same way.
+  - **Application code.** Fix each flagged query behind a list endpoint, export, report, MCP tool or notification so the response order is stated, not incidental; a list that already sorts in Python is left as it is. A paged list sorts on the server with a unique tie-breaker so pages do not repeat or skip rows.
+  - **Flaky history.** Read the failed backend and Playwright runs on `main` and recent pull requests (`gh run list`), and for each intermittent failure record whether ordering was the cause; the rest follow the existing flake rules (root cause, never a timeout bump).
+  - **Guard.** Run the script in `.githooks/pre-commit` (staged files), the CI `docs` job and a backend test, with an empty baseline; if the first scan is too large to clear in this phase, say so to the User before adding any baseline.
+- **Tests:** unit tests for the script (flagged, exempt shapes, the marker); changed tests repeated back to back; the full backend suite once at the end, run alone.
+- **Records:** the counts found and fixed per directory, and the flakes attributed to ordering, in `docs/decisions.md`.
+
 ### 5. People: member role visibility
 
 - **Why:** knowing who approves or owns what needs the roles, and some projects must not disclose them (D18).
@@ -269,6 +285,15 @@ Every phase: tests as listed, plus the standing checklist.
   - History lasts as long as the audit retention period (one year in the retention policy), stated on the screen's help.
 - **Policy:** access control, logging and retention; identify, verify, remediate review; update the policies.
 - **Tests:** each change from each source records one entry, no entry for a change with no effect, who may read, another organisation refused, deleted groups; Storybook and Playwright.
+
+### 5d. People: person hover card
+
+- **Why:** a name in a picker, a member list or a record's owner badge does not tell two people apart or say who they are; the User asked for a hover detail of a person, including the handle (**Decided by: User**, deferred out of phase 4).
+- **Risk addressed:** disclosing more about a person than the viewer may see (email, roles, groups), and a hover that cannot be reached by keyboard or touch.
+- **Outcome:** one shared card, shown on hover, focus or tap for a person wherever a person is named, showing the display name and handle, and the email, groups and roles only to those phase 5 and the personal-data rules allow.
+- **Scope:** one `PersonHoverCard` over `PrincipalBadge`, the pickers' options and the member tables; data from one lookup that applies phase 5's role visibility and omits what the caller may not see (the badge carries no organisation, so the lookup takes the record's organisation); the organisation's handles switch hides the handle; a group shows its kind and member count.
+- **Policy:** access control and data classification; identify, verify, remediate review.
+- **Tests:** what each caller sees, handles off, another organisation refused, keyboard and touch; Storybook (`LongText`) and Playwright.
 
 ### 6. MCP: missing lookups, Decision drafting, response size
 

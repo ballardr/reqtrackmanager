@@ -15,8 +15,9 @@ SCIM (System for Cross-domain Identity Management, RFC 7643/7644) lets an identi
 
 This is a pragmatic subset of the SCIM spec, not full compliance, documented the same way the rest of this project documents real gaps rather than hiding them:
 
+- **Names.** A User's `name.givenName` and `name.familyName` are stored when sent (on create, replace and patch) and returned; they generate the person's [handle](../workflows/administering-an-organisation.md#handles). An existing account that is found by its address keeps names the person already set. A Group's `displayName` must be unique in the organisation: a duplicate is refused with 409.
 - **Filtering** is limited to a single `attr eq "value"` expression (`userName eq`/`emails.value eq` for Users, `displayName eq` for Groups) — covers what Okta/Entra ID/Google Workspace actually send, not the full SCIM filter grammar.
-- **PATCH** supports `active`/`displayName` replace on Users and `members` add/remove on Groups — again, what those same IdPs' provisioning engines actually send for deprovisioning and group-sync, not arbitrary path expressions.
+- **PATCH** supports `active`, `displayName` and `name.givenName`/`name.familyName` replace on Users and `members` add/remove on Groups — again, what those same IdPs' provisioning engines actually send for deprovisioning and group-sync, not arbitrary path expressions.
 - **No Bulk operations, no ETags/versioning, no schema extensions.** `/scim/v2/ServiceProviderConfig` and `/scim/v2/ResourceTypes` are supported (several IdP SCIM clients probe them during setup), but `/scim/v2/Schemas` introspection is not.
 
 ## Authentication: a per-organisation bearer token

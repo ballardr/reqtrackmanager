@@ -11,6 +11,21 @@ import { useResetOnChange } from "../hooks/useResetOnChange";
 
 const strings = t();
 
+/**
+ * Whether a typed fragment finds a person: in the display name, the email address or the handle (a leading `@` is ignored).
+ *
+ * @param user The organisation user.
+ * @param needle The lower-case fragment.
+ */
+function matchesPerson(user: OrgUser, needle: string): boolean {
+  const handleNeedle = needle.replace(/^@/, "");
+  return (
+    user.display_name.toLowerCase().includes(needle) ||
+    user.email.toLowerCase().includes(needle) ||
+    (!!user.handle && handleNeedle.length > 0 && user.handle.includes(handleNeedle))
+  );
+}
+
 type Option =
   | { kind: "user"; user: OrgUser }
   | { kind: "group"; group: OrgGroup }
@@ -21,7 +36,7 @@ type Option =
  * Type-to-filter picker over org users, so a caller never pastes a raw user id.
  *
  * Two modes:
- * - Default (no `organizationId`): matches display name or email against the `users` the screen already loaded (no API call).
+ * - Default (no `organizationId`): matches display name, email or handle against the `users` the screen already loaded (no API call).
  * - `organizationId` set: debounced server-side search (`orgs/{id}/users/search`), which can also surface a synthetic
  *   "external" result (an email not yet a member of this org) when `Organization.external_user_policy` allows it.
  *   Selecting it calls `onSelectExternal` instead of `onSelect` (required in this mode). `projectId` lets the search
@@ -133,7 +148,7 @@ export function UserAutocomplete({
     : needle.length === 0
       ? []
       : users
-          .filter((u) => u.display_name.toLowerCase().includes(needle) || u.email.toLowerCase().includes(needle))
+          .filter((u) => matchesPerson(u, needle))
           .slice(0, 8);
 
   // Group matches are always client-side against the passed `groups` array (substring match on `name`), whether
@@ -273,7 +288,8 @@ export function UserAutocomplete({
               onMouseEnter={() => setHighlightedIndex(i)}
               onClick={() => pick(u)}
             >
-              {u.display_name} {u.is_service_account ? <ServiceBadge /> : <span className="text-muted">({u.email})</span>}
+              {u.display_name} {u.handle && <span className="text-muted">@{u.handle}</span>}{" "}
+              {u.is_service_account ? <ServiceBadge /> : <span className="text-muted">({u.email})</span>}
             </button>
           ))}
           {groupMatches.map((g, j) => {

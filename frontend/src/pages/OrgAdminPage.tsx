@@ -67,6 +67,8 @@ import { SendPasswordResetDialog } from "../components/SendPasswordResetDialog";
 import { GroupInUseDialog } from "../components/GroupInUseDialog";
 import { DefinitionList } from "../components/DefinitionList";
 import type { DirectoryColumn } from "../components/DirectoryTable";
+import { DuplicateGroupNamesNotice } from "../components/DuplicateGroupNamesNotice";
+import { HandleSettingsPanel } from "../components/HandleSettingsPanel";
 import { ImportedPeoplePanel } from "../components/ImportedPeoplePanel";
 import { DirectoryTable } from "../components/DirectoryTable";
 import { EntitySwitcher } from "../components/EntitySwitcher";
@@ -114,6 +116,7 @@ import { labelOptions } from "../utils/labelOptions";
 import { defaultResolutions } from "../utils/mergeConflicts";
 import { useRequestSequence } from "../hooks/useRequestSequence";
 import { Badge } from "../components/Badge";
+import { CellText } from "../components/CellText";
 import { OrgUserNameCell } from "../components/OrgUserNameCell";
 import { ServiceBadge } from "../components/ServiceBadge";
 import { useServiceUserDialogs } from "../hooks/useServiceUserDialogs";
@@ -365,7 +368,7 @@ export function OrgAdminPage() {
   const [inviteUserModalOpen, setInviteUserModalOpen] = useState(false);
   const [inviteUserEmail, setInviteUserEmail] = useState("");
   // Column-header sorting is backend `sort`/`order`: the table is backend-paginated (`USERS_PAGE_SIZE`/`LoadMoreButton`).
-  type OrgUserSortKey = "display_name" | "email" | "last_login_at" | "roles" | "status" | "2fa";
+  type OrgUserSortKey = "display_name" | "handle" | "email" | "last_login_at" | "roles" | "status" | "2fa";
   const [userSort, setUserSort] = useState<SortState<OrgUserSortKey> | null>(null);
   const [patMaxLifetimeDays, setPatMaxLifetimeDays] = useState("");
   const [require2fa, setRequire2fa] = useState(false);
@@ -1773,6 +1776,11 @@ export function OrgAdminPage() {
         ),
     },
     {
+      key: "handle", label: strings.handles.columnHandle, sortable: true, optional: true,
+      render: (row) =>
+        row.kind === "user" && row.user.handle ? <CellText lines={2}>{`@${row.user.handle}`}</CellText> : <span className="text-muted">—</span>,
+    },
+    {
       key: "roles", label: strings.orgAdmin.roles, sortable: true, optional: true,
       render: (row) => {
         if (row.kind === "invited") return <span className="text-muted">—</span>;
@@ -2237,6 +2245,9 @@ export function OrgAdminPage() {
               </SidePanel>
             )}
             {serviceUserDialogs.dialogs}
+            <CollapsibleSection sectionKey="orgAdmin.handles" title={strings.handles.panelTitle}>
+              {orgId && <HandleSettingsPanel organizationId={orgId} />}
+            </CollapsibleSection>
             <CollapsibleSection sectionKey="orgAdmin.importedPeople" title={strings.importPeople.panelTitle}>
               {orgId && <ImportedPeoplePanel orgId={orgId} />}
             </CollapsibleSection>
@@ -2246,6 +2257,7 @@ export function OrgAdminPage() {
         {activeGroup === "groups" && (
           <div className="stack">
             <CollapsibleSection sectionKey="orgAdmin.groups" collapsible={false} title={strings.orgAdmin.groups(orgLabelCap)}>
+              {orgId && <DuplicateGroupNamesNotice organizationId={orgId} />}
               <button
                 className="btn btn-primary"
                 style={{ alignSelf: "flex-start" }}

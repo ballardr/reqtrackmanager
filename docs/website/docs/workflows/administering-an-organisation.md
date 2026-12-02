@@ -47,6 +47,12 @@ A member who is locked out can be sent a password reset link from their **⋮** 
 
 The **Users** section lists every member, with access-review filters useful for periodic review: stale logins (180+ days), accounts without 2FA, and accounts with no project access at all. Once an accepted email domain is set (see below), it also lists existing accounts elsewhere in the system matching that domain but not yet members.
 
+### Handles
+
+Each member has a **handle** in the organisation, such as `@vanbergj`: a short name, unique in the organisation, that tells two people with the same name apart where a person is chosen and in the member lists, without showing an email address. A handle is generated when a person joins, from the person's given and family names (filled from single sign-on, SCIM provisioning, sign-up and their profile; where none is stored, the display name is split into its first and last word). A clash adds a number (`vanbergj`, `vanbergj2`). A person, or an organisation administrator, can change a handle (turn off **Members may change their own handle** to leave that to administrators); a handle that has been given up is never given to anyone else.
+
+In **Users**, the **Handles** section sets the rule for new handles. The default is the family name followed by the first letter of the given name (`{family}{given:1}`); other presets are `{given}.{family}`, `{given:1}{family}` and the part of the email address before the `@`, or a custom rule built from `{family}`, `{given}`, `{email_name}`, `{family:N}` and `{given:N}` with `.`, `_` and `-` between the parts. A preview shows what the rule gives for an example name and for members. Changing the rule does not change an existing handle. **Regenerate handles…** lists the people whose handle would change under the saved rule, before and after; a handle that was set manually is unchecked until chosen. **Show handles** turns the whole feature off: handles are hidden and cannot be searched, but are kept, so turning it on again restores the same ones. A handle can be entered wherever a person is named in a record import file (`@vanbergj`); exports keep the email address.
+
 ### Service users
 
 Service users are accounts with no password and no sign-in that integrations use instead of a named person. They are rows of the same **Users** list as the people, marked **Service**, with their access-review flags beside the label. Choose **Add user**, then **New service user**, to create one; click its name to open its dialog, where you name who is responsible for it, issue and revoke its tokens, and deactivate, reactivate or archive it. See [Personal access tokens: Service users](../core-features/personal-access-tokens.md#service-users). The access-review filters can show only service users, and **Include archived** lists archived accounts as well, which are hidden by default.
@@ -54,6 +60,8 @@ Service users are accounts with no password and no sign-in that integrations use
 ## Managing groups
 
 **Groups** let you assign organisation-level roles to a set of users at once rather than one at a time — the same building block [project groups](./administering-a-project.md#project-groups) use one level down.
+
+Group names are unique in the organisation, without regard to case: creating a group with a name already in use, or renaming one through directory provisioning to such a name, is refused. Groups created before this rule that still share a name are listed in a notice above the group list; rename one of each pair, as nothing is renamed for you.
 
 To delete a group, open it from **Groups** and choose **Delete group**. Its members lose every role and project access the group gave them, and it's removed from any group it was nested in. Access they hold some other way is unaffected. Deletion can't be undone. It's refused when an enabled module depends on the group: for example, Compliance blocks deleting the organisation's fallback compliance-managers group while a standard relies on it. A group that is still named as an owner or assignee on records can't be deleted outright: the dialog lists what names it, and you either hand all of it to another person or group, or (when none of the fields is required) clear the optional ones. The same applies to a project's groups.
 

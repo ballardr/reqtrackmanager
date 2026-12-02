@@ -839,6 +839,9 @@ class OrgUserOut(BaseModel):
     user_id: UUID
     email: str
     display_name: str
+    #: The person's handle in this organisation (`@jsmith` without the `@`); null while the organisation has turned
+    #: handles off, or before one exists.
+    handle: str | None = None
     is_active: bool
     is_archived: bool
     roles: list[OrgRole]
@@ -1119,3 +1122,89 @@ class ImportedPeopleOut(BaseModel):
 
     retention_days: int | None
     people: list[ImportedPersonRowOut]
+
+
+class HandleSettingsOut(BaseModel):
+    """The organisation's handle settings (`GET /orgs/{id}/handles/settings`).
+
+    Attributes:
+        enabled: Whether handles are shown and searchable.
+        self_service: Whether members may change their own handle; when off only administrators can.
+        rule: The template new handles are generated from.
+        presets: Rules offered as presets.
+        reserved: Words no handle may be.
+    """
+
+    enabled: bool
+    self_service: bool = True
+    rule: str
+    presets: list[str]
+    reserved: list[str]
+
+
+class HandleSettingsUpdate(BaseModel):
+    """Changes the handle settings; a changed rule applies to handles generated from now on."""
+
+    enabled: bool
+    self_service: bool = True
+    rule: str = Field(min_length=1, max_length=100)
+
+
+class HandleRulePreviewRequest(BaseModel):
+    """A rule to try, not saved."""
+
+    rule: str = Field(min_length=1, max_length=100)
+
+
+class HandlePreviewRowOut(BaseModel):
+    """One line of a rule preview or a regeneration plan.
+
+    Attributes:
+        user_id: The member; null for the fixed example name.
+        display_name: The member's shown name.
+        current: The member's current handle, if any.
+        proposed: The handle the rule gives.
+        manual: Whether the current handle was set manually.
+    """
+
+    user_id: UUID | None
+    display_name: str
+    current: str | None
+    proposed: str
+    manual: bool
+
+
+class HandleRegenerateRequest(BaseModel):
+    """People to regenerate handles for; null means everyone whose handle was not set manually."""
+
+    user_ids: list[UUID] | None = None
+
+
+class HandleRegenerateResult(BaseModel):
+    """How many handles a regeneration changed."""
+
+    changed: int
+
+
+class HandleSet(BaseModel):
+    """A handle set for a member (`PUT /orgs/{id}/users/{user_id}/handle`)."""
+
+    handle: str = Field(min_length=1, max_length=33)
+
+
+class HandleOut(BaseModel):
+    """A member's handle after a change."""
+
+    handle: str
+
+
+class DuplicateGroupNameOut(BaseModel):
+    """Organisation groups that share one name (`GET /orgs/{id}/groups/duplicate-names`).
+
+    Attributes:
+        name: The shared name.
+        group_ids: The groups that carry it.
+    """
+
+    name: str
+    group_ids: list[UUID]

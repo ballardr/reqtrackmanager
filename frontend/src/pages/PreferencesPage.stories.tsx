@@ -84,6 +84,26 @@ export const ProfileTabSave: Story = {
   },
 };
 
+/** The optional name parts are saved with the profile; they feed the handle in each organisation. */
+export const ProfileTabNameParts: Story = {
+  beforeEach: () => {
+    mockPreferencesApis("user-1");
+    spyOn(api, "patch").mockResolvedValue(undefined);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByLabelText("Given name"), "Alex");
+    await userEvent.type(canvas.getByLabelText("Family name"), "Morgan");
+    await userEvent.click(canvas.getByRole("button", { name: "Save preferences" }));
+    await waitFor(() =>
+      expect(api.patch).toHaveBeenCalledWith(
+        "/api/v1/auth/me/preferences",
+        expect.objectContaining({ given_name: "Alex", family_name: "Morgan" })
+      )
+    );
+  },
+};
+
 /** Project codes inside a project are on by default; the viewer can turn them off. */
 export const ProfileTabProjectCodePreference: Story = {
   beforeEach: () => mockPreferencesApis("user-1"),

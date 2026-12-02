@@ -339,6 +339,8 @@ class EffectiveMemberOut(BaseModel):
 
     user_id: UUID
     display_name: str
+    #: The person's handle in the project's organisation, without the `@`; null while the organisation hides handles.
+    handle: str | None = None
     email: str
     effective_role: ProjectRole
     is_service_account: bool = False

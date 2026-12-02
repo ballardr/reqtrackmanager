@@ -124,6 +124,7 @@ def find_or_provision_user(db: Session, claims: dict, *, issuer: str, org: Organ
         select(User).where(User.auth_backend == "oidc", User.external_subject == subject, User.oidc_issuer == issuer)
     )
     if user is not None:
+        _fill_name_parts(user, claims)
         return user
 
     if not email:
@@ -149,6 +150,7 @@ def find_or_provision_user(db: Session, claims: dict, *, issuer: str, org: Organ
         existing_by_email.auth_backend = "oidc"
         existing_by_email.external_subject = subject
         existing_by_email.oidc_issuer = issuer
+        _fill_name_parts(existing_by_email, claims)
         return existing_by_email
 
     if org.oidc_allow_account_creation is False:  # None is an organisation not yet saved: the column defaults to allowed
@@ -158,11 +160,27 @@ def find_or_provision_user(db: Session, claims: dict, *, issuer: str, org: Organ
         )
     user = User(
         id=uuid.uuid4(), email=email, display_name=claims.get("name") or email.split("@")[0],
+        given_name=_claim_name_part(claims.get("given_name")), family_name=_claim_name_part(claims.get("family_name")),
         auth_backend="oidc", external_subject=subject, oidc_issuer=issuer, password_hash=None,
     )
     db.add(user)
     db.flush()
     return user
+
+
+def _claim_name_part(value: object) -> str | None:
+    """A `given_name` or `family_name` claim as stored: text of at most 255 characters, else nothing."""
+    if not isinstance(value, str):
+        return None
+    return value.strip()[:255] or None
+
+
+def _fill_name_parts(user: User, claims: dict) -> None:
+    """Stores the identity provider's given and family names on an account that has none; a stored name is kept."""
+    if not user.given_name:
+        user.given_name = _claim_name_part(claims.get("given_name"))
+    if not user.family_name:
+        user.family_name = _claim_name_part(claims.get("family_name"))
 
 
 def meets_required_group(org: Organization, claims: dict) -> bool:

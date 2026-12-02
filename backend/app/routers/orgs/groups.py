@@ -19,8 +19,9 @@ from app.models.enums import OrgRole, PrincipalType
 from app.models.organization import OrgGroup, OrgGroupMember
 from app.models.user import User
 from app.modules.registry import run_org_group_deletion_hooks, run_org_group_member_removal_hooks
-from app.schemas.org import OrgGroupCreate, OrgGroupMemberAdd, OrgGroupOut, OrgGroupUpdate
+from app.schemas.org import DuplicateGroupNameOut, OrgGroupCreate, OrgGroupMemberAdd, OrgGroupOut, OrgGroupUpdate
 from app.schemas.principal import PrincipalRef, PrincipalUsageOut
+from app.services import org_group_names
 from app.services.audit import log_event
 from app.services.lookups import present
 from app.services.managed_grants import requirements_naming_org_group
@@ -45,6 +46,7 @@ def create_org_group(
     """Creates an organisation group (C-U-08), optionally marking it as
     IdP-synced from creation (`payload.idp_synced_group_name`) and/or
     granting an org role to anyone synced into it."""
+    org_group_names.require_unique_name(db, organization_id, payload.name)
     if payload.idp_synced_group_name:
         _require_idp_synced_name_available(db, organization_id, payload.idp_synced_group_name)
     _require_granted_role_has_sync_target(payload.granted_org_role, payload.idp_synced_group_name)
@@ -63,6 +65,16 @@ def create_org_group(
         id=group.id, name=group.name, member_user_ids=[], member_org_group_ids=[],
         idp_synced_group_name=group.idp_synced_group_name, granted_org_role=group.granted_org_role,
     )
+
+
+@router.get("/{organization_id}/groups/duplicate-names", response_model=list[DuplicateGroupNameOut])
+def list_duplicate_group_names(
+    organization_id: UUID,
+    current_user: User = Depends(require_org_role(OrgRole.ORG_ADMIN)),
+    db: Session = Depends(get_db),
+):
+    """Groups that share a name (created before names had to be unique): listed for the administrator, never renamed."""
+    return [DuplicateGroupNameOut(name=name, group_ids=ids) for name, ids in org_group_names.duplicate_names(db, organization_id)]
 
 
 @router.get("/{organization_id}/groups", response_model=list[OrgGroupOut])

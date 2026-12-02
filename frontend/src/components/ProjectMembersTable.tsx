@@ -295,7 +295,9 @@ export function ProjectMembersTable({
     : [];
 
   const filteredMembers = members.filter((m) => {
-    if (needle && !m.display_name.toLowerCase().includes(needle) && !m.email.toLowerCase().includes(needle)) return false;
+    const handleNeedle = needle.replace(/^@/, "");
+    const byHandle = !!m.handle && handleNeedle.length > 0 && m.handle.includes(handleNeedle);
+    if (needle && !m.display_name.toLowerCase().includes(needle) && !m.email.toLowerCase().includes(needle) && !byHandle) return false;
     if (roleFilter && !m.sources.some((s) => s.role === roleFilter)) return false;
     return true;
   });
@@ -336,10 +338,17 @@ export function ProjectMembersTable({
       sortable: true,
       render: (row) => {
         if (row.kind === "member") {
+          const handle = row.member.handle ? <span className="text-muted">@{row.member.handle}</span> : null;
           return row.member.is_service_account ? (
             <span className="row" style={{ gap: "var(--space-2)", alignItems: "center" }}>
               {row.member.display_name}
+              {handle}
               <ServiceBadge />
+            </span>
+          ) : handle ? (
+            <span className="row" style={{ gap: "var(--space-2)", alignItems: "center", flexWrap: "wrap" }}>
+              {row.member.display_name}
+              {handle}
             </span>
           ) : (
             row.member.display_name

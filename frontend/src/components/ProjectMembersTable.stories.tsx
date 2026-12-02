@@ -286,6 +286,18 @@ export const SearchNarrowed: Story = {
   },
 };
 
+/** A member's handle is shown beside the name and found by the search box, with or without the `@`. */
+export const HandlesShownAndSearchable: Story = {
+  args: { members: MEMBERS.map((m, index) => ({ ...m, handle: index === 0 ? "morgana" : `member${index}x` })) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("@morgana")).toBeInTheDocument();
+    await userEvent.type(canvas.getByRole("textbox", { name: "Search by name or email" }), "@morgana");
+    await expect(canvas.getByText("@morgana")).toBeInTheDocument();
+    await expect(canvas.queryByText("Priya Shah")).not.toBeInTheDocument();
+  },
+};
+
 /** The role `FilterField` narrows to members holding the selected role through any source: Jordan Lee's
  * forward-inherited stakeholder source counts like Priya's group-derived one. */
 export const RoleFiltered: Story = {

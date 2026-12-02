@@ -42,10 +42,12 @@ from fastapi import HTTPException, status
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from app import handle_rules
 from app.code_rules import DEFAULT_POLICY, CodePolicy, policy_error
 from app.models.custom_role import CustomRoleDefinition, CustomRolePermission
 from app.models.enums import OrgRole
 from app.models.file import FileAsset
+from app.models.handle import OrganizationHandle
 from app.models.organization import Organization, OrgGroup, OrgGroupMember, UserOrgRole
 from app.models.project import Project
 from app.models.user import User
@@ -54,10 +56,12 @@ from app.services import (
     announcements,
     approval_separation,
     code_prefixes,
+    handles,
     lifecycles,
     managed_grants,
     nav_labels,
     org_dashboards,
+    org_group_names,
     org_policies,
     overview_widgets,
     service_users,
@@ -242,8 +246,19 @@ def _write_org_bundle(db: Session, org: Organization, exported_by: User, zf: zip
         )
         .all()
     )
+    member_handles = {
+        row.user_id: row for row in db.scalars(select(OrganizationHandle).where(
+            OrganizationHandle.organization_id == org.id, OrganizationHandle.released_at.is_(None)
+        )) if row.user_id is not None
+    }
     members_json = [
-        {"email": user.email, "display_name": user.display_name, "org_role": role.value} for role, user in member_rows
+        {
+            "email": user.email, "display_name": user.display_name, "org_role": role.value,
+            "given_name": user.given_name, "family_name": user.family_name,
+            "handle": member_handles[user.id].handle if user.id in member_handles else None,
+            "handle_source": member_handles[user.id].source if user.id in member_handles else None,
+        }
+        for role, user in member_rows
     ]
 
     org_groups = list(db.scalars(select(OrgGroup).where(OrgGroup.organization_id == org.id)))
@@ -291,6 +306,7 @@ def _write_org_bundle(db: Session, org: Organization, exported_by: User, zf: zip
         # How project codes are formed and shown; the codes themselves are numbered afresh on import.
         "project_code_policy": org.project_code_policy, "enforce_code_everywhere": org.enforce_code_everywhere,
         "requirement_aliases": org.requirement_aliases,
+        "handles_enabled": org.handles_enabled, "handles_self_service": org.handles_self_service, "handle_rule": org.handle_rule,
         # Reference only — never re-applied on import (see module docstring).
         "source_sso_enabled": org.sso_enabled, "source_sso_only": org.sso_only,
         "oidc_issuer_url": org.oidc_issuer_url, "oidc_client_id": org.oidc_client_id,
@@ -354,6 +370,11 @@ def _parse_org_bundle(zip_bytes: bytes) -> tuple[dict[str, Any], dict[str, Any],
             ref = entry.removeprefix("projects/").removesuffix("/project.json")
             project_data_by_ref[ref] = read_bundle_json(zf, entry)
     return manifest, data, file_bytes_by_ref, project_data_by_ref
+
+
+def _imported_handle_rule(value: Any) -> str:
+    """The bundle's handle rule when it is valid, else the default."""
+    return value if isinstance(value, str) and handle_rules.rule_problem(value) is None else handle_rules.DEFAULT_RULE
 
 
 def _import_members(
@@ -425,8 +446,20 @@ def _import_members(
                     UserOrgRole.role == OrgRole(m["org_role"]),
                 )
             )
+            was_member = db.scalar(select(UserOrgRole.id).where(
+                UserOrgRole.user_id == existing.id, UserOrgRole.organization_id == org.id
+            ).limit(1)) is not None
             if already_has_role is None:
                 db.add(UserOrgRole(user_id=existing.id, organization_id=org.id, role=OrgRole(m["org_role"])))
+            if not was_member:
+                # A new member takes the bundle's name parts where the account has none, and its handle (a number
+                # added on a clash); an existing member keeps what they have.
+                if not existing.given_name and isinstance(m.get("given_name"), str):
+                    existing.given_name = m["given_name"].strip()[:255] or None
+                if not existing.family_name and isinstance(m.get("family_name"), str):
+                    existing.family_name = m["family_name"].strip()[:255] or None
+                db.flush()
+                handles.adopt_handle(db, org.id, existing.id, m.get("handle"), m.get("handle_source"))
             if reassign_acting_user and acting_user is current_user and m["org_role"] == OrgRole.ORG_ADMIN.value:
                 acting_user = existing
         else:
@@ -472,6 +505,7 @@ def _import_org_groups(
         existing_by_name = {g.name.strip().lower(): g for g in existing_groups}
         existing_idp_synced_names = {g.idp_synced_group_name for g in existing_groups if g.idp_synced_group_name}
     groups_by_bundle_name: dict[str, OrgGroup] = {}
+    chosen_names: set[str] = set()
     db.flush()  # the memberships `_import_members` just added must be visible to the role check below
     for g in data.get("org_groups", []):
         group = existing_by_name.get(g["name"].strip().lower()) if merge_by_name else None
@@ -498,8 +532,11 @@ def _import_org_groups(
                         f"Group '{g['name']}' was imported without its granted role — "
                         f"'{granted_org_role_raw}' isn't a recognised organisation role."
                     )
+            unique_name = org_group_names.unique_name_for(db, org.id, g["name"], chosen_names)
+            if unique_name != g["name"]:
+                warnings.add(f"Group '{g['name']}' was imported as '{unique_name}' because the name is already used by another group.")
             group = OrgGroup(
-                organization_id=org.id, name=g["name"], idp_synced_group_name=idp_synced_group_name,
+                organization_id=org.id, name=unique_name, idp_synced_group_name=idp_synced_group_name,
                 # Meaningless (and, on merge, unenforced) without a synced
                 # name — dropped alongside it rather than left dangling.
                 granted_org_role=granted_org_role,
@@ -703,6 +740,9 @@ def import_org_bundle(
         project_code_policy=_imported_code_policy(data.get("project_code_policy"), warnings),
         enforce_code_everywhere=bool(data.get("enforce_code_everywhere", False)),
         requirement_aliases=data.get("requirement_aliases") if data.get("requirement_aliases") in ALIAS_MODES else "allowed",
+        handles_enabled=bool(data.get("handles_enabled", True)),
+        handles_self_service=bool(data.get("handles_self_service", True)),
+        handle_rule=_imported_handle_rule(data.get("handle_rule")),
         # Deliberately not carried over from the bundle — see module docstring.
         sso_enabled=False, sso_only=False,
         oidc_issuer_url=data.get("oidc_issuer_url"), oidc_client_id=data.get("oidc_client_id"),
