@@ -4,7 +4,7 @@ import { page } from "vitest/browser";
 
 import { api } from "../api/client";
 import type { ProjectMemberRoleVisibility } from "../api/memberRoleVisibility";
-import type { ClientConfig, ModuleNavEntry, Organization, Project, ProjectListItem, PublicPolicy, ServerAccess, ServerSettings, SystemVersion } from "../api/types";
+import type { ClientConfig, ManagedGroup, ModuleNavEntry, Organization, Project, ProjectListItem, PublicPolicy, ServerAccess, ServerSettings, SystemVersion } from "../api/types";
 import { ThemeProvider } from "../context/ThemeContext";
 import { buildProjectVisibility } from "../testing/memberRoleVisibilityFixtures";
 import { roundButtonViolations } from "../testing/roundButtons";
@@ -42,6 +42,12 @@ const ORG: Organization = {
 
 const PROJECT: Project = buildProject({ id: "project-1", organization_id: "org-1" });
 
+/** A group the signed-in person manages, for the Groups I manage entry. */
+const MANAGED_GROUP: ManagedGroup = {
+  kind: "org_group", id: "group-1", name: "Engineering", organization_id: "org-1", project_id: null, project_name: null,
+  synced: false, can_appoint: false, manager_count: 1, members: [], managers: [], access: [],
+};
+
 const NO_SERVER_ACCESS: ServerAccess = {
   roles: [], can_view_organizations: false, can_create_organizations: false, can_delete_organizations: false,
   can_manage_entitlements: false, can_administer_server: false,
@@ -56,7 +62,7 @@ const SERVER_ADMIN_ACCESS: ServerAccess = {
 function mockLayoutApis(
   clientConfig: ClientConfig = DEFAULT_CLIENT_CONFIG, enabledModules: ModuleNavEntry[] = [], stagesInUse: boolean | null = true, reviewsDue = 0,
   serverAccess: ServerAccess = NO_SERVER_ACCESS, publishedPolicies: PublicPolicy[] = [], headerTitle = SERVER_SETTINGS.default_header_title,
-  projectSettingsAccess: ProjectMemberRoleVisibility | null = null,
+  projectSettingsAccess: ProjectMemberRoleVisibility | null = null, managedGroups: ManagedGroup[] = [],
 ) {
   // `useHasReviewsDue` reads one row of the personal reviews-due list; its total decides whether the entry shows.
   spyOn(api, "getPage").mockImplementation(async (path: string): Promise<never> => {
@@ -66,6 +72,9 @@ function mockLayoutApis(
   spyOn(api, "get").mockImplementation(async (path: string): Promise<unknown> => {
     if (path === "/api/v1/system/branding") return { ...SERVER_SETTINGS, default_header_title: headerTitle };
     if (path === "/api/v1/orgs") return [ORG];
+    // `useHasManagedGroups`: the person's organisations, then the groups they manage in each.
+    if (path === "/api/v1/orgs?mine=true") return [ORG];
+    if (path === `/api/v1/orgs/${ORG.id}/managed-groups`) return managedGroups;
     if (path === `/api/v1/projects/${PROJECT.id}`) return PROJECT;
     if (path === `/api/v1/orgs/${ORG.id}`) return ORG;
     if (path.startsWith("/api/v1/projects?")) return [] as ProjectListItem[];
@@ -171,6 +180,22 @@ export const ReviewsDueEntryShownWhenSomethingIsDue: Story = {
     const names = rail.getAllByRole("link").map((link) => link.getAttribute("aria-label"));
     await expect(names.slice(names.indexOf("Projects"))).toEqual([
       "Projects", "Files", "My reviews due", "Organisation overview", "Organisation resources", "Organisation settings",
+    ]);
+  },
+};
+
+/** Someone who manages a group sees Groups I manage, after My reviews due and before Organisation overview. */
+export const GroupsIManageEntryShownToAManager: Story = {
+  decorators: [withAuth(buildUser({ display_name: "Alex Morgan" })), withRouter("/projects")],
+  beforeEach: () => {
+    mockLayoutApis(DEFAULT_CLIENT_CONFIG, [], true, 0, NO_SERVER_ACCESS, [], SERVER_SETTINGS.default_header_title, null, [MANAGED_GROUP]);
+  },
+  play: async ({ canvasElement }) => {
+    const rail = within(within(canvasElement).getByRole("navigation"));
+    await rail.findByRole("link", { name: "Groups I manage" });
+    const names = rail.getAllByRole("link").map((link) => link.getAttribute("aria-label"));
+    await expect(names.slice(names.indexOf("Projects"))).toEqual([
+      "Projects", "Files", "Groups I manage", "Organisation overview", "Organisation resources", "Organisation settings",
     ]);
   },
 };

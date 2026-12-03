@@ -21,15 +21,15 @@ const localUsers: OrgUser[] = [
 // "Jamie's Team" overlaps the "jamie" needle with `localUsers[1]` ("Jamie Lee"), so one query exercises both a user and a
 // group option in `KeyboardNavigationMovesThroughGroupOptionsToo`.
 const localGroups: OrgGroup[] = [
-  { id: "g1", name: "Engineering", member_user_ids: [], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
-  { id: "g2", name: "Jamie's Team", member_user_ids: [], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
+  { manager_count: 0, id: "g1", name: "Engineering", member_user_ids: [], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
+  { manager_count: 0, id: "g2", name: "Jamie's Team", member_user_ids: [], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
 ];
 
 // This project's own groups for the optional `projectGroups`/`onSelectProjectGroup` pair, matched client-side like
 // `groups`. A project group is local to one project, not org-wide, so it has its own icon (`FolderKanban` instead of
 // `Users`) and badge ("Project group" instead of "Organisation group").
 const localProjectGroups: ProjectGroup[] = [
-  { id: "pg1", name: "Reviewers", roles: ["stakeholder"], member_user_ids: [], member_org_group_ids: [], member_source_project_ids: [] },
+  { manager_count: 0, id: "pg1", name: "Reviewers", roles: ["stakeholder"], member_user_ids: [], member_org_group_ids: [], member_source_project_ids: [] },
 ];
 
 const meta: Meta<typeof UserAutocomplete> = {
@@ -117,7 +117,7 @@ export const ProjectGroupMatchRendersAndSelects: Story = {
  * both (the "Add member" modal) can tell them apart. */
 export const OrgGroupAndProjectGroupMatchesCoexist: Story = {
   args: {
-    groups: [{ id: "g3", name: "Review Squad", member_user_ids: [], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null }],
+    groups: [{ manager_count: 0, id: "g3", name: "Review Squad", member_user_ids: [], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null }],
     onSelectGroup: fn(),
     projectGroups: localProjectGroups,
     onSelectProjectGroup: fn(),

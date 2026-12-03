@@ -600,6 +600,8 @@ class ProjectGroupOut(BaseModel):
     # The names of what requires this group (`services.managed_grants`). While non-empty the group cannot be deleted
     # and its roles cannot be changed in the project; its members can.
     required_by: list[str] = []
+    # How many managers (`services.group_managers`) the group has, so a screen that grants it a role can say so.
+    manager_count: int = 0
 
 
 class UserProjectRoleAssign(BaseModel):

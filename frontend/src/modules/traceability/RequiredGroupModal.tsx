@@ -8,25 +8,33 @@
  * actions and hand the values to `onSave`.
  *
  * Design decisions: the kind of group and the organisation group cannot be changed once added (that is a different
- * requirement), so an existing requirement shows them and edits only the name and roles.
+ * requirement), so an existing requirement shows them and edits only the name and roles. A chosen organisation group
+ * that has managers carries `ManagedGroupNotice`: whoever its managers add receives the roles required here.
  *
- * Dependencies: `PrincipalPicker`, `ApproverRolesField` (the shared role multi-select of the module).
+ * Dependencies: `PrincipalPicker`, `ApproverRolesField` (the shared role multi-select of the module),
+ * `usePrincipalDirectory` for the chosen group's manager count.
  */
 import { useId, useState } from "react";
+
+import type { PrincipalType } from "../../api/types";
 
 import { FieldShell } from "../../components/FieldHelp";
 import { FormActions } from "../../components/FormActions";
 import { TextField } from "../../components/FormFields";
 import { LabeledSelect } from "../../components/LabeledSelect";
+import { ManagedGroupNotice } from "../../components/ManagedGroupNotice";
 import { Modal } from "../../components/Modal";
 import { PrincipalBadge } from "../../components/PrincipalBadge";
 import { PrincipalPicker } from "../../components/PrincipalPicker";
 import { toErrorMessage } from "../../context/ToastContext";
+import { usePrincipalDirectory } from "../../hooks/usePrincipalDirectory";
 import { ApproverRolesField } from "./ApproverRolesField";
 import { GOVERNANCE_HELP } from "./help";
 import type { ApproverRole, ApproverRoleOption, RequiredGroup, RequiredGroupValues } from "./types";
 
 type Kind = "org_group" | "project_group";
+
+const ORG_GROUP_KINDS: readonly PrincipalType[] = ["org_group"];
 
 const KIND_OPTIONS = [
   { value: "org_group", label: "Existing organisation group" },
@@ -57,6 +65,8 @@ export function RequiredGroupModal({
   const [roles, setRoles] = useState<ApproverRole[]>(initial?.roles.map(({ kind: k, key }) => ({ kind: k, key })) ?? []);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const { orgGroups } = usePrincipalDirectory(orgId, undefined, ORG_GROUP_KINDS);
+  const managerCount = kind === "org_group" ? (orgGroups.find((g) => g.id === orgGroupId)?.manager_count ?? 0) : 0;
 
   const complete = (kind === "org_group" ? orgGroupId !== null : name.trim() !== "") && roles.length > 0;
 
@@ -108,6 +118,7 @@ export function RequiredGroupModal({
             inputProps={{ maxLength: 200 }}
           />
         )}
+        <ManagedGroupNotice count={managerCount} />
         <ApproverRolesField required label="Roles" help={GOVERNANCE_HELP.requiredGroupRoles} options={options} value={roles} onChange={setRoles} />
       </div>
     </Modal>

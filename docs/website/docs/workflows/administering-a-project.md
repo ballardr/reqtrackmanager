@@ -67,7 +67,9 @@ Under **Project Admin → Settings**, below Terminology, **Navigation names** re
 
 ## Project groups
 
-**Project Admin → Project groups** lists the project's four fixed role groups — Members, Project Administrators, Project Managers, Stakeholders — each showing its actual members by name/email, with a picker to add and a button to remove. Rather than assigning roles one person at a time, add someone (or a whole organisation-level group) to the group matching the access they need.
+**Project Admin → Project groups** lists the project's groups with their roles and member counts; **New group** creates one. Opening a group shows its roles, its **Members** (users, organisation groups and other projects' members, each with a remove control and a picker to add) and its **Managers**. Rather than assigning roles one person at a time, add someone (or a whole organisation-level group) to a group holding the access they need.
+
+A group with managers is marked with their number beside its roles, because whoever a manager adds receives those roles. Choose **Add manager** in the group's panel to name a user, an organisation group or another group of the project; see [Group managers](../concepts/roles-groups-and-access-control.md#group-managers).
 
 ## Who can see members' roles
 

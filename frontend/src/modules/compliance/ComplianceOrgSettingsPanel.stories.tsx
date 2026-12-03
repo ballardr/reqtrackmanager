@@ -10,8 +10,8 @@ import type { ComplianceOrgSettings } from "./types";
 const ORG_ID = "org-1";
 
 const GROUPS: OrgGroup[] = [
-  { id: "group-1", name: "Compliance Managers", member_user_ids: ["user-1"], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
-  { id: "group-2", name: "Security Team", member_user_ids: [], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
+  { manager_count: 0, id: "group-1", name: "Compliance Managers", member_user_ids: ["user-1"], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
+  { manager_count: 0, id: "group-2", name: "Security Team", member_user_ids: [], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
 ];
 
 function mockSettingsApi(initial: ComplianceOrgSettings) {

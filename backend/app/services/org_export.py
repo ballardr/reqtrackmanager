@@ -47,6 +47,7 @@ from app.code_rules import DEFAULT_POLICY, CodePolicy, policy_error
 from app.models.custom_role import CustomRoleDefinition, CustomRolePermission
 from app.models.enums import OrgRole
 from app.models.file import FileAsset
+from app.models.group_manager import GroupManager
 from app.models.handle import OrganizationHandle
 from app.models.organization import Organization, OrgGroup, OrgGroupMember, UserOrgRole
 from app.models.project import Project
@@ -288,6 +289,7 @@ def _write_org_bundle(db: Session, org: Organization, exported_by: User, zf: zip
             "name": g.name, "member_emails": members, "nested_group_names": nested_group_names,
             "idp_synced_group_name": g.idp_synced_group_name,
             "granted_org_role": g.granted_org_role.value if g.granted_org_role else None,
+            "managers": _export_group_managers(db, g.id),
         })
 
     logo_asset = db.get(FileAsset, org.logo_file_id) if org.logo_file_id else None
@@ -475,6 +477,64 @@ def _import_members(
     return acting_user, find_user
 
 
+def _export_group_managers(db: Session, group_id: UUID) -> list[dict[str, Any]]:
+    """An organisation group's manager entries by portable key: a user by email, a group by name."""
+    out: list[dict[str, Any]] = []
+    for entry in db.scalars(
+        select(GroupManager).where(GroupManager.org_group_id == group_id).order_by(GroupManager.created_at, GroupManager.id)
+    ):
+        if entry.manager_user_id is not None:
+            email = db.scalar(select(User.email).where(User.id == entry.manager_user_id))
+            if email is not None:
+                out.append({"type": "user", "email": email, "may_appoint": entry.may_appoint})
+        elif entry.manager_org_group_id is not None:
+            name = db.scalar(select(OrgGroup.name).where(OrgGroup.id == entry.manager_org_group_id))
+            if name is not None:
+                out.append({"type": "org_group", "name": name, "may_appoint": entry.may_appoint})
+    return out
+
+
+def _import_group_managers(
+    db: Session, org: Organization, group: OrgGroup, entries: list[dict[str, Any]],
+    groups_by_bundle_name: dict[str, OrgGroup], find_user: Callable[[str], User | None], warnings: BundleImportWarnings,
+) -> None:
+    """Names an imported group's managers: a person who is a member of the organisation and not banned, and a group of
+    the bundle. An entry that cannot be resolved is reported and skipped; one the group already has is left as it is."""
+    for item in entries:
+        existing_filter = None
+        manager_user: User | None = None
+        manager_group: OrgGroup | None = None
+        if item.get("type") == "user":
+            manager_user = find_user(item.get("email", ""))
+            if (
+                manager_user is None or manager_user.is_banned or not manager_user.is_active
+                or not holds_org_role(db, manager_user.id, org.id)
+            ):
+                warnings.add(
+                    f"The manager '{item.get('email', '')}' of group '{group.name}' was not imported: "
+                    "they are not an active member of this organisation."
+                )
+                continue
+            existing_filter = GroupManager.manager_user_id == manager_user.id
+        elif item.get("type") == "org_group":
+            manager_group = groups_by_bundle_name.get(str(item.get("name", "")).strip().lower())
+            if manager_group is None:
+                warnings.add(
+                    f"The manager group '{item.get('name', '')}' of group '{group.name}' was not imported: "
+                    "the group does not exist here."
+                )
+                continue
+            existing_filter = GroupManager.manager_org_group_id == manager_group.id
+        else:
+            continue
+        if db.scalar(select(GroupManager.id).where(GroupManager.org_group_id == group.id, existing_filter)) is not None:
+            continue
+        db.add(GroupManager(
+            org_group_id=group.id, manager_user_id=manager_user.id if manager_user else None,
+            manager_org_group_id=manager_group.id if manager_group else None, may_appoint=bool(item.get("may_appoint")),
+        ))
+
+
 def _import_org_groups(
     db: Session, org: Organization, data: dict[str, Any], find_user: Callable[[str], User | None],
     warnings: BundleImportWarnings, *, merge_by_name: bool,
@@ -587,6 +647,13 @@ def _import_org_groups(
                 warnings.add(f"Nesting '{child.name}' inside '{group.name}' would create a cycle — skipped.")
                 continue
             db.add(OrgGroupMember(org_group_id=group.id, member_org_group_id=child.id))
+    db.flush()
+
+    for g in data.get("org_groups", []):
+        _import_group_managers(
+            db, org, groups_by_bundle_name[g["name"].strip().lower()], g.get("managers", []), groups_by_bundle_name,
+            find_user, warnings,
+        )
 
 
 def _warn_legacy_report_content(data: dict[str, Any], warnings: BundleImportWarnings) -> None:

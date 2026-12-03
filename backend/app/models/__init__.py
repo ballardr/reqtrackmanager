@@ -35,6 +35,7 @@ from app.models.external_reference import (
 )
 from app.models.file import CommentFile, FileAsset, RequirementActionFile, RequirementFile
 from app.models.generated_report import GeneratedReport
+from app.models.group_manager import GroupManager
 from app.models.handle import OrganizationHandle
 from app.models.lifecycle import (
     OrganizationLifecycleExemption,
@@ -160,6 +161,7 @@ __all__ = [
     "Subscription",
     "FileAsset",
     "GeneratedReport",
+    "GroupManager",
     "OrganizationHandle",
     "RequirementAlias",
     "RequirementFile",

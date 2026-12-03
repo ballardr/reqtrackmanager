@@ -78,9 +78,11 @@ import { RequiredByBadge } from "../components/RequiredByBadge";
 import type { ResourceMenuGroupDef } from "../components/ResourceMenu";
 import { ResourceMenu } from "../components/ResourceMenu";
 import { SidePanel } from "../components/SidePanel";
+import { GroupManagersSection } from "../components/GroupManagersSection";
+import { GroupMembersEditor } from "../components/GroupMembersEditor";
+import { ManagedGroupNotice } from "../components/ManagedGroupNotice";
 import { cycleSort, type SortState } from "../components/sortState";
 import { Spinner } from "../components/Spinner";
-import { UserAutocomplete } from "../components/UserAutocomplete";
 import { useOrgLabel } from "../context/BrandingContext";
 import { useStrings } from "../context/TerminologyContext";
 import { toErrorMessage, useToast } from "../context/ToastContext";
@@ -203,7 +205,6 @@ function ProjectAdminSettings() {
   const [orgUsers, setOrgUsers] = useState<OrgUser[]>([]);
   const [orgGroups, setOrgGroups] = useState<OrgGroup[]>([]);
   const [groupRoleOptions, setGroupRoleOptions] = useState<GroupRoleOptions | null>(null);
-  const [orgGroupSelections, setOrgGroupSelections] = useState<Record<string, string>>({});
   const [sourceProjectSelections, setSourceProjectSelections] = useState<Record<string, string>>({});
   // "New group" create `Modal` (style guide "Pattern: modal dialog for entity create/rename") against the project-scoped
   // endpoint. `ProjectGroupCreate` takes no role: a group is created bare and roles are granted afterwards from the row's
@@ -842,7 +843,6 @@ function ProjectAdminSettings() {
 
   async function addOrgGroupMember(groupId: string, orgGroupId: string) {
     await api.post(`/api/v1/projects/${projectId}/groups/${groupId}/members`, { org_group_id: orgGroupId });
-    setOrgGroupSelections((prev) => ({ ...prev, [groupId]: "" }));
     reload();
   }
 
@@ -1099,6 +1099,40 @@ function ProjectAdminSettings() {
   const groupRows = groups.map((group): GroupsTabRow => ({ kind: "group", group }));
   const sourcesAfterGroups = groupSort?.key === "type" && groupSort.direction === "desc";
   const groupsTabRows: GroupsTabRow[] = sourcesAfterGroups ? [...groupRows, ...memberSourceRows] : [...memberSourceRows, ...groupRows];
+  /** The Role column's content of a row: read-only roles for a required group, the role picker otherwise. */
+  const groupRoleCell = (row: GroupsTabRow) =>
+    row.kind === "group" && (row.group.required_by?.length ?? 0) > 0 ? (
+      // What requires the group sets its roles, so they are read here, marked with what does.
+      <div className="stack" style={{ gap: "var(--space-1)", alignItems: "flex-start", minWidth: 0 }}>
+        <CellText lines={2}>{row.group.roles.map((role) => PROJECT_ROLE_LABEL[role]).join(", ") || strings.admin.noRolesAssigned}</CellText>
+        <RequiredByBadge sources={row.group.required_by} />
+      </div>
+    ) : row.kind === "group" ? (
+      // A group's role is a MultiSelectDropdown over zero to several independently revocable grants, like `ProjectMembersTable`'s Role column.
+      <MultiSelectDropdown
+        triggerLabel={strings.admin.groupRolesFor(row.group.name)}
+        emptyLabel={strings.admin.noRolesAssigned}
+        options={PROJECT_GROUP_ROLES.map((role) => {
+          const checked = row.group.roles.includes(role);
+          const isLastManager = checked && role === "project_manager" && groupManagerSourceCount <= 1;
+          return {
+            value: role,
+            label: PROJECT_ROLE_LABEL[role],
+            checked,
+            disabled: isLastManager,
+            title: isLastManager ? strings.membersTable.cannotRemoveLastManager : undefined,
+            optionLabel: checked
+              ? strings.membersTable.revokeRole(PROJECT_ROLE_LABEL[role], row.group.name)
+              : strings.membersTable.grantRole(PROJECT_ROLE_LABEL[role], row.group.name),
+            onToggle: () => toggleProjectGroupRole(row.group.id, role, !checked),
+          };
+        })}
+      />
+    ) : (
+      <Badge>
+        {memberSourceLabel(row.source)}
+      </Badge>
+    );
   const groupsTabColumns: DirectoryColumn<GroupsTabRow>[] = [
     {
       key: "name", label: strings.admin.name, sortable: true,
@@ -1114,39 +1148,14 @@ function ProjectAdminSettings() {
     },
     {
       key: "role", label: strings.admin.groupRole, sortable: true,
+      // A group with managers carries a warning beside its roles: whoever a manager adds receives them.
       render: (row) =>
-        row.kind === "group" && (row.group.required_by?.length ?? 0) > 0 ? (
-          // What requires the group sets its roles, so they are read here, marked with what does.
+        row.kind === "group" && row.group.manager_count > 0 ? (
           <div className="stack" style={{ gap: "var(--space-1)", alignItems: "flex-start", minWidth: 0 }}>
-            <CellText lines={2}>{row.group.roles.map((role) => PROJECT_ROLE_LABEL[role]).join(", ") || strings.admin.noRolesAssigned}</CellText>
-            <RequiredByBadge sources={row.group.required_by} />
+            {groupRoleCell(row)}
+            <ManagedGroupNotice compact count={row.group.manager_count} />
           </div>
-        ) : row.kind === "group" ? (
-          // A group's role is a MultiSelectDropdown over zero to several independently revocable grants, like `ProjectMembersTable`'s Role column.
-          <MultiSelectDropdown
-            triggerLabel={strings.admin.groupRolesFor(row.group.name)}
-            emptyLabel={strings.admin.noRolesAssigned}
-            options={PROJECT_GROUP_ROLES.map((role) => {
-              const checked = row.group.roles.includes(role);
-              const isLastManager = checked && role === "project_manager" && groupManagerSourceCount <= 1;
-              return {
-                value: role,
-                label: PROJECT_ROLE_LABEL[role],
-                checked,
-                disabled: isLastManager,
-                title: isLastManager ? strings.membersTable.cannotRemoveLastManager : undefined,
-                optionLabel: checked
-                  ? strings.membersTable.revokeRole(PROJECT_ROLE_LABEL[role], row.group.name)
-                  : strings.membersTable.grantRole(PROJECT_ROLE_LABEL[role], row.group.name),
-                onToggle: () => toggleProjectGroupRole(row.group.id, role, !checked),
-              };
-            })}
-          />
-        ) : (
-          <Badge>
-            {memberSourceLabel(row.source)}
-          </Badge>
-        ),
+        ) : groupRoleCell(row),
     },
     {
       key: "members", label: strings.admin.groupMembersColumn, sortable: true,
@@ -1881,6 +1890,7 @@ function ProjectAdminSettings() {
             <SidePanel title={strings.admin.groupDetails(g.name)} onClose={() => setOpenGroupId(null)}>
               <div className="stack">
                 <RequiredByBadge sources={g.required_by} />
+                <ManagedGroupNotice count={g.manager_count} />
                 <RecordFieldGroup helpNotNeeded label={strings.admin.groupRoleAtTop}>
                   {/* The same per-row MultiSelectDropdown as the Groups tab's "role" column (`groupsTabColumns`): both read
                       `memberTableGroups`/`groups` and call `toggleProjectGroupRole`. */}
@@ -1929,135 +1939,96 @@ function ProjectAdminSettings() {
                   </button>
                 )}
 
-                {g.member_user_ids.length > 0 && (
-                  <ul style={{ margin: 0, paddingLeft: "1.2rem" }}>
-                    {g.member_user_ids.map((userId) => {
-                      const u = orgUsers.find((ou) => ou.user_id === userId);
-                      return (
-                        <li key={userId} className="row" style={{ justifyContent: "space-between", listStyle: "disc" }}>
-                          <span>{u ? `${u.display_name} (${u.email})` : userId}</span>
-                          <button
-                            className="btn btn-danger"
-                            title={strings.admin.removeMember(u ? u.display_name : userId)}
-                            aria-label={strings.admin.removeMember(u ? u.display_name : userId)}
-                            // False positive (react-hooks/refs): runs only on click, not during render (see the onToggle comment above).
-                            // eslint-disable-next-line react-hooks/refs
-                            onClick={() => removeGroupMember(g.id, userId)}
-                          >
-                            <Trash2 />
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-                <UserAutocomplete
-                  users={availableUsers}
-                  placeholder={strings.admin.addOrInviteMemberPlaceholder}
-                  // False positive (react-hooks/refs): runs only when a result is selected; `UserAutocomplete` is a custom component, so
-                  // facebook/react#35062 would not cover it (see the onToggle comment above).
+                <GroupMembersEditor
+                  users={g.member_user_ids.map((userId) => {
+                    const u = orgUsers.find((ou) => ou.user_id === userId);
+                    return { id: userId, label: u ? u.display_name : userId, detail: u?.email };
+                  })}
+                  nestedGroups={nestedOrgGroups.map((og) => ({ id: og.id, label: strings.admin.viaOrgGroup(og.name, orgLabel) }))}
+                  userSearch={{
+                    candidates: availableUsers,
+                    organizationId: project?.organization_id,
+                    projectId: project?.id,
+                    placeholder: strings.admin.addOrInviteMemberPlaceholder,
+                    // A group may hold zero, one or several roles, and the by-email endpoint grants one role at a time (see
+                    // `addExternalMember`), so this uses the group's first held role; with none, the invite affordance is withheld.
+                    // False positive (react-hooks/refs): runs only when chosen, never during render (see the onToggle comment above).
+                    // eslint-disable-next-line react-hooks/refs
+                    onSelectExternal: g.roles.length > 0 ? (email) => void addExternalMember(email, g.roles[0]) : undefined,
+                  }}
+                  // False positive (react-hooks/refs): runs only when chosen, never during render (see the onToggle comment above).
                   // eslint-disable-next-line react-hooks/refs
-                  onSelect={(userId) => run(() => addGroupMember(g.id, userId), "add", "group member")}
-                  organizationId={project?.organization_id}
-                  projectId={project?.id}
-                  // A group may hold zero, one or several roles, and the by-email endpoint grants one role at a time (see
-                  // `addExternalMember`), so this uses the group's first held role; with none, the invite affordance is withheld.
-                  onSelectExternal={g.roles.length > 0 ? (email) => addExternalMember(email, g.roles[0]) : undefined}
-                />
-                {/* `externalAddResult` is shared with the Members section's add control (`addExternalMember`); this panel's invite-by-email
-                    path sets the same state, so the outcome is rendered here too (Principle 7). */}
-                {externalAddResult && (
-                  <div style={{ color: externalAddResult.isError ? "var(--color-danger)" : "var(--color-accent)" }}>
-                    {externalAddResult.message}
-                  </div>
-                )}
-                {nestedOrgGroups.length > 0 && (
-                  <ul style={{ margin: 0, paddingLeft: "1.2rem" }}>
-                    {nestedOrgGroups.map((og) => (
-                      <li key={og.id} className="row" style={{ justifyContent: "space-between", listStyle: "circle" }}>
-                        <span>{strings.admin.viaOrgGroup(og.name, orgLabel)}</span>
-                        <button
-                          className="btn btn-danger"
-                          title={strings.admin.removeNestedGroup(strings.admin.viaOrgGroup(og.name, orgLabel))}
-                          aria-label={strings.admin.removeNestedGroup(strings.admin.viaOrgGroup(og.name, orgLabel))}
-                          // False positive (react-hooks/refs): see the onToggle comment above.
-                          // eslint-disable-next-line react-hooks/refs
-                          onClick={() => removeOrgGroupMember(g.id, og.id)}
-                        >
-                          <Trash2 />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {nestableOrgGroups.length > 0 && (
-                  <div className="row">
-                    <InlineSelect
-                      ariaLabel={strings.admin.addOrgGroupToProjectGroup(orgLabel)}
-                      placeholder={strings.admin.addOrgGroupToProjectGroup(orgLabel)}
-                      value={orgGroupSelections[g.id] ?? ""}
-                      options={nestableOrgGroups.map((og) => ({ value: og.id, label: og.name }))}
-                      onChange={(next) => setOrgGroupSelections((prev) => ({ ...prev, [g.id]: next }))}
-                    />
-                    <button
-                      className="btn"
-                      disabled={!orgGroupSelections[g.id]}
-                      title={strings.admin.addOrgGroupToProjectGroup(orgLabel)}
-                      aria-label={strings.admin.addOrgGroupToProjectGroup(orgLabel)}
-                      // False positive (react-hooks/refs): see the onToggle comment above.
-                      // eslint-disable-next-line react-hooks/refs
-                      onClick={() => addOrgGroupMember(g.id, orgGroupSelections[g.id])}
-                    >
-                      <Plus />
-                    </button>
-                  </div>
-                )}
-                {referencedProjects.length > 0 && (
-                  <>
-                    <ul style={{ margin: 0, paddingLeft: "1.2rem" }}>
-                      {referencedProjects.map((p) => (
-                        <li key={p.id} className="row" style={{ justifyContent: "space-between", listStyle: "circle" }}>
-                          <span className="row" style={{ gap: "var(--space-2)" }}>
-                            {strings.admin.viaProjectMembers(p.name)}
-                            <Link to={`/projects/${p.id}/admin/members`}>{strings.admin.viaProjectMembersLinkLabel}</Link>
-                          </span>
-                          <button
-                            className="btn btn-danger"
-                            title={strings.admin.removeNestedGroup(strings.admin.viaProjectMembers(p.name))}
-                            aria-label={strings.admin.removeNestedGroup(strings.admin.viaProjectMembers(p.name))}
-                            // False positive (react-hooks/refs): see the onToggle comment above.
-                            // eslint-disable-next-line react-hooks/refs
-                            onClick={() => removeProjectRefMember(g.id, p.id)}
-                          >
-                            <Trash2 />
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                    <p className="text-muted" style={{ fontSize: "0.8rem", margin: 0 }}>{strings.admin.viaProjectMembersHint}</p>
-                  </>
-                )}
-                {referenceableProjects.length > 0 && (
-                  <div className="row">
-                    <InlineSelect
-                      value={sourceProjectSelections[g.id] ?? ""}
-                      ariaLabel={strings.admin.projectReferenceSelect}
-                      placeholder={strings.admin.addProjectReferenceToProjectGroup}
-                      options={referenceableProjects.map((p) => ({ value: p.id, label: p.name }))}
-                      onChange={(next) => setSourceProjectSelections((prev) => ({ ...prev, [g.id]: next }))}
-                    />
-                    <button
-                      className="btn"
-                      disabled={!sourceProjectSelections[g.id]}
-                      title={strings.admin.addProjectReferenceToProjectGroup}
-                      aria-label={strings.admin.addProjectReferenceToProjectGroup}
-                      // False positive (react-hooks/refs): see the onToggle comment above.
-                      // eslint-disable-next-line react-hooks/refs
-                      onClick={() => addProjectRefMember(g.id, sourceProjectSelections[g.id])}
-                    >
-                      <Plus />
-                    </button>
-                  </div>
+                  onAddUser={(userId) => void run(() => addGroupMember(g.id, userId), "add", "group member")}
+                  onRemoveUser={(userId) => void removeGroupMember(g.id, userId)}
+                  groupCandidates={nestableOrgGroups.map((og) => ({ id: og.id, label: og.name }))}
+                  addGroupLabel={strings.admin.addOrgGroupToProjectGroup(orgLabel)}
+                  // False positive (react-hooks/refs): runs only when chosen, never during render (see the onToggle comment above).
+                  // eslint-disable-next-line react-hooks/refs
+                  onAddGroup={(orgGroupId) => run(() => addOrgGroupMember(g.id, orgGroupId), "add", "nested group")}
+                  onRemoveGroup={(orgGroupId) => void removeOrgGroupMember(g.id, orgGroupId)}
+                >
+                  {/* `externalAddResult` is shared with the Members section's add control (`addExternalMember`); this panel's invite-by-email
+                      path sets the same state, so the outcome is rendered here too (Principle 7). */}
+                  {externalAddResult && (
+                    <div style={{ color: externalAddResult.isError ? "var(--color-danger)" : "var(--color-accent)" }}>
+                      {externalAddResult.message}
+                    </div>
+                  )}
+                  {referencedProjects.length > 0 && (
+                    <>
+                      <ul style={{ margin: 0, paddingLeft: "1.2rem" }}>
+                        {referencedProjects.map((p) => (
+                          <li key={p.id} className="row" style={{ justifyContent: "space-between", listStyle: "circle" }}>
+                            <span className="row" style={{ gap: "var(--space-2)" }}>
+                              {strings.admin.viaProjectMembers(p.name)}
+                              <Link to={`/projects/${p.id}/admin/members`}>{strings.admin.viaProjectMembersLinkLabel}</Link>
+                            </span>
+                            <button
+                              className="btn btn-danger"
+                              title={strings.admin.removeNestedGroup(strings.admin.viaProjectMembers(p.name))}
+                              aria-label={strings.admin.removeNestedGroup(strings.admin.viaProjectMembers(p.name))}
+                              // False positive (react-hooks/refs): see the onToggle comment above.
+                              // eslint-disable-next-line react-hooks/refs
+                              onClick={() => removeProjectRefMember(g.id, p.id)}
+                            >
+                              <Trash2 />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                      <p className="text-muted" style={{ fontSize: "0.8rem", margin: 0 }}>{strings.admin.viaProjectMembersHint}</p>
+                    </>
+                  )}
+                  {referenceableProjects.length > 0 && (
+                    <div className="row">
+                      <InlineSelect
+                        value={sourceProjectSelections[g.id] ?? ""}
+                        ariaLabel={strings.admin.projectReferenceSelect}
+                        placeholder={strings.admin.addProjectReferenceToProjectGroup}
+                        options={referenceableProjects.map((p) => ({ value: p.id, label: p.name }))}
+                        onChange={(next) => setSourceProjectSelections((prev) => ({ ...prev, [g.id]: next }))}
+                      />
+                      <button
+                        className="btn"
+                        disabled={!sourceProjectSelections[g.id]}
+                        title={strings.admin.addProjectReferenceToProjectGroup}
+                        aria-label={strings.admin.addProjectReferenceToProjectGroup}
+                        // False positive (react-hooks/refs): see the onToggle comment above.
+                        // eslint-disable-next-line react-hooks/refs
+                        onClick={() => addProjectRefMember(g.id, sourceProjectSelections[g.id])}
+                      >
+                        <Plus />
+                      </button>
+                    </div>
+                  )}
+                </GroupMembersEditor>
+                {project && (
+                  <GroupManagersSection
+                    scope={{ kind: "project_group", organizationId: project.organization_id, projectId: project.id, groupId: g.id }}
+                    groupName={g.name}
+                    orgUsers={orgUsers}
+                    onChanged={() => void reload()}
+                  />
                 )}
               </div>
             </SidePanel>

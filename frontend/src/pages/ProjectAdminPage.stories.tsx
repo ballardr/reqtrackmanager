@@ -15,6 +15,7 @@ import type {
   Organization,
   PendingInvite,
   GroupRoleOptions,
+  GroupManagers,
   ProjectGroup,
   ProjectLinkType,
   ProjectMemberSource,
@@ -54,17 +55,21 @@ const components: Component[] = [{ id: "c1", project_id: PROJECT_ID, name: "Auth
 const categories: Category[] = [{ id: "cat1", project_id: PROJECT_ID, component_id: "c1", name: "Login", prefix: "LOG", sort_order: 0 }];
 const groups: ProjectGroup[] = [
   {
+    manager_count: 0,
     id: "g1", name: "Stakeholders", roles: ["stakeholder"],
     member_user_ids: [], member_org_group_ids: [], member_source_project_ids: [],
   },
 ];
 const orgGroups: OrgGroup[] = [
-  { id: "og1", name: "Engineering", member_user_ids: [], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
+  { manager_count: 0, id: "og1", name: "Engineering", member_user_ids: [], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
 ];
 const projectStatuses: ProjectStatusDefinition[] = [
   buildProjectStatus({ id: "st1", name: "Proposed", sort_order: 0 }),
   buildProjectStatus({ id: "st2", name: "Active", sort_order: 1 }),
 ];
+
+/** A group with no managers, seen by whoever manages the project. */
+const NO_GROUP_MANAGERS: GroupManagers = { managers: [], synced: false, can_change_members: true, can_appoint: true, access: [] };
 
 function mockProjectAdminApis(
   overrides: {
@@ -93,6 +98,8 @@ function mockProjectAdminApis(
     // The "Who can see members' roles" setting and what it allows the caller (`can_manage: false` is the read-only view).
     memberRoleVisibility?: ProjectMemberRoleVisibility;
     memberRoles?: MemberRole[];
+    // A project group's managers and the caller's rights (`GET .../groups/{id}/managers`); defaults to none.
+    groupManagers?: GroupManagers;
   } = {}
 ) {
   const groupsForThisStory = overrides.groups ?? groups;
@@ -143,6 +150,7 @@ function mockProjectAdminApis(
     // also contains that substring, and returns a differently-shaped
     // OrgGroup[] (project groups vs. org groups).
     if (path.endsWith("/group-role-options")) return overrides.groupRoleOptions ?? { options: [], may_grant_custom_roles: false };
+    if (path.endsWith("/managers")) return overrides.groupManagers ?? NO_GROUP_MANAGERS;
     if (path.includes("/orgs/") && path.includes("/groups")) return orgGroups;
     // Both the Groups section's paginated list and the Members section's `?openGroup=` lookup hit "/groups";
     // the fixed `groupsForThisStory` answers both, as an unpaginated `GET .../groups` would.
@@ -815,6 +823,31 @@ export const GroupsTabOpensSidePanelWithRoleSelectAndDelete: Story = {
   },
 };
 
+/** A group with managers says so beside its roles, in the table and in its panel, and the panel lists the managers. */
+export const GroupsTabShowsManagersAndTheirNotice: Story = {
+  beforeEach: () =>
+    mockProjectAdminApis({
+      groups: [{ ...groups[0], manager_count: 2 }],
+      groupManagers: {
+        managers: [{
+          id: "m-1", principal: { type: "org_group", id: "og1", label: "Engineering", member_count: 3, exists: true },
+          handle: null, may_appoint: false, appointed_by: null, created_at: "2026-11-01T09:00:00Z",
+        }],
+        synced: false, can_change_members: true, can_appoint: true, access: [],
+      },
+    }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("link", { name: "Project groups" }));
+    await waitFor(() => expect(canvas.getByText("2 managers")).toBeInTheDocument());
+    await userEvent.click(canvas.getByRole("button", { name: "Stakeholders" }));
+    const panel = within(within(document.body).getByRole("dialog", { name: "Stakeholders details" }));
+    await expect(panel.getByText("This group has 2 managers who can change its members.")).toBeInTheDocument();
+    await expect(await panel.findByRole("checkbox", { name: "Engineering may appoint managers" })).not.toBeChecked();
+    await expect(panel.getByRole("button", { name: "Remove Engineering as a manager" })).toBeInTheDocument();
+  },
+};
+
 /** A group's role is granted or revoked after creation through the row's `MultiSelectDropdown`
  * (`POST`/`DELETE .../groups/{group_id}/roles`), as `ProjectMembersTable`'s Role column does for a user.
  * A group can hold several roles (checking a second does not uncheck the first). */
@@ -903,7 +936,7 @@ export const GroupsTabDeleteGroupRequiresConfirmation: Story = {
   beforeEach: () => {
     mockProjectAdminApis({
       groups: [
-        { id: "g2", name: "Reviewers", roles: ["member"], member_user_ids: [], member_org_group_ids: [], member_source_project_ids: [] },
+        { manager_count: 0, id: "g2", name: "Reviewers", roles: ["member"], member_user_ids: [], member_org_group_ids: [], member_source_project_ids: [] },
       ],
     });
     spyOn(api, "delete").mockResolvedValue(undefined);
@@ -1455,7 +1488,7 @@ export const GroupsTabShowsGroupsAndMemberSourcesTogether: Story = {
   beforeEach: () =>
     mockProjectAdminApis({
       groups: [
-        { id: "g1", name: "Stakeholders", roles: ["stakeholder"], member_user_ids: [], member_org_group_ids: [], member_source_project_ids: [] },
+        { manager_count: 0, id: "g1", name: "Stakeholders", roles: ["stakeholder"], member_user_ids: [], member_org_group_ids: [], member_source_project_ids: [] },
       ],
       memberSources: [
         { source_project_id: "sibling-1", source_project_name: "Authentication", mirror_mode: "mirror_all", mirror_filter_role: null },
@@ -1489,7 +1522,7 @@ export const GroupsTabSortsEveryColumn: Story = {
   beforeEach: () =>
     mockProjectAdminApis({
       groups: [
-        { id: "g1", name: "Stakeholders", roles: ["stakeholder"], member_user_ids: [], member_org_group_ids: [], member_source_project_ids: [] },
+        { manager_count: 0, id: "g1", name: "Stakeholders", roles: ["stakeholder"], member_user_ids: [], member_org_group_ids: [], member_source_project_ids: [] },
       ],
       memberSources: [
         { source_project_id: "s-zeta", source_project_name: "Zeta", mirror_mode: "mirror_all", mirror_filter_role: null },
@@ -1537,6 +1570,7 @@ export const ProjectGroupCanReferenceAnotherProjectsMembers: Story = {
     mockProjectAdminApis({
       groups: [
         {
+          manager_count: 0,
           id: "g1", name: "Stakeholders", roles: ["stakeholder"],
           member_user_ids: [], member_org_group_ids: [], member_source_project_ids: ["sibling-1"],
         },
@@ -1949,6 +1983,7 @@ export const RequiredProjectGroup: Story = {
   beforeEach: () => {
     mockProjectAdminApis({
       groups: [{
+        manager_count: 0,
         id: "g-required", name: "Safety team", roles: ["member"], member_user_ids: [], member_org_group_ids: [],
         member_source_project_ids: [], module_roles: [], custom_roles: [], required_by: ["Safety critical"],
       }],
@@ -1977,10 +2012,11 @@ export const RequiredProjectGroupLongName: Story = {
     mockProjectAdminApis({
       groups: [
         {
+          manager_count: 0,
           id: "g-required", name, roles: ["member", "stakeholder", "project_administrator"], member_user_ids: [],
           member_org_group_ids: [], member_source_project_ids: [], required_by: ["Safety critical"],
         },
-        { id: "g-own", name: "Own team", roles: [], member_user_ids: [], member_org_group_ids: [], member_source_project_ids: [] },
+        { manager_count: 0, id: "g-own", name: "Own team", roles: [], member_user_ids: [], member_org_group_ids: [], member_source_project_ids: [] },
       ],
     });
   },

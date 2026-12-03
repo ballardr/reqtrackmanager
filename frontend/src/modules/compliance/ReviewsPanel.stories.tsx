@@ -12,10 +12,10 @@ const PC_ID = "pc-1";
 const ORG_ID = "org-1";
 
 const ORG_GROUPS: OrgGroup[] = [
-  { id: "group-1", name: "Compliance Office", member_user_ids: ["user-2"], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
+  { manager_count: 0, id: "group-1", name: "Compliance Office", member_user_ids: ["user-2"], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
 ];
 const PROJECT_GROUPS: ProjectGroup[] = [
-  { id: "pgroup-1", name: "Release board", roles: [], member_user_ids: ["user-2"], member_org_group_ids: [], member_source_project_ids: [] },
+  { manager_count: 0, id: "pgroup-1", name: "Release board", roles: [], member_user_ids: ["user-2"], member_org_group_ids: [], member_source_project_ids: [] },
 ];
 const OFFICE: Principal = { type: "org_group", id: "group-1", label: "Compliance Office", member_count: 4, exists: true };
 

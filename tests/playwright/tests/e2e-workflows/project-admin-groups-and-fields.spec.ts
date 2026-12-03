@@ -244,7 +244,7 @@ test.describe("project admin: custom fields, groups, and terminology", () => {
       const panel = await openProjectGroupPanel(page, memberGroupName);
       const nestSelect = panel.getByRole("combobox", { name: /Nest an? .*group…/ });
       await nestSelect.selectOption({ label: groupName });
-      await nestSelect.locator("xpath=../button").click();
+      await panel.getByRole("button", { name: "Add the chosen group" }).click();
       await expect(panel.getByText(new RegExp(`^${groupName} \\(`))).toBeVisible();
 
       const orgGroupRow = panel.locator("li", { hasText: groupName });

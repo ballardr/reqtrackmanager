@@ -3590,6 +3590,17 @@ def main() -> None:
         f"{BASE}/projects/{drone['id']}/groups/{verification_squad.json()['id']}/members",
         json={"user_id": demo_engineer["user_id"]}, headers=h_pm, timeout=30,
     ).raise_for_status()
+    # Delegated group managers: an engineer maintains the Architecture Board's people, and the Architecture Board
+    # maintains the Verification Squad's, without either holding an administrative right.
+    httpx.post(
+        f"{BASE}/orgs/{org['id']}/groups/{architecture_board.json()['id']}/managers",
+        json={"principal": {"type": "user", "id": demo_engineer["user_id"]}, "may_appoint": False}, headers=h_pm, timeout=30,
+    ).raise_for_status()
+    httpx.post(
+        f"{BASE}/projects/{drone['id']}/groups/{verification_squad.json()['id']}/managers",
+        json={"principal": {"type": "org_group", "id": architecture_board.json()["id"]}, "may_appoint": False},
+        headers=h_pm, timeout=30,
+    ).raise_for_status()
     # Core records can name a team too: the Architecture Board owns a draft requirement and the Verification Squad
     # reviews it (the squad also takes the wind-tunnel test, and the board a change request task, further down).
     set_requirement_status(

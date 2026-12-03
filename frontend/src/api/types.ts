@@ -1084,6 +1084,8 @@ export interface OrgGroup {
    * groups/roles claim matches it is granted this `OrgRole` at SSO login
    *. */
   granted_org_role: OrgRole | null;
+  /** How many managers the group has (`GroupManager`), so a screen that grants it a role can say so. */
+  manager_count: number;
 }
 
 /** A read-only "what does this user have access to" summary (2026-08 UX
@@ -1790,6 +1792,8 @@ export interface ProjectGroup {
   custom_roles?: HeldCustomRole[];
   /** What requires the group (`services.managed_grants`); while non-empty it cannot be deleted and its roles are fixed. */
   required_by?: string[];
+  /** How many managers the group has (`GroupManager`), so a screen that grants it a role can say so. */
+  manager_count: number;
 }
 
 export interface HeldCustomRole {
@@ -2933,6 +2937,67 @@ export function userPrincipal(userId: string | null | undefined): PrincipalRef |
 /** The `PrincipalRef` of a resolved principal, or null when the field is empty (seeds a form from a record). */
 export function principalRef(principal: Principal | null | undefined): PrincipalRef | null {
   return principal ? { type: principal.type, id: principal.id } : null;
+}
+
+// --- Group managers ------------------------------------------------------------------------------
+// A user or group named to maintain a group's members (`GET/POST .../groups/{id}/managers`, backend
+// `services/group_managers.py`); `may_appoint` is the right to add, change and remove managers.
+
+/** One manager entry of a group. `handle` is set for a user while the organisation shows handles. */
+export interface GroupManager {
+  id: string;
+  principal: Principal;
+  handle: string | null;
+  may_appoint: boolean;
+  appointed_by: Principal | null;
+  created_at: string;
+}
+
+/** One thing a group grants: a role, the project it applies in (null for an organisation role) and the parent group it comes through. */
+export interface AccessLine {
+  label: string;
+  project_id: string | null;
+  project_name: string | null;
+  via: string | null;
+}
+
+/** A group's managers and what the caller may do (`GET .../groups/{id}/managers`). */
+export interface GroupManagers {
+  managers: GroupManager[];
+  /** The group's users come from a directory and cannot be changed manually. */
+  synced: boolean;
+  can_change_members: boolean;
+  can_appoint: boolean;
+  /** What the group grants; null for a caller who neither administers nor manages the group. */
+  access: AccessLine[] | null;
+}
+
+/** The kind of a group a person manages. */
+export type ManagedGroupKind = "org_group" | "project_group";
+
+/** A member of a managed group: a user, a nested organisation group or (read-only for a manager) a project's members. */
+export interface ManagedGroupMember {
+  type: "user" | "org_group" | "project";
+  /** The user, group or project id; also the id the member removal route takes. */
+  id: string;
+  label: string;
+  handle: string | null;
+}
+
+/** A group the caller manages, for the Groups I manage page (`GET /orgs/{id}/managed-groups`). */
+export interface ManagedGroup {
+  kind: ManagedGroupKind;
+  id: string;
+  name: string;
+  organization_id: string;
+  project_id: string | null;
+  project_name: string | null;
+  synced: boolean;
+  can_appoint: boolean;
+  manager_count: number;
+  members: ManagedGroupMember[];
+  managers: GroupManager[];
+  access: AccessLine[];
 }
 
 /**

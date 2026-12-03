@@ -5,6 +5,7 @@ import type { GroupRoleOptions, ProjectGroup } from "../api/types";
 import { ProjectGroupRolesField } from "./ProjectGroupRolesField";
 
 const GROUP: ProjectGroup = {
+  manager_count: 0,
   id: "g-1", name: "Assurance", roles: ["member"], member_user_ids: [], member_org_group_ids: [], member_source_project_ids: [],
   module_roles: [{ module_key: "traceability", role_key: "governance_manager" }], custom_roles: [], required_by: [],
 };

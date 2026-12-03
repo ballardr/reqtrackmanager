@@ -77,7 +77,7 @@ export const EditModeHidesReferenceAndVersionFields: Story = {
 };
 
 const OWNER_GROUPS: OrgGroup[] = [
-  { id: "group-1", name: "Compliance Office", member_user_ids: [], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
+  { manager_count: 0, id: "group-1", name: "Compliance Office", member_user_ids: [], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
 ];
 
 /** The owner may be an organisation group (a team stays accountable when a person leaves); a project group is never offered. */

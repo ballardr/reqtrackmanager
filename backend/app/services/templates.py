@@ -30,6 +30,7 @@ from app.models.action_type import ActionTypeDefinition
 from app.models.custom_field import CustomFieldDefinition
 from app.models.custom_role import ProjectGroupCustomRoleGrant
 from app.models.enums import ArtefactType, PrincipalType, RequirementStatus
+from app.models.group_manager import GroupManager
 from app.models.module_role import ProjectGroupModuleRole
 from app.models.project import (
     Project,
@@ -245,6 +246,15 @@ def clone_project(
                 )
             )
 
+    db.flush()
+    # query-order-ok: each row is copied independently
+    for manager in db.scalars(select(GroupManager).where(GroupManager.project_group_id.in_(list(group_id_map)))).all():
+        db.add(GroupManager(
+            project_group_id=group_id_map[manager.project_group_id] if manager.project_group_id else None,
+            manager_user_id=manager.manager_user_id, manager_org_group_id=manager.manager_org_group_id,
+            manager_project_group_id=group_id_map.get(manager.manager_project_group_id) if manager.manager_project_group_id else None,
+            may_appoint=manager.may_appoint, appointed_by_id=creator.id,
+        ))
     db.flush()
     managed_grants.copy_group_records(db, source.id, new_project.id, group_id_map)
 

@@ -10,8 +10,8 @@ const USER: OrgUser = {
 };
 
 const GROUPS: OrgGroup[] = [
-  { id: "grp1", name: "Engineering", member_user_ids: [], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
-  { id: "grp2", name: "Platform", member_user_ids: ["user-2"], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
+  { manager_count: 0, id: "grp1", name: "Engineering", member_user_ids: [], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
+  { manager_count: 0, id: "grp2", name: "Platform", member_user_ids: ["user-2"], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
 ];
 
 const meta: Meta<typeof AddToGroupControl> = {

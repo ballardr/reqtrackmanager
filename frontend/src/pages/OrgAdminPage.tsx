@@ -105,6 +105,8 @@ import { RequirementAliasSettingsPanel } from "../components/RequirementAliasSet
 import type { ResourceMenuGroupDef } from "../components/ResourceMenu";
 import { ResourceMenu } from "../components/ResourceMenu";
 import { SidePanel } from "../components/SidePanel";
+import { GroupManagersSection } from "../components/GroupManagersSection";
+import { GroupMembersEditor } from "../components/GroupMembersEditor";
 import { cycleSort, type SortState } from "../components/sortState";
 import { Spinner } from "../components/Spinner";
 import { UserAutocomplete } from "../components/UserAutocomplete";
@@ -128,7 +130,7 @@ import { ReportColourSchemeEditor } from "../components/ReportColourSchemeEditor
 import { DEFAULT_COLOUR_CONTEXT, type ColourEntry } from "../utils/reportColours";
 import { FormActions } from "../components/FormActions";
 import { FormGrid, FormGridFull } from "../components/FormGrid";
-import { InlineSelect, LabeledSelect } from "../components/LabeledSelect";
+import { LabeledSelect } from "../components/LabeledSelect";
 import { RecordFieldGroup } from "../components/RecordDetailParts";
 
 /**
@@ -1335,18 +1337,19 @@ export function OrgAdminPage() {
     reload();
   }
 
-  const [nestSelections, setNestSelections] = useState<Record<string, string>>({});
   const [nestErrors, setNestErrors] = useState<Record<string, string | null>>({});
 
-  async function addNestedGroupMember(groupId: string, memberOrgGroupId: string) {
+  /** Nests an organisation group in another; resolves false after a refusal, which is shown beside the control. */
+  async function addNestedGroupMember(groupId: string, memberOrgGroupId: string): Promise<boolean> {
     setNestErrors((prev) => ({ ...prev, [groupId]: null }));
     try {
       await api.post(`/api/v1/orgs/${orgId}/groups/${groupId}/members`, { member_org_group_id: memberOrgGroupId });
       showToast(strings.mutation.success("nested group", strings.mutation.past.add));
-      setNestSelections((prev) => ({ ...prev, [groupId]: "" }));
       reload();
+      return true;
     } catch (err) {
       setNestErrors((prev) => ({ ...prev, [groupId]: err instanceof ApiError ? err.message : strings.common.error }));
+      return false;
     }
   }
 
@@ -2333,72 +2336,27 @@ export function OrgAdminPage() {
               return (
                 <SidePanel title={strings.orgAdmin.groupDetails(g.name)} onClose={() => setOpenOrgGroupId(null)}>
                   <div className="stack">
-                    {members.length > 0 && (
-                      <ul style={{ margin: 0, paddingLeft: "1.2rem" }}>
-                        {members.map((u) => (
-                          <li key={u.user_id} style={{ listStyle: "disc" }}>
-                            <span className="row" style={{ justifyContent: "space-between", gap: "var(--space-3)" }}>
-                              <span>
-                                {u.display_name} <span className="text-muted">({u.email})</span>
-                              </span>
-                              <button
-                                className="btn"
-                                title={strings.admin.removeMember(u.display_name)}
-                                aria-label={strings.admin.removeMember(u.display_name)}
-                                onClick={() => removeGroupMember(g.id, u.user_id)}
-                              >
-                                <Trash2 />
-                              </button>
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    <UserAutocomplete
-                      users={nonMembers}
-                      placeholder={strings.admin.addMemberPlaceholder}
-                      onSelect={(userId) => run(() => addGroupMember(g.id, userId), "add", "group member")}
+                    <GroupMembersEditor
+                      users={members.map((u) => ({ id: u.user_id, label: u.display_name, detail: u.email }))}
+                      nestedGroups={nestedGroups.map((og) => ({ id: og.id, label: strings.orgAdmin.nestedGroupLabel(og.name) }))}
+                      usersLocked={g.idp_synced_group_name != null}
+                      userSearch={{ candidates: nonMembers }}
+                      onAddUser={(userId) => void run(() => addGroupMember(g.id, userId), "add", "group member")}
+                      onRemoveUser={(userId) => void removeGroupMember(g.id, userId)}
+                      groupCandidates={nestableGroups.map((og) => ({ id: og.id, label: og.name }))}
+                      addGroupLabel={strings.orgAdmin.addNestedGroup}
+                      onAddGroup={(memberGroupId) => addNestedGroupMember(g.id, memberGroupId)}
+                      onRemoveGroup={(memberGroupId) => void removeNestedGroupMember(g.id, memberGroupId)}
+                      groupError={nestErrors[g.id]}
                     />
-                    {nestedGroups.length > 0 && (
-                      <ul style={{ margin: 0, paddingLeft: "1.2rem" }}>
-                        {nestedGroups.map((og) => (
-                          <li key={og.id} style={{ listStyle: "circle" }}>
-                            <span className="row" style={{ justifyContent: "space-between", gap: "var(--space-3)" }}>
-                              <span>{strings.orgAdmin.nestedGroupLabel(og.name)}</span>
-                              <button
-                                className="btn"
-                                title={strings.admin.removeNestedGroup(strings.orgAdmin.nestedGroupLabel(og.name))}
-                                aria-label={strings.admin.removeNestedGroup(strings.orgAdmin.nestedGroupLabel(og.name))}
-                                onClick={() => removeNestedGroupMember(g.id, og.id)}
-                              >
-                                <Trash2 />
-                              </button>
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
+                    {orgId && (
+                      <GroupManagersSection
+                        scope={{ kind: "org_group", organizationId: orgId, groupId: g.id }}
+                        groupName={g.name}
+                        orgUsers={users}
+                        onChanged={() => void reload()}
+                      />
                     )}
-                    {nestableGroups.length > 0 && (
-                      <div className="row">
-                        <InlineSelect
-                          ariaLabel={strings.orgAdmin.addNestedGroup}
-                          placeholder={strings.orgAdmin.addNestedGroup}
-                          value={nestSelections[g.id] ?? ""}
-                          options={nestableGroups.map((og) => ({ value: og.id, label: og.name }))}
-                          onChange={(next) => setNestSelections((prev) => ({ ...prev, [g.id]: next }))}
-                        />
-                        <button
-                          className="btn"
-                          disabled={!nestSelections[g.id]}
-                          title={strings.orgAdmin.addNestedGroup}
-                          aria-label={strings.orgAdmin.addNestedGroup}
-                          onClick={() => addNestedGroupMember(g.id, nestSelections[g.id])}
-                        >
-                          <Plus />
-                        </button>
-                      </div>
-                    )}
-                    <InlineMessage>{nestErrors[g.id]}</InlineMessage>
 
                     {/* SSO sync sub-section, fully gated on `ssoConfigured`: with no SSO configured only the muted hint renders. */}
                     {ssoConfigured ? (

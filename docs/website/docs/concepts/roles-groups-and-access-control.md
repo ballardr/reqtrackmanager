@@ -34,6 +34,29 @@ A project group can also hold the roles a module contributes and the project's c
 
 An organisation can require groups in projects through a [governance profile](../modules/traceability-governance-module/required-groups.md). A required group is marked **Required**: the project cannot delete it or change the roles it was given, and manages the members of a group the profile defines.
 
+## Group managers
+
+An organisation group or a project group can have **managers**: users or groups who add and remove the group's members without any other administrative right. A group named as a manager stands for its members. Administrators can always change a group's members and managers.
+
+| Group | Who can be a manager | Who can always set managers |
+| --- | --- | --- |
+| Organisation group | A user or an organisation group, including the group itself | Organisation administrator |
+| Project group | A user, an organisation group or a group of the same project | Whoever manages the project's groups |
+
+```mermaid
+flowchart LR
+    A[Administrator] -->|names| M[Manager]
+    M -->|adds and removes| U[Members of the group]
+    M -->|with May appoint managers| N[Other managers]
+    G[Group] -->|grants its roles to| U
+```
+
+- **May appoint managers** lets a manager add, change and remove managers, and pass that right on. A manager without it changes members only and can remove only themselves as a manager.
+- A manager may add anyone in the organisation, themselves included, so the group's roles reach whoever they add. The group's panel lists the access it grants, every change is recorded, and a screen that grants a role to a group with managers says so.
+- Managing a group does not extend to the groups nested in it.
+- A group whose users come from the directory (single sign-on group sync) cannot have its users changed by anyone; its managers still maintain its nested groups and managers.
+- Managers who are not administrators find their groups under **Groups I manage** in the navigation.
+
 ## Why the fixed roles remain the default
 
 The core role vocabulary above is fixed rather than freely definable, and stays the default and baseline for every organisation. A small, well-understood set of roles that combine predictably is easier to audit and reason about than an arbitrary permission-authoring system — which matters more for a tool whose whole purpose is an auditable trail of who could do what, and when.

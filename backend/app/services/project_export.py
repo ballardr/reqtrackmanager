@@ -62,8 +62,9 @@ from app.models.enums import (
     ReviewTargetType,
 )
 from app.models.file import CommentFile, FileAsset, RequirementFile
+from app.models.group_manager import GroupManager
 from app.models.module_role import ProjectGroupModuleRole
-from app.models.organization import Organization
+from app.models.organization import Organization, OrgGroup
 from app.models.project import (
     Project,
     ProjectCategory,
@@ -591,6 +592,7 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
             "custom_roles": [name for role_id, name in custom_roles if (group.id, "custom", str(role_id)) not in managed_rows],
             "member_emails": [email(m.user_id) for m in members if m.user_id and email(m.user_id)],
         }
+        entry["managers"] = _export_group_managers(db, group.id)
         if group.id in requirement_refs:
             entry["required_by"] = requirement_refs[group.id]
         groups_json.append(entry)
@@ -886,6 +888,8 @@ def _apply_project_data(
                 f"The group {new_group.name!r} was required by a policy this organisation does not have; "
                 "it was imported without the roles that policy gave it."
             )
+
+    _import_group_managers(db, project, data.get("groups", []), warnings)
 
     def import_file_ref(att: dict, uploaded_by_email_key: str) -> FileAsset | None:
         data_bytes = file_bytes_by_ref.get(att["file_ref"])
@@ -1244,6 +1248,75 @@ def preview_project_people(
     """
     _manifest, data, _zf = _read_bundle(zip_bytes, PROJECT_BUNDLE_KIND)
     return classify_people(db, organization_id, data, choices)
+
+
+def _export_group_managers(db: Session, group_id: UUID) -> list[dict[str, Any]]:
+    """A project group's manager entries by portable key: a user by email, an organisation group or a group of the
+    project by name."""
+    out: list[dict[str, Any]] = []
+    for entry in db.scalars(
+        select(GroupManager).where(GroupManager.project_group_id == group_id).order_by(GroupManager.created_at, GroupManager.id)
+    ):
+        if entry.manager_user_id is not None:
+            email = db.scalar(select(User.email).where(User.id == entry.manager_user_id))
+            if email is not None:
+                out.append({"type": "user", "email": email, "may_appoint": entry.may_appoint})
+        elif entry.manager_org_group_id is not None:
+            name = db.scalar(select(OrgGroup.name).where(OrgGroup.id == entry.manager_org_group_id))
+            if name is not None:
+                out.append({"type": "org_group", "name": name, "may_appoint": entry.may_appoint})
+        elif entry.manager_project_group_id is not None:
+            name = db.scalar(select(ProjectGroup.name).where(ProjectGroup.id == entry.manager_project_group_id))
+            if name is not None:
+                out.append({"type": "project_group", "name": name, "may_appoint": entry.may_appoint})
+    return out
+
+
+def _import_group_managers(db: Session, project: Project, groups: list[dict[str, Any]], warnings: BundleImportWarnings) -> None:
+    """Names the imported groups' managers once every group exists: an organisation group of the target organisation
+    by name and a group of the project by name. A person is not named: like a group's members, a person is never given
+    a right inside a project merely because an email matches (privilege escalation through an import), so the entry is
+    reported and the group's managers can be named afterwards."""
+    by_name = {
+        g.name: g for g in db.scalars(
+            select(ProjectGroup).where(ProjectGroup.project_id == project.id).order_by(ProjectGroup.name, ProjectGroup.id)
+        )
+    }
+    org_groups = {
+        g.name.strip().lower(): g for g in db.scalars(
+            select(OrgGroup).where(OrgGroup.organization_id == project.organization_id).order_by(OrgGroup.name, OrgGroup.id)
+        )
+    }
+    for item in groups:
+        group = by_name.get(item["name"])
+        if group is None:
+            continue
+        for manager in item.get("managers", []):
+            kind = manager.get("type")
+            if kind == "user":
+                warnings.add(
+                    f"The manager '{manager.get('email', '')}' of group '{group.name}' was not imported: "
+                    "people are not named from a bundle."
+                )
+                continue
+            columns: dict[str, UUID]
+            if kind == "org_group":
+                org_group = org_groups.get(str(manager.get("name", "")).strip().lower())
+                if org_group is None:
+                    warnings.add(
+                        f"The manager group '{manager.get('name', '')}' of group '{group.name}' was not imported: "
+                        "the group does not exist here."
+                    )
+                    continue
+                columns = {"manager_org_group_id": org_group.id}
+            elif kind == "project_group":
+                sibling = by_name.get(str(manager.get("name", "")))
+                if sibling is None:
+                    continue
+                columns = {"manager_project_group_id": sibling.id}
+            else:
+                continue
+            db.add(GroupManager(project_group_id=group.id, may_appoint=bool(manager.get("may_appoint")), **columns))
 
 
 def _import_group_roles(

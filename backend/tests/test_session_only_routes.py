@@ -14,7 +14,7 @@ MUTATING = {"POST", "PUT", "PATCH", "DELETE"}
 # create, edit and delete) and stakeholder groups (a register of people, not an access group) are not grants.
 GRANT = re.compile(
     r"/(roles|group-roles|module-roles|scim-token|sso-config|advanced-settings|server-roles)(/|$)|/custom-roles/\{role_id\}/(users|groups)/"
-    r"|/groups/\{group_id\}/members|/users$|/membership$|/standards/\{standard_id\}/(members|group-roles)"
+    r"|/groups/\{group_id\}/(members|managers)|/users$|/membership$|/standards/\{standard_id\}/(members|group-roles)"
 )
 NOT_GRANTS = re.compile(r"stakeholder-groups|^/scim/|/pats|/auth/")
 SESSION_ONLY_CALLS = {refuse_personal_access_token, get_current_session_user}

@@ -57,6 +57,7 @@ from app.services.org_membership import (
     assert_account_active,
     assert_may_add_account,
     belongs_elsewhere,
+    remove_manager_entries_for_user,
     remove_member_from_organization,
     sole_managed_projects,
 )
@@ -1006,6 +1007,7 @@ def leave_organization(
             ),
         )
     )
+    remove_manager_entries_for_user(db, current_user.id, organization_id)
     engagement.remove_subscriptions_and_favorites_for_projects(db, current_user.id, project_ids)
 
     db.execute(

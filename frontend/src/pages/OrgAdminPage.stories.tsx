@@ -3,7 +3,7 @@ import { expect, screen, spyOn, userEvent, waitFor, within } from "storybook/tes
 
 import { ApiError, api } from "../api/client";
 import type { ServiceUser } from "../api/serviceUsers";
-import type { ArtefactLinkRule, ArtefactTypeOption, CustomRoleDefinition, CustomRolePreset, DuplicateGroupName, EntityScope, LinkTypeDefinition, ModuleRoleDefinition, ModuleUse, OrgAccess, OrgAdvancedSettings, OrgGroup, OrgModule, OrgModuleSubComponent, OrgPendingInvite, OrgPersonalAccessToken, OrgRole, OrgSsoConfig, OrgUser, Organization, OutsideDomainUser, Permission, ProjectStatusDefinition, UserAccess } from "../api/types";
+import type { ArtefactLinkRule, ArtefactTypeOption, CustomRoleDefinition, CustomRolePreset, DuplicateGroupName, GroupManagers, EntityScope, LinkTypeDefinition, ModuleRoleDefinition, ModuleUse, OrgAccess, OrgAdvancedSettings, OrgGroup, OrgModule, OrgModuleSubComponent, OrgPendingInvite, OrgPersonalAccessToken, OrgRole, OrgSsoConfig, OrgUser, Organization, OutsideDomainUser, Permission, ProjectStatusDefinition, UserAccess } from "../api/types";
 import { installedModules } from "../modules/registry";
 import { buildHandleSettings } from "../testing/handleFixtures";
 import { buildServiceUser } from "../testing/serviceUserFixtures";
@@ -45,9 +45,12 @@ const ssoConfig: OrgSsoConfig = {
 };
 
 const groups: OrgGroup[] = [
-  { id: "grp1", name: "Engineering", member_user_ids: ["user-1"], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
-  { id: "grp2", name: "Platform", member_user_ids: [], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
+  { manager_count: 0, id: "grp1", name: "Engineering", member_user_ids: ["user-1"], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
+  { manager_count: 0, id: "grp2", name: "Platform", member_user_ids: [], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
 ];
+
+/** A group with no managers, seen by an organisation administrator. */
+const NO_GROUP_MANAGERS: GroupManagers = { managers: [], synced: false, can_change_members: true, can_appoint: true, access: [] };
 
 const defaultArtefactTypes: ArtefactTypeOption[] = [
   { type: "requirement", label: "Requirement" },
@@ -108,6 +111,8 @@ function mockOrgAdminApis(overrides: {
   artefactTypes?: ArtefactTypeOption[]; artefactRules?: ArtefactLinkRule[];
   /** Groups created before names had to be unique that still share a name (`GET .../groups/duplicate-names`); defaults to none. */
   duplicateGroupNames?: DuplicateGroupName[];
+  /** A group's managers and the caller's rights (`GET .../groups/{id}/managers`); defaults to none, with the administrator's rights. */
+  groupManagers?: GroupManagers;
 } = {}) {
   const statuses = overrides.projectStatuses ?? [buildProjectStatus({ id: "st1", name: "Proposed", sort_order: 0 }), buildProjectStatus({ id: "st2", name: "Active", sort_order: 1 })];
   const types = overrides.linkTypes ?? [buildLinkType({ id: "lt1", forward_name: "Depends on", reverse_name: "Is a dependency of", sort_order: 0 })];
@@ -132,6 +137,7 @@ function mockOrgAdminApis(overrides: {
     if (path.includes("/groups/duplicate-names")) return overrides.duplicateGroupNames ?? [];
     if (path.includes("/handles/settings")) return buildHandleSettings();
     if (path.endsWith("/member-role-visibility")) return { visibility: "managers", enforced: false };
+    if (path.endsWith("/managers")) return overrides.groupManagers ?? NO_GROUP_MANAGERS;
     if (path.includes("/groups")) return orgGroups;
     if (path.includes("/resources")) return [];
     if (path.includes("archived=false")) return [];
@@ -373,7 +379,10 @@ export const ServiceUserRowOpensItsDetail: Story = {
 export const AddUserMenuCreatesAServiceUser: Story = {
   beforeEach: () => {
     mockOrgAdminApis();
-    spyOn(api, "post").mockResolvedValue(buildServiceUser({ user_id: "su-9", name: "New job" }));
+    // The Users section reads the handle rule preview (a list) on load; every other post is the service user create.
+    spyOn(api, "post").mockImplementation(async (path: string) =>
+      (path.endsWith("/handles/preview") ? [] : buildServiceUser({ user_id: "su-9", name: "New job" })) as never,
+    );
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -1779,6 +1788,49 @@ export const GroupsSectionNestGroup: Story = {
         { member_org_group_id: "grp2" }
       )
     );
+  },
+};
+
+/** The group's panel lists its managers, each with the right to appoint, and the access the group grants. */
+export const GroupsSectionShowsManagersAndAccess: Story = {
+  beforeEach: () =>
+    mockOrgAdminApis({
+      groupManagers: {
+        managers: [{
+          id: "m-1", principal: { type: "user", id: "user-2", label: "Jamie Lee", member_count: null, exists: true },
+          handle: "jlee", may_appoint: true, appointed_by: null, created_at: "2026-11-01T09:00:00Z",
+        }],
+        synced: false, can_change_members: true, can_appoint: true,
+        access: [{ label: "Project manager", project_id: "project-1", project_name: "Billing", via: null }],
+      },
+    }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Engineering" }));
+    const panel = within(within(document.body).getByRole("dialog", { name: "Engineering details" }));
+    await expect(await panel.findByText("Jamie Lee")).toBeInTheDocument();
+    await expect(panel.getByRole("checkbox", { name: "Jamie Lee may appoint managers" })).toBeChecked();
+    await expect(panel.getByRole("button", { name: "Add manager" })).toBeInTheDocument();
+    await expect(panel.getByText("Billing: Project manager")).toBeInTheDocument();
+  },
+};
+
+/** A directory-synced group's users are read-only, with the reason; its nested groups can still be changed. */
+export const GroupsSectionSyncedGroupLocksUserMembers: Story = {
+  beforeEach: () =>
+    mockOrgAdminApis({
+      groups: [{ ...groups[0], idp_synced_group_name: "eng-team", granted_org_role: "member" }, groups[1]],
+    }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Engineering" }));
+    const panel = within(within(document.body).getByRole("dialog", { name: "Engineering details" }));
+    await expect(panel.getByText(/come from the organisation's directory/)).toBeInTheDocument();
+    await expect(panel.queryByRole("button", { name: "Remove Alex Morgan" })).not.toBeInTheDocument();
+    await expect(panel.queryByPlaceholderText("Type a name or email to add…")).not.toBeInTheDocument();
+    await expect(panel.getByRole("combobox", { name: "Nest a group…" })).toBeInTheDocument();
   },
 };
 

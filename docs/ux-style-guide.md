@@ -800,6 +800,26 @@ The other half of principle 7 — fired from one shared place, so a future mutat
 
 **A workflow step that carries a comment** (approve, reject, send back, activate, retire, withdraw) is a Tier-1 confirm built with `CommentConfirmDialog` (`components/CommentConfirmDialog.tsx`), never a hand-built `ConfirmDialog` with its own text area and state. It takes the title, a one-line explanation and the comment caption; `commentRequired` marks the box with the shared required mark and keeps confirm disabled until it holds text. The comment reaches the record's activity as `detail.comment` (and the version's change note where the type is versioned). `RecordLifecycleControls` is built on it.
 
+## Pattern: group managers
+
+A group's members and managers are edited with two shared components, in every place a group is opened: organisation administration, project administration and **Groups I manage** (`/my-groups`).
+
+```mermaid
+flowchart TD
+    O["Organisation group panel"] --> E["GroupMembersEditor"]
+    P["Project group panel"] --> E
+    G["Groups I manage panel"] --> E
+    O --> S["GroupManagersSection"]
+    P --> S
+    G --> S
+    R["A screen that grants a role to a group"] --> N["ManagedGroupNotice"]
+```
+
+- **`GroupMembersEditor`** (`components/GroupMembersEditor.tsx`) draws a group's users and nested groups under a "Members" `HeadedSection`. It takes data and callbacks only; the screen makes the calls, so administrators and managers share it. Anything else a group holds (another project's members, an invitation result) is its `children`. A directory-synced group shows its users read-only with the reason as a visible line, since editing them would fail.
+- **`GroupManagersSection`** (`components/GroupManagersSection.tsx`) loads and edits a group's managers and lists the access the group grants. **Add manager** is the section's heading action; **May appoint managers** is a checkbox on each entry, drawn only for a caller who may appoint. A manager without that right sees a leave control on their own entry only. Removing a manager and leaving are Tier 1 confirmations. Why managers matter (they may add anyone, themselves included) is in the heading's help, never in the layout.
+- **`ManagedGroupNotice`** (`components/ManagedGroupNotice.tsx`) stays visible wherever a role is granted to a group that has managers (a group's panel and the groups table in project administration, a staged group in Add members, a required group): it informs a security decision. In a table cell it is the `compact` badge, with the sentence in its tooltip.
+- **Groups I manage** is a `ListPageLayout` list with a search and URL sort, and its nav-rail entry shows only to someone who manages a group (`useHasManagedGroups`). It is not a record type, so it has no export or import.
+
 ## Pattern: deleting something that is still in use
 
 A definition (a status, an action type, a link type, a scoring level) that other records still use cannot simply be deleted, and the answer is not a dead-end error or an inline row that appears under the item. One shared component, `DeleteInUseDialog` (`frontend/src/components/DeleteInUseDialog.tsx`, reached through `DefinitionList`), opens a `Modal` that says what depends on the item and offers the ways out; every vocabulary that routes through `DefinitionList` uses it, so a new vocabulary gets it for free.

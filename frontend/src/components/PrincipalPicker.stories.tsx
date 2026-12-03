@@ -17,10 +17,10 @@ const fewUsers: OrgUser[] = [
 ];
 
 const orgGroups: OrgGroup[] = [
-  { id: "g1", name: "Platform team", member_user_ids: ["u1", "u2"], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
+  { manager_count: 0, id: "g1", name: "Platform team", member_user_ids: ["u1", "u2"], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
 ];
 const projectGroups: ProjectGroup[] = [
-  { id: "pg1", name: "Release board", roles: [], member_user_ids: ["u1"], member_org_group_ids: [], member_source_project_ids: [] },
+  { manager_count: 0, id: "pg1", name: "Release board", roles: [], member_user_ids: ["u1"], member_org_group_ids: [], member_source_project_ids: [] },
 ];
 
 const meta: Meta<typeof PrincipalPicker> = {

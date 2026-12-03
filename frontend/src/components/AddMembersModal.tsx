@@ -9,6 +9,9 @@
  *
  * With `projectGroups`, a group name also matches, but selecting one names a destination, not a person:
  * `onSelectProjectGroup` is called and the caller re-renders this component roleless (`showRole={false}`).
+ *
+ * A staged group that will receive a role and has managers carries `ManagedGroupNotice`, since whoever its managers add
+ * receives that role.
  */
 import { useState, type ReactNode } from "react";
 
@@ -16,6 +19,7 @@ import type { OrgGroup, OrgUser, ProjectGroup, ProjectRole } from "../api/types"
 import { PROJECT_ROLE_LABEL } from "../api/types";
 import { useStrings } from "../context/TerminologyContext";
 import { Modal } from "./Modal";
+import { ManagedGroupNotice } from "./ManagedGroupNotice";
 import { UserAutocomplete } from "./UserAutocomplete";
 import { FormActions } from "./FormActions";
 import { InlineSelect } from "./LabeledSelect";
@@ -222,6 +226,9 @@ export function AddMembersModal({
                       {strings.common.remove}
                     </button>
                   </div>
+                  {showRole && entry.kind === "group" && (
+                    <ManagedGroupNotice count={groups?.find((g) => g.id === entry.id)?.manager_count ?? 0} />
+                  )}
                   {state.status === "error" && (
                     <div style={{ color: "var(--color-danger)", fontSize: "0.8rem" }}>{state.error}</div>
                   )}

@@ -15,7 +15,7 @@ const orgUser: OrgUser = {
 };
 
 const groups: OrgGroup[] = [
-  { id: "grp1", name: "Engineering", member_user_ids: ["user-1"], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
+  { manager_count: 0, id: "grp1", name: "Engineering", member_user_ids: ["user-1"], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
 ];
 
 const alex: EffectiveMember = {

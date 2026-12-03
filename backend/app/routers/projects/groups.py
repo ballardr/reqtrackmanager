@@ -31,6 +31,7 @@ from app.modules.registry import (
     run_project_group_deletion_hooks,
 )
 from app.routers.projects.core import _require_user_in_org
+from app.schemas.group_manager import GroupManagerCreate, GroupManagerOut, GroupManagersOut, GroupManagerUpdate
 from app.schemas.org import ModuleRoleAssign, ModuleRoleGrantOut
 from app.schemas.principal import PrincipalRef, PrincipalUsageOut
 from app.schemas.project import (
@@ -42,8 +43,9 @@ from app.schemas.project import (
     ProjectGroupOut,
     ProjectGroupRoleAssign,
 )
-from app.services import engagement
+from app.services import engagement, group_managers
 from app.services.audit import log_event
+from app.services.group_manager_views import managers_out
 from app.services.list_sort import natural_key, order_records
 from app.services.lookups import affected_rows, present, project_or_404
 from app.services.managed_grants import PROJECT_GROUP, locks_for, require_group_not_required, require_role_change_allowed
@@ -62,11 +64,27 @@ from app.services.rbac import (
     lock_project_for_update,
     may_grant_organization_roles,
     require_project_manage,
+    require_project_manage_or,
     require_project_manage_or_grant_roles,
     require_project_view_or_manage,
 )
 
 router = APIRouter(tags=["projects-groups"])
+
+
+def _manages_a_group(db: Session, user: User, project: Project) -> bool:
+    """Admits a manager of any group of the project to the member and manager routes (each route then checks the
+    specific group)."""
+    return group_managers.manages_a_project_group(db, user, project)
+
+
+def _reads_groups(db: Session, user: User, project: Project) -> bool:
+    """Admits whoever holds a project role, or manages a group of the project, to read a group's managers."""
+    return bool(get_effective_project_roles(db, user.id, project.id)) or _manages_a_group(db, user, project)
+
+
+require_group_member_change = require_project_manage_or(_manages_a_group)
+require_group_reader = require_project_manage_or(_reads_groups)
 
 #: The Role column's display name of each project role, in the order its dropdown lists them.
 _ROLE_LABELS: dict[ProjectRole, str] = {
@@ -173,6 +191,7 @@ def list_project_groups(
 
     locks = locks_for(db, project_id)
     module_roles, custom_roles = _held_roles(db, [g.id for g in groups])
+    manager_counts = group_managers.manager_counts(db, "project_group", [g.id for g in groups])
     out = []
     for g in groups:
         members = db.scalars(
@@ -189,7 +208,7 @@ def list_project_groups(
             member_org_group_ids=[m.org_group_id for m in members if m.org_group_id],
             member_source_project_ids=[m.source_project_id for m in members if m.source_project_id],
             module_roles=module_roles.get(g.id, []), custom_roles=custom_roles.get(g.id, []),
-            required_by=list(locks.sources(PROJECT_GROUP, g.id)),
+            required_by=list(locks.sources(PROJECT_GROUP, g.id)), manager_count=manager_counts.get(g.id, 0),
         ))
     return out
 
@@ -597,14 +616,22 @@ def delete_project_group(
 @router.post("/{project_id}/groups/{group_id}/members", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(refuse_personal_access_token)])
 def add_project_group_member(
     project_id: UUID, group_id: UUID, payload: ProjectGroupMemberAdd,
-    project: Project = Depends(require_project_manage),
+    project: Project = Depends(require_group_member_change),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    """Adds a user, an organisation group or another project's roster to a project group. Open to whoever manages
+    the project and to a manager of this group (`services.group_managers`); a manager who does not manage the
+    project may add users and organisation groups only, never a project roster (403)."""
     target_count = sum(x is not None for x in (payload.user_id, payload.org_group_id, payload.source_project_id))
     if target_count != 1:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Provide exactly one of user_id, org_group_id, source_project_id.")
     group = _get_group_in_project(db, project.id, group_id)
+    rights = group_managers.require_member_rights(
+        db, current_user, group_managers.load_project_group(db, project, group_id),
+    )
+    if payload.source_project_id is not None and not rights.administrator:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only whoever manages the project may add a project roster.")
     bypass = actor_bypasses_project_managers(db, current_user, project)
     if payload.user_id is not None:
         # C-U-02: "All Project users, must be an organisation user."
@@ -665,11 +692,12 @@ def add_project_group_member(
 )
 def remove_project_group_member(
     project_id: UUID, group_id: UUID, member_id: UUID,
-    project: Project = Depends(require_project_manage),
+    project: Project = Depends(require_group_member_change),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Removes a member (user or nested org group) from a project group.
+    """Removes a member (user or nested org group) from a project group. Open to whoever manages the project and to
+    a manager of this group; a manager who does not manage the project cannot remove a project roster (403).
 
     Blocks the removal if `group` holds a `PROJECT_MANAGER` grant (checked against `ProjectGroupRole`) and
     `member_id` is the project's only manager (C-U-08), as the guard `revoke_project_role`
@@ -679,6 +707,9 @@ def remove_project_group_member(
     a group or project-reference removal always falls through to the block.
     """
     group = _get_group_in_project(db, project.id, group_id)
+    rights = group_managers.require_member_rights(
+        db, current_user, group_managers.load_project_group(db, project, group_id),
+    )
     bypass = actor_bypasses_project_managers(db, current_user, project)
     group_is_manager = db.scalar(
         select(ProjectGroupRole).where(
@@ -698,6 +729,8 @@ def remove_project_group_member(
             | (ProjectGroupMember.source_project_id == member_id),
         )
     )
+    if removed_member is not None and removed_member.source_project_id is not None and not rights.administrator:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only whoever manages the project may remove a project roster.")
     db.execute(
         delete(ProjectGroupMember).where(
             ProjectGroupMember.project_group_id == group_id,
@@ -749,4 +782,72 @@ def remove_project_group_member(
     for affected_user_id in affected_user_ids:
         if not get_effective_project_roles(db, affected_user_id, project.id):
             engagement.remove_subscriptions_and_favorites_for_projects(db, affected_user_id, [project.id])
+    db.commit()
+
+
+@router.get("/{project_id}/groups/{group_id}/managers", response_model=GroupManagersOut)
+def list_project_group_managers(
+    project_id: UUID, group_id: UUID,
+    project: Project = Depends(require_group_reader),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """A project group's managers, what the caller may do to it, and (for whoever manages the project or the group)
+    the access it grants."""
+    return managers_out(db, group_managers.load_project_group(db, project, group_id), current_user)
+
+
+@router.post(
+    "/{project_id}/groups/{group_id}/managers", response_model=GroupManagerOut, status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(refuse_personal_access_token)],
+)
+def add_project_group_manager(
+    project_id: UUID, group_id: UUID, payload: GroupManagerCreate,
+    project: Project = Depends(require_group_member_change),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Names a user, an organisation group or a group of this project as a manager, or changes an existing entry's
+    right to appoint. Needs the right to appoint managers (whoever manages the project, or a manager who holds it).
+
+    Raises:
+        HTTPException: 404 if the group isn't in this project; 403 without the right to appoint; 400 for a principal
+            of another organisation or project; 409 for a deactivated account.
+    """
+    managed = group_managers.load_project_group(db, project, group_id)
+    entry = group_managers.add_manager(db, managed, current_user, payload.principal, payload.may_appoint)
+    db.commit()
+    return next(m for m in managers_out(db, managed, current_user).managers if m.id == entry.id)
+
+
+@router.patch(
+    "/{project_id}/groups/{group_id}/managers/{manager_id}", response_model=GroupManagerOut,
+    dependencies=[Depends(refuse_personal_access_token)],
+)
+def update_project_group_manager(
+    project_id: UUID, group_id: UUID, manager_id: UUID, payload: GroupManagerUpdate,
+    project: Project = Depends(require_group_member_change),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Sets whether a manager may appoint managers. Needs the right to appoint managers."""
+    managed = group_managers.load_project_group(db, project, group_id)
+    entry = group_managers.change_manager(db, managed, current_user, manager_id, payload.may_appoint)
+    db.commit()
+    return next(m for m in managers_out(db, managed, current_user).managers if m.id == entry.id)
+
+
+@router.delete(
+    "/{project_id}/groups/{group_id}/managers/{manager_id}", status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(refuse_personal_access_token)],
+)
+def remove_project_group_manager(
+    project_id: UUID, group_id: UUID, manager_id: UUID,
+    project: Project = Depends(require_group_member_change),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Removes a manager. Needs the right to appoint managers, except that a manager may always remove themselves."""
+    managed = group_managers.load_project_group(db, project, group_id)
+    group_managers.remove_manager(db, managed, current_user, manager_id)
     db.commit()

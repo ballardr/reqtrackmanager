@@ -194,6 +194,10 @@ What a project has achieved against its governance: progress per record type, re
 
 A named set of lifecycle, approval, review and baseline policy that an organisation applies to projects. Its mode is Enforced, Default or Opt-in. An Enforced profile keeps Traceability & Governance switched on in the projects it applies to. See [Profiles](../modules/traceability-governance-module/profiles.md).
 
+#### Group manager
+
+A user, or a group standing for its members, who adds and removes the members of an organisation group or a project group without any other administrative right. **May appoint managers** also lets them add, change and remove managers. Managers find their groups under **Groups I manage**. See [Roles, groups, and access control](../concepts/roles-groups-and-access-control.md#group-managers).
+
 #### Guard
 
 Another name for a [condition](#condition-guard) on a transition.

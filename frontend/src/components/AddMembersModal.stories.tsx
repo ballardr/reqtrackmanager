@@ -17,11 +17,11 @@ const users: OrgUser[] = [
 ];
 
 const groups: OrgGroup[] = [
-  { id: "g1", name: "Engineering", member_user_ids: [], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
+  { manager_count: 0, id: "g1", name: "Engineering", member_user_ids: [], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
 ];
 
 const projectGroups: ProjectGroup[] = [
-  { id: "pg1", name: "Reviewers", roles: ["stakeholder"], member_user_ids: [], member_org_group_ids: [], member_source_project_ids: [] },
+  { manager_count: 0, id: "pg1", name: "Reviewers", roles: ["stakeholder"], member_user_ids: [], member_org_group_ids: [], member_source_project_ids: [] },
 ];
 
 /** `organizationId` (as production always passes it) puts `UserAutocomplete` into its debounced server-side search
@@ -192,6 +192,17 @@ export const ProjectGroupMatchHandsOff: Story = {
     expect(args.onAddEntry).not.toHaveBeenCalled();
     // Nothing staged — this was a hand-off, not an add.
     await expect(body.getByRole("button", { name: "Add member(s)" })).toBeDisabled();
+  },
+};
+
+/** A staged group that has managers carries the warning that whoever its managers add receives the role. */
+export const StagedGroupWithManagersIsFlagged: Story = {
+  args: { groups: [{ ...groups[0], manager_count: 2 }] },
+  play: async () => {
+    const body = within(document.body);
+    await userEvent.type(body.getByPlaceholderText("Type a name to add, or an email to invite…"), "Engin");
+    await userEvent.click(await body.findByRole("option", { name: /Engineering/ }));
+    await expect(await body.findByText("This group has 2 managers who can change its members.")).toBeInTheDocument();
   },
 };
 

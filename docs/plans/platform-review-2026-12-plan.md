@@ -6,7 +6,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 
 ## Status / Resume Here
 
-6 / 28 phases complete.
+7 / 28 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
@@ -16,7 +16,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 | 4 | People: organisation-unique handles | Name fields and a generation rule per organisation; can be turned off | [x] |
 | T | Review: query ordering in tests and code | Every multi-row query has an `ORDER BY`; flaky-test cause; a check script guards it | [x] |
 | 5 | People: member role visibility | Project setting; an organisation can enforce the limit | [x] |
-| 5b | People: delegated group managers | Organisation and project groups | [ ] |
+| 5b | People: delegated group managers | Organisation and project groups | [x] |
 | 5c | People: group change audit and history | Closes gaps in what is recorded today | [ ] |
 | 5d | People: person hover card | Name, handle and what role visibility allows, on hover or focus | [ ] |
 | 6 | MCP: missing lookups, Decision drafting, response size | | [ ] |

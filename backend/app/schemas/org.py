@@ -1067,6 +1067,7 @@ class OrgGroupOut(BaseModel):
     member_org_group_ids: list[UUID] = []
     idp_synced_group_name: str | None = None
     granted_org_role: OrgRole | None = None
+    manager_count: int = 0
 
 
 class UserAccessGroupRef(BaseModel):

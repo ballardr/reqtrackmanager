@@ -19,10 +19,18 @@ from app.models.enums import OrgRole, PrincipalType
 from app.models.organization import OrgGroup, OrgGroupMember
 from app.models.user import User
 from app.modules.registry import run_org_group_deletion_hooks, run_org_group_member_removal_hooks
+from app.schemas.group_manager import (
+    GroupManagerCreate,
+    GroupManagerOut,
+    GroupManagersOut,
+    GroupManagerUpdate,
+    ManagedGroupOut,
+)
 from app.schemas.org import DuplicateGroupNameOut, OrgGroupCreate, OrgGroupMemberAdd, OrgGroupOut, OrgGroupUpdate
 from app.schemas.principal import PrincipalRef, PrincipalUsageOut
-from app.services import org_group_names
+from app.services import group_managers, org_group_names
 from app.services.audit import log_event
+from app.services.group_manager_views import managed_groups_out, managers_out
 from app.services.lookups import present
 from app.services.managed_grants import requirements_naming_org_group
 from app.services.org_membership import assert_account_active
@@ -127,6 +135,7 @@ def list_org_groups(
         groups = groups[offset:offset + limit]
 
     out = []
+    manager_counts = group_managers.manager_counts(db, "org_group", [g.id for g in groups])
     for g in groups:
         member_ids = present(db.scalars(
             select(OrgGroupMember.user_id)
@@ -143,6 +152,7 @@ def list_org_groups(
                 id=g.id, name=g.name, member_user_ids=list(member_ids), member_org_group_ids=list(nested_group_ids),
                 idp_synced_group_name=g.idp_synced_group_name,
                 granted_org_role=g.granted_org_role if is_admin else None,
+                manager_count=manager_counts.get(g.id, 0),
             )
         )
     return out
@@ -226,6 +236,7 @@ def update_org_group(
     return OrgGroupOut(
         id=group.id, name=group.name, member_user_ids=list(member_ids), member_org_group_ids=list(nested_group_ids),
         idp_synced_group_name=group.idp_synced_group_name, granted_org_role=group.granted_org_role,
+        manager_count=group_managers.manager_counts(db, "org_group", [group.id]).get(group.id, 0),
     )
 
 
@@ -328,11 +339,13 @@ def add_org_group_member(
     organization_id: UUID,
     group_id: UUID,
     payload: OrgGroupMemberAdd,
-    current_user: User = Depends(require_org_role(OrgRole.ORG_ADMIN)),
+    current_user: User = Depends(require_org_role(OrgRole.ORG_ADMIN, OrgRole.PROJECT_CREATOR, OrgRole.MEMBER)),
     db: Session = Depends(get_db),
 ):
     """Adds a member to an organisation group: a user or another org group nested inside it (exactly one of
-    `payload.user_id`/`payload.member_org_group_id`, as `add_project_group_member`).
+    `payload.user_id`/`payload.member_org_group_id`, as `add_project_group_member`). Open to an organisation
+    administrator and to a manager of the group (`services.group_managers`); a group whose people come from a
+    directory refuses a manual user member (409).
 
     A user member must hold a role in this organisation (C-U-02, as `add_project_group_member` enforces via
     `_require_user_in_org`). `get_effective_project_roles` resolves project access through org groups nested in
@@ -342,9 +355,11 @@ def add_org_group_member(
     """
     if not payload.user_id and not payload.member_org_group_id:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Provide user_id or member_org_group_id.")
-    _get_org_group_in_org(db, organization_id, group_id)
+    managed = group_managers.load_org_group(db, organization_id, group_id)
+    group_managers.require_member_rights(db, current_user, managed)
 
     if payload.user_id is not None:
+        group_managers.refuse_synced_user_change(managed)
         if not get_effective_org_roles(db, payload.user_id, organization_id):
             raise HTTPException(
                 status.HTTP_400_BAD_REQUEST, "The user must be a member of this organisation first."
@@ -392,21 +407,24 @@ def remove_org_group_member(
     organization_id: UUID,
     group_id: UUID,
     member_id: UUID,
-    current_user: User = Depends(require_org_role(OrgRole.ORG_ADMIN)),
+    current_user: User = Depends(require_org_role(OrgRole.ORG_ADMIN, OrgRole.PROJECT_CREATOR, OrgRole.MEMBER)),
     db: Session = Depends(get_db),
 ):
     """Removes a member from an organisation group; `member_id` is matched against a user member or a
-    nested-group member (the generic-id convention of `remove_project_group_member`).
+    nested-group member (the generic-id convention of `remove_project_group_member`). Open to an organisation
+    administrator and to a manager of the group; a user member of a directory-synced group is refused (409).
 
     For a genuine user member (never a nested-group member: a module-owned floor concerns real people, not
     group structure), every registered module may block the removal via `run_org_group_member_removal_hooks`
     (e.g. Compliance's check that the group is a standard's last fallback compliance-manager coverage), so
     core asks without importing any module's models."""
-    _get_org_group_in_org(db, organization_id, group_id)
+    managed = group_managers.load_org_group(db, organization_id, group_id)
+    group_managers.require_member_rights(db, current_user, managed)
     is_user_member = db.scalar(
         select(OrgGroupMember.id).where(OrgGroupMember.org_group_id == group_id, OrgGroupMember.user_id == member_id)
     ) is not None
     if is_user_member:
+        group_managers.refuse_synced_user_change(managed)
         block_message = run_org_group_member_removal_hooks(db, group_id, member_id)
         if block_message is not None:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, block_message)
@@ -422,3 +440,91 @@ def remove_org_group_member(
     )
     db.commit()
 
+
+
+@router.get("/{organization_id}/groups/{group_id}/managers", response_model=GroupManagersOut)
+def list_org_group_managers(
+    organization_id: UUID,
+    group_id: UUID,
+    current_user: User = Depends(require_org_role(OrgRole.ORG_ADMIN, OrgRole.PROJECT_CREATOR, OrgRole.MEMBER)),
+    db: Session = Depends(get_db),
+):
+    """A group's managers, what the caller may do to it, and (for an administrator or manager) the access it grants.
+
+    Raises:
+        HTTPException: 404 if the group isn't in this organisation.
+    """
+    return managers_out(db, group_managers.load_org_group(db, organization_id, group_id), current_user)
+
+
+@router.post(
+    "/{organization_id}/groups/{group_id}/managers", response_model=GroupManagerOut,
+    status_code=status.HTTP_201_CREATED, dependencies=[Depends(refuse_personal_access_token)],
+)
+def add_org_group_manager(
+    organization_id: UUID,
+    group_id: UUID,
+    payload: GroupManagerCreate,
+    current_user: User = Depends(require_org_role(OrgRole.ORG_ADMIN, OrgRole.PROJECT_CREATOR, OrgRole.MEMBER)),
+    db: Session = Depends(get_db),
+):
+    """Names a user or an organisation group of this organisation (the group itself included) as a manager, or
+    changes the right to appoint of an existing entry. Needs the right to appoint managers (an organisation
+    administrator, or a manager who holds it).
+
+    Raises:
+        HTTPException: 404 if the group isn't in this organisation; 403 without the right to appoint; 400 for a
+            principal that is not of this organisation; 409 for a deactivated account.
+    """
+    managed = group_managers.load_org_group(db, organization_id, group_id)
+    entry = group_managers.add_manager(db, managed, current_user, payload.principal, payload.may_appoint)
+    db.commit()
+    return next(m for m in managers_out(db, managed, current_user).managers if m.id == entry.id)
+
+
+@router.patch(
+    "/{organization_id}/groups/{group_id}/managers/{manager_id}", response_model=GroupManagerOut,
+    dependencies=[Depends(refuse_personal_access_token)],
+)
+def update_org_group_manager(
+    organization_id: UUID,
+    group_id: UUID,
+    manager_id: UUID,
+    payload: GroupManagerUpdate,
+    current_user: User = Depends(require_org_role(OrgRole.ORG_ADMIN, OrgRole.PROJECT_CREATOR, OrgRole.MEMBER)),
+    db: Session = Depends(get_db),
+):
+    """Sets whether a manager may appoint managers. Needs the right to appoint managers."""
+    managed = group_managers.load_org_group(db, organization_id, group_id)
+    entry = group_managers.change_manager(db, managed, current_user, manager_id, payload.may_appoint)
+    db.commit()
+    return next(m for m in managers_out(db, managed, current_user).managers if m.id == entry.id)
+
+
+@router.delete(
+    "/{organization_id}/groups/{group_id}/managers/{manager_id}", status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(refuse_personal_access_token)],
+)
+def remove_org_group_manager(
+    organization_id: UUID,
+    group_id: UUID,
+    manager_id: UUID,
+    current_user: User = Depends(require_org_role(OrgRole.ORG_ADMIN, OrgRole.PROJECT_CREATOR, OrgRole.MEMBER)),
+    db: Session = Depends(get_db),
+):
+    """Removes a manager. Needs the right to appoint managers, except that a manager may always remove themselves."""
+    managed = group_managers.load_org_group(db, organization_id, group_id)
+    group_managers.remove_manager(db, managed, current_user, manager_id)
+    db.commit()
+
+
+@router.get("/{organization_id}/managed-groups", response_model=list[ManagedGroupOut])
+def list_managed_groups(
+    organization_id: UUID,
+    current_user: User = Depends(require_org_role(OrgRole.ORG_ADMIN, OrgRole.PROJECT_CREATOR, OrgRole.MEMBER)),
+    db: Session = Depends(get_db),
+):
+    """The groups of this organisation (organisation groups and project groups) the caller is named a manager of,
+    directly or through a group, with their members: the "Groups I manage" screen. An administrator who is not
+    also named a manager sees none here; administrators use the administration screens."""
+    return managed_groups_out(db, current_user, organization_id)
