@@ -36,6 +36,7 @@ from app.modules.mcp_param_schema import MCP_PARAM_TYPES, apply_hints, derive_pa
 from app.modules.seams import (
     ApprovalGateDefinition,
     BaselineCheckProvider,
+    ConfigurationSection,
     GovernanceSeam,
     HealthProvider,
     ManagedGroupProvider,
@@ -2817,6 +2818,9 @@ class ModuleDefinition:
             and imported by the profile mechanism without per-table code (`get_profile_contributors`).
         setup_file: `SetupFileDefinition`: the module's setup file (its configuration as named sections, exported and
             imported with a preview by `services.setup_files`, `get_setup_files`). `None` for a module with none.
+        configuration_sections / no_configuration: `ConfigurationSection`s: the module's settings as a project reads them
+            through `GET /projects/{id}/configuration` (`get_configuration_sections`), or the reason the module has none.
+            A test fails for a module with neither.
         health_providers: `HealthProvider`s: how each of the module's record types reports its progress to the
             governance health view (`get_health_providers`; core registers the Requirement's and the Change Request's).
         rule_condition_fields: `RuleConditionField`s: record properties a traceability rule's "applies when" condition may
@@ -2938,6 +2942,8 @@ class ModuleDefinition:
     hold_provider: ModuleHoldProvider | None = None
     definition_kinds: tuple[ProjectDefinitionKind, ...] = field(default=())
     setup_file: SetupFileDefinition | None = None
+    configuration_sections: tuple[ConfigurationSection, ...] = field(default=())
+    no_configuration: str | None = None
 
     def __post_init__(self) -> None:
         """Rejects a sub-component `requires` list that names an unknown key, the sub-component itself or forms a cycle,
@@ -5286,6 +5292,11 @@ def get_profile_contributors() -> list[tuple[str, ProfileContributor]]:
 def get_setup_files() -> list[tuple[str, SetupFileDefinition]]:
     """Every module's `setup_file` as `(module_key, definition)` in registry order."""
     return [(key, d.setup_file) for key, d in get_module_registry().items() if d.setup_file is not None]
+
+
+def get_configuration_sections() -> list[tuple[str, ConfigurationSection]]:
+    """Every module's `configuration_sections` as `(module_key, section)` in registry order."""
+    return [(key, s) for key, d in get_module_registry().items() for s in d.configuration_sections]
 
 
 def get_module_definition_kinds() -> list[tuple[str, ProjectDefinitionKind]]:

@@ -13,6 +13,8 @@ Parameters marked `*` are required; `in` shows where the value is sent.
 
 People: `get_current_user` says who the caller is. A record's owner, assignee, decision maker or reviewer is a principal, `{"type": "user" | "org_group" | "project_group", "id": uuid}`; `find_assignees` returns exactly the values a record of the project accepts, found by name, handle or email address (no email address is returned), and `list_project_members` lists the members with their roles and the project's groups. When two results look alike, ask the person which one is meant.
 
+Configuration: `get_project_configuration` reads how a project is set up (stages and their statuses, types, custom fields, lifecycles, approval rules, code prefixes, link types, modules, the caller's roles). Read the sections a task needs before creating or changing a record, so a value is chosen from what the project allows.
+
 ### Tool list
 
 #### `get_current_user` (read)
@@ -20,6 +22,12 @@ People: `get_current_user` says who the caller is. A record's owner, assignee, d
 Says who the caller is in an organisation: the identifier, display name and handle. Use the identifier when a record's owner or assignee is the caller.
 
 Parameters: `organization_id*` (uuid, in path)
+
+#### `get_project_configuration` (read)
+
+Reads how a project is configured: its effective settings, as they apply after inheritance from parent projects and the organisation and after hidden organisation defaults are left out. Name the `sections` you need, for example `stages`, `types`, `lifecycles`, `approvals`, `code_prefixes`, `link_types`, `modules`, `my_roles`; omit it to read every section you may read. A section you may not read is listed in `withheld` with the reason, and `available` lists every section of the project with its name and whether you can read it. Sections of a module appear only while that module is on, as `<module>.<section>` (for example `decisions.decision_types`). Read only: it never contains a secret or an integration setting. Use it before creating a record, to choose a type, a status, a required custom field or a link type the project accepts.
+
+Parameters: `project_id*` (uuid, in path), `sections` (string, in query)
 
 #### `list_organization_resources` (read)
 

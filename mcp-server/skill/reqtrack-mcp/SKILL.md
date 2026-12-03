@@ -100,6 +100,15 @@ An approved (locked) requirement cannot be edited directly; a change request is 
 
 `list_notifications` (optionally `unread_only`) returns the caller's own notifications only.
 
+## Reading how a project is configured
+
+`get_project_configuration` (`project_id`, optional `sections`) reads a project's effective settings in one call: the values after inheritance from parent projects and the organisation, with hidden organisation defaults left out. Read the sections a task needs **before** creating or changing a record, so a type, status, custom field or link type is chosen from what the project accepts instead of guessed.
+
+- Core sections: `general` (change requests, AI approvals, who may see members' roles, handles), `hierarchy`, `modules`, `my_roles` (your own roles), `structure` (components and categories), `stages` (stages, workflows and the statuses of each), `types` (requirement types, action types, custom fields), `lifecycles`, `approvals`, `code_prefixes`, `link_types`, `scoring`, `terminology`, `tags`, `external_systems`.
+- A module's sections are `<module>.<section>` (for example `decisions.decision_types`) and exist only while that module is on in the project.
+- Omit `sections` to read everything you may read; a section you may not read appears in `withheld` with the reason, and `available` lists every section and whether you can read it. An unknown section is refused with the valid list.
+- It is read only and never returns a secret or an integration setting. To change a setting, ask the person to use the screen.
+
 ## Roles and permissions (read only)
 
 `list_permissions`, `list_custom_roles` and `get_custom_role` describe an organisation's access-control vocabulary and custom role definitions. They never show who holds a role. There is no tool to change roles.

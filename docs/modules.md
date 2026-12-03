@@ -2133,6 +2133,36 @@ flowchart LR
 - **Audit.** One `exported` and one `imported` event (`setup_file`) with section keys, states and counts, never values; each
   write is audited by the function it calls.
 
+### 4l24. Readable project configuration
+
+A project's effective settings are one read, `GET /projects/{id}/configuration?sections=a,b` (`routers/project_configuration.py`,
+`services/project_configuration.py`), also the MCP tool `get_project_configuration`. It answers with the values of each
+requested section, the sections withheld from the caller (with the reason) and the list of every section of the project.
+
+```mermaid
+flowchart LR
+    R["GET /projects/id/configuration"] --> G["project gate (a role or the right to manage settings)"]
+    G --> E["available_sections"]
+    E --> C["core sections (routers/project_configuration_sections.py)"]
+    E --> M["module sections (ModuleDefinition.configuration_sections)"]
+    C --> A{"caller holds the section's access?"}
+    M --> A
+    A -->|"yes"| V["values"]
+    A -->|"no"| W["withheld + reason"]
+```
+
+- **A section** is a `ConfigurationSection` (`modules/seams.py`): `key`, `name`, `description`, `access` (`view`, `view_or_manage`
+  or `manage`, the permission of the existing read it repeats), `read(scope)` and an optional `sub_component`. A module's is
+  addressed `<module key>.<key>` and appears only while the module and its sub-component are in effect.
+- **Declaring.** A module sets `ModuleDefinition.configuration_sections`, or `no_configuration` with a reason;
+  `backend/tests/test_project_configuration.py` fails for a module with neither or both. Core never names a module's table.
+- **Values.** Effective ones: inheritance resolved, hidden organisation defaults left out, read through the function behind the
+  matching screen route. A section lists named fields (a typed list carries name, enabled, source and order only; a link
+  template is integration configuration) and never a settings row, a secret or a credential.
+- **Permission.** The route admits a project role or the right to manage settings; each section then applies its own access, and
+  a test compares every core section with the route it repeats for a caller with no project role.
+- **Read only.** Changing a setting stays with the screens.
+
 ### 4l13. External references on every record
 
 A record can point to the same work in an outside tool (a Jira epic, a ServiceNow ticket, a customer's register), and be found from either side. One core table, `external_references`, serves every registered artefact type, keyed by the type string like tags and placements, so a module adds a type with no per-module code. A module declares nothing for it; the only optional hook is a sub-component keyed `external_references` (`services.external_references.EXTERNAL_REFERENCES_SUBCOMPONENT_KEY`), which lets an administrator switch the feature off for that module's types (the endpoints then answer 404 and stored references are kept; Product Feedback declares it).

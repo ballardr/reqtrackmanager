@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.product_feedback import export as bundle_export
 from app.modules.product_feedback._shared import REQUEST_MANAGE_PERMISSION
+from app.modules.product_feedback.configuration import CONFIGURATION_SECTIONS
 from app.modules.product_feedback.demand import REQUESTED_BY_SEED
 from app.modules.product_feedback.lifecycles import LIFECYCLES
 from app.modules.product_feedback.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
@@ -168,6 +169,7 @@ MODULE_DEFINITION = ModuleDefinition(
     ),
     mcp_tools=build_mcp_tools(),
     mcp_guidance=_MCP_GUIDANCE,
+    configuration_sections=CONFIGURATION_SECTIONS,
     mcp_id_sources={
         "canonical_id": "list_requests",
         "reference_id": "list_request_references",

@@ -62,6 +62,7 @@ from fastapi import APIRouter
 from sqlalchemy.orm import Session
 
 from app.modules.compliance.approval import ASSESSMENT_APPROVAL_GATES
+from app.modules.compliance.configuration import CONFIGURATION_SECTIONS
 from app.modules.compliance.lifecycles import LIFECYCLES
 from app.modules.compliance.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
 from app.modules.compliance.mcp_lookups import ID_SOURCES, LOOKUP_TOOLS
@@ -637,6 +638,7 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
     ),
     mcp_guidance=_MCP_GUIDANCE,
+    configuration_sections=CONFIGURATION_SECTIONS,
     mcp_tools=(
         McpToolDefinition(
             name="list_standards",

@@ -6,7 +6,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 
 ## Status / Resume Here
 
-10 / 28 phases complete.
+11 / 28 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
@@ -20,7 +20,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 | 5c | People: group change audit and history | Closes gaps in what is recorded today | [x] |
 | 5d | People: person hover card | Name, handle and what role visibility allows, on hover or focus | [x] |
 | 6 | MCP: missing lookups, Decision drafting, response size | | [x] |
-| 7 | MCP: read how a project is configured | | [ ] |
+| 7 | MCP: read how a project is configured | | [x] |
 | 8 | MCP: toolset filtering | | [ ] |
 | 9 | MCP: stages, workflows and component phases | Includes the approval gate on stage moves | [ ] |
 | 10 | MCP: actions and ordering; stage reorder | | [ ] |

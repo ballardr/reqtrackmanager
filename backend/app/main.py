@@ -62,6 +62,7 @@ from app.routers import (
     person_card,
     placements,
     policies,
+    project_configuration,
     project_definitions,
     project_link_types,
     projects,
@@ -451,6 +452,7 @@ app.include_router(approval_separation.org_router)
 app.include_router(approval_separation.project_router)
 app.include_router(member_role_visibility.org_router)
 app.include_router(member_role_visibility.project_router)
+app.include_router(project_configuration.router)
 app.include_router(person_card.org_router)
 app.include_router(person_card.project_router)
 app.include_router(people_lookup.org_router)

@@ -52,6 +52,7 @@ from app.modules.stakeholders._engagement_shared import ENGAGEMENT_MANAGE_PERMIS
 from app.modules.stakeholders._need_shared import NEED_MANAGE_PERMISSION
 from app.modules.stakeholders._shared import PERSONA_MANAGE_PERMISSION
 from app.modules.stakeholders._stakeholder_shared import STAKEHOLDER_MANAGE_PERMISSION
+from app.modules.stakeholders.configuration import CONFIGURATION_SECTIONS
 from app.modules.stakeholders.demand import engagement_parties, persona_parties, stakeholder_parties
 from app.modules.stakeholders.engagements import (
     ENGAGEMENT_ARTEFACT_TYPE,
@@ -1047,6 +1048,7 @@ MODULE_DEFINITION = ModuleDefinition(
     principal_references=_principal_references(),
     reports=REPORT_DEFINITIONS,
     mcp_guidance=_MCP_GUIDANCE,
+    configuration_sections=CONFIGURATION_SECTIONS,
     mcp_id_sources={
         "need_id": "list_stakeholder_needs",
         "group_id": "list_stakeholder_groups",
