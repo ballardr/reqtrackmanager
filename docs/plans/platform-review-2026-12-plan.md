@@ -6,7 +6,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 
 ## Status / Resume Here
 
-13 / 28 phases complete.
+14 / 28 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
@@ -23,7 +23,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 | 7 | MCP: read how a project is configured | | [x] |
 | 8 | MCP: toolset filtering | | [x] |
 | 9 | MCP: stages, workflows and component phases | Includes the approval gate on stage moves | [x] |
-| 10 | MCP: actions and ordering; stage reorder | | [ ] |
+| 10 | MCP: actions and ordering; stage reorder | | [x] |
 | 11 | Diagrams: drawn anchors are kept | | [ ] |
 | 12 | Diagrams: automatic placement | | [ ] |
 | 13 | Diagrams: text format, parser and API | Grammar signed off by the User first | [ ] |
@@ -361,6 +361,7 @@ Every phase: tests as listed, plus the standing checklist.
 - **Scope:** create, list, read, update, archive and unarchive actions; link, unlink, create-and-link; move a requirement; **new** stage move (REST, the stage settings screen, MCP).
 - **Toolset:** the action tools declare `toolset="actions"`, a new core toolset in `mcp-server/toolsets.py` (phase 8).
 - **Tests:** backend per route; Storybook and Playwright for stage reordering.
+- **Built:** `services/mcp_core_action_tools.py` (12 tools in the `actions` toolset; `move_requirement` in `requirements`), `POST /projects/{id}/stages/{stage_id}/move` (`direction` or an idempotent `position`; `services/stage_order.py`) with `move_stage` in `stages` and an actions menu on the stage settings row; repeated `sort_order` values are renumbered by a move; an archived requirement answers 409 on a move; `MoveDirection` is validated. See `docs/decisions.md`, "Platform review December 2026, Phase 10".
 
 ### 11. Diagrams: drawn anchors are kept
 

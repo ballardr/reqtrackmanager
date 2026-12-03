@@ -16,7 +16,9 @@ People: `get_current_user` says who the caller is. A record's owner, assignee, d
 
 Configuration: `get_project_configuration` reads how a project is set up (stages and their statuses, types, custom fields, lifecycles, approval rules, code prefixes, link types, modules, the caller's roles). Read the sections a task needs before creating or changing a record, so a value is chosen from what the project allows.
 
-Stages: a stage moves through the statuses of its workflow (`list_stage_workflows`). The kind of the status decides what a move does: entering a locked status approves the stage's draft requirements and writes a baseline, entering a closed status completes the stage. Moves that approve or complete (into a locked or closed status, or out of a locked one) are refused over this connection unless the organisation and the project have both enabled AI approval; ask the person to make that move in the application otherwise. Before deleting a stage read `get_stage_usage`: a delete moves its requirements and change request proposals to the stage named in `reassign_to` and is refused for a stage with a baseline. A create that names an existing stage answers 409, so a retry cannot add a second one.
+Stages: a stage moves through the statuses of its workflow (`list_stage_workflows`). The kind of the status decides what a move does: entering a locked status approves the stage's draft requirements and writes a baseline, entering a closed status completes the stage. Moves that approve or complete (into a locked or closed status, or out of a locked one) are refused over this connection unless the organisation and the project have both enabled AI approval; ask the person to make that move in the application otherwise. Before deleting a stage read `get_stage_usage`: a delete moves its requirements and change request proposals to the stage named in `reassign_to` and is refused for a stage with a baseline. A create that names an existing stage answers 409, so a retry cannot add a second one. `move_stage` changes the order of the stages (prefer `position`, which a retry repeats safely); `set_stage_status` changes a status.
+
+Actions: an action is a task (a review, a test) with its own code, owned by the project and linked to the requirements it serves. Read the project's action types with `list_action_types`, create with `create_action` (or `create_and_link_action` to link it at once), and record the result by sending `outcome_status` to `update_action` (`pending`, `completed` or `failed`; completing stamps who and when). A link to a requirement that is approved is refused (409): such a change goes through a change request. Archiving hides an action without losing its history. `move_requirement` changes where a requirement sits in its list and is allowed only while the current stage is in an open status.
 
 ### Tool list
 
@@ -83,6 +85,14 @@ Deletes a stage after moving every requirement and change request proposal that 
 Toolset: `stages`
 
 Parameters: `project_id*` (uuid, in path), `stage_id*` (uuid, in path), `reassign_to*` (uuid, in query)
+
+#### `move_stage` (write)
+
+Changes a stage's place in the project's stage order, which sets the order stages are listed in and the range a requirement's stage span covers. Send `position` (the 1-based place the stage takes; a repeated call leaves the same order) or `direction` (`up` is one place earlier, `down` one place later; each call moves again). Returns every stage in the new order. Only the order changes: the stage's status, baselines and requirements are untouched. This changes the order of stages, not the status of one: use `set_stage_status` to change a status.
+
+Toolset: `stages`
+
+Parameters: `project_id*` (uuid, in path), `stage_id*` (uuid, in path), `position` (integer, in body), `direction` (string, in body)
 
 #### `get_stage_usage` (read)
 
@@ -219,6 +229,110 @@ Sets how many days before a status's expected start its reminder is sent, or fol
 Toolset: `stages`
 
 Parameters: `project_id*` (uuid, in path), `lead_days` (integer, in body)
+
+#### `list_action_types` (read)
+
+Lists the kinds of action the project offers, in order (its own, or those of the nearest parent project when it has none). Use an `id` as the `action_type_id` of an action.
+
+Toolset: `actions`
+
+Parameters: `project_id*` (uuid, in path)
+
+#### `list_actions` (read)
+
+Lists the project's actions with their code, type, outcome, assignee, due date and comment count. Archived actions are left out unless `include_archived` is true.
+
+Toolset: `actions`
+
+Parameters: `project_id*` (uuid, in path), `outcome_status` (string, in query), `action_type_id` (uuid, in query), `include_archived` (boolean, in query)
+
+#### `get_action` (read)
+
+Reads one action: its code, type, title, description, outcome, assignee, due date and who completed it.
+
+Toolset: `actions`
+
+Parameters: `project_id*` (uuid, in path), `action_id*` (uuid, in path)
+
+#### `list_action_requirements` (read)
+
+Lists the active requirements an action is linked to, by code and name.
+
+Toolset: `actions`
+
+Parameters: `project_id*` (uuid, in path), `action_id*` (uuid, in path)
+
+#### `create_action` (write)
+
+Creates an action that is linked to no requirement yet; use `create_and_link_action` to create and link in one step. Needs a stakeholder, manager or administrator role.
+
+Toolset: `actions`
+
+Parameters: `project_id*` (uuid, in path), `title*` (string, in body), `description` (string, in body), `action_type_id*` (uuid, in body), `assignee` (object, in body), `due_date` (date, in body)
+
+#### `update_action` (write)
+
+Edits an action, or records its result with `outcome_status` (`pending`, `completed` or `failed`; a change away from pending stamps who completed it and when). Needs a stakeholder, manager or administrator role. An argument you leave out keeps its current value.
+
+Toolset: `actions`
+
+Parameters: `project_id*` (uuid, in path), `action_id*` (uuid, in path), `title` (string, in body), `description` (string, in body), `action_type_id` (uuid, in body), `assignee` (object, in body), `due_date` (date, in body), `outcome_status` (string, in body)
+
+#### `archive_action` (write)
+
+Archives an action: it leaves the default list but keeps its history and links. Answers 409 when it is already archived. Needs the project manager role.
+
+Toolset: `actions`
+
+Parameters: `project_id*` (uuid, in path), `action_id*` (uuid, in path)
+
+#### `unarchive_action` (write)
+
+Restores an archived action to the default list; an action that is not archived is left as it is. Needs the project manager role.
+
+Toolset: `actions`
+
+Parameters: `project_id*` (uuid, in path), `action_id*` (uuid, in path)
+
+#### `list_requirement_actions` (read)
+
+Lists the actions linked to a requirement, each with the link that joins them (`link_id`).
+
+Toolset: `actions`
+
+Parameters: `project_id*` (uuid, in path), `requirement_id*` (uuid, in path)
+
+#### `link_action_to_requirement` (write)
+
+Links an existing action to a requirement. Answers 400 when they are already linked and 409 when the requirement is approved (its actions then change only through a change request).
+
+Toolset: `actions`
+
+Parameters: `project_id*` (uuid, in path), `requirement_id*` (uuid, in path), `action_id*` (uuid, in body)
+
+#### `unlink_action_from_requirement` (write)
+
+Removes the link between an action and a requirement; the action itself stays. Answers 404 when they are not linked and 409 when the requirement is approved.
+
+Toolset: `actions`
+
+Parameters: `project_id*` (uuid, in path), `requirement_id*` (uuid, in path), `action_id*` (uuid, in path)
+
+#### `create_and_link_action` (write)
+
+Creates an action and links it to a requirement in one step, so a retry after a failure does not leave an unlinked duplicate. Answers 409 when the requirement is approved.
+
+Toolset: `actions`
+
+Parameters: `project_id*` (uuid, in path), `requirement_id*` (uuid, in path), `title*` (string, in body), `description` (string, in body), `action_type_id*` (uuid, in body), `assignee` (object, in body), `due_date` (date, in body)
+
+#### `move_requirement` (write)
+
+Moves a requirement one place up or down among the requirements of its component and category. Allowed only while the current stage is in an open status (409 otherwise) and not for an archived requirement; needs a stakeholder, manager or administrator role. This changes the order of the list, not the requirement's stage or component.
+
+Toolset: `requirements`
+
+Parameters: `project_id*` (uuid, in path), `requirement_id*` (uuid, in path), `direction*` (string, in body)
 
 ## Compliance (`compliance`)
 

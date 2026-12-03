@@ -34,7 +34,7 @@ list_organizations -> list_projects -> (project_id) -> list_requirements / list_
 
 ## Toolsets
 
-A connection can be set up to list only some tools: the person adds `X-Reqtrack-Toolsets: requirements,changes` (or `?toolsets=requirements,changes` on the MCP address). The lookups (`projects`: organisations, projects, the caller, people, configuration) are always included. Core toolsets: `projects`, `requirements`, `changes`, `reports`, `stages`, `access`; every module is a toolset named by its key (for example `decisions`). Each tool in the references names its toolset. If a tool you need is not listed, or a call says it is not available on this connection, it is outside the connection's toolsets: tell the person which toolset to add, and do not look for another route. A module that is off for the connection's default project or organisation is not listed either.
+A connection can be set up to list only some tools: the person adds `X-Reqtrack-Toolsets: requirements,changes` (or `?toolsets=requirements,changes` on the MCP address). The lookups (`projects`: organisations, projects, the caller, people, configuration) are always included. Core toolsets: `projects`, `requirements`, `changes`, `reports`, `stages`, `actions`, `access`; every module is a toolset named by its key (for example `decisions`). Each tool in the references names its toolset. If a tool you need is not listed, or a call says it is not available on this connection, it is outside the connection's toolsets: tell the person which toolset to add, and do not look for another route. A module that is off for the connection's default project or organisation is not listed either.
 
 ## Reading requirements
 
@@ -117,12 +117,21 @@ An approved (locked) requirement cannot be edited directly; a change request is 
 
 A stage moves through the statuses of its workflow. Read them with `list_stages` (the stage and its current `phase_id`) and `list_stage_workflows` (each workflow's statuses in order, with the `kind` of each: `open`, `review`, `locked`, `on_hold`, `closed`). The kind, never the name, decides what a move does. Tools are in the `stages` toolset.
 
-- **Stages:** `create_stage` (409 for an existing name, so a retry never adds a second stage), `update_stage` (only the arguments sent change, so an owner can be set without the name), `delete_stage` and `get_stage_usage`. Read `get_stage_usage` before deleting: a delete moves the requirements and change request proposals to `reassign_to` and is refused for a stage with a baseline or the project's only stage.
+- **Stages:** `create_stage` (409 for an existing name, so a retry never adds a second stage), `move_stage` (changes the order of the stages, never a status: send `position`, which a retry repeats safely, or `direction`), `update_stage` (only the arguments sent change, so an owner can be set without the name), `delete_stage` and `get_stage_usage`. Read `get_stage_usage` before deleting: a delete moves the requirements and change request proposals to `reassign_to` and is refused for a stage with a baseline or the project's only stage.
 - **Moving:** `set_stage_status` and `set_component_stage_status` (`phase_id` is the status to move to). **A move that approves or completes (into a locked or closed status, or out of a locked one) is refused with 403 over MCP unless the organisation and the project have both enabled AI approval**, and is recorded as made via MCP; do not retry or look for another route, ask the person to make that move in the application. Other moves (into an open, review or on-hold status) are not gated. A caller without the right to move gets the same 403 as ever.
 - **Workflows:** `create_stage_workflow`, `replace_stage_workflow` (send every status you keep with its `id`), `delete_stage_workflow` (a project workflow is deleted, an organisation workflow is hidden in the project) and the organisation equivalents `list_`, `create_`, `replace_` and `delete_organization_stage_workflow` (organisation administrators).
 - **Component statuses:** `get_component_stage_statuses` (whether they are on and every component's status per stage), `set_component_statuses_mode`, `update_component_stage_track` (workflow, applicability and owner of one component in one stage).
 - **Schedule:** `get_status_schedule`, `set_status_schedule` (the expected range of one status; both dates left out clears it) and `set_status_reminder_days`.
 - Creating a component or category whose name already exists also answers 409.
+
+## Actions and requirement order
+
+An action is a task (a review, a test) owned by the project and linked to the requirements it serves. Tools are in the `actions` toolset.
+
+- **Read:** `list_action_types` (the `action_type_id` values), `list_actions` (filter by `outcome_status`, `action_type_id`, `include_archived`), `get_action`, `list_action_requirements` and `list_requirement_actions`.
+- **Write:** `create_action`, `create_and_link_action` (one step, so a retry cannot leave an unlinked duplicate) and `update_action` (only the arguments sent change; `null` clears the assignee or due date). Record the result with `outcome_status` (`pending`, `completed`, `failed`). Archive with `archive_action`, restore with `unarchive_action`; an action is never deleted.
+- **Links:** `link_action_to_requirement`, `unlink_action_from_requirement`. A requirement that is approved answers 409: its actions change through a change request.
+- **Order:** `move_requirement` moves a requirement one place within its component and category, only while the current stage is in an open status. `move_component`, `move_category` (requirements toolset) and `move_stage` (stages toolset) reorder the structure.
 
 ## Roles and permissions (read only)
 

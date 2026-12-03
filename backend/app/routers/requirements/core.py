@@ -564,7 +564,13 @@ def move_requirement(
     project_id: UUID, requirement_id: UUID, payload: MoveDirection,
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ):
-    """Reorders a requirement within its list. Scoping-stage only (C-E-03)."""
+    """Moves a requirement one place up or down among the requirements of its component and category. Allowed only while
+    the current stage is in an open status (C-E-03).
+
+    Raises:
+        HTTPException: 403 without an editing role; 404 if the requirement is not in the project; 409 outside an open
+            stage, or for an archived requirement.
+    """
     _require_edit_role(db, current_user, project_id)
     if current_stage_kind(db, project_id) != StagePhaseKind.OPEN:
         raise HTTPException(status.HTTP_409_CONFLICT, "Requirements can only be reordered while the current stage is in an open phase.")
@@ -572,6 +578,8 @@ def move_requirement(
     requirement = db.get(Requirement, requirement_id)
     if requirement is None or requirement.project_id != project_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Requirement not found.")
+    if requirement.is_archived:
+        raise HTTPException(status.HTTP_409_CONFLICT, "An archived requirement cannot be reordered.")
 
     siblings = list(db.scalars(
         select(Requirement).where(

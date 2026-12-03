@@ -21,22 +21,11 @@ Dependencies: `app.modules.registry` (`McpToolDefinition`).
 from __future__ import annotations
 
 from app.modules.registry import McpToolDefinition
+from app.services.mcp_core_declare import body_param as _body
+from app.services.mcp_core_declare import param as _param
+from app.services.mcp_core_declare import path_param as _path
 
 _TOOLSET = "stages"
-
-
-def _param(name: str, kind: str, where: str, description: str, *, required: bool = False, nullable: bool = False) -> dict:
-    return {
-        "name": name, "type": kind, "required": required, "in": where, "description": description, "nullable": nullable,
-    }
-
-
-def _path(name: str, description: str) -> dict:
-    return _param(name, "uuid", "path", description, required=True)
-
-
-def _body(name: str, kind: str, description: str, *, required: bool = False, nullable: bool = False) -> dict:
-    return _param(name, kind, "body", description, required=required, nullable=nullable)
 
 
 _PROJECT = _path("project_id", "The project. Find it with `list_projects`.")
@@ -73,7 +62,8 @@ STAGE_MCP_GUIDANCE = (
     "one) are refused over this connection unless the organisation and the project have both enabled AI approval; ask the "
     "person to make that move in the application otherwise. Before deleting a stage read `get_stage_usage`: a delete "
     "moves its requirements and change request proposals to the stage named in `reassign_to` and is refused for a stage "
-    "with a baseline. A create that names an existing stage answers 409, so a retry cannot add a second one."
+    "with a baseline. A create that names an existing stage answers 409, so a retry cannot add a second one. `move_stage` changes the order "
+    "of the stages (prefer `position`, which a retry repeats safely); `set_stage_status` changes a status."
 )
 
 STAGE_MCP_TOOLS: tuple[McpToolDefinition, ...] = (
@@ -123,6 +113,23 @@ STAGE_MCP_TOOLS: tuple[McpToolDefinition, ...] = (
                 "reassign_to", "uuid", "query",
                 "A different stage of the project that takes over the records. Find it with `list_stages`.", required=True,
             ),
+        ],
+    ),
+    McpToolDefinition(
+        name="move_stage",
+        description=(
+            "Changes a stage's place in the project's stage order, which sets the order stages are listed in and the range "
+            "a requirement's stage span covers. Send `position` (the 1-based place the stage takes; a repeated call "
+            "leaves the same order) or `direction` (`up` is one place earlier, `down` one place later; each call moves "
+            "again). Returns every stage in the new order. Only the order changes: the stage's status, baselines and "
+            "requirements are untouched. This changes the order of stages, not the status of one: use `set_stage_status` "
+            "to change a status."
+        ),
+        toolset=_TOOLSET, method="POST", path_template="/api/v1/projects/{project_id}/stages/{stage_id}/move",
+        params=[
+            _PROJECT, _STAGE,
+            _body("position", "integer", "The 1-based place the stage takes, 1 being the first stage. Send this or `direction`."),
+            _body("direction", "string", "`up` or `down`: one place earlier or later. Send this or `position`."),
         ],
     ),
     McpToolDefinition(

@@ -12,7 +12,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, EmailStr, field_validator, model_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 from app.models.enums import (
     ProjectRole,
@@ -555,7 +555,24 @@ class StructureCountsOut(BaseModel):
 
 
 class MoveDirection(BaseModel):
-    direction: str  # "up" or "down"
+    direction: Literal["up", "down"]
+
+
+class StageMove(BaseModel):
+    """Moves a stage in the project's stage order: one place `up` or `down`, or to a 1-based `position`.
+
+    Exactly one of the two is sent. A `position` is idempotent (a retried request leaves the same order), a direction is
+    relative to the order at the time of the request.
+    """
+
+    direction: Literal["up", "down"] | None = None
+    position: int | None = Field(default=None, ge=1)
+
+    @model_validator(mode="after")
+    def _exactly_one(self) -> StageMove:
+        if (self.direction is None) == (self.position is None):
+            raise ValueError("Send either direction or position.")
+        return self
 
 
 class ProjectGroupCreate(BaseModel):

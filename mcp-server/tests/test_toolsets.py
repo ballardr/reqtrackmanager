@@ -122,8 +122,10 @@ def test_every_tool_written_in_the_server_has_a_known_toolset():
 
 
 def test_every_core_toolset_holds_a_tool_written_in_the_server_or_declared_in_the_backend():
-    # `access` and the others hold hand-written tools; `projects` also holds declared ones (checked in the backend).
-    assert set(HAND_WRITTEN_TOOLSETS.values()) == set(CORE_TOOLSETS)
+    # A toolset with no hand-written tool holds declared ones only (the backend's `test_mcp_core_tools` checks those).
+    declared_only = {"actions"}
+    assert set(HAND_WRITTEN_TOOLSETS.values()) | declared_only == set(CORE_TOOLSETS)
+    assert not declared_only & set(HAND_WRITTEN_TOOLSETS.values())
 
 
 def test_the_toolset_of_a_declared_tool_is_the_one_the_manifest_gave():

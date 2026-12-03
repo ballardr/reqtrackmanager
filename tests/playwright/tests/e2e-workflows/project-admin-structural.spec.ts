@@ -225,8 +225,24 @@ test.describe("project admin: structural rename/delete and archiving", () => {
       await page.reload();
       await selectProjectAdminGroup(page, "Workflows and phases");
 
-      // Stage order is Milestone 1(0)/Milestone 2(1).
-      await stagesSection.getByTitle("Delete this stage").nth(0).click();
+      await test.step("stages are reordered from the actions menu", async () => {
+        const orderOf = async () =>
+          ((await (await page.request.get(`http://localhost:8000/api/v1/projects/${projectId}/stages`, { headers: authHeaders })).json()) as { name: string }[])
+            .map((s) => s.name);
+        expect(await orderOf()).toEqual(["Milestone 1", "Milestone 2"]);
+        await stagesSection.getByRole("button", { name: "Actions for Milestone 2" }).click();
+        await page.getByRole("menuitem", { name: "Move up" }).click();
+        await expect(page.getByText("Stage moved.")).toBeVisible();
+        await expect.poll(orderOf).toEqual(["Milestone 2", "Milestone 1"]);
+        // The first stage cannot move up.
+        await stagesSection.getByRole("button", { name: "Actions for Milestone 2" }).click();
+        await expect(page.getByRole("menuitem", { name: "Move up" })).toBeDisabled();
+        await page.keyboard.press("Escape");
+      });
+
+      // The deletes below name each stage, so the order moved above does not matter.
+      await stagesSection.getByRole("button", { name: "Actions for Milestone 1" }).click();
+      await page.getByRole("menuitem", { name: "Delete this stage" }).click();
       await reassignTo(page, "Milestone 2");
       // The refusal is shown inside the dialog, which stays open; cancel it, and the stage is still there.
       await expect(page.getByRole("dialog").getByRole("alert")).toBeVisible();
@@ -236,8 +252,9 @@ test.describe("project admin: structural rename/delete and archiving", () => {
     });
 
     await test.step("a stage with no baseline can be deleted with reassignment", async () => {
-      // Milestone 1 (baselined, undeletable) is still nth(0); Milestone 2 is nth(1).
-      await stagesSection.getByTitle("Delete this stage").nth(1).click();
+      // Milestone 1 is baselined and stays; Milestone 2 has no baseline.
+      await stagesSection.getByRole("button", { name: "Actions for Milestone 2" }).click();
+      await page.getByRole("menuitem", { name: "Delete this stage" }).click();
       await reassignTo(page, "Milestone 1");
       await expect(page.locator('input.input[value="Milestone 2"]:not([placeholder])')).toHaveCount(0);
     });

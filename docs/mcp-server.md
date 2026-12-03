@@ -209,6 +209,8 @@ flowchart LR
     O -- "yes" --> M2["Move, audited via MCP"]
 ```
 
+**Actions and ordering.** The `actions` toolset declares (in `backend/app/services/mcp_core_action_tools.py`) tools to list action types and actions, create, edit (merging, so an omitted argument keeps its value), complete, archive and restore an action, and link, unlink or create-and-link it to a requirement. `move_requirement` (requirements toolset) reorders a requirement in its list and `move_stage` (stages toolset, `POST /projects/{id}/stages/{stage_id}/move`) reorders the stages, by `direction` or by an idempotent 1-based `position`. Each tool proxies one route, so its role, lock and open-stage rules apply unchanged.
+
 **Every required identifier can be found.** A tool's required `*_id` parameter (other than the organisation and project) names, in its description, a tool that lists it. A module declares it through `ModuleDefinition.mcp_id_sources` (or follows the `list_<records>` naming), and the manifest appends "Find it with `<tool>`." `backend/tests/test_mcp_id_discovery.py` and `mcp-server/tests/test_id_discovery.py` fail otherwise.
 
 **The other module tool sets** (Decision Management, Context & Strategy, Stakeholders & Personas, Risk Management, Traceability & Governance, Product Feedback and System Architecture, which also reads and edits elements, ports, connections and state machine diagrams) are not itemised here, because a hand-kept list and its counts drift. The authoritative, generated list is the agent skill's `module-tools.md` (see [Agent skill](#agent-skill)).

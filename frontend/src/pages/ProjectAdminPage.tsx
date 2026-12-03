@@ -70,6 +70,7 @@ import { EntitySwitcher } from "../components/EntitySwitcher";
 import { FilterPanel } from "../components/FilterPanel";
 import { CustomFieldCreateModal, type CustomFieldDraft } from "../components/CustomFieldCreateModal";
 import { Modal } from "../components/Modal";
+import { ActionMenu } from "../components/ActionMenu";
 import { StageCreateModal } from "../components/StageCreateModal";
 import { MultiSelectDropdown } from "../components/MultiSelectDropdown";
 import { ProjectGroupRolesField } from "../components/ProjectGroupRolesField";
@@ -663,6 +664,11 @@ function ProjectAdminSettings() {
     if (!(await run(() => api.post(`/api/v1/projects/${projectId}/stages`, body), "add", "{stage}"))) return false;
     reload();
     return true;
+  }
+
+  /** Moves a stage one place earlier or later in the project's stage order (failure is toasted by `run`). */
+  async function moveStageOrder(stageId: string, direction: "up" | "down") {
+    if (await run(() => api.post(`/api/v1/projects/${projectId}/stages/${stageId}/move`, { direction }), "move", "{stage}")) reload();
   }
 
   /** Moves a stage to a phase of its workflow; a closed phase first asks whether to complete its requirements. */
@@ -1484,7 +1490,7 @@ function ProjectAdminSettings() {
 
         <CollapsibleSection sectionKey="projectAdmin.stagesPhases.stages" title={strings.admin.stages} defaultCollapsed={false}>
         {stageMove.progress}
-        {stages.map((s) => {
+        {stages.map((s, index) => {
           const nameEdit = stageNameEdits[s.id] ?? s.name;
           const otherStages = stages.filter((other) => other.id !== s.id);
           return (
@@ -1508,15 +1514,18 @@ function ProjectAdminSettings() {
                 <Badge>{stagePhaseLabel(s.phase_name, s.phase_kind)}</Badge>
                 {s.review_deadline && <Badge>{strings.admin.reviewDeadline}: {new Date(s.review_deadline).toLocaleString()}</Badge>}
                 {s.completed_at && <Badge>{strings.admin.stageCompletedAt}: {new Date(s.completed_at).toLocaleDateString()}</Badge>}
-                <button
-                  className="btn btn-danger"
-                  disabled={otherStages.length === 0}
-                  title={otherStages.length === 0 ? strings.admin.deleteLastOneHint : strings.admin.deleteStage}
-                  aria-label={otherStages.length === 0 ? strings.admin.deleteLastOneHint : strings.admin.deleteStage}
-                  onClick={() => setDeletingStageId(s.id)}
-                >
-                  <Trash2 />
-                </button>
+                <ActionMenu
+                  triggerLabel={strings.admin.stageActionsFor(s.name)}
+                  items={[
+                    { label: strings.admin.moveStageUp, disabled: index === 0, onSelect: () => void moveStageOrder(s.id, "up") },
+                    { label: strings.admin.moveStageDown, disabled: index === stages.length - 1, onSelect: () => void moveStageOrder(s.id, "down") },
+                    {
+                      label: strings.admin.deleteStage, danger: true, disabled: otherStages.length === 0,
+                      title: otherStages.length === 0 ? strings.admin.deleteLastOneHint : undefined,
+                      onSelect: () => setDeletingStageId(s.id),
+                    },
+                  ]}
+                />
               </div>
               <div className="row">
                 {stageWorkflows.length > 1 && (

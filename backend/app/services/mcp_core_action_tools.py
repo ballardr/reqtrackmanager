@@ -1,0 +1,189 @@
+"""
+Module: services.mcp_core_action_tools
+
+The `actions` toolset of the MCP server, and the requirement ordering tool: declarations over the existing action,
+requirement-action link and requirement move routes (`routers.actions`, `routers.action_types`,
+`routers.requirements.actions`, `routers.requirements.core`).
+
+Responsibilities:
+- `ACTION_MCP_TOOLS`: one declaration per tool, published through `services.mcp_core_tools.CORE_MCP_TOOLS`.
+- `ACTION_MCP_GUIDANCE`: how to use them, shown in the generated reference of the agent skill.
+
+Design decisions:
+- Each tool is a verified proxy of one route, so the route's own permission, role and lock rules apply; nothing here widens
+  access. Linking and unlinking follow the route's rule that an approved requirement's actions change only through a
+  change request.
+- `update_action` merges: the route replaces every field, so the server carries the current values and an omitted argument
+  keeps its value (an explicit `null` clears the assignee or the due date).
+- Archiving is the delete: an action is never removed, so its history and links stay readable.
+
+Dependencies: `app.modules.registry` (`McpToolDefinition`), `services.mcp_core_declare`.
+"""
+
+from __future__ import annotations
+
+from app.modules.registry import McpToolDefinition
+from app.services.mcp_core_declare import body_param as _body
+from app.services.mcp_core_declare import param as _param
+from app.services.mcp_core_declare import path_param as _path
+
+_TOOLSET = "actions"
+
+_PROJECT = _path("project_id", "The project. Find it with `list_projects`.")
+_ACTION = _path("action_id", "The action. Find it with `list_actions`.")
+_REQUIREMENT = _path("requirement_id", "The requirement. Find it with `list_requirements`.")
+
+_ASSIGNEE = _body(
+    "assignee", "object",
+    'Who is to do it: {"type": "user" | "org_group" | "project_group", "id": uuid}. Find the values with `find_assignees`; '
+    "null leaves it unassigned.",
+    nullable=True,
+)
+_DUE_DATE = _body("due_date", "date", "The calendar day it is due (YYYY-MM-DD), the planner's own day; null clears it.", nullable=True)
+_ACTION_TYPE = _body(
+    "action_type_id", "uuid", "The kind of action. Find it with `list_action_types`.", required=True,
+)
+_CREATE_BODY = [
+    _body("title", "string", "A short name for the task.", required=True),
+    _body("description", "string", "What is to be done and how it is judged complete (Markdown)."),
+    _ACTION_TYPE, _ASSIGNEE, _DUE_DATE,
+]
+
+ACTION_MCP_GUIDANCE = (
+    "Actions: an action is a task (a review, a test) with its own code, owned by the project and linked to the "
+    "requirements it serves. Read the project's action types with `list_action_types`, create with `create_action` (or "
+    "`create_and_link_action` to link it at once), and record the result by sending `outcome_status` to `update_action` "
+    "(`pending`, `completed` or `failed`; completing stamps who and when). A link to a requirement that is approved is "
+    "refused (409): such a change goes through a change request. Archiving hides an action without losing its history. "
+    "`move_requirement` changes where a requirement sits in its list and is allowed only while the current stage is in "
+    "an open status."
+)
+
+ACTION_MCP_TOOLS: tuple[McpToolDefinition, ...] = (
+    McpToolDefinition(
+        name="list_action_types",
+        description=(
+            "Lists the kinds of action the project offers, in order (its own, or those of the nearest parent project when "
+            "it has none). Use an `id` as the `action_type_id` of an action."
+        ),
+        toolset=_TOOLSET, method="GET", path_template="/api/v1/projects/{project_id}/action-types", params=[_PROJECT],
+    ),
+    McpToolDefinition(
+        name="list_actions",
+        description=(
+            "Lists the project's actions with their code, type, outcome, assignee, due date and comment count. Archived "
+            "actions are left out unless `include_archived` is true."
+        ),
+        toolset=_TOOLSET, method="GET", path_template="/api/v1/projects/{project_id}/actions",
+        params=[
+            _PROJECT,
+            _param("outcome_status", "string", "query", "Only actions with this outcome: `pending`, `completed` or `failed`."),
+            _param("action_type_id", "uuid", "query", "Only actions of this kind. Find it with `list_action_types`."),
+            _param("include_archived", "boolean", "query", "True to include archived actions. Default false."),
+        ],
+    ),
+    McpToolDefinition(
+        name="get_action",
+        description="Reads one action: its code, type, title, description, outcome, assignee, due date and who completed it.",
+        toolset=_TOOLSET, method="GET", path_template="/api/v1/projects/{project_id}/actions/{action_id}",
+        params=[_PROJECT, _ACTION],
+    ),
+    McpToolDefinition(
+        name="list_action_requirements",
+        description="Lists the active requirements an action is linked to, by code and name.",
+        toolset=_TOOLSET, method="GET", path_template="/api/v1/projects/{project_id}/actions/{action_id}/requirements",
+        params=[_PROJECT, _ACTION],
+    ),
+    McpToolDefinition(
+        name="create_action",
+        description=(
+            "Creates an action that is linked to no requirement yet; use `create_and_link_action` to create and link in one "
+            "step. Needs a stakeholder, manager or administrator role."
+        ),
+        toolset=_TOOLSET, method="POST", path_template="/api/v1/projects/{project_id}/actions",
+        params=[_PROJECT, *_CREATE_BODY],
+    ),
+    McpToolDefinition(
+        name="update_action",
+        description=(
+            "Edits an action, or records its result with `outcome_status` (`pending`, `completed` or `failed`; a change "
+            "away from pending stamps who completed it and when). Needs a stakeholder, manager or administrator role."
+        ),
+        toolset=_TOOLSET, method="PATCH", merge=True, path_template="/api/v1/projects/{project_id}/actions/{action_id}",
+        params=[
+            _PROJECT, _ACTION,
+            _body("title", "string", "A short name for the task."),
+            _body("description", "string", "What is to be done and how it is judged complete (Markdown)."),
+            _body("action_type_id", "uuid", "The kind of action. Find it with `list_action_types`."),
+            _ASSIGNEE, _DUE_DATE,
+            _body("outcome_status", "string", "`pending`, `completed` or `failed`."),
+        ],
+    ),
+    McpToolDefinition(
+        name="archive_action",
+        description=(
+            "Archives an action: it leaves the default list but keeps its history and links. Answers 409 when it is already "
+            "archived. Needs the project manager role."
+        ),
+        toolset=_TOOLSET, method="POST", path_template="/api/v1/projects/{project_id}/actions/{action_id}/archive",
+        params=[_PROJECT, _ACTION],
+    ),
+    McpToolDefinition(
+        name="unarchive_action",
+        description=(
+            "Restores an archived action to the default list; an action that is not archived is left as it is. Needs the "
+            "project manager role."
+        ),
+        toolset=_TOOLSET, method="POST", path_template="/api/v1/projects/{project_id}/actions/{action_id}/unarchive",
+        params=[_PROJECT, _ACTION],
+    ),
+    McpToolDefinition(
+        name="list_requirement_actions",
+        description="Lists the actions linked to a requirement, each with the link that joins them (`link_id`).",
+        toolset=_TOOLSET, method="GET", path_template="/api/v1/projects/{project_id}/requirements/{requirement_id}/actions",
+        params=[_PROJECT, _REQUIREMENT],
+    ),
+    McpToolDefinition(
+        name="link_action_to_requirement",
+        description=(
+            "Links an existing action to a requirement. Answers 400 when they are already linked and 409 when the "
+            "requirement is approved (its actions then change only through a change request)."
+        ),
+        toolset=_TOOLSET, method="POST", path_template="/api/v1/projects/{project_id}/requirements/{requirement_id}/actions",
+        params=[_PROJECT, _REQUIREMENT, _body("action_id", "uuid", "The action to link. Find it with `list_actions`.", required=True)],
+    ),
+    McpToolDefinition(
+        name="unlink_action_from_requirement",
+        description=(
+            "Removes the link between an action and a requirement; the action itself stays. Answers 404 when they are not "
+            "linked and 409 when the requirement is approved."
+        ),
+        toolset=_TOOLSET, method="DELETE",
+        path_template="/api/v1/projects/{project_id}/requirements/{requirement_id}/actions/{action_id}",
+        params=[_PROJECT, _REQUIREMENT, _ACTION],
+    ),
+    McpToolDefinition(
+        name="create_and_link_action",
+        description=(
+            "Creates an action and links it to a requirement in one step, so a retry after a failure does not leave an "
+            "unlinked duplicate. Answers 409 when the requirement is approved."
+        ),
+        toolset=_TOOLSET, method="POST",
+        path_template="/api/v1/projects/{project_id}/requirements/{requirement_id}/actions/create-and-link",
+        params=[_PROJECT, _REQUIREMENT, *_CREATE_BODY],
+    ),
+    McpToolDefinition(
+        name="move_requirement",
+        description=(
+            "Moves a requirement one place up or down among the requirements of its component and category. Allowed only "
+            "while the current stage is in an open status (409 otherwise) and not for an archived requirement; needs a "
+            "stakeholder, manager or administrator role. This changes the order of the list, not the requirement's stage "
+            "or component."
+        ),
+        toolset="requirements", method="POST", path_template="/api/v1/projects/{project_id}/requirements/{requirement_id}/move",
+        params=[
+            _PROJECT, _REQUIREMENT,
+            _body("direction", "string", "`up` (earlier) or `down` (later).", required=True),
+        ],
+    ),
+)

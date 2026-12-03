@@ -1,0 +1,140 @@
+"""The `actions` toolset of the MCP server and the requirement move tool: every tool resolves against a real route in its
+toolset, `update_action` merges, the routes the tools call behave as their descriptions say (create, update, archive,
+link, unlink, create-and-link, the approved-requirement lock), and an archived requirement is refused a move."""
+
+from __future__ import annotations
+
+import pytest
+
+from app.services.mcp_core_tools import build_core_mcp_tool_manifest
+from tests.conftest import auth_headers, create_component_and_category, create_project
+
+ACTION_TOOLS = {
+    "list_action_types", "list_actions", "get_action", "list_action_requirements", "create_action", "update_action",
+    "archive_action", "unarchive_action", "list_requirement_actions", "link_action_to_requirement",
+    "unlink_action_from_requirement", "create_and_link_action",
+}
+
+
+def _url(project_id: str, tail: str = "") -> str:
+    return f"/api/v1/projects/{project_id}/{tail}"
+
+
+def _world(client, token, org_id, name):
+    project = create_project(client, token, org_id, name)
+    component_id, category_id = create_component_and_category(client, token, project["id"])
+    action_type = client.get(_url(project["id"], "action-types"), headers=auth_headers(token)).json()[0]
+    return project, component_id, category_id, action_type
+
+
+def _requirement(client, token, project_id, component_id, category_id, name="Requirement"):
+    resp = client.post(
+        _url(project_id, "requirements"), json={"name": name, "component_id": component_id, "category_id": category_id},
+        headers=auth_headers(token),
+    )
+    assert resp.status_code == 201, resp.text
+    return resp.json()
+
+
+def _action(client, token, project_id, action_type_id, title="Review it", **extra):
+    resp = client.post(
+        _url(project_id, "actions"), json={"title": title, "action_type_id": action_type_id, **extra}, headers=auth_headers(token),
+    )
+    assert resp.status_code == 201, resp.text
+    return resp.json()
+
+
+def test_the_action_tools_resolve_in_the_actions_toolset_and_move_requirement_in_requirements():
+    resolved = {tool.name: tool for tool in build_core_mcp_tool_manifest()}
+    assert ACTION_TOOLS <= set(resolved)
+    assert {resolved[name].toolset for name in ACTION_TOOLS} == {"actions"}
+    assert resolved["move_requirement"].toolset == "requirements" and resolved["move_requirement"].mutates
+    assert resolved["move_stage"].toolset == "stages" and resolved["move_stage"].mutates
+    reads = {name for name in ACTION_TOOLS if not resolved[name].mutates}
+    assert reads == {"list_action_types", "list_actions", "get_action", "list_action_requirements", "list_requirement_actions"}
+
+
+def test_update_action_merges_so_an_omitted_argument_keeps_its_value():
+    update = next(tool for tool in build_core_mcp_tool_manifest() if tool.name == "update_action")
+    assert set(update.merge_fields) == {"title", "description", "action_type_id", "assignee", "due_date", "outcome_status"}
+    required = {p["name"] for p in update.params if p["required"]}
+    assert required == {"project_id", "action_id"}
+    nullable = {p["name"] for p in update.params if p["nullable"]}
+    assert {"assignee", "due_date"} <= nullable
+    assert "keeps its current value" in update.description
+
+
+def test_move_tools_publish_the_direction_values():
+    tools = {tool.name: tool for tool in build_core_mcp_tool_manifest()}
+    for name in ("move_stage", "move_requirement"):
+        direction = next(p for p in tools[name].params if p["name"] == "direction")
+        assert direction.get("enum") == ["up", "down"], name
+
+
+def test_an_action_is_created_edited_completed_archived_and_restored(client, admin_token, org_id):
+    project, _, _, action_type = _world(client, admin_token, org_id, "Action lifecycle")
+    action = _action(client, admin_token, project["id"], action_type["id"], due_date="2026-12-31")
+    assert action["outcome_status"] == "pending"
+
+    edited = client.patch(
+        _url(project["id"], f"actions/{action['id']}"),
+        json={"title": "Review it again", "description": "", "action_type_id": action_type["id"], "due_date": "2026-12-31",
+              "outcome_status": "completed"},
+        headers=auth_headers(admin_token),
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["outcome_status"] == "completed" and edited.json()["completed_at"] is not None
+
+    listed = client.get(_url(project["id"], "actions?outcome_status=completed"), headers=auth_headers(admin_token)).json()
+    assert [a["id"] for a in listed] == [action["id"]]
+    assert client.post(_url(project["id"], f"actions/{action['id']}/archive"), headers=auth_headers(admin_token)).status_code == 200
+    assert client.post(_url(project["id"], f"actions/{action['id']}/archive"), headers=auth_headers(admin_token)).status_code == 409
+    assert client.get(_url(project["id"], "actions"), headers=auth_headers(admin_token)).json() == []
+    everything = client.get(_url(project["id"], "actions?include_archived=true"), headers=auth_headers(admin_token)).json()
+    assert [a["id"] for a in everything] == [action["id"]]
+    assert client.post(_url(project["id"], f"actions/{action['id']}/unarchive"), headers=auth_headers(admin_token)).status_code == 200
+
+
+def test_linking_unlinking_and_create_and_link_follow_the_documented_rules(client, admin_token, org_id):
+    project, component_id, category_id, action_type = _world(client, admin_token, org_id, "Action links")
+    requirement = _requirement(client, admin_token, project["id"], component_id, category_id)
+    base = _url(project["id"], f"requirements/{requirement['id']}/actions")
+    action = _action(client, admin_token, project["id"], action_type["id"])
+
+    assert client.post(base, json={"action_id": action["id"]}, headers=auth_headers(admin_token)).status_code == 204
+    assert client.post(base, json={"action_id": action["id"]}, headers=auth_headers(admin_token)).status_code == 400
+    assert [a["id"] for a in client.get(base, headers=auth_headers(admin_token)).json()] == [action["id"]]
+    reverse = client.get(_url(project["id"], f"actions/{action['id']}/requirements"), headers=auth_headers(admin_token)).json()
+    assert [r["id"] for r in reverse] == [requirement["id"]]
+
+    created = client.post(
+        f"{base}/create-and-link", json={"title": "Test it", "action_type_id": action_type["id"]}, headers=auth_headers(admin_token),
+    )
+    assert created.status_code == 201, created.text
+    assert len(client.get(base, headers=auth_headers(admin_token)).json()) == 2
+
+    assert client.delete(f"{base}/{action['id']}", headers=auth_headers(admin_token)).status_code == 204
+    assert client.delete(f"{base}/{action['id']}", headers=auth_headers(admin_token)).status_code == 404
+    assert client.get(_url(project["id"], f"actions/{action['id']}"), headers=auth_headers(admin_token)).status_code == 200
+
+
+def test_an_action_type_of_another_project_is_refused_on_create_and_link(client, admin_token, org_id):
+    project, component_id, category_id, _ = _world(client, admin_token, org_id, "Action type scope")
+    _, _, _, foreign_type = _world(client, admin_token, org_id, "Action type elsewhere")
+    requirement = _requirement(client, admin_token, project["id"], component_id, category_id)
+    resp = client.post(
+        _url(project["id"], f"requirements/{requirement['id']}/actions/create-and-link"),
+        json={"title": "Wrong type", "action_type_id": foreign_type["id"]}, headers=auth_headers(admin_token),
+    )
+    assert resp.status_code == 400
+
+
+@pytest.mark.parametrize("direction", ["up", "down"])
+def test_an_archived_requirement_is_refused_a_move_not_a_server_error(client, admin_token, org_id, direction):
+    project, component_id, category_id, _ = _world(client, admin_token, org_id, f"Move archived {direction}")
+    requirement = _requirement(client, admin_token, project["id"], component_id, category_id)
+    assert client.delete(_url(project["id"], f"requirements/{requirement['id']}"), headers=auth_headers(admin_token)).status_code in (200, 204)
+    resp = client.post(
+        _url(project["id"], f"requirements/{requirement['id']}/move"), json={"direction": direction}, headers=auth_headers(admin_token),
+    )
+    assert resp.status_code == 409 and "archived" in resp.json()["detail"]

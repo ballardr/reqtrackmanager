@@ -30,6 +30,7 @@ from app.schemas.project import (
     ProjectStageCreate,
     ProjectStageOut,
     ProjectStageUpdate,
+    StageMove,
     StageReviewDeadlineSet,
     StageReviewResponseCreate,
     StageReviewResponseOut,
@@ -49,6 +50,7 @@ from app.services.rbac import (
     require_project_manage_or,
     require_project_view,
 )
+from app.services.stage_order import list_stages_in_order, move_stage_order, next_sort_order
 from app.services.stage_usage import stage_usage_preview, stages_in_use
 from app.services.stage_workflows import (
     PhaseMoves,
@@ -157,9 +159,8 @@ def create_stage(
     """
     if stage_name_taken(db, project.id, payload.name):
         raise HTTPException(status.HTTP_409_CONFLICT, "A stage with this name already exists.")
-    count = len(db.scalars(select(ProjectStage.id).where(ProjectStage.project_id == project.id)).all())
     workflow = _usable_workflow(db, project, payload.workflow_id) if payload.workflow_id else default_workflow(db, project)
-    stage = new_stage(db, project, payload.name, count, workflow=workflow)
+    stage = new_stage(db, project, payload.name, next_sort_order(db, project.id), workflow=workflow)
     log_event(db, entity_type="project_stage", entity_id=stage.id, action="created",
               actor_id=current_user.id, project_id=project.id)
     _notify_stage_transition(db, project, stage, current_user.id)
@@ -170,9 +171,30 @@ def create_stage(
 
 @router.get("/{project_id}/stages", response_model=list[ProjectStageOut])
 def list_stages(project_id: UUID, current_user: User = Depends(require_project_view), db: Session = Depends(get_db)):
-    return _stages_out(db, list(db.scalars(
-        select(ProjectStage).where(ProjectStage.project_id == project_id).order_by(ProjectStage.sort_order)
-    ).all()), current_user)
+    return _stages_out(db, list_stages_in_order(db, project_id), current_user)
+
+
+@router.post("/{project_id}/stages/{stage_id}/move", response_model=list[ProjectStageOut])
+def move_stage_in_order(
+    project_id: UUID, stage_id: UUID, payload: StageMove,
+    project: Project = Depends(require_project_manage), current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Moves a stage earlier or later in the project's stage order, one place (`direction`) or to a 1-based `position`,
+    and returns every stage in its new order. Only the order changes; a stage in any status can be moved. A move that
+    leaves the order as it was records nothing.
+
+    Raises:
+        HTTPException: 404 if the stage is not in the project; 400 if `position` is beyond the last stage.
+    """
+    stages, moved = move_stage_order(db, project.id, stage_id, direction=payload.direction, position=payload.position)
+    if moved:
+        log_event(db, entity_type="project_stage", entity_id=stage_id, action="reordered", actor_id=current_user.id,
+                  project_id=project.id, organization_id=project.organization_id,
+                  detail={"direction": payload.direction, "position": payload.position,
+                          "new_position": next(i for i, s in enumerate(stages, 1) if s.id == stage_id)})
+    db.commit()
+    return _stages_out(db, stages, current_user)
 
 
 @router.get("/{project_id}/stage-usage", response_model=StageUsageOut)

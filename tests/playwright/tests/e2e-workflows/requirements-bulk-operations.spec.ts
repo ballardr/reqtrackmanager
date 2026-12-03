@@ -125,13 +125,12 @@ test.describe("requirements list: bulk operations", () => {
       // Scoping first.
       await page.getByRole("link", { name: "Project admin", exact: true }).click();
       await selectProjectAdminGroup(page, "Workflows and phases");
-      const deleteButtons = page.getByRole("button", { name: "Delete this stage" });
-      const targetDeleteButton = deleteButtons.last();
-      await targetDeleteButton.click();
+      await page.getByRole("button", { name: `Actions for ${stageName}` }).click();
+      await page.getByRole("menuitem", { name: "Delete this stage" }).click();
       const dialog = page.getByRole("dialog");
       await dialog.getByRole("combobox", { name: "Reassign existing items to" }).selectOption({ label: "Scoping" });
       await dialog.getByRole("button", { name: "Confirm delete" }).click();
-      await expect(page.getByRole("button", { name: "Delete this stage" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: `Actions for ${stageName}` })).toHaveCount(0);
     });
   });
 });
