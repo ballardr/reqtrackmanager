@@ -128,6 +128,7 @@ def clone_project(
         exempt_from_org_link_lock=source.exempt_from_org_link_lock,
         terminology=dict(source.terminology),
         requirement_aliases=source.requirement_aliases,
+        member_role_visibility=source.member_role_visibility,
         nav_label_overrides=dict(source.nav_label_overrides or {}),
         overview_widgets=copy.deepcopy(source.overview_widgets),
         status_id=get_default_project_status_id(db, source.organization_id),

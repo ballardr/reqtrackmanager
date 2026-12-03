@@ -1,4 +1,5 @@
 import { useMutation } from "../hooks/useMutation";
+import { useProjectSettingsAccess } from "../hooks/useProjectSettingsAccess";
 import { usePhaseMove } from "../hooks/usePhaseMove";
 import { Download, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -52,6 +53,8 @@ import { ProjectRequirementTypesPanel } from "../components/RequirementTypesPane
 import { RecordCodePrefixPanel } from "../components/RecordCodePrefixPanel";
 import { StructurePanel } from "../components/StructurePanel";
 import { ProjectLifecyclesPanel } from "../components/ProjectLifecyclesPanel";
+import { MemberRoleVisibilitySettingsPanel } from "../components/MemberRoleVisibilitySettingsPanel";
+import { ProjectSettingsViewer } from "../components/ProjectSettingsViewer";
 import { RequirementAliasSettingsPanel } from "../components/RequirementAliasSettingsPanel";
 import { PhaseSchedulePanel } from "../components/PhaseSchedulePanel";
 import { GroupInUseDialog } from "../components/GroupInUseDialog";
@@ -148,7 +151,7 @@ const PROJECT_ADMIN_GROUP_KEYS: CoreProjectAdminGroupKey[] = [
  * stages/approval (C-G-08, C-G-10), components and categories with ordering (C-G-07, C-E-01/C-E-02), project-scoped action
  * types (project-scoped like custom fields, `docs/decisions.md`) and project groups (C-U-11).
  */
-export function ProjectAdminPage() {
+function ProjectAdminSettings() {
   const run = useMutation();
   const strings = useStrings();
   const { projectId, group: groupParam, section: sectionParam } = useParams<{ projectId: string; group?: string; section?: string }>();
@@ -1668,6 +1671,10 @@ export function ProjectAdminPage() {
       {activeGroup === "members" && (
       <div className="stack">
         <div className="card stack">
+          <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{strings.memberRoleVisibility.heading}</h2>
+          {projectId && <MemberRoleVisibilitySettingsPanel scope={{ kind: "project", projectId }} />}
+        </div>
+        <div className="card stack">
           <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap" }}>
             <div className="stack" style={{ gap: "0.15rem" }}>
               <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{strings.admin.effectiveMembers}</h2>
@@ -2200,4 +2207,19 @@ export function ProjectAdminPage() {
       </ResourceMenu>
     </div>
   );
+}
+
+/**
+ * The project's settings page. A person who manages the project gets the full administration (`ProjectAdminSettings`);
+ * anyone else who can view it gets `ProjectSettingsViewer`, which holds only the members' roles the project's setting
+ * discloses. A setting that cannot be read leaves the full page, which the server still limits to what the caller may do.
+ */
+export function ProjectAdminPage() {
+  const { projectId } = useParams<{ projectId: string }>();
+  const access = useProjectSettingsAccess(projectId);
+  if (!access.loaded) return <Spinner />;
+  if (projectId && access.settings && !access.settings.can_manage) {
+    return <ProjectSettingsViewer projectId={projectId} canSeeRoles={access.settings.can_see_roles} />;
+  }
+  return <ProjectAdminSettings />;
 }

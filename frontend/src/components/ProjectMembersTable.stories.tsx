@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { MemoryRouter } from "react-router-dom";
 import { expect, fn, userEvent, within } from "storybook/test";
 
+import type { MemberRole } from "../api/memberRoleVisibility";
 import type { EffectiveMember, ModuleRoleDefinition, OrgGroupProjectRoleSummary, PendingInvite } from "../api/types";
 import { expectTooltip, reasonTarget } from "../testing/tooltips";
 import { expectStressStable, stressText } from "../testing/stressFixtures";
@@ -633,6 +634,66 @@ export const LongText: Story = {
             required_by: ["Safety critical"], locked_roles: ["stakeholder"], module_roles: [],
             custom_roles: [{ id: "role-1", name: stressText(long, "Link editor") }],
           }]}
+        />
+      )}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await expectStressStable(canvasElement);
+  },
+};
+
+const VIEWER_MEMBERS: MemberRole[] = [
+  { user_id: "u-alex", display_name: "Alex Morgan", handle: "morgana", is_service_account: false, effective_role: "project_manager", roles: ["project_manager", "member"], module_roles: [] },
+  {
+    user_id: "u-priya", display_name: "Priya Shah", handle: "shahp", is_service_account: false, effective_role: "stakeholder", roles: ["stakeholder", "member"],
+    module_roles: [{ module_key: "compliance", role_key: "compliance_officer" }],
+  },
+  { user_id: "u-bot", display_name: "Build bot", handle: null, is_service_account: true, effective_role: "member", roles: ["member"], module_roles: [] },
+];
+const VIEWER_MODULE_ROLES: ModuleRoleDefinition[] = [{ module_key: "compliance", role_key: "compliance_officer", name: "Compliance officer", description: "" }];
+
+/** The read-only mode a viewer sees: name, handle and roles only, with no email, source, invites or controls. */
+export const ReadOnlyMembersShowNamesHandlesAndRoles: Story = {
+  args: { readOnlyMembers: VIEWER_MEMBERS, availableModuleRoles: VIEWER_MODULE_ROLES },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText("Alex Morgan")).toBeInTheDocument();
+    await expect(canvas.getByText("@morgana")).toBeInTheDocument();
+    await expect(canvas.getByText("Project manager, Member")).toBeInTheDocument();
+    await expect(canvas.getByText("Stakeholder, Member, Compliance officer")).toBeInTheDocument();
+    await expect(canvas.getByText("Service")).toBeInTheDocument();
+    await expect(canvas.queryByRole("columnheader", { name: /Email/ })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("columnheader", { name: /Source/ })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("checkbox", { name: /Show invited/ })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: /roles/i })).not.toBeInTheDocument();
+  },
+};
+
+export const ReadOnlyMembersSearchByHandleAndFilterByRole: Story = {
+  args: { readOnlyMembers: VIEWER_MEMBERS, availableModuleRoles: VIEWER_MODULE_ROLES },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(await canvas.findByRole("textbox", { name: "Search by name or handle" }), "@shah");
+    await expect(canvas.getByText("Priya Shah")).toBeInTheDocument();
+    await expect(canvas.queryByText("Alex Morgan")).not.toBeInTheDocument();
+  },
+};
+
+/** Long names, handles and role names keep the read-only columns aligned. */
+export const ReadOnlyMembersLongText: Story = {
+  render: (args) => (
+    <TextStress
+      width={760}
+      render={(long) => (
+        <ProjectMembersTable
+          {...args}
+          ariaLabel={long ? "Members, long" : "Members, short"}
+          readOnlyMembers={[
+            { ...VIEWER_MEMBERS[0], display_name: stressText(long, "Alex Morgan"), handle: stressText(long, "morgana", "word") },
+            { ...VIEWER_MEMBERS[1], display_name: stressText(long, "Priya Shah") },
+          ]}
+          availableModuleRoles={[{ ...VIEWER_MODULE_ROLES[0], name: stressText(long, "Compliance officer") }]}
         />
       )}
     />

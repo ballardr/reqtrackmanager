@@ -627,6 +627,14 @@ def set_project_nav_labels(headers: dict, project_id: str, names: dict[str, str]
     return r.json()
 
 
+def set_member_role_visibility(headers: dict, project_id: str, visibility: str | None) -> dict:
+    """Sets who may see the project's members' roles (`managers` or `members`; `None` follows the organisation), so the
+    manual-demo dataset shows a project whose viewers read the members' roles in its settings."""
+    r = httpx.put(f"{BASE}/projects/{project_id}/member-role-visibility", json={"visibility": visibility}, headers=headers, timeout=30)
+    r.raise_for_status()
+    return r.json()
+
+
 def add_overview_widgets(headers: dict, project_id: str, widgets: list[dict]) -> dict:
     """Puts widgets ahead of the built-in overview layout (Customise overview), so the manual-demo dataset shows a
     configured gauge and a filtered record count beside the standard tiles and charts."""
@@ -3407,6 +3415,9 @@ def main() -> None:
     set_project_terminology(h_pm, drone["id"], {"stage": "Phase", "requirement": "Spec", "change_request": "ECR"})
     # A renamed navigation entry (its name shows in the navigation and as the page title).
     set_project_nav_labels(h_pm, drone["id"], {"reviews-due": "Scheduled reviews"})
+    # Viewers of this project read its members' roles in the project settings; every other project keeps the default
+    # (project managers only).
+    set_member_role_visibility(h_pm, drone["id"], "members")
     # A configured overview: a gauge on how much is complete (warning below 50%, critical below 25%), a count of the
     # Avionics requirements named by component prefix, and a text note.
     add_overview_widgets(h_pm, drone["id"], [

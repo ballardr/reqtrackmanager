@@ -3,8 +3,10 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 import { page } from "vitest/browser";
 
 import { api } from "../api/client";
+import type { ProjectMemberRoleVisibility } from "../api/memberRoleVisibility";
 import type { ClientConfig, ModuleNavEntry, Organization, Project, ProjectListItem, PublicPolicy, ServerAccess, ServerSettings, SystemVersion } from "../api/types";
 import { ThemeProvider } from "../context/ThemeContext";
+import { buildProjectVisibility } from "../testing/memberRoleVisibilityFixtures";
 import { roundButtonViolations } from "../testing/roundButtons";
 import { buildProject, buildPublicPolicy, buildUser, withAuth, withRouter, withStatefulAuth } from "../testing/storybook-helpers";
 import { Layout } from "./Layout";
@@ -54,6 +56,7 @@ const SERVER_ADMIN_ACCESS: ServerAccess = {
 function mockLayoutApis(
   clientConfig: ClientConfig = DEFAULT_CLIENT_CONFIG, enabledModules: ModuleNavEntry[] = [], stagesInUse: boolean | null = true, reviewsDue = 0,
   serverAccess: ServerAccess = NO_SERVER_ACCESS, publishedPolicies: PublicPolicy[] = [], headerTitle = SERVER_SETTINGS.default_header_title,
+  projectSettingsAccess: ProjectMemberRoleVisibility | null = null,
 ) {
   // `useHasReviewsDue` reads one row of the personal reviews-due list; its total decides whether the entry shows.
   spyOn(api, "getPage").mockImplementation(async (path: string): Promise<never> => {
@@ -83,6 +86,8 @@ function mockLayoutApis(
     // Compliance's `globalNavItems` contribution (`ComplianceGlobalNavLink.tsx`) fetches this for every signed-in
     // user through `Layout.tsx`'s generic module-nav mechanism, and the mock intercepts every `api.get`. `false`
     // leaves the nav-rail assertions unaffected; visibility is covered by `ComplianceGlobalNavLink.stories.tsx`.
+    // `useProjectSettingsAccess`: null leaves the read failing, which keeps the settings entry.
+    if (path === `/api/v1/projects/${PROJECT.id}/member-role-visibility` && projectSettingsAccess) return projectSettingsAccess;
     if (path === "/api/v1/compliance/nav-visibility") return { visible: false, status_organization_ids: [] };
     throw new Error(`unmocked path in Layout story: ${path}`);
   });
@@ -395,6 +400,36 @@ export const HidesNavEntriesOfDisabledSubComponents: Story = {
     const order = ["Requirements due for review", "Alpha", "Gamma", "Project history", "Project admin"].map((name) => names.indexOf(name));
     await expect(order.every((index) => index >= 0)).toBe(true);
     await expect(order).toEqual([...order].sort((a, b) => a - b));
+  },
+};
+
+/** The settings entry is for someone who manages the project or may read its members' roles; a viewer with neither does not see it. */
+export const LeavesOutProjectAdminForAViewerWhoCannotSeeRoles: Story = {
+  decorators: [withAuth(buildUser({ display_name: "Alex Morgan" })), withRouter(`/projects/${PROJECT.id}/requirements`)],
+  beforeEach: () => {
+    mockLayoutApis(
+      DEFAULT_CLIENT_CONFIG, [], true, 0, NO_SERVER_ACCESS, [], SERVER_SETTINGS.default_header_title,
+      buildProjectVisibility({ can_manage: false, can_see_roles: false }),
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("link", { name: "Project history" });
+    await waitFor(() => expect(canvas.queryByRole("link", { name: "Project admin" })).not.toBeInTheDocument());
+  },
+};
+
+/** A viewer who may read the members' roles keeps the entry. */
+export const KeepsProjectAdminForAViewerWhoSeesRoles: Story = {
+  decorators: [withAuth(buildUser({ display_name: "Alex Morgan" })), withRouter(`/projects/${PROJECT.id}/requirements`)],
+  beforeEach: () => {
+    mockLayoutApis(
+      DEFAULT_CLIENT_CONFIG, [], true, 0, NO_SERVER_ACCESS, [], SERVER_SETTINGS.default_header_title,
+      buildProjectVisibility({ can_manage: false, can_see_roles: true }),
+    );
+  },
+  play: async ({ canvasElement }) => {
+    await expect(await within(canvasElement).findByRole("link", { name: "Project admin" })).toBeInTheDocument();
   },
 };
 

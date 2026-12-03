@@ -202,6 +202,10 @@ Another name for a [condition](#condition-guard) on a transition.
 
 A short name, such as `@vanbergj`, unique within an organisation, that identifies a member where a person is chosen and in member lists. It is generated from the person's name by the organisation's rule, can be changed by the person or an administrator, and is never given to anyone else once it has been used. See [Administering an organisation: Handles](../workflows/administering-an-organisation.md#handles).
 
+#### Member role visibility
+
+The setting that decides whether everyone who can view a project, or only its project managers, can see members' effective roles. A project follows its parent project, then the organisation, until it sets its own value, and an organisation can limit every project to project managers. See [Administering a project: Who can see members' roles](../workflows/administering-a-project.md#who-can-see-members-roles).
+
 #### Imported person
 
 A named record standing in for someone an import bundle names who is not a member of the importing organisation. It cannot sign in or hold access, shows an **Imported** badge, and keeps only a display name. See [Zip export/import](../core-features/zip-export-import.md#imported-people).

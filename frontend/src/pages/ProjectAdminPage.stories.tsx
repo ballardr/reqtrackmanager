@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { ApiError, api } from "../api/client";
+import type { MemberRole, ProjectMemberRoleVisibility } from "../api/memberRoleVisibility";
 import type {
   ActionTypeDefinition,
   Category,
@@ -37,6 +38,7 @@ import {
   openAddDialog,
   buildRequirementTypes,
 } from "../testing/storybook-helpers";
+import { buildMemberRoles, buildProjectVisibility } from "../testing/memberRoleVisibilityFixtures";
 import { requiredCaptions } from "../testing/requiredMarkers";
 import { buildLayoutSummary } from "../testing/reportLayoutFixtures";
 import { buildUsage, buildVocabulary } from "../testing/tagsFixtures";
@@ -88,6 +90,9 @@ function mockProjectAdminApis(
     organization?: Organization;
     stages?: ProjectStage[];
     categories?: Category[];
+    // The "Who can see members' roles" setting and what it allows the caller (`can_manage: false` is the read-only view).
+    memberRoleVisibility?: ProjectMemberRoleVisibility;
+    memberRoles?: MemberRole[];
   } = {}
 ) {
   const groupsForThisStory = overrides.groups ?? groups;
@@ -110,6 +115,8 @@ function mockProjectAdminApis(
     // Checked before the "/orgs/" + "/groups"/"/users" branches below,
     // which this bare org-detail path doesn't match (no further segment).
     if (path === `/api/v1/orgs/${project.organization_id}`) return organization;
+    if (path.endsWith("/member-role-visibility")) return overrides.memberRoleVisibility ?? buildProjectVisibility();
+    if (path.endsWith("/member-roles")) return overrides.memberRoles ?? buildMemberRoles();
     if (path.endsWith("/requirement-types")) return buildRequirementTypes();
     if (path.endsWith("/stage-workflows")) return [buildStageWorkflow()];
     if (path.endsWith("/stage-workflows/hidden")) return [];
@@ -930,6 +937,37 @@ export const GroupsTabDeleteGroupRequiresConfirmation: Story = {
 const pendingInvitePending: PendingInvite = {
   id: "pi1", email: "waiting@example.com", role: "member", status: "pending",
   created_at: "2026-08-20T10:00:00Z", expires_at: "2026-09-03T10:00:00Z",
+};
+
+/** A manager sees the "Who can see members' roles" setting above the members table. */
+export const MembersTabOffersTheRoleVisibilitySetting: Story = {
+  beforeEach: () => mockProjectAdminApis(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("link", { name: "Members" }));
+    await expect(await canvas.findByRole("heading", { name: "Who can see members' roles" })).toBeInTheDocument();
+    await expect(await canvas.findByRole("combobox", { name: /Members' roles are visible to/ })).toHaveValue("inherit");
+  },
+};
+
+/** Someone who views the project but cannot manage it sees only the members' roles, and only when the setting allows it. */
+export const AViewerSeesOnlyTheMembersWhenTheSettingAllowsIt: Story = {
+  beforeEach: () => mockProjectAdminApis({
+    memberRoleVisibility: buildProjectVisibility({ can_manage: false, can_see_roles: true, visibility: "members" }),
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText("Priya Shah")).toBeInTheDocument();
+    await expect(canvas.queryByRole("link", { name: "Structure" })).not.toBeInTheDocument();
+    await expect(canvas.queryByLabelText("Name")).not.toBeInTheDocument();
+  },
+};
+
+export const AViewerIsToldWhenOnlyManagersSeeRoles: Story = {
+  beforeEach: () => mockProjectAdminApis({ memberRoleVisibility: buildProjectVisibility({ can_manage: false, can_see_roles: false }) }),
+  play: async ({ canvasElement }) => {
+    await expect(await within(canvasElement).findByText(/visible to project managers only/)).toBeInTheDocument();
+  },
 };
 
 export const MembersTabShowsEffectiveMembersWithProvenance: Story = {

@@ -18,14 +18,11 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.deps import get_current_user, used_personal_access_token
 from app.models.enums import OrgRole, ProjectRole
-from app.models.module_role import UserModuleRole
 from app.models.organization import Organization, OrgGroup
 from app.models.project import FavoriteProject, OrgGroupProjectRole, Project, ProjectMemberSource, ProjectStage, UserProjectRole
 from app.models.stage_workflow import StageWorkflowPhase
 from app.models.user import User
-from app.modules.registry import list_enabled_module_roles
 from app.routers.projects.core import _accessible_project_ids
-from app.schemas.org import ModuleRoleGrantOut
 from app.schemas.project import (
     EffectiveMemberOut,
     MaterializeResultOut,
@@ -36,7 +33,7 @@ from app.schemas.project import (
     ProjectMemberSourceOut,
 )
 from app.schemas.project_scope import ProjectScopeOptionsOut
-from app.services import handles, managed_grants
+from app.services import handles, managed_grants, member_role_visibility
 from app.services.audit import log_event
 from app.services.project_hierarchy import get_ancestor_chain
 from app.services.project_scope import scope_options
@@ -334,24 +331,7 @@ def get_effective_members(
             project_name_cache[pid] = p.name if p is not None else ""
         return project_name_cache[pid] or None
 
-    # This project's module-contributed role grants, filtered to currently enabled modules (see
-    # `ModuleRoleGrantOut`; filter, don't delete), computed once for the response and attached per member below.
-    enabled_project_role_keys = {
-        (module_key, role.role_key)
-        for module_key, role in list_enabled_module_roles(db, project.organization_id, "project")
-    }
-    module_roles_by_user: dict[UUID, list[ModuleRoleGrantOut]] = {}
-    if enabled_project_role_keys:
-        module_role_rows = db.execute(
-            select(UserModuleRole.user_id, UserModuleRole.module_key, UserModuleRole.role_key).where(
-                UserModuleRole.project_id == project_id
-            ).order_by(UserModuleRole.module_key, UserModuleRole.role_key)
-        ).all()
-        for user_id, module_key, role_key in module_role_rows:
-            if (module_key, role_key) in enabled_project_role_keys:
-                module_roles_by_user.setdefault(user_id, []).append(
-                    ModuleRoleGrantOut(module_key=module_key, role_key=role_key)
-                )
+    module_roles_by_user = member_role_visibility.module_roles_by_user(db, project)
 
     handle_of = handles.visible_handles(db, project.organization_id, provenance.keys())
     out: list[EffectiveMemberOut] = []
@@ -362,14 +342,7 @@ def get_effective_members(
         effective_roles = get_effective_project_roles(db, user_id, project_id)
         if not effective_roles:
             continue
-        if ProjectRole.PROJECT_MANAGER in effective_roles:
-            effective_role = ProjectRole.PROJECT_MANAGER
-        elif ProjectRole.PROJECT_ADMINISTRATOR in effective_roles:
-            effective_role = ProjectRole.PROJECT_ADMINISTRATOR
-        elif ProjectRole.STAKEHOLDER in effective_roles:
-            effective_role = ProjectRole.STAKEHOLDER
-        else:
-            effective_role = ProjectRole.MEMBER
+        effective_role = member_role_visibility.ranked_roles(effective_roles)[0]
         out.append(
             EffectiveMemberOut(
                 user_id=user_id, display_name=user.display_name, handle=handle_of.get(user_id), email=user.email,

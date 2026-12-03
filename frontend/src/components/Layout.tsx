@@ -16,6 +16,7 @@ import { useHasReviewsDue } from "../hooks/useHasReviewsDue";
 import { useNarrowViewport } from "../hooks/useNarrowViewport";
 import { useServerAccess } from "../hooks/useServerAccess";
 import { useProjectEnabledModules } from "../hooks/useProjectEnabledModules";
+import { useProjectSettingsAccess } from "../hooks/useProjectSettingsAccess";
 import { useProjectStageUsage } from "../hooks/useProjectStageUsage";
 import { useUiPreference } from "../hooks/useUiPreference";
 import { resolveNavIcon } from "../modules/navIcons";
@@ -98,6 +99,9 @@ function LayoutShell({ children }: { children: ReactNode }) {
   const projectMatch = location.pathname.match(/^\/projects\/([^/]+)/);
   const projectId = projectMatch ? projectMatch[1] : null;
   const { modules: enabledModules } = useProjectEnabledModules(projectId);
+  // The settings entry is for someone who manages the project or may read its members' roles; an unread setting keeps it.
+  const settingsAccess = useProjectSettingsAccess(projectId ?? undefined).settings;
+  const showProjectSettings = !settingsAccess || settingsAccess.can_manage || settingsAccess.can_see_roles;
   // Project status has content once the project uses its stages, or when a module adds a tab to it. Both are offered
   // only to a person the server answers about the project's stages, which takes a role in the project.
   const stageUsage = useProjectStageUsage(projectId);
@@ -168,7 +172,9 @@ function LayoutShell({ children }: { children: ReactNode }) {
           ? [{ key: "stage-phases", to: `/projects/${projectId}/stage-phases`, label: navLabel(`/projects/${projectId}/stage-phases`, strings.stagePhases.title), icon: <Layers size={16} />, help: statusHelp }]
           : []),
         { key: "history", to: `/projects/${projectId}/history`, label: navLabel(`/projects/${projectId}/history`, strings.history.title), icon: <History size={16} /> },
-        { key: "admin", to: `/projects/${projectId}/admin`, label: navLabel(`/projects/${projectId}/admin`, strings.nav.admin), icon: <Settings size={16} /> },
+        ...(showProjectSettings
+          ? [{ key: "admin", to: `/projects/${projectId}/admin`, label: navLabel(`/projects/${projectId}/admin`, strings.nav.admin), icon: <Settings size={16} /> }]
+          : []),
       ]
     : [];
 

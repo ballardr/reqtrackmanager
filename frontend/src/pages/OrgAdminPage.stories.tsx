@@ -66,6 +66,17 @@ const PLATFORM_BRANDING = {
   email_footer_address: "1 Platform Way", org_label_singular: null, org_label_plural: null,
 };
 
+/** Answers every POST with no body, except the handle rule preview the Users section reads on load, which is a list. */
+function mockPostWithoutBody() {
+  return spyOn(api, "post").mockImplementation(async (path: string) => (path.endsWith("/handles/preview") ? [] : undefined) as never);
+}
+
+/** The paths posted to so far, leaving out the handle rule preview the Users section reads on load. */
+function postsOtherThanHandlePreview(): string[] {
+  const calls = (api.post as unknown as { mock: { calls: string[][] } }).mock.calls;
+  return calls.map((call) => call[0]).filter((path) => !path.endsWith("/handles/preview"));
+}
+
 function mockOrgAdminApis(overrides: {
   scim?: { enabled: boolean; token_prefix: string | null };
   advanced?: OrgAdvancedSettings; sso?: OrgSsoConfig; org?: Organization;
@@ -120,6 +131,7 @@ function mockOrgAdminApis(overrides: {
     if (path.includes("/imported-people")) return { retention_days: null, people: [] };
     if (path.includes("/groups/duplicate-names")) return overrides.duplicateGroupNames ?? [];
     if (path.includes("/handles/settings")) return buildHandleSettings();
+    if (path.endsWith("/member-role-visibility")) return { visibility: "managers", enforced: false };
     if (path.includes("/groups")) return orgGroups;
     if (path.includes("/resources")) return [];
     if (path.includes("archived=false")) return [];
@@ -235,7 +247,7 @@ export const SettingsMenuNoLongerListsReportsOrTags: Story = {
 export const UsersSectionAndCreateUser: Story = {
   beforeEach: () => {
     mockOrgAdminApis();
-    spyOn(api, "post").mockResolvedValue(undefined);
+    mockPostWithoutBody();
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -398,7 +410,7 @@ export const IncludeArchivedFilterAsksForArchivedAccounts: Story = {
 export const NewUserOpensModalAndCreates: Story = {
   beforeEach: () => {
     mockOrgAdminApis();
-    spyOn(api, "post").mockResolvedValue(undefined);
+    mockPostWithoutBody();
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -433,7 +445,7 @@ export const NewUserOpensModalAndCreates: Story = {
 export const NewUserModalCancel: Story = {
   beforeEach: () => {
     mockOrgAdminApis();
-    spyOn(api, "post").mockResolvedValue(undefined);
+    mockPostWithoutBody();
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -448,7 +460,7 @@ export const NewUserModalCancel: Story = {
     await userEvent.click(within(document.body).getByRole("button", { name: "Discard changes" }));
 
     await expect(within(document.body).queryByRole("dialog")).not.toBeInTheDocument();
-    await expect(api.post).not.toHaveBeenCalled();
+    await expect(postsOtherThanHandlePreview()).toEqual([]);
   },
 };
 
@@ -456,7 +468,7 @@ export const NewUserModalCancel: Story = {
 export const NewUserModalRoleSelect: Story = {
   beforeEach: () => {
     mockOrgAdminApis();
-    spyOn(api, "post").mockResolvedValue(undefined);
+    mockPostWithoutBody();
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -492,7 +504,7 @@ const secondOrgUser: OrgUser = {
 export const UsersSectionGrantAndRevokeRole: Story = {
   beforeEach: () => {
     mockOrgAdminApis({ users: [orgUser, secondOrgUser] });
-    spyOn(api, "post").mockResolvedValue(undefined);
+    mockPostWithoutBody();
     spyOn(api, "delete").mockResolvedValue(undefined);
   },
   play: async ({ canvasElement }) => {
@@ -543,7 +555,7 @@ export const UsersSectionModuleRoleGrantAndRevoke: Story = {
         { module_key: "compliance", role_key: "compliance_officer", name: "Compliance Officer", description: "Assesses projects." },
       ],
     });
-    spyOn(api, "post").mockResolvedValue(undefined);
+    mockPostWithoutBody();
     spyOn(api, "delete").mockResolvedValue(undefined);
   },
   play: async ({ canvasElement }) => {
@@ -615,7 +627,7 @@ export const UsersActionsMenuConsolidatesViewAndLock: Story = {
 export const UsersActionsMenuSendsAPasswordResetLink: Story = {
   beforeEach: () => {
     mockOrgAdminApis({ users: [orgUser, secondOrgUser] });
-    spyOn(api, "post").mockResolvedValue(undefined);
+    mockPostWithoutBody();
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -690,7 +702,7 @@ export const UsersActionsMenuRemoveFromOrg: Story = {
 export const UsersActionsMenuAddToGroup: Story = {
   beforeEach: () => {
     mockOrgAdminApis({ users: [orgUser, secondOrgUser] });
-    spyOn(api, "post").mockResolvedValue(undefined);
+    mockPostWithoutBody();
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -712,7 +724,7 @@ export const UsersActionsMenuAddToGroup: Story = {
 export const InviteUserOpensModalAndCreates: Story = {
   beforeEach: () => {
     mockOrgAdminApis();
-    spyOn(api, "post").mockResolvedValue(undefined);
+    mockPostWithoutBody();
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -752,7 +764,7 @@ export const InviteUserOpensModalAndCreates: Story = {
 export const InviteUserModalCancel: Story = {
   beforeEach: () => {
     mockOrgAdminApis();
-    spyOn(api, "post").mockResolvedValue(undefined);
+    mockPostWithoutBody();
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -767,7 +779,7 @@ export const InviteUserModalCancel: Story = {
     await userEvent.click(within(document.body).getByRole("button", { name: "Discard changes" }));
 
     await expect(within(document.body).queryByRole("dialog")).not.toBeInTheDocument();
-    await expect(api.post).not.toHaveBeenCalled();
+    await expect(postsOtherThanHandlePreview()).toEqual([]);
   },
 };
 
@@ -1119,7 +1131,7 @@ export const DisabledOrgServerAdminCanReEnable: Story = {
       if (path === `/api/v1/orgs/${ORG_ID}`) return org;
       throw new ApiError(403, "This organisation is disabled.");
     });
-    spyOn(api, "post").mockResolvedValue(undefined);
+    mockPostWithoutBody();
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -1139,7 +1151,7 @@ export const DisabledOrgEntitySwitcherOffersOtherOrgs: Story = {
       if (path === "/api/v1/orgs?mine=true") return [org, { ...org, id: "org-2", name: "Globex Corporation" }];
       throw new ApiError(403, "This organisation is disabled.");
     });
-    spyOn(api, "post").mockResolvedValue(undefined);
+    mockPostWithoutBody();
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -1504,7 +1516,7 @@ export const AdvancedSettingsTestEmailNoSmtpConfigured: Story = {
 export const AdvancedSettingsTestEmailSend: Story = {
   beforeEach: () => {
     mockOrgAdminApis({ advanced: { ...advanced, smtp_host: "smtp.example.com", smtp_port: 587 } });
-    spyOn(api, "post").mockResolvedValue(undefined);
+    mockPostWithoutBody();
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -1745,7 +1757,7 @@ export const GroupsSectionShowsMembers: Story = {
 export const GroupsSectionNestGroup: Story = {
   beforeEach: () => {
     mockOrgAdminApis();
-    spyOn(api, "post").mockResolvedValue(undefined);
+    mockPostWithoutBody();
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -1774,7 +1786,7 @@ export const GroupsSectionNestGroup: Story = {
 export const GroupsSectionCreateGroupViaModal: Story = {
   beforeEach: () => {
     mockOrgAdminApis();
-    spyOn(api, "post").mockResolvedValue(undefined);
+    mockPostWithoutBody();
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -1817,7 +1829,7 @@ const onePat: OrgPersonalAccessToken = {
 export const PatsSectionRevokeOneConfirms: Story = {
   beforeEach: () => {
     mockOrgAdminApis({ pats: [onePat] });
-    spyOn(api, "post").mockResolvedValue(undefined);
+    mockPostWithoutBody();
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -1836,7 +1848,7 @@ export const PatsSectionRevokeOneConfirms: Story = {
 export const PatsSectionRevokeOneCancelled: Story = {
   beforeEach: () => {
     mockOrgAdminApis({ pats: [onePat] });
-    spyOn(api, "post").mockResolvedValue(undefined);
+    mockPostWithoutBody();
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -1856,7 +1868,7 @@ export const PatsSectionRevokeOneCancelled: Story = {
 export const ProjectStatusesAddAndReorder: Story = {
   beforeEach: () => {
     mockOrgAdminApis();
-    spyOn(api, "post").mockResolvedValue(undefined);
+    mockPostWithoutBody();
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -1908,7 +1920,7 @@ export const ProjectStatusesDeleteInUseOpensDialog: Story = {
 export const LinkTypesAddAndRename: Story = {
   beforeEach: () => {
     mockOrgAdminApis();
-    spyOn(api, "post").mockResolvedValue(undefined);
+    mockPostWithoutBody();
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -2374,7 +2386,7 @@ export const UsersSectionCustomRoleGrantAndRevoke: Story = {
       users: [orgUser, { ...secondOrgUser, custom_roles: [{ custom_role_id: "role-1", name: "Reviewer" }] }],
       customRoles: [fixtureCustomRole],
     });
-    spyOn(api, "post").mockResolvedValue(undefined);
+    mockPostWithoutBody();
     spyOn(api, "delete").mockResolvedValue(undefined);
   },
   play: async ({ canvasElement }) => {
@@ -2421,7 +2433,7 @@ export const RoleManagementEntityScopedGrantAndRevoke: Story = {
       customRoles: [fixtureStandardScopedRole],
       entityScopes: [fixtureEntityScopeStandard],
     });
-    spyOn(api, "post").mockResolvedValue(undefined);
+    mockPostWithoutBody();
     spyOn(api, "delete").mockResolvedValue(undefined);
   },
   play: async ({ canvasElement }) => {
@@ -2580,6 +2592,18 @@ export const ProjectsAndWorkflowAreSeparateGroups: Story = {
     await userEvent.click(canvas.getByRole("link", { name: /^Projects$/ }));
     await expect(await canvas.findByRole("heading", { name: "Project statuses" })).toBeInTheDocument();
     await expect(canvas.queryByRole("heading", { name: "Stage workflows" })).toBeNull();
+  },
+};
+
+/** The Projects group holds the organisation's default for who can see members' roles, with the option to enforce it. */
+export const ProjectsGroupOffersTheMemberRoleVisibilitySetting: Story = {
+  beforeEach: () => mockOrgAdminApis(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("link", { name: /^Projects$/ }));
+    await expect(await canvas.findByRole("heading", { name: "Who can see members' roles" })).toBeInTheDocument();
+    await expect(await canvas.findByRole("combobox", { name: /Members' roles are visible to/ })).toHaveValue("managers");
+    await expect(canvas.getByRole("switch", { name: /Limit every project to project managers/ })).not.toBeChecked();
   },
 };
 

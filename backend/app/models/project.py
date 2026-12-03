@@ -151,6 +151,11 @@ class Project(UUIDPKMixin, TimestampMixin, Base):
     # inherits the nearest ancestor's setting, else the organisation's (services.requirement_aliases.resolve_mode).
     requirement_aliases: Mapped[str | None] = mapped_column(String(10), nullable=True)
 
+    # Who may see members' effective roles in this project: "managers" (project managers and administrators, and organisation
+    # administrators) or "members" (everyone who can view the project). NULL inherits the nearest ancestor's setting, else the
+    # organisation's (services.member_role_visibility.resolve); an organisation that enforces "managers" overrides both.
+    member_role_visibility: Mapped[str | None] = mapped_column(String(10), nullable=True)
+
     # Whether each component follows its own workflow per stage: "on" or "off". NULL inherits the
     # nearest ancestor's setting, else "off" (services.component_stages.resolve_mode); off leaves the
     # project stage as the only phase.

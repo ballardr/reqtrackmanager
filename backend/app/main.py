@@ -50,6 +50,7 @@ from app.routers import (
     files,
     health,
     lifecycles,
+    member_role_visibility,
     nav_labels,
     notifications,
     org_dashboards,
@@ -446,6 +447,8 @@ app.include_router(lifecycles.project_router)
 app.include_router(project_definitions.router)
 app.include_router(approval_separation.org_router)
 app.include_router(approval_separation.project_router)
+app.include_router(member_role_visibility.org_router)
+app.include_router(member_role_visibility.project_router)
 app.include_router(requirement_aliases.org_router)
 app.include_router(requirement_aliases.project_router)
 app.include_router(code_prefixes.org_router)

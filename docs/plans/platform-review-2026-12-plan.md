@@ -6,7 +6,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 
 ## Status / Resume Here
 
-5 / 28 phases complete.
+6 / 28 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
@@ -15,7 +15,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 | 3 | MCP: transport and proxy | Redirect to plain HTTP, sign-in page URL, documented nginx block | [x] |
 | 4 | People: organisation-unique handles | Name fields and a generation rule per organisation; can be turned off | [x] |
 | T | Review: query ordering in tests and code | Every multi-row query has an `ORDER BY`; flaky-test cause; a check script guards it | [x] |
-| 5 | People: member role visibility | Project setting; an organisation can enforce the limit | [ ] |
+| 5 | People: member role visibility | Project setting; an organisation can enforce the limit | [x] |
 | 5b | People: delegated group managers | Organisation and project groups | [ ] |
 | 5c | People: group change audit and history | Closes gaps in what is recorded today | [ ] |
 | 5d | People: person hover card | Name, handle and what role visibility allows, on hover or focus | [ ] |
@@ -239,7 +239,7 @@ Every phase: tests as listed, plus the standing checklist.
   - Project setting with an organisation default, resolved as D20; the organisation can enforce managers only, which a project cannot override.
   - Names, handles and effective roles only: no email address and no grant history, which stay with the managers' screen.
   - The same rule for the screen, the API and MCP. The MCP server gets no rights of its own.
-  - A read-only members list for viewers where allowed, so the setting is visible in the product.
+  - A read-only members list for viewers where allowed, so the setting is visible in the product: it is the project settings page for a person who cannot manage the project, drawn by the same members table in read-only mode (**Decided by: User**).
   - The setting travels in both bundles and template projects.
 - **Policy:** access control; identify, verify, remediate review; update the policy.
 - **Tests:** each level and the enforced case, inheritance through nested projects, tokens limited to projects, no email in the response; Storybook and Playwright.

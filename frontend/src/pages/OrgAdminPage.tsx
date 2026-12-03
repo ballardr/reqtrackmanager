@@ -100,6 +100,7 @@ import { ProjectCodePolicyPanel } from "../components/ProjectCodePolicyPanel";
 import { OrgExternalSystemsPanel } from "../components/ExternalSystemsPanels";
 import { OrgRequirementTypesPanel } from "../components/RequirementTypesPanels";
 import { RecordCodePrefixPanel } from "../components/RecordCodePrefixPanel";
+import { MemberRoleVisibilitySettingsPanel } from "../components/MemberRoleVisibilitySettingsPanel";
 import { RequirementAliasSettingsPanel } from "../components/RequirementAliasSettingsPanel";
 import type { ResourceMenuGroupDef } from "../components/ResourceMenu";
 import { ResourceMenu } from "../components/ResourceMenu";
@@ -2501,6 +2502,10 @@ export function OrgAdminPage() {
 
             <CollapsibleSection sectionKey="orgAdmin.recordCodePrefixes" title={strings.codePrefixes.heading}>
               <RecordCodePrefixPanel scope={{ kind: "organization", organizationId: org.id }} />
+            </CollapsibleSection>
+
+            <CollapsibleSection sectionKey="orgAdmin.memberRoleVisibility" title={strings.memberRoleVisibility.heading}>
+              <MemberRoleVisibilitySettingsPanel scope={{ kind: "organization", organizationId: org.id }} />
             </CollapsibleSection>
 
             <CollapsibleSection sectionKey="orgAdmin.requirementAliases" title={strings.requirementAliases.settings.heading}>

@@ -59,6 +59,7 @@ from app.services import (
     handles,
     lifecycles,
     managed_grants,
+    member_role_visibility,
     nav_labels,
     org_dashboards,
     org_group_names,
@@ -308,6 +309,7 @@ def _write_org_bundle(db: Session, org: Organization, exported_by: User, zf: zip
         # How project codes are formed and shown; the codes themselves are numbered afresh on import.
         "project_code_policy": org.project_code_policy, "enforce_code_everywhere": org.enforce_code_everywhere,
         "requirement_aliases": org.requirement_aliases,
+        **member_role_visibility.export_organization(org),
         "handles_enabled": org.handles_enabled, "handles_self_service": org.handles_self_service, "handle_rule": org.handle_rule,
         # Reference only — never re-applied on import (see module docstring).
         "source_sso_enabled": org.sso_enabled, "source_sso_only": org.sso_only,
@@ -727,6 +729,7 @@ def import_org_bundle(
     warnings = BundleImportWarnings()
     file_bytes_by_ref = resolve_bundle_files(db, None, file_bytes_by_ref, skip_files=skip_files, warn=warnings.add)
 
+    imported_visibility = member_role_visibility.import_organization_values(data)
     org = Organization(
         name=name if name else data.get("name", "Imported Organisation"),
         accent_color_hex=_hex_or_none(data.get("accent_color_hex")), header_title=data.get("header_title"),
@@ -742,6 +745,7 @@ def import_org_bundle(
         project_code_policy=_imported_code_policy(data.get("project_code_policy"), warnings),
         enforce_code_everywhere=bool(data.get("enforce_code_everywhere", False)),
         requirement_aliases=data.get("requirement_aliases") if data.get("requirement_aliases") in ALIAS_MODES else "allowed",
+        member_role_visibility=imported_visibility[0], member_role_visibility_enforced=imported_visibility[1],
         handles_enabled=bool(data.get("handles_enabled", True)),
         handles_self_service=bool(data.get("handles_self_service", True)),
         handle_rule=_imported_handle_rule(data.get("handle_rule")),

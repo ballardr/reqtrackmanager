@@ -149,6 +149,10 @@ class Organization(UUIDPKMixin, TimestampMixin, Base):
     requirement_aliases: Mapped[str] = mapped_column(String(10), default="allowed", server_default=text("'allowed'"))
     nav_label_overrides: Mapped[dict[str, str]] = mapped_column(JSONB, default=dict, server_default=text("'{}'::jsonb"))
     overview_widgets: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
+    #: Who may see members' effective roles in the organisation's projects unless a project sets its own: "managers" or "members".
+    member_role_visibility: Mapped[str] = mapped_column(String(10), default="managers", server_default=text("'managers'"))
+    #: Whether every project is limited to "managers", whatever the project or its ancestors set.
+    member_role_visibility_enforced: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     #: Whether people's handles are shown and searchable in this organisation. They are generated and kept either way.
     handles_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
     #: Whether members may change their own handle; off leaves that to organisation administrators.
