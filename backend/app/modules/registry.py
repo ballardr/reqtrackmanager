@@ -450,6 +450,9 @@ class McpToolDefinition:
             `merge` nor `replaces` must leave an omitted field unchanged in the route itself.
         merge_path: The `GET` path that reads the record, when it is not the tool's own path; it may use only the
             tool's path parameters.
+        toolset: The core toolset a core tool belongs to (a key of `mcp-server/toolsets.py`); a connection can ask for
+            the toolsets it needs. A module tool does not declare one: the manifest gives it its module's key, so a
+            module cannot place a tool in a core toolset or another module's.
     """
 
     name: str
@@ -460,6 +463,7 @@ class McpToolDefinition:
     merge: bool = False
     merge_path: str | None = None
     replaces: bool = False
+    toolset: str = ""
 
 
 @dataclass(frozen=True)
@@ -479,6 +483,9 @@ class ResolvedMcpTool:
     `merge_path` and `merge_fields` are set only for a merging tool (`McpToolDefinition.merge`): the `GET` path of the
     record and the request fields the record also holds, which the MCP server carries over from the record's current
     state before applying the caller's arguments.
+
+    `toolset` is the group a connection can select the tool by: the declaring module's key, or the core toolset a core
+    tool declares.
     """
 
     name: str
@@ -489,6 +496,7 @@ class ResolvedMcpTool:
     params: list[dict]
     merge_path: str = ""
     merge_fields: tuple[str, ...] = ()
+    toolset: str = ""
 
 
 @dataclass(frozen=True)
@@ -701,6 +709,7 @@ def _response_field_names(route: object) -> set[str] | None:
 
 def resolve_mcp_tool(
     tool: McpToolDefinition, full_name: str, owner: str, routes_by_path_and_method: dict[tuple[str, str], object],
+    toolset: str,
 ) -> ResolvedMcpTool | None:
     """Verifies one declared MCP tool against the routes it may target and resolves it.
 
@@ -709,6 +718,7 @@ def resolve_mcp_tool(
         full_name: The name the tool is published under.
         owner: The module key, or `"core"`, used in log lines.
         routes_by_path_and_method: The routes the tool may target, keyed by full path and upper-case method.
+        toolset: The toolset the tool is published in: the module key, or a core tool's declared toolset.
 
     Returns:
         The resolved tool, or `None` (logged) when its route is missing, is an approval action, lacks the read a merge
@@ -804,7 +814,7 @@ def resolve_mcp_tool(
             description=_described(tool),
             method=declared_method,
             path_template=tool.path_template, mutates=declared_method != "GET",
-            params=valid_params, merge_path=merge_path, merge_fields=merge_fields,
+            params=valid_params, merge_path=merge_path, merge_fields=merge_fields, toolset=toolset,
         )
     )
 
@@ -953,7 +963,7 @@ def build_mcp_tool_manifest() -> list[ResolvedMcpTool]:
                 )
                 continue
 
-            resolved_tool = resolve_mcp_tool(tool, full_name, definition.key, routes_by_path_and_method)
+            resolved_tool = resolve_mcp_tool(tool, full_name, definition.key, routes_by_path_and_method, definition.key)
             if resolved_tool is not None:
                 resolved.append(resolved_tool)
         _apply_id_sources(definition, resolved[first_of_module:])

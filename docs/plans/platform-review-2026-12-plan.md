@@ -6,7 +6,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 
 ## Status / Resume Here
 
-11 / 28 phases complete.
+12 / 28 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
@@ -21,7 +21,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 | 5d | People: person hover card | Name, handle and what role visibility allows, on hover or focus | [x] |
 | 6 | MCP: missing lookups, Decision drafting, response size | | [x] |
 | 7 | MCP: read how a project is configured | | [x] |
-| 8 | MCP: toolset filtering | | [ ] |
+| 8 | MCP: toolset filtering | | [x] |
 | 9 | MCP: stages, workflows and component phases | Includes the approval gate on stage moves | [ ] |
 | 10 | MCP: actions and ordering; stage reorder | | [ ] |
 | 11 | Diagrams: drawn anchors are kept | | [ ] |
@@ -337,6 +337,7 @@ Every phase: tests as listed, plus the standing checklist.
 - **Outcome:** a connection can ask for the toolsets it needs.
 - **Scope:** `X-Reqtrack-Toolsets` header and `?toolsets=` option; core tools grouped (projects, requirements, changes, reports, stages, actions) and one toolset per module; tools of modules disabled for the connection's default organisation or project are omitted. Filtering is visibility only: the backend's authorisation is unchanged. Document how to choose.
 - **Tests:** lists per option; a hidden tool cannot be called; two concurrent sessions do not affect each other (the manifest cache is shared).
+- **Built:** `mcp-server/toolsets.py` (registry, rules) and `toolset_filter.py` (middleware); `toolset` on each manifest entry. The lookups (`projects`) are always included (**Decided by: User**); `access` (permissions and roles) is added to the planned groups. A new core tool declares its `toolset`; phase 9 adds to `stages` and phase 10 adds the `actions` toolset with its first tool. See `docs/decisions.md`, "Phase 8: MCP toolset filtering".
 
 ### 9. MCP: stages, workflows and component phases
 
@@ -357,6 +358,7 @@ Every phase: tests as listed, plus the standing checklist.
 - **Risk addressed:** work items kept outside the system, and a stage order that cannot be corrected.
 - **Outcome:** actions and ordering are manageable through MCP; stages can be reordered everywhere.
 - **Scope:** create, list, read, update, archive and unarchive actions; link, unlink, create-and-link; move a requirement; **new** stage move (REST, the stage settings screen, MCP).
+- **Toolset:** the action tools declare `toolset="actions"`, a new core toolset in `mcp-server/toolsets.py` (phase 8).
 - **Tests:** backend per route; Storybook and Playwright for stage reordering.
 
 ### 11. Diagrams: drawn anchors are kept

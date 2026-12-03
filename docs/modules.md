@@ -4115,6 +4115,10 @@ page's own session/DOM already has, with no sandbox.
 
 ## 6. Module-contributed MCP tools
 
+Every module tool belongs to the toolset named by its module key, set by the manifest and never declared, so a connection
+can ask for a module's tools by name (`X-Reqtrack-Toolsets: decisions`, see [docs/mcp-server.md](mcp-server.md#toolsets)).
+`McpToolDefinition.toolset` is for core tools only and names a core toolset.
+
 A module can also register its own tools for `mcp-server/` — the same
 server AI assistants (Claude Code, Copilot, etc.) already use to read and
 (in write mode) author requirement content, described in full in

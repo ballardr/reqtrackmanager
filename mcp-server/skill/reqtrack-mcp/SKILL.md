@@ -32,6 +32,10 @@ list_organizations -> list_projects -> (project_id) -> list_requirements / list_
 - Projects can be nested. A child project may inherit definitions such as action types and decision types from its nearest ancestor, so a project with no rows of its own is not necessarily unconfigured.
 - A module tool on a project or organisation where that module is disabled returns an error. Do not retry; tell the user.
 
+## Toolsets
+
+A connection can be set up to list only some tools: the person adds `X-Reqtrack-Toolsets: requirements,changes` (or `?toolsets=requirements,changes` on the MCP address). The lookups (`projects`: organisations, projects, the caller, people, configuration) are always included. Core toolsets: `projects`, `requirements`, `changes`, `reports`, `stages`, `access`; every module is a toolset named by its key (for example `decisions`). Each tool in the references names its toolset. If a tool you need is not listed, or a call says it is not available on this connection, it is outside the connection's toolsets: tell the person which toolset to add, and do not look for another route. A module that is off for the connection's default project or organisation is not listed either.
+
 ## Reading requirements
 
 | Goal | Tool |

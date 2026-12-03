@@ -179,6 +179,7 @@ class ModuleMcpToolOut(BaseModel):
     params: list[dict[str, Any]]
     merge_path: str = ""
     merge_fields: list[str] = []
+    toolset: str = ""
 
 
 def _losses(
@@ -526,7 +527,7 @@ def list_module_mcp_tools(current_user: User = Depends(get_current_user)):
         ModuleMcpToolOut(
             name=tool.name, description=tool.description, method=tool.method,
             path_template=tool.path_template, mutates=tool.mutates, params=tool.params,
-            merge_path=tool.merge_path, merge_fields=list(tool.merge_fields),
+            merge_path=tool.merge_path, merge_fields=list(tool.merge_fields), toolset=tool.toolset,
         )
         for tool in [*build_core_mcp_tool_manifest(), *build_mcp_tool_manifest()]
     ]

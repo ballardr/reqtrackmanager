@@ -5,7 +5,10 @@ out, and the identifier-source rules (`mcp_id_sources`, the `list_<records>` nam
 
 from __future__ import annotations
 
+import importlib.util
+import sys
 from dataclasses import replace
+from pathlib import Path
 
 from app.modules import registry
 from app.modules.registry import McpToolDefinition, ModuleDefinition, ResolvedMcpTool, build_mcp_tool_manifest
@@ -50,6 +53,41 @@ def test_the_manifest_endpoint_serves_core_tools_before_module_tools(client, adm
 def test_core_tool_names_are_never_prefixed_by_a_module_key():
     for tool in build_core_mcp_tool_manifest():
         assert not any(tool.name.startswith(f"{key}_") for key in registry.get_module_registry())
+
+
+def _core_toolsets() -> dict:
+    """`CORE_TOOLSETS` of the MCP server, read from its file (it is a separate deployable, not an importable package)."""
+    path = Path(__file__).resolve().parents[2] / "mcp-server" / "toolsets.py"
+    spec = importlib.util.spec_from_file_location("mcp_server_toolsets", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # a dataclass resolves its annotations through its module
+    spec.loader.exec_module(module)
+    return dict(module.CORE_TOOLSETS)
+
+
+def test_every_core_tool_names_a_toolset_the_mcp_server_knows():
+    toolsets = _core_toolsets()
+    assert all(tool.toolset in toolsets for tool in CORE_MCP_TOOLS), [t.name for t in CORE_MCP_TOOLS if t.toolset not in toolsets]
+    assert {tool.name: tool.toolset for tool in build_core_mcp_tool_manifest()}["find_assignees"] == "projects"
+
+
+def test_a_module_tool_is_in_the_toolset_named_by_its_module_key_and_never_a_core_one():
+    toolsets = _core_toolsets()
+    manifest = build_mcp_tool_manifest()
+    assert manifest
+    for tool in manifest:
+        assert tool.name.startswith(f"{tool.toolset}_"), tool.name
+        assert tool.toolset in registry.get_module_registry()
+    assert not set(registry.get_module_registry()) & set(toolsets), "a module key must not equal a core toolset"
+
+
+def test_the_manifest_endpoint_carries_each_tools_toolset(client, admin_token):
+    resp = client.get("/api/v1/system/modules/mcp-tools", headers=auth_headers(admin_token))
+    by_name = {entry["name"]: entry["toolset"] for entry in resp.json()}
+    assert by_name["get_project_configuration"] == "projects" and by_name["list_organization_resources"] == "requirements"
+    assert by_name["decisions_list_decisions"] == "decisions"
+    assert all(by_name.values())
 
 
 def _definition(**fields) -> ModuleDefinition:

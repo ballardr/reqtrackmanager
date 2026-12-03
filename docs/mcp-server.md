@@ -107,6 +107,38 @@ Every approval/decision/completion performed through one of these three tools is
 
 Two optional, non-sensitive HTTP headers on the MCP connection — `X-Default-Organization-Id` / `X-Default-Project-Id` — let a client permanently scoped to one organisation or project (e.g. a deployment dedicated to a single team) omit `organization_id`/`project_id` from every tool call. When a tool call doesn't name one explicitly, the configured default is used instead; if neither is given, the tool fails with a clear error telling you to pass one explicitly or configure a default. Set them the same way you set `Authorization` — as headers in your MCP client's configuration (see the client setup sections below).
 
+## Toolsets
+
+Every connected AI loads every tool definition it is offered, which costs tokens on each session, can exceed a client's tool-count limit and makes tool choice harder. A connection can ask for the toolsets it needs: the `X-Reqtrack-Toolsets` header (a comma-separated list) or, for a client that cannot set headers, the `toolsets` option on the address (`/mcp?toolsets=requirements,changes`). The header wins when both are given. With neither, every tool the caller may use is listed, as before.
+
+```mermaid
+flowchart LR
+    R["tools/list or tools/call<br/>(header or ?toolsets=)"] --> V{"Name known?"}
+    V -- "no" --> E["Error listing the<br/>available toolsets"]
+    V -- "yes" --> S["Keep: selected toolsets<br/>+ always-on lookups"]
+    S --> M{"Default scope set and<br/>module off there?"}
+    M -- "yes" --> H["Omit that module's tools"]
+    M -- "no" --> L["Listed (list) or run (call)"]
+    H --> L
+```
+
+| Toolset | Holds |
+| --- | --- |
+| `projects` | Organisations, projects, the caller, people lookups and project configuration. Always included once any toolset is chosen. |
+| `requirements` | Requirements with their components, categories, types, tags, links, external references, comments and history; record search; reviews due; notifications; organisation resources |
+| `changes` | Change requests with their comments, tasks and votes |
+| `reports` | Report layouts, packs and snippets; running and exporting reports |
+| `stages` | Project stages |
+| `access` | Permissions and custom roles |
+| a module's key (for example `decisions`) | Every tool of that module |
+
+`all`, an empty value or no setting selects everything. A name that is not a toolset is an error that lists the valid names (so a misspelling does not silently hide tools); module names are checked once the server has read the module list. Names ignore case and surrounding spaces.
+
+- **Visibility only.** Filtering shortens the list and refuses a call to a tool outside the selection; the backend's authorisation is unchanged, so it is never a protection. A person who needs a tool outside the selection adds its toolset to the connection.
+- **Modules that are off.** When the connection sets `X-Default-Project-Id` (else `X-Default-Organization-Id`), the tools of a module that is off there are omitted, whether or not a selection is made. If the module state cannot be read, nothing is hidden.
+- **Concurrent sessions.** The selection is read from each request and kept in no shared state, so two connections with different selections do not affect each other. The module state is cached for 60 seconds per default scope and per caller.
+- **Choosing.** Start with the toolsets for the task (for example `requirements,reports` to read and report on a project, `changes` for change review) and add module keys for the modules the team uses. A reverse proxy forwards the header unchanged (it contains no underscore).
+
 ## Module-contributed tools
 
 Beyond the hand-written tools above, a backend module (plans/completed/compliance-module-plan.md Phase 4) can declare its own tools that this server registers automatically, without any module-specific code living in this file. See [docs/modules.md](modules.md#6-module-contributed-mcp-tools) for the full design writeup aimed at someone building a module; this section covers only what a deployment operator or an MCP client needs to know.

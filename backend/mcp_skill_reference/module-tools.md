@@ -7,6 +7,7 @@ with how to use its tools (workflow, lifecycle, gated tools), then lists every t
 `<module_key>_<tool>`; a core tool declared in the manifest has no prefix. A tool only works when its module is enabled for the
 organisation or project, and the caller still needs that module's own role.
 Tools marked **write** are registered only when the server runs in write mode.
+A connection can ask for toolsets (see SKILL.md): a module's toolset is its key, a core tool names its own.
 Parameters marked `*` are required; `in` shows where the value is sent.
 
 ## Core tools declared in the manifest
@@ -21,11 +22,15 @@ Configuration: `get_project_configuration` reads how a project is set up (stages
 
 Says who the caller is in an organisation: the identifier, display name and handle. Use the identifier when a record's owner or assignee is the caller.
 
+Toolset: `projects`
+
 Parameters: `organization_id*` (uuid, in path)
 
 #### `get_project_configuration` (read)
 
 Reads how a project is configured: its effective settings, as they apply after inheritance from parent projects and the organisation and after hidden organisation defaults are left out. Name the `sections` you need, for example `stages`, `types`, `lifecycles`, `approvals`, `code_prefixes`, `link_types`, `modules`, `my_roles`; omit it to read every section you may read. A section you may not read is listed in `withheld` with the reason, and `available` lists every section of the project with its name and whether you can read it. Sections of a module appear only while that module is on, as `<module>.<section>` (for example `decisions.decision_types`). Read only: it never contains a secret or an integration setting. Use it before creating a record, to choose a type, a status, a required custom field or a link type the project accepts.
+
+Toolset: `projects`
 
 Parameters: `project_id*` (uuid, in path), `sections` (string, in query)
 
@@ -33,17 +38,23 @@ Parameters: `project_id*` (uuid, in path), `sections` (string, in query)
 
 Lists an organisation's shared resource files, the files a record can link to (for example as evidence).
 
+Toolset: `requirements`
+
 Parameters: `organization_id*` (uuid, in path)
 
 #### `find_assignees` (read)
 
 Finds the users, organisation groups and project groups that a record of the project accepts as an owner, assignee or decision maker. Each result has a `type` (`user`, `org_group` or `project_group`) and an `id`: pass them as the principal of the field. Search by name, handle or email address; no email address is returned. A person's project roles are included only when the project lets the caller read them. When two results look alike, ask the person which one is meant instead of choosing.
 
+Toolset: `projects`
+
 Parameters: `project_id*` (uuid, in path), `q` (string, in query), `limit` (integer, in query)
 
 #### `list_project_members` (read)
 
 Lists the project's members with their effective roles, and its groups with their roles and members. When the project limits the member list to project managers and the caller is not one, `members` is null and `members_withheld` is true; the groups are still listed.
+
+Toolset: `projects`
 
 Parameters: `project_id*` (uuid, in path), `q` (string, in query), `limit` (integer, in query), `offset` (integer, in query)
 

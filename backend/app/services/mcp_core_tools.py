@@ -7,6 +7,7 @@ published through the same manifest (`GET /api/v1/system/modules/mcp-tools`) as 
 Responsibilities:
 - `CORE_MCP_TOOLS`: the declarations. A name is never prefixed and never equals a module tool's or a hand-written tool's name
   (`backend/tests/test_mcp_core_tools.py`).
+- Each declaration names its `toolset`, a key of `mcp-server/toolsets.py` (`backend/tests/test_mcp_core_tools.py`).
 - `build_core_mcp_tool_manifest`: resolves each against the application's own routes (`registry.resolve_mcp_tool`), so a
   tool whose route does not exist, resolves to an approval action or carries an unknown parameter type is left out and logged.
 
@@ -54,6 +55,7 @@ CORE_MCP_TOOLS: tuple[McpToolDefinition, ...] = (
             "Says who the caller is in an organisation: the identifier, display name and handle. Use the identifier "
             "when a record's owner or assignee is the caller."
         ),
+        toolset="projects",
         method="GET",
         path_template="/api/v1/orgs/{organization_id}/people/me",
         params=[_ORGANIZATION],
@@ -70,6 +72,7 @@ CORE_MCP_TOOLS: tuple[McpToolDefinition, ...] = (
             "Read only: it never contains a secret or an integration setting. Use it before creating a record, to choose a "
             "type, a status, a required custom field or a link type the project accepts."
         ),
+        toolset="projects",
         method="GET",
         path_template="/api/v1/projects/{project_id}/configuration",
         params=[
@@ -81,6 +84,7 @@ CORE_MCP_TOOLS: tuple[McpToolDefinition, ...] = (
     McpToolDefinition(
         name="list_organization_resources",
         description="Lists an organisation's shared resource files, the files a record can link to (for example as evidence).",
+        toolset="requirements",
         method="GET",
         path_template="/api/v1/orgs/{organization_id}/resources",
         params=[_ORGANIZATION],
@@ -94,6 +98,7 @@ CORE_MCP_TOOLS: tuple[McpToolDefinition, ...] = (
             "A person's project roles are included only when the project lets the caller read them. When two results look "
             "alike, ask the person which one is meant instead of choosing."
         ),
+        toolset="projects",
         method="GET",
         path_template="/api/v1/projects/{project_id}/people/assignees",
         params=[
@@ -111,6 +116,7 @@ CORE_MCP_TOOLS: tuple[McpToolDefinition, ...] = (
             "project limits the member list to project managers and the caller is not one, `members` is null and "
             "`members_withheld` is true; the groups are still listed."
         ),
+        toolset="projects",
         method="GET",
         path_template="/api/v1/projects/{project_id}/people",
         params=[
@@ -143,7 +149,7 @@ def build_core_mcp_tool_manifest() -> list[ResolvedMcpTool]:
             routes[(path, method.upper())] = route
     resolved: list[ResolvedMcpTool] = []
     for tool in CORE_MCP_TOOLS:
-        item = resolve_mcp_tool(tool, tool.name, "core", routes)
+        item = resolve_mcp_tool(tool, tool.name, "core", routes, tool.toolset)
         if item is not None:
             resolved.append(item)
     return resolved

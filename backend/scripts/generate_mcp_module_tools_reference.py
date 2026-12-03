@@ -35,6 +35,7 @@ with how to use its tools (workflow, lifecycle, gated tools), then lists every t
 `<module_key>_<tool>`; a core tool declared in the manifest has no prefix. A tool only works when its module is enabled for the
 organisation or project, and the caller still needs that module's own role.
 Tools marked **write** are registered only when the server runs in write mode.
+A connection can ask for toolsets (see SKILL.md): a module's toolset is its key, a core tool names its own.
 Parameters marked `*` are required; `in` shows where the value is sent.
 """
 
@@ -48,6 +49,8 @@ def _render_tool(tool) -> list[str]:
     """The reference lines of one tool: its name and kind, its first paragraph and its parameters."""
     kind = "write" if tool.mutates else "read"
     lines = [f"#### `{tool.name}` ({kind})\n", f"{_first_sentence_block(tool.description)}\n"]
+    if not tool.name.startswith(f"{tool.toolset}_"):
+        lines.append(f"Toolset: `{tool.toolset}`\n")  # a module tool's toolset is the module key in its heading
     if tool.params:
         params = ", ".join(
             f"`{p['name']}{'*' if p.get('required') else ''}` ({p.get('type', 'string')}, in {p.get('in', 'query')})"
