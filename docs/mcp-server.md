@@ -195,6 +195,20 @@ The first three, plus both Phase 11 tools, take `organization_id` as a required 
 
 **Reading a project's configuration.** `get_project_configuration` (`GET /projects/{id}/configuration`, `sections` a comma-separated list) returns the effective settings of a project in one call: general settings, parent project, modules, the caller's roles, components and categories, stages and workflows (with statuses), types and custom fields, lifecycles, approval separation, code prefixes, link types, scoring, terminology, tags and external systems, plus a section for each module that is on (`<module>.<section>`, declared through `ModuleDefinition.configuration_sections`). A section the caller may not read is named in `withheld` with the reason; `available` lists every section. It never returns a secret or an integration setting and changes nothing. See `docs/modules.md` §4l24.
 
+**Stages, workflows and component statuses.** The `stages` toolset declares (in `backend/app/services/mcp_core_stage_tools.py`) tools to create, update, delete and preview stages (`get_stage_usage`), move a stage or a component's track to another status (`set_stage_status`, `set_component_stage_status`), manage project and organisation workflows, turn component statuses on, change a component's track and read or set the status schedule. Over MCP, a move that approves or completes (it enters a locked or a closed status, or leaves a locked one) needs the organisation's and the project's AI-approval opt-in, like the approval tools; the check is in the REST route, comes after the permission check and is recorded as `detail.via = "mcp"`. A create that names an existing stage, component or category answers 409.
+
+```mermaid
+flowchart LR
+    T["set_stage_status /<br/>set_component_stage_status"] --> R["REST transition route"]
+    R --> P{"Caller may move?"}
+    P -- "no" --> F["403 (uniform)"]
+    P -- "yes" --> G{"MCP channel and<br/>locked/closed move?"}
+    G -- "no" --> M["Move"]
+    G -- "yes" --> O{"Organisation and project<br/>opted in?"}
+    O -- "no" --> F2["403 AI approval not enabled"]
+    O -- "yes" --> M2["Move, audited via MCP"]
+```
+
 **Every required identifier can be found.** A tool's required `*_id` parameter (other than the organisation and project) names, in its description, a tool that lists it. A module declares it through `ModuleDefinition.mcp_id_sources` (or follows the `list_<records>` naming), and the manifest appends "Find it with `<tool>`." `backend/tests/test_mcp_id_discovery.py` and `mcp-server/tests/test_id_discovery.py` fail otherwise.
 
 **The other module tool sets** (Decision Management, Context & Strategy, Stakeholders & Personas, Risk Management, Traceability & Governance, Product Feedback and System Architecture, which also reads and edits elements, ports, connections and state machine diagrams) are not itemised here, because a hand-kept list and its counts drift. The authoritative, generated list is the agent skill's `module-tools.md` (see [Agent skill](#agent-skill)).

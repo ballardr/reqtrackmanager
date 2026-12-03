@@ -20,7 +20,7 @@ from tests.conftest import auth_headers
 def test_every_declared_core_tool_resolves_against_a_route():
     resolved = {tool.name: tool for tool in build_core_mcp_tool_manifest()}
     assert set(resolved) == {tool.name for tool in CORE_MCP_TOOLS}
-    assert all(not tool.mutates for tool in resolved.values())
+    assert resolved["find_assignees"].mutates is False and resolved["create_stage"].mutates is True
     assert resolved["find_assignees"].path_template == "/api/v1/projects/{project_id}/people/assignees"
     required = {p["name"] for p in resolved["find_assignees"].params if p["required"]}
     assert required == {"project_id"}

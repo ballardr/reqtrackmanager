@@ -113,6 +113,17 @@ An approved (locked) requirement cannot be edited directly; a change request is 
 - Omit `sections` to read everything you may read; a section you may not read appears in `withheld` with the reason, and `available` lists every section and whether you can read it. An unknown section is refused with the valid list.
 - It is read only and never returns a secret or an integration setting. To change a setting, ask the person to use the screen.
 
+## Stages, workflows and component statuses
+
+A stage moves through the statuses of its workflow. Read them with `list_stages` (the stage and its current `phase_id`) and `list_stage_workflows` (each workflow's statuses in order, with the `kind` of each: `open`, `review`, `locked`, `on_hold`, `closed`). The kind, never the name, decides what a move does. Tools are in the `stages` toolset.
+
+- **Stages:** `create_stage` (409 for an existing name, so a retry never adds a second stage), `update_stage` (only the arguments sent change, so an owner can be set without the name), `delete_stage` and `get_stage_usage`. Read `get_stage_usage` before deleting: a delete moves the requirements and change request proposals to `reassign_to` and is refused for a stage with a baseline or the project's only stage.
+- **Moving:** `set_stage_status` and `set_component_stage_status` (`phase_id` is the status to move to). **A move that approves or completes (into a locked or closed status, or out of a locked one) is refused with 403 over MCP unless the organisation and the project have both enabled AI approval**, and is recorded as made via MCP; do not retry or look for another route, ask the person to make that move in the application. Other moves (into an open, review or on-hold status) are not gated. A caller without the right to move gets the same 403 as ever.
+- **Workflows:** `create_stage_workflow`, `replace_stage_workflow` (send every status you keep with its `id`), `delete_stage_workflow` (a project workflow is deleted, an organisation workflow is hidden in the project) and the organisation equivalents `list_`, `create_`, `replace_` and `delete_organization_stage_workflow` (organisation administrators).
+- **Component statuses:** `get_component_stage_statuses` (whether they are on and every component's status per stage), `set_component_statuses_mode`, `update_component_stage_track` (workflow, applicability and owner of one component in one stage).
+- **Schedule:** `get_status_schedule`, `set_status_schedule` (the expected range of one status; both dates left out clears it) and `set_status_reminder_days`.
+- Creating a component or category whose name already exists also answers 409.
+
 ## Roles and permissions (read only)
 
 `list_permissions`, `list_custom_roles` and `get_custom_role` describe an organisation's access-control vocabulary and custom role definitions. They never show who holds a role. There is no tool to change roles.

@@ -5,8 +5,8 @@ The core tools of the MCP server that are declared, not hand-written: each is a 
 published through the same manifest (`GET /api/v1/system/modules/mcp-tools`) as the tools modules contribute.
 
 Responsibilities:
-- `CORE_MCP_TOOLS`: the declarations. A name is never prefixed and never equals a module tool's or a hand-written tool's name
-  (`backend/tests/test_mcp_core_tools.py`).
+- `CORE_MCP_TOOLS`: the declarations (the `stages` toolset's are in `mcp_core_stage_tools`). A name is never prefixed and
+  never equals a module tool's or a hand-written tool's name (`backend/tests/test_mcp_core_tools.py`).
 - Each declaration names its `toolset`, a key of `mcp-server/toolsets.py` (`backend/tests/test_mcp_core_tools.py`).
 - `build_core_mcp_tool_manifest`: resolves each against the application's own routes (`registry.resolve_mcp_tool`), so a
   tool whose route does not exist, resolves to an approval action or carries an unknown parameter type is left out and logged.
@@ -24,6 +24,7 @@ from __future__ import annotations
 import logging
 
 from app.modules.registry import McpToolDefinition, ResolvedMcpTool, resolve_mcp_tool
+from app.services.mcp_core_stage_tools import STAGE_MCP_GUIDANCE, STAGE_MCP_TOOLS
 
 logger = logging.getLogger(__name__)
 
@@ -45,7 +46,8 @@ CORE_MCP_GUIDANCE = (
     "the person which one is meant.\n\n"
     "Configuration: `get_project_configuration` reads how a project is set up (stages and their statuses, types, custom "
     "fields, lifecycles, approval rules, code prefixes, link types, modules, the caller's roles). Read the sections a task "
-    "needs before creating or changing a record, so a value is chosen from what the project allows."
+    "needs before creating or changing a record, so a value is chosen from what the project allows.\n\n"
+    + STAGE_MCP_GUIDANCE
 )
 
 CORE_MCP_TOOLS: tuple[McpToolDefinition, ...] = (
@@ -129,6 +131,7 @@ CORE_MCP_TOOLS: tuple[McpToolDefinition, ...] = (
              "description": "The members to skip, for the next page."},
         ],
     ),
+    *STAGE_MCP_TOOLS,
 )
 
 

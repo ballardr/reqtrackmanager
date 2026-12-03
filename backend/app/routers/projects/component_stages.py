@@ -22,7 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.deps import get_current_user
+from app.deps import get_current_user, get_request_channel
 from app.models.project import Project, ProjectComponent, ProjectStage
 from app.models.stage_workflow import StageWorkflow, StageWorkflowPhase
 from app.models.user import User
@@ -41,12 +41,14 @@ from app.services.principals import is_principal_member, principal_labels, princ
 from app.services.rbac import (
     can_manage_project_settings,
     get_effective_project_roles,
+    require_ai_approvals_enabled,
     require_project_manage,
     require_project_view,
 )
 from app.services.stage_workflows import (
     PhaseMoves,
     WorkflowConflict,
+    move_needs_ai_approval,
     move_touches_locked_phase,
     phase_index,
     phases_by_workflow,
@@ -173,12 +175,17 @@ def update_component_track(
 def transition_component_track(
     project_id: UUID, component_id: UUID, stage_id: UUID, body: StageTransitionRequest,
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
+    channel: str = Depends(get_request_channel),
 ) -> ComponentPhasesOut:
     """Moves a component's track to another phase of its workflow.
 
     Allowed to those who manage the project and to the track's owner. Entering a locked phase approves and
     baselines only that component's requirements that target the stage; entering a closed phase completes the
     track and, with `cascade_to_requirements`, those requirements.
+
+    Through the MCP server (`channel == "mcp"`) a move that approves or completes (it enters a locked or a closed phase,
+    or leaves a locked one) also requires the project and its organisation to have enabled AI approval, and is audited
+    "via MCP"; the check follows the permission checks, so a caller without the right still gets the uniform 403.
     """
     project = db.get(Project, project_id)
     if project is None:
@@ -200,11 +207,13 @@ def transition_component_track(
     # An approval policy admits the move into or out of a locked phase only, never completing requirements with it.
     if holds_lock_policy and (body.cascade_to_requirements or not move_touches_locked_phase(db, current_phase_id, phase)):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only a project manager or the track's owner can move it.")
+    if channel == "mcp" and move_needs_ai_approval(db, current_phase_id, phase):
+        require_ai_approvals_enabled(db, project)
     try:
         cs.move_track(
             db, project, component, stage, phase, current_user,
             roles=get_effective_project_roles(db, current_user.id, project.id),
-            cascade_to_requirements=body.cascade_to_requirements,
+            cascade_to_requirements=body.cascade_to_requirements, via="mcp" if channel == "mcp" else None,
         )
     except PermissionError as exc:
         raise HTTPException(status.HTTP_403_FORBIDDEN, str(exc)) from exc

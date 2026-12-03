@@ -82,7 +82,8 @@ def test_managers_settings_and_roles_are_recorded(client, admin_token):
     entry_id = client.get(f"{base}/managers", headers=auth_headers(token)).json()["managers"][0]["id"]
     client.patch(f"{base}/managers/{entry_id}", json={"may_appoint": True}, headers=auth_headers(token))
     client.patch(base, json={"idp_synced_group_name": "dir-team", "granted_org_role": "project_creator"}, headers=auth_headers(token))
-    client.patch(base, json={"idp_synced_group_name": "dir-team", "granted_org_role": "project_creator"}, headers=auth_headers(token))  # same: no entry
+    # The same values again record no entry.
+    client.patch(base, json={"idp_synced_group_name": "dir-team", "granted_org_role": "project_creator"}, headers=auth_headers(token))
     client.delete(f"{base}/managers/{entry_id}", headers=auth_headers(token))
 
     entries = _org_history(client, token, org_id, group_id)

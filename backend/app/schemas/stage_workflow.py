@@ -184,3 +184,22 @@ class StageUsageOut(BaseModel):
     """Whether the project uses its stages beyond the default one (a navigation hint)."""
 
     in_use: bool
+
+
+class StagePreviewOut(BaseModel):
+    """What one stage holds, for a preview before it is deleted or its workflow is changed.
+
+    `requirements` and `change_request_proposals` are the records that target the stage: a delete moves them to the stage
+    chosen with `reassign_to`. `component_tracks` and `status_schedule_rows` are removed with the stage. `baselines`
+    are immutable history: any one refuses a delete. `can_delete` and `delete_blocked_reason` say whether a delete would
+    be refused now for a reason of the stage itself (a baseline, or the project's only stage).
+    """
+
+    stage_id: UUID
+    requirements: int
+    change_request_proposals: int
+    component_tracks: int
+    status_schedule_rows: int
+    baselines: int
+    can_delete: bool
+    delete_blocked_reason: str | None = None

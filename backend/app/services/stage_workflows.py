@@ -221,6 +221,14 @@ def new_stage(db: Session, project: Project, name: str, sort_order: int, *, is_c
     return stage
 
 
+def stage_name_taken(db: Session, project_id: uuid.UUID, name: str) -> bool:
+    """Whether the project already has a stage called `name`, ignoring case and surrounding spaces (a retried create)."""
+    wanted = name.strip().lower()
+    return db.scalar(
+        select(ProjectStage.id).where(ProjectStage.project_id == project_id, func.lower(func.trim(ProjectStage.name)) == wanted).limit(1)
+    ) is not None
+
+
 def phase_index(db: Session, phase_ids: set[uuid.UUID]) -> dict[uuid.UUID, StageWorkflowPhase]:
     """The given phases by id, in one query."""
     if not phase_ids:
@@ -550,17 +558,25 @@ def move_touches_locked_phase(db: Session, current_phase_id: uuid.UUID, target: 
     return db.scalar(select(StageWorkflowPhase.kind).where(StageWorkflowPhase.id == current_phase_id)) == StagePhaseKind.LOCKED
 
 
+def move_needs_ai_approval(db: Session, current_phase_id: uuid.UUID, target: StageWorkflowPhase) -> bool:
+    """Whether a move from the phase `current_phase_id` to `target` is an approval or a completion: it enters a locked or
+    a closed phase, or leaves a locked one. Over the MCP channel such a move needs the AI-approval opt-in of the
+    project and its organisation (`services.rbac.require_ai_approvals_enabled`); every other move is ungated."""
+    return target.kind == StagePhaseKind.CLOSED or move_touches_locked_phase(db, current_phase_id, target)
+
+
 def move_stage(
     db: Session, project: Project, stage: ProjectStage, phase: StageWorkflowPhase, actor: User, *,
     actor_roles: frozenset[ProjectRole] | set[ProjectRole], cascade_to_requirements: bool = False,
-    reason: str | None = None, automated: bool = False,
+    reason: str | None = None, automated: bool = False, via: str | None = None,
 ) -> None:
     """Moves a stage to another phase of its own workflow and applies the new kind's behaviour.
 
     Entering a locked phase writes the baseline and records the approval; entering a closed phase records
     completion (and cascades to approved requirements if asked); leaving them clears the record. Entering or
     leaving a locked phase needs the project manager role. Flushed, not committed. `automated` marks the review
-    deadline approving the stage, so the baseline also runs the automated approval checks.
+    deadline approving the stage, so the baseline also runs the automated approval checks. `via` names the channel
+    (`"mcp"`) recorded on the audit event.
 
     Raises:
         ValueError: `phase` is not in the stage's workflow.
@@ -569,14 +585,14 @@ def move_stage(
     """
     apply_phase_move(
         db, project, stage, stage, phase, actor, can_lock=may_lock_phases(db, actor, project, actor_roles),
-        cascade_to_requirements=cascade_to_requirements, reason=reason, automated=automated,
+        cascade_to_requirements=cascade_to_requirements, reason=reason, automated=automated, via=via,
     )
 
 
 def apply_phase_move(
     db: Session, project: Project, stage: ProjectStage, holder: PhaseHolder, phase: StageWorkflowPhase, actor: User, *,
     can_lock: bool, cascade_to_requirements: bool = False, reason: str | None = None, component_id: uuid.UUID | None = None,
-    automated: bool = False,
+    automated: bool = False, via: str | None = None,
 ) -> None:
     """Moves `holder` (the stage itself, or one component's state within it) to another phase of its workflow.
 
@@ -591,6 +607,7 @@ def apply_phase_move(
             track's owner).
         component_id: Set when `holder` is a component state.
         automated: The review deadline is moving the holder, not a person.
+        via: The channel the move arrived through (`"mcp"`), recorded as `detail.via` on the audit event of the move.
 
     Raises:
         ValueError: `phase` is not in the holder's workflow.
@@ -637,6 +654,8 @@ def apply_phase_move(
         detail["stage_id"] = str(stage.id)
     if reason:
         detail["reason"] = reason
+    if via:
+        detail["via"] = via
     if old_kind == StagePhaseKind.CLOSED and phase.kind != StagePhaseKind.CLOSED:
         holder.completed_at = None
         holder.completed_by = None
@@ -652,6 +671,7 @@ def apply_phase_move(
     elif phase.kind == StagePhaseKind.CLOSED:
         complete_stage(
             db, project, stage, actor, cascade_to_requirements=cascade_to_requirements, holder=holder, component_id=component_id,
+            via=via,
         )
     else:
         log_event(db, entity_type=entity_type, entity_id=entity_id, action="status_changed", actor_id=actor.id,

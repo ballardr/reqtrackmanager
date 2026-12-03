@@ -417,7 +417,7 @@ class ProjectStageCreate(BaseModel):
 
 
 class ProjectStageUpdate(BaseModel):
-    name: str
+    name: str | None = None  # absent keeps the name
     workflow_id: UUID | None = None  # moves the stage to the start of another workflow while it is still open
     #: Sent (even as null) to set or clear the owner reminded about the stage's phase schedule; absent leaves it unchanged.
     owner: PrincipalRef | None = None

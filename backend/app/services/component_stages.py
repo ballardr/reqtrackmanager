@@ -359,12 +359,14 @@ def may_move_locked(
 def move_track(
     db: Session, project: Project, component: ProjectComponent, stage: ProjectStage, phase: StageWorkflowPhase,
     actor: User, *, roles: set[ProjectRole] | frozenset[ProjectRole], cascade_to_requirements: bool = False,
+    via: str | None = None,
 ) -> ComponentStageState:
     """Moves a component's track to another phase of its workflow (flushed, not committed).
 
     The track's row is created first when the component still follows the stage's defaults. Moves are free in
     either direction; the caller has already checked that the actor may move this track at all (a project
-    manager or the owner), and this function additionally decides whether the actor may touch a locked phase.
+    manager or the owner), and this function additionally decides whether the actor may touch a locked phase. `via`
+    names the channel (`"mcp"`) recorded on the audit event.
 
     Raises:
         WorkflowConflict: Component phases are off, the track is not applicable, or it is already in `phase`.
@@ -378,6 +380,6 @@ def move_track(
         raise WorkflowConflict("This stage is not applicable to the component, so its phase cannot change.")
     apply_phase_move(
         db, project, stage, state, phase, actor, can_lock=may_move_locked(db, state, actor, project, roles),
-        cascade_to_requirements=cascade_to_requirements, component_id=component.id,
+        cascade_to_requirements=cascade_to_requirements, component_id=component.id, via=via,
     )
     return state

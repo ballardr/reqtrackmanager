@@ -68,7 +68,7 @@ CORE_TOOLSETS: dict[str, Toolset] = {
         ),
         Toolset("changes", "Change requests with their comments, tasks and votes."),
         Toolset("reports", "Report layouts, report packs, report snippets, and running and exporting reports."),
-        Toolset("stages", "Project stages."),
+        Toolset("stages", "Project stages, their workflows and statuses, component statuses and the status schedule."),
         Toolset("access", "Permissions and custom roles."),
     )
 }

@@ -6,7 +6,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 
 ## Status / Resume Here
 
-12 / 28 phases complete.
+13 / 28 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
@@ -22,7 +22,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 | 6 | MCP: missing lookups, Decision drafting, response size | | [x] |
 | 7 | MCP: read how a project is configured | | [x] |
 | 8 | MCP: toolset filtering | | [x] |
-| 9 | MCP: stages, workflows and component phases | Includes the approval gate on stage moves | [ ] |
+| 9 | MCP: stages, workflows and component phases | Includes the approval gate on stage moves | [x] |
 | 10 | MCP: actions and ordering; stage reorder | | [ ] |
 | 11 | Diagrams: drawn anchors are kept | | [ ] |
 | 12 | Diagrams: automatic placement | | [ ] |
@@ -351,6 +351,7 @@ Every phase: tests as listed, plus the standing checklist.
   - Duplicate stage, component and category names answer 409 on create. Existing duplicates are left alone.
 - **Policy:** access control and change management; identify, verify, remediate review of the gate.
 - **Tests:** the gate for each phase kind and both levels; uniform 403 kept; duplicate creates; usage counts.
+- **Built:** `services/mcp_core_stage_tools.py` (20 tools in the `stages` toolset; transitions are `set_stage_status` and `set_component_stage_status`, since `move_*` means reordering); the gate in the two transition routes (`move_needs_ai_approval`, `detail.via`); `GET /stages/{id}/usage`; 409 on duplicate stage, component and category names; `name` optional on a stage update. See `docs/decisions.md`, "Platform review December 2026, Phase 9".
 
 ### 10. MCP: actions and ordering; stage reorder
 

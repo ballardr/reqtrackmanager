@@ -236,7 +236,7 @@ def _notify_baseline_refused(
 
 def complete_stage(
     db: Session, project: Project, stage: ProjectStage, actor: User, *, cascade_to_requirements: bool,
-    holder: ProjectStage | ComponentStageState | None = None, component_id: UUID | None = None,
+    holder: ProjectStage | ComponentStageState | None = None, component_id: UUID | None = None, via: str | None = None,
 ) -> None:
     """Records a stage's completion (C-P-02), logging who/when; the caller has already moved it
     into a closed phase (`stage_workflows.apply_phase_move`).
@@ -244,6 +244,7 @@ def complete_stage(
     Args:
         holder: What completed: the stage itself (default) or one component's state within it.
         component_id: Set for a component state; the cascade then reaches only that component's requirements.
+        via: The channel (`"mcp"`) recorded as `detail.via` on the completion event.
         cascade_to_requirements: If True, also marks every approved
             requirement targeting this stage as completed (C-P-03). Defaults
             to False at the API layer per the requirement's clarification.
@@ -253,7 +254,8 @@ def complete_stage(
     target.completed_at = now
     target.completed_by = actor.id
     entity_type, entity_id = ("project_stage", stage.id) if target is stage else ("component_stage_state", target.id)
-    log_event(db, entity_type=entity_type, entity_id=entity_id, action="completed", actor_id=actor.id, project_id=project.id)
+    log_event(db, entity_type=entity_type, entity_id=entity_id, action="completed", actor_id=actor.id, project_id=project.id,
+              detail={"via": via} if via else None)
 
     if cascade_to_requirements:
         query = (
