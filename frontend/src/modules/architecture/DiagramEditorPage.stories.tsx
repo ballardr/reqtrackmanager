@@ -5,6 +5,7 @@ import { api, ApiError } from "../../api/client";
 import { buildPlace, openPlacementPicker } from "../../testing/placementsFixtures";
 import { chooseAddition } from "../../testing/tagsFixtures";
 import { buttonHeightViolations } from "../../testing/buttonHeights";
+import { centreOf, drawFrom, settled } from "../../testing/graphDrawing";
 import { expectLabelInName } from "../../testing/labelInName";
 import { requiredCaptions } from "../../testing/requiredMarkers";
 import { buildComment, buildPin } from "../../testing/recordCommentsFake";
@@ -2160,5 +2161,84 @@ export const ASharedBoxSelectionOffersNoEditOrDelete: Story = {
     await select(canvas, "Orders");
     const panel = within(await canvas.findByRole("region", { name: "Selection" }));
     await expect(actionNames(panel)).toEqual(["Open element", "Open inside as diagram", "Comment on this box", "Remove from diagram"]);
+  },
+};
+
+/** Mocks a connection create that answers with a new connection and a layout save that answers with the next version. */
+function mockDrawingConnections(created = buildConnection({ id: "con-9", unique_code: "CON-009", name: "", target_element_id: "el-3", target_element_code: "ELM-003", target_element_name: "Firewall" })) {
+  spyOn(api, "post").mockResolvedValue(created as never);
+  spyOn(api, "put").mockResolvedValue(buildDiagram({ version: 4 }) as never);
+}
+
+/** The anchors of the last layout save, or undefined when none was sent. */
+const savedAnchors = () => {
+  const call = (api.put as unknown as { mock: { calls: [string, { anchors?: unknown[] }][] } }).mock.calls.find(([path]) => path.endsWith("/layout"));
+  return call?.[1].anchors;
+};
+
+/** A line drawn from one attach point to another keeps both ends: the connection is created and the anchor is stored at once, leaving nothing unsaved. */
+export const ALineDrawnBetweenAttachPointsKeepsBothEnds: Story = {
+  beforeEach: () => { mockDrawingConnections(); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const gateway = await canvas.findByLabelText("Gateway, node");
+    const firewall = await canvas.findByLabelText("Firewall, node");
+    await settled(canvasElement);
+    const end = firewall.querySelector('.react-flow__handle[data-handleid="top"]') as HTMLElement;
+    await drawFrom(canvasElement, gateway, "bottom", centreOf(end), end);
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${BASE}/connections`, expect.objectContaining({ source_element_id: "el-1", target_element_id: "el-3" })));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(
+      `${BASE}/diagrams/dgm-1/layout`,
+      expect.objectContaining({
+        anchors: [expect.objectContaining({ source_element_id: "el-1", target_element_id: "el-3", connection_id: null, source_point: "bottom", target_point: "top" })],
+      }),
+    ));
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Save diagram" })).toBeDisabled());
+  },
+};
+
+/** A line released on another box's body keeps the end it was drawn from; the end on the body stays automatic. */
+export const ALineReleasedOnABoxBodyLeavesThatEndAutomatic: Story = {
+  beforeEach: () => { mockDrawingConnections(); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const gateway = await canvas.findByLabelText("Gateway, node");
+    const firewall = await canvas.findByLabelText("Firewall, node");
+    await settled(canvasElement);
+    await drawFrom(canvasElement, gateway, "bottom", centreOf(firewall), firewall);
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${BASE}/connections`, expect.objectContaining({ source_element_id: "el-1", target_element_id: "el-3" })));
+    await waitFor(() => expect(savedAnchors()).toEqual([expect.objectContaining({ source_point: "bottom", target_point: null })]));
+  },
+};
+
+/** A line drawn between two boxes a line already joins keeps the existing route: no anchor is stored for the new connection. */
+export const ALineMergedWithAnExistingOneKeepsTheExistingAnchor: Story = {
+  beforeEach: () => { mockDrawingConnections(buildConnection({ id: "con-9", unique_code: "CON-009", name: "" })); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const gateway = await canvas.findByLabelText("Gateway, node");
+    const orders = await canvas.findByLabelText("Orders, node");
+    await settled(canvasElement);
+    const end = orders.querySelector('.react-flow__handle[data-handleid="top"]') as HTMLElement;
+    await drawFrom(canvasElement, gateway, "top", centreOf(end), end);
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${BASE}/connections`, expect.objectContaining({ source_element_id: "el-1", target_element_id: "el-2" })));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await expect(savedAnchors()).toBeUndefined();
+    await expect(canvas.getByRole("button", { name: "Save diagram" })).toBeDisabled();
+  },
+};
+
+/** A line from a box back to itself stores no anchor: the loop's slot rule places it. */
+export const ALoopDrawnOnABoxStoresNoAnchor: Story = {
+  beforeEach: () => { mockDrawingConnections(buildConnection({ id: "con-9", unique_code: "CON-009", name: "", target_element_id: "el-1" })); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const gateway = await canvas.findByLabelText("Gateway, node");
+    await settled(canvasElement);
+    const end = gateway.querySelector('.react-flow__handle[data-handleid="top"]') as HTMLElement;
+    await drawFrom(canvasElement, gateway, "right", centreOf(end), end);
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${BASE}/connections`, expect.objectContaining({ source_element_id: "el-1", target_element_id: "el-1" })));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await expect(savedAnchors()).toBeUndefined();
   },
 };

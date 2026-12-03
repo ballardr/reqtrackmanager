@@ -1169,7 +1169,12 @@ export function GraphCanvasView({
 
   const handleConnect = useCallback(
     (c: Connection) => {
-      if (c.source && c.target) onConnect?.(c.source, c.target, { sourcePoint: (c.sourceHandle as AttachPoint | null) ?? undefined });
+      if (c.source && c.target) {
+        onConnect?.(c.source, c.target, {
+          sourcePoint: (c.sourceHandle as AttachPoint | null) ?? undefined,
+          targetPoint: (c.targetHandle as AttachPoint | null) ?? undefined,
+        });
+      }
     },
     [onConnect],
   );
@@ -1182,18 +1187,22 @@ export function GraphCanvasView({
     (event: MouseEvent | TouchEvent, state: FinalConnectionState) => {
       if (state.isValid || !flow.current || !onConnectEmpty || !state.fromNode || !state.fromHandle) return;
       const via = { sourcePoint: (state.fromHandle.id as AttachPoint | null) ?? undefined };
-      const over = state.toNode?.id;
+      const point = "changedTouches" in event ? event.changedTouches[0] : event;
+      // What lies under the pointer, topmost first: a handle's node, else the first box body or drawn line (a leader is never a target).
+      const under = document.elementsFromPoint(point.clientX, point.clientY).flatMap((el): { kind: "node" | "edge"; id: string }[] => {
+        const node = el.closest(".react-flow__node");
+        if (node) return [{ kind: "node", id: node.getAttribute("data-id") ?? "" }];
+        const edge = el.closest(".react-flow__edge");
+        const edgeId = edge?.getAttribute("data-id") ?? "";
+        return edge && !edgeId.startsWith(LEADER_EDGE_PREFIX) ? [{ kind: "edge", id: edgeId }] : [];
+      }).find((hit) => hit.id !== "" && hit.id !== state.fromNode?.id && !hit.id.startsWith(LEADER_END_PREFIX));
+      const over = state.toNode?.id ?? (under?.kind === "node" ? under.id : undefined);
       if (over && over !== state.fromNode.id) {
         onConnectEmpty(state.fromNode.id, { kind: "node", id: over }, via);
         return;
       }
-      const point = "changedTouches" in event ? event.changedTouches[0] : event;
-      const line = document.elementsFromPoint(point.clientX, point.clientY)
-        .map((el) => el.closest(".react-flow__edge"))
-        .find((el): el is Element => el !== null && !(el.getAttribute("data-id") ?? "").startsWith(LEADER_EDGE_PREFIX));
-      const lineId = line?.getAttribute("data-id");
-      if (lineId) {
-        onConnectEmpty(state.fromNode.id, { kind: "edge", id: lineId }, via);
+      if (under?.kind === "edge") {
+        onConnectEmpty(state.fromNode.id, { kind: "edge", id: under.id }, via);
         return;
       }
       const at = flow.current.screenToFlowPosition({ x: point.clientX, y: point.clientY });

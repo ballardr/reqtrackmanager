@@ -305,14 +305,18 @@ export function StateMachineEditorPage() {
   /**
    * Adds a transition from `sourceId` to `targetId` at once, with an empty event, guard and action: it is selected and its first
    * field takes the focus (the guard for a line leaving a choice, whose lines are told apart by their conditions; else the event).
-   * A refusal is shown and nothing is added.
+   * The attach points it was drawn between (`drawn`) are stored with the drawing at once, except for a loop, whose slot rule
+   * places it. A refusal is shown and nothing is added.
    */
-  async function addTransition(sourceId: string, targetId: string) {
+  async function addTransition(sourceId: string, targetId: string, drawn?: { sourcePoint?: AttachPoint; targetPoint?: AttachPoint }) {
     if (!model || editor.saving) return;
     const created = await editor.write((version) => api.addTransition(diagramId, version, blankTransitionValues(sourceId, targetId)));
     if (created === null) {
       showToast("Could not add the transition.", "error");
       return;
+    }
+    if (sourceId !== targetId && (drawn?.sourcePoint || drawn?.targetPoint)) {
+      editor.editAndSave((l) => setTransitionPoints(l, created.id, { sourcePoint: drawn.sourcePoint ?? null, targetPoint: drawn.targetPoint ?? null }));
     }
     setFocusTransition({ id: created.id, field: kinds.get(sourceId) === "choice" ? "guard" : "event" });
     setSelection({ kind: "edge", id: created.id });
@@ -611,7 +615,11 @@ export function StateMachineEditorPage() {
                 onConnectEmpty={(source, to, via) => {
                   // A line drawn from a note and released on a state, a line or empty canvas is a leader; a state starts no such line.
                   const noteKey = noteKeyOf(source);
-                  if (noteKey === null) return;
+                  if (noteKey === null) {
+                    // A line from a state released on another state's body connects them; the end on the body is automatic.
+                    if (to.kind === "node" && noteKeyOf(to.id) === null) void addTransition(source, to.id, { sourcePoint: via.sourcePoint });
+                    return;
+                  }
                   const target = leaderTargetOf(to);
                   if (target) addLeaderTo(noteKey, target, via.sourcePoint ?? null);
                 }}
@@ -623,7 +631,7 @@ export function StateMachineEditorPage() {
                     if (to) addLeaderTo(noteKey, to, via?.sourcePoint ?? null);
                     return;
                   }
-                  if (noteKeyOf(target) === null) void addTransition(source, target);
+                  if (noteKeyOf(target) === null) void addTransition(source, target, { sourcePoint: via?.sourcePoint, targetPoint: via?.targetPoint });
                 }}
                 onDelete={deleteSelected} deleteKeyScope="page"
                 onNodeOpen={(id) => {

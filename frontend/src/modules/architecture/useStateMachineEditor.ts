@@ -47,6 +47,11 @@ export interface StateMachineEditor {
   canRedo: boolean;
   /** Applies an edit to the drawing as one undo step. */
   edit: (change: (layout: StateMachineLayout) => StateMachineLayout) => void;
+  /**
+   * Applies an edit to the drawing and stores it at once, against the model as last read, so a change made right after a
+   * write (a transition's ends after it was added) leaves nothing unsaved. A refusal is in `saveError`.
+   */
+  editAndSave: (change: (layout: StateMachineLayout) => StateMachineLayout) => void;
   undo: () => void;
   redo: () => void;
   /** Stores the drawing; resolves true when stored. */
@@ -73,7 +78,13 @@ export interface StateMachineEditor {
 export function useStateMachineEditor(projectId: string, diagramId: string): StateMachineEditor {
   const api = useMemo(() => projectStateMachineApi(projectId), [projectId]);
   const [model, setModel] = useState<StateMachineModel | null>(null);
-  const [history, setHistory] = useState<History>(() => startHistory(EMPTY_STATE_LAYOUT));
+  const [history, setHistoryState] = useState<History>(() => startHistory(EMPTY_STATE_LAYOUT));
+  // The history as last set, which `editAndSave` just after a read relies on before the next render.
+  const historyRef = useRef(history);
+  const setHistory = useCallback((next: History | ((h: History) => History)) => {
+    historyRef.current = typeof next === "function" ? next(historyRef.current) : next;
+    setHistoryState(historyRef.current);
+  }, []);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
@@ -122,7 +133,7 @@ export function useStateMachineEditor(projectId: string, diagramId: string): Sta
       .finally(() => { if (inflight.current === reading) inflight.current = null; });
     inflight.current = reading;
     return reading;
-  }, [api, diagramId]);
+  }, [api, diagramId, setHistory]);
 
   useEffect(() => {
     loaded.current = false;
@@ -146,8 +157,8 @@ export function useStateMachineEditor(projectId: string, diagramId: string): Sta
     }
   }, [model]);
 
-  const save = useCallback(async () => {
-    const sent = history.present;
+  /** Stores `sent` as the drawing; resolves true when stored. */
+  const storeLayout = useCallback(async (sent: StateMachineLayout) => {
     const { states, transitions, notes } = layoutToSave(sent);
     if ((await store((version) => api.saveLayout(diagramId, version, states, transitions, notes))) === null) return false;
     // The stored drawing is the baseline at once: the read-back may be overtaken by a later read, which must not leave the
@@ -155,7 +166,9 @@ export function useStateMachineEditor(projectId: string, diagramId: string): Sta
     setHistory((h) => ({ ...h, saved: sent }));
     await read(sent);
     return true;
-  }, [store, read, api, diagramId, history.present]);
+  }, [store, read, api, diagramId, setHistory]);
+
+  const save = useCallback(() => storeLayout(history.present), [storeLayout, history.present]);
 
   const write = useCallback(async <T,>(call: (version: number) => Promise<T>): Promise<T | null> => {
     const result = await store(call);
@@ -177,6 +190,10 @@ export function useStateMachineEditor(projectId: string, diagramId: string): Sta
     model, layout: history.present, loadError, saveError, conflict, saving,
     dirty: isDirty(history), canUndo: history.past.length > 0, canRedo: history.future.length > 0,
     edit: (change) => setHistory((h) => commit(h, change(h.present))),
+    editAndSave: (change) => {
+      setHistory((h) => commit(h, change(h.present)));
+      if (isDirty(historyRef.current)) void storeLayout(historyRef.current.present);
+    },
     undo: () => setHistory(undo),
     redo: () => setHistory(redo),
     save, write, updateFields, setStatus,

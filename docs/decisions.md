@@ -22192,3 +22192,28 @@ Files: `backend/app/services/mcp_core_stage_tools.py`, `mcp_core_tools.py`, `sta
 **Known limitation:** moving a stage several places by direction takes one call per place; `position` does it in one.
 
 Files: `backend/app/services/stage_order.py`, `mcp_core_action_tools.py`, `mcp_core_declare.py`, `mcp_core_stage_tools.py`, `mcp_core_tools.py`, `ordering.py`, `backend/app/routers/projects/stages.py`, `requirements/core.py`, `backend/app/schemas/project.py`, `mcp-server/toolsets.py` and its test, the hand-kept and generated skill references, `docs/mcp-server.md`, `frontend/src/pages/ProjectAdminPage.tsx` and its stories, `frontend/src/i18n/strings.ts`, `tests/playwright/tests/e2e-workflows/project-admin-structural.spec.ts` and `requirements-bulk-operations.spec.ts`.
+
+## Platform review December 2026, Phase 11: drawn anchors are kept
+
+**Status:** done (both diagram editors and the shared canvas; the website sentences are in the two editor pages, the rest of the website content is the plan's phase 21). **Decided by:** the User for the scope (the plan's decision D1); the Agent for the rest. **Time shape:** none (no time field is added or compared).
+
+| # | Decision | Reason | Decided by |
+| --- | --- | --- | --- |
+| 1 | The canvas's `onConnect` reports both attach points (`via.sourcePoint` and `via.targetPoint`); an end released on no point is absent, which means automatic | The target point was dropped on the way to the editors, so a drawn end was discarded for every connection and transition | User (D1) |
+| 2 | A block diagram line stores its ends as the pair's route (`setDrawnAnchor`) once the connection exists, and the layout is saved at once (`editAndSave`), so the page is not left with an unsaved change | Storing it as a pending edit after the creation would leave Save enabled for a change the person did not make | User |
+| 3 | A line merged with an existing one (a line already joins the two boxes) keeps the existing route; nothing is stored | The pair's route moves every line on the pair; D1 says the existing anchor wins | User |
+| 4 | A loop stores no ends in either editor | The loop slot rule places a loop; its points are ignored by the drawing | User (D1) |
+| 5 | A boundary box line stores no anchor | A boundary line is not between two placed elements, and the existing routing refuses to anchor it; the creation path still passes through unchanged | Agent |
+| 6 | A line released on the body of a box (or state) creates the connection (or transition) with the end on the body automatic. The canvas now finds the box under the pointer on release, where it formerly reported it only near an attach point | The plan states a body release leaves that end automatic; before, the release was reported as a bare canvas position and a connection from a box was never made. A note's leader released on a box body now targets that box instead of a free spot | User (D1); the leader effect Agent |
+| 7 | The state machine editor stores a transition's ends after the transition exists, through the same `editAndSave` | The same reason as 2 | Agent |
+| 8 | `editAndSave` keeps the history and the diagram in refs updated at the moment they are set | A store started right after a read would otherwise use the version and layout of the render that made the call, and a state-setting effect to defer it is a lint warning | Agent |
+| 9 | The dialog for a project with no connection type carries the drawn ends and applies them only when the form saves the same two boxes | The dialog is reached only by a project that cannot create a type, so the carried ends apply only if a connection is saved there; a form that changed an end keeps none | Agent |
+| 10 | The shared pointer helpers of the canvas stories moved to `testing/graphDrawing.ts` | The two editors' stories draw with the pointer too | Agent |
+
+**Verification:** stories for both editors draw a line between two attach points (both ends stored, Save disabled afterwards), release on a body (the other end null), merge with an existing line (nothing stored) and draw a loop (nothing stored); a canvas story reports a body release and both points of a handle-to-handle connect. Playwright `diagram-drawn-anchors.spec.ts` draws with the real mouse in both editors and reads the stored anchors through the API. The Playwright note-leaders spec waited for the Save response only, so a selection made before the editor's read-back was ended by it (about one run in twenty at baseline); its save helper now waits for the read-back.
+
+**Security (identify, verify, remediate):** no permission, data, secret or audit path changes. *Identified:* a stored anchor reaching a diagram of another project or an element not placed; the layout route's own validation (both ends placed and different, one route per pair) and the unchanged per-diagram write permission cover it. *Verified:* the new calls use the existing layout and transition routes with the version check. *Remediated:* nothing to remediate.
+
+**Known limitation:** a fixed end does not re-route when a box moves; Automatic and Auto arrange (the plan's phase 12) are the ways back.
+
+Files: `frontend/src/components/GraphCanvas.tsx`, `GraphCanvasView.tsx`, `frontend/src/modules/architecture/DiagramEditorPage.tsx`, `StateMachineEditorPage.tsx`, `diagramEditorModel.ts`, `useDiagramEditor.ts`, `useStateMachineEditor.ts`, `useCreateConnection.ts`, `frontend/src/testing/graphDrawing.ts`

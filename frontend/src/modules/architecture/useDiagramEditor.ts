@@ -43,6 +43,11 @@ export interface DiagramEditor {
   canRedo: boolean;
   /** Applies an edit to the layout as one undo step. */
   edit: (change: (layout: EditorLayout) => EditorLayout) => void;
+  /**
+   * Applies an edit to the layout and stores it at once, against the diagram as last read, so a change made right after a
+   * read (a line's ends after its connection was created) leaves nothing unsaved. A refusal is in `saveError`.
+   */
+  editAndSave: (change: (layout: EditorLayout) => EditorLayout) => void;
   undo: () => void;
   redo: () => void;
   /** Stores the layout; resolves true when stored. */
@@ -71,9 +76,17 @@ const signatureOf = (layout: EditorLayout): string => JSON.stringify(layoutToSav
 export function useDiagramEditor(projectId: string, diagramId: string): DiagramEditor {
   const api = useMemo(() => projectDiagramApi(projectId), [projectId]);
   const [diagram, setDiagramState] = useState<ArchitectureDiagram | null>(null);
+  // The diagram and the history as last set, which a call made before the next render (`editAndSave` just after a read) relies on.
+  const diagramRef = useRef<ArchitectureDiagram | null>(null);
   const [view, setView] = useState<DiagramView | null>(null);
   const [model, setModel] = useState<DiagramModel | null>(null);
-  const [history, setHistory] = useState<History>(() => startHistory(EMPTY_LAYOUT));
+  const [history, setHistoryState] = useState<History>(() => startHistory(EMPTY_LAYOUT));
+  const historyRef = useRef(history);
+  const setDiagram = useCallback((next: ArchitectureDiagram) => { diagramRef.current = next; setDiagramState(next); }, []);
+  const setHistory = useCallback((next: History | ((h: History) => History)) => {
+    historyRef.current = typeof next === "function" ? next(historyRef.current) : next;
+    setHistoryState(historyRef.current);
+  }, []);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
@@ -95,7 +108,7 @@ export function useDiagramEditor(projectId: string, diagramId: string): DiagramE
     return Promise.all([api.get(diagramId), api.view(diagramId), api.model(diagramId)])
       .then(([record, resolved, data]) => {
         if (mine !== request.current) return;
-        setDiagramState(record);
+        setDiagram(record);
         setView(resolved);
         setModel(data);
         setLoadError(null);
@@ -115,7 +128,7 @@ export function useDiagramEditor(projectId: string, diagramId: string): DiagramE
       .catch((err) => {
         if (mine === request.current) setLoadError(toErrorMessage(err, "This diagram could not be found, or you do not have access to it."));
       });
-  }, [api, diagramId]);
+  }, [api, diagramId, setDiagram, setHistory]);
 
   // A different diagram (opening an element's inside from a diagram reuses this page) starts from its own stored layout,
   // never merged into the previous diagram's boxes.
@@ -131,11 +144,12 @@ export function useDiagramEditor(projectId: string, diagramId: string): DiagramE
 
   /** Runs a store call, and sorts a refusal into a conflict (a newer save exists) or a message. */
   const store = useCallback(async (call: (version: number) => Promise<ArchitectureDiagram>): Promise<boolean> => {
-    if (!diagram) return false;
+    const current = diagramRef.current;
+    if (!current) return false;
     setSaving(true);
     setSaveError(null);
     try {
-      setDiagramState(await call(diagram.version));
+      setDiagram(await call(current.version));
       return true;
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) setConflict(true);
@@ -144,10 +158,10 @@ export function useDiagramEditor(projectId: string, diagramId: string): DiagramE
     } finally {
       setSaving(false);
     }
-  }, [diagram]);
+  }, [setDiagram]);
 
-  const save = useCallback(async () => {
-    const sent = history.present;
+  /** Stores `sent` as the layout; resolves true when stored. */
+  const storeLayout = useCallback(async (sent: EditorLayout) => {
     const { placements, notes, anchors, boundaries } = layoutToSave(sent);
     if (!(await store((version) => api.saveLayout(diagramId, version, placements, notes, anchors, boundaries)))) return false;
     // The stored layout is the baseline at once: the read-back below may be overtaken by a later read, which must not
@@ -155,7 +169,9 @@ export function useDiagramEditor(projectId: string, diagramId: string): DiagramE
     setHistory((h) => ({ ...h, saved: sent }));
     await read(sent);
     return true;
-  }, [store, read, api, diagramId, history.present]);
+  }, [store, read, api, diagramId, setHistory]);
+
+  const save = useCallback(() => storeLayout(history.present), [storeLayout, history.present]);
 
   const saveToggles = useCallback(async (values: DiagramToggleValues[]) => {
     if (!(await store((version) => api.saveToggles(diagramId, version, values)))) return false;
@@ -173,12 +189,16 @@ export function useDiagramEditor(projectId: string, diagramId: string): DiagramE
     diagram, view, model, layout: history.present, loadError, saveError, conflict, saving,
     dirty: isDirty(history), canUndo: history.past.length > 0, canRedo: history.future.length > 0,
     edit: (change) => setHistory((h) => commit(h, change(h.present))),
+    editAndSave: (change) => {
+      setHistory((h) => commit(h, change(h.present)));
+      if (isDirty(historyRef.current)) void storeLayout(historyRef.current.present);
+    },
     undo: () => setHistory(undo),
     redo: () => setHistory(redo),
     save, saveToggles, updateFields,
     refreshBoxes: (change) => setHistory((h) => refreshPresent(h, { ...h.present, boxes: h.present.boxes.map(change) })),
     reload: (discard = false) => read(discard),
     reloadModel,
-    setDiagram: setDiagramState,
+    setDiagram,
   };
 }

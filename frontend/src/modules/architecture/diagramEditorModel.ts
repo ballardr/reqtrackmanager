@@ -400,6 +400,30 @@ export function setLineAnchor(
   return { ...layout, anchors: next };
 }
 
+/** The attach points a person drew a new line between; an end that is null or absent was left automatic. */
+export type DrawnEnds = Pick<LineRouteChange, "sourcePoint" | "targetPoint">;
+
+/**
+ * Keeps the attach points a person drew a new line between, as the pair's route. Nothing is stored for a loop (its slot rule
+ * places it), for a pair that already has a route (a line merged with an existing one keeps the existing anchor) or when no
+ * end was drawn to a point (both stay automatic).
+ *
+ * @param layout The layout being edited.
+ * @param sourceId The line's source element.
+ * @param targetId The line's target element.
+ * @param drawn The points the line was drawn between (`null` or absent is automatic).
+ */
+export function setDrawnAnchor(
+  layout: EditorLayout, sourceId: string, targetId: string, drawn: DrawnEnds,
+): EditorLayout {
+  if (sourceId === targetId || (!drawn.sourcePoint && !drawn.targetPoint)) return layout;
+  const hasRoute = layout.anchors.some((a) => !a.connection_id && (
+    (a.source_element_id === sourceId && a.target_element_id === targetId) || (a.source_element_id === targetId && a.target_element_id === sourceId)
+  ));
+  if (hasRoute) return layout;
+  return setLineAnchor(layout, sourceId, targetId, { sourcePoint: drawn.sourcePoint ?? null, targetPoint: drawn.targetPoint ?? null });
+}
+
 /**
  * Routes one connection on its own, which draws it as a line apart from the line its pair of boxes shares. A connection with
  * no route of its own starts from the route its line has now (so it does not jump), then takes the change; a part the change

@@ -71,7 +71,7 @@ import { defaultConnectionType } from "./connectionGuidance";
 import { architectureLifecycle } from "./architectureLifecycle";
 import { AddElementsDialog } from "./AddElementsDialog";
 import { ConnectionFormModal } from "./ConnectionFormModal";
-import { addBoundaries, addBoxes, boundaryFromConnection, boxWithElement, boundaryNodeId, boundaryOutsideName, boxFromElement, canvasEdges, canvasLeaders, canvasNodes, clearConnectionRoute, moveItems, nextFreePosition, removeBoundary, removeBox, resizeItems, routedConnectionOf, routedConnections, sharesItsPair, setConnectionRoute, setLineAnchor, boxFrame, lockedBoxLabel, BOUNDARY_NODE_PREFIX } from "./diagramEditorModel";
+import { addBoundaries, addBoxes, boundaryFromConnection, boxWithElement, boundaryNodeId, boundaryOutsideName, boxFromElement, canvasEdges, canvasLeaders, canvasNodes, clearConnectionRoute, moveItems, nextFreePosition, removeBoundary, removeBox, resizeItems, routedConnectionOf, routedConnections, sharesItsPair, setConnectionRoute, setDrawnAnchor, setLineAnchor, type DrawnEnds, boxFrame, lockedBoxLabel, BOUNDARY_NODE_PREFIX } from "./diagramEditorModel";
 import {
   LEADER_REACH, MAX_NOTE_LEADERS, NOTE_HEIGHT, NOTE_NODE_PREFIX, NOTE_WIDTH, addLeader, addNote, newLeader, newLeaderKey, newNote, newNoteKey,
   noteFrame, patchLeader, removeLeader, removeNote, setLeaderTarget, updateNote, type EditorLeader, type NoteLeaderTarget,
@@ -167,7 +167,7 @@ export function DiagramEditorPage() {
     // Selecting anything (or clearing the selection) ends the link's selection.
     if (selectParam) setSearchParams((current) => { const params = new URLSearchParams(current); params.delete("select"); return params; }, { replace: true });
   }, [selectParam, setSearchParams]);
-  const [connecting, setConnecting] = useState<{ source: string; target: string; realises?: string } | null>(null);
+  const [connecting, setConnecting] = useState<{ source: string; target: string; realises?: string; drawn?: DrawnEnds } | null>(null);
   const [toggleForm, setToggleForm] = useState<{ initial?: DiagramToggleValues } | null>(null);
   const [leaveFor, setLeaveFor] = useState<string | null>(null);
   /** The address of a state machine diagram waiting for the person to confirm leaving unsaved changes. */
@@ -275,9 +275,12 @@ export function DiagramEditorPage() {
 
   /**
    * After a connection exists: marks it as realising a boundary box's outer connection when it was drawn to one, reads the model
-   * again and, once its line is drawn, selects it with the cursor in its name.
+   * again and, once its line is drawn, selects it with the cursor in its name. The attach points it was drawn between are
+   * stored with the layout at once (`line`), so the diagram is not left with an unsaved change.
+   *
+   * @param line The boxes the line was drawn between and its drawn ends, or undefined when nothing is to be kept.
    */
-  function connectionCreated(id: string, outerId?: string) {
+  function connectionCreated(id: string, outerId?: string, line?: { source: string; target: string; drawn: DrawnEnds }) {
     void reloadModelLists();
     void (async () => {
       if (outerId) {
@@ -290,15 +293,26 @@ export function DiagramEditorPage() {
         }
       }
       await editor.reload(false);
+      if (line) editor.editAndSave((l) => setDrawnAnchor(l, line.source, line.target, line.drawn));
       setFocusNew(id);
       setSelectConnection(id);
     })();
   }
+
+  /** The ends a new line keeps from how it was drawn: none when a line already joins the two boxes (it keeps its own route). */
+  function drawnEndsOf(source: string, target: string, drawn: DrawnEnds | undefined): DrawnEnds | undefined {
+    const joined = resolved.edges.some((e) => (
+      (e.source_element_id === source && e.target_element_id === target) || (e.source_element_id === target && e.target_element_id === source)
+    ));
+    return joined ? undefined : drawn;
+  }
   // The dialog is reached only by a project with no connection type, which cannot save one; the hook keeps its refusal shown.
-  const createConnection = useCreateConnection(projectId, (id) => {
-    const outerId = connecting?.realises;
+  const createConnection = useCreateConnection(projectId, (id, values) => {
+    const { realises: outerId, drawn, source, target } = connecting ?? { source: "", target: "" };
     setConnecting(null);
-    connectionCreated(id, outerId);
+    // The drawn points belong to the boxes drawn between: a form that changed an end keeps none of them.
+    const kept = values.source_element_id === source && values.target_element_id === target ? drawnEndsOf(source, target, drawn) : undefined;
+    connectionCreated(id, outerId, kept && { source, target, drawn: kept });
   });
 
   // A switch's state on this page: the address overrides the saved default (the choice is never stored).
@@ -472,7 +486,7 @@ export function DiagramEditorPage() {
     if (await editor.save()) showToast("Diagram saved.");
   }
 
-  async function startConnection(source: string, target: string) {
+  async function startConnection(source: string, target: string, drawn?: DrawnEnds) {
     const boundaryId = [source, target].find((id) => id.startsWith(BOUNDARY_NODE_PREFIX));
     if (boundaryId !== undefined) {
       const element = boundaryId === source ? target : source;
@@ -483,7 +497,7 @@ export function DiagramEditorPage() {
     const ends = layout.boxes.filter((b) => b.elementId === source || b.elementId === target);
     if (source.startsWith(NOTE_NODE_PREFIX) || target.startsWith(NOTE_NODE_PREFIX) || ends.some((b) => b.locked)) return;
     if (!(await ensureSaved())) return;
-    await addConnection(source, target);
+    await addConnection(source, target, undefined, drawn);
   }
 
   /**
@@ -492,18 +506,20 @@ export function DiagramEditorPage() {
    * with a link to where types are set up. A refusal is a toast and nothing is added.
    *
    * @param realises The outer connection a boundary box stands for, which the new connection is then marked as realising.
+   * @param drawn The attach points the line was drawn between; they are kept for the new line unless a line already joins the boxes.
    */
-  async function addConnection(source: string, target: string, realises?: string) {
+  async function addConnection(source: string, target: string, realises?: string, drawn?: DrawnEnds) {
     const endType = (id: string) => elementTypes.find((t) => t.id === elements.find((e) => e.id === id)?.element_type_id);
     const type = defaultConnectionType(reference.connectionTypes, [endType(source), endType(target)]);
     if (!type) {
-      setConnecting({ source, target, realises });
+      setConnecting({ source, target, realises, drawn });
       return;
     }
     try {
       const created = await projectConnectionApi(projectId).create({ ...blankConnectionValues(type.id, source, target, null, type.default_protocol), activate: false });
       showToast("Connection created.");
-      connectionCreated(created.id, realises);
+      const kept = drawnEndsOf(source, target, drawn);
+      connectionCreated(created.id, realises, kept && { source, target, drawn: kept });
     } catch (err) {
       showToast(toErrorMessage(err, "Could not create the connection."), "error");
     }
@@ -929,7 +945,11 @@ export function DiagramEditorPage() {
               onLeaderPointsChange={(leaderKey, points) => editor.edit((l) => patchLeader(l, leaderKey, { points }))}
               onConnectEmpty={(source, to, via) => {
                 // A line drawn from a note and released on a box, a line or empty canvas is a leader; a box starts no such line.
-                if (!source.startsWith(NOTE_NODE_PREFIX)) return;
+                if (!source.startsWith(NOTE_NODE_PREFIX)) {
+                  // A line from a box released on another box's body connects them; the end on the body is automatic.
+                  if (to.kind === "node") void startConnection(source, to.id, { sourcePoint: via.sourcePoint });
+                  return;
+                }
                 const target = leaderTargetOf(to);
                 if (target) addLeaderTo(source.slice(NOTE_NODE_PREFIX.length), target, via.sourcePoint ?? null);
               }}
@@ -950,7 +970,7 @@ export function DiagramEditorPage() {
                   if (to) addLeaderTo(source.slice(NOTE_NODE_PREFIX.length), to, via?.sourcePoint ?? null);
                   return;
                 }
-                void startConnection(source, target);
+                void startConnection(source, target, { sourcePoint: via?.sourcePoint, targetPoint: via?.targetPoint });
               }}
               onDelete={removeSelected} deleteKeyScope="page" onNodeOpen={openBoxInside}
               onDropItem={(payload, at) => {

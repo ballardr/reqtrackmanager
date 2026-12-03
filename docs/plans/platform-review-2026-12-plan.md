@@ -6,7 +6,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 
 ## Status / Resume Here
 
-14 / 28 phases complete.
+15 / 28 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
@@ -24,7 +24,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 | 8 | MCP: toolset filtering | | [x] |
 | 9 | MCP: stages, workflows and component phases | Includes the approval gate on stage moves | [x] |
 | 10 | MCP: actions and ordering; stage reorder | | [x] |
-| 11 | Diagrams: drawn anchors are kept | | [ ] |
+| 11 | Diagrams: drawn anchors are kept | | [x] |
 | 12 | Diagrams: automatic placement | | [ ] |
 | 13 | Diagrams: text format, parser and API | Grammar signed off by the User first | [ ] |
 | 14 | Diagrams: text editor and MCP tools | | [ ] |
@@ -370,6 +370,7 @@ Every phase: tests as listed, plus the standing checklist.
 - **Outcome:** both ends stay where drawn (D1).
 - **Scope:** carry both anchors through the connect callback and every creation path (direct, the dialog when no connection type exists, boundary boxes, transitions); store the block diagram anchor with the creation so the page is not left unsaved; a release on a box body leaves that end automatic; self-loops keep their slot rule; a line merged with an existing one keeps the existing anchor.
 - **Tests:** story and Playwright for both editors, including the dialog path.
+- **Built:** `onConnect` reports both points; `setDrawnAnchor` and `editAndSave` (block diagram, stored with the layout at once), the same for state machine transitions; the canvas reports a release on a box body, which creates the line with that end automatic; boundary lines and loops store nothing. See `docs/decisions.md`, "Platform review December 2026, Phase 11".
 
 ### 12. Diagrams: automatic placement
 

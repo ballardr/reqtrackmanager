@@ -7,6 +7,7 @@ import { currentLifecycleStep } from "../../testing/lifecycleTrack";
 import { chooseRecordAction, recordActionNames } from "../../testing/recordActions";
 import { buttonHeightViolations } from "../../testing/buttonHeights";
 import { expectContainerFits } from "../../testing/containerFits";
+import { centreOf, drawFrom, handleOf, settled } from "../../testing/graphDrawing";
 import { expectLabelInName } from "../../testing/labelInName";
 import { buildComment, buildPin } from "../../testing/recordCommentsFake";
 import { buildUser, withAuth, withRouter, withThemeProvider, withToast } from "../../testing/storybook-helpers";
@@ -1373,5 +1374,56 @@ export const TheSelectionCardFitsAtEveryWidthAndNeverOutgrowsTheDrawing: Story =
       const drawing = canvasElement.querySelector<HTMLElement>(".react-flow");
       await expect(transitionCard.getBoundingClientRect().height).toBeLessThanOrEqual(drawing!.getBoundingClientRect().height + 1);
     }
+  },
+};
+
+/** The transitions of the last drawing save, or undefined when none was sent. */
+const savedTransitions = () => {
+  const call = (api.put as unknown as { mock: { calls: [string, { transitions?: { id: string }[] }][] } }).mock.calls.find(([path]) => path.endsWith("/layout"));
+  return call?.[1].transitions;
+};
+
+/** A transition drawn from one attach point to another keeps both ends: it is added and its drawing stored at once, leaving nothing unsaved. */
+export const ATransitionDrawnBetweenAttachPointsKeepsBothEnds: Story = {
+  beforeEach: () => { mockAddingTransitions(); spyOn(api, "put").mockResolvedValue(buildStateMachine({ version: 6 }) as never); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const idle = await canvas.findByLabelText("Idle, node");
+    const running = await canvas.findByLabelText("Running, node");
+    await settled(canvasElement);
+    const end = handleOf(running, "left");
+    await drawFrom(canvasElement, idle, "bottom", centreOf(end), end);
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${MACHINE}/transitions`, expect.objectContaining({ source_state_id: "ste-1", target_state_id: "ste-2" })));
+    await waitFor(() => expect(savedTransitions()).toEqual(expect.arrayContaining([expect.objectContaining({ id: "trn-9", source_point: "bottom", target_point: "left" })])));
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Save diagram" })).toBeDisabled());
+  },
+};
+
+/** A transition released on another state's body keeps the end it was drawn from; the end on the body stays automatic. */
+export const ATransitionReleasedOnAStateBodyLeavesThatEndAutomatic: Story = {
+  beforeEach: () => { mockAddingTransitions(); spyOn(api, "put").mockResolvedValue(buildStateMachine({ version: 6 }) as never); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const idle = await canvas.findByLabelText("Idle, node");
+    const running = await canvas.findByLabelText("Running, node");
+    await settled(canvasElement);
+    await drawFrom(canvasElement, idle, "bottom", centreOf(running), running);
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${MACHINE}/transitions`, expect.objectContaining({ source_state_id: "ste-1", target_state_id: "ste-2" })));
+    await waitFor(() => expect(savedTransitions()).toEqual(expect.arrayContaining([expect.objectContaining({ id: "trn-9", source_point: "bottom", target_point: null })])));
+  },
+};
+
+/** A loop drawn on a state stores no ends: the loop's slot rule places it. */
+export const ALoopDrawnOnAStateStoresNoEnds: Story = {
+  beforeEach: () => { mockAddingTransitions(); spyOn(api, "put").mockResolvedValue(buildStateMachine({ version: 6 }) as never); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const running = await canvas.findByLabelText("Running, node");
+    await settled(canvasElement);
+    const end = handleOf(running, "bottom");
+    await drawFrom(canvasElement, running, "top", centreOf(end), end);
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${MACHINE}/transitions`, expect.objectContaining({ source_state_id: "ste-2", target_state_id: "ste-2" })));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await expect(savedTransitions()).toBeUndefined();
   },
 };

@@ -280,9 +280,10 @@ export interface GraphCanvasProps {
   onNodesMove?: (moves: { id: string; x: number; y: number }[]) => void;
   /**
    * Called when a person draws a line from one node to another. `via.sourcePoint` is the attach point it was drawn
-   * from (a consumer wanting a leader rather than a connection starts it there).
+   * from (a consumer wanting a leader rather than a connection starts it there) and `via.targetPoint` the one it was
+   * released on; an end that is absent is automatic.
    */
-  onConnect?: (sourceId: string, targetId: string, via?: { sourcePoint?: AttachPoint }) => void;
+  onConnect?: (sourceId: string, targetId: string, via?: { sourcePoint?: AttachPoint; targetPoint?: AttachPoint }) => void;
   /**
    * Called when a line drawn from a node is released on something other than a node's attach point: a line (`edge`),
    * empty canvas (`point`, canvas units) or a node's body (`node`). The consumer decides whether the source may start
