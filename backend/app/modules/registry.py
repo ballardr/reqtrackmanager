@@ -698,6 +698,178 @@ def _response_field_names(route: object) -> set[str] | None:
     return set(fields) if isinstance(fields, dict) else None
 
 
+def resolve_mcp_tool(
+    tool: McpToolDefinition, full_name: str, owner: str, routes_by_path_and_method: dict[tuple[str, str], object],
+) -> ResolvedMcpTool | None:
+    """Verifies one declared MCP tool against the routes it may target and resolves it.
+
+    Args:
+        tool: The declaration.
+        full_name: The name the tool is published under.
+        owner: The module key, or `"core"`, used in log lines.
+        routes_by_path_and_method: The routes the tool may target, keyed by full path and upper-case method.
+
+    Returns:
+        The resolved tool, or `None` (logged) when its route is missing, is an approval action, lacks the read a merge
+        needs, or declares an unknown parameter type.
+    """
+    declared_method = tool.method.upper()
+    route = routes_by_path_and_method.get((tool.path_template, declared_method))
+    if route is None:
+        logger.warning(
+            "Module %r's MCP tool %r declares path_template=%r method=%r with no "
+            "matching route on its own router; excluding",
+            owner, tool.name, tool.path_template, declared_method,
+        )
+        return None
+
+    if bool((getattr(route, "openapi_extra", None) or {}).get(APPROVAL_ACTION_EXTRA_KEY)):
+        logger.warning(
+            "Module %r's MCP tool %r resolves to a route marked as an approval "
+            "action; excluding regardless of the module's own declaration",
+            owner, tool.name,
+        )
+        return None
+
+    merge_path = ""
+    if tool.merge:
+        merge_path = tool.merge_path or tool.path_template
+        path_names = set(re.findall(r"{(\w+)}", tool.path_template))
+        if (
+            declared_method not in ("PUT", "PATCH")
+            or (merge_path, "GET") not in routes_by_path_and_method
+            or not set(re.findall(r"{(\w+)}", merge_path)) <= path_names
+        ):
+            logger.warning(
+                "Module %r's MCP tool %r declares merge without a PUT/PATCH and a GET route %r on its own "
+                "router that uses only the tool's path parameters; excluding",
+                owner, tool.name, merge_path,
+            )
+            return None
+
+    valid_params: list[dict] = []
+    unknown_type = False
+    hints = derive_param_hints(route)
+    merge_fields: tuple[str, ...] = ()
+    if tool.merge:
+        request_fields = {name for location, name in hints if location == "body"}
+        held = _response_field_names(routes_by_path_and_method[(merge_path, "GET")])
+        merge_fields = tuple(sorted(request_fields if held is None else request_fields & held))
+    for param in tool.params:
+        try:
+            param_name = str(param["name"])
+            location = str(param["in"])
+            required = bool(param["required"])
+            param_type = str(param["type"])
+        except (KeyError, TypeError):
+            logger.warning(
+                "Module %r's MCP tool %r declares a malformed param %r; excluding "
+                "just this param",
+                owner, tool.name, param,
+            )
+            continue
+        if param_type not in MCP_PARAM_TYPES:
+            logger.warning(
+                "Module %r's MCP tool %r declares param %r with the unknown type %r; excluding the tool",
+                owner, tool.name, param_name, param_type,
+            )
+            unknown_type = True
+            break
+        if location not in _VALID_MCP_TOOL_PARAM_LOCATIONS:
+            logger.warning(
+                "Module %r's MCP tool %r declares param %r with an unrecognised "
+                "'in' %r; excluding just this param",
+                owner, tool.name, param_name, location,
+            )
+            continue
+        if param_name in merge_fields and location == "body" and param_name != "version":
+            required = False  # the current record supplies it
+        valid_params.append(
+            apply_hints(
+                {
+                    "name": param_name, "type": param_type, "required": required,
+                    "in": location, "description": str(param.get("description", "")),
+                    "nullable": bool(param.get("nullable", False)),
+                },
+                hints.get((location, param_name)),
+            )
+        )
+    if unknown_type:
+        return None
+
+    return (
+        ResolvedMcpTool(
+            name=full_name,
+            description=_described(tool),
+            method=declared_method,
+            path_template=tool.path_template, mutates=declared_method != "GET",
+            params=valid_params, merge_path=merge_path, merge_fields=merge_fields,
+        )
+    )
+
+
+#: Identifiers that name the scope a tool is called in; every other required `*_id` parameter must name a tool that lists it.
+MCP_SCOPE_ID_PARAMS: frozenset[str] = frozenset({"organization_id", "project_id"})
+
+
+_ID_ROLE_PREFIXES = ("old_", "new_", "source_", "target_", "from_", "to_", "other_", "canonical_")
+
+
+def _derived_lister(param: str, local_names: set[str]) -> str | None:
+    """The local name of the tool that lists the records a `<record>_id` parameter names, when the module has one called
+    `list_<records>` (the record name pluralised by `s`, `es` or `ies`).
+
+    Args:
+        param: The parameter name, for example `strategy_id` or `old_strategy_id`.
+        local_names: The module's tool names without the module key.
+
+    Returns:
+        The tool's local name, or `None` when no tool follows the naming.
+    """
+    stem = param.removesuffix("_id")
+    for role in _ID_ROLE_PREFIXES:
+        stem = stem.removeprefix(role)
+    plural = stem[:-1] + "ies" if stem.endswith("y") else None
+    for candidate in (f"list_{stem}s", f"list_{stem}es", f"list_{plural}" if plural else "", f"list_{stem}"):
+        if candidate in local_names:
+            return candidate
+    return None
+
+
+def _apply_id_sources(definition: ModuleDefinition, tools: list[ResolvedMcpTool]) -> None:
+    """Adds "Find it with `<tool>`." to the description of each required identifier parameter that names no tool.
+
+    Args:
+        definition: The module whose `mcp_id_sources` name the listing tools.
+        tools: The module's resolved tools; their parameter descriptions are completed in place.
+    """
+    names = {tool.name for tool in tools}
+    prefix = f"{definition.key}_"
+    local_names = sorted((n.removeprefix(prefix) for n in names), key=len, reverse=True)
+    reads = [n for n in local_names if n.startswith(("list_", "get_"))]
+    named = re.compile(r"(?<!\w)`?(" + "|".join(map(re.escape, reads)) + r")(?![\w])`?") if reads else None
+    for tool in tools:
+        local = tool.name.removeprefix(prefix)
+        for param in tool.params:
+            name = param["name"]
+            if named is not None:
+                param["description"] = named.sub(lambda m: f"`{prefix}{m.group(1)}`", param["description"])
+            if not param["required"] or not name.endswith("_id") or name in MCP_SCOPE_ID_PARAMS:
+                continue
+            if any(f"`{other}`" in param["description"] for other in names):
+                continue
+            source = (
+                definition.mcp_id_sources.get(f"{local}.{name}") or definition.mcp_id_sources.get(name)
+                or _derived_lister(name, {n.removeprefix(prefix) for n in names})
+            )
+            if source is None:
+                continue
+            lister = f"{prefix}{source}" if f"{prefix}{source}" in names else source
+            if lister == tool.name:
+                continue
+            param["description"] = f"{param['description'].rstrip()} Find it with `{lister}`.".strip()
+
+
 def build_mcp_tool_manifest() -> list[ResolvedMcpTool]:
     """Builds the verified manifest of every module-contributed MCP tool across
     the live registry: the list `GET /api/v1/system/modules/mcp-tools` returns
@@ -762,10 +934,9 @@ def build_mcp_tool_manifest() -> list[ResolvedMcpTool]:
             f"/reports/{r.slug}" for r in definition.reports
         } - {f"/reports/{r.slug}" for r in get_module_reports(definition.key)}
 
+        first_of_module = len(resolved)
         for tool in definition.mcp_tools:
             full_name = f"{definition.key}_{tool.name}"
-            declared_method = tool.method.upper()
-
             if any(tool.path_template.endswith(path) for path in invalid_report_paths):
                 logger.warning(
                     "Module %r's MCP tool %r targets a report that failed validation; excluding",
@@ -781,98 +952,10 @@ def build_mcp_tool_manifest() -> list[ResolvedMcpTool]:
                 )
                 continue
 
-            route = routes_by_path_and_method.get((tool.path_template, declared_method))
-            if route is None:
-                logger.warning(
-                    "Module %r's MCP tool %r declares path_template=%r method=%r with no "
-                    "matching route on its own router; excluding",
-                    definition.key, tool.name, tool.path_template, declared_method,
-                )
-                continue
-
-            if bool((getattr(route, "openapi_extra", None) or {}).get(APPROVAL_ACTION_EXTRA_KEY)):
-                logger.warning(
-                    "Module %r's MCP tool %r resolves to a route marked as an approval "
-                    "action; excluding regardless of the module's own declaration",
-                    definition.key, tool.name,
-                )
-                continue
-
-            merge_path = ""
-            if tool.merge:
-                merge_path = tool.merge_path or tool.path_template
-                path_names = set(re.findall(r"{(\w+)}", tool.path_template))
-                if (
-                    declared_method not in ("PUT", "PATCH")
-                    or (merge_path, "GET") not in routes_by_path_and_method
-                    or not set(re.findall(r"{(\w+)}", merge_path)) <= path_names
-                ):
-                    logger.warning(
-                        "Module %r's MCP tool %r declares merge without a PUT/PATCH and a GET route %r on its own "
-                        "router that uses only the tool's path parameters; excluding",
-                        definition.key, tool.name, merge_path,
-                    )
-                    continue
-
-            valid_params: list[dict] = []
-            unknown_type = False
-            hints = derive_param_hints(route)
-            merge_fields: tuple[str, ...] = ()
-            if tool.merge:
-                request_fields = {name for location, name in hints if location == "body"}
-                held = _response_field_names(routes_by_path_and_method[(merge_path, "GET")])
-                merge_fields = tuple(sorted(request_fields if held is None else request_fields & held))
-            for param in tool.params:
-                try:
-                    param_name = str(param["name"])
-                    location = str(param["in"])
-                    required = bool(param["required"])
-                    param_type = str(param["type"])
-                except (KeyError, TypeError):
-                    logger.warning(
-                        "Module %r's MCP tool %r declares a malformed param %r; excluding "
-                        "just this param",
-                        definition.key, tool.name, param,
-                    )
-                    continue
-                if param_type not in MCP_PARAM_TYPES:
-                    logger.warning(
-                        "Module %r's MCP tool %r declares param %r with the unknown type %r; excluding the tool",
-                        definition.key, tool.name, param_name, param_type,
-                    )
-                    unknown_type = True
-                    break
-                if location not in _VALID_MCP_TOOL_PARAM_LOCATIONS:
-                    logger.warning(
-                        "Module %r's MCP tool %r declares param %r with an unrecognised "
-                        "'in' %r; excluding just this param",
-                        definition.key, tool.name, param_name, location,
-                    )
-                    continue
-                if param_name in merge_fields and location == "body" and param_name != "version":
-                    required = False  # the current record supplies it
-                valid_params.append(
-                    apply_hints(
-                        {
-                            "name": param_name, "type": param_type, "required": required,
-                            "in": location, "description": str(param.get("description", "")),
-                            "nullable": bool(param.get("nullable", False)),
-                        },
-                        hints.get((location, param_name)),
-                    )
-                )
-            if unknown_type:
-                continue
-
-            resolved.append(
-                ResolvedMcpTool(
-                    name=full_name,
-                    description=_described(tool),
-                    method=declared_method,
-                    path_template=tool.path_template, mutates=declared_method != "GET",
-                    params=valid_params, merge_path=merge_path, merge_fields=merge_fields,
-                )
-            )
+            resolved_tool = resolve_mcp_tool(tool, full_name, definition.key, routes_by_path_and_method)
+            if resolved_tool is not None:
+                resolved.append(resolved_tool)
+        _apply_id_sources(definition, resolved[first_of_module:])
     return resolved
 
 
@@ -2708,6 +2791,10 @@ class ModuleDefinition:
         mcp_guidance: Markdown guidance for AI agents on this module's MCP tools,
             embedded in the generated `module-tools.md`; required when the module
             declares MCP tools. Omit per-tool parameter lists.
+        mcp_id_sources: `{param: tool}` or `{"<tool>.<param>": tool}` naming the tool of this module (or a core tool)
+            that lists the values of a required `*_id` parameter whose own description names none; the manifest appends
+            "Find it with `<tool>`." so an AI can discover the identifier. `backend/tests/test_mcp_id_discovery.py` fails
+            for a required identifier with no listing tool.
         administrative_permissions: `ModuleAdministrativePermission`s: bare permission atoms the module adds to the
             vocabulary, held by the organisation and project roles each names (`get_module_administrative_permissions`).
             Core's `ADMINISTRATIVE_PERMISSIONS` never names a module's atom.
@@ -2761,6 +2848,7 @@ class ModuleDefinition:
     frontend_manifest: ModuleFrontendManifest | None = None
     mcp_tools: tuple[McpToolDefinition, ...] = field(default=())
     mcp_guidance: str = ""
+    mcp_id_sources: Mapping[str, str] = field(default_factory=dict)
     models_import_path: str | None = None
     migrations_dir: str | None = None
     migrations_import_path: str | None = None

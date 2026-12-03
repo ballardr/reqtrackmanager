@@ -168,6 +168,10 @@ MODULE_DEFINITION = ModuleDefinition(
     ),
     mcp_tools=build_mcp_tools(),
     mcp_guidance=_MCP_GUIDANCE,
+    mcp_id_sources={
+        "canonical_id": "list_requests",
+        "reference_id": "list_request_references",
+    },
     roles=(
         ModuleRoleDefinition(
             role_key="feedback_triager", name="Feedback Triager",

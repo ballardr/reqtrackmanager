@@ -239,13 +239,13 @@ def build_mcp_tools() -> tuple[McpToolDefinition, ...]:
             ),
             method="POST", path_template=f"{_REQUEST}/references",
             params=[_PROJECT_ID, _REQUEST_ID,
-                    _body("system_id", "uuid", "The system (the core list_external_systems tool).", required=True), *_REFERENCE_FIELDS],
+                    _body("system_id", "uuid", "The system (from `list_external_systems`).", required=True), *_REFERENCE_FIELDS],
         ),
         McpToolDefinition(
             name="update_request_reference",
             description="Changes a reference; only the fields supplied change. Needs the Feedback Triager role.",
             method="PATCH", path_template=f"{_REQUEST}/references/{{reference_id}}",
-            params=[_PROJECT_ID, _REQUEST_ID, _REFERENCE_ID, _body("system_id", "uuid", "The system (the core list_external_systems tool)."),
+            params=[_PROJECT_ID, _REQUEST_ID, _REFERENCE_ID, _body("system_id", "uuid", "The system (from `list_external_systems`)."),
                     *_REFERENCE_FIELDS],
         ),
         McpToolDefinition(

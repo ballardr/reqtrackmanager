@@ -392,6 +392,11 @@ MODULE_DEFINITION = ModuleDefinition(
     scheduled_jobs=(ModuleScheduledJob(job_id="health_snapshots", hour=None, minute=7, run=health.run_scheduled_refresh),),
     mcp_tools=build_mcp_tools(),
     mcp_guidance=_MCP_GUIDANCE,
+    mcp_id_sources={
+        "artefact_id": "get_record_by_code",
+        "rule_id": "list_traceability_rules",
+        "set_profile_stage_workflow_policy.workflow_id": "get_profile_stage_workflow_policy",
+    },
     administrative_permissions=(
         ModuleAdministrativePermission(
             key=MANAGE_ORG_GOVERNANCE, label="Manage organisation governance",

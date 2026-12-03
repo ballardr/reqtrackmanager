@@ -204,6 +204,7 @@ MODULE_DEFINITION = ModuleDefinition(
     principal_references=_principal_references(),
     mcp_tools=build_mcp_tools(),
     mcp_guidance=_MCP_GUIDANCE,
+    mcp_id_sources={"review_id": "list_risk_reviews"},
     health_providers=HEALTH_PROVIDERS,
     roles=(
         ModuleRoleDefinition(

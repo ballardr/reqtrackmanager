@@ -41,6 +41,7 @@ from app.schemas.org import ModuleUseLossesOut, ModuleUseLossOut
 from app.services import managed_grants, module_use
 from app.services.audit import log_event
 from app.services.branding import get_server_settings
+from app.services.mcp_core_tools import build_core_mcp_tool_manifest
 from app.services.module_defaults import (
     apply_server_defaults_to_organizations,
     effective_enabled_source,
@@ -527,5 +528,5 @@ def list_module_mcp_tools(current_user: User = Depends(get_current_user)):
             path_template=tool.path_template, mutates=tool.mutates, params=tool.params,
             merge_path=tool.merge_path, merge_fields=list(tool.merge_fields),
         )
-        for tool in build_mcp_tool_manifest()
+        for tool in [*build_core_mcp_tool_manifest(), *build_mcp_tool_manifest()]
     ]

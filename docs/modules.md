@@ -463,6 +463,7 @@ class ModuleDefinition:
     frontend_manifest: ModuleFrontendManifest | None = None
     mcp_tools: tuple[McpToolDefinition, ...] = ()
     mcp_guidance: str = ""  # agent usage guidance, required when mcp_tools is non-empty
+    mcp_id_sources: Mapping[str, str] = {}  # {param or "tool.param": listing tool} for a required *_id that names none
     models_import_path: str | None = None       # dotted path to your ORM models module
     migrations_import_path: str | None = None   # dotted path to a module exposing run_migrations(connection)
     get_project_router: Callable[[], APIRouter | None] | None = None  # optional 2nd, project-scoped router
@@ -4199,6 +4200,8 @@ non-trivial response shaping) would mean shipping real code into the
 deliberately doesn't take on.
 
 ---
+
+**Finding identifiers.** A tool's required `*_id` parameter (other than `organization_id` and `project_id`) must name a tool that lists it. Declare it with `mcp_id_sources` (`{"standard_version_id": "list_standard_versions"}`, or `{"get_c.link_id": "list_b"}` for one tool), or name the lister `list_<records>` and the manifest finds it; the manifest appends "Find it with `<tool>`." and writes a local tool name in a description in full. `backend/tests/test_mcp_id_discovery.py` fails for a required identifier with no lister.
 
 **Agent guidance (required).** A module that contributes MCP tools must also set `mcp_guidance`, Markdown telling an AI agent how to use them: the data model and lifecycle order, the read and write workflows, which tools are approvals, and gotchas. Keep it in a `mcp_guidance.md` file next to `module.py` and load it, as the first-party modules do. It is embedded in the MCP agent skill's generated `module-tools.md` (see [mcp-server.md](mcp-server.md#agent-skill)); do not repeat parameter lists there, the generator adds them. `backend/tests/test_mcp_skill_reference.py` fails if a module with tools has no guidance, or if the generated reference is stale (run `python scripts/generate_mcp_module_tools_reference.py` from `backend/`).
 

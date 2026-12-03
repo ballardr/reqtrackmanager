@@ -64,6 +64,7 @@ from sqlalchemy.orm import Session
 from app.modules.compliance.approval import ASSESSMENT_APPROVAL_GATES
 from app.modules.compliance.lifecycles import LIFECYCLES
 from app.modules.compliance.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
+from app.modules.compliance.mcp_lookups import ID_SOURCES, LOOKUP_TOOLS
 from app.modules.compliance.models import (
     ARTEFACT_TYPE_EVIDENCE,
     EVIDENCE_CODE_PREFIX,
@@ -1751,5 +1752,6 @@ MODULE_DEFINITION = ModuleDefinition(
                 {"name": "evidence_id", "type": "uuid", "required": True, "in": "path", "description": "The evidence to unlink."},
             ],
         ),
-    ),
+    ) + LOOKUP_TOOLS,
+    mcp_id_sources=ID_SOURCES,
 )

@@ -522,12 +522,13 @@ async def test_artefact_link_tools_round_trip_and_validate_arguments(admin_token
             ids.append(created.data["id"])
         base = {"project_id": project_id, "artefact_type": "requirement", "artefact_id": ids[0]}
 
-        options = (await client.call_tool("list_artefact_link_types", base)).data
-        related = next(o for o in options if o["phrase"] == "Related to")
+        listed = (await client.call_tool("list_artefact_link_types", base)).data
+        related = next(o for o in listed["options"] if o["phrase"] == "Related to")
         assert related["direction"] == "outgoing"
-        assert {"requirement", "requirement_action"} <= {t["type"] for t in related["other_types"]}
+        assert {"requirement", "requirement_action"} <= set(related["other_types"])
+        assert len({t["type"] for t in listed["record_types"]}) == len(listed["record_types"])
         narrowed = (await client.call_tool("list_artefact_link_types", {**base, "other_type": "requirement"})).data
-        assert any(o["phrase"] == "Related to" for o in narrowed)
+        assert any(o["phrase"] == "Related to" for o in narrowed["options"])
 
         # Finding the other record: a global search by text, one type narrowed by its browse levels.
         found = (await client.call_tool("search_artefact_link_candidates", {**base, "q": "Link target"})).data

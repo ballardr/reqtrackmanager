@@ -58,6 +58,7 @@ from app.routers import (
     orgs,
     overview_widgets,
     pats,
+    people_lookup,
     person_card,
     placements,
     policies,
@@ -452,6 +453,8 @@ app.include_router(member_role_visibility.org_router)
 app.include_router(member_role_visibility.project_router)
 app.include_router(person_card.org_router)
 app.include_router(person_card.project_router)
+app.include_router(people_lookup.org_router)
+app.include_router(people_lookup.project_router)
 app.include_router(requirement_aliases.org_router)
 app.include_router(requirement_aliases.project_router)
 app.include_router(code_prefixes.org_router)

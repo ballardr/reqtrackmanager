@@ -392,7 +392,7 @@ Parameters: `project_id` (string)
 
 Lists requirements in a project, with the same filters the Requirements page's filter panel offers.
 
-Parameters: `project_id` (string), `status` (string), `search` (string), `keyword` (string), `component_id` (string), `category_id` (string), `include_archived` (boolean), `tags` (list[string]), `tag_mode` (string), `external_systems` (list[string]), `external_key` (string), `requirement_types` (list[string])
+Parameters: `project_id` (string), `status` (string), `search` (string), `keyword` (string), `component_id` (string), `category_id` (string), `include_archived` (boolean), `tags` (list[string]), `tag_mode` (string), `external_systems` (list[string]), `external_key` (string), `requirement_types` (list[string]), `limit` (integer), `offset` (integer), `detail` (boolean)
 
 ## `list_saved_report_snippets` (read)
 

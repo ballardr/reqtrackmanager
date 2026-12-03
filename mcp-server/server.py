@@ -594,6 +594,15 @@ async def get_custom_role(organization_id: str | None = None, *, role_id: str) -
     return response.json()
 
 
+DEFAULT_REQUIREMENT_PAGE = 50
+MAX_REQUIREMENT_PAGE = 200
+# What a requirement list shows by default: enough to pick a record, none of the long text.
+REQUIREMENT_SUMMARY_FIELDS = (
+    "id", "unique_code", "name", "status", "is_locked", "is_completed", "type_name", "owner", "component_id",
+    "category_id", "target_stage_id", "level", "phase_name", "keywords", "is_archived", "updated_at",
+)
+
+
 @mcp.tool
 async def list_requirements(
     project_id: str | None = None,
@@ -608,8 +617,13 @@ async def list_requirements(
     external_systems: list[str] | None = None,
     external_key: str | None = None,
     requirement_types: list[str] | None = None,
-) -> list[dict]:
+    limit: int = DEFAULT_REQUIREMENT_PAGE,
+    offset: int = 0,
+    detail: bool = False,
+) -> dict:
     """Lists requirements in a project, with the same filters the Requirements page's filter panel offers.
+
+    The result is one page of summaries; read `total` and `has_more`, and pass `offset` for the next page.
 
     Args:
         project_id: The project's UUID (from `list_projects`).
@@ -633,13 +647,22 @@ async def list_requirements(
         requirement_types: Optional requirement type names (see `list_requirement_types`; case-insensitive); only
             requirements of one of them are listed.
 
+        limit: The most requirements in this page (1 to 200, default 50).
+        offset: The number of matching requirements to skip, for the next page.
+        detail: When true each requirement is the full record (including its reasoning, clarification and
+            description), which makes a page much larger; the default is a summary.
+
     Returns:
-        A list of requirements, each including `id`, `unique_code`, `name`,
-        `reasoning`, `status`, `is_locked`, `type_id` and `type_name`, and more — use a result's `id`
-        with `get_requirement` for the full record, or `get_requirement_history`
-        for its change log.
+        An object with `total` (every match), `offset`, `limit`, `has_more` and `requirements`. A summary has
+        `id`, `unique_code`, `name`, `status`, `is_locked`, `is_completed`, `type_name`, `owner`, `component_id`,
+        `category_id`, `target_stage_id`, `level`, `phase_name`, `keywords`, `is_archived` and `updated_at`; use a
+        result's `id` with `get_requirement` for the full record, or `get_requirement_history` for its change log.
     """
     pid = _require_project_id(project_id)
+    if not 1 <= limit <= MAX_REQUIREMENT_PAGE:
+        raise ValueError(f"limit must be between 1 and {MAX_REQUIREMENT_PAGE}.")
+    if offset < 0:
+        raise ValueError("offset must not be negative.")
     comp = _require_uuid(component_id, "component_id") if component_id else None
     cat = _require_uuid(category_id, "category_id") if category_id else None
     _require_tag_mode(tag_mode)
@@ -650,10 +673,14 @@ async def list_requirements(
             "component_id": comp, "category_id": cat, "include_archived": include_archived,
             "tag": tags or None, "tag_mode": tag_mode,
             "external_system": external_systems or None, "external_key": external_key or None,
-            "type": requirement_types or None,
+            "type": requirement_types or None, "limit": limit, "offset": offset,
         },
     )
-    return response.json()
+    rows = response.json()
+    total = int(response.headers.get("X-Total-Count", len(rows)))
+    if not detail:
+        rows = [{key: row[key] for key in REQUIREMENT_SUMMARY_FIELDS if key in row} for row in rows]
+    return {"total": total, "offset": offset, "limit": limit, "has_more": offset + len(rows) < total, "requirements": rows}
 
 
 @mcp.tool
@@ -774,7 +801,7 @@ async def get_artefact_link_graph(
         artefact_type: The root artefact's type, for example "requirement",
             "requirement_action", "decision", "pain_point", "strategy",
             "persona", "stakeholder_need" or "compliance_evidence".
-        artefact_id: The artefact's UUID (from the matching list tool).
+        artefact_id: The artefact's UUID (from `get_record_by_code` or the record's list tool).
         depth: Hops to follow, 1 to 3 (default 2).
         direction: Which stored link orientations to follow: "outgoing"
             (the artefact is the link's source), "incoming" (it is the
@@ -815,6 +842,27 @@ async def get_artefact_link_graph(
     return response.json()
 
 
+def _group_link_type_options(options: list[dict]) -> dict:
+    """The link type options with each artefact type listed once: an option keeps only the keys of the types at its other
+    end, and `record_types` carries each type's label and whether the caller may create one.
+
+    Args:
+        options: The backend's options, each with `other_types` as `{type, label, can_create}` objects.
+
+    Returns:
+        `{"options": [...], "record_types": [...]}`, the types in the order they first appear.
+    """
+    record_types: dict[str, dict] = {}
+    grouped = []
+    for option in options:
+        keys = []
+        for other in option.get("other_types", []):
+            record_types.setdefault(other["type"], other)
+            keys.append(other["type"])
+        grouped.append({**option, "other_types": keys})
+    return {"options": grouped, "record_types": list(record_types.values())}
+
+
 @mcp.tool
 async def list_artefact_link_types(
     project_id: str | None = None,
@@ -823,7 +871,7 @@ async def list_artefact_link_types(
     artefact_id: str,
     other_type: str | None = None,
     other_project_id: str | None = None,
-) -> list[dict]:
+) -> dict:
     """Lists the link types usable from an artefact, and what can sit at the other end: use before `create_artefact_link`.
 
     Link types are managed by the organisation, which can restrict what each
@@ -835,7 +883,7 @@ async def list_artefact_link_types(
         project_id: The project's UUID (from `list_projects`).
         artefact_type: The artefact's type, for example "requirement",
             "decision" or "pain_point".
-        artefact_id: The artefact's UUID (from the matching list tool).
+        artefact_id: The artefact's UUID (from `get_record_by_code` or the record's list tool).
         other_type: Optional artefact type; only options that can reach it.
         other_project_id: Optional UUID of a parent or child project (from
             `list_link_candidate_projects`) when the other record lives
@@ -843,14 +891,12 @@ async def list_artefact_link_types(
             are listed, with the orientation each can be used in.
 
     Returns:
-        One entry per usable way to link, each with `link_type_id`,
-        `direction` ("outgoing" when this artefact is the link's source,
-        "incoming" when it is the target; pass it unchanged to
-        `create_artefact_link`), `phrase` (how the link reads from this
-        artefact's side), `flow` and `other_types` (the artefact types, each
-        with `type` and `label`, that can sit at the other end). Link types
-        with a fixed meaning and their own action (such as "Supersedes") are
-        not listed.
+        An object with `options` and `record_types`. Each option is one usable way to link, with `link_type_id`,
+        `direction` ("outgoing" when this artefact is the link's source, "incoming" when it is the target; pass it
+        unchanged to `create_artefact_link`), `phrase` (how the link reads from this artefact's side), `flow` and
+        `other_types` (the keys of the artefact types that can sit at the other end). `record_types` lists each of
+        those types once, with its `type`, `label` and `can_create`. Link types with a fixed meaning and their own
+        action (such as "Supersedes") are not listed.
     """
     pid = _require_project_id(project_id)
     aid = _require_uuid(artefact_id, "artefact_id")
@@ -864,7 +910,7 @@ async def list_artefact_link_types(
     response = await _call_backend(
         "GET", f"/api/v1/projects/{pid}/artefacts/{artefact_type}/{aid}/link-types", params=params
     )
-    return response.json()
+    return _group_link_type_options(response.json())
 
 
 @mcp.tool
@@ -890,7 +936,7 @@ async def search_artefact_link_candidates(
     Args:
         project_id: The project's UUID (from `list_projects`).
         artefact_type: The artefact's type, for example "requirement".
-        artefact_id: The artefact's UUID.
+        artefact_id: The artefact's UUID (from `get_record_by_code` or the record's list tool).
         other_type: Optional artefact type to search; omit to search all.
         other_project_id: Optional UUID of a parent or child project (from
             `list_link_candidate_projects`) to search instead.
@@ -946,7 +992,7 @@ async def list_artefact_link_browse(
     Args:
         project_id: The project's UUID (from `list_projects`).
         artefact_type: The artefact's type being linked from.
-        artefact_id: The artefact's UUID.
+        artefact_id: The artefact's UUID (from `get_record_by_code` or the record's list tool).
         other_type: The record type being browsed.
         other_project_id: Optional UUID of a parent or child project to browse.
         selected: Choices so far as `key:option_id,key:option_id`, in level
@@ -1137,7 +1183,7 @@ async def get_artefact_tags(project_id: str | None = None, *, artefact_type: str
         project_id: The project's UUID (from `list_projects`).
         artefact_type: The record's type, for example "requirement", "decision",
             "pain_point" or "persona".
-        artefact_id: The record's UUID (from the matching list tool).
+        artefact_id: The record's UUID (from `get_record_by_code` or the record's list tool).
 
     Returns:
         `tags` (each `id`, `name`, `colour`), `can_edit` (whether the caller may
@@ -1194,7 +1240,7 @@ async def get_artefact_external_references(project_id: str | None = None, *, art
     Args:
         project_id: The project's UUID (from `list_projects`).
         artefact_type: The record's type, for example "requirement", "decision" or "pain_point".
-        artefact_id: The record's UUID (from the matching list tool).
+        artefact_id: The record's UUID (from `get_record_by_code` or the record's list tool).
 
     Returns:
         `references` (each `id`, `system_id`, `system_name`, `key`, `url`, `link` (the address a person opens: `url`,
@@ -1779,7 +1825,7 @@ async def preview_report_pack(
     shown, they do not limit what the zip may hold within your own access.
 
     Args:
-        pack_id: The pack's UUID.
+        pack_id: The pack's UUID (from `list_report_packs`).
         project_id: Preview for this project. Give one of project_id / organization_id.
         organization_id: Preview an organisation pack across the projects you can read.
         variables: Values for the pack's variables, `{name: value}` (a list for a variable that takes several; dates
@@ -2191,7 +2237,7 @@ if MCP_WRITES_ENABLED:
 
         Args:
             project_id: The project's UUID (from `list_projects`).
-            requirement_id: The requirement's UUID.
+            requirement_id: The requirement's UUID (from `list_requirements`).
             alias_id: The alias's id (`aliases[].id` in `get_requirement`).
 
         Returns:
@@ -2210,7 +2256,7 @@ if MCP_WRITES_ENABLED:
 
         Args:
             project_id: The project's UUID (from `list_projects`).
-            requirement_id: The requirement's UUID.
+            requirement_id: The requirement's UUID (from `list_requirements`).
             alias_id: The alias's id (`aliases[].id` in `get_requirement`).
 
         Returns:
@@ -2233,7 +2279,7 @@ if MCP_WRITES_ENABLED:
 
         Args:
             project_id: The project's UUID (from `list_projects`).
-            requirement_id: The original requirement's UUID.
+            requirement_id: The original requirement's UUID (from `list_requirements`).
             alias_id: The alias's id (`aliases[].id` in `get_requirement`).
             related_link_type_id: The link type joining the two, only needed (409 otherwise) when the organisation has no
                 symmetric Related to type (from `list_artefact_link_types`).
@@ -2561,7 +2607,7 @@ if MCP_WRITES_ENABLED:
 
         Call `list_artefact_link_types` first and use one of its entries'
         `link_type_id` and `direction`; the other record's type must be one of
-        that entry's `other_types`. The backend enforces the organisation's
+        that option's `other_types`. The backend enforces the organisation's
         restrictions and your permissions (the `link` or `manage` permission
         on the artefact's type, which works in any state; a stakeholder,
         project administrator or manager may also link a requirement or
@@ -2572,12 +2618,12 @@ if MCP_WRITES_ENABLED:
         Args:
             project_id: The project's UUID (from `list_projects`).
             artefact_type: The artefact's type, for example "decision".
-            artefact_id: The artefact's UUID.
+            artefact_id: The artefact's UUID (from `get_record_by_code` or the record's list tool).
             link_type_id: The link type's UUID (from `list_artefact_link_types`).
             direction: "outgoing" if this artefact is the link's source,
                 "incoming" if it is the target (from `list_artefact_link_types`).
             other_type: The other record's artefact type.
-            other_id: The other record's UUID.
+            other_id: The other record's UUID (from `get_record_by_code` or the record's list tool).
             other_project_id: The UUID of the other record's project when it
                 is a parent or child project (from
                 `list_link_candidate_projects`); omit for the same project.
@@ -2628,7 +2674,7 @@ if MCP_WRITES_ENABLED:
         Args:
             project_id: The project's UUID (from `list_projects`).
             artefact_type: The artefact's type, for example "decision".
-            artefact_id: The artefact's UUID.
+            artefact_id: The artefact's UUID (from `get_record_by_code` or the record's list tool).
             link_id: The link's UUID (an edge `id` from `get_artefact_link_graph`
                 or the `id` returned by `create_artefact_link`).
 
@@ -2661,7 +2707,7 @@ if MCP_WRITES_ENABLED:
         Args:
             project_id: The project's UUID (from `list_projects`).
             artefact_type: The record's type, for example "requirement".
-            artefact_id: The record's UUID.
+            artefact_id: The record's UUID (from `get_record_by_code` or the record's list tool).
             tags: The wanted tag names (up to 50; names are case-insensitive, at
                 most 40 characters, with no commas or semicolons).
 
@@ -2689,7 +2735,7 @@ if MCP_WRITES_ENABLED:
         Args:
             project_id: The project's UUID (from `list_projects`).
             artefact_type: The record's type, for example "requirement".
-            artefact_id: The record's UUID.
+            artefact_id: The record's UUID (from `get_record_by_code` or the record's list tool).
             tag: The tag name.
 
         Returns:
@@ -2716,7 +2762,7 @@ if MCP_WRITES_ENABLED:
         Args:
             project_id: The project's UUID (from `list_projects`).
             artefact_type: The record's type, for example "requirement".
-            artefact_id: The record's UUID.
+            artefact_id: The record's UUID (from `get_record_by_code` or the record's list tool).
             tag_id: The tag's UUID (from `get_artefact_tags`).
 
         Returns:
@@ -2751,8 +2797,8 @@ if MCP_WRITES_ENABLED:
         Args:
             project_id: The project's UUID (from `list_projects`).
             artefact_type: The record's type, for example "requirement".
-            artefact_id: The record's UUID.
-            system_id: The system's UUID from the record's `systems`.
+            artefact_id: The record's UUID (from `get_record_by_code` or the record's list tool).
+            system_id: The system's UUID from the record's `systems` (from `list_external_systems`).
             key: The key in the outside system, for example "PROJ-123" (up to 100 characters).
             url: Optional link to the item; only an absolute http or https address is accepted.
             note: Optional short text (up to 500 characters).
@@ -2794,9 +2840,9 @@ if MCP_WRITES_ENABLED:
         Args:
             project_id: The project's UUID (from `list_projects`).
             artefact_type: The record's type.
-            artefact_id: The record's UUID.
+            artefact_id: The record's UUID (from `get_record_by_code` or the record's list tool).
             reference_id: The reference's UUID (from `get_artefact_external_references`).
-            system_id: Optional new system (a UUID from the record's `systems`).
+            system_id: Optional new system (a UUID from the record's `systems`) (from `list_external_systems`).
             key: Optional new key.
             url: Optional new link (http or https); use `clear_url` to remove it.
             clear_url: True removes the link.
@@ -2847,7 +2893,7 @@ if MCP_WRITES_ENABLED:
         Args:
             project_id: The project's UUID (from `list_projects`).
             artefact_type: The record's type.
-            artefact_id: The record's UUID.
+            artefact_id: The record's UUID (from `get_record_by_code` or the record's list tool).
             reference_id: The reference's UUID (from `get_artefact_external_references`).
 
         Returns:
@@ -2898,7 +2944,7 @@ if MCP_WRITES_ENABLED:
         """Saves a new version of a layout the scope owns. Earlier versions stay, and past runs keep naming theirs.
 
         Args:
-            layout_id: The layout's UUID.
+            layout_id: The layout's UUID (from `list_report_layouts`).
             tree: The new tree.
             base_version: The version you started from (`current_version` when you read it); refused with a
                 conflict if someone saved since, so you never overwrite their change.
@@ -2923,7 +2969,7 @@ if MCP_WRITES_ENABLED:
         """Renames, re-describes or re-files a layout the scope owns (its tree is changed with `save_report_layout_version`).
 
         Args:
-            layout_id: The layout's UUID.
+            layout_id: The layout's UUID (from `list_report_layouts`).
             name: The new name, or omit to keep it.
             description: The new description, or omit to keep it.
             folder: The new Reports picker folder (`""` for none), or omit to keep it.
@@ -2946,7 +2992,7 @@ if MCP_WRITES_ENABLED:
         for it. Irreversible: confirm with the user first. (A layout a project only inherits is not deleted here.)
 
         Args:
-            layout_id: The layout's UUID.
+            layout_id: The layout's UUID (from `list_report_layouts`).
             project_id: The project that owns the layout. Give one of project_id / organization_id.
             organization_id: The organisation that owns it.
 
@@ -2972,8 +3018,8 @@ if MCP_WRITES_ENABLED:
         library are copied into the target's library; organisation pictures stay references.
 
         Args:
-            source_project_id: The project to copy from.
-            target_project_id: The project to copy into.
+            source_project_id: The project to copy from (from `list_projects`).
+            target_project_id: The project to copy into (from `list_projects`).
             layout_ids: Layouts the source project can reach (from `list_report_layouts`).
             pack_ids: Packs the source project can reach (from `list_report_packs`).
             folders: Report folder paths; those the source project added as folders are copied.
@@ -3134,7 +3180,7 @@ if MCP_WRITES_ENABLED:
         """Renames or re-describes a saved snippet the scope owns (its blocks do not change). Needs the layout-management permission.
 
         Args:
-            snippet_id: The snippet's UUID.
+            snippet_id: The snippet's UUID (from `list_saved_report_snippets`).
             name: New name, unique among the owner's saved snippets.
             description: New description.
             category: New picker group.
@@ -3157,7 +3203,7 @@ if MCP_WRITES_ENABLED:
         user first. (A snippet a project only inherits is hidden instead: `set_saved_report_snippet_visibility`.)
 
         Args:
-            snippet_id: The snippet's UUID.
+            snippet_id: The snippet's UUID (from `list_saved_report_snippets`).
             project_id: The project that owns the snippet. Give one of project_id / organization_id.
             organization_id: The organisation that owns it.
 
@@ -3198,7 +3244,7 @@ if MCP_WRITES_ENABLED:
         name is "<name> (copy)".
 
         Args:
-            snippet_id: The snippet's UUID.
+            snippet_id: The snippet's UUID (from `list_saved_report_snippets`).
             project_id: The project the snippet is reachable from; the copy lands here unless `to_organization`.
             organization_id: Copy an organisation snippet within the organisation (no project).
             to_organization: With a project, copy up to the organisation.

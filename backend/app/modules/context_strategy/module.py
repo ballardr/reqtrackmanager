@@ -223,7 +223,7 @@ _FUTURE_STATE_CREATE_UPDATE_PARAMS = [
 
 _PAIN_POINT_CREATE_PARAMS = [
     {"name": "pain_point_type_id", "type": "uuid", "required": True, "in": "body",
-     "description": "An effective Pain Point type id for this project (GET .../pain-point-types)."},
+     "description": "An effective Pain Point type id for this project."},
     {"name": "title", "type": "string", "required": True, "in": "body", "description": "Short display title."},
     {"name": "description", "type": "string", "required": False, "in": "body", "description": "Description of the problem."},
     {"name": "source", "type": "string", "required": False, "in": "body", "description": "Where this Pain Point came from."},
@@ -311,6 +311,11 @@ def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
         McpToolDefinition(
             name="list_pain_points", description="Lists a project's Pain Points.", method="GET",
             path_template=f"{_PROJECT_ROUTER_PREFIX}/pain-points", params=[_PROJECT_ID_PARAM],
+        ),
+        McpToolDefinition(
+            name="list_pain_point_types",
+            description="Lists the Pain Point types a project can use (its own, else its parent's, else the organisation's).",
+            method="GET", path_template=f"{_PROJECT_ROUTER_PREFIX}/pain-point-types", params=[_PROJECT_ID_PARAM],
         ),
         McpToolDefinition(
             name="get_pain_point", description="Fetches a single Pain Point.", method="GET",
@@ -985,6 +990,9 @@ MODULE_DEFINITION = ModuleDefinition(
     ),
     principal_references=_principal_references(),
     mcp_guidance=_MCP_GUIDANCE,
+    mcp_id_sources={
+        "target_id": "search_artefact_link_candidates",
+    },
     health_providers=HEALTH_PROVIDERS,
     mcp_tools=_build_mcp_tools(),
     scoring_schemes=(PAIN_POINT_SCORING_SCHEME,),

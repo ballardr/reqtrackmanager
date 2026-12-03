@@ -85,10 +85,12 @@ def test_decisions_mcp_tools_resolve_against_the_real_registry():
 
 
 def test_decisions_mcp_manifest_declares_no_other_mutating_tool():
-    """Beyond the two approval-gated tools above, no other mutating tool is
-    declared: create/update/archive/propose/submit-for-review/supersede/link/
-    comment/file-attach stay off the MCP tool surface."""
+    """Beyond the two approval-gated tools above, the only mutating tools are the four authoring tools (create, update,
+    propose, submit for review); archive/supersede/link/comment/file-attach stay off the MCP tool surface."""
     tools = build_mcp_tool_manifest()
     by_name = {t.name: t for t in tools}
     mutating_decisions_tools = {name for name, tool in by_name.items() if name.startswith("decisions_") and tool.mutates}
-    assert mutating_decisions_tools == {"decisions_approve_decision", "decisions_reject_decision"}
+    assert mutating_decisions_tools == {
+        "decisions_approve_decision", "decisions_reject_decision", "decisions_create_decision", "decisions_update_decision",
+        "decisions_propose_decision", "decisions_submit_decision_for_review",
+    }

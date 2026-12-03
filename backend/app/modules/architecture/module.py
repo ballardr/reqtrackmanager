@@ -227,6 +227,10 @@ MODULE_DEFINITION = ModuleDefinition(
     mcp_tools=build_mcp_tools(_PROJECT_ROUTER_PREFIX)
     + report_mcp_tools(REPORT_DEFINITIONS, project_router_prefix=_PROJECT_ROUTER_PREFIX),
     mcp_guidance=_MCP_GUIDANCE,
+    mcp_id_sources={
+        "port_id": "get_element",
+        "transition_id": "get_state_machine_model",
+    },
     report_fields=REPORT_FIELDS,
     report_starter_sections=REPORT_STARTER_SECTIONS,
     record_attachments=RECORD_ATTACHMENTS,
