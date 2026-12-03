@@ -25,6 +25,7 @@ from app.routers.orgs import (
     core,
     custom_roles,
     files,
+    group_history,
     groups,
     handles,
     imported_people,
@@ -49,6 +50,7 @@ router = APIRouter()
 router.include_router(core.router, prefix=_PREFIX)
 router.include_router(membership.router, prefix=_PREFIX)
 router.include_router(groups.router, prefix=_PREFIX)
+router.include_router(group_history.router, prefix=_PREFIX)
 router.include_router(handles.router, prefix=_PREFIX)
 router.include_router(resources.router, prefix=_PREFIX)
 router.include_router(files.router, prefix=_PREFIX)

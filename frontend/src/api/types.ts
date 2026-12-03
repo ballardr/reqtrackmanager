@@ -445,6 +445,9 @@ const ACTIVITY_ACTION_LABEL: Record<string, string> = {
   role_revoked: "revoked a role",
   role_assigned: "assigned a role",
   nested_group_added: "added a nested group",
+  manager_added: "appointed a manager",
+  manager_changed: "changed a manager entry",
+  manager_removed: "removed a manager",
   holder_added: "added a holder",
   holder_removed: "removed a holder",
   watcher_added: "added a watcher",
@@ -2204,6 +2207,46 @@ export interface OrgAuditEntry {
   detail: Record<string, unknown>;
 }
 
+/** The kind of a recorded change to a group (the History Kind filter's values). */
+export type GroupHistoryCategory = "membership" | "managers" | "roles" | "settings";
+
+/** How a change to a group came about. */
+export type GroupHistorySource =
+  | "manual" | "sso" | "directory" | "import" | "template" | "organisation_membership" | "system";
+
+/** One recorded change to a group (`GET .../groups/{id}/history`, `GET /orgs/{id}/group-history`). */
+export interface GroupHistoryEntry {
+  id: string;
+  /** ISO 8601 UTC instant. */
+  timestamp: string;
+  group_kind: "org_group" | "project_group";
+  group_id: string;
+  /** The group's name now, or the last name recorded once it has been deleted. */
+  group_name: string | null;
+  group_exists: boolean;
+  project_id: string | null;
+  project_name: string | null;
+  /** `created`, `renamed`, `deleted`, `settings_changed`, `member_added`, `member_removed`, `manager_added`, `manager_changed`, `manager_removed`, `role_granted` or `role_revoked`. */
+  change: string;
+  category: GroupHistoryCategory;
+  source: GroupHistorySource;
+  /** Who made the change; `null` for provisioning or the system. */
+  actor: Principal | null;
+  /** The person or group a membership or manager change names. */
+  member: Principal | null;
+  role_kind: string | null;
+  role_key: string | null;
+  role_label: string | null;
+  before: unknown;
+  after: unknown;
+}
+
+/** One page of a group history. */
+export interface GroupHistoryPage {
+  entries: GroupHistoryEntry[];
+  total: number;
+}
+
 /** What the organisation audit log's filters offer. */
 export interface OrgAuditFacets {
   entity_types: string[];
@@ -2265,6 +2308,22 @@ export function describeActivityEntry(entry: ChangeEntry): string {
   return `${entry.actor_display_name ?? "Someone"} ${describeActivityAction(entry)}`;
 }
 
+/** A group's membership or manager event worded as the group's own History words it ("added Alex Morgan"), or `null`
+ * when the entry is another kind of event or the server named no person or group (`detail.member_label`). */
+function describeGroupMemberEvent(entry: ChangeEntry): string | null {
+  if (entry.entity_type !== "project_group" && entry.entity_type !== "org_group") return null;
+  const label = entry.detail?.member_label;
+  if (typeof label !== "string") return null;
+  switch (entry.action) {
+    case "member_added": return `added ${label}`;
+    case "member_removed": return `removed ${label}`;
+    case "manager_added": return `appointed ${label} as a manager`;
+    case "manager_changed": return `changed the manager entry of ${label}`;
+    case "manager_removed": return `removed ${label} as a manager`;
+    default: return null;
+  }
+}
+
 /** What an entry did, without who did it ("approved", `added the tag "Security"`): the Event column of the
  * project History table, and the second half of `describeActivityEntry`'s sentence, so a wording change
  * reaches the table and the record's Activity aside together. */
@@ -2285,6 +2344,8 @@ export function describeActivityAction(entry: ChangeEntry, projectId?: string): 
     const kind = typeof entry.detail.other_type_label === "string" ? ` (${entry.detail.other_type_label})` : "";
     return `${removed ? "removed a link" : "added a link"} ${preposition} ${entry.detail.other_label}${kind}`;
   }
+  const groupChange = describeGroupMemberEvent(entry);
+  if (groupChange !== null) return groupChange;
   if ((entry.action === "tagged" || entry.action === "untagged") && typeof entry.detail?.tag === "string") {
     return `${entry.action === "tagged" ? "added" : "removed"} the tag "${entry.detail.tag}"`;
   }

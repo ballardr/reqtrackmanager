@@ -10,7 +10,7 @@ from __future__ import annotations
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -28,9 +28,10 @@ from app.schemas.group_manager import (
 )
 from app.schemas.org import DuplicateGroupNameOut, OrgGroupCreate, OrgGroupMemberAdd, OrgGroupOut, OrgGroupUpdate
 from app.schemas.principal import PrincipalRef, PrincipalUsageOut
-from app.services import group_managers, org_group_names
-from app.services.audit import log_event
+from app.services import group_audit, group_managers, group_membership, org_group_names
+from app.services.group_audit import GroupRef, GroupSource
 from app.services.group_manager_views import managed_groups_out, managers_out
+from app.services.group_membership import Member
 from app.services.lookups import present
 from app.services.managed_grants import requirements_naming_org_group
 from app.services.org_membership import assert_account_active
@@ -64,9 +65,12 @@ def create_org_group(
     )
     db.add(group)
     db.flush()
-    log_event(
-        db, entity_type="org_group", entity_id=group.id, action="created", actor_id=current_user.id,
-        organization_id=organization_id,
+    group_audit.record(
+        db, GroupRef.of(db, group), "created", actor_id=current_user.id, source=GroupSource.MANUAL,
+        after={
+            "name": group.name, "idp_synced_group_name": group.idp_synced_group_name,
+            "granted_org_role": group.granted_org_role.value if group.granted_org_role else None,
+        },
     )
     db.commit()
     return OrgGroupOut(
@@ -211,16 +215,21 @@ def update_org_group(
     if payload.idp_synced_group_name:
         _require_idp_synced_name_available(db, organization_id, payload.idp_synced_group_name, exclude_group_id=group_id)
     _require_granted_role_has_sync_target(payload.granted_org_role, payload.idp_synced_group_name)
+    before = {
+        "idp_synced_group_name": group.idp_synced_group_name,
+        "granted_org_role": group.granted_org_role.value if group.granted_org_role else None,
+    }
     group.idp_synced_group_name = payload.idp_synced_group_name
     group.granted_org_role = payload.granted_org_role
-    log_event(
-        db, entity_type="org_group", entity_id=group_id, action="idp_sync_updated", actor_id=current_user.id,
-        organization_id=organization_id,
-        detail={
-            "idp_synced_group_name": payload.idp_synced_group_name,
-            "granted_org_role": payload.granted_org_role.value if payload.granted_org_role else None,
-        },
-    )
+    after = {
+        "idp_synced_group_name": payload.idp_synced_group_name,
+        "granted_org_role": payload.granted_org_role.value if payload.granted_org_role else None,
+    }
+    if before != after:
+        group_audit.record(
+            db, GroupRef.of(db, group), "idp_sync_updated", actor_id=current_user.id, source=GroupSource.MANUAL,
+            before=before, after=after, **after,
+        )
     db.commit()
     db.refresh(group)
     member_ids = present(db.scalars(
@@ -303,17 +312,11 @@ def delete_org_group(
         replacement=PrincipalRef(type=replacement_type, id=replacement_id) if replacement_type and replacement_id else None,
     )
 
-    member_count = db.scalar(
-        select(func.count()).select_from(OrgGroupMember).where(OrgGroupMember.org_group_id == group_id)
+    group_membership.delete_group(
+        db, group, actor_id=current_user.id, source=GroupSource.MANUAL, name=group.name,
+        records_reassigned=handed_over.reassigned, records_cleared=handed_over.cleared,
+        granted_org_role=group.granted_org_role.value if group.granted_org_role else None,
     )
-    log_event(
-        db, entity_type="org_group", entity_id=group_id, action="deleted", actor_id=current_user.id,
-        organization_id=organization_id,
-        detail={"name": group.name, "member_count": member_count,
-                "records_reassigned": handed_over.reassigned, "records_cleared": handed_over.cleared,
-                "granted_org_role": group.granted_org_role.value if group.granted_org_role else None},
-    )
-    db.delete(group)
     db.commit()
 
 
@@ -365,18 +368,10 @@ def add_org_group_member(
                 status.HTTP_400_BAD_REQUEST, "The user must be a member of this organisation first."
             )
         assert_account_active(db, payload.user_id)
-        existing = db.scalar(
-            select(OrgGroupMember).where(
-                OrgGroupMember.org_group_id == group_id, OrgGroupMember.user_id == payload.user_id
-            )
+        group_membership.add_member(
+            db, managed.group, Member("user", payload.user_id), actor_id=current_user.id, source=GroupSource.MANUAL,
         )
-        if existing is None:
-            db.add(OrgGroupMember(org_group_id=group_id, user_id=payload.user_id))
-            log_event(
-                db, entity_type="org_group", entity_id=group_id, action="member_added", actor_id=current_user.id,
-                organization_id=organization_id, detail={"user_id": str(payload.user_id)},
-            )
-            db.commit()
+        db.commit()
     else:
         # Nesting a group of a different organisation would let its members inherit membership here across
         # the tenant boundary (as `add_project_group_member`'s org_group_id branch, one level up).
@@ -385,18 +380,10 @@ def add_org_group_member(
         child_group = _get_org_group_in_org(db, organization_id, payload.member_org_group_id)
         if child_group.id == group_id or would_create_org_group_cycle(db, group_id, child_group.id):
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "This would create a cycle of nested groups.")
-        existing = db.scalar(
-            select(OrgGroupMember).where(
-                OrgGroupMember.org_group_id == group_id, OrgGroupMember.member_org_group_id == child_group.id
-            )
+        group_membership.add_member(
+            db, managed.group, Member("org_group", child_group.id), actor_id=current_user.id, source=GroupSource.MANUAL,
         )
-        if existing is None:
-            db.add(OrgGroupMember(org_group_id=group_id, member_org_group_id=child_group.id))
-            log_event(
-                db, entity_type="org_group", entity_id=group_id, action="nested_group_added", actor_id=current_user.id,
-                organization_id=organization_id, detail={"member_org_group_id": str(child_group.id)},
-            )
-            db.commit()
+        db.commit()
 
 
 @router.delete(
@@ -428,18 +415,11 @@ def remove_org_group_member(
         block_message = run_org_group_member_removal_hooks(db, group_id, member_id)
         if block_message is not None:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, block_message)
-    db.execute(
-        delete(OrgGroupMember).where(
-            OrgGroupMember.org_group_id == group_id,
-            (OrgGroupMember.user_id == member_id) | (OrgGroupMember.member_org_group_id == member_id),
-        )
-    )
-    log_event(
-        db, entity_type="org_group", entity_id=group_id, action="member_removed", actor_id=current_user.id,
-        organization_id=organization_id, detail={"member_id": str(member_id)},
+    group_membership.remove_member(
+        db, managed.group, Member("user" if is_user_member else "org_group", member_id), actor_id=current_user.id,
+        source=GroupSource.MANUAL,
     )
     db.commit()
-
 
 
 @router.get("/{organization_id}/groups/{group_id}/managers", response_model=GroupManagersOut)

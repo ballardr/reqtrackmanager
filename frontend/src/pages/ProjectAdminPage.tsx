@@ -78,6 +78,7 @@ import { RequiredByBadge } from "../components/RequiredByBadge";
 import type { ResourceMenuGroupDef } from "../components/ResourceMenu";
 import { ResourceMenu } from "../components/ResourceMenu";
 import { SidePanel } from "../components/SidePanel";
+import { GroupHistorySection } from "../components/GroupHistorySection";
 import { GroupManagersSection } from "../components/GroupManagersSection";
 import { GroupMembersEditor } from "../components/GroupMembersEditor";
 import { ManagedGroupNotice } from "../components/ManagedGroupNotice";
@@ -2028,6 +2029,12 @@ function ProjectAdminSettings() {
                     groupName={g.name}
                     orgUsers={orgUsers}
                     onChanged={() => void reload()}
+                  />
+                )}
+                {project && (
+                  <GroupHistorySection
+                    scope={{ kind: "project_group", organizationId: project.organization_id, projectId: project.id, groupId: g.id }}
+                    refreshKey={`${g.member_user_ids.length}:${g.member_org_group_ids.length}:${g.roles.length}`}
                   />
                 )}
               </div>

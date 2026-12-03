@@ -25,6 +25,9 @@ from sqlalchemy.orm import Session
 
 from app.models.organization import Organization, OrgGroup, OrgGroupMember, PendingInvite, UserOrgRole
 from app.models.user import User
+from app.services import group_membership
+from app.services.group_audit import GroupSource
+from app.services.group_membership import Member
 
 
 def _assert_may_link(db: Session, existing: User, org: Organization) -> None:
@@ -313,14 +316,14 @@ def sync_org_groups_from_claims(db: Session, user: User, org: Organization, clai
         ).all()
     )
     should_be_member_of = {group_id for name, group_id in name_to_group_id.items() if name in idp_groups}
+    groups_by_id = {g.id: g for g in synced_groups}
 
-    for group_id in should_be_member_of - existing_member_of:
-        db.add(OrgGroupMember(org_group_id=group_id, user_id=user.id))
+    for group_id in sorted(should_be_member_of - existing_member_of, key=str):
+        group_membership.add_member(
+            db, groups_by_id[group_id], Member("user", user.id), actor_id=None, source=GroupSource.SSO,
+        )
 
-    groups_to_leave = existing_member_of - should_be_member_of
-    if groups_to_leave:
-        db.execute(
-            delete(OrgGroupMember).where(
-                OrgGroupMember.user_id == user.id, OrgGroupMember.org_group_id.in_(groups_to_leave)
-            )
+    for group_id in sorted(existing_member_of - should_be_member_of, key=str):
+        group_membership.remove_member(
+            db, groups_by_id[group_id], Member("user", user.id), actor_id=None, source=GroupSource.SSO,
         )

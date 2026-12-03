@@ -820,6 +820,14 @@ flowchart TD
 - **`ManagedGroupNotice`** (`components/ManagedGroupNotice.tsx`) stays visible wherever a role is granted to a group that has managers (a group's panel and the groups table in project administration, a staged group in Add members, a required group): it informs a security decision. In a table cell it is the `compact` badge, with the sentence in its tooltip.
 - **Groups I manage** is a `ListPageLayout` list with a search and URL sort, and its nav-rail entry shows only to someone who manages a group (`useHasManagedGroups`). It is not a record type, so it has no export or import.
 
+## Pattern: group history
+
+A group's recorded changes are drawn by one component, `GroupHistoryPanel` (`components/GroupHistoryPanel.tsx`), in two places: `GroupHistorySection` (a "History" `HeadedSection` under the members and managers of every group panel: organisation administration, project administration and **Groups I manage**) and a collapsed **Group history** section on the organisation Groups tab for every group of the organisation, deleted ones included (`showGroup` adds the Group column).
+
+- Columns are Time, Change (the wording of `describeChange`, naming the person or group with `PrincipalBadge`), Changed by and, through the column chooser, Source and Group. Only Time orders the list: the history is an event log paged by the server in time order, recorded in `check_every_column_sortable.py` with its reason.
+- Filters are Period, Kind (membership, managers, roles, settings) and Person (the person who made a change or is named by it); they are local to the panel, which is embedded in a panel or tab that owns the address. Export is CSV only, through the list actions menu.
+- The server decides who may read it, so a person without the right sees the load failure and never data; the help on the heading states what is kept and for how long (the audit retention period).
+
 ## Pattern: deleting something that is still in use
 
 A definition (a status, an action type, a link type, a scoring level) that other records still use cannot simply be deleted, and the answer is not a dead-end error or an inline row that appears under the item. One shared component, `DeleteInUseDialog` (`frontend/src/components/DeleteInUseDialog.tsx`, reached through `DefinitionList`), opens a `Modal` that says what depends on the item and offers the ways out; every vocabulary that routes through `DefinitionList` uses it, so a new vocabulary gets it for free.

@@ -53,8 +53,9 @@ from app.models.project import OrgGroupProjectRole, Project, ProjectGroup, Proje
 from app.models.user import User
 from app.modules import registry
 from app.modules.seams import EVERY_PROJECT, ApproverRole, ManagedGroupProvider, RequiredGroup, RequirementReach
-from app.services import engagement, rbac
+from app.services import engagement, group_audit, rbac
 from app.services.audit import log_event
+from app.services.group_audit import GroupRef, GroupSource
 from app.services.membership_notifications import (
     actor_bypasses_project_managers,
     notify_managers_of_member_change,
@@ -63,7 +64,7 @@ from app.services.membership_notifications import (
 ORG_GROUP = "org_group"
 PROJECT_GROUP = "project_group"
 PRESENCE = "group"
-AUDIT_ENTITY_TYPE = "managed_group_access"
+AUDIT_ENTITY_TYPE = group_audit.MANAGED_ACCESS_ENTITY_TYPE
 
 _PROJECT_GROUP_NAME_MAX_LENGTH = 255
 
@@ -254,10 +255,9 @@ def _defined_group(
         db.flush()
         change.created_groups.append(group.name)
         if record:
-            log_event(
-                db, entity_type="project_group", entity_id=group.id, action="created", actor_id=actor_id,
-                organization_id=project.organization_id, project_id=project.id,
-                detail={"name": group.name, "required_by": required.source_name},
+            group_audit.record(
+                db, GroupRef.of(db, group), "created", actor_id=actor_id, source=GroupSource.SYSTEM,
+                after={"name": group.name}, name=group.name, required_by=required.source_name,
             )
         return group
     # The record is removed with its group, so the group is there.
@@ -268,10 +268,9 @@ def _defined_group(
         mapping.requested_name = name
         db.flush()
         if record:
-            log_event(
-                db, entity_type="project_group", entity_id=group.id, action="renamed", actor_id=actor_id,
-                organization_id=project.organization_id, project_id=project.id,
-                detail={"from": previous, "to": group.name, "required_by": required.source_name},
+            group_audit.record(
+                db, GroupRef.of(db, group), "renamed", actor_id=actor_id, source=GroupSource.SYSTEM,
+                before={"name": previous}, after={"name": group.name}, required_by=required.source_name,
             )
     return group
 

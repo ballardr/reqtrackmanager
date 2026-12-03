@@ -23,6 +23,7 @@ import type { ManagedGroup } from "../api/types";
 import { CellText } from "../components/CellText";
 import { DirectoryTable, type DirectoryColumn } from "../components/DirectoryTable";
 import { FilterPanel } from "../components/FilterPanel";
+import { GroupHistorySection } from "../components/GroupHistorySection";
 import { GroupManagersSection } from "../components/GroupManagersSection";
 import { GroupMembersEditor } from "../components/GroupMembersEditor";
 import { HeadedSection } from "../components/HeadedSection";
@@ -209,6 +210,7 @@ function ManagedGroupPanelBody({ group, api, onChanged }: { group: ManagedGroup;
         )}
       </GroupMembersEditor>
       <GroupManagersSection scope={scope} groupName={group.name} api={api} onChanged={onChanged} />
+      <GroupHistorySection scope={scope} refreshKey={`${group.members.length}:${group.manager_count ?? 0}`} />
     </div>
   );
 }

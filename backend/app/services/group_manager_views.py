@@ -32,12 +32,13 @@ from app.schemas.group_manager import (
 from app.schemas.principal import PrincipalRef
 from app.services import group_managers as gm
 from app.services import handles
+from app.services.group_audit import entry_principal
 from app.services.principals import principal_labels
 
 
 def _manager_outs(db: Session, managed: gm.ManagedGroup, entries: list[GroupManager]) -> list[GroupManagerOut]:
     """The entries resolved for display, in the order given."""
-    refs = [gm.entry_principal(e) for e in entries]
+    refs = [entry_principal(e) for e in entries]
     appointers = [PrincipalRef(type=PrincipalType.USER, id=e.appointed_by_id) for e in entries if e.appointed_by_id]
     labels = principal_labels(db, [*refs, *appointers])
     user_handles = handles.visible_handles(db, managed.organization_id, [r.id for r in refs if r.type is PrincipalType.USER])

@@ -48,11 +48,13 @@ from app.models.requirement_alias import RequirementAlias
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.models.stage_workflow import ComponentStageState, StageWorkflow
 from app.models.user import User
-from app.services import approval_separation, code_prefixes, lifecycles, managed_grants, project_definitions
+from app.services import approval_separation, code_prefixes, group_membership, lifecycles, managed_grants, project_definitions
 from app.services.bundle_common import BundleImportWarnings
 from app.services.codes import generate_project_code
 from app.services.definitions import get_default_project_status_id
 from app.services.external_references import copy_project_systems
+from app.services.group_audit import GroupRef, GroupSource, entry_principal, record, record_manager, record_role
+from app.services.group_membership import Member
 from app.services.link_type_scope import resolve_link_type_scope
 from app.services.relationships import create_link as create_artefact_link
 from app.services.requirement_aliases import aliases_for_requirements
@@ -204,6 +206,7 @@ def clone_project(
     # Old project group id -> its copy in the new project, so a requirement owned by (or assigned for review
     # to) one of the template's project groups is owned by the copy, not by a group of another project.
     group_id_map: dict[UUID, UUID] = {}
+    group_refs: dict[UUID, GroupRef] = {}
     # A role a requirement granted the template is not copied: the copy receives its own requirements' roles.
     managed_rows = managed_grants.managed_role_rows(db, source.id)
     for group in db.scalars(select(ProjectGroup).where(ProjectGroup.project_id == source.id)
@@ -213,12 +216,22 @@ def clone_project(
         db.add(new_group)
         db.flush()
         group_id_map[group.id] = new_group.id
+        new_ref = GroupRef.of(db, new_group)
+        group_refs[new_group.id] = new_ref
+        record(
+            db, new_ref, "created", actor_id=creator.id, source=GroupSource.TEMPLATE, after={"name": new_group.name},
+            name=new_group.name,
+        )
         # A group's roles live in `ProjectGroupRole`; every role the template's group holds is copied.
         for group_role in db.scalars(  # query-order-ok: each row is copied independently
             select(ProjectGroupRole).where(ProjectGroupRole.project_group_id == group.id)
         ).all():
             if (group.id, "project", group_role.role.value) not in managed_rows:
                 db.add(ProjectGroupRole(project_group_id=new_group.id, role=group_role.role))
+                record_role(
+                    db, new_ref, "project", granted=True, actor_id=creator.id, source=GroupSource.TEMPLATE,
+                    role=group_role.role.value,
+                )
         for module_role in db.scalars(  # query-order-ok: each row is copied independently
             select(ProjectGroupModuleRole).where(ProjectGroupModuleRole.project_group_id == group.id)
         ).all():
@@ -227,6 +240,10 @@ def clone_project(
                     project_group_id=new_group.id, module_key=module_role.module_key, role_key=module_role.role_key,
                     granted_by=creator.id,
                 ))
+                record_role(
+                    db, new_ref, "module", granted=True, actor_id=creator.id, source=GroupSource.TEMPLATE,
+                    module_key=module_role.module_key, role_key=module_role.role_key,
+                )
         for custom in db.scalars(  # query-order-ok: each row is copied independently
             select(ProjectGroupCustomRoleGrant).where(ProjectGroupCustomRoleGrant.project_group_id == group.id)
         ).all():
@@ -234,27 +251,39 @@ def clone_project(
                 db.add(ProjectGroupCustomRoleGrant(
                     project_group_id=new_group.id, custom_role_id=custom.custom_role_id, granted_by=creator.id,
                 ))
+                record_role(
+                    db, new_ref, "custom", granted=True, actor_id=creator.id, source=GroupSource.TEMPLATE,
+                    custom_role_id=str(custom.custom_role_id),
+                )
         # query-order-ok: each row is copied independently
         for member in db.scalars(select(ProjectGroupMember).where(ProjectGroupMember.project_group_id == group.id)).all():
             # All three member-target kinds are copied (`user_id`, `org_group_id` and `source_project_id`, "this
             # group's members = that project's direct members"). `source_project_id` keeps pointing at the original
             # project even when it is the template being cloned: the clone still means "the template's roster".
-            db.add(
-                ProjectGroupMember(
-                    project_group_id=new_group.id, user_id=member.user_id, org_group_id=member.org_group_id,
-                    source_project_id=member.source_project_id,
-                )
+            copied = (
+                Member("user", member.user_id) if member.user_id is not None
+                else Member("org_group", member.org_group_id) if member.org_group_id is not None
+                else Member("source_project", member.source_project_id) if member.source_project_id is not None
+                else None
             )
+            if copied is not None:
+                group_membership.add_member(db, new_group, copied, actor_id=creator.id, source=GroupSource.TEMPLATE)
 
     db.flush()
     # query-order-ok: each row is copied independently
     for manager in db.scalars(select(GroupManager).where(GroupManager.project_group_id.in_(list(group_id_map)))).all():
-        db.add(GroupManager(
+        new_manager = GroupManager(
             project_group_id=group_id_map[manager.project_group_id] if manager.project_group_id else None,
             manager_user_id=manager.manager_user_id, manager_org_group_id=manager.manager_org_group_id,
             manager_project_group_id=group_id_map.get(manager.manager_project_group_id) if manager.manager_project_group_id else None,
             may_appoint=manager.may_appoint, appointed_by_id=creator.id,
-        ))
+        )
+        db.add(new_manager)
+        if new_manager.project_group_id is not None:
+            record_manager(
+                db, group_refs[new_manager.project_group_id], "manager_added", entry_principal(new_manager),
+                may_appoint=new_manager.may_appoint, actor_id=creator.id, source=GroupSource.TEMPLATE,
+            )
     db.flush()
     managed_grants.copy_group_records(db, source.id, new_project.id, group_id_map)
 

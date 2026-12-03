@@ -22,7 +22,7 @@ Covers retention and disposal of customer data, account data, audit/login histor
 
    | Data category | Recommended minimum | Rationale |
    | --- | --- | --- |
-   | Audit events / login history | 1 year | Needed as SOC 2 operating evidence and for incident investigation |
+   | Audit events / login history | 1 year | Needed as SOC 2 operating evidence and for incident investigation; a group's change history is read from these events and lasts as long (the screen's help says so) |
    | Customer content (requirements, change requests, attachments) | Retained for the life of the customer relationship; **[Company must define post-termination retention/export window]** | Customer-owned data |
    | Backups (database, attachments, configuration snapshot) | Shipped default: 7 daily, 4 weekly and 12 monthly sets (`BACKUP_KEEP_*`), so the oldest set is about a year old. **[Company must confirm or shorten, e.g. 30–90 days of dailies]** | Balances recovery capability against storage/exposure cost |
    | Password-reset link records (`credential_reset_tokens`) | 7 days after use or expiry, removed by a daily job | The hash of a dead secret has no further use; only recent rows help troubleshooting. The audit events of the request and the reset follow the audit retention above |

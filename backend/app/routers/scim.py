@@ -27,7 +27,7 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -37,8 +37,10 @@ from app.models.project import ProjectGroupMember
 from app.models.user import User
 from app.modules.registry import run_org_group_deletion_hooks
 from app.security import hash_pat
-from app.services import org_group_names
+from app.services import group_audit, group_membership, org_group_names
 from app.services.audit import log_event
+from app.services.group_audit import GroupRef, GroupSource
+from app.services.group_membership import Member
 from app.services.imported_people import assert_not_imported_person
 from app.services.lookups import present
 from app.services.managed_grants import requirements_naming_org_group
@@ -548,14 +550,16 @@ def create_group(
     members = payload.get("members", []) or []
     if not isinstance(members, list):
         raise _bad_request("members must be a list.")
+    group_audit.record(
+        db, GroupRef.of(db, group), "scim_created", actor_id=None, source=GroupSource.DIRECTORY,
+        after={"name": display_name}, name=display_name,
+    )
     for member in members:
         member_id = _parse_uuid(member.get("value")) if isinstance(member, dict) else None
         if member_id and get_effective_org_roles(db, member_id, org.id):
-            db.add(OrgGroupMember(org_group_id=group.id, user_id=member_id))
-    log_event(
-        db, entity_type="org_group", entity_id=group.id, action="scim_created", actor_id=None,
-        organization_id=org.id, detail={"name": display_name},
-    )
+            group_membership.add_member(
+                db, group, Member("user", member_id), actor_id=None, source=GroupSource.DIRECTORY,
+            )
     db.commit()
     return _group_to_scim(db, group)
 
@@ -568,18 +572,22 @@ def get_group(group_id: UUID, org: Organization = Depends(require_scim_org), db:
 def _add_group_member(db: Session, org: Organization, group: OrgGroup, user_id: UUID) -> None:
     if not get_effective_org_roles(db, user_id, org.id):
         return  # silently skip a member id that isn't (or is no longer) a real org member
-    existing = db.scalar(
-        select(OrgGroupMember).where(OrgGroupMember.org_group_id == group.id, OrgGroupMember.user_id == user_id)
-    )
-    if existing is None:
-        db.add(OrgGroupMember(org_group_id=group.id, user_id=user_id))
+    group_membership.add_member(db, group, Member("user", user_id), actor_id=None, source=GroupSource.DIRECTORY)
 
 
 def _remove_group_member(db: Session, group: OrgGroup, user_id: UUID) -> None:
-    db.execute(
-        delete(OrgGroupMember).where(
-            OrgGroupMember.org_group_id == group.id, OrgGroupMember.user_id == user_id
-        )
+    group_membership.remove_member(db, group, Member("user", user_id), actor_id=None, source=GroupSource.DIRECTORY)
+
+
+def _rename_group(db: Session, group: OrgGroup, name: str) -> None:
+    """Renames a group and records the old and new name."""
+    if name == group.name:
+        return
+    before = group.name
+    group.name = name
+    group_audit.record(
+        db, GroupRef.of(db, group), "renamed", actor_id=None, source=GroupSource.DIRECTORY,
+        before={"name": before}, after={"name": name},
     )
 
 
@@ -595,7 +603,7 @@ def replace_group(
     if name := _display_name(payload.get("displayName")):
         if name != group.name:
             org_group_names.require_unique_name(db, org.id, name, exclude_id=group.id)
-        group.name = name
+        _rename_group(db, group, name)
     if "members" in payload:
         if payload["members"] is not None and not isinstance(payload["members"], list):
             raise _bad_request("members must be a list.")
@@ -644,7 +652,7 @@ def patch_group(
             new_name = _required_display_name(op["value"])
             if new_name != group.name:
                 org_group_names.require_unique_name(db, org.id, new_name, exclude_id=group.id)
-            group.name = new_name
+            _rename_group(db, group, new_name)
             continue
         if not path.startswith("members"):
             continue
@@ -702,15 +710,9 @@ def delete_group(group_id: UUID, org: Organization = Depends(require_scim_org), 
             .order_by(OrgGroupMember.org_group_id)
         ).all()
     )
-    db.execute(delete(OrgGroupMember).where(OrgGroupMember.org_group_id == group.id))
-    db.execute(delete(OrgGroupMember).where(OrgGroupMember.member_org_group_id == group.id))
-    log_event(
-        db, entity_type="org_group", entity_id=group.id, action="scim_deleted", actor_id=None, organization_id=org.id,
-        detail={
-            "name": group.name,
-            "affected_project_group_ids": [str(i) for i in affected_project_group_ids],
-            "was_nested_inside_org_group_ids": [str(i) for i in was_nested_inside_org_group_ids],
-        },
+    group_membership.delete_group(
+        db, group, actor_id=None, source=GroupSource.DIRECTORY, action="scim_deleted", name=group.name,
+        affected_project_group_ids=[str(i) for i in affected_project_group_ids],
+        was_nested_inside_org_group_ids=[str(i) for i in was_nested_inside_org_group_ids],
     )
-    db.delete(group)
     db.commit()

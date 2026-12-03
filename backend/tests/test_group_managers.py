@@ -78,7 +78,7 @@ def test_org_group_manager_maintains_members_and_nothing_else(client, admin_toke
     assert client.delete(f"{base}/members/{member_id}", headers=auth_headers(manager)).status_code == 204
     assert client.delete(base, headers=auth_headers(manager)).status_code == 403
     assert client.patch(base, json={"idp_synced_group_name": None, "granted_org_role": None}, headers=auth_headers(manager)).status_code == 403
-    assert [e.detail["user_id"] for e in _events(group_id, "member_added")] == [member_id]
+    assert [e.detail["member_id"] for e in _events(group_id, "member_added")] == [member_id]
 
 
 def test_manager_without_the_right_to_appoint_may_only_remove_themselves(client, admin_token):
@@ -116,7 +116,7 @@ def test_the_right_to_appoint_can_be_passed_on_and_every_change_is_audited(clien
     assert client.delete(f"{base}/managers/{third_entry}", headers=auth_headers(second)).status_code == 204
 
     assert len(_events(group_id, "manager_added")) == 3
-    assert _events(group_id, "manager_changed")[0].detail["before_may_appoint"] is False
+    assert _events(group_id, "manager_changed")[0].detail["before"]["may_appoint"] is False
     assert _events(group_id, "manager_removed")[0].detail["manager_id"] == third_id
     assert _events(group_id, "manager_added")[1].actor_id is not None
 

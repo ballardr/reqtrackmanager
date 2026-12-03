@@ -85,6 +85,7 @@ function fakeApi(groups: ManagedGroup[]): GroupManagersApi {
 function mockDirectory() {
   spyOn(api, "get").mockImplementation(async (path: string) => {
     if (path === "/api/v1/orgs/org-1/groups") return [NESTABLE] as never;
+    if (path.includes("/history?")) return { entries: [], total: 0 } as never;
     if (path.startsWith("/api/v1/orgs/org-1/users/search")) {
       return { members: [{ ...buildOrgUserFor("user-5", "Sam Taylor") }], external: null } as never;
     }
@@ -146,6 +147,8 @@ export const OpenGroupAddsAndRemovesMembers: Story = {
     await expect(inPanel.getByText("Alex Morgan")).toBeInTheDocument();
     await expect(inPanel.getByText("Contractors (nested group)")).toBeInTheDocument();
     await expect(await inPanel.findByText("Robin Shaw")).toBeInTheDocument();
+    await expect(await inPanel.findByRole("heading", { name: "History" })).toBeInTheDocument();
+    await expect(await inPanel.findByText("No changes recorded.")).toBeInTheDocument();
 
     await userEvent.type(inPanel.getByPlaceholderText("Type a name or email to add…"), "Sam");
     await userEvent.click(await screen.findByText("Sam Taylor"));

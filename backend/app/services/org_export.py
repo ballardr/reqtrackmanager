@@ -45,7 +45,7 @@ from sqlalchemy.orm import Session
 from app import handle_rules
 from app.code_rules import DEFAULT_POLICY, CodePolicy, policy_error
 from app.models.custom_role import CustomRoleDefinition, CustomRolePermission
-from app.models.enums import OrgRole
+from app.models.enums import OrgRole, PrincipalType
 from app.models.file import FileAsset
 from app.models.group_manager import GroupManager
 from app.models.handle import OrganizationHandle
@@ -53,10 +53,12 @@ from app.models.organization import Organization, OrgGroup, OrgGroupMember, User
 from app.models.project import Project
 from app.models.user import User
 from app.modules.registry import get_all_module_org_bundle_hooks, get_all_registered_entity_scopes
+from app.schemas.principal import PrincipalRef
 from app.services import (
     announcements,
     approval_separation,
     code_prefixes,
+    group_membership,
     handles,
     lifecycles,
     managed_grants,
@@ -85,6 +87,8 @@ from app.services.custom_role_presets import seed_custom_role_presets
 from app.services.definitions import seed_link_types, seed_project_statuses
 from app.services.external_references import EXTERNAL_SYSTEMS
 from app.services.files import read_file, resolve_bundle_files
+from app.services.group_audit import GroupRef, GroupSource, record, record_manager
+from app.services.group_membership import Member
 from app.services.imported_people import people_section
 from app.services.invites import create_pending_invite
 from app.services.lookups import present
@@ -497,6 +501,7 @@ def _export_group_managers(db: Session, group_id: UUID) -> list[dict[str, Any]]:
 def _import_group_managers(
     db: Session, org: Organization, group: OrgGroup, entries: list[dict[str, Any]],
     groups_by_bundle_name: dict[str, OrgGroup], find_user: Callable[[str], User | None], warnings: BundleImportWarnings,
+    actor_id: UUID | None,
 ) -> None:
     """Names an imported group's managers: a person who is a member of the organisation and not banned, and a group of
     the bundle. An entry that cannot be resolved is reported and skipped; one the group already has is left as it is."""
@@ -533,11 +538,20 @@ def _import_group_managers(
             org_group_id=group.id, manager_user_id=manager_user.id if manager_user else None,
             manager_org_group_id=manager_group.id if manager_group else None, may_appoint=bool(item.get("may_appoint")),
         ))
+        named = (
+            PrincipalRef(type=PrincipalType.USER, id=manager_user.id) if manager_user
+            else PrincipalRef(type=PrincipalType.ORG_GROUP, id=manager_group.id) if manager_group else None
+        )
+        if named is not None:
+            record_manager(
+                db, GroupRef.of(db, group), "manager_added", named, may_appoint=bool(item.get("may_appoint")),
+                actor_id=actor_id, source=GroupSource.IMPORT,
+            )
 
 
 def _import_org_groups(
     db: Session, org: Organization, data: dict[str, Any], find_user: Callable[[str], User | None],
-    warnings: BundleImportWarnings, *, merge_by_name: bool,
+    warnings: BundleImportWarnings, *, merge_by_name: bool, actor_id: UUID | None = None,
 ) -> None:
     """Creates org groups from a bundle. `merge_by_name=False`
     (`import_org_bundle`): always creates a fresh `OrgGroup` — a brand-new
@@ -607,6 +621,14 @@ def _import_org_groups(
             )
             db.add(group)
             db.flush()
+            record(
+                db, GroupRef.of(db, group), "created", actor_id=actor_id, source=GroupSource.IMPORT,
+                after={
+                    "name": group.name, "idp_synced_group_name": idp_synced_group_name,
+                    "granted_org_role": granted_org_role.value if granted_org_role else None,
+                },
+                name=group.name,
+            )
             if idp_synced_group_name:
                 existing_idp_synced_names.add(idp_synced_group_name)
         elif merge_by_name:
@@ -626,7 +648,9 @@ def _import_org_groups(
                 # not a back door into an organisation the account was never admitted to above.
                 warnings.add(f"Member '{email}' is not a member of this organisation and was not added to group '{g['name']}'.")
             elif existing is not None and existing.id not in existing_member_ids:
-                db.add(OrgGroupMember(org_group_id=group.id, user_id=existing.id))
+                group_membership.add_member(
+                    db, group, Member("user", existing.id), actor_id=actor_id, source=GroupSource.IMPORT,
+                )
         groups_by_bundle_name[g["name"].strip().lower()] = group
     db.flush()
 
@@ -646,13 +670,15 @@ def _import_org_groups(
             if would_create_org_group_cycle(db, group.id, child.id):
                 warnings.add(f"Nesting '{child.name}' inside '{group.name}' would create a cycle — skipped.")
                 continue
-            db.add(OrgGroupMember(org_group_id=group.id, member_org_group_id=child.id))
+            group_membership.add_member(
+                db, group, Member("org_group", child.id), actor_id=actor_id, source=GroupSource.IMPORT,
+            )
     db.flush()
 
     for g in data.get("org_groups", []):
         _import_group_managers(
             db, org, groups_by_bundle_name[g["name"].strip().lower()], g.get("managers", []), groups_by_bundle_name,
-            find_user, warnings,
+            find_user, warnings, actor_id,
         )
 
 
@@ -872,7 +898,7 @@ def import_org_bundle(
 
     acting_user, find_user = _import_members(db, org, data, current_user, warnings, reassign_acting_user=True)
     users = UserResolver(db, acting_user, warnings, organization_id=org.id, data=data)
-    _import_org_groups(db, org, data, find_user, warnings, merge_by_name=False)
+    _import_org_groups(db, org, data, find_user, warnings, merge_by_name=False, actor_id=current_user.id)
     service_users.import_org(db, org, data.get("service_users") or [], current_user.id, warnings.add)
     org_dashboards.import_org(db, org.id, data, acting_user, warnings)
     org_policies.import_org(db, org.id, data, acting_user, warnings)
@@ -1022,7 +1048,7 @@ def merge_org_bundle(
     )
     acting_user, find_user = _import_members(db, target_org, data, current_user, warnings, reassign_acting_user=False)
     users = UserResolver(db, acting_user, warnings, organization_id=target_org.id, data=data)
-    _import_org_groups(db, target_org, data, find_user, warnings, merge_by_name=True)
+    _import_org_groups(db, target_org, data, find_user, warnings, merge_by_name=True, actor_id=current_user.id)
     service_users.import_org(db, target_org, data.get("service_users") or [], current_user.id, warnings.add)
     import_org_layouts(db, target_org.id, data, current_user, warnings, merge=True, file_bytes_by_ref=file_bytes_by_ref)
     import_org_packs(db, target_org.id, data, current_user, warnings, merge=True)

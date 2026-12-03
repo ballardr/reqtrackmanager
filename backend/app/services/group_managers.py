@@ -50,7 +50,7 @@ from app.models.project import (
 from app.models.user import User
 from app.modules.registry import get_module
 from app.schemas.principal import PrincipalRef
-from app.services.audit import log_event
+from app.services.group_audit import GroupRef, GroupSource, entry_principal, record_manager
 from app.services.org_membership import assert_account_active
 from app.services.principals import validate_principal
 from app.services.rbac import (
@@ -65,7 +65,7 @@ from app.services.rbac import (
 GroupKind = Literal["org_group", "project_group"]
 
 #: The display name of each project role, for `granted_access`.
-_ROLE_LABEL = {
+PROJECT_ROLE_LABEL = {
     "project_manager": "Project manager", "project_administrator": "Project administrator",
     "stakeholder": "Stakeholder", "member": "Member",
 }
@@ -107,14 +107,9 @@ class ManagedGroup:
         return self.kind
 
     @property
-    def audit_organization_id(self) -> UUID | None:
-        """The organisation recorded on a change to an organisation group (a project group records its project)."""
-        return None if self.project is not None else self.organization_id
-
-    @property
-    def audit_project_id(self) -> UUID | None:
-        """The project recorded on a change to a project group."""
-        return self.project.id if self.project is not None else None
+    def ref(self) -> GroupRef:
+        """The group as an audit event records it (its organisation, and its project for a project group)."""
+        return GroupRef(self.kind, self.id, self.name, self.organization_id, self.project.id if self.project else None)
 
 
 @dataclass(frozen=True)
@@ -178,21 +173,6 @@ def entries_of(db: Session, managed: ManagedGroup) -> list[GroupManager]:
     return list(db.scalars(
         select(GroupManager).where(_group_filter(managed)).order_by(GroupManager.created_at, GroupManager.id)
     ).all())
-
-
-def _entry_principal(entry: GroupManager) -> PrincipalRef:
-    """The user or group an entry names."""
-    if entry.manager_user_id is not None:
-        return PrincipalRef(type=PrincipalType.USER, id=entry.manager_user_id)
-    if entry.manager_org_group_id is not None:
-        return PrincipalRef(type=PrincipalType.ORG_GROUP, id=entry.manager_org_group_id)
-    assert entry.manager_project_group_id is not None
-    return PrincipalRef(type=PrincipalType.PROJECT_GROUP, id=entry.manager_project_group_id)
-
-
-def entry_principal(entry: GroupManager) -> PrincipalRef:
-    """The user or group a manager entry names."""
-    return _entry_principal(entry)
 
 
 def _entry_covers(db: Session, entry: GroupManager, user_id: UUID) -> bool:
@@ -312,14 +292,6 @@ def _find_entry(db: Session, managed: ManagedGroup, principal: PrincipalRef) -> 
     return db.scalar(select(GroupManager).where(_group_filter(managed), column == principal.id))
 
 
-def _audit_detail(entry: GroupManager, **extra: object) -> dict[str, object]:
-    """Identifiers of an entry for the audit event."""
-    principal = _entry_principal(entry)
-    return {
-        "manager_type": principal.type.value, "manager_id": str(principal.id), "may_appoint": entry.may_appoint, **extra,
-    }
-
-
 def add_manager(
     db: Session, managed: ManagedGroup, actor: User, principal: PrincipalRef, may_appoint: bool,
 ) -> GroupManager:
@@ -400,11 +372,10 @@ def _entry_of_group(db: Session, managed: ManagedGroup, entry_id: UUID) -> Group
 
 
 def _log(db: Session, managed: ManagedGroup, actor: User, action: str, entry: GroupManager, **extra: object) -> None:
-    """Writes the audit event of a manager change."""
-    log_event(
-        db, entity_type=managed.entity_type(), entity_id=managed.id, action=action, actor_id=actor.id,
-        organization_id=managed.audit_organization_id, project_id=managed.audit_project_id,
-        detail=_audit_detail(entry, **extra),
+    """Writes the audit event of a manager change (identifiers and the right to appoint, before and after)."""
+    record_manager(
+        db, managed.ref, action, entry_principal(entry), may_appoint=entry.may_appoint, actor_id=actor.id,
+        source=GroupSource.MANUAL, before_may_appoint=extra.get("before_may_appoint"),
     )
 
 
@@ -455,7 +426,7 @@ class AccessLine:
     via: str | None = None
 
 
-def _module_role_label(module_key: str, role_key: str) -> str:
+def module_role_label(module_key: str, role_key: str) -> str:
     """`Module: Role` using the module's own names, falling back to the keys."""
     definition = get_module(module_key)
     if definition is None:
@@ -492,11 +463,11 @@ def granted_access(db: Session, managed: ManagedGroup) -> list[AccessLine]:
 def _project_group_lines(db: Session, group_id: UUID, project: Project, via: str | None) -> list[AccessLine]:
     """The roles one project group holds in its project."""
     lines = [
-        AccessLine(_ROLE_LABEL.get(role.value, role.value), project.id, project.name, via)
+        AccessLine(PROJECT_ROLE_LABEL.get(role.value, role.value), project.id, project.name, via)
         for role in db.scalars(select(ProjectGroupRole.role).where(ProjectGroupRole.project_group_id == group_id).order_by(ProjectGroupRole.role))
     ]
     lines += [
-        AccessLine(_module_role_label(module_key, role_key), project.id, project.name, via)
+        AccessLine(module_role_label(module_key, role_key), project.id, project.name, via)
         for module_key, role_key in db.execute(
             select(ProjectGroupModuleRole.module_key, ProjectGroupModuleRole.role_key)
             .where(ProjectGroupModuleRole.project_group_id == group_id)
@@ -522,7 +493,7 @@ def _org_group_lines(db: Session, group_id: UUID, via: str | None) -> list[Acces
         select(OrgGroupProjectRole.role, Project).join(Project, Project.id == OrgGroupProjectRole.project_id)
         .where(OrgGroupProjectRole.org_group_id == group_id).order_by(Project.name, OrgGroupProjectRole.role)
     ):
-        lines.append(AccessLine(_ROLE_LABEL.get(role.value, role.value), project.id, project.name, via))
+        lines.append(AccessLine(PROJECT_ROLE_LABEL.get(role.value, role.value), project.id, project.name, via))
     for module_key, role_key, project in db.execute(
         select(GroupModuleRole.module_key, GroupModuleRole.role_key, Project)
         .outerjoin(Project, Project.id == GroupModuleRole.project_id)
@@ -530,7 +501,7 @@ def _org_group_lines(db: Session, group_id: UUID, via: str | None) -> list[Acces
         .order_by(GroupModuleRole.module_key, GroupModuleRole.role_key)
     ):
         lines.append(AccessLine(
-            _module_role_label(module_key, role_key), project.id if project else None, project.name if project else None, via,
+            module_role_label(module_key, role_key), project.id if project else None, project.name if project else None, via,
         ))
     for name, project in db.execute(
         select(CustomRoleDefinition.name, Project)

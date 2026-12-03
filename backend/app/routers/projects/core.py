@@ -33,7 +33,6 @@ from app.models.project import (
     FavoriteProject,
     Project,
     ProjectGroup,
-    ProjectGroupMember,
     ProjectGroupRole,
     ProjectStage,
     UserProjectRole,
@@ -71,7 +70,7 @@ from app.schemas.project import (
     TerminologyUpdate,
     UnjoinedProjectListItemOut,
 )
-from app.services import managed_grants, module_use
+from app.services import group_membership, managed_grants, module_use
 from app.services import tags as tag_service
 from app.services.activity_kinds import entity_groups
 from app.services.audit import log_event
@@ -81,6 +80,8 @@ from app.services.changes_export import MAX_DOCUMENT_ROWS, MAX_EXPORT_ROWS, audi
 from app.services.codes import assign_project_code, change_project_code, project_code_locked_for
 from app.services.definitions import get_default_project_status_id, seed_action_types
 from app.services.downloads import file_response, filename_safe
+from app.services.group_audit import GroupSource
+from app.services.group_membership import Member
 from app.services.imported_people import PeopleChoices
 from app.services.lookups import project_or_404
 from app.services.org_membership import assert_account_active
@@ -159,7 +160,9 @@ def _ensure_project_has_a_manager(db: Session, project: Project, fallback_user_i
         .where(ProjectGroup.project_id == project.id, ProjectGroupRole.role == ProjectRole.PROJECT_MANAGER)
     )
     if fallback_group is not None:
-        db.add(ProjectGroupMember(project_group_id=fallback_group.id, user_id=fallback_user_id))
+        group_membership.add_member(
+            db, fallback_group, Member("user", fallback_user_id), actor_id=fallback_user_id, source=GroupSource.SYSTEM,
+        )
     else:
         db.add(UserProjectRole(user_id=fallback_user_id, project_id=project.id, role=ProjectRole.PROJECT_MANAGER))
 

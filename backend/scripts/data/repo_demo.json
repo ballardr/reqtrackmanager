@@ -11054,7 +11054,7 @@
   {
    "policy": "access-control-policy",
    "title": "Who belongs to an approver group decides who approves, and the part switch lifts a restriction (accepted, Decided by: Agent, 2026-12-01)",
-   "statement": "An approval policy can name groups, and can let only its approvers approve a record type. Anyone who may add members to a named group, including a project manager for a project group and a personal access token with that right, therefore changes who approves; naming an organisation group keeps this with organisation administrators. Loosening a restriction through the governance routes needs a signed-in person, but switching the module or its approval part off above or in a project (where no Enforced profile holds it on) lifts it as it does every other policy. The compensating controls are the audit events on membership and switches, approval separation, and the warning where nobody can approve. (CC6.1, CC6.3)",
+   "statement": "An approval policy can name groups, and can let only its approvers approve a record type. Anyone who may add members to a named group, including a project manager for a project group and a named manager of the group (control 23), therefore changes who approves; naming an organisation group keeps this with organisation administrators. Loosening a restriction through the governance routes needs a signed-in person, but switching the module or its approval part off above or in a project (where no Enforced profile holds it on) lifts it as it does every other policy. The compensating controls are the audit events on membership and switches, approval separation, and the warning where nobody can approve. (CC6.1, CC6.3)",
    "type": "Security"
   },
   {

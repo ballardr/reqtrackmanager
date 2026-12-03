@@ -50,6 +50,8 @@ from app.schemas.org import (
 )
 from app.services import credential_reset, engagement, handles, invites, service_users
 from app.services.audit import log_event
+from app.services.group_audit import GroupSource
+from app.services.group_membership import remove_user_from_organization_groups, remove_user_from_project_groups
 from app.services.list_sort import natural_key, order_records
 from app.services.lookups import present
 from app.services.notifications import notify
@@ -974,7 +976,7 @@ def leave_organization(
                 "You are this organisation's only admin. Assign another admin before leaving.",
             )
 
-    from app.models.project import Project, ProjectGroup  # local import to avoid cycle at module load
+    from app.models.project import Project  # local import to avoid cycle at module load
 
     projects = db.scalars(select(Project).where(Project.organization_id == organization_id).order_by(Project.name, Project.id)).all()
     blocking_projects = sole_managed_projects(db, current_user.id, projects)
@@ -991,23 +993,13 @@ def leave_organization(
                 UserProjectRole.user_id == current_user.id, UserProjectRole.project_id.in_(project_ids)
             )
         )
-        db.execute(
-            delete(ProjectGroupMember).where(
-                ProjectGroupMember.user_id == current_user.id,
-                ProjectGroupMember.project_group_id.in_(
-                    select(ProjectGroup.id).where(ProjectGroup.project_id.in_(project_ids))
-                ),
-            )
+        remove_user_from_project_groups(
+            db, current_user.id, project_ids, actor_id=current_user.id, source=GroupSource.ORGANISATION_MEMBERSHIP,
         )
-    db.execute(
-        delete(OrgGroupMember).where(
-            OrgGroupMember.user_id == current_user.id,
-            OrgGroupMember.org_group_id.in_(
-                select(OrgGroup.id).where(OrgGroup.organization_id == organization_id)
-            ),
-        )
+    remove_user_from_organization_groups(
+        db, current_user.id, organization_id, actor_id=current_user.id, source=GroupSource.ORGANISATION_MEMBERSHIP,
     )
-    remove_manager_entries_for_user(db, current_user.id, organization_id)
+    remove_manager_entries_for_user(db, current_user.id, organization_id, actor_id=current_user.id)
     engagement.remove_subscriptions_and_favorites_for_projects(db, current_user.id, project_ids)
 
     db.execute(
@@ -1140,7 +1132,9 @@ def deactivate_org_user(
         if user_id in get_effective_project_managers(db, pid)
     }
     db.execute(delete(UserProjectRole).where(UserProjectRole.user_id == user_id, UserProjectRole.project_id.in_(project_ids)))
-    db.execute(delete(ProjectGroupMember).where(ProjectGroupMember.user_id == user_id))
+    remove_user_from_project_groups(
+        db, user_id, project_ids, actor_id=current_user.id, source=GroupSource.ORGANISATION_MEMBERSHIP,
+    )
 
     for project in projects:
         if project.id not in managed_before:

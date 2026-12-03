@@ -105,6 +105,9 @@ import { RequirementAliasSettingsPanel } from "../components/RequirementAliasSet
 import type { ResourceMenuGroupDef } from "../components/ResourceMenu";
 import { ResourceMenu } from "../components/ResourceMenu";
 import { SidePanel } from "../components/SidePanel";
+import { orgGroupHistoryAllPath } from "../api/groupHistory";
+import { GroupHistoryPanel } from "../components/GroupHistoryPanel";
+import { GroupHistorySection } from "../components/GroupHistorySection";
 import { GroupManagersSection } from "../components/GroupManagersSection";
 import { GroupMembersEditor } from "../components/GroupMembersEditor";
 import { cycleSort, type SortState } from "../components/sortState";
@@ -2319,6 +2322,15 @@ export function OrgAdminPage() {
               </div>
             </CollapsibleSection>
 
+            {orgId && (
+              <CollapsibleSection
+                sectionKey="orgAdmin.groupHistory" defaultCollapsed title={strings.groupHistory.organizationHeading}
+                help={strings.groupHistory.organizationHeadingHelp}
+              >
+                <GroupHistoryPanel basePath={orgGroupHistoryAllPath(orgId)} organizationId={orgId} showGroup />
+              </CollapsibleSection>
+            )}
+
             {openOrgGroupId && (() => {
               const g = groups.find((x) => x.id === openOrgGroupId);
               if (!g) return null;
@@ -2357,6 +2369,10 @@ export function OrgAdminPage() {
                         onChanged={() => void reload()}
                       />
                     )}
+                    {orgId && <GroupHistorySection
+                      scope={{ kind: "org_group", organizationId: orgId, groupId: g.id }}
+                      refreshKey={`${g.member_user_ids.length}:${g.member_org_group_ids.length}:${g.manager_count ?? 0}`}
+                    />}
 
                     {/* SSO sync sub-section, fully gated on `ssoConfigured`: with no SSO configured only the muted hint renders. */}
                     {ssoConfigured ? (

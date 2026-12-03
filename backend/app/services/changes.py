@@ -59,6 +59,7 @@ from app.services.activity_kinds import (
 )
 from app.services.activity_link_ends import attach_link_ends
 from app.services.audit import project_detail
+from app.services.group_audit import member_ref
 from app.services.link_graph import ArtefactResolver
 from app.services.principals import UNKNOWN_USER_LABEL, principal_labels, principal_member_ids
 from app.services.rbac import get_effective_org_roles
@@ -505,12 +506,37 @@ def _annotate(db: Session, project: Project | None, entries: list[ChangeEntryOut
     """Fills the titles, actor names, kinds and (for a viewer) record labels of `entries` in place."""
     _title_versioned_entries(db, entries)
     attach_actor_names(db, entries)
+    _attach_group_members(db, entries)
     known = action_kinds()
     for entry in entries:
         entry.kind = kind_of(entry.action, known, entry.entity_type)
     if project is not None and viewer_id is not None:
         _attach_record_labels(db, project, viewer_id, entries)
         attach_link_ends(db, project, viewer_id, entries)
+
+
+def _attach_group_members(db: Session, entries: list[ChangeEntryOut]) -> None:
+    """Sets `detail["member_label"]` on a group's membership and manager events, naming the person or group the event
+    records by identifier, so the project History reads each change as the group's own history does.
+
+    Args:
+        db: Active session (read only).
+        entries: The entries to annotate in place.
+    """
+    named: dict[int, tuple[str, UUID]] = {}
+    for position, entry in enumerate(entries):
+        if entry.entity_type in ("project_group", "org_group") and entry.detail:
+            ref = member_ref(entry.detail)
+            if ref is not None and ref[0] in ("user", "org_group", "project_group"):
+                named[position] = ref
+    if not named:
+        return
+    labels = principal_labels(db, list(named.values()))
+    for position, ref in named.items():
+        label = labels.get(ref)
+        detail = entries[position].detail
+        if label is not None and detail is not None:
+            entries[position].detail = {**detail, "member_label": label.label}
 
 
 def _attach_record_labels(db: Session, project: Project, viewer_id: UUID, entries: list[ChangeEntryOut]) -> None:

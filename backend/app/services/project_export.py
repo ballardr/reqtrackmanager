@@ -55,6 +55,7 @@ from app.models.enums import (
     ChangeRequestKind,
     ChangeRequestStatus,
     ChangeRequestVoteChoice,
+    PrincipalType,
     ProjectRole,
     RequirementLevel,
     RequirementReviewOutcome,
@@ -87,6 +88,7 @@ from app.models.requirement_alias import RequirementAlias
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.models.user import User
 from app.modules.registry import get_all_module_project_bundle_hooks, get_all_registered_artefact_types, get_module
+from app.schemas.principal import PrincipalRef
 from app.services import (
     approval_separation,
     code_prefixes,
@@ -122,6 +124,7 @@ from app.services.external_references import (
     share_system_resolver,
 )
 from app.services.files import read_file, resolve_bundle_files
+from app.services.group_audit import GroupRef, GroupSource, record, record_manager, record_role
 from app.services.imported_people import PeopleChoices, PersonPreview, classify_people, people_section
 from app.services.link_type_scope import resolve_link_type_scope
 from app.services.lookups import get_or_404
@@ -879,17 +882,26 @@ def _apply_project_data(
         new_group = ProjectGroup(project_id=project.id, name=g["name"])
         db.add(new_group)
         db.flush()
+        new_ref = GroupRef.of(db, new_group)
+        record(
+            db, new_ref, "created", actor_id=current_user.id, source=GroupSource.IMPORT, after={"name": new_group.name},
+            name=new_group.name,
+        )
         roles = g["roles"] if "roles" in g else ([g["role"]] if "role" in g else [])
         for role_value in roles:
             db.add(ProjectGroupRole(project_group_id=new_group.id, role=ProjectRole(role_value)))
-        _import_group_roles(db, project, new_group, g, warnings)
+            record_role(
+                db, new_ref, "project", granted=True, actor_id=current_user.id, source=GroupSource.IMPORT,
+                role=ProjectRole(role_value).value,
+            )
+        _import_group_roles(db, project, new_group, g, warnings, current_user.id)
         if g.get("required_by") and not managed_grants.import_reference(db, project, new_group, g["required_by"]):
             warnings.add(
                 f"The group {new_group.name!r} was required by a policy this organisation does not have; "
                 "it was imported without the roles that policy gave it."
             )
 
-    _import_group_managers(db, project, data.get("groups", []), warnings)
+    _import_group_managers(db, project, data.get("groups", []), warnings, current_user.id)
 
     def import_file_ref(att: dict, uploaded_by_email_key: str) -> FileAsset | None:
         data_bytes = file_bytes_by_ref.get(att["file_ref"])
@@ -1272,7 +1284,9 @@ def _export_group_managers(db: Session, group_id: UUID) -> list[dict[str, Any]]:
     return out
 
 
-def _import_group_managers(db: Session, project: Project, groups: list[dict[str, Any]], warnings: BundleImportWarnings) -> None:
+def _import_group_managers(
+    db: Session, project: Project, groups: list[dict[str, Any]], warnings: BundleImportWarnings, actor_id: UUID | None,
+) -> None:
     """Names the imported groups' managers once every group exists: an organisation group of the target organisation
     by name and a group of the project by name. A person is not named: like a group's members, a person is never given
     a right inside a project merely because an email matches (privilege escalation through an import), so the entry is
@@ -1317,10 +1331,19 @@ def _import_group_managers(db: Session, project: Project, groups: list[dict[str,
             else:
                 continue
             db.add(GroupManager(project_group_id=group.id, may_appoint=bool(manager.get("may_appoint")), **columns))
+            named = (
+                PrincipalRef(type=PrincipalType.ORG_GROUP, id=columns["manager_org_group_id"]) if "manager_org_group_id" in columns
+                else PrincipalRef(type=PrincipalType.PROJECT_GROUP, id=columns["manager_project_group_id"])
+            )
+            record_manager(
+                db, GroupRef.of(db, group), "manager_added", named, may_appoint=bool(manager.get("may_appoint")),
+                actor_id=actor_id, source=GroupSource.IMPORT,
+            )
 
 
 def _import_group_roles(
     db: Session, project: Project, group: ProjectGroup, entry: dict[str, Any], warnings: BundleImportWarnings,
+    actor_id: UUID | None,
 ) -> None:
     """Grants an imported project group the module and custom roles its bundle entry lists, reporting one this
     deployment or organisation does not offer."""
@@ -1331,6 +1354,10 @@ def _import_group_roles(
             warnings.add(f"The module role {role_key!r} of the group {group.name!r} was not imported: it is not available here.")
             continue
         db.add(ProjectGroupModuleRole(project_group_id=group.id, module_key=module_key, role_key=role_key))
+        record_role(
+            db, GroupRef.of(db, group), "module", granted=True, actor_id=actor_id, source=GroupSource.IMPORT,
+            module_key=module_key, role_key=role_key,
+        )
     for name in entry.get("custom_roles") or []:
         custom = db.scalar(select(CustomRoleDefinition).where(
             CustomRoleDefinition.organization_id == project.organization_id, CustomRoleDefinition.name == str(name),
@@ -1340,6 +1367,10 @@ def _import_group_roles(
             warnings.add(f"The custom role {name!r} of the group {group.name!r} was not imported: it does not exist here.")
             continue
         db.add(ProjectGroupCustomRoleGrant(project_group_id=group.id, custom_role_id=custom.id))
+        record_role(
+            db, GroupRef.of(db, group), "custom", granted=True, actor_id=actor_id, source=GroupSource.IMPORT,
+            custom_role_id=str(custom.id),
+        )
 
 
 def import_project_bundle(
