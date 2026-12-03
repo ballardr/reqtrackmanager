@@ -13,12 +13,17 @@ const NO_PROJECT_CONTEXT: ProjectContextValue = { terminology: {} };
 
 /**
  * Provides the current project's terminology overrides (C-C-03) to everything underneath it. Fetches once per `projectId`
- * change; outside a project (projectId null) terms resolve to their default English word. The organisation's logo, title
+ * change; outside a project (projectId null) terms resolve to their default English word. An organisation page passes its
+ * `organizationId`, which only gives the scope people's hover cards are read in. The organisation's logo, title
  * and accent colour are a separate concern with different resolution rules (see `BrandingContext`).
  */
-export function TerminologyProvider({ projectId, children }: { projectId: string | null; children: ReactNode }) {
+export function TerminologyProvider({
+  projectId, organizationId = null, children,
+}: { projectId: string | null; organizationId?: string | null; children: ReactNode }) {
   const [loaded, setValue] = useState<ProjectContextValue>(NO_PROJECT_CONTEXT);
-  const value = projectId ? loaded : NO_PROJECT_CONTEXT;
+  const organizationOnly = useMemo<ProjectContextValue>(() => ({ terminology: {}, organizationId }), [organizationId]);
+  const withProject = useMemo<ProjectContextValue>(() => ({ ...loaded, projectId }), [loaded, projectId]);
+  const value = projectId ? withProject : organizationId ? organizationOnly : NO_PROJECT_CONTEXT;
 
   useEffect(() => {
     if (!projectId) return;

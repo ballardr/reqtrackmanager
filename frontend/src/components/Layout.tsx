@@ -59,9 +59,11 @@ export function Layout({ children }: { children: ReactNode }) {
   const location = useLocation();
   const projectMatch = location.pathname.match(/^\/projects\/([^/]+)/);
   const projectId = projectMatch ? projectMatch[1] : null;
+  const organizationMatch = location.pathname.match(/^\/orgs\/([^/]+)/);
+  const organizationId = organizationMatch ? organizationMatch[1] : null;
 
   return (
-    <TerminologyProvider projectId={projectId}>
+    <TerminologyProvider projectId={projectId} organizationId={organizationId}>
       <BrandingProvider projectId={projectId}>
         <NavLabelProvider projectId={projectId}>
           <FavouritesProvider>

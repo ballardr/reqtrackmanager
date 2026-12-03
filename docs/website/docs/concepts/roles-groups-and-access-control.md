@@ -57,6 +57,17 @@ flowchart LR
 - A group whose users come from the directory (single sign-on group sync) cannot have its users changed by anyone; its managers still maintain its nested groups and managers.
 - Managers who are not administrators find their groups under **Groups I manage** in the navigation.
 
+## Person hover card
+
+A person's name opens a small card on hover, keyboard focus or tap: in owner and assignee fields, in the member tables and in the people pickers. It shows the display name and handle, the email address, and inside a project the person's project and module roles. What appears follows the rules that already apply:
+
+- The email address is the one the organisation directory shows to its members. An archived person and a service user without a deliverable address have none.
+- The handle appears only while the organisation shows handles.
+- Roles appear only to someone who may read members' roles in that project ([member role visibility](../workflows/administering-a-project.md#who-can-see-members-roles)); otherwise the card omits them.
+- A person who is not a member of the organisation has no card.
+
+Press Escape to close the card. A group keeps its tooltip with its kind and number of members.
+
 ## Why the fixed roles remain the default
 
 The core role vocabulary above is fixed rather than freely definable, and stays the default and baseline for every organisation. A small, well-understood set of roles that combine predictably is easier to audit and reason about than an arbitrary permission-authoring system — which matters more for a tool whose whole purpose is an auditable trail of who could do what, and when.

@@ -1,7 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import type { OrgUser } from "../api/types";
+import { ProjectContext } from "../context/ProjectContextValue";
+import { buildPersonCard, mockPersonCards } from "../testing/personCardFixtures";
 import { expectStressStable, stressText } from "../testing/stressFixtures";
 import { TextStress } from "../testing/TextStress";
 import { DirectoryTable } from "./DirectoryTable";
@@ -23,7 +25,7 @@ function user(overrides: Partial<OrgUser> = {}): OrgUser {
   };
 }
 
-/** A person's name is plain text: nothing opens from it. */
+/** Outside an organisation a person's name is plain text: nothing opens from it. */
 export const Person: Story = {
   args: { user: user() },
   play: async ({ canvasElement }) => {
@@ -31,6 +33,21 @@ export const Person: Story = {
     await expect(canvas.getByText("Alex Morgan")).toBeInTheDocument();
     await expect(canvas.queryByRole("button")).not.toBeInTheDocument();
     await expect(canvas.queryByText("Service")).not.toBeInTheDocument();
+  },
+};
+
+/** On an organisation page a person's name opens their hover card; it is not a button and opens no dialog. */
+export const PersonOpensTheHoverCard: Story = {
+  args: { user: user() },
+  beforeEach: () => { mockPersonCards({ organizationId: "o1" }, [buildPersonCard({ user_id: "u-1", roles: null, module_roles: [] })]); },
+  decorators: [(Story) => <ProjectContext.Provider value={{ terminology: {}, organizationId: "o1" }}><Story /></ProjectContext.Provider>],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("button")).not.toBeInTheDocument();
+    await userEvent.hover(canvas.getByText("Alex Morgan"));
+    const card = await within(document.body).findByRole("tooltip");
+    await waitFor(() => expect(card).toHaveTextContent("@morgana"));
+    await expect(card).toHaveTextContent("alex.morgan@example.com");
   },
 };
 

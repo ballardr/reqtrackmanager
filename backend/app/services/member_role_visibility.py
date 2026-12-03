@@ -9,7 +9,8 @@ Responsibilities:
 - `caller_may_see`: whether one caller may read the member list with roles (project managers, administrators and
   organisation administrators always; everyone else only when the setting is "members").
 - `set_project_value`, `set_organization_value`: validated, audited writes.
-- `member_roles`: the read-only member list (name, handle, effective roles), with no email address and no grant history.
+- `member_roles`, `member_role`: the read-only member list, or one person's row of it (name, handle, effective roles), with no
+  email address and no grant history.
 - `export_project` / `import_project_value`, `export_organization` / `import_organization_values`: the bundle form.
 
 Design decisions:
@@ -204,22 +205,39 @@ def set_organization_value(
     db.flush()
 
 
-def module_roles_by_user(db: Session, project: Project) -> dict[uuid.UUID, list[ModuleRoleGrantOut]]:
+def module_roles_by_user(
+    db: Session, project: Project, *, user_id: uuid.UUID | None = None,
+) -> dict[uuid.UUID, list[ModuleRoleGrantOut]]:
     """The project's module role grants per user, for enabled modules only (a disabled module's grant is filtered, not
-    deleted), in one read. The manager view of effective members uses the same read."""
+    deleted), in one read. The manager view of effective members uses the same read; `user_id` narrows it to one person."""
     enabled = {(module_key, role.role_key) for module_key, role in list_enabled_module_roles(db, project.organization_id, "project")}
     grouped: dict[uuid.UUID, list[ModuleRoleGrantOut]] = {}
     if not enabled:
         return grouped
-    rows = db.execute(
-        select(UserModuleRole.user_id, UserModuleRole.module_key, UserModuleRole.role_key)
-        .where(UserModuleRole.project_id == project.id)
-        .order_by(UserModuleRole.module_key, UserModuleRole.role_key, UserModuleRole.user_id)
-    ).all()
+    query = select(UserModuleRole.user_id, UserModuleRole.module_key, UserModuleRole.role_key).where(UserModuleRole.project_id == project.id)
+    if user_id is not None:
+        query = query.where(UserModuleRole.user_id == user_id)
+    rows = db.execute(query.order_by(UserModuleRole.module_key, UserModuleRole.role_key, UserModuleRole.user_id)).all()
     for user_id, module_key, role_key in rows:
         if (module_key, role_key) in enabled:
             grouped.setdefault(user_id, []).append(ModuleRoleGrantOut(module_key=module_key, role_key=role_key))
     return grouped
+
+
+def member_role(db: Session, project: Project, user_id: uuid.UUID) -> MemberRole | None:
+    """One person's effective roles in `project` as the member list shows them, or `None` when they hold none.
+
+    The caller has already decided that the viewer may see roles (`caller_may_see`).
+    """
+    user = db.get(User, user_id)
+    roles = ranked_roles(get_effective_project_roles(db, user_id, project.id)) if user else []
+    if user is None or not roles:
+        return None
+    return MemberRole(
+        user_id=user_id, display_name=user.display_name, handle=handles.handle_for(db, project.organization_id, user_id),
+        is_service_account=user.is_service_account, roles=roles,
+        module_roles=module_roles_by_user(db, project, user_id=user_id).get(user_id, []),
+    )
 
 
 def member_roles(db: Session, project: Project, *, search: str | None = None) -> list[MemberRole]:

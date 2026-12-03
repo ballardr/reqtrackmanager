@@ -99,6 +99,16 @@ const en = {
     deletedGroupDetail: (kind: string) => `${kind}, deleted`,
     deleted: "Deleted",
   },
+  personCard: {
+    // Labels of the facts on a person's hover card.
+    handle: "Handle",
+    email: "Email",
+    projectRoles: "Project roles",
+    noProjectRole: "No role in this project",
+    archived: "Archived",
+    loading: "Loading person details",
+    unavailable: "No further details are available for this person.",
+  },
   signup: {
     title: "Create an account",
     displayName: "Display name",

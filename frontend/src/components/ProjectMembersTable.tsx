@@ -368,12 +368,18 @@ export function ProjectMembersTable({
       sortable: true,
       render: (row) => {
         if (row.kind === "viewer") {
-          return <MemberNameCell displayName={row.member.display_name} handle={row.member.handle} isServiceAccount={row.member.is_service_account} />;
+          return (
+            <MemberNameCell
+              userId={row.member.user_id} displayName={row.member.display_name} handle={row.member.handle}
+              isServiceAccount={row.member.is_service_account}
+            />
+          );
         }
         if (row.kind === "member") {
           return (
             <MemberNameCell
-              displayName={row.member.display_name} handle={row.member.handle} isServiceAccount={row.member.is_service_account}
+              userId={row.member.user_id} displayName={row.member.display_name} handle={row.member.handle}
+              isServiceAccount={row.member.is_service_account}
             />
           );
         }

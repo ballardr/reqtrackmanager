@@ -904,6 +904,62 @@ select.input[size] {
   line-height: 1.4;
 }
 
+/* A person's hover card (`HoverCard`, `PersonHoverCard`): above overlays like a tooltip, but it stays open under the
+   pointer so its text can be read and copied. */
+.hover-card {
+  position: fixed;
+  z-index: 1175;
+  width: max-content;
+  max-width: min(22rem, calc(100vw - 1rem));
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  font-size: 0.85rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.hover-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.hover-card__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.hover-card__facts {
+  display: grid;
+  /* grid-text-ok: the first track holds the card's fixed fact labels, never text a person typed */
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+}
+
+.hover-card__facts dt {
+  color: var(--color-text-muted);
+}
+
+.hover-card__facts dd {
+  margin: 0;
+  min-width: 0;
+}
+
+/* The element a hover card opens from takes keyboard focus, so it shows where focus is. */
+.person-trigger:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+  border-radius: var(--radius-sm);
+}
+
 .grid {
   display: grid;
   gap: var(--space-5);

@@ -206,6 +206,10 @@ Another name for a [condition](#condition-guard) on a transition.
 
 A short name, such as `@vanbergj`, unique within an organisation, that identifies a member where a person is chosen and in member lists. It is generated from the person's name by the organisation's rule, can be changed by the person or an administrator, and is never given to anyone else once it has been used. See [Administering an organisation: Handles](../workflows/administering-an-organisation.md#handles).
 
+#### Hover card
+
+The small card a person's name opens on hover, keyboard focus or tap. It shows the handle and email address, and in a project the person's project roles, to the extent the viewer is allowed to see them. Escape closes it. See [Roles, groups, and access control](../concepts/roles-groups-and-access-control.md#person-hover-card).
+
 #### Member role visibility
 
 The setting that decides whether everyone who can view a project, or only its project managers, can see members' effective roles. A project follows its parent project, then the organisation, until it sets its own value, and an organisation can limit every project to project managers. See [Administering a project: Who can see members' roles](../workflows/administering-a-project.md#who-can-see-members-roles).

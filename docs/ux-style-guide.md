@@ -1843,6 +1843,16 @@ Typography: the app's own system-font stack (`-apple-system, BlinkMacSystemFont,
 | Rich-text formatting (toolbar-only, not a general convention) | `Bold`, `Italic`, `Heading1`/`Heading2`/`Heading3`, `List`, `Link` (imported as `LinkIcon`), `Image` (imported as `ImageIcon`) | All `RichTextEditor.tsx`-only; the `as LinkIcon`/`as ImageIcon` import aliases are a naming detail (avoiding a collision with `react-router-dom`'s `Link` and the browser's native `Image` constructor), not two icons standing in for one meaning. |
 
 
+## Pattern: person hover card
+
+A person named anywhere in the product opens a small card with what the viewer may know about them, so two people with the same name can be told apart without a visit to a directory. One shared `PersonHoverCard` (over `HoverCard`) does it; a screen never draws its own.
+
+- **Where.** A user in `PrincipalBadge`, the name cell of a members table (`MemberNameCell`, `OrgUserNameCell`) and the name in a picker option (`UserAutocomplete`). A group keeps its tooltip (kind and number of members) and opens no person card. A service user's name that opens its own dialog opens no card.
+- **Opening.** On hover (after a short delay, so moving across a table opens nothing), on keyboard focus at once, and pinned on a click, tap, Enter or Space; Escape, a second click or a press elsewhere closes it, and the card stays open while the pointer is on it. Only one card is open at a time. A person's name is therefore one tab stop. A picker option is hover only: it is reached through the list, and a click chooses it.
+- **Content.** Name and handle, the email address, and in a project the project roles, each present only when the server returns it. The server decides (`services/person_card.py`): the directory's email rule, the organisation's handles switch and the project's role visibility; the frontend never hides or derives a fact. A lookup that finds nothing shows the name with a line saying no further details are available.
+- **Scope.** The page's project, else its organisation, from `ProjectContext`. Outside both, the name is plain text.
+- **Not a place for actions.** The card has no focusable content; to act on a person use the surrounding row's actions menu.
+
 ## Pattern: arrange the sections of a record page
 
 A record page whose sections people want in a different order lets them rearrange it, in two layers: a **project default** (set in the module's project settings; it travels in the project bundle) and a **personal order** (the page's `Arrange sections…` action, kept with the person's other UI preferences). The order shown is the person's, else the project's, else the built-in one. Reason: which section matters most (demand, scoring, evidence) differs by team and by the work in hand, and one fixed order makes everyone scroll past what they do not need.

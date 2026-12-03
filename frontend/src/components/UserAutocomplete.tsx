@@ -6,6 +6,7 @@ import type { ExternalUserMatch, OrgGroup, OrgUser, OrgUserSearchResult, Project
 import { useOrgLabel } from "../context/BrandingContext";
 import { t } from "../i18n/strings";
 import { Badge } from "./Badge";
+import { PersonHoverCard } from "./PersonHoverCard";
 import { ServiceBadge } from "./ServiceBadge";
 import { useResetOnChange } from "../hooks/useResetOnChange";
 
@@ -288,8 +289,10 @@ export function UserAutocomplete({
               onMouseEnter={() => setHighlightedIndex(i)}
               onClick={() => pick(u)}
             >
-              {u.display_name} {u.handle && <span className="text-muted">@{u.handle}</span>}{" "}
-              {u.is_service_account ? <ServiceBadge /> : <span className="text-muted">({u.email})</span>}
+              <PersonHoverCard userId={u.user_id} name={u.display_name} scope={{ organizationId, projectId }} focusable={false}>
+                {u.display_name} {u.handle && <span className="text-muted">@{u.handle}</span>}{" "}
+                {u.is_service_account ? <ServiceBadge /> : <span className="text-muted">({u.email})</span>}
+              </PersonHoverCard>
             </button>
           ))}
           {groupMatches.map((g, j) => {

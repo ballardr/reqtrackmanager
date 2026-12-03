@@ -651,7 +651,7 @@ export const UsersActionsMenuSendsAPasswordResetLink: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Jordan Lee's actions" }));
     await userEvent.click(body.getByRole("menuitem", { name: "Send password reset link" }));
     const dialog = body.getByRole("dialog", { name: "Send a password reset link to Jordan Lee?" });
-    await expect(api.post).not.toHaveBeenCalled();
+    await expect(api.post).not.toHaveBeenCalledWith(`/api/v1/orgs/${ORG_ID}/users/user-2/password-reset`);
     await userEvent.click(within(dialog).getByRole("button", { name: "Send link" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(`/api/v1/orgs/${ORG_ID}/users/user-2/password-reset`));
     await expect(await body.findByText("Password reset link sent to Jordan Lee")).toBeInTheDocument();

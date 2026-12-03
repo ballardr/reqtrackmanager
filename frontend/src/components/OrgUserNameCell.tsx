@@ -3,7 +3,7 @@
  *
  * The Name cell of the organisation Users list: the display name, and for a service user the Service label and its
  * access-review flags. A service user's name is a button that opens its dialog (tokens, lifecycle); a person's name
- * is plain text.
+ * opens a person's hover card.
  *
  * Design decisions:
  * - The name is `CellText`, so a long name gives way to the label and flags beside it instead of widening the column.
@@ -11,6 +11,7 @@
  */
 import type { OrgUser } from "../api/types";
 import { CellText } from "./CellText";
+import { PersonHoverCard } from "./PersonHoverCard";
 import { ServiceBadge } from "./ServiceBadge";
 import { ServiceUserFlags } from "./ServiceUserFlags";
 
@@ -19,7 +20,13 @@ import { ServiceUserFlags } from "./ServiceUserFlags";
  * @param onOpenServiceUser Called with the user's id when a service user's name is chosen.
  */
 export function OrgUserNameCell({ user, onOpenServiceUser }: { user: OrgUser; onOpenServiceUser: (userId: string) => void }) {
-  if (!user.is_service_account) return <CellText lines={2}>{user.display_name}</CellText>;
+  if (!user.is_service_account) {
+    return (
+      <PersonHoverCard userId={user.user_id} name={user.display_name} className="person-trigger" style={{ display: "flex", minWidth: 0, maxWidth: "100%" }}>
+        <CellText lines={2}>{user.display_name}</CellText>
+      </PersonHoverCard>
+    );
+  }
   return (
     <span className="row" style={{ gap: "var(--space-2)", alignItems: "center", flexWrap: "nowrap" }}>
       <button type="button" className="directory-table-row-trigger" style={{ minWidth: 0 }} onClick={() => onOpenServiceUser(user.user_id)}>

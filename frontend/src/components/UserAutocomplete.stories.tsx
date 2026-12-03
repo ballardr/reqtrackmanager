@@ -3,6 +3,8 @@ import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../api/client";
 import type { OrgGroup, OrgUser, ProjectGroup } from "../api/types";
+import { ProjectContext } from "../context/ProjectContextValue";
+import { buildPersonCard, mockPersonCards } from "../testing/personCardFixtures";
 import { expectTextRows } from "../testing/menuRows";
 import { UserAutocomplete } from "./UserAutocomplete";
 
@@ -40,6 +42,23 @@ const meta: Meta<typeof UserAutocomplete> = {
 export default meta;
 
 type Story = StoryObj<typeof UserAutocomplete>;
+
+/** Hovering a person's option opens their card, with the roles the project lets the viewer read; choosing it still picks. */
+export const OptionOpensThePersonCard: Story = {
+  beforeEach: () => { mockPersonCards({ projectId: "p1", organizationId: "o1" }, [buildPersonCard({ user_id: "u2", display_name: "Jamie Lee", handle: "leej", roles: ["stakeholder", "member"], module_roles: [] })]); },
+  decorators: [(Story) => <ProjectContext.Provider value={{ terminology: {}, projectId: "p1", organizationId: "o1" }}><Story /></ProjectContext.Provider>],
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByPlaceholderText("Add a user…"), "jamie");
+    const option = canvas.getByRole("option", { name: /Jamie Lee/ });
+    await expect(option.querySelector("[tabindex]")).toBeNull();
+    await userEvent.hover(within(option).getByText("Jamie Lee"));
+    const card = await within(document.body).findByRole("tooltip");
+    await waitFor(() => expect(card).toHaveTextContent("Stakeholder, Member"));
+    await userEvent.click(option);
+    await expect(args.onSelect).toHaveBeenCalledWith("u2");
+  },
+};
 
 /** Default mode: filters the already-loaded `users` array locally, no API call. */
 export const LocalFilterMode: Story = {
