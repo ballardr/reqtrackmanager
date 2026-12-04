@@ -185,7 +185,7 @@ export const TheSelectionCardOffersTheKeyboardRouteAndListsWhatIsInside: Story =
     await userEvent.click(within(list).getByRole("button", { name: /Orders internals/ }));
     expect(await within(await panel(/Preview of DGM-003/)).findByLabelText("Order API, node")).toBeInTheDocument();
     // Back from the first preview of a block with several choices returns to their list.
-    await userEvent.click(within(document.body).getByRole("button", { name: "Inside Orders" }));
+    await userEvent.click(within(document.body).getByRole("button", { name: "← Inside Orders" }));
     expect(await panel("Inside Orders")).toBeInTheDocument();
   },
 };
@@ -207,10 +207,10 @@ export const ABlockOfThePreviewDrillsDeeperAndBackReturns: Story = {
     await userEvent.click(await within(first).findByRole("button", { name: "Preview what is inside" }));
     const second = await panel("Preview of DGM-005 Auth tokens");
     expect(await within(second).findByLabelText("Token store, node")).toBeInTheDocument();
-    await userEvent.click(within(second).getByRole("button", { name: "DGM-002 Gateway internals" }));
+    await userEvent.click(within(second).getByRole("button", { name: "← DGM-002 Gateway internals" }));
     expect(await within(await panel("Preview of DGM-002 Gateway internals")).findByLabelText("Auth, node")).toBeInTheDocument();
     // The first preview of a block with one diagram has nothing to go back to.
-    expect(within(document.body).queryByRole("button", { name: /^(DGM-002|Inside)/ })).toBeNull();
+    expect(within(document.body).queryByRole("button", { name: /^← (DGM-002|Inside)/ })).toBeNull();
   },
 };
 

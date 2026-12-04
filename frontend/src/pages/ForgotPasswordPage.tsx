@@ -13,6 +13,7 @@ import { ApiError, api } from "../api/client";
 import { AuthCard } from "../components/AuthCard";
 import { TextField } from "../components/FormFields";
 import { t } from "../i18n/strings";
+import { BackLink } from "../components/BackLink";
 
 const strings = t();
 
@@ -41,9 +42,7 @@ export function ForgotPasswordPage() {
       <AuthCard>
         <h1 style={{ margin: 0, fontSize: "1.4rem" }}>{strings.passwordReset.forgotTitle}</h1>
         <p role="status">{strings.passwordReset.forgotSent}</p>
-        <a className="btn" href="/login">
-          {strings.passwordReset.backToLogin}
-        </a>
+        <BackLink to="/login" label={strings.passwordReset.signIn} />
       </AuthCard>
     );
   }
@@ -62,9 +61,7 @@ export function ForgotPasswordPage() {
       <button className="btn btn-primary" type="submit" disabled={submitting}>
         {submitting ? "…" : strings.passwordReset.sendLink}
       </button>
-      <a className="text-muted" href="/login">
-        {strings.passwordReset.backToLogin}
-      </a>
+      <BackLink to="/login" label={strings.passwordReset.signIn} />
     </AuthCard>
   );
 }

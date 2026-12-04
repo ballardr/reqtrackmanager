@@ -14,9 +14,11 @@
  */
 import { useState } from "react";
 
+import { BackLink } from "../../components/BackLink";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { EntitySwitcher, type EntitySwitcherOption } from "../../components/EntitySwitcher";
 import { ListActions } from "../../components/ListActions";
+import { PageTitle } from "../../components/PageTitle";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import * as complianceApi from "./api";
 import { RequirementTree } from "./RequirementTree";
@@ -90,46 +92,42 @@ export function VersionWorkspace({ orgId, standard, version, versions, actionTyp
 
   return (
     <div className="stack">
-      <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
-        <div className="stack" style={{ gap: "0.1rem" }}>
-          <button className="btn" onClick={onBack} style={{ alignSelf: "flex-start" }}>
-            ← Back to {standard.name}
-          </button>
-          <div className="row" style={{ alignItems: "center", gap: "var(--space-1)" }}>
-            <h3 style={{ margin: 0 }}>
-              {standard.reference} — {version.version_label}
-            </h3>
-            {/* `reloadKey`: `versions` can gain an entry after this mounts
-                (e.g. one just created), which the switcher must pick up. */}
-            <EntitySwitcher
-              label="Switch version"
-              currentId={version.id}
-              loadOptions={loadVersionSwitcherOptions}
-              reloadKey={versions.map((v) => v.id).join(",")}
-            />
-          </div>
-          <span className="text-muted">{COMPLIANCE_STANDARD_VERSION_STATUS_LABEL[version.status]}</span>
-        </div>
-        <div className="row">
-          <ListActions
-            organizationId={orgId} recordType="compliance_requirement" kindLabel="requirements"
-            filters={new URLSearchParams({ standard: standard.id, version: version.id }).toString()}
+      <div><BackLink onClick={onBack} label={standard.name} /></div>
+      {/* `reloadKey`: `versions` can gain an entry after this mounts (e.g. one just created), which the switcher must pick up. */}
+      <PageTitle
+        headingLevel="h3"
+        title={`${standard.reference} — ${version.version_label}`}
+        switcher={(
+          <EntitySwitcher
+            label="Switch version"
+            currentId={version.id}
+            loadOptions={loadVersionSwitcherOptions}
+            reloadKey={versions.map((v) => v.id).join(",")}
           />
-          <button className="btn" disabled={versions.length < 2} onClick={() => setShowDiff(true)}>
-            Compare versions
-          </button>
-          {version.status === "draft" && (
-            <button className="btn btn-primary" onClick={() => setConfirming("publish")}>
-              Publish
+        )}
+        subtitle={COMPLIANCE_STANDARD_VERSION_STATUS_LABEL[version.status]}
+        actions={(
+          <>
+            <ListActions
+              organizationId={orgId} recordType="compliance_requirement" kindLabel="requirements"
+              filters={new URLSearchParams({ standard: standard.id, version: version.id }).toString()}
+            />
+            <button className="btn" disabled={versions.length < 2} onClick={() => setShowDiff(true)}>
+              Compare versions
             </button>
-          )}
-          {version.status !== "retired" && (
-            <button className="btn btn-danger" onClick={() => setConfirming("retire")}>
-              Retire
-            </button>
-          )}
-        </div>
-      </div>
+            {version.status === "draft" && (
+              <button className="btn btn-primary" onClick={() => setConfirming("publish")}>
+                Publish
+              </button>
+            )}
+            {version.status !== "retired" && (
+              <button className="btn btn-danger" onClick={() => setConfirming("retire")}>
+                Retire
+              </button>
+            )}
+          </>
+        )}
+      />
 
       {!isDraft && (
         <p className="text-muted" style={{ margin: 0 }}>

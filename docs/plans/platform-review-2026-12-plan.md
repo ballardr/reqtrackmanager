@@ -6,7 +6,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 
 ## Status / Resume Here
 
-20 / 28 phases complete.
+21 / 28 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
@@ -30,7 +30,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 | 14 | Diagrams: text editor and MCP tools | | [x] |
 | 15 | Diagrams: Mermaid import | | [x] |
 | 16 | Diagrams: peek panel | | [x] |
-| 17 | Navigation: back links, project trail, switchers | | [ ] |
+| 17 | Navigation: back links, project trail, switchers | | [x] |
 | 18 | Wording: a workflow "phase" becomes "status" | Done before phases 7 and 9 | [ ] |
 | 19 | Delivery status: row controls keep their place and width | The calendar button moves and the dropdowns differ in width from row to row | [ ] |
 | 20 | MCP verification with an AI client | Every new or changed tool | [ ] |
@@ -470,6 +470,7 @@ flowchart TB
   - Remove card headings that repeat the back label (Governance "Profiles").
   - Style guide pattern for all four; extend `scripts/check_record_header_back.py` to fail a hand-written back control.
 - **Tests:** stories, `list` back keeps position, Playwright for the trail.
+- **Built:** `BackLink`, `PageTitle` (the title with a `switcher` slot, also drawn by `ResourceMenu`) and `ProjectTrail` (mounted once in `Layout`); the diagram peek panel's own back control moved to `BackLink` too; the Governance Profiles and Own profiles sections are cards without a heading; `check_record_header_back.py` fails a hand-written back control. The ancestors and children endpoints did not apply a token's project scope on the organisation-administrator path; fixed. See `docs/decisions.md`, "Platform review December 2026, Phase 17".
 
 ### 18. Wording: a workflow "phase" becomes "status"
 

@@ -213,6 +213,6 @@ export const SignedOutPageReadsTheAddressWithoutARoute: Story = {
   beforeEach: () => { mockPolicies(PRIVACY, DATA); mockLicenceFetch(); },
   play: async ({ canvasElement }) => {
     await expect(await within(canvasElement).findByText("Data is kept for seven years.")).toBeInTheDocument();
-    await expect(within(canvasElement).getByRole("link", { name: "Back to sign in" })).toBeInTheDocument();
+    await expect(within(canvasElement).getByRole("link", { name: "← Sign in" })).toBeInTheDocument();
   },
 };

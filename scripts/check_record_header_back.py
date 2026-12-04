@@ -7,6 +7,11 @@ Fails when a record detail page renders `RecordHeader` (frontend/src/components/
 object actions": the label is the destination list's plural name ("Pain Points"), without a leading arrow
 (the header draws it) and never a bare "Back" or the record's own singular name.
 
+It also fails a hand-written back control anywhere in `frontend/src/**/*.tsx` (docs/ux-style-guide.md, "Pattern:
+navigation controls"): a typed `←`, an `ArrowLeft` icon and JSX text reading "Back to ...". `BackLink`
+(`frontend/src/components/BackLink.tsx`) is the one control that draws the arrow; a view returning to its list or
+page uses it. The previous step of a multi-step dialog is a plain "Back" button and is not judged.
+
 Checks `frontend/src/**/*.tsx`, stories excluded. Only string literals are judged for the label; a label that
 comes from a variable or the terminology strings is only checked for being present. The baseline is empty.
 """
@@ -24,6 +29,8 @@ UNCOUNTABLE = {"Evidence"}
 _OPEN = re.compile(r"<RecordHeader\b")
 _BACK = re.compile(r"\bback=")
 _LITERAL = r'"([^"\n]*)"'
+_ARROW_ICON = re.compile(r"\bArrowLeft\b.*from \"lucide-react\"|import\s*\{[^}]*\bArrowLeft\b[^}]*\}\s*from\s*\"lucide-react\"")
+_BACK_TO_TEXT = re.compile(r">\s*Back to\b")
 _LABEL = re.compile(r"\blabel:\s*" + _LITERAL)
 _RECORD_LABEL = re.compile(r"\brecordLabel=\{?" + _LITERAL)
 
@@ -81,15 +88,39 @@ def problems_in(text: str) -> list[tuple[int, str]]:
     return found
 
 
+def hand_written_back_controls(text: str) -> list[tuple[int, str]]:
+    """Returns `(line, problem)` for each back control drawn by hand instead of with `BackLink`.
+
+    Args:
+        text: The source of one `.tsx` file (comment lines are not judged).
+    """
+    found = []
+    for number, line in enumerate(text.splitlines(), start=1):
+        if line.lstrip().startswith(("//", "*", "/*")):
+            continue
+        if "←" in line:
+            found.append((number, "types a back arrow; use `BackLink`, which draws it"))
+        if _ARROW_ICON.search(line):
+            found.append((number, "imports the `ArrowLeft` icon; a back control is `BackLink`"))
+        if _BACK_TO_TEXT.search(line):
+            found.append((number, 'draws text reading "Back to ..."; a back control is `BackLink`, labelled with the destination'))
+    return found
+
+
 def violations() -> list[str]:
-    """Returns `path:line: problem` for every offending `RecordHeader`."""
+    """Returns `path:line: problem` for every offending `RecordHeader` and hand-written back control."""
     found = []
     for path in sorted(SRC.rglob("*.tsx")):
-        if path.name.endswith(".stories.tsx") or path.name == "RecordHeader.tsx":
+        if path.name.endswith(".stories.tsx"):
             continue
         rel = path.relative_to(SRC).as_posix()
-        for line, problem in problems_in(path.read_text(encoding="utf-8")):
-            found.append(f"{rel}:{line}: {problem}")
+        text = path.read_text(encoding="utf-8")
+        if path.name != "RecordHeader.tsx":
+            for line, problem in problems_in(text):
+                found.append(f"{rel}:{line}: {problem}")
+        if path.name != "BackLink.tsx":
+            for line, problem in hand_written_back_controls(text):
+                found.append(f"{rel}:{line}: {problem}")
     return found
 
 

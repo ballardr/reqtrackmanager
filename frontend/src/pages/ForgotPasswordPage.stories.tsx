@@ -19,7 +19,7 @@ export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { name: "Reset your password" })).toBeInTheDocument();
-    await expect(canvas.getByRole("link", { name: "Back to sign in" })).toHaveAttribute("href", "/login");
+    await expect(canvas.getByRole("link", { name: "← Sign in" })).toHaveAttribute("href", "/login");
     // Required fields: the email is all the form blocks on.
     await expect(requiredCaptions(canvasElement)).toEqual(["Email"]);
   },

@@ -109,10 +109,10 @@ export const DrillIntoVersionOpensWorkspace: Story = {
     // Opening a version navigates to its own URL (`/versions/:versionId`)
     // rather than only flipping local state — `Harness` re-derives
     // `initialVersionId` from that same route param.
-    await waitFor(() => expect(canvas.getByRole("button", { name: "← Back to ISO 27001" })).toBeInTheDocument());
+    await waitFor(() => expect(canvas.getByRole("button", { name: "← ISO 27001" })).toBeInTheDocument());
     await expect(canvas.getByText("ISO-27001 — v1.0")).toBeInTheDocument();
 
-    await userEvent.click(canvas.getByRole("button", { name: "← Back to ISO 27001" }));
+    await userEvent.click(canvas.getByRole("button", { name: "← ISO 27001" }));
     await waitFor(() => expect(canvas.getByRole("button", { name: "v1.0" })).toBeInTheDocument());
   },
 };

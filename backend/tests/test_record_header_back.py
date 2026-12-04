@@ -49,3 +49,15 @@ def test_the_checker_flags_each_kind_of_mistake():
     for source in (missing, arrow, bare, singular):
         assert len(checker.problems_in(source)) == 1, source
     assert checker.problems_in(good) == []
+
+
+def test_the_checker_flags_a_hand_written_back_control():
+    """A typed arrow, the ArrowLeft icon and "Back to ..." text are reported; BackLink and a comment are not."""
+    typed = "<button>← Back</button>"
+    icon = 'import { ArrowLeft, Plus } from "lucide-react";'
+    text = "<button className=\"btn\">Back to the list</button>"
+    for source in (typed, icon, text):
+        assert len(checker.hand_written_back_controls(source)) >= 1, source
+    assert checker.hand_written_back_controls('<BackLink to="/x" label="Risks" />') == []
+    assert checker.hand_written_back_controls("// the arrow ← is drawn by BackLink") == []
+    assert checker.hand_written_back_controls('if (e.key === "ArrowLeft") move(-1);') == []

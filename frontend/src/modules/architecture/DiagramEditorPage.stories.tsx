@@ -1610,7 +1610,7 @@ export const ChoosingAConnectionOfAMergedLineShowsItsFieldsAndBackReturnsToTheLi
     await expect(panel.getByText("Route of CON-002")).toBeInTheDocument();
     // The card is titled with the chosen connection; Back returns the title to the line.
     await expect(panel.getByRole("heading", { level: 2, name: /CON-002 Admin traffic/ })).toBeInTheDocument();
-    await userEvent.click(panel.getByRole("button", { name: "Back to the 2 connections" }));
+    await userEvent.click(panel.getByRole("button", { name: "← 2 connections" }));
     await expect(await panel.findByRole("list", { name: "Connections of this line" })).toBeInTheDocument();
     await expect(panel.getByRole("heading", { level: 2, name: "Gateway → Orders" })).toBeInTheDocument();
     await expect(panel.queryByRole("group", { name: "Chosen connection" })).not.toBeInTheDocument();
@@ -1733,7 +1733,7 @@ export const AConnectionRowIsChosenFromTheKeyboardAndEscapeGoesBack: Story = {
     const panel = await selectLine(canvas, /connection from Gateway to Orders/i);
     panel.getByRole("button", { name: /^CON-001 / }).focus();
     await userEvent.keyboard("{Enter}");
-    const back = await panel.findByRole("button", { name: "Back to the 2 connections" });
+    const back = await panel.findByRole("button", { name: "← 2 connections" });
     back.focus();
     await userEvent.keyboard("{Escape}");
     await expect(await panel.findByRole("list", { name: "Connections of this line" })).toBeInTheDocument();

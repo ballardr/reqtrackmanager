@@ -67,6 +67,7 @@ import { CellText } from "../components/CellText";
 import type { DirectoryColumn } from "../components/DirectoryTable";
 import { DirectoryTable } from "../components/DirectoryTable";
 import { EntitySwitcher } from "../components/EntitySwitcher";
+import { PageTitle } from "../components/PageTitle";
 import { FilterPanel } from "../components/FilterPanel";
 import { CustomFieldCreateModal, type CustomFieldDraft } from "../components/CustomFieldCreateModal";
 import { Modal } from "../components/Modal";
@@ -1212,23 +1213,15 @@ function ProjectAdminSettings() {
 
   return (
     <div className="stack">
-      <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
-        <div className="stack" style={{ gap: "0.15rem" }}>
-          <div className="row" style={{ alignItems: "center", gap: "var(--space-1)" }}>
-            <h1 style={{ margin: 0 }}>{project.name}</h1>
-            <EntitySwitcher
-              label="Switch project"
-              currentId={project.id}
-              loadOptions={() => loadProjectSwitcherOptions("admin")}
-            />
-          </div>
-          <p className="text-muted" style={{ margin: 0 }}>{strings.nav.admin}</p>
-        </div>
-        {/* "Add sub-project" (docs/decisions.md): the create flow is on ProjectListPage, so this navigates there with the parent
-            pre-filled and locked. Disabled until the project has opted in to being a parent (can_be_parent): the saved server
-            value, not the unsaved checkbox edit, since a click leads straight to a create flow the backend would reject. */}
-        {project.can_be_parent ? addSubProjectButton : <Tooltip label={strings.help.canBeParent} wrap>{addSubProjectButton}</Tooltip>}
-      </div>
+      {/* "Add sub-project" (docs/decisions.md): the create flow is on ProjectListPage, so this navigates there with the parent
+          pre-filled and locked. Disabled until the project has opted in to being a parent (can_be_parent): the saved server
+          value, not the unsaved checkbox edit, since a click leads straight to a create flow the backend would reject. */}
+      <PageTitle
+        title={project.name}
+        switcher={<EntitySwitcher label="Switch project" currentId={project.id} loadOptions={() => loadProjectSwitcherOptions("admin")} />}
+        subtitle={strings.nav.admin}
+        actions={project.can_be_parent ? addSubProjectButton : <Tooltip label={strings.help.canBeParent} wrap>{addSubProjectButton}</Tooltip>}
+      />
 
       <ResourceMenu ariaLabel={strings.admin.sectionsNav} groups={projectAdminGroups} active={activeGroup}>
 

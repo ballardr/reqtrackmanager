@@ -3857,6 +3857,21 @@ th.directory-table-floor {
 }
 
 /* The title, its code and its switcher flow as one inline run (RecordHeader): the code follows the last word of a title that wraps. */
+/* `BackLink`: a long destination name wraps inside its own column, also when the link sits in a row that does not wrap. */
+.back-link { min-width: 0; flex: 0 1 auto; overflow-wrap: anywhere; text-align: left; }
+
+/* `ProjectTrail`: the ancestors of a nested project as one wrapping line; a long name wraps inside its own item. */
+.project-trail { font-size: 0.85rem; margin-bottom: var(--space-3); }
+.project-trail ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.project-trail li { min-width: 0; overflow-wrap: anywhere; }
+.project-trail__separator { margin-left: var(--space-1); }
+
+/* `PageTitle`: the name, its switcher and the page actions on one row; the name wraps inside its own column and the
+   actions leave the row (wrapping below the name) before they squeeze it. */
+.page-title__row { align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.page-title__heading { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.page-title__actions { margin-left: auto; align-items: center; gap: var(--space-1); }
+
 .record-header__title { min-width: 0; }
 .record-header__heading { display: inline; margin: 0; }
 .record-header__code { font-size: 0.9rem; white-space: nowrap; }

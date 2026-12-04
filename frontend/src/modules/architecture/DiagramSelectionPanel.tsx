@@ -29,11 +29,12 @@
  * A box the viewer cannot read shows its code only and offers no actions beyond removing it from the diagram.
  * Actions are icon buttons from the shared `SelectionActions` (the state machine card uses the same set).
  */
-import { ArrowLeft, ExternalLink, Merge, Pencil, X } from "lucide-react";
+import { ExternalLink, Merge, Pencil, X } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 
 import { ActivityNote } from "../../components/ActivityNote";
+import { BackLink } from "../../components/BackLink";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DetailCard } from "../../components/DetailCard";
 import type { GraphCanvasSelection } from "../../components/GraphCanvas";
@@ -526,9 +527,7 @@ function ChosenConnection({
   useEffect(() => { heading.current?.focus(); }, []);
   return (
     <div className="stack" role="group" aria-label="Chosen connection">
-      <div>
-        <button type="button" className="btn btn-sm" onClick={onBack}><ArrowLeft aria-hidden="true" /> Back to the {count} connections</button>
-      </div>
+      <div><BackLink onClick={onBack} label={`${count} connections`} /></div>
       <ItemRow actions={open}>
         <p ref={heading} tabIndex={-1} style={{ margin: 0 }}>
           <strong>{code}</strong>

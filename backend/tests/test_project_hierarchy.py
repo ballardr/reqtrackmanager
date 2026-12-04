@@ -1120,6 +1120,43 @@ def test_org_admin_sees_true_parent_children_and_ancestors_with_zero_project_rol
     assert [a["id"] for a in ancestors_resp.json()] == [parent["id"]]
 
 
+def _scoped_token(client, token, org_id, project_ids):
+    """A Personal Access Token limited to the given projects of the organisation."""
+    created = client.post(
+        "/api/v1/me/pats",
+        json={"name": "trail-scope", "allowed_organization_ids": [org_id], "allowed_project_ids": project_ids},
+        headers=auth_headers(token),
+    )
+    assert created.status_code == 201, created.text
+    return created.json()["token"]
+
+
+def test_a_token_scoped_to_the_child_does_not_learn_its_parent_through_the_trail(client, admin_token, org_id):
+    """The org-admin bypass widens who may see the chain, never what the credential may reach: a token limited to
+    the child still gets an empty trail, while the same person's session sees the parent."""
+    parent = create_project(client, admin_token, org_id, "Trail Scope Parent", can_be_parent=True)
+    child = create_project(client, admin_token, org_id, "Trail Scope Child", parent_project_id=parent["id"])
+    narrow = _scoped_token(client, admin_token, org_id, [child["id"]])
+
+    full = client.get(f"/api/v1/projects/{child['id']}/ancestors", headers=auth_headers(admin_token))
+    assert [a["id"] for a in full.json()] == [parent["id"]]
+    scoped = client.get(f"/api/v1/projects/{child['id']}/ancestors", headers=auth_headers(narrow))
+    assert scoped.status_code == 200, scoped.text
+    assert scoped.json() == []
+
+
+def test_a_token_scoped_to_the_parent_does_not_list_its_children(client, admin_token, org_id):
+    parent = create_project(client, admin_token, org_id, "Trail Scope Down Parent", can_be_parent=True)
+    child = create_project(client, admin_token, org_id, "Trail Scope Down Child", parent_project_id=parent["id"])
+    narrow = _scoped_token(client, admin_token, org_id, [parent["id"]])
+
+    full = client.get(f"/api/v1/projects/{parent['id']}/children", headers=auth_headers(admin_token))
+    assert [c["id"] for c in full.json()] == [child["id"]]
+    scoped = client.get(f"/api/v1/projects/{parent['id']}/children", headers=auth_headers(narrow))
+    assert scoped.status_code == 200, scoped.text
+    assert scoped.json() == []
+
+
 def test_org_admin_of_a_different_organisation_gets_no_bypass(client, admin_token, org_id):
     """Regression: the bypass is scoped to `is_org_admin` on the *specific*
     project's own organisation — an org admin of some other organisation

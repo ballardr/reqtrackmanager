@@ -15,6 +15,7 @@ import { Link, Navigate, useLocation, useParams } from "react-router-dom";
 import { api } from "../api/client";
 import type { OrgEnabledModule, Organization } from "../api/types";
 import { EntitySwitcher } from "../components/EntitySwitcher";
+import { PageTitle } from "../components/PageTitle";
 import { PageActionsProvider, PageActionsSlot } from "../components/PageActions";
 import { ResourceMenu } from "../components/ResourceMenu";
 import { CollapsibleSection } from "../components/CollapsibleSection";
@@ -88,23 +89,21 @@ export function OrgResourcesPage() {
   return (
     <PageActionsProvider>
       <div className="stack">
-        <div className="row" style={{ alignItems: "center", gap: "var(--space-1)" }}>
-          <h1 style={{ margin: 0 }}>{org.name}</h1>
-          <EntitySwitcher
-            label="Switch organisation"
-            currentId={orgId}
-            loadOptions={() => loadOrgSwitcherOptions("resources")}
-          />
-          <div className="row" style={{ marginLeft: "auto", alignItems: "center", gap: "var(--space-1)" }}>
-            <PageActionsSlot />
-            <Link
-              to={`/orgs/${orgId}/admin`} className="btn btn-icon"
-              aria-label={strings.nav.orgSettings(orgLabelCap)} title={strings.nav.orgSettings(orgLabelCap)}
-            >
-              <Settings />
-            </Link>
-          </div>
-        </div>
+        <PageTitle
+          title={org.name}
+          switcher={<EntitySwitcher label="Switch organisation" currentId={orgId} loadOptions={() => loadOrgSwitcherOptions("resources")} />}
+          actions={(
+            <>
+              <PageActionsSlot />
+              <Link
+                to={`/orgs/${orgId}/admin`} className="btn btn-icon"
+                aria-label={strings.nav.orgSettings(orgLabelCap)} title={strings.nav.orgSettings(orgLabelCap)}
+              >
+                <Settings />
+              </Link>
+            </>
+          )}
+        />
 
         <ResourceMenu ariaLabel={strings.orgResources.menuAria} groups={buildAdminMenuEntries(sections, base)} active={active.key}>
           {/* Keyed by section so one section's state never carries into the next. */}

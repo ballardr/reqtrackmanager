@@ -48,6 +48,8 @@ from app.services.rbac import (
     require_project_manage,
     require_project_view,
     require_project_view_or_manage,
+    restrict_to_session_scope,
+    session_may_reach_project,
 )
 
 router = APIRouter(tags=["projects-hierarchy"])
@@ -67,8 +69,9 @@ def get_project_ancestors(
     Truncated at the first ancestor the caller cannot view; it never skips an inaccessible ancestor to list
     further-up ones, which would present a misleading breadcrumb (visibility-boundary rule, docs/decisions.md).
 
-    Org-admin bypass: an org admin of `project_id`'s organisation sees the true, untruncated chain
-    regardless of their role on any ancestor, through an explicit `or is_org_admin(...)` at this call site
+    Org-admin bypass: an org admin of `project_id`'s organisation sees the true chain regardless of their role
+    on any ancestor, still truncated at the first project the request's credential may not reach (a token's
+    project scope), through an explicit `or is_org_admin(...)` at this call site
     rather than a change to `_accessible_project_ids` (docs/decisions.md's "Project hierarchy on Project
     Overview" entry). Keying off `project_id`'s organisation is safe because `parent_project_id` is validated
     same-organisation at write time in `create_project` and `update_project`. Gated by
@@ -81,6 +84,10 @@ def get_project_ancestors(
     result: list[ProjectAncestorOut] = []
     for ancestor in chain:
         if not admin_bypass and ancestor.id not in accessible_ids:
+            break
+        # The bypass widens who may see a project, never what the credential may reach: a token scoped to one project
+        # does not learn the name of its parent.
+        if not session_may_reach_project(db, ancestor.id):
             break
         result.append(ProjectAncestorOut(id=ancestor.id, name=ancestor.name))
     return result
@@ -106,6 +113,9 @@ def get_project_children(
         else (Project.parent_project_id == project_id) & Project.id.in_(accessible_ids)
     )
     children = db.scalars(select(Project).where(children_filter).order_by(Project.name, Project.id)).all()
+    # The bypass widens who may see a project, never what the credential may reach (a token's project scope).
+    reachable = restrict_to_session_scope(db, {c.id for c in children})
+    children = [c for c in children if c.id in reachable]
     favorite_ids = set(
         db.scalars(select(FavoriteProject.project_id).where(FavoriteProject.user_id == current_user.id)).all()
     )

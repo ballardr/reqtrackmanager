@@ -63,6 +63,7 @@ function mockLayoutApis(
   clientConfig: ClientConfig = DEFAULT_CLIENT_CONFIG, enabledModules: ModuleNavEntry[] = [], stagesInUse: boolean | null = true, reviewsDue = 0,
   serverAccess: ServerAccess = NO_SERVER_ACCESS, publishedPolicies: PublicPolicy[] = [], headerTitle = SERVER_SETTINGS.default_header_title,
   projectSettingsAccess: ProjectMemberRoleVisibility | null = null, managedGroups: ManagedGroup[] = [],
+  ancestors: Array<{ id: string; name: string }> = [],
 ) {
   // `useHasReviewsDue` reads one row of the personal reviews-due list; its total decides whether the entry shows.
   spyOn(api, "getPage").mockImplementation(async (path: string): Promise<never> => {
@@ -76,6 +77,8 @@ function mockLayoutApis(
     if (path === "/api/v1/orgs?mine=true") return [ORG];
     if (path === `/api/v1/orgs/${ORG.id}/managed-groups`) return managedGroups;
     if (path === `/api/v1/projects/${PROJECT.id}`) return PROJECT;
+    // `ProjectTrail`: the chain above the open project; an empty list draws no trail.
+    if (path === `/api/v1/projects/${PROJECT.id}/ancestors`) return ancestors;
     if (path === `/api/v1/orgs/${ORG.id}`) return ORG;
     if (path.startsWith("/api/v1/projects?")) return [] as ProjectListItem[];
     if (path === "/api/v1/notifications") return [];
@@ -338,6 +341,35 @@ export const HelpLinkHiddenWhenDisabled: Story = {
     const canvas = within(canvasElement);
     await canvas.findByText("Version: vdev/v1.4.0");
     await expect(canvas.queryByRole("link", { name: /^Help/ })).not.toBeInTheDocument();
+  },
+};
+
+/** A nested project's trail is drawn once, above the page content, for any project address; a top-level project has none. */
+export const NestedProjectShowsTheTrailAboveThePage: Story = {
+  decorators: [withAuth(buildUser({ display_name: "Alex Morgan" })), withRouter("/projects/project-1/requirements")],
+  beforeEach: () => {
+    mockLayoutApis(DEFAULT_CLIENT_CONFIG, [], true, 0, NO_SERVER_ACCESS, [], SERVER_SETTINGS.default_header_title, null, [], [{ id: "parent-1", name: "Solstice Programme" }]);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const trail = await canvas.findByRole("navigation", { name: "Project trail" });
+    await expect(within(trail).getByRole("link", { name: "Solstice Programme" })).toHaveAttribute("href", "/projects/parent-1");
+    await expect(canvas.getAllByRole("navigation", { name: "Project trail" })).toHaveLength(1);
+    // Above the page content, not below it.
+    const content = canvas.getByText("Page content");
+    await expect(trail.compareDocumentPosition(content) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  },
+};
+
+export const TopLevelProjectHasNoTrail: Story = {
+  decorators: [withAuth(buildUser({ display_name: "Alex Morgan" })), withRouter("/projects/project-1/requirements")],
+  beforeEach: () => {
+    mockLayoutApis();
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith(`/api/v1/projects/${PROJECT.id}/ancestors`));
+    await expect(canvas.queryByRole("navigation", { name: "Project trail" })).not.toBeInTheDocument();
   },
 };
 

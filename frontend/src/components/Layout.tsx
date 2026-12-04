@@ -16,6 +16,7 @@ import { useHasManagedGroups } from "../hooks/useHasManagedGroups";
 import { useHasReviewsDue } from "../hooks/useHasReviewsDue";
 import { useNarrowViewport } from "../hooks/useNarrowViewport";
 import { useServerAccess } from "../hooks/useServerAccess";
+import { ProjectTrail } from "./ProjectTrail";
 import { useProjectEnabledModules } from "../hooks/useProjectEnabledModules";
 import { useProjectSettingsAccess } from "../hooks/useProjectSettingsAccess";
 import { useProjectStageUsage } from "../hooks/useProjectStageUsage";
@@ -102,6 +103,8 @@ function LayoutShell({ children }: { children: ReactNode }) {
 
   const projectMatch = location.pathname.match(/^\/projects\/([^/]+)/);
   const projectId = projectMatch ? projectMatch[1] : null;
+  // The nested-project trail, drawn once above every project page.
+  const trail = user && projectId ? <ProjectTrail projectId={projectId} /> : null;
   const { modules: enabledModules } = useProjectEnabledModules(projectId);
   // The settings entry is for someone who manages the project or may read its members' roles; an unread setting keeps it.
   const settingsAccess = useProjectSettingsAccess(projectId ?? undefined).settings;
@@ -316,7 +319,7 @@ function LayoutShell({ children }: { children: ReactNode }) {
       )}
       <main className={`app-content${contentBoxed ? " boxed" : ""}`}>
         <div className="app-content-body">
-          {contentBoxed ? <div className="content-inner">{children}</div> : children}
+          {contentBoxed ? <div className="content-inner">{trail}{children}</div> : <>{trail}{children}</>}
         </div>
         <AppFooter />
       </main>

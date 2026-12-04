@@ -6,6 +6,7 @@ import type { SignupConfig } from "../api/types";
 import { useAuth } from "../context/AuthContext";
 import { useOrgLabelPlural } from "../context/BrandingContext";
 import { t } from "../i18n/strings";
+import { BackLink } from "../components/BackLink";
 import { resolvePostSignInPath } from "../utils/signInDestination";
 import { AuthCard } from "../components/AuthCard";
 import { TextField } from "../components/FormFields";
@@ -77,9 +78,7 @@ export function SignupPage() {
           {strings.signup.resend}
         </button>
         {resent && <p role="status" className="text-muted">{strings.signup.resent}</p>}
-        <a className="text-muted" href="/login">
-          {strings.signup.backToLogin}
-        </a>
+        <BackLink to="/login" label={strings.signup.signIn} />
       </AuthCard>
     );
   }
@@ -93,9 +92,7 @@ export function SignupPage() {
     return (
       <AuthCard>
         <p>{strings.signup.unavailable}</p>
-        <a className="btn" href="/login">
-          {strings.signup.backToLogin}
-        </a>
+        <BackLink to="/login" label={strings.signup.signIn} />
       </AuthCard>
     );
   }
@@ -132,9 +129,7 @@ export function SignupPage() {
       <button className="btn btn-primary" type="submit" disabled={submitting}>
         {submitting ? "…" : strings.signup.submit}
       </button>
-      <a className="text-muted" href="/login">
-        {strings.signup.backToLogin}
-      </a>
+      <BackLink to="/login" label={strings.signup.signIn} />
     </AuthCard>
   );
 }

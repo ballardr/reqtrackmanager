@@ -72,6 +72,8 @@ import { HandleSettingsPanel } from "../components/HandleSettingsPanel";
 import { ImportedPeoplePanel } from "../components/ImportedPeoplePanel";
 import { DirectoryTable } from "../components/DirectoryTable";
 import { EntitySwitcher } from "../components/EntitySwitcher";
+import { BackLink } from "../components/BackLink";
+import { PageTitle } from "../components/PageTitle";
 import { FilterCheckbox, FilterPanel } from "../components/FilterPanel";
 import { FilterSelect } from "../components/FilterSelect";
 import { ImportConflictPanel } from "../components/ImportConflictPanel";
@@ -1605,11 +1607,11 @@ export function OrgAdminPage() {
     // the page reloads as normal for anyone with a role.
     return (
       <div className="stack">
-        <div className="row" style={{ alignItems: "center", gap: "var(--space-1)" }}>
-          <h1 style={{ margin: 0 }}>{degradedOrgName ?? strings.orgAdmin.organizations(orgLabelPlural)}</h1>
-          {/* An escape from the degraded page: the organisation is disabled, but a server administrator can jump to a working one. */}
-          {orgId && <EntitySwitcher label="Switch organisation" currentId={orgId} loadOptions={() => loadOrgSwitcherOptions("admin")} />}
-        </div>
+        {/* An escape from the degraded page: the organisation is disabled, but a server administrator can jump to a working one. */}
+        <PageTitle
+          title={degradedOrgName ?? strings.orgAdmin.organizations(orgLabelPlural)}
+          switcher={orgId && <EntitySwitcher label="Switch organisation" currentId={orgId} loadOptions={() => loadOrgSwitcherOptions("admin")} />}
+        />
         <div className="card stack">
           <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{strings.serverOrgs.disabled}</h2>
           <p className="text-muted">{loadError}</p>
@@ -1618,9 +1620,7 @@ export function OrgAdminPage() {
             {strings.serverOrgs.enable}
           </button>
         </div>
-        <Link to="/orgs" className="btn" style={{ alignSelf: "flex-start" }}>
-          {strings.orgAdmin.backToOrganizations(orgLabelPlural)}
-        </Link>
+        <div><BackLink to="/orgs" label={strings.orgAdmin.organizationsLink(orgLabelPlural)} /></div>
       </div>
     );
   }
@@ -1630,9 +1630,7 @@ export function OrgAdminPage() {
     return (
       <div className="card stack">
         <p>{loadError}</p>
-        <Link to="/orgs" className="btn" style={{ alignSelf: "flex-start" }}>
-          {strings.orgAdmin.backToOrganizations(orgLabelPlural)}
-        </Link>
+        <div><BackLink to="/orgs" label={strings.orgAdmin.organizationsLink(orgLabelPlural)} /></div>
       </div>
     );
   }
@@ -1642,11 +1640,11 @@ export function OrgAdminPage() {
     // for someone else (hosting company, whether or not the organisation has users); both are server-administrator-only at the API.
     return (
       <div className="stack">
-        <div className="row" style={{ alignItems: "center", gap: "var(--space-1)" }}>
-          <h1 style={{ margin: 0 }}>{degradedOrgName ?? strings.orgAdmin.organizations(orgLabelPlural)}</h1>
-          {/* The same escape: a server administrator who is not a member here can jump to another organisation they administer. */}
-          {orgId && <EntitySwitcher label="Switch organisation" currentId={orgId} loadOptions={() => loadOrgSwitcherOptions("admin")} />}
-        </div>
+        {/* The same escape: a server administrator who is not a member here can jump to another organisation they administer. */}
+        <PageTitle
+          title={degradedOrgName ?? strings.orgAdmin.organizations(orgLabelPlural)}
+          switcher={orgId && <EntitySwitcher label="Switch organisation" currentId={orgId} loadOptions={() => loadOrgSwitcherOptions("admin")} />}
+        />
         <div className="card stack">
           <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{strings.orgAdmin.notAMemberTitle(orgLabel)}</h2>
           <p className="text-muted">{strings.orgAdmin.notAMemberHint}</p>
@@ -1678,9 +1676,7 @@ export function OrgAdminPage() {
             {strings.orgAdmin.newUser}
           </button>
         </div>
-        <Link to="/orgs" className="btn" style={{ alignSelf: "flex-start" }}>
-          {strings.orgAdmin.backToOrganizations(orgLabelPlural)}
-        </Link>
+        <div><BackLink to="/orgs" label={strings.orgAdmin.organizationsLink(orgLabelPlural)} /></div>
       </div>
     );
   }

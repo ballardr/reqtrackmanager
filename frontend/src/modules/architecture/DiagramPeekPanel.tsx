@@ -12,9 +12,9 @@
  * - The panel reads only; the keyboard route is every control being a real button (the badge, the Selection card action, the
  *   Outline button, the list rows and Back and Open here).
  */
-import { ArrowLeft } from "lucide-react";
 import { useState } from "react";
 
+import { BackLink } from "../../components/BackLink";
 import { CellText } from "../../components/CellText";
 import { SidePanel } from "../../components/SidePanel";
 import { useRecordCode } from "../../hooks/useRecordCode";
@@ -68,12 +68,7 @@ export function DiagramPeekPanel({
       {current ? (
         <div className="stack">
           <div className="row" style={{ alignItems: "center", justifyContent: "space-between", gap: "var(--space-2)", flexWrap: "nowrap" }}>
-            {canGoBack(state) ? (
-              <button type="button" className="link-button" style={{ flex: "0 1 auto", minWidth: 0 }} onClick={() => setState((s) => goBack(s))}>
-                <ArrowLeft aria-hidden="true" size={16} />
-                <CellText>{backLabelOf(state, label)}</CellText>
-              </button>
-            ) : <span />}
+            {canGoBack(state) ? <BackLink onClick={() => setState((s) => goBack(s))} label={backLabelOf(state, label)} /> : <span />}
             <button type="button" className="btn btn-sm" style={{ flex: "none" }} onClick={() => onOpen(current)}>
               Open {KIND_LABEL[current.kind].toLowerCase()}
             </button>

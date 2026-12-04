@@ -5,6 +5,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useNarrowViewport } from "../hooks/useNarrowViewport";
 import { useStickyViewportTop } from "../hooks/useStickyViewportTop";
 import { InlineSelect, type InlineSelectOption } from "./LabeledSelect";
+import { PageTitle } from "./PageTitle";
 
 // Matches FilterPanel.tsx's and Layout.tsx's own mobile breakpoint
 // (theme.css, `@media (max-width: 860px)`) — all three should agree on
@@ -79,7 +80,7 @@ export function ResourceMenu<K extends string>({
    * a menu with no other page chrome gives no way to tell which entity is shown. */
   title?: string;
   subtitle?: string;
-  /** Rendered immediately after the `<h1>`, on the same row (e.g. an `EntitySwitcher` chevron) for a page whose title
+  /** Rendered immediately after the title (`PageTitle`'s switcher slot), on the same row (e.g. an `EntitySwitcher` chevron) for a page whose title
    * this component renders. Ignored when `title` is omitted. */
   titleAdornment?: ReactNode;
   ariaLabel: string;
@@ -186,15 +187,7 @@ export function ResourceMenu<K extends string>({
 
   return (
     <div className="stack">
-      {title && (
-        <div className="stack" style={{ gap: "0.15rem" }}>
-          <div className="row" style={{ alignItems: "center", gap: "var(--space-1)" }}>
-            <h1 style={{ margin: 0 }}>{title}</h1>
-            {titleAdornment}
-          </div>
-          {subtitle && <p className="text-muted" style={{ margin: 0 }}>{subtitle}</p>}
-        </div>
-      )}
+      {title && <PageTitle title={title} switcher={titleAdornment} subtitle={subtitle} />}
       {groups.length <= 1 && !groups[0]?.children?.length ? (
         children
       ) : (

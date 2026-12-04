@@ -440,7 +440,7 @@ Every record detail page (requirement, action, change request, decision, risk, e
 
 | Part | Where | Notes |
 |------|-------|-------|
-| Back link, title, code | Top-left | The back link is required and reads "← {plural list name}" (`← Pain Points`); the header draws the arrow, so a page passes only `back={{ to, label: "Pain Points" }}`. Never the record's singular name or a bare "Back". The code is a small muted suffix beside the title, not inside the heading, so the heading's name stays the title. |
+| Back link, title, code | Top-left | The back link (`BackLink`, "Pattern: navigation controls") is required and reads "← {plural list name}" (`← Pain Points`); the header draws the arrow, so a page passes only `back={{ to, label: "Pain Points" }}`. Never the record's singular name or a bare "Back". The code is a small muted suffix beside the title, not inside the heading, so the heading's name stays the title. |
 | Edit | Title row, right edge | Icon button (medium, 16px). Omitted when the user cannot edit; there is no disabled Edit. |
 | Object actions | Title row, right edge | One `ActionMenu` named "{Record} actions". Drawn even for a single action (the Q5 exception to the two-or-more floor) so its position never depends on permissions; not drawn at all when the user has none. |
 | Status pills | Line under the title | Status, scope, archived, overdue. |
@@ -460,7 +460,7 @@ flowchart TD
 - **No permission, no item.** Pass only what the current user may do; never a disabled item. Where the backend alone enforces a role (Activate/Retire), the control renders and a 403 surfaces as a Toast, as before.
 - **The code follows the title, inline.** `RecordHeader` draws the title, its code (a small muted suffix) and a `titleAddon` as one inline run in the content column, so the code comes after the title's last word, wraps with a long title and is never placed beside the actions or at a spot that depends on the title's length. A page never draws its own code beside the header. The `LongTitle` stories assert it. Reason: an identifier placed by layout accident is hard to find and to quote.
 - **A page inside a page** (the compliance assignment drill-down) passes `headingLevel="h2"` and a `back` callback instead of a link.
-- **Every header has a back link, checked by `scripts/check_record_header_back.py`** (empty baseline): a `RecordHeader` without `back`, a typed arrow, a bare "Back" or the singular record name fails. An organisation-scoped record whose list is the organisation overview is labelled "Organisation overview". A name with one form for singular and plural ("Evidence") is listed in the script's `UNCOUNTABLE`.
+- **Every header has a back link, checked by `scripts/check_record_header_back.py`** (empty baseline): a `RecordHeader` without `back`, a typed arrow, a bare "Back" or the singular record name fails. An organisation-scoped record whose list is the organisation overview is labelled "Organisation overview". A name with one form for singular and plural ("Evidence") is listed in the script's `UNCOUNTABLE`. The same script fails a hand-written back control anywhere (a typed arrow, `ArrowLeft`, text "Back to ...").
 - **A page whose record cannot be loaded says so** ("This {record} could not be found, or you don't have access to it.") instead of showing a spinner indefinitely.
 - **A list or settings page whose request failed says so, with Retry** (`components/LoadFailed.tsx`: "The change request list could not be loaded." and a Retry button that reads again), never a spinner that stays up. A page keeps a `failed` state beside its data, clears it when it starts a load, and draws `LoadFailed` before its `Spinner`. A failure no page handles is shown once by the application (`hooks/useUnhandledRequestFailures.ts`: the reason in an error toast that stays until dismissed, with Reload), so a missed catch is never silent. An ordinary read ends with an error after two minutes without an answer (`READ_TIMEOUT_MS`, "The server is taking longer than expected to respond."); an upload, a download, an export and a report run name their own limit or wait. A refused session token returns the person to the sign-in page at once (see the access control policy), never a spinner.
 - **Do not add a bottom-of-page action row.** A new record type uses `RecordHeader`; extend its props rather than building a sibling layout.
@@ -856,7 +856,7 @@ The fix is a single nav-rail link — "Organisations" (or similar), visible to a
 
 ## Pattern: entity quick-switch
 
-A small `ChevronDown` button immediately after an entity's name in a page's own `<h1>`, opening a `Popover` (reused directly, not a second dropdown mechanism) that lists every sibling instance of the same entity type the current user can reach, as plain links to the equivalent page for that instance. Once the list has more than a handful of entries, a lightweight substring filter appears above it — the same lowercase/trim/filter/cap idiom `UserAutocomplete` already establishes, reused as an idiom rather than by reusing that component (this list has no user/group-selection semantics). The generic mechanism lives in one component, `EntitySwitcher` (`frontend/src/components/EntitySwitcher.tsx`), parameterized only by the current entity's id and a loader returning `{id, label, href}[]` — no module- or entity-specific logic inside it, so a future project-like drill-down entity can adopt it without a new one-off implementation.
+A small `ChevronDown` button immediately after an entity's name in a page's own `<h1>` (drawn through `PageTitle`'s `switcher` slot, "Pattern: navigation controls"), opening a `Popover` (reused directly, not a second dropdown mechanism) that lists every sibling instance of the same entity type the current user can reach, as plain links to the equivalent page for that instance. Once the list has more than a handful of entries, a lightweight substring filter appears above it — the same lowercase/trim/filter/cap idiom `UserAutocomplete` already establishes, reused as an idiom rather than by reusing that component (this list has no user/group-selection semantics). The generic mechanism lives in one component, `EntitySwitcher` (`frontend/src/components/EntitySwitcher.tsx`), parameterized only by the current entity's id and a loader returning `{id, label, href}[]` — no module- or entity-specific logic inside it, so a future project-like drill-down entity can adopt it without a new one-off implementation.
 
 This is deliberately narrower than it might look next to Principle 9's rejected tenant switcher, above — see that principle's own parenthetical note. It only ever appears on a page **already scoped to one specific entity instance by its own URL** (`/orgs/:orgId/overview`, `/projects/:id/...`, `/standards/:id/...`) — a navigation shortcut from "the instance I'm looking at" to "the equivalent page for a sibling instance," not a global mode switch: it introduces no ambient state, and picking a sibling is just a link click to that sibling's own equivalent page.
 
@@ -1288,6 +1288,34 @@ A record page opened from another record's page (a state machine diagram opened 
 - **The way there carries the origin in the address** (`?from=<record id>`) and the page validates it through the record's own read, so a record the person cannot read or that belongs to another project is ignored, never shown or trusted.
 - **Without a usable origin** (a reload from the list, a pasted link, an unreadable `from`) the page offers an **Open in** menu of the records that use this one (the record's Diagrams card read), so the way back never depends on how the page was reached; with none, nothing is drawn.
 - **The way back selects what was left**, through a `select` parameter the destination honours only for something it shows and drops as soon as the person selects anything else.
+
+## Pattern: navigation controls
+
+Four shared controls answer four different questions, each drawn by one component. A page uses the one whose question it answers and never draws a fifth.
+
+```mermaid
+flowchart TB
+    Trail["ProjectTrail: where am I in the project tree"]
+    Title["PageTitle: the name, with a switcher to a sibling"]
+    Back["BackLink: back to the list or page this belongs to"]
+    Return["ReturnLink: back to the record I came from"]
+    Trail --> Title --> Back --> Return
+```
+
+| Control | Question it answers | Drawn by | Where |
+| --- | --- | --- | --- |
+| **Project trail** | Where is this project in the tree of nested projects? | `ProjectTrail` (`components/ProjectTrail.tsx`), mounted once by `Layout` above every `/projects/:id/...` page | The ancestors the person may open, outermost first, as links to their overviews, ending in the current project's name. Nothing for a project with no ancestor the person may open |
+| **Back link** | Back to the list (or page) this view belongs to | `BackLink` (`components/BackLink.tsx`), used by `RecordHeader`, the Compliance version view, the diagram selection and peek panels, the organisation administration error states and the sign-in pages | A text link "← {destination}", labelled with the destination's plural name ("Pain Points", "Sign in"), never "Back" or the record's own name |
+| **Return link** | Back to the record I came from | `ReturnLink`, beside the back link (see "Pattern: return to where you came from") | "Return to DGM-001 Main system" |
+| **Title switcher** | Move to a sibling of this entity | `PageTitle` (`components/PageTitle.tsx`) with an `EntitySwitcher` in its `switcher` slot; `ResourceMenu` draws its title through it; a record page uses `RecordHeader`'s `titleAddon` | A chevron after the name |
+
+- **The trail is for nested projects only.** The back link keeps meaning "back to the list", so a trail never replaces it and a back link never walks up the project tree. The server truncates the chain at the first ancestor the person cannot open and applies the credential's project scope (a token limited to one project learns no ancestor's name), so the trail never names a project the person has no access to.
+- **A back link to an address returns to the list as it was left**: the filters and scroll position kept (`listBackTarget`). A view that switches between its own states inside one page passes `onClick` instead and is drawn as a button that reads the same. The label takes the name a project or organisation gave the destination's navigation entry.
+- **Never hand-written.** A typed `←`, an `ArrowLeft` icon or text reading "Back to ..." fails `scripts/check_record_header_back.py` (empty baseline), which also keeps the rule for `RecordHeader` that a record page always has a `back`. The previous step of a multi-step dialog is an ordinary "Back" button and is not a navigation control.
+- **A card heading never repeats the back label.** A section whose panel opens a record page (the Governance profiles) is a card without a heading: the page's back link already names the list, and the navigation entry names the section.
+- **One title component.** A page scoped to one organisation, project or standard draws its name through `PageTitle` (the name, an optional badge, the switcher, a subtitle and the page's actions at the right edge), never a hand-written heading row. The name wraps inside its own column, so a long name never pushes the actions off the row.
+
+*Reason:* nine variants of "go back" looked and behaved differently, a nested project had no sense of place, and the switcher was mounted three different ways. One component per question keeps each in one place on every page.
 
 ## Pattern: pills
 
