@@ -19,7 +19,7 @@ const API = "http://localhost:8000/api/v1";
 test.describe("stage workflows", () => {
   installCleanupHook();
 
-  test("an organisation workflow with a custom locked phase drives a project's stage", async ({ page }) => {
+  test("an organisation workflow with a custom locked status drives a project's stage", async ({ page }) => {
     test.setTimeout(60_000);
     const stamp = Date.now();
     const workflowName = `E2E Tender ${stamp}`;
@@ -46,19 +46,19 @@ test.describe("stage workflows", () => {
       await page.getByRole("button", { name: "New workflow" }).click();
       const dialog = page.getByRole("dialog", { name: "New workflow" });
       await dialog.getByRole("textbox", { name: /Workflow name/ }).fill(workflowName);
-      await dialog.getByRole("textbox", { name: "Phase name 1" }).fill("Scoping");
-      await dialog.getByRole("button", { name: "Add phase" }).click();
-      await dialog.getByRole("textbox", { name: "Phase name 2" }).fill("Tendering");
-      await dialog.getByRole("combobox", { name: "Kind 2" }).selectOption({ label: "On hold" });
-      await dialog.getByRole("button", { name: "Add phase" }).click();
-      await dialog.getByRole("textbox", { name: "Phase name 3" }).fill("Contract awarded");
-      await dialog.getByRole("combobox", { name: "Kind 3" }).selectOption({ label: "Locked" });
+      await dialog.getByRole("textbox", { name: "Status name 1" }).fill("Scoping");
+      await dialog.getByRole("button", { name: "Add status" }).click();
+      await dialog.getByRole("textbox", { name: "Status name 2" }).fill("Tendering");
+      await dialog.getByRole("combobox", { name: "Status type 2" }).selectOption({ label: "On hold" });
+      await dialog.getByRole("button", { name: "Add status" }).click();
+      await dialog.getByRole("textbox", { name: "Status name 3" }).fill("Contract awarded");
+      await dialog.getByRole("combobox", { name: "Status type 3" }).selectOption({ label: "Locked" });
       await dialog.getByRole("button", { name: "Save" }).click();
       // With more than one workflow, each is a closed row: named, with its step count, phases hidden until opened.
       const toggle = page.getByRole("button", { name: new RegExp(`^${workflowName}`) }).and(page.locator("[aria-expanded]"));
       await expect(toggle).toContainText("3 steps");
       await expect(toggle).toHaveAttribute("aria-expanded", "false");
-      await expect(page.getByRole("list", { name: `Phases of ${workflowName}` })).toHaveCount(0);
+      await expect(page.getByRole("list", { name: `Statuses of ${workflowName}` })).toHaveCount(0);
       const saved = page.waitForResponse((r) => r.url().includes("/auth/me/preferences") && r.request().method() === "PATCH");
       await ensureRowExpanded(page, workflowName);
       await saved;
@@ -68,22 +68,22 @@ test.describe("stage workflows", () => {
       await ensureExpanded(page, "Stage workflows");
       await expect(toggle).toHaveAttribute("aria-expanded", "true");
       // The phases read as an ordered list of steps: names in order, the kind beside each, the first marked as the start.
-      const steps = page.getByRole("list", { name: `Phases of ${workflowName}` }).getByRole("listitem");
+      const steps = page.getByRole("list", { name: `Statuses of ${workflowName}` }).getByRole("listitem");
       await expect(steps).toHaveCount(3);
       await expect(steps.nth(0)).toContainText("Scoping");
-      await expect(steps.nth(0)).toContainText("Starting phase");
+      await expect(steps.nth(0)).toContainText("Starting status");
       await expect(steps.nth(2)).toContainText("Contract awarded");
       await expect(steps.nth(2)).toContainText("Locked");
       await expect(page.getByText("In use", { exact: true })).toHaveCount(0);
     });
 
-    await test.step("the edit dialog shows one line per phase, and reorders and removes a phase from its row menu", async () => {
+    await test.step("the edit dialog shows one line per status, and reorders and removes a status from its row menu", async () => {
       await page.getByRole("button", { name: `Edit workflow ${workflowName}` }).click();
       const dialog = page.getByRole("dialog", { name: "Edit workflow" });
       const lineOf = async (n: number) => {
-        const name = (await dialog.getByRole("textbox", { name: `Phase name ${n}` }).boundingBox())!;
-        const kind = (await dialog.getByRole("combobox", { name: `Kind ${n}` }).boundingBox())!;
-        const menu = (await dialog.getByRole("button", { name: /^Actions for phase/ }).nth(n - 1).boundingBox())!;
+        const name = (await dialog.getByRole("textbox", { name: `Status name ${n}` }).boundingBox())!;
+        const kind = (await dialog.getByRole("combobox", { name: `Status type ${n}` }).boundingBox())!;
+        const menu = (await dialog.getByRole("button", { name: /^Actions for status/ }).nth(n - 1).boundingBox())!;
         const centre = (box: { y: number; height: number }) => box.y + box.height / 2;
         // The name, the kind and the row menu share one line, and the kind is narrower than the name field.
         expect(Math.abs(centre(name) - centre(kind))).toBeLessThan(2);
@@ -95,21 +95,21 @@ test.describe("stage workflows", () => {
       const third = await lineOf(3);
       expect(Math.abs(first.kind.x - third.kind.x)).toBeLessThan(1);
       // Add a spare phase, move it up above the last one, then remove it again: the saved workflow is unchanged.
-      await dialog.getByRole("button", { name: "Add phase" }).click();
-      await dialog.getByRole("textbox", { name: "Phase name 4" }).fill("Spare");
-      await dialog.getByRole("button", { name: "Actions for phase Spare" }).click();
+      await dialog.getByRole("button", { name: "Add status" }).click();
+      await dialog.getByRole("textbox", { name: "Status name 4" }).fill("Spare");
+      await dialog.getByRole("button", { name: "Actions for status Spare" }).click();
       await page.getByRole("menuitem", { name: "Move up" }).click();
-      await expect(dialog.getByRole("textbox", { name: "Phase name 3" })).toHaveValue("Spare");
-      await expect(dialog.getByRole("textbox", { name: "Phase name 4" })).toHaveValue("Contract awarded");
-      await dialog.getByRole("button", { name: "Actions for phase Spare" }).click();
+      await expect(dialog.getByRole("textbox", { name: "Status name 3" })).toHaveValue("Spare");
+      await expect(dialog.getByRole("textbox", { name: "Status name 4" })).toHaveValue("Contract awarded");
+      await dialog.getByRole("button", { name: "Actions for status Spare" }).click();
       await page.getByRole("menuitem", { name: "Remove" }).click();
-      await expect(dialog.getByRole("textbox", { name: /^Phase name/ })).toHaveCount(3);
+      await expect(dialog.getByRole("textbox", { name: /^Status name/ })).toHaveCount(3);
       await dialog.getByRole("button", { name: "Save" }).click();
       await expect(dialog).toHaveCount(0);
-      await expect(page.getByRole("list", { name: `Phases of ${workflowName}` }).getByRole("listitem")).toHaveCount(3);
+      await expect(page.getByRole("list", { name: `Statuses of ${workflowName}` }).getByRole("listitem")).toHaveCount(3);
     });
 
-    await test.step("a stage follows it, and a phase of kind locked baselines the requirements", async () => {
+    await test.step("a stage follows it, and a status of kind locked baselines the requirements", async () => {
       const component = project.components[0];
       const category = project.categories[0];
       const requirement = await (await page.request.post(`${API}/projects/${project.projectId}/requirements`, {
@@ -124,7 +124,7 @@ test.describe("stage workflows", () => {
       })).json();
 
       await page.goto(`/projects/${project.projectId}/admin/stagesPhases`);
-      const phase = page.getByRole("combobox", { name: `Phase of Build ${stamp}` });
+      const phase = page.getByRole("combobox", { name: `Status of Build ${stamp}` });
       await phase.selectOption({ label: "Tendering" });
       await expect(phase.locator("option:checked")).toHaveText("Tendering");
       await phase.selectOption({ label: "Contract awarded" });

@@ -50,7 +50,7 @@ test.describe("stage review deadlines and completion", () => {
     let structureUrl = "";
 
     /** The phase picker of this run's stage; its name is the stage's, so the row is found without its container. */
-    const phasePicker = () => page.getByRole("combobox", { name: `Phase of ${stageName}` });
+    const phasePicker = () => page.getByRole("combobox", { name: `Status of ${stageName}` });
 
     function stageContainer() {
       // Scoped to this run's own stage row (by its rename `<input>` value):
@@ -140,8 +140,10 @@ test.describe("stage review deadlines and completion", () => {
       });
       await logout(page);
       await loginAs(page, PERSONAS.stakeholderAlpha.email);
-      await page.goto(structureUrl);
-      await stageContainer().getByRole("button", { name: "Approve", exact: true }).click();
+      // A stakeholder cannot open project administration; the Project status page offers the response.
+      await page.goto(`/projects/${projectId}/stage-phases`);
+      await page.getByRole("group", { name: `Review of ${stageName}` }).getByRole("button", { name: "Approve", exact: true }).click();
+      await expect(page.getByText(/review recorded/i).first()).toBeVisible();
       await expect(phasePicker().locator("option:checked")).toHaveText("Review");
     });
 

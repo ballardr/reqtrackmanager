@@ -20,7 +20,7 @@ class BaselineOut(BaseModel):
 
     Attributes:
         id: The baseline's id.
-        kind: `stage` (written when a stage entered a locked phase) or `manual`.
+        kind: `stage` (written when a stage entered a locked status) or `manual`.
         label: The baseline's name.
         stage_id: The stage, for a `stage` baseline.
         stage_name: The stage's name, for a `stage` baseline.

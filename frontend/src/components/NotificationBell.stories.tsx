@@ -48,14 +48,14 @@ export const ClickOpensTheNotificationAddress: Story = {
   ),
   beforeEach: () => {
     spyOn(api, "get").mockResolvedValue([
-      buildNotification({ id: "n-77", title: "Phase overdue", type: "stage_phase_overdue", target_kinds: ["delivery_status"], read_at: null }),
+      buildNotification({ id: "n-77", title: "Status overdue", type: "stage_phase_overdue", target_kinds: ["delivery_status"], read_at: null }),
     ]);
     spyOn(api, "post").mockResolvedValue(undefined);
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Notifications" }));
-    await userEvent.click(canvas.getByText("Phase overdue"));
+    await userEvent.click(canvas.getByText("Status overdue"));
     await waitFor(() => expect(canvas.getByTestId("where")).toHaveTextContent("/notifications/n-77"));
   },
 };

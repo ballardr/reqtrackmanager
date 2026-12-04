@@ -364,7 +364,7 @@ A role governing what someone can do inside one specific project (`project_manag
 
 #### Project stage
 
-One step in a project's sequence (e.g. Scoping → Development → Hardening). It follows a [stage workflow](#stage-workflow); entering a Locked phase creates a [baseline](#baseline) and locks the requirements it captured. See [Core Features → Stages and baselining](../core-features/stages-and-baselining.md).
+One step in a project's sequence (e.g. Scoping → Development → Hardening). It follows a [stage workflow](#stage-workflow); entering a Locked status creates a [baseline](#baseline) and locks the requirements it captured. See [Core Features → Stages and baselining](../core-features/stages-and-baselining.md).
 
 #### Project status
 
@@ -444,15 +444,19 @@ A file owned by the organisation rather than by one project, such as a standards
 
 #### Stage workflow
 
-A named, ordered list of phases a project stage moves through. Each phase has a free-text name and a kind (Open, Review, Locked, On hold or Closed) that decides what entering it does. Defined by the organisation (available to every project, which can hide it) or by one project. See [Core Features → Stages and baselining](../core-features/stages-and-baselining.md#workflows-and-phases).
+A named, ordered list of statuses a project stage moves through. Each status has a free-text name and a type (Open, Review, Locked, On hold or Closed) that decides what entering it does. Defined by the organisation (available to every project, which can hide it) or by one project. See [Core Features → Stages and baselining](../core-features/stages-and-baselining.md#workflows-and-statuses).
 
-#### Component phases
+#### Status (workflow)
 
-A per-project setting under which each component follows its own [stage workflow](#stage-workflow) for each stage. A component's Locked phase approves only its own requirements for that stage. See [Core Features → Stages and baselining](../core-features/stages-and-baselining.md#component-phases).
+One position in a [stage workflow](#stage-workflow), such as Scoping, Review or Approved. A stage, or a component's track of a stage, is in one status at a time. Its name is free text; its type (Open, Review, Locked, On hold or Closed) decides what entering it does.
 
-#### Phase schedule
+#### Component statuses
 
-The expected range (an expected start and end, both calendar dates) of a phase of a stage or of a component's track, with its actual start and completion and the upcoming, overdue and completed reminders sent about it. See [Core Features → Stages and baselining](../core-features/stages-and-baselining.md#phase-schedule-and-reminders).
+A per-project setting under which each component follows its own [stage workflow](#stage-workflow) for each stage. A component's Locked status approves only its own requirements for that stage. See [Core Features → Stages and baselining](../core-features/stages-and-baselining.md#component-statuses).
+
+#### Status schedule
+
+The expected range (an expected start and end, both calendar dates) of a status of a stage or of a component's track, with its actual start and completion and the upcoming, overdue and completed reminders sent about it. See [Core Features → Stages and baselining](../core-features/stages-and-baselining.md#status-schedule-and-reminders).
 
 #### State
 

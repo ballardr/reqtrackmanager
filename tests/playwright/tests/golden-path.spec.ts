@@ -66,10 +66,10 @@ test("full requirements lifecycle through the UI", async ({ page }) => {
 
   await test.step("approve stage locks the requirement", async () => {
     await page.getByText("Project Admin").click();
-    // Project stages live under the "Workflows and phases" group, with workflows, component phases and the schedule.
-    await selectProjectAdminGroup(page, "Workflows and phases");
+    // Project stages live under the "Workflows and statuses" group, with workflows, component statuses and the schedule.
+    await selectProjectAdminGroup(page, "Workflows and statuses");
     // Moves between the workflow's phases are free; entering the locked "Approved" phase writes the baseline.
-    const phase = page.getByRole("combobox", { name: "Phase of Scoping" });
+    const phase = page.getByRole("combobox", { name: "Status of Scoping" });
     await phase.selectOption({ label: "Review" });
     await expect(phase.locator("option:checked")).toHaveText("Review");
     await phase.selectOption({ label: "Approved" });

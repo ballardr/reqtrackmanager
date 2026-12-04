@@ -487,9 +487,9 @@ export const StagesTabAddAndTransition: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    // Stages live under the "Stage phases" group, in a `CollapsibleSection` that is expanded by default.
-    await userEvent.click(canvas.getByRole("link", { name: "Workflows and phases" }));
-    await waitFor(() => expect(canvas.getByRole("combobox", { name: "Phase of Scoping" })).toBeInTheDocument());
+    // Stages live under the "Workflows and statuses" group, in a `CollapsibleSection` that is expanded by default.
+    await userEvent.click(canvas.getByRole("link", { name: "Workflows and statuses" }));
+    await waitFor(() => expect(canvas.getByRole("combobox", { name: "Status of Scoping" })).toBeInTheDocument());
     // Deleting the only stage is blocked — there's nothing else to reassign to — and it cannot move either.
     await userEvent.click(canvas.getByRole("button", { name: "Actions for Scoping" }));
     const menu = within(await within(document.body).findByRole("menu"));
@@ -497,7 +497,7 @@ export const StagesTabAddAndTransition: Story = {
     await expect(menu.getByRole("menuitem", { name: "Move up" })).toBeDisabled();
     await expect(menu.getByRole("menuitem", { name: "Move down" })).toBeDisabled();
     await userEvent.keyboard("{Escape}");
-    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Phase of Scoping" }), "Review");
+    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Status of Scoping" }), "Review");
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith(`/api/v1/projects/${PROJECT_ID}/stages/s1/transition`, { phase_id: "phase-review", cascade_to_requirements: false }),
     );
@@ -512,8 +512,8 @@ export const StagesTabNewStageIsMadeInADialog: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Workflows and phases" }));
-    await waitFor(() => expect(canvas.getByRole("combobox", { name: "Phase of Scoping" })).toBeInTheDocument());
+    await userEvent.click(canvas.getByRole("link", { name: "Workflows and statuses" }));
+    await waitFor(() => expect(canvas.getByRole("combobox", { name: "Status of Scoping" })).toBeInTheDocument());
     await expect(canvas.queryByRole("textbox", { name: "Name" })).not.toBeInTheDocument();
     const dialog = await openAddDialog(canvas, "New stage");
     await expect(requiredCaptions(document.body)).toEqual(["Name"]);
@@ -534,8 +534,8 @@ export const StagesTabClosingAPhaseOffersToCompleteRequirements: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Workflows and phases" }));
-    await userEvent.selectOptions(await canvas.findByRole("combobox", { name: "Phase of Scoping" }), "Completed");
+    await userEvent.click(canvas.getByRole("link", { name: "Workflows and statuses" }));
+    await userEvent.selectOptions(await canvas.findByRole("combobox", { name: "Status of Scoping" }), "Completed");
     const dialog = within(await within(document.body).findByRole("dialog"));
     await userEvent.click(dialog.getByRole("checkbox"));
     await userEvent.click(dialog.getByRole("button", { name: "Completed" }));
@@ -552,8 +552,8 @@ export const StagesTabLockedPhasesNeedAProjectManager: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Workflows and phases" }));
-    const phase = await canvas.findByRole("combobox", { name: "Phase of Scoping" });
+    await userEvent.click(canvas.getByRole("link", { name: "Workflows and statuses" }));
+    const phase = await canvas.findByRole("combobox", { name: "Status of Scoping" });
     const locked = within(phase).getByRole("option", { name: "Approved (project manager only)" });
     await expect(locked).toBeDisabled();
     await expect(within(phase).getByRole("option", { name: "Review" })).toBeEnabled();
@@ -568,13 +568,13 @@ export const StagesTabNewWorkflowFromTheNewStageForm: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Workflows and phases" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Workflows and statuses" }));
     // The workflows list has its own "New workflow" button; this is the one inside the new-stage dialog.
     const stageDialog = await openAddDialog(canvas, "New stage");
     await userEvent.click(stageDialog.getByRole("button", { name: "New workflow" }));
     const dialog = within(await within(document.body).findByRole("dialog", { name: "New workflow" }));
     await userEvent.type(dialog.getByRole("textbox", { name: /Workflow name/ }), "Tendered");
-    await userEvent.type(dialog.getByRole("textbox", { name: "Phase name 1" }), "Scoping");
+    await userEvent.type(dialog.getByRole("textbox", { name: "Status name 1" }), "Scoping");
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith(
@@ -599,7 +599,7 @@ export const StagesTabDeleteReassignsViaDialog: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Workflows and phases" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Workflows and statuses" }));
     await userEvent.click(await canvas.findByRole("button", { name: "Actions for Design" }));
     await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Delete this stage" }));
 
@@ -626,7 +626,7 @@ export const StagesTabReorderFromTheActionsMenu: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Workflows and phases" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Workflows and statuses" }));
     await userEvent.click(await canvas.findByRole("button", { name: "Actions for Scoping" }));
     await expect(await within(document.body).findByRole("menuitem", { name: "Move up" })).toBeDisabled();
     await userEvent.keyboard("{Escape}");

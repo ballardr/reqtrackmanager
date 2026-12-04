@@ -129,14 +129,14 @@ def set_plan(
     workflow_id = stage.workflow_id
     if component is not None:
         if not component_stages.phases_enabled(db, project):
-            raise WorkflowConflict("Component phases are off for this project.")
+            raise WorkflowConflict("Component statuses are off for this project.")
         state = component_stages.get_state(db, component.id, stage.id)
         if state is not None and state.not_applicable:
-            raise WorkflowConflict("This stage is not applicable to the component, so its phases cannot be scheduled.")
+            raise WorkflowConflict("This stage is not applicable to the component, so its statuses cannot be scheduled.")
         workflow_id = state.workflow_id if state is not None else stage.workflow_id
         component_id = component.id
     if phase.workflow_id != workflow_id:
-        raise ValueError("The phase is not part of the workflow that applies here.")
+        raise ValueError("The status is not part of the workflow that applies here.")
 
     row = _find(db, stage.id, component_id, phase.id)
     if row is None and expected_from is None and expected_to is None:
@@ -187,7 +187,7 @@ def _range_text(row: StagePhasePlan) -> str:
 
 def _subject(project: Project, stage: ProjectStage, component_name: str | None, phase_name: str) -> str:
     where = f"{stage.name} / {component_name}" if component_name else stage.name
-    return f"{project.name}: {where}, phase {phase_name!r}"
+    return f"{project.name}: {where}, status {phase_name!r}"
 
 
 def _send(
@@ -481,5 +481,5 @@ STAGE_PHASE_REVIEW_ADAPTER = ReviewAdapter(
     overdue_notification_type=NotificationType.STAGE_PHASE_OVERDUE.value, message=_phase_message,
     project_lead_days=_phase_project_lead, reminder_day=_phase_reminder_day,
 )
-"""How the review engine reads the phase schedules of stages and component tracks (registered in
+"""How the review engine reads the status schedules of stages and component tracks (registered in
 `services.reviews.CORE_REVIEW_ADAPTERS` as `stage_phase`)."""

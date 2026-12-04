@@ -190,7 +190,7 @@ CORE_HEALTH_PROVIDERS: tuple[HealthProvider, ...] = (
         open_to_members=True,
     ),
     HealthProvider(
-        key="component_stage", label="Component phases", artefact_type=COMPONENT_STAGE_TYPE, kind="completion",
+        key="component_stage", label="Component statuses", artefact_type=COMPONENT_STAGE_TYPE, kind="completion",
         measure=_tracks, open_to_members=True,
     ),
 )

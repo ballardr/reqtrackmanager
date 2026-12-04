@@ -280,7 +280,7 @@ def _has_own_baseline(db: Session, state: ComponentStageState) -> bool:
 def _kind(db: Session, phase_id: uuid.UUID) -> StagePhaseKind:
     kind = db.scalar(select(StageWorkflowPhase.kind).where(StageWorkflowPhase.id == phase_id))
     if kind is None:
-        raise ValueError("The track's phase no longer exists.")
+        raise ValueError("The track's status no longer exists.")
     return kind
 
 
@@ -301,7 +301,7 @@ def update_track(
         HTTPException: 400 from `validate_principal` for an owner who cannot be named.
     """
     if not phases_enabled(db, project):
-        raise WorkflowConflict("Component phases are off for this project.")
+        raise WorkflowConflict("Component statuses are off for this project.")
     state = ensure_state(db, project, component, stage)
     detail: dict[str, str | bool | None] = {"component_id": str(component.id), "stage_id": str(stage.id)}
 
@@ -311,7 +311,7 @@ def update_track(
     )
     if changes_structure and (_kind(db, state.phase_id) != StagePhaseKind.OPEN or _has_own_baseline(db, state)):
         raise WorkflowConflict(
-            "A track can change workflow or applicability only while it is in an open phase and has no baseline."
+            "A track can change workflow or applicability only while it is in an open status and has no baseline."
         )
     if not isinstance(workflow_id, _Unset):
         chosen = workflow_id or stage.workflow_id
@@ -374,10 +374,10 @@ def move_track(
         ValueError: `phase` is not in the track's workflow.
     """
     if not phases_enabled(db, project):
-        raise WorkflowConflict("Component phases are off for this project.")
+        raise WorkflowConflict("Component statuses are off for this project.")
     state = ensure_state(db, project, component, stage)
     if state.not_applicable:
-        raise WorkflowConflict("This stage is not applicable to the component, so its phase cannot change.")
+        raise WorkflowConflict("This stage is not applicable to the component, so its status cannot change.")
     apply_phase_move(
         db, project, stage, state, phase, actor, can_lock=may_move_locked(db, state, actor, project, roles),
         cascade_to_requirements=cascade_to_requirements, component_id=component.id, via=via,

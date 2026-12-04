@@ -8,6 +8,7 @@
  * - Show stages with phase, owner, progress and range as a table or timeline (`StagePlanTable`; a manager moves a stage
  *   and sets dates) and, when component phases are on, every component's track (`ComponentTracksList`; a manager or the
  *   track's owner moves it).
+ * - Offer a stakeholder the stage reviews they may respond to (`StageReviewResponses`).
  * - Remember the table or timeline choice per person (`useUiPreference`) and offer the link to Project Admin's stages
  *   only to someone who may change them.
  *
@@ -28,6 +29,7 @@ import { useUiPreference } from "../hooks/useUiPreference";
 import { ComponentTracksList } from "./ComponentTracksList";
 import { Spinner } from "./Spinner";
 import { StagePlanTable } from "./StagePlanTable";
+import { StageReviewResponses } from "./StageReviewResponses";
 import { Tooltip } from "./Tooltip";
 
 /**
@@ -93,6 +95,7 @@ export function ProjectStagesTab({ projectId }: { projectId: string }) {
           </Tooltip>
         )}
       </div>
+      <StageReviewResponses projectId={projectId} stages={stages} onResponded={() => void load()} />
       <section className="card stack">
         <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{t.stagesHeading}</h2>
         {stages.length === 0 ? (

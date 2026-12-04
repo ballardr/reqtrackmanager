@@ -115,11 +115,11 @@ CORE_REPORT_FIELDS: dict[str, ReportFieldProvider] = {
         ),
         # The phase the target stage is in, and its kind (what that phase does): a requirement's stage is a name
         # a project chooses, so the kind is what a filter can rely on across projects.
-        text_field("target_stage_phase", "Target stage phase", _target_stage_phase(StageWorkflowPhase.name)),
-        enum_field("target_stage_phase_kind", "Target stage phase kind", _target_stage_phase(StageWorkflowPhase.kind), StagePhaseKind),
+        text_field("target_stage_phase", "Target stage status", _target_stage_phase(StageWorkflowPhase.name)),
+        enum_field("target_stage_phase_kind", "Target stage status type", _target_stage_phase(StageWorkflowPhase.kind), StagePhaseKind),
         # The schedule of that phase: when it is expected to end (a calendar date) and when it was entered (UTC).
-        date_field("target_stage_phase_expected_end", "Target stage phase expected end", _target_stage_plan(StagePhasePlan.expected_to)),
-        instant_field("target_stage_phase_started_at", "Target stage phase started at", _target_stage_plan(StagePhasePlan.started_at)),
+        date_field("target_stage_phase_expected_end", "Target stage status expected end", _target_stage_plan(StagePhasePlan.expected_to)),
+        instant_field("target_stage_phase_started_at", "Target stage status started at", _target_stage_plan(StagePhasePlan.started_at)),
         enum_field("level", "Level", RequirementVersion.level, RequirementLevel),
         text_field("requirement_type", "Requirement type", _requirement_type_name()),
         number_field("requirement_type_rank", "Requirement type rank", _requirement_type_rank()),

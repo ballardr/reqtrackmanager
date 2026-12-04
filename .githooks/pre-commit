@@ -59,6 +59,14 @@ if staged_matches '^backend/.*\.py$|^scripts/check_query_order\.py$'; then
   }
 fi
 
+# A workflow position is called a status, never a phase, in text a person reads; see scripts/check_status_wording.py.
+if staged_matches '^(frontend/src|backend/app|mcp-server|docs/website/docs)/|^(README\.md|docs/user-guide\.md|docs/mcp-server\.md)$|^scripts/check_status_wording\.py$'; then
+  python3 "$(git rev-parse --show-toplevel)/scripts/check_status_wording.py" || {
+    echo "pre-commit: write 'status' for a workflow position (or add 'phase-wording-ok: <reason>' for another sense), re-stage, and retry." >&2
+    exit 1
+  }
+fi
+
 # A registered record type needs a lifecycle or a stated reason; see backend/scripts/check_governed_records.py. `--staged` checks only
 # the modules that own a staged file (every type when the registry or a core registration file is staged). It needs the backend
 # dependencies, so it uses the repository virtualenv when there is one and skips with a note otherwise; CI runs the full check.

@@ -1508,6 +1508,9 @@ jobs:
       - name: Check multi-row queries are ordered
         working-directory: .
         run: python3 scripts/check_query_order.py
+      - name: Check workflow positions are called statuses
+        working-directory: .
+        run: python3 scripts/check_status_wording.py
       - name: Check health probes use 127.0.0.1
         working-directory: .
         run: python3 scripts/check_health_probes.py

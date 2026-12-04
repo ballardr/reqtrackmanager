@@ -123,7 +123,7 @@ export const ARCHITECTURE_HELP = {
   leaderEndStyle: "How the end of the line, at what it points at, looks.\nNone: a plain end.\nArrow: an arrowhead.\nDot: a small filled circle.",
   baselineTake: "Records the elements, connections, diagrams and state machine diagrams of the project as they stand now, under the name given. It does not approve or lock anything and does not change the model. A baseline never contains comments or the people who created a record.",
   baselineCompareWith: "The live model compares the baseline with the architecture as it stands now. Another baseline compares the two as they were taken. In both, a record only in the baseline you are viewing is Removed, a record only in the other side is Added.",
-  baselineKind: "Stage: written automatically when a stage entered a locked phase.\nManual: taken on request, with no stage.",
+  baselineKind: "Stage: written automatically when a stage entered a locked status.\nManual: taken on request, with no stage.",
   symbolUpload: "An SVG drawing (or an EPS or PDF when conversion is available). It is sanitised on upload. Upload only artwork the organisation is licensed to use.",
   symbolPickerUpload: "Adds a drawing to the symbol library and chooses it here. The library is shared: everyone in this project (or organisation) can then choose it, not only this record. In a project that uses its parent's library, the first upload copies the parent's symbols into this project. The choice is saved with the form. Rename or remove the symbol later in the Symbols settings.",
   symbolSource: "Built-in: drawn by the product, cannot be renamed or filed.\nUploaded: a file added to the library.",

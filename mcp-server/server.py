@@ -1096,7 +1096,7 @@ async def list_stages(project_id: str | None = None) -> list[dict]:
         project_id: The project's UUID (from `list_projects`).
 
     Returns:
-        Each stage's `id`, `name`, its phase and order.
+        Each stage's `id`, `name`, its status and order.
     """
     pid = _require_project_id(project_id)
     response = await _call_backend("GET", f"/api/v1/projects/{pid}/stages")

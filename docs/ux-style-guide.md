@@ -492,11 +492,11 @@ A two-pane `Modal`: a source list on the left (today, just "Organisation shared 
 
 ## Pattern: collapsible list row
 
-A list that stacks one long block per item (a stage workflow, a stage's phase schedule) shows each item as a `DisclosureRow` (`components/DisclosureRow.tsx`), never a hand-written disclosure and never every item fully open.
+A list that stacks one long block per item (a stage workflow, a stage's status schedule) shows each item as a `DisclosureRow` (`components/DisclosureRow.tsx`), never a hand-written disclosure and never every item fully open.
 
-- **Closed:** the toggle shows a chevron, the item's name and a short muted summary (the step count, the current phase, the source badge). The item's own actions (edit, delete, hide) are a sibling of the toggle, not inside it, so they stay reachable while the row is closed and a button is never nested in a button.
+- **Closed:** the toggle shows a chevron, the item's name and a short muted summary (the step count, the current status, the source badge). The item's own actions (edit, delete, hide) are a sibling of the toggle, not inside it, so they stay reachable while the row is closed and a button is never nested in a button.
 - **Open state:** `useDisclosureState(listKey, defaultCollapsed)` keeps it per viewer in `ui_preferences`, under one key for the whole list that stores only the rows differing from the default, so a list of any length cannot exhaust the preference bag. The default is open for a single item and closed for several, so the page is a list of named rows and a lone item needs no click.
-- **Not for:** a one-line row, a row whose fields are edited in place (`DefinitionList`), or a page's top-level section (`CollapsibleSection`). A list that is flat by decision (the component phases track list) is not collapsed.
+- **Not for:** a one-line row, a row whose fields are edited in place (`DefinitionList`), or a page's top-level section (`CollapsibleSection`). A list that is flat by decision (the component statuses track list) is not collapsed.
 - Accessible name: the toggle's name is the title followed by the summary; its `aria-expanded` and `aria-controls` state the open state.
 
 ## Pattern: staged multi-add member picker
@@ -1920,7 +1920,7 @@ A settings panel that edits several fields per row (a scoring level's name, weig
 - **A table of named things** (the scoring criteria: axes and models with who defined each and a Hide or Edit action) is the same grid with fixed heading columns, not a list of loose badges.
 - **Foldable blocks.** Each block of a long panel (`ScoringSection`: default model, models shown, criteria, levels, rating bands) is a `CollapsibleSection`, and each repeated group inside it (one axis's levels) folds to its name and a count ("5 levels"), folded by default where the content is long and rarely changed. The fold is remembered per person; its preference key is at most 100 characters, so it never carries an id.
 - **A list that grows with the modules is grouped by module.** Rows keyed by record type (`RecordCodePrefixPanel`) sit under a `CollapsibleSection variant="plain"` for Core and one per module, using the group names the API returns from the module registry (never a module list in a core file); Core is open, modules are folded, and a folded section's pill and `marked` border say how many rows hold a value the person set ("2 custom"), so a change is visible without opening it. One heading row above all sections with fixed column tracks keeps the columns aligned across them.
-- **An ordered list edited in a dialog** (the phases of a stage workflow) is the same grid: an Order column, the inputs sized to their content (`InlineSelect autoWidth` in a `fit-content` track), the column's `(?)` help in its heading, and one row `ActionMenu` for Move up, Move down and Remove (an item that cannot apply, such as Move up on the first row, is not offered); the Add button sits in the caption row, not on a line of its own.
+- **An ordered list edited in a dialog** (the statuses of a stage workflow) is the same grid: an Order column, the inputs sized to their content (`InlineSelect autoWidth` in a `fit-content` track), the column's `(?)` help in its heading, and one row `ActionMenu` for Move up, Move down and Remove (an item that cannot apply, such as Move up on the first row, is not offered); the Add button sits in the caption row, not on a line of its own.
 - **Do not** put an input in a row without a column heading, size inputs with fixed `maxWidth` pixels that wrap at a narrow width, or add a `<textarea>` that is empty most of the time at its full height.
 
 ## Pattern: long text in a grid or table

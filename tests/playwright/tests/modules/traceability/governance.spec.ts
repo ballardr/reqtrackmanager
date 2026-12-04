@@ -103,13 +103,13 @@ test.describe("Governance", () => {
     await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
     await loginAs(page, approverEmail);
     await page.goto(`/projects/${project.id}/stage-phases?view=stages`);
-    const picker = page.getByRole("combobox", { name: `Phase of ${stages[0].name}` });
+    const picker = page.getByRole("combobox", { name: `Status of ${stages[0].name}` });
 
     await test.step("only the move into the locked phase is offered, with no management controls", async () => {
       await expect(picker).toBeEnabled();
       await expect(picker.locator("option", { hasText: "Review (project management only)" })).toBeDisabled();
       await expect(page.getByRole("button", { name: /Set expected dates for/ })).toHaveCount(0);
-      await expect(page.getByRole("link", { name: "Stage and phase settings" })).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "Stage and status settings" })).toHaveCount(0);
     });
 
     await test.step("lock the stage, then complete it without being asked to complete requirements", async () => {

@@ -106,7 +106,7 @@ Under **Workflow → Link types**, define the vocabulary of links between record
 
 ## Stage workflows
 
-Under **Workflow → Stage workflows**, define the phases a project stage can move through. A workflow is a name and an ordered list of phases; each phase has a name of your choosing and a **kind** (Open, Review, Locked, On hold or Closed) that decides what entering it does. The first phase is where a new stage starts. New organisations begin with a **Standard** workflow (Scoping, Review, Approved, Completed, Archived), which you can edit or replace. Every project can use your workflows, hide the ones it does not want and add its own; a workflow that a stage follows cannot be deleted, and a phase a stage is in can be renamed but not removed or given another kind. See [Stages and baselining](../core-features/stages-and-baselining.md#workflows-and-phases).
+Under **Workflow → Stage workflows**, define the statuses a project stage can move through. A workflow is a name and an ordered list of statuses; each status has a name of your choosing and a **type** (Open, Review, Locked, On hold or Closed) that decides what entering it does. The first status is where a new stage starts. New organisations begin with a **Standard** workflow (Scoping, Review, Approved, Completed, Archived), which you can edit or replace. Every project can use your workflows, hide the ones it does not want and add its own; a workflow that a stage follows cannot be deleted, and a status a stage is in can be renamed but not removed or given another type. See [Stages and baselining](../core-features/stages-and-baselining.md#workflows-and-statuses).
 
 ## Default overview
 

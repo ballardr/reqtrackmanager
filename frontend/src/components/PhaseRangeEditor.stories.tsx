@@ -48,8 +48,8 @@ export const EndBeforeStartCannotBeSaved: Story = {
 
 /** A save error from the server is shown in the dialog. */
 export const ShowsTheServerError: Story = {
-  args: { error: "Component phases are off for this project." },
+  args: { error: "Component statuses are off for this project." },
   play: async () => {
-    await expect(await within(await within(document.body).findByRole("dialog")).findByText("Component phases are off for this project.")).toBeInTheDocument();
+    await expect(await within(await within(document.body).findByRole("dialog")).findByText("Component statuses are off for this project.")).toBeInTheDocument();
   },
 };

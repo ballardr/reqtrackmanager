@@ -38,8 +38,8 @@ type Story = StoryObj<typeof ComponentTracksList>;
 export const PickersFollowWhoMayMove: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("combobox", { name: "Phase of Software in Release 1" })).toBeEnabled();
-    await expect(canvas.getByRole("combobox", { name: "Phase of Hardware in Release 1" })).toBeDisabled();
+    await expect(canvas.getByRole("combobox", { name: "Status of Software in Release 1" })).toBeEnabled();
+    await expect(canvas.getByRole("combobox", { name: "Status of Hardware in Release 1" })).toBeDisabled();
     await expect(canvas.getByText("Not applicable")).toBeInTheDocument();
   },
 };
@@ -49,8 +49,8 @@ export const FilterByStage: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Stage" }), "Release 2");
-    await expect(canvas.queryByRole("combobox", { name: "Phase of Software in Release 1" })).not.toBeInTheDocument();
-    await expect(canvas.getByRole("combobox", { name: "Phase of Software in Release 2" })).toBeInTheDocument();
+    await expect(canvas.queryByRole("combobox", { name: "Status of Software in Release 1" })).not.toBeInTheDocument();
+    await expect(canvas.getByRole("combobox", { name: "Status of Software in Release 2" })).toBeInTheDocument();
   },
 };
 
@@ -72,7 +72,7 @@ export const OneFlatRowPerComponentAndStage: Story = {
     await expect(within(table).getAllByRole("row")).toHaveLength(5);
     await expect(canvas.queryByRole("button", { name: /Show or hide/ })).not.toBeInTheDocument();
     const columnHeaders = within(table).getAllByRole("columnheader").map((h) => h.textContent);
-    await expect(columnHeaders).toEqual(["Component", "Stage", "Phase", "Workflow", "Owner", "State"]);
+    await expect(columnHeaders).toEqual(["Component", "Stage", "Status", "Workflow", "Owner", "Notes"]);
   },
 };
 
@@ -105,7 +105,7 @@ export const ProgressDatesAndOverdue: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const columnHeaders = within(canvas.getByRole("table")).getAllByRole("columnheader").map((h) => h.textContent);
-    await expect(columnHeaders).toEqual(["Component", "Stage", "Current phase", "Progress", "Expected", "Owner", "State"]);
+    await expect(columnHeaders).toEqual(["Component", "Stage", "Current status", "Progress", "Expected", "Owner", "Notes"]);
     await expect(canvas.getAllByText("Step 1 of 5").length).toBeGreaterThan(0);
     await expect(canvas.getByText("Overdue")).toBeInTheDocument();
     await expect(canvas.getAllByText("No dates set").length).toBeGreaterThan(0);
@@ -143,7 +143,7 @@ export const ComponentHeaderSortsTheTracks: Story = {
 export const StateHeaderSortsTheTracks: Story = {
   play: async ({ canvasElement }) => {
     const table = within(canvasElement).getByRole("table");
-    await expectHeaderSorts(table, "State", ["Not applicable", "", "", ""]);
+    await expectHeaderSorts(table, "Notes", ["Not applicable", "", "", ""]);
   },
 };
 
@@ -154,7 +154,7 @@ export const WorkflowColumnIsOptionalAndOffByDefault: Story = {
     const canvas = within(canvasElement);
     const table = canvas.getByRole("table");
     const heads = () => within(table).getAllByRole("columnheader").map((h) => h.textContent);
-    await expect(heads()).toEqual(["Component", "Stage", "Phase", "Owner", "State"]);
+    await expect(heads()).toEqual(["Component", "Stage", "Status", "Owner", "Notes"]);
     await userEvent.click(canvas.getByRole("button", { name: "Choose columns" }));
     const dialog = await screen.findByRole("dialog", { name: "Columns" });
     await userEvent.click(within(dialog).getByRole("checkbox", { name: "Workflow" }));
@@ -170,12 +170,12 @@ export const AnUnavailablePhaseIsNotChoosable: Story = {
     state: buildComponentPhases({
       tracks: [buildComponentTrack({
         component_id: "c1", stage_id: "s1", can_move: true,
-        unavailable_phases: [{ phase_id: "phase-review", reason: "Review phases are turned off in this project.", turned_off: true }],
+        unavailable_phases: [{ phase_id: "phase-review", reason: "Review statuses are turned off in this project.", turned_off: true }],
       })],
     }),
   },
   play: async ({ canvasElement }) => {
-    const picker = within(canvasElement).getByRole("combobox", { name: "Phase of Software in Release 1" });
+    const picker = within(canvasElement).getByRole("combobox", { name: "Status of Software in Release 1" });
     await expect(within(picker).getByRole("option", { name: "Review (turned off in this project)" })).toBeDisabled();
     await expect(within(picker).getByRole("option", { name: "Completed" })).toBeEnabled();
   },

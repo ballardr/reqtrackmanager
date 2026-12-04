@@ -74,7 +74,7 @@ test.describe("project stages on the project status page", () => {
     });
 
     await test.step("a manager moves a stage from the page", async () => {
-      const picker = page.getByRole("combobox", { name: `Phase of ${stages[0].name}` });
+      const picker = page.getByRole("combobox", { name: `Status of ${stages[0].name}` });
       await picker.selectOption({ label: workflowPhases[1].name });
       await expect(picker.locator("option:checked")).toHaveText(workflowPhases[1].name);
     });
@@ -103,8 +103,8 @@ test.describe("project stages on the project status page", () => {
 
     await loginAs(page, memberEmail);
     await page.goto(`/projects/${project.projectId}/stage-phases?view=stages`);
-    await expect(page.getByRole("combobox", { name: `Phase of ${stages[0].name}` })).toBeDisabled();
+    await expect(page.getByRole("combobox", { name: `Status of ${stages[0].name}` })).toBeDisabled();
     await expect(page.getByRole("button", { name: /Set expected dates for/ })).toHaveCount(0);
-    await expect(page.getByRole("combobox", { name: `Phase of ${first.name} in ${stages[0].name}` })).toBeEnabled();
+    await expect(page.getByRole("combobox", { name: `Status of ${first.name} in ${stages[0].name}` })).toBeEnabled();
   });
 });

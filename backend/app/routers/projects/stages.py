@@ -86,15 +86,14 @@ _manage_or_lock = require_project_manage_or(_holds_lock_policy_role)
 def _stages_out(db: Session, stages: list[ProjectStage], viewer: User | None = None) -> list[ProjectStageOut]:
     """Stage responses with each stage's workflow and phase names, read in a fixed number of queries.
 
-    With a `viewer`, each carries whether that person may enter or leave a locked phase (`can_lock`) and whether they
-    manage the project (`can_manage`). Each carries the
+    With a `viewer`, each carries whether that person may enter or leave a locked phase (`can_lock`), whether they
+    manage the project (`can_manage`) and whether they may respond to its open review (`can_respond_review`). Each carries the
     phases it cannot move to under the project's lifecycle (`unavailable_phases`).
     """
     project = db.get(Project, stages[0].project_id) if viewer is not None and stages else None
-    can_lock = bool(
-        viewer is not None and project is not None
-        and may_lock_phases(db, viewer, project, get_effective_project_roles(db, viewer.id, project.id))
-    )
+    viewer_roles = get_effective_project_roles(db, viewer.id, project.id) if viewer is not None and project is not None else set()
+    can_lock = bool(viewer is not None and project is not None and may_lock_phases(db, viewer, project, viewer_roles))
+    is_stakeholder = ProjectRole.STAKEHOLDER in viewer_roles
     can_manage = viewer is not None and project is not None and can_manage_project_settings(db, viewer, project)
     phases = phase_index(db, {s.phase_id for s in stages})
     workflow_ids = {s.workflow_id for s in stages}
@@ -114,6 +113,7 @@ def _stages_out(db: Session, stages: list[ProjectStage], viewer: User | None = N
             phase_kind=phase.kind, sort_order=stage.sort_order, is_current=stage.is_current,
             approved_at=stage.approved_at, completed_at=stage.completed_at, completed_by=stage.completed_by,
             review_deadline=stage.review_deadline, can_lock=can_lock, can_manage=can_manage,
+            can_respond_review=is_stakeholder and phase.kind == StagePhaseKind.REVIEW and stage.review_deadline is not None,
             owner=labels.get((owner_ref.type.value, owner_ref.id)) if owner_ref is not None else None,
             unavailable_phases=[
                 UnavailablePhaseOut(phase_id=u.phase_id, reason=u.reason, turned_off=u.turned_off)
@@ -149,10 +149,10 @@ def create_stage(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Adds a new project stage (C-G-08), at the starting phase of the chosen
+    """Adds a new project stage (C-G-08), at the starting status of the chosen
     workflow (default: the project's default workflow).
 
-    Notifies project members that a new stage has entered its starting phase (C-N-01)
+    Notifies project members that a new stage has entered its starting status (C-N-01)
     — this is never the "brand new project" case the requirement excludes,
     since a project's very first stage is created directly in
     `create_project`, not through this endpoint.
@@ -228,7 +228,7 @@ def rename_stage(
     """Renames a stage and, optionally, moves it to the start of another workflow or changes its owner. Only the fields
     sent change: a `name` left out keeps the name.
 
-    A workflow change is refused unless the stage is still in an open phase with no baseline: moving a
+    A workflow change is refused unless the stage is still in an open status with no baseline: moving a
     locked or closed stage to another workflow's start would unlock it outside the change-request process.
     """
     stage = _get_stage(db, project, stage_id)
@@ -246,7 +246,7 @@ def rename_stage(
         has_baseline = db.scalar(select(Baseline.id).where(Baseline.stage_id == stage.id)) is not None
         if has_baseline or phase_kind_of(db, stage) != StagePhaseKind.OPEN:
             raise HTTPException(
-                status.HTTP_409_CONFLICT, "A stage can change workflow only while it is in an open phase and has no baseline."
+                status.HTTP_409_CONFLICT, "A stage can change workflow only while it is in an open status and has no baseline."
             )
         stage.workflow_id = workflow.id
         stage.phase_id = start_phase(db, workflow.id).id
@@ -324,21 +324,21 @@ def transition_stage(
     db: Session = Depends(get_db),
     channel: str = Depends(get_request_channel),
 ):
-    """Moves a stage to another phase of its own workflow.
+    """Moves a stage to another status of its own workflow.
 
-    Moves are free in either direction; the phase kind decides what happens
-    (`services.stage_workflows.move_stage`). Entering a locked phase writes an
+    Moves are free in either direction; the status type decides what happens
+    (`services.stage_workflows.move_stage`). Entering a locked status writes an
     immutable baseline (C-G-10), from which direct requirement edits are limited
-    to change requests (C-G-12); entering a closed phase completes the stage
+    to change requests (C-G-12); entering a closed status completes the stage
     (C-P-02) and, with `cascade_to_requirements`, its approved requirements
-    (C-P-03). Entering or leaving a locked phase requires the project manager
+    (C-P-03). Entering or leaving a locked status requires the project manager
     role (C-U-03 clarification), checked before the state so an unauthorised
     caller always gets a uniform 403 rather than a 409 that would leak the
-    stage's current phase. A holder of a role the project's approval policy names for requirements may make only the
-    moves into or out of a locked phase (`stage_workflows.may_lock_phases`); every other move needs the right to manage
+    stage's current status. A holder of a role the project's approval policy names for requirements may make only the
+    moves into or out of a locked status (`stage_workflows.may_lock_phases`); every other move needs the right to manage
     the project, and so does completing the stage's requirements (`cascade_to_requirements`).
 
-    Through the MCP server (`channel == "mcp"`) a move that approves or completes (it enters a locked or a closed phase,
+    Through the MCP server (`channel == "mcp"`) a move that approves or completes (it enters a locked or a closed status,
     or leaves a locked one) also requires the project and its organisation to have enabled AI approval, and is audited
     "via MCP"; every other move is unaffected, and so is a UI/API call. The check follows the permission check, so a
     caller without the right still gets the uniform 403.
@@ -346,7 +346,7 @@ def transition_stage(
     stage = _get_stage(db, project, stage_id)
     phase = db.get(StageWorkflowPhase, payload.phase_id)
     if phase is None or phase.workflow_id != stage.workflow_id:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "phase_id must be a phase of the stage's workflow.")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "phase_id must be a status of the stage's workflow.")
     if not can_manage_project_settings(db, current_user, project) and (
         payload.cascade_to_requirements or not move_touches_locked_phase(db, stage.phase_id, phase)
     ):
@@ -379,14 +379,14 @@ def set_stage_review_deadline(
 ):
     """Sets (or clears) a stage's review-response deadline (C-R-05).
 
-    Only meaningful while the stage is in a review phase; the daily scheduler sweep
+    Only meaningful while the stage is in a review status; the daily scheduler sweep
     (services/stages.py) auto-approves the stage once the deadline passes
     with no stakeholder rejection. Setting a new deadline clears any
     responses from a prior review cycle so they don't leak into this one.
     """
     stage = _get_stage(db, project, stage_id)
     if phase_kind_of(db, stage) != StagePhaseKind.REVIEW:
-        raise HTTPException(status.HTTP_409_CONFLICT, "A review deadline can only be set while the stage is in a review phase.")
+        raise HTTPException(status.HTTP_409_CONFLICT, "A review deadline can only be set while the stage is in a review status.")
     db.execute(delete(StageReviewResponse).where(StageReviewResponse.stage_id == stage.id))
     stage.review_deadline = payload.review_deadline
     stage.review_deadline_reminded_for = None

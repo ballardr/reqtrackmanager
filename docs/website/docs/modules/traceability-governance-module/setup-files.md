@@ -34,7 +34,7 @@ flowchart LR
 | Governance health settings | Not applicable | The project's mode and interval, and the person its baseline checks run as, by email address |
 | Requirement types | The organisation's types | The project's own types and the organisation types it hides |
 | Lifecycle settings | The required states, the projects exempt from them and the rule on skipping steps | The optional states the project turns off and its choice on skipping steps |
-| Stage workflows | The organisation's workflows and their phases | The project's own workflows and the organisation workflows it hides |
+| Stage workflows | The organisation's workflows and their statuses | The project's own workflows and the organisation workflows it hides |
 
 Projects are named by project code, profiles and types by name, and people by email address, so a file moves between organisations. A file can hold a person's email address (a health check runner or a review policy's default owner), so keep it where only people who may manage governance can read it.
 

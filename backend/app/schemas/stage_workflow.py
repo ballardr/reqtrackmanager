@@ -19,7 +19,7 @@ from app.schemas.principal import PrincipalOut, PrincipalRef
 
 
 class PhaseWrite(BaseModel):
-    """A phase in a workflow being saved; `id` is set for an existing phase so it keeps its identity."""
+    """A status in a workflow being saved; `id` is set for an existing status so it keeps its identity."""
 
     id: UUID | None = None
     name: str = Field(max_length=MAX_WORKFLOW_NAME_LENGTH)
@@ -27,7 +27,7 @@ class PhaseWrite(BaseModel):
 
 
 class WorkflowWrite(BaseModel):
-    """Create or replace a workflow: its name and its phases in order (the first is the start)."""
+    """Create or replace a workflow: its name and its statuses in order (the first is the start)."""
 
     name: str = Field(max_length=MAX_WORKFLOW_NAME_LENGTH)
     phases: list[PhaseWrite]
@@ -82,7 +82,7 @@ class RestoreWorkflowsRequest(BaseModel):
 
 
 class StageTransitionRequest(BaseModel):
-    """Move a stage to a phase of its workflow. `cascade_to_requirements` applies only when the phase
+    """Move a stage to a status of its workflow. `cascade_to_requirements` applies only when the status
     is a closed one (it marks the stage's approved requirements completed)."""
 
     phase_id: UUID
@@ -90,7 +90,7 @@ class StageTransitionRequest(BaseModel):
 
 
 class ComponentPhasesSettingSet(BaseModel):
-    """Set the project's own component-phases switch; `null` follows the nearest ancestor."""
+    """Set the project's own component-statuses switch; `null` follows the nearest ancestor."""
 
     mode: Literal["on", "off"] | None = None
 
@@ -105,7 +105,7 @@ class ComponentTrackUpdate(BaseModel):
 
 
 class UnavailablePhaseOut(BaseModel):
-    """A phase of the workflow a stage or track cannot move to now, with the reason a picker shows. A phase of the
+    """A status of the workflow a stage or track cannot move to now, with the reason a picker shows. A status of the
     workflow that is neither the current one nor listed here is reachable."""
 
     phase_id: UUID
@@ -135,7 +135,7 @@ class ComponentTrackOut(BaseModel):
 
 
 class ComponentPhasesOut(BaseModel):
-    """The project's component-phases state: the effective mode, its own setting and, when on, every track."""
+    """The project's component-statuses state: the effective mode, its own setting and, when on, every track."""
 
     mode: Literal["on", "off"]
     own_mode: Literal["on", "off"] | None
@@ -144,7 +144,7 @@ class ComponentPhasesOut(BaseModel):
 
 
 class PhasePlanSet(BaseModel):
-    """Set or clear the expected range of one phase of a stage (`component_id` null) or of a component's track.
+    """Set or clear the expected range of one status of a stage (`component_id` null) or of a component's track.
     Both dates null clears the range."""
 
     phase_id: UUID
@@ -154,7 +154,7 @@ class PhasePlanSet(BaseModel):
 
 
 class PhasePlanOut(BaseModel):
-    """A phase's expected range (calendar dates) and actual start and completion (UTC instants)."""
+    """A status's expected range (calendar dates) and actual start and completion (UTC instants)."""
 
     stage_id: UUID
     component_id: UUID | None
@@ -172,7 +172,7 @@ class PhaseReminderSettingSet(BaseModel):
 
 
 class PhasePlansOut(BaseModel):
-    """The project's phase schedule: every stored plan and the reminder lead time that applies."""
+    """The project's status schedule: every stored plan and the reminder lead time that applies."""
 
     lead_days: int
     own_lead_days: int | None

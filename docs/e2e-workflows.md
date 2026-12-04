@@ -109,32 +109,32 @@ PM adds a task (a plain member's attempt 403s server-side); a task assigned to a
 ### 10. Stage review deadlines and completion
 **Personas:** Org Admin AlphaBeta (PM), Stakeholder Alpha, Member AlphaBeta. **Spec:** `stage-review-and-completion.spec.ts` (C-R-05, C-P-02, C-P-03).
 
-Full stage lifecycle: scoping → PM moves the stage to the Review phase and sets a deadline → a plain member's direct-API move into the Approved phase 403s → a stakeholder responds through the real UI → PM moves it to Approved (locks requirements, writes a baseline) → a locked requirement is marked completed directly (no change request needed) and reverted → PM moves the stage to Completed with `cascade_to_requirements`, which also completes its still-approved requirements.
+Full stage lifecycle: scoping → PM moves the stage to the Review status and sets a deadline → a plain member's direct-API move into the Approved status 403s → a stakeholder responds through the real UI → PM moves it to Approved (locks requirements, writes a baseline) → a locked requirement is marked completed directly (no change request needed) and reverted → PM moves the stage to Completed with `cascade_to_requirements`, which also completes its still-approved requirements.
 
 ### 10b. Stage workflows
 **Persona:** Org Admin AlphaBeta. **Spec:** `stage-workflows.spec.ts`.
 
-An organisation administrator builds a workflow with a custom locked phase in Organisation Admin → a project stage follows it, and entering the locked phase baselines the requirements whatever the phase is called → leaving it is allowed for the project manager → the project hides the organisation workflow and restores it.
+An organisation administrator builds a workflow with a custom locked status in Organisation Admin → a project stage follows it, and entering the locked status baselines the requirements whatever the status is called → leaving it is allowed for the project manager → the project hides the organisation workflow and restores it.
 
-### 10b2. Allowed stage phases
+### 10b2. Allowed stage statuses
 **Persona:** Org Admin AlphaBeta. **Spec:** `stage-allowed-phases.spec.ts`.
 
-On a disposable project the manager turns the Review step off for stages in Project Admin → Lifecycles (through the API) → the Project status phase picker shows the Review phase unavailable with its reason while the other phases stay choosable → a direct attempt to move the stage to the Review phase is refused with 409.
+On a disposable project the manager turns the Review step off for stages in Project Admin → Lifecycles (through the API) → the status picker on the Project status page shows the Review status unavailable with its reason while the other statuses stay choosable → a direct attempt to move the stage to the Review status is refused with 409.
 
 ### 10b3. Project status tabs
 **Persona:** disposable org administrator. **Spec:** `modules/traceability/governance.spec.ts`.
 
 With Governance health on and the stages unused, **Project status** is in the navigation, its tooltip names both tabs and it opens on Governance health → the Stages tab is kept in the address → a second stage makes the page open on Stages → with Governance health off the entry waits for the stages to be used and the page has no tab strip → an organisation administrator with no role in the project is offered no entry.
 
-### 10c. Component phases
+### 10c. Component statuses
 **Persona:** Org Admin AlphaBeta. **Spec:** `component-phases.spec.ts`.
 
-On a disposable project the manager turns Component phases on in Project Admin → moves Software's track into its Approved phase, which approves only the Software requirement (the Hardware requirement stays a draft) → marks a stage Not applicable to Hardware.
+On a disposable project the manager turns Component statuses on in Project Admin → moves Software's track into its Approved status, which approves only the Software requirement (the Hardware requirement stays a draft) → marks a stage Not applicable to Hardware.
 
-### 10d. Phase schedule
+### 10d. Status schedule
 **Persona:** Org Admin AlphaBeta. **Spec:** `phase-schedule.spec.ts`.
 
-On a disposable project the manager gives the current phase an expected range that has already ended in Project Admin → Stage schedule, and the phase is marked Overdue → an end before the start is refused in the dialog → moving the stage on records the phase as completed, shown as completed late.
+On a disposable project the manager gives the current status an expected range that has already ended in Project Admin → Stage schedule, and the status is marked Overdue → an end before the start is refused in the dialog → moving the stage on records the status as completed, shown as completed late.
 
 ### 11. Project Admin: structural rename/delete/archive
 **Persona:** Org Admin AlphaBeta (PM). **Spec:** `project-admin-structural.spec.ts` (C-G-07, C-E-01/02, C-P-01).

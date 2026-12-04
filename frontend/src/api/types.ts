@@ -1621,6 +1621,8 @@ export interface ProjectStage {
   can_lock?: boolean;
   /** Whether the caller manages the project; with `can_lock` alone only moves into or out of a locked phase are open. */
   can_manage?: boolean;
+  /** Whether the caller may respond to the stage's open review (a review status with a deadline, and the stakeholder role). */
+  can_respond_review?: boolean;
   /** The phases of the stage's workflow it cannot move to under the project's lifecycle. */
   unavailable_phases?: UnavailablePhase[];
 }

@@ -48,7 +48,7 @@ def _plans_out(db: Session, project: Project) -> PhasePlansOut:
 def get_phase_plans(
     project_id: UUID, current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ) -> PhasePlansOut:
-    """The project's phase schedule and reminder lead time."""
+    """The project's status schedule and reminder lead time."""
     project = db.get(Project, project_id)
     if project is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Project not found.")
@@ -60,7 +60,7 @@ def set_phase_plan(
     stage_id: UUID, body: PhasePlanSet, project: Project = Depends(require_project_manage),
     current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ) -> PhasePlansOut:
-    """Sets or clears the expected range of one phase of a stage, or of a component's track within it.
+    """Sets or clears the expected range of one status of a stage, or of a component's track within it.
 
     Both dates empty clears the range (the actual dates are kept). The start must not be after the end.
     """
@@ -69,7 +69,7 @@ def set_phase_plan(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Stage not found.")
     phase = db.get(StageWorkflowPhase, body.phase_id)
     if phase is None:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "phase_id must be a phase of the workflow that applies.")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "phase_id must be a status of the workflow that applies.")
     component = None
     if body.component_id is not None:
         component = db.get(ProjectComponent, body.component_id)
@@ -93,7 +93,7 @@ def set_phase_reminder_settings(
     body: PhaseReminderSettingSet, project: Project = Depends(require_project_manage),
     current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ) -> PhasePlansOut:
-    """Sets the days before a phase's expected start that its reminder is sent, or `null` to follow the nearest ancestor."""
+    """Sets the days before a status's expected start that its reminder is sent, or `null` to follow the nearest ancestor."""
     plans.set_lead_days(db, project, body.lead_days, current_user.id)
     db.commit()
     return _plans_out(db, project)

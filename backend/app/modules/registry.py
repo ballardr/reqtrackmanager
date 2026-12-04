@@ -4911,6 +4911,7 @@ def artefact_type_enabled_for_project(db: Session, artefact_type: str, project_i
 
 _CORE_ARTEFACT_TYPE_LABELS = {
     "requirement": "Requirement", "requirement_action": "Action", "change_request": "Change request",
+    "stage_phase": "Stage status",
 }
 
 

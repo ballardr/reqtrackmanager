@@ -214,8 +214,8 @@ def core_metrics() -> dict[str, OverviewMetric]:
     return {
         "requirement_count": OverviewMetric("Requirements", "count", _scalar(lambda c: sum(x.requirements for x in c.counts()))),
         "requirement_completed_percent": OverviewMetric("Requirements complete", "percent", _scalar(_percent_complete)),
-        "phases_overdue": OverviewMetric("Phases overdue", "count", _phase_attention(0)),
-        "phases_upcoming": OverviewMetric("Phases starting soon", "count", _phase_attention(1)),
+        "phases_overdue": OverviewMetric("Stage statuses overdue", "count", _phase_attention(0)),
+        "phases_upcoming": OverviewMetric("Stage statuses starting soon", "count", _phase_attention(1)),
         "file_count": OverviewMetric("Files", "count", _scalar(lambda c: sum(x.files for x in c.counts()))),
         "change_requests_proposed": OverviewMetric("Change requests proposed", "count", _scalar(lambda c: sum(x.proposed for x in c.counts()))),
         "change_requests_approved": OverviewMetric("Change requests approved", "count", _scalar(lambda c: sum(x.approved for x in c.counts()))),

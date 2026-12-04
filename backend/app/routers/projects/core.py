@@ -489,7 +489,7 @@ def list_projects(
 
     `favorite_only` powers `FavouritesPage` as a filter, since a favourites listing is otherwise this list.
     Optional filters: `role` (the caller holds that effective project role), `stage_phase_kind` (the current
-    stage is in a phase of that kind, U-E-05) and `organization_id`. Results sort favourited projects
+    stage is in a status of that kind, U-E-05) and `organization_id`. Results sort favourited projects
     (U-U-03) first, then by name. `limit`/`offset` (U-P-06) paginate, as `list_requirements`.
 
     `include_unjoined` adds the projects of every organisation the caller administers that the caller holds no

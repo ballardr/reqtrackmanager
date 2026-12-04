@@ -447,6 +447,9 @@ class ProjectStageOut(BaseModel):
     # Whether the caller manages the project: may make every other move, set dates and complete the stage's requirements.
     # A caller with `can_lock` but not this may make only the moves into or out of a locked phase.
     can_manage: bool = False
+    # Whether the caller may respond to the stage's open review (the stage is in a review status with a deadline and the
+    # caller holds the stakeholder role), so the Project status page offers the response; the server enforces it regardless.
+    can_respond_review: bool = False
     # The phases of the stage's workflow it cannot move to under the project's lifecycle (a kind the project turned off),
     # each with its reason; independent of `can_lock`.
     unavailable_phases: list[UnavailablePhaseOut] = []

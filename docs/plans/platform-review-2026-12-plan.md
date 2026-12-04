@@ -6,7 +6,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 
 ## Status / Resume Here
 
-21 / 28 phases complete.
+22 / 28 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
@@ -31,7 +31,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 | 15 | Diagrams: Mermaid import | | [x] |
 | 16 | Diagrams: peek panel | | [x] |
 | 17 | Navigation: back links, project trail, switchers | | [x] |
-| 18 | Wording: a workflow "phase" becomes "status" | Done before phases 7 and 9 | [ ] |
+| 18 | Wording: a workflow "phase" becomes "status" | Done before phases 7 and 9 | [x] |
 | 19 | Delivery status: row controls keep their place and width | The calendar button moves and the dropdowns differ in width from row to row | [ ] |
 | 20 | MCP verification with an AI client | Every new or changed tool | [ ] |
 | R | Review: all changes together | The User reviews phases 1 to 20 as one result | [ ] |
@@ -485,6 +485,7 @@ flowchart TB
   - An import file with a released "Phase" column heading is still accepted.
   - Tools and text added by phases 7 and 9 use "status" from the start.
 - **Tests:** a check that fails the workflow sense of "phase" in user-facing strings; import of a file with the old heading; updated stories and Playwright specs.
+- **Built:** the strings, descriptions and documentation say "status"; the component tracks table's State column is Notes, the requirement filter "{Stage} status"; the review-policy type `stage_phase` is labelled "Stage status"; `scripts/check_status_wording.py` (pre-commit, CI `docs` job, `backend/tests/test_status_wording.py`) guards it. No import carries a "Phase" heading, so no alias exists. See `docs/decisions.md`, "Platform review December 2026, Phase 18".
 
 ### 19. Delivery status: row controls keep their place and width
 

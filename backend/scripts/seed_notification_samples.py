@@ -72,7 +72,7 @@ def seed_notification_samples(user_email: str, organization_id: str, project_id:
         rows: list[tuple[str, str, str, uuid.UUID | None, str | None, str | None, bool]] = [
             ("record", "comment_added", "New comment on a followed requirement", proj_id, "requirement",
              str(requirement.id) if requirement else None, requirement is not None),
-            ("delivery_status", "stage_phase_overdue", "A stage phase is overdue", proj_id, "project_stage",
+            ("delivery_status", "stage_phase_overdue", "A stage status is overdue", proj_id, "project_stage",
              str(stage.id) if stage else None, stage is not None),
             ("project", "project_joined", "You were added to a project", proj_id, None, None, True),
             ("project_members", "project_members_changed_by_org", "Project members were changed", proj_id, "user", None, True),

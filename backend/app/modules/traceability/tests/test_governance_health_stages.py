@@ -102,7 +102,7 @@ def test_the_track_figure_counts_each_component_and_stage_and_leaves_out_not_app
     _turn_components_on(client, token, pid)
 
     untouched = _category(_get_health(client, token, pid), TRACK)
-    assert (untouched["label"], untouched["total"], untouched["done"]) == ("Component phases", 4, 0)
+    assert (untouched["label"], untouched["total"], untouched["done"]) == ("Component statuses", 4, 0)
 
     _move_track(client, token, pid, first["id"], stage_one["id"], "Completed")
     moved = _category(_get_health(client, token, pid), TRACK)

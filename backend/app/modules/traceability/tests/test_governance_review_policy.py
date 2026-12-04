@@ -189,7 +189,7 @@ def test_the_policy_lists_the_types_with_a_review_schedule(client, admin_token):
     types = client.get(_profile_url(org["id"], profile["id"]), headers=auth_headers(token)).json()["types"]
     assert [(t["artefact_type"], t["label"], t["module_key"]) for t in types] == [
         ("compliance_review", "Compliance review", "compliance"), ("requirement", "Requirement", ""),
-        ("stage_phase", "Stage phase", ""), ("stage_review", "Stage review", ""),
+        ("stage_phase", "Stage status", ""), ("stage_review", "Stage review", ""),
         ("traceability_exception", "Traceability exception", "traceability"),
     ]
     assert types[1]["settings"] == {"interval_days": None, "lead_days": None, "default_owner": None}

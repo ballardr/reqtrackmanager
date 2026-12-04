@@ -14,7 +14,7 @@ test.describe("notification targets", () => {
   /** [seeded title, address the notification opens]. */
   const BELL_TARGETS: [string, RegExp][] = [
     ["New comment on a followed requirement", /\/projects\/[^/]+\/requirements\/[^/]+$/],
-    ["A stage phase is overdue", /\/projects\/[^/]+\/stage-phases\?view=stages$/],
+    ["A stage status is overdue", /\/projects\/[^/]+\/stage-phases\?view=stages$/],
     ["Project members were changed", /\/projects\/[^/]+\/admin\/members$/],
     ["Organisation permission granted", /\/orgs\/[^/]+\/overview$/],
     ["Your password was changed", /\/preferences\/security$/],
@@ -47,8 +47,8 @@ test.describe("notification targets", () => {
     await page.goto("/notifications");
     // The persona collects notifications from other specs and the list pages, so the sample is found by search
     // rather than by its position on the first page.
-    await page.getByPlaceholder("Search notifications").fill("A stage phase is overdue");
-    await page.getByText("A stage phase is overdue", { exact: true }).first().click();
+    await page.getByPlaceholder("Search notifications").fill("A stage status is overdue");
+    await page.getByText("A stage status is overdue", { exact: true }).first().click();
     await expect(page).toHaveURL(/\/projects\/[^/]+\/stage-phases\?view=stages$/);
   });
 
@@ -60,7 +60,7 @@ test.describe("notification targets", () => {
     const { access_token: token } = await login.json();
     const list = await request.get(`${apiBaseUrl}/api/v1/notifications`, { headers: { Authorization: `Bearer ${token}` } });
     const notifications: { id: string; title: string }[] = await list.json();
-    const overdue = notifications.find((n) => n.title === "A stage phase is overdue");
+    const overdue = notifications.find((n) => n.title === "A stage status is overdue");
     expect(overdue, "the seeded stage notification").toBeTruthy();
 
     await page.goto(`/notifications/${overdue!.id}`);
@@ -74,8 +74,8 @@ test.describe("notification targets", () => {
 
   test("Project status offers a settings link to a person who may change the stages", async ({ page }) => {
     await loginAs(page, PERSONAS.notified.email);
-    await openFromBell(page, "A stage phase is overdue");
-    await page.getByRole("link", { name: "Stage and phase settings" }).click();
+    await openFromBell(page, "A stage status is overdue");
+    await page.getByRole("link", { name: "Stage and status settings" }).click();
     await expect(page).toHaveURL(/\/projects\/[^/]+\/admin\/stagesPhases$/);
   });
 

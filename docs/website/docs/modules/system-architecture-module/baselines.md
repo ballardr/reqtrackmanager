@@ -21,13 +21,13 @@ A baseline never contains comments, the people who created or archived a record,
 
 ```mermaid
 flowchart LR
-    ST["A stage enters a locked phase"] --> BL["Stage baseline<br/>written automatically"]
+    ST["A stage enters a locked status"] --> BL["Stage baseline<br/>written automatically"]
     MN["Take baseline on the Baselines tab"] --> MB["Manual baseline<br/>no stage, nothing approved or locked"]
     BL --> HOLD["Architecture records<br/>as they stand"]
     MB --> HOLD
 ```
 
-- A **stage baseline** is written when a stage enters a locked phase. It holds the requirements of the stage and the whole project's architecture.
+- A **stage baseline** is written when a stage enters a locked status. It holds the requirements of the stage and the whole project's architecture.
 - A **manual baseline** is taken from the **Baselines** tab of System Architecture with **Take baseline**. It records the architecture only; it does not approve or lock anything. It needs the Architect role.
 - A component's own stage baseline holds no architecture, since elements and diagrams belong to the project as a whole.
 

@@ -38,7 +38,7 @@ export const AManagerMovesAStage: Story = {
   beforeEach: () => { spyOn(api, "post").mockResolvedValue({}); },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Phase of Design" }), "Review");
+    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Status of Design" }), "Review");
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(
       "/api/v1/projects/project-1/stages/s1/transition", { phase_id: "phase-review", cascade_to_requirements: false },
     ));
@@ -51,10 +51,10 @@ export const SaysWhenAMoveIsRunning: Story = {
   beforeEach: () => { spyOn(api, "post").mockReturnValue(new Promise(() => {})); },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Phase of Design" }), "Review");
-    await expect(await canvas.findByText(/Moving the phase/)).toBeInTheDocument();
-    await expect(canvas.getByRole("combobox", { name: "Phase of Design" })).toBeDisabled();
-    await expect(canvas.getByRole("combobox", { name: "Phase of Build" })).toBeDisabled();
+    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Status of Design" }), "Review");
+    await expect(await canvas.findByText(/Moving the status/)).toBeInTheDocument();
+    await expect(canvas.getByRole("combobox", { name: "Status of Design" })).toBeDisabled();
+    await expect(canvas.getByRole("combobox", { name: "Status of Build" })).toBeDisabled();
   },
 };
 
@@ -63,7 +63,7 @@ export const ReadOnlyForAMember: Story = {
   args: { canManage: false, stages: [buildStage({ id: "s1", name: "Design", can_lock: false })] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("combobox", { name: "Phase of Design" })).toBeDisabled();
+    await expect(canvas.getByRole("combobox", { name: "Status of Design" })).toBeDisabled();
     await expect(canvas.queryByRole("button", { name: /Set expected dates/ })).not.toBeInTheDocument();
   },
 };
@@ -75,7 +75,7 @@ export const ReadOnlyForAMember: Story = {
 export const ALockOnlyApproverMovesOnlyIntoAndOutOfALockedPhase: Story = {
   args: { canManage: false, onSchedule: undefined, stages: [buildStage({ id: "s1", name: "Design", can_lock: true })] },
   play: async ({ canvasElement }) => {
-    const picker = within(canvasElement).getByRole("combobox", { name: "Phase of Design" });
+    const picker = within(canvasElement).getByRole("combobox", { name: "Status of Design" });
     await expect(picker).toBeEnabled();
     await expect(within(picker).getByRole("option", { name: "Approved" })).toBeEnabled();
     await expect(within(picker).getByRole("option", { name: "Review (project management only)" })).toBeDisabled();
@@ -115,11 +115,11 @@ export const OptionalColumnsCanBeHidden: Story = {
     const canvas = within(canvasElement);
     const table = canvas.getByRole("table");
     const heads = () => within(table).getAllByRole("columnheader").map((h) => h.textContent);
-    await expect(heads()).toEqual(["Stage", "Current phase", "Owner", "Progress", "Expected"]);
+    await expect(heads()).toEqual(["Stage", "Current status", "Owner", "Progress", "Expected"]);
     await userEvent.click(canvas.getByRole("button", { name: "Choose columns" }));
     const dialog = await screen.findByRole("dialog", { name: "Columns" });
     await userEvent.click(within(dialog).getByRole("checkbox", { name: "Owner" }));
-    await expect(heads()).toEqual(["Stage", "Current phase", "Progress", "Expected"]);
+    await expect(heads()).toEqual(["Stage", "Current status", "Progress", "Expected"]);
     await userEvent.click(within(dialog).getByRole("button", { name: "Show the default columns" }));
     await expect(heads()).toContain("Owner");
   },
@@ -130,11 +130,11 @@ export const ATurnedOffPhaseIsUnavailable: Story = {
   args: {
     stages: [buildStage({
       id: "s1", name: "Design", can_lock: true,
-      unavailable_phases: [{ phase_id: "phase-review", reason: "Review phases are turned off in this project.", turned_off: true }],
+      unavailable_phases: [{ phase_id: "phase-review", reason: "Review statuses are turned off in this project.", turned_off: true }],
     })],
   },
   play: async ({ canvasElement }) => {
-    const picker = within(canvasElement).getByRole("combobox", { name: "Phase of Design" });
+    const picker = within(canvasElement).getByRole("combobox", { name: "Status of Design" });
     const off = within(picker).getByRole("option", { name: "Review (turned off in this project)" });
     await expect(off).toBeDisabled();
     await expect(within(picker).getByRole("option", { name: "Approved" })).toBeEnabled();

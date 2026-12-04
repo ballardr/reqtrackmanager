@@ -31,8 +31,8 @@ async function openStructuralProject(page: Page, label: string) {
   );
   await loginAs(page, adminEmail);
   await page.goto(`/projects/${projectId}/admin`);
-  // Stages are under "Workflows and phases"; components and categories stay under "Structure".
-  await selectProjectAdminGroup(page, label === "Stages" ? "Workflows and phases" : "Structure");
+  // Stages are under "Workflows and statuses"; components and categories stay under "Structure".
+  await selectProjectAdminGroup(page, label === "Stages" ? "Workflows and statuses" : "Structure");
   return { projectId, projectName, authHeaders };
 }
 
@@ -223,7 +223,7 @@ test.describe("project admin: structural rename/delete and archiving", () => {
       // ProjectAdminPage's group is a route segment (`ResourceMenu`), so a full reload keeps it rather than resetting to
       // Overview; the reselect below is a harmless no-op (`selectProjectAdminGroup` clicks only if not already active).
       await page.reload();
-      await selectProjectAdminGroup(page, "Workflows and phases");
+      await selectProjectAdminGroup(page, "Workflows and statuses");
 
       await test.step("stages are reordered from the actions menu", async () => {
         const orderOf = async () =>

@@ -528,7 +528,7 @@ def stage_workflows_section() -> SetupSection:
     """The stage workflow section: the organisation's workflows, or a project's own and the ones it hides."""
     return rows_section(
         key="stage_workflows", name="Stage workflows",
-        description="The workflows stages follow, their phases and kinds. A project also carries the organisation workflows it hides.",
+        description="The workflows stages follow, their statuses and kinds. A project also carries the organisation workflows it hides.",
         levels=("organisation", "project"), read=_workflow_read, write=_workflow_write, remove=_workflow_remove,
         row_key=_workflow_key, label=lambda r: str(r.get("name", "")), allowed=_org_admin_only,
     )

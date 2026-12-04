@@ -10,13 +10,13 @@ const API = "http://localhost:8000/api/v1";
  *
  * Uses a disposable project (archived by the cleanup hook) and a member created for the test.
  */
-test.describe("stage phases page", () => {
+test.describe("stage statuses page", () => {
   installCleanupHook();
 
   test("a track's owner moves it from the Project status page", async ({ page }) => {
     test.setTimeout(60_000);
     const adminEmail = PERSONAS.orgAdminAlphaBeta.email;
-    const project = await createDisposableProject(page.request, adminEmail, "E2E Stage Phases Owner");
+    const project = await createDisposableProject(page.request, adminEmail, "E2E Stage Statuses Owner");
     const headers = await apiHeaders(page.request, adminEmail);
     const [first, second] = project.components;
     const stamp = Date.now();
@@ -40,10 +40,10 @@ test.describe("stage phases page", () => {
     await loginAs(page, ownerEmail);
     await page.goto(`/projects/${project.projectId}/stage-phases`);
     await expect(page.getByRole("heading", { name: "Project status" })).toBeVisible();
-    await expect(page.getByRole("combobox", { name: new RegExp(`^Phase of ${first.name} in `) }).first()).toBeEnabled();
-    await expect(page.getByRole("combobox", { name: new RegExp(`^Phase of ${second.name} in `) }).first()).toBeDisabled();
+    await expect(page.getByRole("combobox", { name: new RegExp(`^Status of ${first.name} in `) }).first()).toBeEnabled();
+    await expect(page.getByRole("combobox", { name: new RegExp(`^Status of ${second.name} in `) }).first()).toBeDisabled();
 
-    const picker = page.getByRole("combobox", { name: `Phase of ${first.name} in ${stages[0].name}` });
+    const picker = page.getByRole("combobox", { name: `Status of ${first.name} in ${stages[0].name}` });
     await picker.selectOption({ label: "Review" });
     await expect(picker.locator("option:checked")).toHaveText("Review");
   });

@@ -10,20 +10,20 @@ const API = "http://localhost:8000/api/v1";
  *
  * Uses a disposable project (archived by the cleanup hook), so nothing shared is changed.
  */
-test.describe("phase schedule", () => {
+test.describe("status schedule", () => {
   installCleanupHook();
 
-  test("a manager schedules a phase and sees it overdue, then completed", async ({ page }) => {
+  test("a manager schedules a status and sees it overdue, then completed", async ({ page }) => {
     test.setTimeout(60_000);
     const email = PERSONAS.orgAdminAlphaBeta.email;
-    const project = await createDisposableProject(page.request, email, "E2E Phase Schedule");
+    const project = await createDisposableProject(page.request, email, "E2E Status Schedule");
     const headers = await apiHeaders(page.request, email);
 
-    await test.step("the manager sets an expected range that has already ended on the current phase", async () => {
+    await test.step("the manager sets an expected range that has already ended on the current status", async () => {
       await loginAs(page, email);
       await page.goto(`/projects/${project.projectId}/admin/stagesPhases`);
       await ensureExpanded(page, "Stage schedule");
-      await page.getByRole("button", { name: "Schedule phase Scoping" }).first().click();
+      await page.getByRole("button", { name: "Schedule status Scoping" }).first().click();
       const dialog = page.getByRole("dialog");
       await dialog.getByLabel("Expected start").fill("2020-01-01");
       await dialog.getByLabel("Expected end").fill("2020-01-10");
@@ -32,7 +32,7 @@ test.describe("phase schedule", () => {
     });
 
     await test.step("an end before the start is refused in the dialog", async () => {
-      await page.getByRole("button", { name: "Schedule phase Review" }).first().click();
+      await page.getByRole("button", { name: "Schedule status Review" }).first().click();
       const dialog = page.getByRole("dialog");
       await dialog.getByLabel("Expected start").fill("2030-02-01");
       await dialog.getByLabel("Expected end").fill("2030-01-01");
@@ -41,7 +41,7 @@ test.describe("phase schedule", () => {
       await page.keyboard.press("Escape");
     });
 
-    await test.step("moving the stage on records the phase as completed", async () => {
+    await test.step("moving the stage on records the status as completed", async () => {
       const stages = await (await page.request.get(`${API}/projects/${project.projectId}/stages`, { headers })).json();
       const stage = stages[0];
       const workflows = await (await page.request.get(`${API}/projects/${project.projectId}/stage-workflows`, { headers })).json();

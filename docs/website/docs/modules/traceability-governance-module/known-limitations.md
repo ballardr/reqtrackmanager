@@ -11,7 +11,7 @@ sidebar_position: 63
 - **Large projects are slow in places.** At around 20,000 requirements, Coverage, Governance health with every check and the **Orphans only** filter take longer than other screens, as do matrix and status views across about thirty nested projects. Figures are in [Sizing and performance](../../installation-deployment/sizing-and-performance.mdx).
 - **Traceability columns are not sortable.** The **Traceability** and link columns on a record list cannot be sorted by; use the record status view on the Traceability page's **Coverage** tab to order records by status.
 - **A project's lifecycle policy has no Governance screen of its own.** It is set on the existing [Lifecycles](../../core-features/lifecycles.md) page, which names the profile behind each required state.
-- **Custom record states.** An organisation cannot define its own states for a record type. Each type keeps its states, locks and checks; a project's stage and component phases are the one exception, because they follow the kind of phase a [workflow](../../core-features/stages-and-baselining.md) defines.
+- **Custom record states.** An organisation cannot define its own states for a record type. Each type keeps its states, locks and checks; a project's stage and component statuses are the one exception, because they follow the type of status a [workflow](../../core-features/stages-and-baselining.md) defines.
 - **No minimum number of approvers.** An approval policy says who may approve; it cannot require two approvals.
 - **Review interval is applied to Requirements, Risks and Traceability exceptions.** For the other record types with a review schedule, the interval has no effect; the reminder lead and default owner do.
 

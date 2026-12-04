@@ -104,7 +104,7 @@ export const GOVERNANCE_HELP = {
 
   baselineKinds: [
     "Which baselines the checks run before.",
-    "Stage baseline: when a stage enters a locked phase.",
+    "Stage baseline: when a stage enters a locked status.",
     "Manual baseline: when a person takes a baseline.",
   ].join("\n"),
   baselineApprovals: [

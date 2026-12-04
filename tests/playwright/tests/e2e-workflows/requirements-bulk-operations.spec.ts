@@ -34,7 +34,7 @@ test.describe("requirements list: bulk operations", () => {
 
     await test.step("add a second stage to move requirements into later", async () => {
       await page.getByRole("link", { name: "Project admin", exact: true }).click();
-      await selectProjectAdminGroup(page, "Workflows and phases");
+      await selectProjectAdminGroup(page, "Workflows and statuses");
       await page.getByRole("button", { name: "New stage", exact: true }).click();
       const stageDialog = page.getByRole("dialog", { name: "New stage" });
       await stageDialog.getByLabel("Name", { exact: true }).fill(stageName);
@@ -124,7 +124,7 @@ test.describe("requirements list: bulk operations", () => {
       // "scoping"-status stage on Alpha-1. Deleting with `reassign_to` moves both fixture requirements on it back to
       // Scoping first.
       await page.getByRole("link", { name: "Project admin", exact: true }).click();
-      await selectProjectAdminGroup(page, "Workflows and phases");
+      await selectProjectAdminGroup(page, "Workflows and statuses");
       await page.getByRole("button", { name: `Actions for ${stageName}` }).click();
       await page.getByRole("menuitem", { name: "Delete this stage" }).click();
       const dialog = page.getByRole("dialog");

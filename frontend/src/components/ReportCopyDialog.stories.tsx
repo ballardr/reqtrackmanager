@@ -80,6 +80,7 @@ export const ChangingTheTargetDiscardsThePreview: Story = {
     await choose(d, "Apollo");
     await userEvent.click(d.getByRole("button", { name: "Preview" }));
     await d.findByText("Handover document");
+    // phase-wording-ok: a project name
     await choose(d, "Apollo phase 2");
     await expect(d.queryByText("Handover document")).not.toBeInTheDocument();
     await expect(d.getByRole("button", { name: "Preview" })).toBeEnabled();

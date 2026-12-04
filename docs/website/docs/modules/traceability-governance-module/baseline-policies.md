@@ -17,14 +17,14 @@ A check runs before either kind of baseline, as the policy chooses:
 
 | Kind | When | Default |
 | --- | --- | --- |
-| **Stage baseline** | A stage enters a locked phase | On |
+| **Stage baseline** | A stage enters a locked status | On |
 | **Manual baseline** | A person takes a baseline without a stage | Off, because a manual baseline approves and locks nothing |
 
 A failing check refuses the **whole** baseline. The refusal lists every record and check at fault, and nothing is approved, locked or stored.
 
 ```mermaid
 flowchart TD
-    B["Stage enters a locked phase, or a manual baseline is taken"] --> P{"Does the policy enable checks for this kind?"}
+    B["Stage enters a locked status, or a manual baseline is taken"] --> P{"Does the policy enable checks for this kind?"}
     P -->|no| W["Write the baseline as before"]
     P -->|yes| C["Capture the records once"]
     C --> K["Run each enabled check over the records the baseline would hold"]

@@ -74,7 +74,7 @@ export const ListsStagesWithTheirPhase: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText("Design")).toBeInTheDocument();
-    await expect(canvas.getByRole("combobox", { name: "Phase of Design" })).toHaveDisplayValue("Scoping");
+    await expect(canvas.getByRole("combobox", { name: "Status of Design" })).toHaveDisplayValue("Scoping");
     await expect(canvas.queryByRole("heading", { name: "By component" })).not.toBeInTheDocument();
   },
 };
@@ -85,7 +85,7 @@ export const ManagerSeesTheSettingsLink: Story = {
   beforeEach: () => mockReads(),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const link = await canvas.findByRole("link", { name: "Stage and phase settings" });
+    const link = await canvas.findByRole("link", { name: "Stage and status settings" });
     await expect(link).toHaveAttribute("href", "/projects/project-1/admin/stagesPhases");
   },
 };
@@ -97,7 +97,7 @@ export const MemberDoesNotSeeTheSettingsLink: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText("Design")).toBeInTheDocument();
-    await expect(canvas.queryByRole("link", { name: "Stage and phase settings" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("link", { name: "Stage and status settings" })).not.toBeInTheDocument();
   },
 };
 
@@ -110,7 +110,7 @@ export const AnOwnerMovesTheirTrack: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.selectOptions(await canvas.findByRole("combobox", { name: "Phase of Software in Design" }), "Review");
+    await userEvent.selectOptions(await canvas.findByRole("combobox", { name: "Status of Software in Design" }), "Review");
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(
       "/api/v1/projects/project-1/components/c1/stages/s1/transition", { phase_id: "phase-review", cascade_to_requirements: false },
     ));
@@ -175,7 +175,7 @@ export const AMemberCannotScheduleAStage: Story = {
   beforeEach: () => mockReads({ plans: SCHEDULED, stages: [buildStage({ id: "s1", name: "Design", can_lock: false })] }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole("combobox", { name: "Phase of Design" })).toBeDisabled();
+    await expect(await canvas.findByRole("combobox", { name: "Status of Design" })).toBeDisabled();
     await expect(canvas.queryByRole("button", { name: /Set expected dates/ })).not.toBeInTheDocument();
   },
 };

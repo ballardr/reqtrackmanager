@@ -24,7 +24,7 @@ flowchart LR
 | Risk | Treatment planned, Treatment in progress |
 | Enhancement request | Under review |
 | Requirement | Reviewed |
-| Project stage, Component stage | Review (the kind of phase; a workflow's own phase names are unchanged) |
+| Project stage, Component stage | Review (the type of status; a workflow's own status names are unchanged) |
 | Element, Connection, Diagram, State machine diagram (Architecture) | Proposed |
 | Compliance requirement assessment | Pending approval (the submit-for-approval step) |
 

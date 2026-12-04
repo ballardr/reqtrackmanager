@@ -114,7 +114,7 @@ def start_phase(db: Session, workflow_id: uuid.UUID) -> StageWorkflowPhase:
         select(StageWorkflowPhase).where(StageWorkflowPhase.workflow_id == workflow_id).order_by(StageWorkflowPhase.sort_order).limit(1)
     )
     if phase is None:
-        raise ValueError("The workflow has no phases.")
+        raise ValueError("The workflow has no statuses.")
     return phase
 
 
@@ -240,7 +240,7 @@ def phase_kind_of(db: Session, stage: ProjectStage) -> StagePhaseKind:
     """The kind of the stage's current phase."""
     kind = db.scalar(select(StageWorkflowPhase.kind).where(StageWorkflowPhase.id == stage.phase_id))
     if kind is None:
-        raise ValueError("The stage's phase no longer exists.")
+        raise ValueError("The stage's status no longer exists.")
     return kind
 
 
@@ -335,11 +335,11 @@ def _clean_name(name: str, what: str) -> str:
 
 def _validate_phases(phases: Sequence[PhaseInput]) -> list[PhaseInput]:
     if not phases:
-        raise ValueError("A workflow needs at least one phase.")
+        raise ValueError("A workflow needs at least one status.")
     cleaned = [PhaseInput(name=_clean_name(p.name, "phase"), kind=p.kind, id=p.id) for p in phases]
     names = [p.name.casefold() for p in cleaned]
     if len(set(names)) != len(names):
-        raise ValueError("Phase names must be unique within a workflow.")
+        raise ValueError("Status names must be unique within a workflow.")
     return cleaned
 
 
@@ -388,14 +388,14 @@ def write_workflow(
     kept: set[uuid.UUID] = set()
     for p in cleaned:
         if p.id is not None and p.id not in existing:
-            raise ValueError("A phase does not belong to this workflow.")
+            raise ValueError("A status does not belong to this workflow.")
         if p.id is not None:
             if p.id in kept:
-                raise ValueError("A phase appears twice.")
+                raise ValueError("A status appears twice.")
             kept.add(p.id)
     for phase_id, phase in existing.items():
         if phase_id not in kept and _phase_in_use(db, phase_id):
-            raise WorkflowConflict(f"The phase {phase.name!r} is in use by a stage and cannot be removed.")
+            raise WorkflowConflict(f"The status {phase.name!r} is in use by a stage and cannot be removed.")
     for phase_id, phase in existing.items():
         if phase_id not in kept:
             db.delete(phase)
@@ -404,7 +404,7 @@ def write_workflow(
         if p.id is not None:
             row = existing[p.id]
             if row.kind != p.kind and _phase_in_use(db, row.id):
-                raise WorkflowConflict(f"The phase {row.name!r} is in use by a stage, so its kind cannot change.")
+                raise WorkflowConflict(f"The status {row.name!r} is in use by a stage, so its kind cannot change.")
             row.name = p.name
             row.kind = p.kind
             row.sort_order = i
@@ -504,8 +504,8 @@ class PhaseMoves:
                 name = labels.get(kind.value, kind.value)
                 off = kind.value in resolved.disabled
                 reasons[kind] = (
-                    f"{name} phases are turned off in this project." if off
-                    else f"A {labels.get(current.value, current.value)} phase cannot move to a {name} phase.",
+                    f"{name} statuses are turned off in this project." if off
+                    else f"A {labels.get(current.value, current.value)} status cannot move to a {name} status.",
                     off,
                 )
             self._by_kind[current] = reasons
@@ -620,19 +620,21 @@ def apply_phase_move(
 
     what = "stage" if holder is stage else "component's track"
     if phase.workflow_id != holder.workflow_id:
-        raise ValueError(f"The phase is not part of the {what}'s workflow." if holder is stage else "The phase is not part of the track's workflow.")
+        raise ValueError(
+            f"The status is not part of the {what}'s workflow." if holder is stage else "The status is not part of the track's workflow."
+        )
     old_kind = db.scalar(select(StageWorkflowPhase.kind).where(StageWorkflowPhase.id == holder.phase_id))
     if old_kind is None:
-        raise ValueError("The current phase no longer exists.")
+        raise ValueError("The current status no longer exists.")
     if (phase.kind == StagePhaseKind.LOCKED or old_kind == StagePhaseKind.LOCKED) and not can_lock:
         restricted = approval_policy.restriction(db, project.id, "requirement")
         raise PermissionError(
-            f"Only a project manager can move a {what} into or out of a locked phase." if restricted is None
-            else f"Moving a {what} into or out of a locked phase approves requirements. "
+            f"Only a project manager can move a {what} into or out of a locked status." if restricted is None
+            else f"Moving a {what} into or out of a locked status approves requirements. "
             f"{approval_policy.restriction_message(db, project.organization_id, restricted)}"
         )
     if phase.id == holder.phase_id:
-        raise WorkflowConflict(f"The {what} is already in this phase.")
+        raise WorkflowConflict(f"The {what} is already in this status.")
     if phase.kind != old_kind:
         # Imported here: `services.lifecycles` reads the registry, which reads this package's definitions.
         from app.services.lifecycles import check_move

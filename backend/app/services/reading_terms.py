@@ -59,7 +59,7 @@ _NAMES: dict[tuple[str, str], tuple[_Term | str, ...]] = {
     ("project_stage", "Project stage"): (_Term("project"), " ", _Term("stage", capital=False)),
     ("project_stage", "Project stages"): (_Term("project"), " ", _Term("stage", plural=True, capital=False)),
     ("component_stage", "Component stage"): (_Term("component"), " ", _Term("stage", capital=False)),
-    ("component_stage_state", "Component phases"): (_Term("component"), " phases"),
+    ("component_stage_state", "Component statuses"): (_Term("component"), " statuses"),
 }
 
 

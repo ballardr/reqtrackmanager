@@ -618,7 +618,7 @@ async function projectStatusHelp(canvasElement: HTMLElement): Promise<string> {
 
 /** The Project status entry is in the project rail once the project uses its stages, and says what the page holds. */
 export const ShowsProjectStatusOnceStagesAreUsed: Story = projectStatusStory(true, [], async ({ canvasElement }) => {
-  await expect(await projectStatusHelp(canvasElement)).toBe("Each stage's current phase, progress and expected dates.");
+  await expect(await projectStatusHelp(canvasElement)).toBe("Each stage's current status, progress and expected dates.");
 });
 
 /** A project still on its default stage, with no module tab, is not offered the entry. */
@@ -627,7 +627,7 @@ export const HidesProjectStatusUntilStagesAreUsed: Story = projectStatusStory(fa
 /** Governance health puts the entry in the rail before the stages are used, and the tooltip names both tabs. */
 export const GovernanceHealthShowsProjectStatus: Story = projectStatusStory(false, governanceModule(), async ({ canvasElement }) => {
   const help = await projectStatusHelp(canvasElement);
-  await expect(help).toContain("Stages: Each stage's current phase, progress and expected dates.");
+  await expect(help).toContain("Stages: Each stage's current status, progress and expected dates.");
   await expect(help).toContain("Governance health: Progress per record type, reviews due and baseline check results.");
 });
 

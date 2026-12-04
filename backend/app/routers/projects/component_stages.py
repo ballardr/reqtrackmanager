@@ -126,7 +126,7 @@ def _stage(db: Session, project: Project, stage_id: UUID) -> ProjectStage:
 def get_component_stages(
     project_id: UUID, current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ) -> ComponentPhasesOut:
-    """The project's component-phases switch and, when it is on, every component's track for every stage."""
+    """The project's component-statuses switch and, when it is on, every component's track for every stage."""
     project = db.get(Project, project_id)
     if project is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Project not found.")
@@ -138,7 +138,7 @@ def set_component_phases_mode(
     body: ComponentPhasesSettingSet, project: Project = Depends(require_project_manage),
     current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ) -> ComponentPhasesOut:
-    """Turns component phases on or off for the project, or `null` to follow the nearest ancestor."""
+    """Turns component statuses on or off for the project, or `null` to follow the nearest ancestor."""
     cs.set_mode(db, project, body.mode, current_user.id)
     db.commit()
     return _phases_out(db, project, current_user)
@@ -151,7 +151,7 @@ def update_component_track(
 ) -> ComponentPhasesOut:
     """Changes a component's workflow, owner or applicability for one stage (only the fields sent change).
 
-    A workflow or applicability change is refused unless the track is in an open phase with no baseline of its own.
+    A workflow or applicability change is refused unless the track is in an open status with no baseline of its own.
     """
     component = _component(db, project, component_id)
     stage = _stage(db, project, stage_id)
@@ -177,13 +177,13 @@ def transition_component_track(
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
     channel: str = Depends(get_request_channel),
 ) -> ComponentPhasesOut:
-    """Moves a component's track to another phase of its workflow.
+    """Moves a component's track to another status of its workflow.
 
-    Allowed to those who manage the project and to the track's owner. Entering a locked phase approves and
-    baselines only that component's requirements that target the stage; entering a closed phase completes the
+    Allowed to those who manage the project and to the track's owner. Entering a locked status approves and
+    baselines only that component's requirements that target the stage; entering a closed status completes the
     track and, with `cascade_to_requirements`, those requirements.
 
-    Through the MCP server (`channel == "mcp"`) a move that approves or completes (it enters a locked or a closed phase,
+    Through the MCP server (`channel == "mcp"`) a move that approves or completes (it enters a locked or a closed status,
     or leaves a locked one) also requires the project and its organisation to have enabled AI approval, and is audited
     "via MCP"; the check follows the permission checks, so a caller without the right still gets the uniform 403.
     """
@@ -202,7 +202,7 @@ def transition_component_track(
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only a project manager or the track's owner can move it.")
     phase = db.get(StageWorkflowPhase, body.phase_id)
     if phase is None:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "phase_id must be a phase of the track's workflow.")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "phase_id must be a status of the track's workflow.")
     current_phase_id = state.phase_id if state is not None else start_phase(db, stage.workflow_id).id
     # An approval policy admits the move into or out of a locked phase only, never completing requirements with it.
     if holds_lock_policy and (body.cascade_to_requirements or not move_touches_locked_phase(db, current_phase_id, phase)):

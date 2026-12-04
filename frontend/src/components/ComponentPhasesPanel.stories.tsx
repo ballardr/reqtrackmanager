@@ -11,7 +11,7 @@ const COMPONENT = buildComponent({ id: "component-1", name: "Software" });
 const STAGE = buildStage({ id: "stage-1", name: "Release 1" });
 const STAGE_TWO = buildStage({ id: "stage-2", name: "Release 2", sort_order: 1 });
 
-/** Replies to the four reads the panel makes; `phases` is the component-phases state. */
+/** Replies to the four reads the panel makes; `phases` is the component statuses state. */
 function mockReads(phases: ReturnType<typeof buildComponentPhases>) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
     if (path.endsWith("/component-stages")) return phases;
@@ -37,8 +37,8 @@ export const OffShowsOnlyTheSwitch: Story = {
   beforeEach: () => mockReads(buildComponentPhases({ mode: "off", own_mode: "off", tracks: [] })),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByText(/Component phases are off/)).toBeInTheDocument();
-    await expect(canvas.queryByRole("combobox", { name: /Phase of/ })).not.toBeInTheDocument();
+    await expect(await canvas.findByText(/Component statuses are off/)).toBeInTheDocument();
+    await expect(canvas.queryByRole("combobox", { name: /Status of/ })).not.toBeInTheDocument();
   },
 };
 
@@ -50,7 +50,7 @@ export const SwitchSavesTheMode: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.selectOptions(await canvas.findByRole("combobox", { name: /Component phases/ }), "on");
+    await userEvent.selectOptions(await canvas.findByRole("combobox", { name: /Component statuses/ }), "on");
     await waitFor(() => expect(api.put).toHaveBeenCalledWith("/api/v1/projects/project-1/component-phases-settings", { mode: "on" }));
   },
 };
@@ -77,7 +77,7 @@ export const TrackMovesAndShowsAdvisoryBadge: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText("Previous stage closed")).toBeInTheDocument();
-    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Phase of Software in Release 2" }), "phase-review");
+    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Status of Software in Release 2" }), "phase-review");
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith(
         "/api/v1/projects/project-1/components/component-1/stages/stage-2/transition",
@@ -95,7 +95,7 @@ export const ClosingAsksAboutRequirements: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.selectOptions(await canvas.findByRole("combobox", { name: "Phase of Software in Release 1" }), "phase-completed");
+    await userEvent.selectOptions(await canvas.findByRole("combobox", { name: "Status of Software in Release 1" }), "phase-completed");
     const dialog = within(await within(document.body).findByRole("dialog"));
     await userEvent.click(dialog.getByRole("checkbox"));
     await userEvent.click(dialog.getByRole("button", { name: "Completed" }));
@@ -116,9 +116,9 @@ export const ReadOnlyAndNotApplicable: Story = {
     })),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole("combobox", { name: "Phase of Software in Release 1" })).toBeDisabled();
+    await expect(await canvas.findByRole("combobox", { name: "Status of Software in Release 1" })).toBeDisabled();
     await expect(canvas.getByText("Not applicable")).toBeInTheDocument();
-    await expect(canvas.queryByRole("combobox", { name: "Phase of Software in Release 2" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("combobox", { name: "Status of Software in Release 2" })).not.toBeInTheDocument();
   },
 };
 
