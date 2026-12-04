@@ -13,19 +13,32 @@ export const FOCUSABLE_SELECTOR =
  * own `window` "keydown" listener and all fire for one Escape press, so without the guard a `Popover` opened inside a
  * `Modal` closed both. Each instance moves focus inside itself on open and all three are portalled to `document.body` as
  * independent subtrees, so only the innermost open one contains `document.activeElement` (the same containment check the
- * Tab trap relies on).
+ * Tab trap relies on). When focus has fallen to the page itself (the focused control was disabled, or removed, by the
+ * change the person just made) Escape closes the topmost open dialog, so the key keeps working for them.
  */
+
+/** The open dialogs, the last opened last; only the last is "topmost". */
+const openDialogs: RefObject<HTMLElement | null>[] = [];
+
+/** @param active The focused element. @returns True when nothing in the page holds the focus. */
+function focusIsLost(active: Element | null): boolean {
+  return active === null || active === document.body;
+}
+
 export function useDialogA11y(dialogRef: RefObject<HTMLElement | null>, onClose: () => void): void {
   const previouslyFocused = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     previouslyFocused.current = document.activeElement as HTMLElement | null;
+    openDialogs.push(dialogRef);
     const dialog = dialogRef.current;
     if (dialog && !dialog.contains(document.activeElement)) {
       const first = dialog.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
       (first ?? dialog).focus();
     }
     return () => {
+      const at = openDialogs.indexOf(dialogRef);
+      if (at !== -1) openDialogs.splice(at, 1);
       previouslyFocused.current?.focus();
     };
   }, [dialogRef]);
@@ -34,7 +47,9 @@ export function useDialogA11y(dialogRef: RefObject<HTMLElement | null>, onClose:
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
         const dialog = dialogRef.current;
-        if (!dialog || !dialog.contains(document.activeElement)) return;
+        if (!dialog) return;
+        const topmostWithLostFocus = focusIsLost(document.activeElement) && openDialogs[openDialogs.length - 1] === dialogRef;
+        if (!dialog.contains(document.activeElement) && !topmostWithLostFocus) return;
         onClose();
         return;
       }

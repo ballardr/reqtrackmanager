@@ -1193,3 +1193,96 @@ export interface BaselineComparison {
   against_label: string;
   types: BaselineTypeComparison[];
 }
+
+/** A diagram as text, with the `version` it was read at (`GET .../text`). */
+export interface DiagramTextFormat {
+  version: number;
+  kind: "block" | "state";
+  text: string;
+}
+
+/** A problem in a diagram text: line and column are 1-based, 0 when it concerns the whole line or text. */
+export interface DiagramTextIssue {
+  line: number;
+  column: number;
+  message: string;
+  severity: "error" | "warning";
+}
+
+/** One field a change alters, before and after (long text shortened by the server). */
+export interface DiagramTextFieldChange {
+  field: string;
+  before: string | null;
+  after: string | null;
+}
+
+/** What one change does to a record: `unplace` takes an element off the diagram and keeps it in the model. */
+export type DiagramTextAction = "create" | "update" | "remove" | "unplace";
+
+export const DIAGRAM_TEXT_ACTION_LABEL: Record<DiagramTextAction, string> = {
+  create: "Create",
+  update: "Update",
+  remove: "Delete",
+  unplace: "Take off diagram",
+};
+
+export const DIAGRAM_TEXT_ACTION_TONE: Record<DiagramTextAction, BadgeTone> = {
+  create: "accent",
+  update: "info",
+  remove: "danger",
+  unplace: "muted",
+};
+
+/** The kind of record a change concerns. */
+export type DiagramTextRecordType = "element" | "connection" | "note" | "state" | "transition" | "settings" | "route" | "placement";
+
+export const DIAGRAM_TEXT_RECORD_LABEL: Record<DiagramTextRecordType, string> = {
+  element: "Element",
+  connection: "Connection",
+  note: "Note",
+  state: "State",
+  transition: "Transition",
+  settings: "Diagram setting",
+  route: "Line route",
+  placement: "Placement",
+};
+
+/** One change a text makes, in the order it is applied. */
+export interface DiagramTextChange {
+  action: DiagramTextAction;
+  record_type: DiagramTextRecordType;
+  code: string;
+  label: string;
+  line: number | null;
+  fields: DiagramTextFieldChange[];
+  note: string;
+  destructive: boolean;
+}
+
+/** What `POST .../text/preview` answers: the problems found or, when there are none, every change. */
+export interface DiagramTextPreview {
+  version: number;
+  kind: "block" | "state";
+  ok: boolean;
+  issues: DiagramTextIssue[];
+  changes: DiagramTextChange[];
+  counts: Record<string, number>;
+  requires_confirmation: boolean;
+  text: string;
+}
+
+/** What `POST .../text/apply` answers: the changes made, the diagram's new version and the text as it now reads. */
+export interface DiagramTextApplied {
+  version: number;
+  kind: "block" | "state";
+  changes: DiagramTextChange[];
+  counts: Record<string, number>;
+  text: string;
+}
+
+/** The calls the Text tab makes for one diagram; the block and the state machine diagram each supply their own. */
+export interface DiagramTextApi {
+  read: () => Promise<DiagramTextFormat>;
+  preview: (text: string) => Promise<DiagramTextPreview>;
+  apply: (version: number, text: string, confirmRemovals: boolean) => Promise<DiagramTextApplied>;
+}

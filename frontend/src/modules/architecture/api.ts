@@ -58,6 +58,10 @@ import type {
   RecordDiagram,
   Port,
   PortValues,
+  DiagramTextApi,
+  DiagramTextApplied,
+  DiagramTextFormat,
+  DiagramTextPreview,
   StateFieldValues,
   StateKind,
   StateLayoutValues,
@@ -316,8 +320,19 @@ export const projectDiagramApi = (projectId: string) => {
     svg: async (id: string, states: ToggleStates) => (await api.getForBlob(`${base}/${id}/svg${statesQuery(states)}`)).text(),
     /** The saved diagram as Mermaid flowchart text, for the view-switch states named. */
     mermaid: async (id: string, states: ToggleStates) => (await api.getForBlob(`${base}/${id}/mermaid${statesQuery(states)}`)).text(),
+    /** The diagram's text calls: read, preview and apply. */
+    textApi: (id: string) => diagramTextCalls(`${base}/${id}/text`),
   };
 };
+
+/** The text calls of one diagram, whichever kind it is (`url` is its `.../text` address). */
+function diagramTextCalls(url: string): DiagramTextApi {
+  return {
+    read: () => api.get<DiagramTextFormat>(url),
+    preview: (text) => api.post<DiagramTextPreview>(`${url}/preview`, { text }),
+    apply: (version, text, confirmRemovals) => api.post<DiagramTextApplied>(`${url}/apply`, { version, text, confirm_removals: confirmRemovals }),
+  };
+}
 
 /** Filters of the state machine diagram list. */
 export interface StateMachineListFilters extends TagListFilters, ScopeListFilters {
@@ -376,6 +391,8 @@ export const projectStateMachineApi = (projectId: string) => {
     svg: async (id: string) => (await api.getForBlob(`${base}/${id}/svg`)).text(),
     /** The saved diagram as Mermaid `stateDiagram-v2` text. */
     mermaid: async (id: string) => (await api.getForBlob(`${base}/${id}/mermaid`)).text(),
+    /** The diagram's text calls: read, preview and apply. */
+    textApi: (id: string) => diagramTextCalls(`${base}/${id}/text`),
   };
 };
 

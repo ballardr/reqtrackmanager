@@ -90,7 +90,7 @@ class StateTextState:
         return self.states[state_id].unique_code.upper()
 
     def boxes(self) -> list[tuple[float, float, float, float]]:
-        """Every box on the drawing (states and notes), for finding a free place."""
+        """Every box on the drawing (states and notes), to choose a free place."""
         return [(s.x, s.y, s.width, s.height) for s in self.states.values()] + [(n.x, n.y, n.width, n.height) for n in self.notes]
 
 

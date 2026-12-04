@@ -207,7 +207,7 @@ class BlockState:
         return next((p.name for p in self.ports.get(element_id, ()) if p.id == port_id), "")
 
     def boxes(self) -> list[tuple[float, float, float, float]]:
-        """Every box on the diagram (elements and notes), for finding a free place."""
+        """Every box on the diagram (elements and notes), to choose a free place."""
         return [(p.x, p.y, p.width, p.height) for p in self.placements.values()] + [(n.x, n.y, n.width, n.height) for n in self.notes]
 
 

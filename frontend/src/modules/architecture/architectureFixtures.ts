@@ -21,6 +21,8 @@ import type {
   BaselineItem,
   BaselineView,
   ProjectBaseline,
+  DiagramTextFormat,
+  DiagramTextPreview,
 } from "./types";
 
 export const PROJECT_ID = "project-1";
@@ -342,6 +344,33 @@ export const SYMBOL_SVG = new Blob(
   ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>'], { type: "image/svg+xml" },
 );
 
+/** A diagram's text as `GET .../text` returns it. */
+export function buildDiagramText(overrides: Partial<DiagramTextFormat> = {}): DiagramTextFormat {
+  return {
+    version: 3,
+    kind: "block",
+    text: '@diagram block\nELM-001 "Gateway" [Service]\nELM-002 "Orders" [Service]\nCON-001: ELM-001 -> ELM-002 [REST API]\n',
+    ...overrides,
+  };
+}
+
+/** A preview with no problems and one change, as `POST .../text/preview` returns it. */
+export function buildDiagramTextPreview(overrides: Partial<DiagramTextPreview> = {}): DiagramTextPreview {
+  return {
+    version: 3,
+    kind: "block",
+    ok: true,
+    issues: [],
+    changes: [
+      { action: "create", record_type: "element", code: "", label: "new Cache", line: 5, fields: [], note: "", destructive: false },
+    ],
+    counts: { "create:element": 1 },
+    requires_confirmation: false,
+    text: "",
+    ...overrides,
+  };
+}
+
 /** What `mockArchitectureReads` answers with; each list defaults to the fixtures above or empty. */
 export interface ArchitectureReads {
   /** The organisation defaults a project has hidden, answered by every vocabulary's `.../hidden` (none by default). */
@@ -391,6 +420,8 @@ export interface ArchitectureReads {
   baselineItem?: BaselineItem;
   /** The comparison a baseline's compare call answers with. */
   baselineComparison?: BaselineComparison;
+  /** The text a diagram's `.../text` read answers with (block and state machine diagrams alike). */
+  diagramText?: DiagramTextFormat;
 }
 
 /** The browser-storage key under which the symbol picker remembers List or Gallery. */
@@ -465,6 +496,7 @@ export function mockArchitectureReads(reads: ArchitectureReads = {}) {
     if (base.includes("/modules/architecture/elements/")) return reads.element ?? elements[0];
     if (base.endsWith("/modules/architecture/connections")) return reads.connections ?? [buildConnection()];
     if (base.includes("/modules/architecture/connections/")) return reads.connection ?? buildConnection();
+    if (/\/modules\/architecture\/(state-machine-)?diagrams\/[^/]+\/text$/.test(base)) return reads.diagramText ?? buildDiagramText();
     if (base.endsWith("/modules/architecture/state-machine-diagrams")) {
       if (reads.stateMachinesRefused) throw new ApiError(403, "You do not have access to state machine diagrams.");
       return reads.stateMachines ?? [];

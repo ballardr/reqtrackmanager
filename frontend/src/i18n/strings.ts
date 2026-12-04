@@ -2981,10 +2981,8 @@ const en = {
       section: "Section",
       sheet: "Sheet",
     } as Record<string, string>,
-    problemsTitle: (count: number) => (count === 1 ? "1 problem to fix" : `${count} problems to fix`),
     // Beside the pinned Save, saying why it is off (the list of problems is in the view).
     saveBlocked: (count: number) => (count === 1 ? "Fix 1 problem to save" : `Fix ${count} problems to save`),
-    problemLine: (line: number, column: number | null) => (column === null ? `Line ${line}` : `Line ${line}, column ${column}`),
     noProblems: "The text is valid.",
     familyMismatch: (family: string) =>
       `This is a ${family} layout, so the first line must declare it as ${family} (a layout's kind cannot be changed).`,
@@ -5529,6 +5527,8 @@ const en = {
     reload: "Reload",
   },
   common: {
+    problemsTitle: (count: number) => (count === 1 ? "1 problem to fix" : `${count} problems to fix`),
+    problemLine: (line: number, column: number | null) => (column === null ? `Line ${line}` : `Line ${line}, column ${column}`),
     requiredLegend: "* required",
     clear: "Clear",
     unassigned: "Unassigned",

@@ -15,7 +15,7 @@ from pydantic import BaseModel
 from app.modules.architecture.mcp_tools import build_mcp_tools
 from app.modules.architecture.module import _PROJECT_ROUTER_PREFIX
 from app.modules.architecture.project_router import router as project_router
-from app.modules.architecture.tests._helpers import add_member, make_architect, make_element, setup
+from app.modules.architecture.tests._helpers import add_member, make_architect, make_diagram, make_element, place_all, setup
 from app.modules.registry import ResolvedMcpTool, build_mcp_tool_manifest
 from tests.conftest import auth_headers
 
@@ -76,7 +76,7 @@ def _call(client, token: str, tool: str, **arguments: Any):
 def test_every_declared_tool_resolves_against_the_real_routes():
     declared = {t.name for t in build_mcp_tools(_PROJECT_ROUTER_PREFIX)}
     assert declared == set(_manifest()) - {n for n in _manifest() if n.startswith("get_") and n.endswith("_report")}
-    assert len(declared) == 44
+    assert len(declared) == 50
 
 
 def test_reads_are_get_and_non_mutating_and_the_rest_mutate():
@@ -326,3 +326,79 @@ def test_a_delete_is_refused_while_the_element_is_in_use(client, admin_token):
     assert _call(client, token, "delete_element", project_id=pid, element_id=parent["id"]).status_code == 409
     archived = _call(client, token, "archive_element", project_id=pid, element_id=parent["id"])
     assert archived.status_code == 409
+
+
+def test_an_agent_changes_a_block_diagram_through_its_text(client, admin_token):
+    _org, project, token = setup(client, admin_token, "Arch mcp block text")
+    pid = project["id"]
+    gateway = make_element(client, token, pid, "Gateway")
+    diagram = place_all(client, token, pid, make_diagram(client, token, pid, "Flow"), gateway["id"])
+
+    read = _call(client, token, "get_diagram_text", project_id=pid, diagram_id=diagram["id"])
+    assert read.status_code == 200, read.text
+    text = read.json()["text"]
+    assert text.startswith("@diagram block") and "Gateway" in text
+
+    edited = text + '\n+store "Telemetry store" [Component]\n'
+    bad = _call(client, token, "preview_diagram_text", project_id=pid, diagram_id=diagram["id"], text=edited + "garbage ((\n")
+    assert bad.status_code == 200 and bad.json()["ok"] is False and bad.json()["issues"][0]["line"] > 0
+
+    preview = _call(client, token, "preview_diagram_text", project_id=pid, diagram_id=diagram["id"], text=edited)
+    assert preview.json()["ok"] is True, preview.text
+    assert {(c["action"], c["record_type"]) for c in preview.json()["changes"]} == {("create", "element"), ("create", "placement")}
+
+    applied = _call(
+        client, token, "apply_diagram_text", project_id=pid, diagram_id=diagram["id"], version=read.json()["version"], text=edited
+    )
+    assert applied.status_code == 200, applied.text
+    assert "Telemetry store" in applied.json()["text"] and applied.json()["version"] > read.json()["version"]
+    stale = _call(
+        client, token, "apply_diagram_text", project_id=pid, diagram_id=diagram["id"], version=read.json()["version"], text=edited
+    )
+    assert stale.status_code == 409
+
+
+def test_an_agent_changes_a_state_machine_through_its_text_and_must_confirm_removals(client, admin_token):
+    _org, project, token = setup(client, admin_token, "Arch mcp state text")
+    pid = project["id"]
+    element = make_element(client, token, pid, "Pump")
+    machine = _call(client, token, "create_state_machine_diagram", project_id=pid, name="Modes", element_id=element["id"]).json()
+
+    read = _call(client, token, "get_state_machine_text", project_id=pid, diagram_id=machine["id"]).json()
+    text = '@diagram state\n+start [initial]\n+idle "Idle"\n+run "Running"\n+start -> +idle\n+idle -> +run : go [ready] / spin\n'
+    applied = _call(
+        client, token, "apply_state_machine_text", project_id=pid, diagram_id=machine["id"], version=read["version"], text=text
+    )
+    assert applied.status_code == 200, applied.text
+    stored = applied.json()["text"]
+    assert "STE-" in stored and ": go [ready] / spin" in stored
+
+    without_run = "\n".join(line for line in stored.splitlines() if "Running" not in line and "go [ready]" not in line) + "\n"
+    preview = _call(client, token, "preview_state_machine_text", project_id=pid, diagram_id=machine["id"], text=without_run).json()
+    assert preview["ok"] and preview["requires_confirmation"] is True
+    refused = _call(
+        client, token, "apply_state_machine_text", project_id=pid, diagram_id=machine["id"], version=applied.json()["version"],
+        text=without_run,
+    )
+    assert refused.status_code == 409
+    confirmed = _call(
+        client, token, "apply_state_machine_text", project_id=pid, diagram_id=machine["id"], version=applied.json()["version"],
+        text=without_run, confirm_removals=True,
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    assert "Running" not in confirmed.json()["text"]
+
+
+def test_the_text_tools_keep_the_architect_gate(client, admin_token):
+    org, project, admin = setup(client, admin_token, "Arch mcp text gate")
+    pid = project["id"]
+    gateway = make_element(client, admin, pid, "Gateway")
+    diagram = place_all(client, admin, pid, make_diagram(client, admin, pid, "Flow"), gateway["id"])
+    _uid, member = add_member(client, admin, org["id"], pid, "mcp-text-member@example.com")
+
+    text = _call(client, member, "get_diagram_text", project_id=pid, diagram_id=diagram["id"])
+    assert text.status_code == 200
+    assert _call(client, member, "preview_diagram_text", project_id=pid, diagram_id=diagram["id"], text=text.json()["text"]).status_code == 403
+    assert _call(
+        client, member, "apply_diagram_text", project_id=pid, diagram_id=diagram["id"], version=1, text=text.json()["text"]
+    ).status_code == 403

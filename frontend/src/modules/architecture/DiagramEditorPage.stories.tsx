@@ -13,7 +13,7 @@ import { currentLifecycleStep } from "../../testing/lifecycleTrack";
 import { recordActionNames } from "../../testing/recordActions";
 import { buildUser, openAddDialog, withAuth, withRouter, withThemeProvider, withToast } from "../../testing/storybook-helpers";
 import {
-  buildBoundaryScene, buildConnection, buildDiagram, buildDiagramModel, buildDiagramView, buildElement, buildLeader, buildModelElement, buildNote,
+  buildBoundaryScene, buildConnection, buildDiagram, buildDiagramModel, buildDiagramText, buildDiagramTextPreview, buildDiagramView, buildElement, buildLeader, buildModelElement, buildNote,
   buildViewNode, captureDownloads, nextDownload, FIREWALL_TOGGLE, mockArchitectureReads, PROJECT_ID, SYMBOL_SVG,
 } from "./architectureFixtures";
 import { DiagramEditorPage } from "./DiagramEditorPage";
@@ -55,7 +55,7 @@ async function select(canvas: ReturnType<typeof within>, name: string) {
 }
 
 /** Chooses an editor tab (the Drawing tab is the default). */
-async function openTab(canvas: ReturnType<typeof within>, name: "Drawing" | "Outline" | "Comments" | "Configuration") {
+async function openTab(canvas: ReturnType<typeof within>, name: "Drawing" | "Outline" | "Text" | "Comments" | "Configuration") {
   await userEvent.click(await canvas.findByRole("tab", { name }));
 }
 
@@ -2310,5 +2310,99 @@ export const AutoArrangeIsUnavailableWhenTheDiagramIsReadOnly: Story = {
     const canvas = within(canvasElement);
     await canvas.findByLabelText("Gateway, node");
     await expect(canvas.getByRole("button", { name: "Auto arrange" })).toBeDisabled();
+  },
+};
+
+
+/** The Text tab holds the stored text instead of the drawing, and shows no drawing toolbar. */
+export const TheTextTabShowsTheStoredTextInsteadOfTheDrawing: Story = {
+  beforeEach: () => { mockArchitectureReads({ elements: ELEMENTS, diagramText: buildDiagramText({ kind: "block", text: '@diagram block\nELM-001 "Gateway" [Service]\n' }) }); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText("Gateway, node");
+    await openTab(canvas, "Text");
+    await expect(await canvas.findByRole("textbox", { name: "Diagram text" })).toHaveValue('@diagram block\nELM-001 "Gateway" [Service]\n');
+    await expect(canvas.queryByRole("button", { name: "Save diagram" })).toBeNull();
+  },
+};
+
+/** Opening the Text tab with unsaved drawing changes asks first; Cancel stays on the drawing and keeps the changes. */
+export const OpeningTheTextTabWithUnsavedChangesAsksFirst: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await select(canvas, "Gateway");
+    await userEvent.keyboard("{ArrowRight}");
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Save diagram" })).toBeEnabled());
+    await openTab(canvas, "Text");
+    const dialog = await within(document.body).findByRole("dialog", { name: "Unsaved drawing changes" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+    await expect(canvas.queryByRole("textbox", { name: "Diagram text" })).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Save diagram" })).toBeEnabled();
+  },
+};
+
+/** Save drawing stores the layout and then opens the Text tab. */
+export const SavingTheDrawingOpensTheTextTab: Story = {
+  beforeEach: () => { spyOn(api, "put").mockResolvedValue(buildDiagram({ version: 9 }) as never); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await select(canvas, "Gateway");
+    await userEvent.keyboard("{ArrowRight}");
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Save diagram" })).toBeEnabled());
+    await openTab(canvas, "Text");
+    await userEvent.click(await within(document.body).findByRole("button", { name: "Save drawing" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(expect.stringContaining("/layout"), expect.anything()));
+    await expect(await canvas.findByRole("textbox", { name: "Diagram text" })).toBeInTheDocument();
+  },
+};
+
+/** Discard changes drops the unsaved drawing and opens the Text tab without storing anything. */
+export const DiscardingTheDrawingOpensTheTextTab: Story = {
+  beforeEach: () => { spyOn(api, "put").mockResolvedValue(buildDiagram({ version: 9 }) as never); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await select(canvas, "Gateway");
+    await userEvent.keyboard("{ArrowRight}");
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Save diagram" })).toBeEnabled());
+    await openTab(canvas, "Text");
+    await userEvent.click(await within(document.body).findByRole("button", { name: "Discard changes" }));
+    await expect(await canvas.findByRole("textbox", { name: "Diagram text" })).toBeInTheDocument();
+    await expect(api.put).not.toHaveBeenCalled();
+    await openTab(canvas, "Drawing");
+    await expect(await canvas.findByRole("button", { name: "Save diagram" })).toBeDisabled();
+  },
+};
+
+/** Text typed in the tab is kept when the person looks at another tab and comes back. */
+export const TheTypedTextSurvivesAChangeOfTab: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText("Gateway, node");
+    await openTab(canvas, "Text");
+    await userEvent.type(await canvas.findByRole("textbox", { name: "Diagram text" }), "# note");
+    await openTab(canvas, "Outline");
+    await openTab(canvas, "Text");
+    await expect((await canvas.findByRole("textbox", { name: "Diagram text" }) as HTMLTextAreaElement).value).toContain("# note");
+  },
+};
+
+/** Applying a text reads the diagram again, so the drawing shows what was stored. */
+export const ApplyingATextReadsTheDiagramAgain: Story = {
+  beforeEach: () => {
+    spyOn(api, "post").mockImplementation(async (path: string) => {
+      if (path.endsWith("/text/preview")) return buildDiagramTextPreview({ kind: "block" }) as never;
+      return { version: 9, kind: "block", changes: [], counts: { "create:element": 1 }, text: '@diagram block\nELM-001 "Gateway" [Service]\n' } as never;
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText("Gateway, node");
+    await openTab(canvas, "Text");
+    await userEvent.click(await canvas.findByRole("button", { name: "Preview changes" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Apply" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(expect.stringContaining("/text/apply"), expect.objectContaining({ confirm_removals: false })));
+    const reads = (api.get as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter(([path]) => String(path).endsWith("/diagrams/dgm-1/view"));
+    await expect(reads.length).toBeGreaterThan(1);
   },
 };

@@ -2,7 +2,8 @@
 Module: modules.architecture.mcp_tools
 
 Declares the System Architecture module's MCP tools: read, create, change, retire and delete for elements, ports,
-connections and state machine diagrams (states, transitions), and read-only block diagrams.
+connections and state machine diagrams (states, transitions), reading block diagrams, and reading, checking and applying the
+text of both diagram kinds.
 
 Responsibilities: one `McpToolDefinition` per project-router endpoint an agent needs, named with the module key prefix
 (`architecture_create_element`); `build_mcp_tool_manifest` checks every path and method against the real routes. The
@@ -13,8 +14,11 @@ Design decisions:
   gates, visibility resolver and audit event always apply.
 - Allocation, constraint, risk and decision links are ordinary artefact links (`create_artefact_link`); only realisation
   between connections has its own endpoint and tool.
-- Block diagrams are drawings (placements, routes, notes), so an agent reads the elements and lines they show
-  (`architecture_get_diagram_view`) and edits the model; state machine diagrams are structure and are edited.
+- Block diagrams are drawings (placements, routes, notes): an agent reads the elements and lines they show
+  (`architecture_get_diagram_view`), edits the model, and changes what a diagram contains through its text. State machine
+  diagrams are structure and are edited record by record or through their text.
+- The text tools are the diagram text routes (`diagram_text_routes`): read the text with its `version`, check an edited text
+  (a preview writes nothing), then apply it. A preview is a `POST`, so a deployment that disables writes hides it.
 - No tool changes access (collections, grants, symbol upload).
 - Each deletion tool says archiving is the reversible alternative; the route refuses an element with children or
   connections.
@@ -483,6 +487,79 @@ def _state_machine_writes() -> list[McpToolDefinition]:
     ]
 
 
+_TEXT_FORMAT_BLOCK = (
+    "The first line is the header `@diagram block`. One line per record: an element is `ELM-001 \"Name\" [Element type]` with "
+    "optional `note=`, `desc=` and `parent=` attributes, indented two spaces below its parent; a connection is "
+    "`CON-004: ELM-001 -> ELM-002 [Connection type] name=\"..\" protocol=\"..\"`; a note is `note title=\"..\" text=\"..\" to=ELM-001`. "
+    "A line that starts with `+` creates a record (`+store \"Name\" [Type]`, or `+: ELM-001 -> +store [Type]` for a connection); "
+    "other lines may name a new element as `+store`. A line states the whole record, so an optional attribute left out is "
+    "emptied, except the layout attributes `via`, `bends` and `shape`, which are kept. Start from the current text read with "
+    "`architecture_get_diagram_text` and change it; never write it from nothing. Removing an element line takes the element "
+    "off the diagram and keeps the element; removing a connection line changes nothing, because a connection is drawn "
+    "whenever both ends are on the diagram."
+)
+
+_TEXT_FORMAT_STATE = (
+    "The first line is the header `@diagram state`. One line per record: a state is `STE-001 \"Name\" entry=\"..\" exit=\"..\" "
+    "do=\"..\"`, indented two spaces inside its composite state; an initial, final or choice marker is `+start [initial]`; a "
+    "transition is `STE-001 -> STE-002 : event [guard] / action`, with no code; a note is `note title=\"..\" to=STE-001`. A line "
+    "that starts with `+` creates a record, and other lines may name it as `+start`. A line states the whole record, so an "
+    "optional attribute left out is emptied, except the layout attributes `via`, `bends` and `shape`, which are kept. Start "
+    "from the current text read with `architecture_get_state_machine_text` and change it; never write it from nothing. "
+    "Removing a state, transition or note line deletes it, which needs `confirm_removals`."
+)
+
+_TEXT = _body("text", "string", "The whole diagram text, in the diagram text format.", required=True)
+_CONFIRM_REMOVALS = _body(
+    "confirm_removals",
+    "boolean",
+    "True when the person has agreed to the removals the preview listed (`requires_confirmation`); an apply that deletes "
+    "records is refused (409) without it.",
+)
+_TEXT_VERSION = _body(
+    "version", "integer", "The diagram's `version` as read with the text (409 when another change came first).", required=True
+)
+
+
+def _text_tools() -> list[McpToolDefinition]:
+    """Read, check and apply the text of a block diagram and of a state machine diagram."""
+    kinds = (
+        ("diagram", "block diagram", "/diagrams", _DIAGRAM, _TEXT_FORMAT_BLOCK),
+        ("state_machine", "state machine diagram", "/state-machine-diagrams", _MACHINE, _TEXT_FORMAT_STATE),
+    )
+    tools = []
+    for key, noun, base, path_param, format_text in kinds:
+        tools += [
+            _tool(
+                f"get_{key}_text",
+                f"The {noun} as text in the diagram text format, with its `version`; one line per record. Edit this text and send it "
+                f"to `preview_{key}_text`, then `apply_{key}_text`.",
+                "GET",
+                f"{base}/{{diagram_id}}/text",
+                [path_param],
+            ),
+            _tool(
+                f"preview_{key}_text",
+                f"Checks an edited {noun} text without writing anything. It answers either the problems found, each with a line "
+                f"and column, or every change the text would make in order (create, update, remove), with the removals flagged "
+                f"(`requires_confirmation`). Needs the Architect role. {format_text}",
+                "POST",
+                f"{base}/{{diagram_id}}/text/preview",
+                [path_param, _TEXT],
+            ),
+            _tool(
+                f"apply_{key}_text",
+                f"Applies an edited {noun} text in one transaction, through each record's own rules: a refused change applies "
+                f"nothing. Preview the text first and show the person what it removes. The answer carries the new `version` and "
+                f"the text as it now reads, with the codes of new records. Needs the Architect role.",
+                "POST",
+                f"{base}/{{diagram_id}}/text/apply",
+                [path_param, _TEXT_VERSION, _TEXT, _CONFIRM_REMOVALS],
+            ),
+        ]
+    return tools
+
+
 def build_mcp_tools(project_router_prefix: str) -> tuple[McpToolDefinition, ...]:
     """Every tool this module declares apart from its report tools.
 
@@ -490,7 +567,7 @@ def build_mcp_tools(project_router_prefix: str) -> tuple[McpToolDefinition, ...]
         project_router_prefix: The project router's mount prefix, e.g. `/api/v1/projects/{project_id}/modules/<key>`.
 
     Returns:
-        The read tools first, then the element, connection and state machine tools, in declaration order.
+        The read tools first, then the element, connection, state machine and diagram text tools, in declaration order.
     """
-    relative = [*_reads(), *_element_writes(), *_connection_writes(), *_state_machine_writes()]
+    relative = [*_reads(), *_element_writes(), *_connection_writes(), *_state_machine_writes(), *_text_tools()]
     return tuple(replace(t, path_template=f"{project_router_prefix}{t.path_template}") for t in relative)

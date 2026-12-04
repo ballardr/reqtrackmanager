@@ -67,6 +67,35 @@ export const ClosesOnEscape: Story = {
   },
 };
 
+/** A control that disables itself when changed drops the focus to the page; Escape still closes the popover. */
+export const ClosesOnEscapeAfterTheFocusedControlIsDisabled: Story = {
+  render: ({ onClose }) => {
+    function Harness() {
+      const [busy, setBusy] = useState(false);
+      const anchorRef = useRef<HTMLButtonElement>(null);
+      const [open, setOpen] = useState(true);
+      return (
+        <div style={{ padding: "4rem" }}>
+          <button ref={anchorRef} type="button">Settings</button>
+          {open && (
+            <Popover anchorRef={anchorRef} title="Settings" onClose={() => { setOpen(false); onClose(); }}>
+              <button type="button" disabled={busy} onClick={() => setBusy(true)}>Change</button>
+            </Popover>
+          )}
+        </div>
+      );
+    }
+    return <Harness />;
+  },
+  play: async ({ args }) => {
+    const change = await within(document.body).findByRole("button", { name: "Change" });
+    await userEvent.click(change);
+    await expect(change).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    await expect(args.onClose).toHaveBeenCalledOnce();
+  },
+};
+
 /** No backdrop (page content behind a popover stays interactive), but a
  * click anywhere outside the bubble and its anchor still closes it — the
  * click-outside-to-dismiss half of a lightweight popover. */

@@ -6,7 +6,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 
 ## Status / Resume Here
 
-17 / 28 phases complete.
+18 / 28 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
@@ -27,7 +27,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 | 11 | Diagrams: drawn anchors are kept | | [x] |
 | 12 | Diagrams: automatic placement | | [x] |
 | 13 | Diagrams: text format, parser and API | Grammar signed off by the User first | [x] |
-| 14 | Diagrams: text editor and MCP tools | | [ ] |
+| 14 | Diagrams: text editor and MCP tools | | [x] |
 | 15 | Diagrams: Mermaid import | | [ ] |
 | 16 | Diagrams: peek panel | | [ ] |
 | 17 | Navigation: back links, project trail, switchers | | [ ] |
@@ -429,6 +429,7 @@ STE-001 -> STE-002 : start [ready] / log
 - **Outcome:** a **Text** tab on both editors and `format`, `preview` and `apply` MCP tools.
 - **Scope:** shared editor component; errors by line and column; preview listing creates, updates, removals; unsaved drawing changes are saved or discarded before switching. Revise the architecture MCP guidance, which states block diagrams are read only.
 - **Tests:** Storybook, Playwright, MCP.
+- **Built:** a **Text** tab on both editors (`DiagramTextPanel`, `useDiagramTextTab`, `DrawingChangesDialog`; the shared `TextProblemList` also serves the report layout editors), and six MCP tools (`architecture_get_`, `preview_` and `apply_` for `diagram_text` and `state_machine_text`) with the guidance revised. See `docs/decisions.md`, "Platform review December 2026, Phase 14".
 
 ### 15. Diagrams: Mermaid import
 

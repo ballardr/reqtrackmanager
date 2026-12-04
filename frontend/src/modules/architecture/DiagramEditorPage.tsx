@@ -63,6 +63,8 @@ import { architectureTabPath } from "./architectureTabs";
 import { stateMachinePath } from "./stateMachineLinks";
 import { DiagramSwitcher } from "./DiagramSwitcher";
 import { ARCHITECTURE_HELP } from "./help";
+import { DiagramTextPanel } from "./DiagramTextPanel";
+import { useDiagramTextTab } from "./useDiagramTextTab";
 import { capabilitiesApi, projectConnectionApi, projectDiagramApi, projectElementApi, projectSymbolUrl } from "./api";
 import {
   blankConnectionValues, defaultElementName, diffConnectionFields, diffDiagramFields, valuesFromConnection, valuesFromDiagram,
@@ -115,6 +117,7 @@ const CONNECTION_SETUP_PATH = (projectId: string) => `/projects/${projectId}/adm
 const EDITOR_TABS = [
   { key: "drawing", label: "Drawing" },
   { key: "outline", label: "Outline" },
+  { key: "text", label: "Text" },
   { key: "comments", label: "Comments" },
   { key: "configuration", label: "Configuration" },
 ] as const;
@@ -141,10 +144,12 @@ export function DiagramEditorPage() {
   const [toggleOff, setToggleOff] = useUrlList("toggle_off");
   // The Drawing tab is the default and so leaves the address unmarked; the pending layout, selection and undo history live
   // in this page, so they survive a change of tab.
-  const [tabChoice, setTabChoice] = useUrlChoice("tab", ["outline", "comments", "configuration"] as const);
+  const [tabChoice, setTabChoice] = useUrlChoice("tab", ["outline", "text", "comments", "configuration"] as const);
   const tab: EditorTab = tabChoice || "drawing";
   const editor = useDiagramEditor(projectId, diagramId);
   const { diagram, view, model, layout, dirty } = editor;
+  const textTab = useDiagramTextTab(diagramId, dirty, editor.save, () => editor.reload(true));
+  const textApi = useMemo(() => diagramApi.textApi(diagramId), [diagramApi, diagramId]);
 
   const [elements, setElements] = useState<ArchitectureElement[]>([]);
   const [connections, setConnections] = useState<ArchitectureConnection[]>([]);
@@ -936,9 +941,13 @@ export function DiagramEditorPage() {
       )}
       {editor.saveError && !editingDiagram && <p role="alert" style={{ color: "var(--color-danger)" }}>{editor.saveError}</p>}
 
-      <Tabs idPrefix="diagram-editor" tabs={[...EDITOR_TABS]} active={tab} onChange={(next) => setTabChoice(next === "drawing" ? "" : next)} />
+      <Tabs
+        idPrefix="diagram-editor" tabs={[...EDITOR_TABS]} active={tab}
+        onChange={(next) => textTab.choose(next, () => setTabChoice(next === "drawing" ? "" : next))}
+      />
+      {textTab.dialog}
 
-      {tab !== "configuration" && toolbar}
+      {tab !== "configuration" && tab !== "text" && toolbar}
 
       {tab === "drawing" && (
         <div className="row" style={{ alignItems: "flex-start", flexWrap: "wrap", gap: "var(--space-4)" }} {...tabPanelProps("diagram-editor", "drawing")}>
@@ -1010,6 +1019,15 @@ export function DiagramEditorPage() {
             />
           </div>
           {selectionColumn}
+        </div>
+      )}
+
+      {tab === "text" && (
+        <div className="stack" {...tabPanelProps("diagram-editor", "text")}>
+          <DiagramTextPanel
+            api={textApi} kind="block" editable={editable} draft={textTab.draft} onDraftChange={textTab.setDraft}
+            onApplied={() => { void editor.reload(true); void reloadModelLists(); }}
+          />
         </div>
       )}
 

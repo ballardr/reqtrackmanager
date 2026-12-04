@@ -87,4 +87,18 @@ Both under `/api/v1/projects/{project_id}/modules/architecture`, for `/diagrams/
 - **Limits:** 500,000 characters, 5,000 lines, 60,000 characters in a line. The text is never logged.
 - **Another owner's records** are read-only lines. An element the person cannot read is never revealed by its code: a code that names one reads as one that does not exist unless it is already on the diagram.
 
-Files: `backend/app/modules/architecture/diagram_text_syntax.py` (line model and writer), `diagram_text_parser.py`, `diagram_text_block.py`, `diagram_text_state.py`, `diagram_text_common.py`, `diagram_text_fields.py`, `diagram_text_routes.py`.
+## Where it is used
+
+| Caller | Does |
+| --- | --- |
+| **Text** tab of the block and the state machine editor | A monospace text box with the stored text. **Preview changes** lists problems (each row jumps to its line) or every change in order; **Apply** is available only for a clean, current preview, asks for confirmation when it lists deletions, and reads the diagram again. The text being edited is kept when the person changes tab, and an unsaved drawing is saved or discarded before the tab opens |
+| MCP tools `architecture_get_diagram_text`, `preview_diagram_text`, `apply_diagram_text` and the `state_machine` set | Read the text with its `version`, check an edited text, apply it with `version` and `confirm_removals`. A preview is a `POST`, so a deployment that disables MCP writes does not offer it |
+
+```mermaid
+flowchart LR
+    T["Text tab"] --> E["GET / preview / apply"]
+    M["MCP tools"] --> E
+    E --> D["Diagram and its records"]
+```
+
+Files: `backend/app/modules/architecture/diagram_text_syntax.py` (line model and writer), `diagram_text_parser.py`, `diagram_text_block.py`, `diagram_text_state.py`, `diagram_text_common.py`, `diagram_text_fields.py`, `diagram_text_routes.py`, `mcp_tools.py`; `frontend/src/modules/architecture/DiagramTextPanel.tsx`, `useDiagramTextTab.tsx`, `diagramTextModel.ts`, `DrawingChangesDialog.tsx`.

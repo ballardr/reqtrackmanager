@@ -57,6 +57,8 @@ import { useUrlChoice } from "../../hooks/useUrlFilter";
 import { projectElementApi, projectStateApi, projectStateMachineApi } from "./api";
 import { architectureLifecycle } from "./architectureLifecycle";
 import { architectureTabPath } from "./architectureTabs";
+import { DiagramTextPanel } from "./DiagramTextPanel";
+import { useDiagramTextTab } from "./useDiagramTextTab";
 import { DiagramCommentsPanel } from "./DiagramCommentsPanel";
 import { DiagramSwitcher } from "./DiagramSwitcher";
 import { ReturnToDiagram } from "./ReturnToDiagram";
@@ -104,6 +106,7 @@ const CANVAS_MIN_HEIGHT = 300;
 const EDITOR_TABS = [
   { key: "drawing", label: "Drawing" },
   { key: "outline", label: "Outline" },
+  { key: "text", label: "Text" },
   { key: "comments", label: "Comments" },
   { key: "configuration", label: "Configuration" },
 ] as const;
@@ -123,12 +126,14 @@ export function StateMachineEditorPage() {
   const stateApi = useMemo(() => projectStateApi(projectId), [projectId]);
   const stateLabels = useStateLabel();
 
-  const [tabChoice, setTabChoice] = useUrlChoice("tab", ["outline", "comments", "configuration"] as const);
+  const [tabChoice, setTabChoice] = useUrlChoice("tab", ["outline", "text", "comments", "configuration"] as const);
   const tab: EditorTab = tabChoice || "drawing";
   const editor = useStateMachineEditor(projectId, diagramId);
   const { model, layout, dirty } = editor;
+  const textTab = useDiagramTextTab(diagramId, dirty, editor.save, () => editor.reload(true));
   const diagramRecord = model?.diagram ?? null;
   const stateMachineApi = useMemo(() => projectStateMachineApi(projectId), [projectId]);
+  const textApi = useMemo(() => stateMachineApi.textApi(diagramId), [stateMachineApi, diagramId]);
   // Export is of the stored diagram, so a pending drawing is saved first.
   const { exporting, exportDiagram } = useDiagramExport(
     diagramRecord && {
@@ -604,9 +609,13 @@ export function StateMachineEditorPage() {
         <p role="alert" style={{ color: "var(--color-danger)" }}>{editor.saveError}</p>
       )}
 
-      <Tabs idPrefix="state-machine-editor" tabs={[...EDITOR_TABS]} active={tab} onChange={(next) => setTabChoice(next === "drawing" ? "" : next)} />
+      <Tabs
+        idPrefix="state-machine-editor" tabs={[...EDITOR_TABS]} active={tab}
+        onChange={(next) => textTab.choose(next, () => setTabChoice(next === "drawing" ? "" : next))}
+      />
+      {textTab.dialog}
 
-      {tab !== "configuration" && toolbar}
+      {tab !== "configuration" && tab !== "text" && toolbar}
 
       {tab === "drawing" && (
         <div className="row" style={{ alignItems: "flex-start", flexWrap: "wrap", gap: "var(--space-4)" }} {...tabPanelProps("state-machine-editor", "drawing")}>
@@ -673,6 +682,15 @@ export function StateMachineEditorPage() {
             <StateMachineOutline model={model} layout={layout} selection={selection} onSelect={setSelection} />
           </div>
           {selectionColumn}
+        </div>
+      )}
+
+      {tab === "text" && (
+        <div className="stack" {...tabPanelProps("state-machine-editor", "text")}>
+          <DiagramTextPanel
+            api={textApi} kind="state" editable={editable} draft={textTab.draft} onDraftChange={textTab.setDraft}
+            onApplied={() => void editor.reload(true)}
+          />
         </div>
       )}
 

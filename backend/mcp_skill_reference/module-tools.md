@@ -2407,8 +2407,9 @@ Read and write tools (names start `architecture_`; the generated reference lists
 - **Look up types first.** `list_element_types` and `list_connection_types` give the ids `create_element`, `update_element`, `create_connection` and `create_port` need. Connection types are a tree; a type's `default_protocol` fills a new connection's protocol when you leave `protocol` out.
 - **Elements:** `list_elements` (filter by `parent_id`, `roots_only`, `element_type_id`, `search`), `get_element` (with ports), `create_element` (`ports` creates them in the same call), `update_element`, `change_element_status`, `archive_element`, `delete_element`, and `create_port`, `update_port`, `delete_port`. `list_shared_elements` lists elements other owners share (read only).
 - **Connections:** `list_connections` (`element_id` for either end), `get_connection`, `create_connection` (source and target elements, optional ports), `update_connection`, `change_connection_status`, `archive_connection`, `delete_connection`, and `set_connection_realisations` (which outer connections an inner one realises; the list replaces the old one).
-- **Block diagrams are read only:** `list_diagrams`, `get_diagram`, and `get_diagram_view` (the elements and lines shown). Edit the model, not the drawing.
+- **Block diagrams:** `list_diagrams`, `get_diagram`, and `get_diagram_view` (the elements and lines shown). Positions, sizes and routes are drawn on the screen and are not set by a tool; to change what a diagram contains, edit its text (below) or the model.
 - **State machines:** `list_state_machine_diagrams`, `get_state_machine_model` (states, transitions and validation issues in one call), `get_state_machine_mermaid`, then `create_state_machine_diagram`, `add_state`, `add_transition`, `update_state`, `update_transition`, `delete_state`, `delete_transition`, and the diagram's `change_state_machine_status`, `archive_state_machine_diagram`, `delete_state_machine_diagram`. Build in this order: the diagram, its initial state, the other states, the transitions; a diagram cannot become `active` while validation reports an error (for example no initial state).
+- **Diagram text** (both kinds): `get_diagram_text` / `get_state_machine_text` return the diagram as text with its `version`, `preview_*_text` checks an edited text and writes nothing, and `apply_*_text` applies it in one transaction through each record's own rules (a refused change applies nothing). Always start from the text just read and change it; a line states the whole record, so an optional attribute left out is emptied (layout attributes `via`, `bends` and `shape` are kept). Read the grammar in the preview tool's description. A preview answers the problems with a line and column, or the changes in order with removals flagged; show the person what it removes and pass `confirm_removals` only once they agree. On a block diagram, removing an element line only takes it off the diagram and removing a connection line changes nothing; on a state machine diagram removing a state, transition or note line deletes it. A `+` line creates a record and the answer's text carries the new codes. A 409 means the diagram changed first: read the text again and redo the edit.
 - **Links are core tools.** Allocate a requirement to an element, constrain a connection, or link a risk or decision with `create_artefact_link` (read the types with `list_artefact_link_types`); this module has no link tools of its own.
 - **Versions.** An update, a status change and every state or transition change quotes the `version` you last read (a state machine's change quotes the diagram's `version`, and the answer carries the new one). A 409 means someone else changed it first: read it again and retry.
 - **Status moves are server-defined** (`draft`, `proposed`, `active`, `retired`, `rejected`); there is no approval gate. A move the server does not allow is refused with the reason.
@@ -2685,6 +2686,42 @@ Parameters: `project_id*` (uuid, in path), `diagram_id*` (uuid, in path), `trans
 Deletes a transition; answers the diagram's new `version`.
 
 Parameters: `project_id*` (uuid, in path), `diagram_id*` (uuid, in path), `transition_id*` (uuid, in path), `version*` (integer, in query)
+
+#### `architecture_get_diagram_text` (read)
+
+The block diagram as text in the diagram text format, with its `version`; one line per record. Edit this text and send it to `preview_diagram_text`, then `apply_diagram_text`.
+
+Parameters: `project_id*` (uuid, in path), `diagram_id*` (uuid, in path)
+
+#### `architecture_preview_diagram_text` (write)
+
+Checks an edited block diagram text without writing anything. It answers either the problems found, each with a line and column, or every change the text would make in order (create, update, remove), with the removals flagged (`requires_confirmation`). Needs the Architect role. The first line is the header `@diagram block`. One line per record: an element is `ELM-001 "Name" [Element type]` with optional `note=`, `desc=` and `parent=` attributes, indented two spaces below its parent; a connection is `CON-004: ELM-001 -> ELM-002 [Connection type] name=".." protocol=".."`; a note is `note title=".." text=".." to=ELM-001`. A line that starts with `+` creates a record (`+store "Name" [Type]`, or `+: ELM-001 -> +store [Type]` for a connection); other lines may name a new element as `+store`. A line states the whole record, so an optional attribute left out is emptied, except the layout attributes `via`, `bends` and `shape`, which are kept. Start from the current text read with `architecture_get_diagram_text` and change it; never write it from nothing. Removing an element line takes the element off the diagram and keeps the element; removing a connection line changes nothing, because a connection is drawn whenever both ends are on the diagram.
+
+Parameters: `project_id*` (uuid, in path), `diagram_id*` (uuid, in path), `text*` (string, in body)
+
+#### `architecture_apply_diagram_text` (write)
+
+Applies an edited block diagram text in one transaction, through each record's own rules: a refused change applies nothing. Preview the text first and show the person what it removes. The answer carries the new `version` and the text as it now reads, with the codes of new records. Needs the Architect role.
+
+Parameters: `project_id*` (uuid, in path), `diagram_id*` (uuid, in path), `version*` (integer, in body), `text*` (string, in body), `confirm_removals` (boolean, in body)
+
+#### `architecture_get_state_machine_text` (read)
+
+The state machine diagram as text in the diagram text format, with its `version`; one line per record. Edit this text and send it to `preview_state_machine_text`, then `apply_state_machine_text`.
+
+Parameters: `project_id*` (uuid, in path), `diagram_id*` (uuid, in path)
+
+#### `architecture_preview_state_machine_text` (write)
+
+Checks an edited state machine diagram text without writing anything. It answers either the problems found, each with a line and column, or every change the text would make in order (create, update, remove), with the removals flagged (`requires_confirmation`). Needs the Architect role. The first line is the header `@diagram state`. One line per record: a state is `STE-001 "Name" entry=".." exit=".." do=".."`, indented two spaces inside its composite state; an initial, final or choice marker is `+start [initial]`; a transition is `STE-001 -> STE-002 : event [guard] / action`, with no code; a note is `note title=".." to=STE-001`. A line that starts with `+` creates a record, and other lines may name it as `+start`. A line states the whole record, so an optional attribute left out is emptied, except the layout attributes `via`, `bends` and `shape`, which are kept. Start from the current text read with `architecture_get_state_machine_text` and change it; never write it from nothing. Removing a state, transition or note line deletes it, which needs `confirm_removals`.
+
+Parameters: `project_id*` (uuid, in path), `diagram_id*` (uuid, in path), `text*` (string, in body)
+
+#### `architecture_apply_state_machine_text` (write)
+
+Applies an edited state machine diagram text in one transaction, through each record's own rules: a refused change applies nothing. Preview the text first and show the person what it removes. The answer carries the new `version` and the text as it now reads, with the codes of new records. Needs the Architect role.
+
+Parameters: `project_id*` (uuid, in path), `diagram_id*` (uuid, in path), `version*` (integer, in body), `text*` (string, in body), `confirm_removals` (boolean, in body)
 
 #### `architecture_get_boundary_coverage_report` (read)
 
