@@ -66,6 +66,9 @@ import { StateMachineAddMenu } from "./StateMachineAddMenu";
 import { StateMachineSettingsButton } from "./StateMachineSettingsButton";
 import { diffStateMachineFields, valuesFromStateMachine } from "./stateMachineFieldValues";
 import { StateMachineFormModal } from "./StateMachineFormModal";
+import { arrangeStateMachine, stateRoutesSet } from "./arrangeStateMachine";
+import { AutoArrangeMenu } from "./AutoArrangeMenu";
+import { centreOf, type ArrangeDirection } from "./diagramArrange";
 import { DiagramExportMenu } from "./DiagramExportMenu";
 import { useDiagramExport } from "./useDiagramExport";
 import {
@@ -145,6 +148,8 @@ export function StateMachineEditorPage() {
   const [focusTransition, setFocusTransition] = useState<{ id: string; field: TransitionFocusField } | null>(null);
   const [editingTransition, setEditingTransition] = useState<StateTransition | null>(null);
   const [editingDiagram, setEditingDiagram] = useState(false);
+  /** Where the view centres after an automatic arrangement (a new `key` each time, so the same place is centred again). */
+  const [arrangeCenter, setArrangeCenter] = useState<{ x: number; y: number; key: number } | null>(null);
   const [elements, setElements] = useState<ArchitectureElement[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
@@ -477,6 +482,15 @@ export function StateMachineEditorPage() {
 
   const { lifecycle, menuRows } = architectureLifecycle(diagram.status, diagram.allowed_status_moves, moveTo);
 
+  /** Arranges the states automatically as one undo step and brings the arranged drawing into view. */
+  function arrangeDiagram(direction: ArrangeDirection) {
+    if (!model) return;
+    const next = arrangeStateMachine(model, layout, direction);
+    editor.edit(() => next);
+    const centre = centreOf(next.boxes);
+    if (centre) setArrangeCenter({ ...centre, key: (arrangeCenter?.key ?? 0) + 1 });
+  }
+
   const toolbar = (
     <div className="row" role="toolbar" aria-label="State machine diagram editing" style={{ alignItems: "center", gap: "var(--space-2)" }}>
       <EditHistoryButtons editable={editable} canUndo={editor.canUndo} canRedo={editor.canRedo} undo={editor.undo} redo={editor.redo} />
@@ -490,6 +504,7 @@ export function StateMachineEditorPage() {
         disabled={!editable || editor.saving} onAdd={(kind) => void addState(kind, null)}
         onAddNote={() => addNoteAt(nextFreeSpot(layout, { width: NOTE_WIDTH, height: NOTE_HEIGHT }))}
       />
+      <AutoArrangeMenu disabled={!editable || editor.saving || !model} routesSet={stateRoutesSet(layout)} onArrange={arrangeDiagram} />
       <DiagramExportMenu disabled={exporting} onExport={(kind) => void exportDiagram(kind)} />
       {tab === "drawing" && <NoteModeToggle on={placingNote} onChange={chooseNoteMode} disabled={!editable} />}
       {tab === "drawing" && <CommentModeToggle on={commentLayer.commentMode} onChange={chooseCommentMode} />}
@@ -602,7 +617,7 @@ export function StateMachineEditorPage() {
                 readOnly={!editable} resizable fitMaxZoom={1} showViewToggle={false} selected={selection}
                 // A note just placed from Note mode must not lose its selection when the same click clears it on the canvas.
                 onSelect={(next) => { if (next !== null || !placingNote) { setSelection(next); setFocusNoteKey(null); } }}
-                {...commentLayer.canvasProps} {...snap.canvasProps} {...attachPoints.canvasProps} lineHops={diagram?.line_hops ?? false}
+                {...commentLayer.canvasProps} {...snap.canvasProps} {...attachPoints.canvasProps} lineHops={diagram?.line_hops ?? false} centerOn={arrangeCenter ?? commentLayer.canvasProps.centerOn}
                 onNodesMove={(moves) => editor.edit((l) => moveStates(l, moves, markerOffsets(model.states, l)))}
                 onNodesResize={(changes) => editor.edit((l) => resizeStates(l, changes))}
                 onEdgeAnchorChange={(edgeId, change) => editor.edit((l) => setTransitionPoints(l, edgeId, change))}

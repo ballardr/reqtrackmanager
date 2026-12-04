@@ -84,6 +84,9 @@ import { DiagramCommentsPanel } from "./DiagramCommentsPanel";
 import { blockPinDescriber, pinAnchorOf, pinPlaceOf } from "./diagramComments";
 import { DiagramFormModal } from "./DiagramFormModal";
 import { DiagramAddMenu } from "./DiagramAddMenu";
+import { arrangeBlockDiagram, blockRoutesSet } from "./arrangeBlockDiagram";
+import { AutoArrangeMenu } from "./AutoArrangeMenu";
+import { centreOf, type ArrangeDirection } from "./diagramArrange";
 import { DiagramOutline } from "./DiagramOutline";
 import { lineEndsOf } from "../../components/graphLineAnchors";
 import { DiagramSelectionPanel, type ElementEditorReference } from "./DiagramSelectionPanel";
@@ -175,6 +178,8 @@ export function DiagramEditorPage() {
   const formatCode = useRecordCode();
   const [canManageTypes, setCanManageTypes] = useState(false);
   const [leaveForSetup, setLeaveForSetup] = useState(false);
+  /** Where the view centres after an automatic arrangement (a new `key` each time, so the same place is centred again). */
+  const [arrangeCenter, setArrangeCenter] = useState<{ x: number; y: number; key: number } | null>(null);
   const [editingConnection, setEditingConnection] = useState<ArchitectureConnection | null>(null);
   const [connectionFormError, setConnectionFormError] = useState<string | null>(null);
 
@@ -795,6 +800,16 @@ export function DiagramEditorPage() {
     else void openInside(box.elementId);
   };
 
+  /** Arranges the boxes automatically as one undo step and brings the arranged drawing into view. */
+  function arrangeDiagram(direction: ArrangeDirection) {
+    const next = arrangeBlockDiagram(layout, resolved.edges, resolved.hidden, direction);
+    editor.edit(() => next);
+    const centre = centreOf([
+      ...next.boxes.filter((b) => !resolved.hidden.has(b.elementId)).map((b) => ({ x: b.x, y: b.y, ...boxFrame(b) })), ...next.boundaries,
+    ]);
+    if (centre) setArrangeCenter({ ...centre, key: (arrangeCenter?.key ?? 0) + 1 });
+  }
+
   const toolbar = (
     <div className="row" role="toolbar" aria-label="Diagram editing" style={{ alignItems: "center", gap: "var(--space-2)" }}>
       <EditHistoryButtons editable={editable} canUndo={editor.canUndo} canRedo={editor.canRedo} undo={editor.undo} redo={editor.redo} />
@@ -812,6 +827,7 @@ export function DiagramEditorPage() {
         onAddOuter={addOuter}
         onSetup={canManageTypes ? () => (dirty ? setLeaveForSetup(true) : navigate(SETUP_PATH(projectId))) : undefined}
       />
+      <AutoArrangeMenu disabled={!editable || editor.saving} routesSet={blockRoutesSet(layout)} onArrange={arrangeDiagram} />
       <DiagramExportMenu disabled={exporting} onExport={(kind) => void exportDiagram(kind)} />
       {tab === "drawing" && <NoteModeToggle on={placingNote} onChange={chooseNoteMode} disabled={!editable} />}
       {tab === "drawing" && <CommentModeToggle on={commentLayer.commentMode} onChange={chooseCommentMode} />}
@@ -935,7 +951,7 @@ export function DiagramEditorPage() {
             <div ref={setCanvasBox}>
             <GraphCanvas
               nodes={nodes} edges={edges} leaders={leaders} ariaLabel={`Diagram ${diagram.name}`} height={canvasHeight}
-              readOnly={!editable} resizable fitMaxZoom={1} showViewToggle={false} selected={selection} {...commentLayer.canvasProps} {...snap.canvasProps} {...attachPoints.canvasProps} lineHops={diagram.line_hops} centerOn={selectCenter ?? commentLayer.canvasProps.centerOn}
+              readOnly={!editable} resizable fitMaxZoom={1} showViewToggle={false} selected={selection} {...commentLayer.canvasProps} {...snap.canvasProps} {...attachPoints.canvasProps} lineHops={diagram.line_hops} centerOn={arrangeCenter ?? selectCenter ?? commentLayer.canvasProps.centerOn}
               // A note just placed from Note mode must not lose its selection when the same click clears it on the canvas.
               onSelect={(next) => { if (next !== null || !placingNote) { setSelection(next); setFocusNew(null); } }}
               onCanvasClick={(at) => {

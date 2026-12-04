@@ -19,6 +19,7 @@ import {
 import { DiagramEditorPage } from "./DiagramEditorPage";
 import type { ConnectionType } from "./types";
 import { chooseMenuRow } from "../../testing/menuTree";
+import { expectTextRows } from "../../testing/menuRows";
 
 const BASE = `/api/v1/projects/${PROJECT_ID}/modules/architecture`;
 const ELEMENTS = [
@@ -2240,5 +2241,74 @@ export const ALoopDrawnOnABoxStoresNoAnchor: Story = {
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${BASE}/connections`, expect.objectContaining({ source_element_id: "el-1", target_element_id: "el-1" })));
     await new Promise((resolve) => setTimeout(resolve, 400));
     await expect(savedAnchors()).toBeUndefined();
+  },
+};
+
+
+/** The box's top-left corner on the screen. */
+const cornerOf = (el: Element) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top }; };
+
+/** Auto arrange, top to bottom, puts Orders below Gateway as one undo step; Undo returns to the saved layout. */
+export const AutoArrangeIsOneUndoStep: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const gateway = await canvas.findByLabelText("Gateway, node");
+    const orders = await canvas.findByLabelText("Orders, node");
+    await settled(canvasElement);
+    await expect(Math.abs(cornerOf(orders).y - cornerOf(gateway).y)).toBeLessThan(2);
+    await userEvent.click(canvas.getByRole("button", { name: "Auto arrange" }));
+    const menu = await within(document.body).findByRole("menu", { name: "Auto arrange direction" });
+    await expectTextRows(menu, 2);
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Top to bottom" }));
+    // No route was set, so no confirmation is asked.
+    await expect(within(document.body).queryByRole("dialog")).not.toBeInTheDocument();
+    await waitFor(() => expect(cornerOf(orders).y).toBeGreaterThan(cornerOf(gateway).y + 40));
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Save diagram" })).toBeEnabled());
+    await userEvent.click(canvas.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(Math.abs(cornerOf(orders).y - cornerOf(gateway).y)).toBeLessThan(2));
+    await expect(canvas.getByRole("button", { name: "Save diagram" })).toBeDisabled();
+  },
+};
+
+/** A line with a chosen attach point asks before Auto arrange returns it to Automatic; Cancel leaves everything as it was. */
+export const AutoArrangeAsksBeforeDiscardingARoute: Story = {
+  beforeEach: () => {
+    mockArchitectureReads({
+      elements: ELEMENTS,
+      diagramView: buildDiagramView({
+        anchors: [{ source_element_id: "el-1", target_element_id: "el-2", connection_id: null, source_point: "bottom", target_point: null, points: [], line_shape: null }],
+      }),
+    });
+    spyOn(api, "put").mockResolvedValue(buildDiagram({ version: 4 }) as never);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText("Gateway, node");
+    await userEvent.click(canvas.getByRole("button", { name: "Auto arrange" }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Left to right" }));
+    const dialog = await within(document.body).findByRole("dialog", { name: "Arrange automatically?" });
+    await expect(dialog).toHaveTextContent("1 line has attach points or vertices you set");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await expect(canvas.getByRole("button", { name: "Save diagram" })).toBeDisabled();
+    await userEvent.click(canvas.getByRole("button", { name: "Auto arrange" }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Left to right" }));
+    await userEvent.click(within(await within(document.body).findByRole("dialog", { name: "Arrange automatically?" })).getByRole("button", { name: "Arrange" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save diagram" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(
+      `${BASE}/diagrams/dgm-1/layout`,
+      expect.objectContaining({ anchors: [] }),
+    ));
+  },
+};
+
+/** A person who cannot edit the diagram has no usable Auto arrange. */
+export const AutoArrangeIsUnavailableWhenTheDiagramIsReadOnly: Story = {
+  beforeEach: () => {
+    mockArchitectureReads({ elements: ELEMENTS, diagramView: buildDiagramView({ diagram: buildDiagram({ is_archived: true }) }) });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText("Gateway, node");
+    await expect(canvas.getByRole("button", { name: "Auto arrange" })).toBeDisabled();
   },
 };

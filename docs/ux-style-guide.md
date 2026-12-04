@@ -1269,6 +1269,15 @@ A card that shows the selected item of a canvas (the diagram editors' Selection 
 - **Not part of the row:** the card's own lists and fields (ports, attach points, components, a note's fields) keep their controls; a per-row action inside a table (Edit one connection) is an `IconAction` too.
 - **Every action stays reachable.** Each icon is a focusable control with an accessible name, and every pointer action keeps its keyboard route ([Pattern: graph canvas](#pattern-graph-canvas-nodes-and-connections)).
 
+## Pattern: auto arrange
+
+Both diagram editors place their boxes automatically from one toolbar menu, `AutoArrangeMenu` (`modules/architecture/AutoArrangeMenu.tsx`): **Auto arrange** with the rows **Left to right** and **Top to bottom**.
+
+- **One engine.** `diagramArrange.ts` (`@dagrejs/dagre`, in the browser) arranges each containment level innermost first and sizes a container to its content; `arrangeBlockDiagram` and `arrangeStateMachine` map each editor's layout to it and back, and `diagramArrangeNotes` moves notes. A new diagram type reuses the engine and the menu; it never carries its own layout code.
+- **One undo step, stored only on Save.** The arrangement is an ordinary edit of the layout: Undo returns to the earlier arrangement and Save is enabled by it.
+- **Routes return to Automatic, with a confirmation only when something is set.** Attach points and vertices of lines and note leaders belong to the earlier arrangement. When any were chosen, a primary-tone `ConfirmDialog` names how many first; with none, the arrangement runs at once.
+- **Unavailable, never hidden, when the diagram is read-only,** like the other editing controls of the toolbar.
+
 ## Pattern: return to where you came from
 
 A record page opened from another record's page (a state machine diagram opened from a block on a block diagram) offers a way back that does not depend on browser history.

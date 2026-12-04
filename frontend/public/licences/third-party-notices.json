@@ -3243,6 +3243,38 @@
   },
   {
    "components": [
+    "frontend"
+   ],
+   "direct": true,
+   "ecosystem": "npm",
+   "licence": "MIT",
+   "licence_source": "metadata",
+   "link": "https://www.npmjs.com/package/@dagrejs/dagre/v/3.1.4",
+   "name": "@dagrejs/dagre",
+   "review": "none",
+   "texts": [
+    "6a349742a6cb"
+   ],
+   "version": "3.1.4"
+  },
+  {
+   "components": [
+    "frontend"
+   ],
+   "direct": false,
+   "ecosystem": "npm",
+   "licence": "MIT",
+   "licence_source": "metadata",
+   "link": "https://www.npmjs.com/package/@dagrejs/graphlib/v/4.0.8",
+   "name": "@dagrejs/graphlib",
+   "review": "none",
+   "texts": [
+    "6a349742a6cb"
+   ],
+   "version": "4.0.8"
+  },
+  {
+   "components": [
     "docs"
    ],
    "direct": false,
@@ -15789,13 +15821,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/katex/v/0.18.11",
+   "link": "https://www.npmjs.com/package/katex/v/0.19.1",
    "name": "katex",
    "review": "none",
    "texts": [
     "766ccc1f306c"
    ],
-   "version": "0.18.11"
+   "version": "0.19.1"
   },
   {
    "components": [
@@ -24851,13 +24883,13 @@
    "ecosystem": "python",
    "licence": "Apache-2.0",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/cyclopts/5.6.0/",
+   "link": "https://pypi.org/project/cyclopts/5.7.2/",
    "name": "cyclopts",
    "review": "none",
    "texts": [
     "f14b20048c12"
    ],
-   "version": "5.6.0"
+   "version": "5.7.2"
   },
   {
    "components": [
@@ -25111,13 +25143,13 @@
    "ecosystem": "python",
    "licence": "BSD-3-Clause",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/httpcore2/2.17.0/",
+   "link": "https://pypi.org/project/httpcore2/2.17.1/",
    "name": "httpcore2",
    "review": "none",
    "texts": [
     "c4df125c807b"
    ],
-   "version": "2.17.0"
+   "version": "2.17.1"
   },
   {
    "components": [
@@ -25193,13 +25225,13 @@
    "ecosystem": "python",
    "licence": "BSD-3-Clause",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/httpx2/2.17.0/",
+   "link": "https://pypi.org/project/httpx2/2.17.1/",
    "name": "httpx2",
    "review": "none",
    "texts": [
     "7e7d6dbaf7fe"
    ],
-   "version": "2.17.0"
+   "version": "2.17.1"
   },
   {
    "components": [
@@ -25873,8 +25905,7 @@
   },
   {
    "components": [
-    "backend",
-    "mcp-server"
+    "backend"
    ],
    "direct": true,
    "ecosystem": "python",
@@ -25887,6 +25918,22 @@
     "eb355a753e02"
    ],
    "version": "2.16.3"
+  },
+  {
+   "components": [
+    "mcp-server"
+   ],
+   "direct": false,
+   "ecosystem": "python",
+   "licence": "MIT",
+   "licence_source": "metadata",
+   "link": "https://pypi.org/project/pydantic-settings/2.16.4/",
+   "name": "pydantic-settings",
+   "review": "none",
+   "texts": [
+    "eb355a753e02"
+   ],
+   "version": "2.16.4"
   },
   {
    "components": [
@@ -26697,13 +26744,13 @@
    "ecosystem": "python",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/uncalled-for/0.6.3/",
+   "link": "https://pypi.org/project/uncalled-for/0.6.4/",
    "name": "uncalled-for",
    "review": "none",
    "texts": [
     "62e55653f657"
    ],
-   "version": "0.6.3"
+   "version": "0.6.4"
   },
   {
    "components": [

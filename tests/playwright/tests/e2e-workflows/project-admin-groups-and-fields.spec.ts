@@ -174,9 +174,11 @@ test.describe("project admin: custom fields, groups, and terminology", () => {
       const panel = await openProjectGroupPanel(page, memberGroupName);
       await panel.getByPlaceholder("Type a name to add, or an email to invite…").fill(PERSONAS.memberAlphaBeta.name);
       await page.getByText(PERSONAS.memberAlphaBeta.email).click();
-      await expect(panel.getByText(PERSONAS.memberAlphaBeta.name)).toBeVisible();
+      // The member's name also appears in the panel's history, so the member list's own row is the one asserted.
+      const memberItem = panel.locator("li", { hasText: PERSONAS.memberAlphaBeta.email });
+      await expect(memberItem).toBeVisible();
 
-      const removeButton = panel.locator("li", { hasText: PERSONAS.memberAlphaBeta.email }).getByRole("button");
+      const removeButton = memberItem.getByRole("button");
       await removeButton.click();
       await expect(panel.getByText(PERSONAS.memberAlphaBeta.email)).toHaveCount(0);
       await page.getByRole("button", { name: "Close" }).click();

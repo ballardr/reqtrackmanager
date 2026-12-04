@@ -19,6 +19,7 @@ export function ConfirmDialog({
   onCancel,
   requireTypedText,
   confirmDisabled,
+  confirmTone = "danger",
 }: {
   title: string;
   message: ReactNode;
@@ -29,6 +30,9 @@ export function ConfirmDialog({
   /** Extra gate on the confirm button, alongside `requireTypedText`, for a `message` that embeds its own required
    * input (a "reason for change" on a confirm that submits a change request). */
   confirmDisabled?: boolean;
+  /** The confirm button's style: `danger` (default) for a delete or archive, `primary` for a change that is not destructive
+   * (an undoable rearrangement that discards settings). */
+  confirmTone?: "danger" | "primary";
 }) {
   const [typed, setTyped] = useState("");
   const blocked = (requireTypedText !== undefined && typed !== requireTypedText) || !!confirmDisabled;
@@ -53,7 +57,7 @@ export function ConfirmDialog({
           <button className="btn" onClick={onCancel}>
             {strings.common.cancel}
           </button>
-          <button className="btn btn-danger" onClick={onConfirm} disabled={blocked}>
+          <button className={`btn ${confirmTone === "primary" ? "btn-primary" : "btn-danger"}`} onClick={onConfirm} disabled={blocked}>
             {confirmLabel}
           </button>
         </div>

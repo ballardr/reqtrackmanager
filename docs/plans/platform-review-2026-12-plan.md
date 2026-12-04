@@ -6,7 +6,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 
 ## Status / Resume Here
 
-15 / 28 phases complete.
+16 / 28 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
@@ -25,7 +25,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 | 9 | MCP: stages, workflows and component phases | Includes the approval gate on stage moves | [x] |
 | 10 | MCP: actions and ordering; stage reorder | | [x] |
 | 11 | Diagrams: drawn anchors are kept | | [x] |
-| 12 | Diagrams: automatic placement | | [ ] |
+| 12 | Diagrams: automatic placement | | [x] |
 | 13 | Diagrams: text format, parser and API | Grammar signed off by the User first | [ ] |
 | 14 | Diagrams: text editor and MCP tools | | [ ] |
 | 15 | Diagrams: Mermaid import | | [ ] |
@@ -379,6 +379,7 @@ Every phase: tests as listed, plus the standing checklist.
 - **Outcome:** an **Auto arrange** button on both editors.
 - **Scope:** lay out each containment level from the innermost outwards, sizing parents to fit; direction left-to-right or top-down; line anchors and vertices return to Automatic (a confirmation only if any were set); notes move with what they point at; boundary boxes stay on their edge; one undo step; stored only on Save.
 - **Tests:** pure layout tests (no overlap, containment, stable result for the same input); Storybook with long text (`expectStressStable` where it applies); Playwright.
+- **Built:** `diagramArrange.ts` (engine, dagre per connected group, containers innermost first), `diagramArrangeNotes.ts`, `arrangeBlockDiagram.ts` and `arrangeStateMachine.ts` (the two mappings), `AutoArrangeMenu.tsx` (toolbar menu and confirmation, `ConfirmDialog` gains `confirmTone`). A block diagram arranges flat (its boxes are never nested on the canvas); boundary boxes go to the leading or trailing edge by shape. See `docs/decisions.md`, "Platform review December 2026, Phase 12".
 
 ### 13. Diagrams: text format, parser and API
 

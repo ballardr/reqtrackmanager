@@ -16,6 +16,7 @@ import {
 } from "./architectureFixtures";
 import { StateMachineEditorPage } from "./StateMachineEditorPage";
 import { chooseMenuRow } from "../../testing/menuTree";
+import { expectTextRows } from "../../testing/menuRows";
 
 const BASE = `/api/v1/projects/${PROJECT_ID}/modules/architecture`;
 const MACHINE = `${BASE}/state-machine-diagrams/smd-1`;
@@ -1425,5 +1426,55 @@ export const ALoopDrawnOnAStateStoresNoEnds: Story = {
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${MACHINE}/transitions`, expect.objectContaining({ source_state_id: "ste-2", target_state_id: "ste-2" })));
     await new Promise((resolve) => setTimeout(resolve, 400));
     await expect(savedTransitions()).toBeUndefined();
+  },
+};
+
+
+/** The box's top-left corner on the screen. */
+const cornerOf = (el: Element) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top }; };
+
+/** Auto arrange, top to bottom, stacks Idle above Running as one undo step; Undo returns to the saved layout. */
+export const AutoArrangeIsOneUndoStep: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const idle = await canvas.findByLabelText("Idle, node");
+    const running = await canvas.findByLabelText("Running, node");
+    await settled(canvasElement);
+    await expect(Math.abs(cornerOf(running).y - cornerOf(idle).y)).toBeLessThan(2);
+    await userEvent.click(canvas.getByRole("button", { name: "Auto arrange" }));
+    const menu = await within(document.body).findByRole("menu", { name: "Auto arrange direction" });
+    await expectTextRows(menu, 2);
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Top to bottom" }));
+    await expect(within(document.body).queryByRole("dialog")).not.toBeInTheDocument();
+    await waitFor(() => expect(cornerOf(running).y).toBeGreaterThan(cornerOf(idle).y + 40));
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Save diagram" })).toBeEnabled());
+    await userEvent.click(canvas.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(Math.abs(cornerOf(running).y - cornerOf(idle).y)).toBeLessThan(2));
+    await expect(canvas.getByRole("button", { name: "Save diagram" })).toBeDisabled();
+  },
+};
+
+/** A transition with a chosen attach point asks before Auto arrange returns it to Automatic, and the save sends it cleared. */
+export const AutoArrangeAsksBeforeDiscardingARoute: Story = {
+  beforeEach: () => {
+    const base = buildStateMachineModel();
+    mockArchitectureReads({
+      elements: [buildElement()],
+      stateMachineModel: { ...base, transitions: base.transitions.map((t) => (t.id === "trn-1" ? { ...t, source_point: "bottom" as const } : t)) },
+    });
+    spyOn(api, "put").mockResolvedValue(buildStateMachine({ version: 6 }) as never);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText("Idle, node");
+    await userEvent.click(canvas.getByRole("button", { name: "Auto arrange" }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Left to right" }));
+    const dialog = await within(document.body).findByRole("dialog", { name: "Arrange automatically?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Arrange" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save diagram" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(
+      `${MACHINE}/layout`,
+      expect.objectContaining({ transitions: expect.arrayContaining([expect.objectContaining({ id: "trn-1", source_point: null, target_point: null, points: [] })]) }),
+    ));
   },
 };
