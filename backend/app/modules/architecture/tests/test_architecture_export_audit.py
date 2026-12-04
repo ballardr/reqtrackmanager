@@ -47,6 +47,8 @@ def test_every_file_the_module_downloads_writes_one_export_event(client, admin_t
         (f"{base}/diagrams/{diagram['id']}/mermaid", "architecture_diagram", "mermaid"),
         (f"{base}/state-machine-diagrams/{machine['id']}/svg", "architecture_state_machine_diagram", "svg"),
         (f"{base}/state-machine-diagrams/{machine['id']}/mermaid", "architecture_state_machine_diagram", "mermaid"),
+        (f"{base}/diagrams/{diagram['id']}/text", "architecture_diagram", "text"),
+        (f"{base}/state-machine-diagrams/{machine['id']}/text", "architecture_state_machine_diagram", "text"),
     ]
     for url, _type, _fmt in downloads:
         resp = client.get(url, headers=auth_headers(token))

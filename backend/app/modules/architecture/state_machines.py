@@ -752,6 +752,31 @@ def save_layout(
     return diagram
 
 
+def save_notes(
+    db: Session, project: Any, actor: User, diagram_id: uuid.UUID, version: int, notes: Sequence[NoteIn],
+) -> ArchitectureStateMachineDiagram:
+    """Replaces the diagram's notes with the whole list given (a note left out is deleted, one without an id is created),
+    leaving states and transitions alone. The caller commits.
+
+    Raises:
+        RuleError: 404 if absent, 409 on a stale `version`, 400 for a leader that points outside the diagram.
+    """
+    diagram = get_state_machine(db, Viewer.of_user(actor, project), project.id, diagram_id, lock=True)
+    _check_version(diagram, version)
+    states = {s.id for s in states_of(db, diagram.id)}
+    transitions = {t.id for t in transitions_of(db, diagram.id)}
+    changed = sync_notes(
+        db, notes, machine_notes_of(db, diagram.id),
+        lambda: ArchitectureDiagramNote(id=uuid.uuid4(), state_machine_diagram_id=diagram.id),
+        lambda wanted, stored: _check_note_leaders(wanted, stored, states, transitions),
+    )
+    if changed:
+        diagram.version += 1
+        db.flush()
+        _audit_machine(db, diagram.id, "layout_saved", actor, project.id, changed=changed)
+    return diagram
+
+
 # --- Reading ---------------------------------------------------------------
 
 

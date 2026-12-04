@@ -6,7 +6,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 
 ## Status / Resume Here
 
-16 / 28 phases complete.
+17 / 28 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
@@ -26,7 +26,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 | 10 | MCP: actions and ordering; stage reorder | | [x] |
 | 11 | Diagrams: drawn anchors are kept | | [x] |
 | 12 | Diagrams: automatic placement | | [x] |
-| 13 | Diagrams: text format, parser and API | Grammar signed off by the User first | [ ] |
+| 13 | Diagrams: text format, parser and API | Grammar signed off by the User first | [x] |
 | 14 | Diagrams: text editor and MCP tools | | [ ] |
 | 15 | Diagrams: Mermaid import | | [ ] |
 | 16 | Diagrams: peek panel | | [ ] |
@@ -386,7 +386,7 @@ Every phase: tests as listed, plus the standing checklist.
 - **Why:** typing and bulk editing are faster than drawing, and text can be reviewed, pasted and produced by an AI.
 - **Risk addressed:** a text edit silently deleting or duplicating records.
 - **Outcome:** a lossless text view with preview before apply.
-- **Sign-off first:** the grammar and the removal rules go to the User before any code. Sketch:
+- **Sign-off first:** the grammar and the removal rules went to the User before any code (signed off 2026-12-04: route attributes optional and kept when left out, nesting by indentation plus `parent=`, an unknown type is an error, header settings, notes and descriptions in the text). The reference is `docs/diagram-text-format.md`. Sketch:
 
 ```text
 @diagram block
@@ -420,6 +420,7 @@ STE-001 -> STE-002 : start [ready] / log
 - Transitions have no code: match on ends, event, guard and action, then on ends where only one fits, so an edit does not delete and recreate (which would lose its comments).
 - Server endpoints: format, preview, apply. Apply quotes the diagram `version`, goes through each record's own create and update paths (roles, audit) and is one transaction.
 - **Tests:** `parse(format(x)) == x`; every drawable field is in the grammar or listed as excluded; permissions; stale version; limits on size and line count.
+- **Built:** `diagram_text_syntax.py` (line model, writer), `diagram_text_parser.py`, `diagram_text_block.py` and `diagram_text_state.py` (read and plan), `diagram_text_common.py`, `diagram_text_fields.py` (every column carried or left out with a reason), `diagram_text_routes.py` (`GET .../text`, `POST .../text/preview` and `.../apply` for `/diagrams/{id}` and `/state-machine-diagrams/{id}`); `diagrams.set_connection_route`, `diagrams.save_notes` and `state_machines.save_notes` are new entry points. See `docs/decisions.md`, "Platform review December 2026, Phase 13".
 
 ### 14. Diagrams: text editor and MCP tools
 
