@@ -486,6 +486,7 @@ export function DiagramEditorPage() {
 
   const editable = !diagram.is_archived;
   const elementTypes = reference.elementTypes;
+  const mermaidTypes = { elements: elementTypes.map((t) => t.name), connections: reference.connectionTypes.map((t) => t.name) };
 
   /** Stores a pending layout before an action that writes to the model; false when it could not be stored. */
   async function ensureSaved(): Promise<boolean> {
@@ -1025,7 +1026,7 @@ export function DiagramEditorPage() {
       {tab === "text" && (
         <div className="stack" {...tabPanelProps("diagram-editor", "text")}>
           <DiagramTextPanel
-            api={textApi} kind="block" editable={editable} draft={textTab.draft} onDraftChange={textTab.setDraft}
+            api={textApi} kind="block" mermaidTypes={mermaidTypes} editable={editable} draft={textTab.draft} onDraftChange={textTab.setDraft}
             onApplied={() => { void editor.reload(true); void reloadModelLists(); }}
           />
         </div>

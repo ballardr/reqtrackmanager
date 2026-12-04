@@ -7,9 +7,10 @@ import { stressText, expectStressStable } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
 import { withToast } from "../../testing/storybook-helpers";
 import { buildDiagramText, buildDiagramTextPreview } from "./architectureFixtures";
+import { requiredCaptions } from "../../testing/requiredMarkers";
 import { appliedSummary, previewSummary, type DiagramTextDraft } from "./diagramTextModel";
 import { DiagramTextPanel } from "./DiagramTextPanel";
-import type { DiagramTextApi, DiagramTextApplied, DiagramTextChange } from "./types";
+import type { DiagramTextApi, DiagramTextApplied, DiagramTextChange, MermaidImportResult, MermaidTypeChoices } from "./types";
 
 const meta: Meta<typeof DiagramTextPanel> = {
   title: "Modules/Architecture/DiagramTextPanel",
@@ -28,14 +29,29 @@ function fakeApi(overrides: Partial<DiagramTextApi> = {}): DiagramTextApi {
     apply: fn(async (): Promise<DiagramTextApplied> => ({
       version: 4, kind: "block", changes: [], counts: { "create:element": 1 }, text: "@diagram block\nELM-001 \"Gateway\" [Service]\nELM-003 \"Cache\" [Service]\n",
     })),
+    importMermaid: fn(async (): Promise<MermaidImportResult> => ({
+      kind: "block", text: `${buildDiagramText().text}# Imported from Mermaid\n+A "Gateway" [Service]\n`, first_line: 4, counts: { element: 1 }, findings: [],
+    })),
     ...overrides,
   };
 }
 
+const TYPES: MermaidTypeChoices = { elements: ["Service", "Database"], connections: ["REST API", "Bus"] };
+
 /** The page's part: it holds the draft across the panel's life. */
-function Host({ api, editable = true, onApplied = () => {} }: { api: DiagramTextApi; editable?: boolean; onApplied?: () => void }) {
+function Host({
+  api, editable = true, onApplied = () => {}, types = TYPES,
+}: { api: DiagramTextApi; editable?: boolean; onApplied?: () => void; types?: MermaidTypeChoices }) {
   const [draft, setDraft] = useState<DiagramTextDraft | null>(null);
-  return <DiagramTextPanel api={api} kind="block" editable={editable} draft={draft} onDraftChange={setDraft} onApplied={onApplied} />;
+  return <DiagramTextPanel api={api} kind="block" mermaidTypes={types} editable={editable} draft={draft} onDraftChange={setDraft} onApplied={onApplied} />;
+}
+
+/** Opens the Import from Mermaid dialog from the Text tab's actions menu. */
+async function openImport(canvas: ReturnType<typeof within>) {
+  await canvas.findByRole("textbox", { name: "Diagram text" });
+  await userEvent.click(canvas.getByRole("button", { name: "Diagram text actions" }));
+  await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Import from Mermaid…" }));
+  return within(await within(document.body).findByRole("dialog", { name: "Import from Mermaid" }));
 }
 
 const change = (overrides: Partial<DiagramTextChange> = {}): DiagramTextChange => ({
@@ -248,5 +264,97 @@ export const LongText: Story = {
     for (const button of await canvas.findAllByRole("button", { name: "Preview changes" })) await userEvent.click(button);
     await waitFor(() => expect(canvas.getAllByRole("list", { name: "Changes this text makes" })).toHaveLength(2));
     await expectStressStable(canvasElement);
+  },
+};
+
+/** A clean import adds its lines to the draft, closes the dialog and leaves the text to be previewed. */
+export const ImportFromMermaidAddsTheLinesToTheDraft: Story = {
+  render: () => <Host api={fakeApi()} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const dialog = await openImport(canvas);
+    await expect(requiredCaptions(document.body)).toEqual(["Mermaid text", "Element type"]);
+    await expect(dialog.getByRole("button", { name: "Convert" })).toBeDisabled();
+    await userEvent.type(dialog.getByRole("textbox", { name: "Mermaid text" }), "flowchart LR{enter}A[Gateway]");
+    await userEvent.click(dialog.getByRole("button", { name: "Convert" }));
+    await waitFor(() => expect(within(document.body).queryByRole("dialog", { name: "Import from Mermaid" })).toBeNull());
+    await expect((canvas.getByRole("textbox", { name: "Diagram text" }) as HTMLTextAreaElement).value).toContain("# Imported from Mermaid");
+    await expect(canvas.getByRole("button", { name: "Revert changes" })).toBeEnabled();
+    await expect(canvas.getByRole("button", { name: "Apply" })).toBeDisabled();
+  },
+};
+
+/** The chosen types and the draft are what the server is asked to convert with. */
+export const ImportSendsTheChosenTypesAndTheDraft: Story = {
+  render: () => {
+    const importMermaid = fn(async (): Promise<MermaidImportResult> => ({ kind: "block", text: "x", first_line: 1, counts: { element: 1 }, findings: [] }));
+    return <Host api={fakeApi({ importMermaid })} />;
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const dialog = await openImport(canvas);
+    await userEvent.type(dialog.getByRole("textbox", { name: "Mermaid text" }), "flowchart LR{enter}A --> B");
+    await userEvent.selectOptions(dialog.getByRole("combobox", { name: "Element type" }), "Database");
+    await userEvent.selectOptions(dialog.getByRole("combobox", { name: "Connection type" }), "Bus");
+    await userEvent.click(dialog.getByRole("button", { name: "Convert" }));
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+    await expect(canvas.getByRole("textbox", { name: "Diagram text" })).toHaveValue("x");
+  },
+};
+
+/** Statements that are not imported, and changes made to what was written, stay listed until the person is done. */
+export const ImportListsWhatWasNotImported: Story = {
+  render: () => (
+    <Host
+      api={fakeApi({
+        importMermaid: fn(async (): Promise<MermaidImportResult> => ({
+          kind: "block", text: "@diagram block\n# Imported from Mermaid\n", first_line: 2, counts: { element: 2, connection: 1 },
+          findings: [
+            { line: 3, kind: "unsupported", statement: "style A fill:#f00", message: "A style is not imported." },
+            { line: 4, kind: "unsupported", statement: "classDef x fill:#fff", message: "A class definition is not imported." },
+            { line: 2, kind: "adjusted", statement: "A(a) --> B((b))", message: "Node outlines are not imported." },
+          ],
+        })),
+      })}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const dialog = await openImport(canvas);
+    await userEvent.type(dialog.getByRole("textbox", { name: "Mermaid text" }), "flowchart LR{enter}A --> B");
+    await userEvent.click(dialog.getByRole("button", { name: "Convert" }));
+    await expect(await dialog.findByText("2 statements not imported")).toBeInTheDocument();
+    await expect(dialog.getByText("1 change to what was written")).toBeInTheDocument();
+    await expect(dialog.getByRole("status")).toHaveTextContent("Added 2 elements and 1 connection to the text from line 2.");
+    await expect(dialog.getByText("Line 3: A style is not imported.")).toBeInTheDocument();
+    // The draft already holds the lines; Done closes the list.
+    await expect(canvas.getByRole("textbox", { name: "Diagram text" })).toHaveValue("@diagram block\n# Imported from Mermaid\n");
+    await userEvent.click(dialog.getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+  },
+};
+
+/** A source the server cannot read is explained in the dialog and the draft is left as it was. */
+export const AnImportThatCannotBeReadSaysWhy: Story = {
+  render: () => (
+    <Host api={fakeApi({ importMermaid: fn(async () => { throw new ApiError(422, "The Mermaid text must start with a flowchart or state diagram header."); }) })} />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const dialog = await openImport(canvas);
+    await userEvent.type(dialog.getByRole("textbox", { name: "Mermaid text" }), "sequenceDiagram");
+    await userEvent.click(dialog.getByRole("button", { name: "Convert" }));
+    await expect(await dialog.findByText(/must start with a flowchart or state diagram header/)).toBeInTheDocument();
+    await expect(canvas.getByRole("textbox", { name: "Diagram text" })).toHaveValue(buildDiagramText().text);
+  },
+};
+
+/** An archived diagram offers no import. */
+export const AnArchivedDiagramOffersNoImport: Story = {
+  render: () => <Host api={fakeApi()} editable={false} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("textbox", { name: "Diagram text" });
+    await expect(canvas.queryByRole("button", { name: "Diagram text actions" })).toBeNull();
   },
 };

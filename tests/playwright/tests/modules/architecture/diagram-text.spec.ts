@@ -127,4 +127,67 @@ test.describe("Diagram text", () => {
     await expect(page.getByText(/Text applied: .*deleted/)).toBeVisible();
     await expect(textbox(page)).not.toHaveValue(/Running/);
   });
+
+  test("a pasted Mermaid flowchart is converted, its unread statements are listed, and it is previewed and applied like any text", async ({ page }) => {
+    const { suffix, elements } = await openBlockDiagram(page, "TextMermaid");
+    await page.getByRole("tab", { name: "Text" }).click();
+    await expect(textbox(page)).toHaveValue(new RegExp(`Alpha ${suffix}`));
+
+    await page.getByRole("button", { name: "Diagram text actions" }).click();
+    await page.getByRole("menuitem", { name: "Import from Mermaid…" }).click();
+    const dialog = page.getByRole("dialog", { name: "Import from Mermaid" });
+    await expect(dialog.getByRole("button", { name: "Convert" })).toBeDisabled();
+    await dialog.getByRole("textbox", { name: "Mermaid text" }).fill(
+      `flowchart LR\n  G["Gateway ${suffix}"] -->|Uplink| R(Router ${suffix})\n  style G fill:#f00\n`,
+    );
+    await dialog.getByRole("button", { name: "Convert" }).click();
+
+    // Every statement that is not imported is listed, and the draft already holds the new lines.
+    await expect(dialog.getByRole("list", { name: "1 statement not imported" })).toContainText("style G fill:#f00");
+    await expect(dialog.getByRole("status")).toContainText("Added 2 elements and 1 connection");
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await expect(textbox(page)).toHaveValue(/# Imported from Mermaid/);
+
+    await page.getByRole("button", { name: "Preview changes" }).click();
+    await expect(page.getByText(/This text will create 2 elements, 2 placements, 1 connection/)).toBeVisible();
+    await page.getByRole("button", { name: "Apply" }).click();
+    await expect(page.getByText(/Text applied: created 2 elements, 2 placements, 1 connection/)).toBeVisible();
+    const names = (await elements()).map((e) => e.name);
+    expect(names).toContain(`Gateway ${suffix}`);
+    expect(names).toContain(`Router ${suffix}`);
+  });
+
+  test("a Mermaid state diagram becomes states and transitions, and another kind is refused with a reason", async ({ page }) => {
+    const { suffix, project, adminHeaders } = await setUpOrg(page, "TextMermaidStates", true, "System Architecture");
+    const arch = `${API}/api/v1/projects/${project.id}/modules/architecture`;
+    const types = await (await page.request.get(`${arch}/element-types`, { headers: adminHeaders })).json();
+    const element = await (await page.request.post(`${arch}/elements`, {
+      headers: adminHeaders, data: { name: `Pump ${suffix}`, element_type_id: types[0].id, activate: true },
+    })).json();
+    const machine = await (await page.request.post(`${arch}/state-machine-diagrams`, {
+      headers: adminHeaders, data: { name: `Modes ${suffix}`, element_id: element.id },
+    })).json();
+    await page.goto(`/projects/${project.id}/modules/architecture/state-machine-diagrams/${machine.id}`);
+    await page.getByRole("tab", { name: "Text" }).click();
+    await expect(textbox(page)).toHaveValue(/@diagram state/);
+
+    await page.getByRole("button", { name: "Diagram text actions" }).click();
+    await page.getByRole("menuitem", { name: "Import from Mermaid…" }).click();
+    const dialog = page.getByRole("dialog", { name: "Import from Mermaid" });
+    await dialog.getByRole("textbox", { name: "Mermaid text" }).fill("flowchart LR\n  A --> B\n");
+    await dialog.getByRole("button", { name: "Convert" }).click();
+    await expect(dialog).toContainText("A flowchart imports into a block diagram");
+
+    await dialog.getByRole("textbox", { name: "Mermaid text" }).fill(
+      "stateDiagram-v2\n  [*] --> Idle\n  Idle --> Running : go [ready] / spin\n  Running --> [*]\n",
+    );
+    await dialog.getByRole("button", { name: "Convert" }).click();
+    await expect(dialog).toBeHidden();
+    await page.getByRole("button", { name: "Preview changes" }).click();
+    await expect(page.getByText(/This text will create .*4 states/)).toBeVisible();
+    await page.getByRole("button", { name: "Apply" }).click();
+    await expect(page.getByText(/Text applied: created/)).toBeVisible();
+    await expect(textbox(page)).toHaveValue(/STE-\d+ "Running"/);
+    await expect(textbox(page)).toHaveValue(/go \[ready\] \/ spin/);
+  });
 });

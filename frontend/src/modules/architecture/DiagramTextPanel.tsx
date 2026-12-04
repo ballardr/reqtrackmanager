@@ -14,11 +14,13 @@
  * - The server is the only judge of the text (one planner for Preview and Apply), so this component never parses it.
  * - The draft lives in the page, not here, so leaving the tab and coming back shows the same text and its stored base.
  * - The page saves or discards unsaved drawing changes before this tab opens, so a stored text never races a pending layout.
+ * - Import from Mermaid only adds lines to the draft (`MermaidImportDialog`); like any edit it is stored by Preview and Apply.
  *
- * Dependencies: `DiagramTextApi` (block or state machine calls), `TextProblemList`, `ConfirmDialog`.
+ * Dependencies: `DiagramTextApi` (block or state machine calls), `TextProblemList`, `ConfirmDialog`, `MermaidImportDialog`.
  */
 import { useEffect, useRef, useState } from "react";
 
+import { ActionMenu } from "../../components/ActionMenu";
 import { AutoGrowTextarea } from "../../components/AutoGrowTextarea";
 import { Badge } from "../../components/Badge";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -32,7 +34,12 @@ import { ARCHITECTURE_HELP } from "./help";
 import {
   actionLabel, appliedSummary, isDraftChanged, previewSummary, problemRows, removals, type DiagramTextDraft,
 } from "./diagramTextModel";
-import { DIAGRAM_TEXT_ACTION_TONE, DIAGRAM_TEXT_RECORD_LABEL, type DiagramTextApi, type DiagramTextPreview } from "./types";
+import { importSummary } from "./mermaidImportModel";
+import { MermaidImportDialog } from "./MermaidImportDialog";
+import {
+  DIAGRAM_TEXT_ACTION_TONE, DIAGRAM_TEXT_RECORD_LABEL, type DiagramTextApi, type DiagramTextPreview, type MermaidImportResult,
+  type MermaidTypeChoices,
+} from "./types";
 import { isStaleVersion } from "./useStateMachineEditor";
 
 /** The most lines the text box shows before it scrolls. */
@@ -47,16 +54,18 @@ interface CheckedPreview {
 /**
  * @param api The text calls of this diagram.
  * @param kind Which diagram kind, which chooses the help text.
+ * @param mermaidTypes The element and connection type names a pasted flowchart can become (a block diagram); omitted for a state machine diagram.
  * @param editable False for an archived diagram: the text is shown read-only.
  * @param draft The text being edited, or null before it is read.
  * @param onDraftChange Sets the draft (the page keeps it across tabs); null clears it.
  * @param onApplied Called after an apply is stored, so the page reads the diagram again.
  */
 export function DiagramTextPanel({
-  api, kind, editable, draft, onDraftChange, onApplied,
+  api, kind, mermaidTypes, editable, draft, onDraftChange, onApplied,
 }: {
   api: DiagramTextApi;
   kind: "block" | "state";
+  mermaidTypes?: MermaidTypeChoices;
   editable: boolean;
   draft: DiagramTextDraft | null;
   onDraftChange: (draft: DiagramTextDraft | null) => void;
@@ -71,6 +80,7 @@ export function DiagramTextPanel({
   const [stale, setStale] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [replacing, setReplacing] = useState(false);
+  const [importing, setImporting] = useState(false);
   const hasDraft = draft !== null;
 
   useEffect(() => {
@@ -135,6 +145,13 @@ export function DiagramTextPanel({
     }
   }
 
+  function imported(result: MermaidImportResult) {
+    if (!draft) return;
+    onDraftChange({ ...draft, text: result.text });
+    setError(null);
+    showToast(importSummary(result));
+  }
+
   function revert() {
     if (!draft) return;
     onDraftChange({ ...draft, text: draft.base });
@@ -165,6 +182,12 @@ export function DiagramTextPanel({
           {busy === "apply" ? "Applying…" : "Apply"}
         </button>
         <button type="button" className="btn" disabled={!changed || busy !== null} onClick={revert}>Revert changes</button>
+        {editable && (
+          <ActionMenu
+            triggerLabel="Diagram text actions" disabled={busy !== null}
+            items={[{ label: "Import from Mermaid…", onSelect: () => setImporting(true) }]}
+          />
+        )}
       </div>
 
       {stale && (
@@ -246,6 +269,9 @@ export function DiagramTextPanel({
           }
           onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); void runApply(); }}
         />
+      )}
+      {importing && (
+        <MermaidImportDialog api={api} text={draft.text} types={mermaidTypes} onImported={imported} onClose={() => setImporting(false)} />
       )}
       {replacing && (
         <ConfirmDialog

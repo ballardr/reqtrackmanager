@@ -1280,9 +1280,42 @@ export interface DiagramTextApplied {
   text: string;
 }
 
+/** What `POST .../text/mermaid/parse` takes: the pasted Mermaid, the text being edited and, for a flowchart, the types it becomes. */
+export interface MermaidImportRequest {
+  mermaid: string;
+  text: string;
+  element_type?: string | null;
+  connection_type?: string | null;
+}
+
+/** A Mermaid statement that is not imported (`unsupported`) or is imported in another form (`adjusted`). */
+export interface MermaidImportFinding {
+  line: number;
+  kind: "unsupported" | "adjusted";
+  statement: string;
+  message: string;
+}
+
+/** What the import answers: the diagram text with the imported lines added, where they start, what they create and the findings. */
+export interface MermaidImportResult {
+  kind: "block" | "state";
+  text: string;
+  first_line: number;
+  counts: Record<string, number>;
+  findings: MermaidImportFinding[];
+}
+
+/** The type names a flowchart can become, from the project's vocabularies. */
+export interface MermaidTypeChoices {
+  elements: string[];
+  connections: string[];
+}
+
 /** The calls the Text tab makes for one diagram; the block and the state machine diagram each supply their own. */
 export interface DiagramTextApi {
   read: () => Promise<DiagramTextFormat>;
   preview: (text: string) => Promise<DiagramTextPreview>;
   apply: (version: number, text: string, confirmRemovals: boolean) => Promise<DiagramTextApplied>;
+  /** Turns pasted Mermaid into diagram text; nothing is stored. */
+  importMermaid: (request: MermaidImportRequest) => Promise<MermaidImportResult>;
 }

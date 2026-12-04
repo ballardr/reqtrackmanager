@@ -62,6 +62,7 @@ import type {
   DiagramTextApplied,
   DiagramTextFormat,
   DiagramTextPreview,
+  MermaidImportResult,
   StateFieldValues,
   StateKind,
   StateLayoutValues,
@@ -331,6 +332,7 @@ function diagramTextCalls(url: string): DiagramTextApi {
     read: () => api.get<DiagramTextFormat>(url),
     preview: (text) => api.post<DiagramTextPreview>(`${url}/preview`, { text }),
     apply: (version, text, confirmRemovals) => api.post<DiagramTextApplied>(`${url}/apply`, { version, text, confirm_removals: confirmRemovals }),
+    importMermaid: (request) => api.post<MermaidImportResult>(`${url}/mermaid/parse`, request),
   };
 }
 

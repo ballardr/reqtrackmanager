@@ -87,11 +87,38 @@ Both under `/api/v1/projects/{project_id}/modules/architecture`, for `/diagrams/
 - **Limits:** 500,000 characters, 5,000 lines, 60,000 characters in a line. The text is never logged.
 - **Another owner's records** are read-only lines. An element the person cannot read is never revealed by its code: a code that names one reads as one that does not exist unless it is already on the diagram.
 
+## Mermaid import
+
+Pasted Mermaid becomes lines of this format, to be previewed and applied like any other text. It is one way: the diagram text never turns back into Mermaid except through the existing Mermaid export.
+
+```mermaid
+flowchart LR
+    P["Pasted Mermaid"] -->|"POST .../text/mermaid/parse"| C["Converted lines added to the draft"]
+    C --> F["Findings: what was not imported"]
+    C -->|"Preview changes"| V["Preview"]
+    V -->|"Apply"| D["Diagram and its records"]
+```
+
+| Mermaid | Becomes |
+| --- | --- |
+| `flowchart` or `graph` | A block diagram: a new element per node (a `subgraph` is an element that holds the nodes written inside it) and a new connection per arrow |
+| `stateDiagram-v2` | A state machine diagram: new states, a start or end marker per block, transitions, notes |
+| Another diagram kind, or a kind that does not match the diagram being edited | Refused with a reason (422) |
+
+- **Types.** Mermaid outlines carry no type, so the person chooses the element type for every node and the connection type for every arrow. An arrow label that ends in a connection type's name (`Bus · CAN`, as the Mermaid export writes) gives that type and its protocol; any other label is the connection's name.
+- **Labels.** `<br/>` splits lines (the first is the name, the rest the element's note), entity codes (`#quot;`, `#35;`) are decoded, markup is removed and a record code that heads a label (written by the Mermaid export) is dropped, because the system numbers new records.
+- **State statements.** `id : entry / x`, `exit / x` and `do / x` set the state's actions and any other `id : text` its description; a label is read as `event [guard] / action`, the action after a slash set apart by space.
+- **The lines are added at the end of the text being edited**, after a `# Imported from Mermaid` comment, never replacing it (a line missing from a text is a removal). Handles avoid the ones the text already uses.
+- **Nothing is dropped silently.** Every statement that is not read is listed with its line and a reason (`unsupported`): styles, classes and class definitions, links and clicks, accessibility text, front matter and directives, invisible links, extended node properties, edge ids, concurrency separators, a statement that cannot be read, a statement over 10,000 characters. A change to what was written is listed once per kind with its first line (`adjusted`): node outlines, line styles and end marks, markup removed, codes dropped. A comment (`%%`) and the layout direction are not content and are not listed.
+- **Safe to read.** The source is read as data by bounded scans in the backend: no script runs and no Mermaid runtime is used. It is limited to 200,000 characters and 5,000 lines, is never logged or audited, and the result is subject to the text limits above.
+- **Endpoint:** `POST .../text/mermaid/parse` on `/diagrams/{id}` and `/state-machine-diagrams/{id}`, with the diagram manage right. Body: `mermaid`, `text` (the draft), and for a flowchart `element_type` and `connection_type` (names the project may use). Answer: `text` (the draft with the lines added), `first_line`, `counts` and `findings`. It writes nothing.
+
 ## Where it is used
 
 | Caller | Does |
 | --- | --- |
 | **Text** tab of the block and the state machine editor | A monospace text box with the stored text. **Preview changes** lists problems (each row jumps to its line) or every change in order; **Apply** is available only for a clean, current preview, asks for confirmation when it lists deletions, and reads the diagram again. The text being edited is kept when the person changes tab, and an unsaved drawing is saved or discarded before the tab opens |
+| **Import from Mermaid…** in the Text tab's actions menu | A dialog to paste Mermaid and choose the types; the converted lines are added to the draft, and a list of what was not imported stays open until the person is done |
 | MCP tools `architecture_get_diagram_text`, `preview_diagram_text`, `apply_diagram_text` and the `state_machine` set | Read the text with its `version`, check an edited text, apply it with `version` and `confirm_removals`. A preview is a `POST`, so a deployment that disables MCP writes does not offer it |
 
 ```mermaid
@@ -101,4 +128,4 @@ flowchart LR
     E --> D["Diagram and its records"]
 ```
 
-Files: `backend/app/modules/architecture/diagram_text_syntax.py` (line model and writer), `diagram_text_parser.py`, `diagram_text_block.py`, `diagram_text_state.py`, `diagram_text_common.py`, `diagram_text_fields.py`, `diagram_text_routes.py`, `mcp_tools.py`; `frontend/src/modules/architecture/DiagramTextPanel.tsx`, `useDiagramTextTab.tsx`, `diagramTextModel.ts`, `DrawingChangesDialog.tsx`.
+Files: `backend/app/modules/architecture/diagram_text_syntax.py` (line model and writer), `diagram_text_parser.py`, `diagram_text_block.py`, `diagram_text_state.py`, `diagram_text_common.py`, `diagram_text_fields.py`, `diagram_text_routes.py`, `mcp_tools.py`, `mermaid_import.py`, `mermaid_import_common.py`, `mermaid_import_flow.py`, `mermaid_import_state.py`, `mermaid_import_routes.py`; `frontend/src/modules/architecture/DiagramTextPanel.tsx`, `useDiagramTextTab.tsx`, `diagramTextModel.ts`, `DrawingChangesDialog.tsx`, `MermaidImportDialog.tsx`, `mermaidImportModel.ts`.
