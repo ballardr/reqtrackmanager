@@ -1,13 +1,13 @@
 /**
  * Module: modules/architecture/mermaidImportModel
  *
- * The pure wording of the Mermaid import: the one-line summary of what an import added to the text, and the findings split by
+ * The pure wording of the Mermaid import: the one-line summary of what an import added to the text, and the notices split by
  * kind for the result list.
  *
  * Design: no state and no calls, so the wording is tested apart from the dialog. The counts come from the server, keyed by the
  * record kind (`element`, `connection`, `state`, `transition`, `note`).
  */
-import type { MermaidImportFinding, MermaidImportResult } from "./types";
+import type { MermaidImportNotice, MermaidImportResult } from "./types";
 
 const RECORD_WORD: Record<string, [string, string]> = {
   element: ["element", "elements"],
@@ -33,16 +33,16 @@ export function importSummary(result: Pick<MermaidImportResult, "counts" | "firs
   return `Added ${things(result.counts)} to the text from line ${result.first_line}. Preview the changes to check them.`;
 }
 
-/** @param findings What the import reported. @returns The statements not imported, then the ones imported in another form. */
-export function splitFindings(findings: readonly MermaidImportFinding[]): { unsupported: MermaidImportFinding[]; adjusted: MermaidImportFinding[] } {
+/** @param notices What the import reported. @returns The statements not imported, then the ones imported in another form. */
+export function splitNotices(notices: readonly MermaidImportNotice[]): { unsupported: MermaidImportNotice[]; adjusted: MermaidImportNotice[] } {
   return {
-    unsupported: findings.filter((finding) => finding.kind === "unsupported"),
-    adjusted: findings.filter((finding) => finding.kind === "adjusted"),
+    unsupported: notices.filter((notice) => notice.kind === "unsupported"),
+    adjusted: notices.filter((notice) => notice.kind === "adjusted"),
   };
 }
 
-/** @param count How many findings. @param kind Which kind. @returns "2 statements not imported" or "1 change to what was written". */
-export function findingHeading(count: number, kind: MermaidImportFinding["kind"]): string {
+/** @param count How many notices. @param kind Which kind. @returns "2 statements not imported" or "1 change to what was written". */
+export function noticeHeading(count: number, kind: MermaidImportNotice["kind"]): string {
   if (kind === "unsupported") return count === 1 ? "1 statement not imported" : `${count} statements not imported`;
   return count === 1 ? "1 change to what was written" : `${count} changes to what was written`;
 }

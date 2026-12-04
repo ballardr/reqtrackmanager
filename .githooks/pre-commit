@@ -62,7 +62,16 @@ fi
 # A registered record type needs a lifecycle or a stated reason; see backend/scripts/check_governed_records.py. `--staged` checks only
 # the modules that own a staged file (every type when the registry or a core registration file is staged). It needs the backend
 # dependencies, so it uses the repository virtualenv when there is one and skips with a note otherwise; CI runs the full check.
-if staged_matches '^backend/(app/modules/|app/services/lifecycles_core\.py|scripts/check_governed_records\.py)'; then
+# Booting the backend registry takes several seconds, so a commit under backend/app/modules/ runs it only when a changed line
+# can alter what is registered (a lifecycle, a reason, an artefact type or a module definition); a core registration file always runs it.
+GOVERNED_CORE='^backend/(app/services/lifecycles_core\.py|app/modules/registry\.py|scripts/check_governed_records\.py)$'
+GOVERNED_TERMS='LIFECYCLES|LifecycleDefinition|lifecycles|no_lifecycle|ModuleDefinition|artefact_types|ARTEFACT_TYPE|models_import_path'
+governed_registration_changed() {
+  # --no-renames: a rename shows as a delete and an add, so a moved registration file still matches.
+  git diff --cached --no-renames -U0 -- 'backend/app/modules/' |
+    grep -E '^[+-]' | grep -vE '^(\+\+\+|---)' | grep -qE "$GOVERNED_TERMS"
+}
+if staged_matches "$GOVERNED_CORE" || { staged_matches '^backend/app/modules/' && governed_registration_changed; }; then
   GOVERNED_PYTHON="$(git rev-parse --show-toplevel)/.venv/bin/python"
   [[ -x "$GOVERNED_PYTHON" ]] || GOVERNED_PYTHON=python3
   "$GOVERNED_PYTHON" "$(git rev-parse --show-toplevel)/backend/scripts/check_governed_records.py" --staged || {

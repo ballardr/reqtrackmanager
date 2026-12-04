@@ -1,12 +1,12 @@
 """
 Module: modules.architecture.mermaid_import_common
 
-What the two Mermaid readers (flowchart and state diagram) share: the statements of a Mermaid source, the findings a
+What the two Mermaid readers (flowchart and state diagram) share: the statements of a Mermaid source, the notices a
 reading reports, label decoding, and the handles given to the records the text will create.
 
 Responsibilities:
 - Split a source into statements with their source line, dropping comments and reporting front matter and directives.
-- Collect findings: each statement or part of one that is not imported (`unsupported`) and each change made to what was
+- Collect notices: each statement or part of one that is not imported (`unsupported`) and each change made to what was
   written (`adjusted`).
 - Decode a Mermaid label (line breaks, markup, entities) into plain text.
 - Allocate handles (`+name`) for new records that avoid the handles a text already uses.
@@ -66,7 +66,7 @@ class Statement:
 
 
 @dataclass(frozen=True)
-class Finding:
+class Notice:
     """Something the reader did not import as written.
 
     Attributes:
@@ -89,26 +89,26 @@ class Converted:
     Attributes:
         kind: `block` or `state`.
         lines: The lines of the diagram text the source describes, in order.
-        findings: Everything not imported as written.
+        notices: Everything not imported as written.
         counts: How many records of each kind the lines create (`element`, `connection`, `state`, `transition`, `note`).
     """
 
     kind: str
     lines: list[Line] = field(default_factory=list)
-    findings: list[Finding] = field(default_factory=list)
+    notices: list[Notice] = field(default_factory=list)
     counts: dict[str, int] = field(default_factory=dict)
 
 
 class Report:
-    """Collects the findings of one reading."""
+    """Collects the notices of one reading."""
 
     def __init__(self) -> None:
-        self.findings: list[Finding] = []
+        self.notices: list[Notice] = []
         self._once: set[str] = set()
 
     def add(self, kind: str, line: int, statement: str, message: str) -> None:
-        """Records a finding."""
-        self.findings.append(Finding(line, kind, shorten(statement), message))
+        """Records a notice."""
+        self.notices.append(Notice(line, kind, shorten(statement), message))
 
     def unsupported(self, line: int, statement: str, message: str) -> None:
         """Records a statement, or part of one, that is not imported."""
@@ -135,7 +135,7 @@ def split_statements(source: str, report: Report) -> list[Statement]:
 
     Args:
         source: The Mermaid text.
-        report: Receives the findings for front matter and directives.
+        report: Receives the notices for front matter and directives.
 
     Returns:
         The statements in source order.
@@ -199,7 +199,7 @@ def decode_label(raw: str, report: Report, line: int) -> list[str]:
     Args:
         raw: The text between the node's brackets, without quotes.
         report: Receives the adjustment for removed markup.
-        line: The source line, for the finding.
+        line: The source line, for the notice.
 
     Returns:
         The non-empty lines, each trimmed.

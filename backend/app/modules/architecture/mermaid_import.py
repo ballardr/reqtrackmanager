@@ -58,7 +58,7 @@ def convert_mermaid(
         connection_types: The names of the connection types the project may use.
 
     Returns:
-        The lines, the findings and the counts.
+        The lines, the notices and the counts.
 
     Raises:
         MermaidError: When the source is empty or too large, is not a flowchart or state diagram, does not match
@@ -86,7 +86,7 @@ def convert_mermaid(
             raise MermaidError("The state diagram has no states to import.")
     else:
         raise MermaidError(f"The Mermaid text must start with a flowchart or state diagram header. Supported: {SUPPORTED_KINDS}.")
-    converted.findings.sort(key=lambda finding: finding.line)
+    converted.notices.sort(key=lambda notice: notice.line)
     return converted
 
 

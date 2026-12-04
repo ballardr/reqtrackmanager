@@ -21,6 +21,7 @@
  * - Built on the shared `TreeView` shell and table styles; every row is a real button, so the outline is operable
  *   from the keyboard.
  */
+import { Eye } from "lucide-react";
 import { useState } from "react";
 
 import { CollapsibleSection } from "../../components/CollapsibleSection";
@@ -56,9 +57,11 @@ const ROUTE_LABEL: Record<ConnectionRow["route"], string> = { direct: "Direct", 
  * @param onSelect Selects an element, note or line.
  * @param stateMachinesOf The state machine diagrams that describe an element (the table's State machine diagrams column).
  * @param onOpenMachine Opens a state machine diagram from this diagram (the page asks before leaving unsaved changes).
+ * @param canPeek Whether an element has something inside to preview; absent, the table offers no preview.
+ * @param onPeek Opens the preview panel for an element.
  */
 export function DiagramOutline({
-  boxes, notes, boundaries, anchors, covered, edges, drawnEdgeIds, parents, hidden, descriptions, selection, onSelect, stateMachinesOf, onOpenMachine,
+  boxes, notes, boundaries, anchors, covered, edges, drawnEdgeIds, parents, hidden, descriptions, selection, onSelect, stateMachinesOf, onOpenMachine, canPeek, onPeek,
 }: {
   boxes: EditorBox[];
   anchors: DiagramAnchor[];
@@ -74,6 +77,8 @@ export function DiagramOutline({
   onSelect: (selection: GraphCanvasSelection) => void;
   stateMachinesOf: (elementId: string) => readonly ModelStateMachine[];
   onOpenMachine: (machine: ModelStateMachine) => void;
+  canPeek?: (elementId: string) => boolean;
+  onPeek?: (elementId: string) => void;
 }) {
   const formatCode = useRecordCode();
   /** The element's state machine diagrams as buttons, or a dash for none. */
@@ -90,6 +95,12 @@ export function DiagramOutline({
       </span>
     );
   };
+  /** A button that previews what is inside an element, or a dash when nothing is. */
+  const peekButton = (elementId: string, text: string) => (canPeek?.(elementId) ? (
+    <button type="button" className="btn btn-sm" onClick={() => onPeek?.(elementId)}>
+      <Eye aria-hidden="true" size={14} /> {text}
+    </button>
+  ) : "—");
   const tree = outlineTree(boxes, parents, hidden);
   const rows = connectionRows(edges, boxes, boundaries, anchors);
   const [elementView, setElementView] = useViewMode("architecture_outline_elements", "tree");
@@ -133,6 +144,7 @@ export function DiagramOutline({
                     <HelpHeader label="Parent" help={ARCHITECTURE_HELP.elementParent} />
                     <HelpHeader label="Display note" help={ARCHITECTURE_HELP.elementDisplayNote} />
                     <HelpHeader label="Description" help={ARCHITECTURE_HELP.elementDescription} />
+                    <HelpHeader label="Inside" help={ARCHITECTURE_HELP.outlinePreview} />
                     <HelpHeader label="State machine diagrams" help={ARCHITECTURE_HELP.outlineStateMachines} />
                   </tr>
                 </thead>
@@ -151,6 +163,7 @@ export function DiagramOutline({
                       <td>{row.parent ?? "—"}</td>
                       <td style={{ whiteSpace: "pre-line" }}>{row.box.locked ? "—" : row.box.display_note || "—"}</td>
                       <td>{row.box.locked ? "—" : markdownPlainText(descriptions.get(row.id) ?? "") || "—"}</td>
+                      <td>{row.box.locked ? "—" : peekButton(row.id, "Preview")}</td>
                       <td>{row.box.locked ? "—" : machineButtons(row.id)}</td>
                     </tr>
                   ))}
@@ -179,6 +192,7 @@ export function DiagramOutline({
                   {boxName(node.box)}
                   {!node.box.locked && <span className="text-muted"> · {node.box.element_type_name}</span>}
                 </button>
+                {!node.box.locked && canPeek?.(node.id) && peekButton(node.id, "Preview inside")}
                 {!node.box.locked && stateMachinesOf(node.id).length > 0 && machineButtons(node.id)}
               </span>
             )}

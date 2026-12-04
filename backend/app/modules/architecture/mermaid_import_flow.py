@@ -388,7 +388,7 @@ def convert_flowchart(
 
     Args:
         statements: The statements after the header.
-        report: Receives every finding.
+        report: Receives every notice.
         handles: Allocates the `+handle` of each new record.
         element_type: The type name every new element takes.
         connection_type: The type name every new connection takes unless its label names another.
@@ -443,4 +443,4 @@ def convert_flowchart(
             type_name=type_name, values=values,
         ))
         counts["connection"] += 1
-    return Converted("block", lines, report.findings, counts)
+    return Converted("block", lines, report.notices, counts)

@@ -6,7 +6,7 @@
  * reaches both.
  */
 import {
-  CircleMinus, CornerUpLeft, ExternalLink, Layers, MessageSquarePlus, Pencil, Trash2, Workflow, X,
+  CircleMinus, CornerUpLeft, ExternalLink, Eye, Layers, MessageSquarePlus, Pencil, Trash2, Workflow, X,
 } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -37,6 +37,8 @@ export const selectionAction = {
   open: (label: string, to: string): SelectionAction => ({ label, to, icon: <ExternalLink /> }),
   /** Opens an element's inside as a diagram. */
   inside: (label: string, onSelect: () => void): SelectionAction => ({ label, onSelect, icon: <Layers /> }),
+  /** Previews what is inside the selected element in the side panel, leaving the page and its unsaved changes as they are. */
+  peek: (label: string, onSelect: () => void): SelectionAction => ({ label, onSelect, icon: <Eye /> }),
   /** Opens a state machine diagram of the selected element (the caller asks before leaving unsaved changes). */
   stateMachine: (label: string, onSelect: () => void): SelectionAction => ({ label, onSelect, icon: <Workflow /> }),
   /** One of several state machine diagrams, offered in the overflow menu. */

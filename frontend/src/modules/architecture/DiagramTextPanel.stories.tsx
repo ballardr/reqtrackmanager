@@ -30,7 +30,7 @@ function fakeApi(overrides: Partial<DiagramTextApi> = {}): DiagramTextApi {
       version: 4, kind: "block", changes: [], counts: { "create:element": 1 }, text: "@diagram block\nELM-001 \"Gateway\" [Service]\nELM-003 \"Cache\" [Service]\n",
     })),
     importMermaid: fn(async (): Promise<MermaidImportResult> => ({
-      kind: "block", text: `${buildDiagramText().text}# Imported from Mermaid\n+A "Gateway" [Service]\n`, first_line: 4, counts: { element: 1 }, findings: [],
+      kind: "block", text: `${buildDiagramText().text}# Imported from Mermaid\n+A "Gateway" [Service]\n`, first_line: 4, counts: { element: 1 }, notices: [],
     })),
     ...overrides,
   };
@@ -287,7 +287,7 @@ export const ImportFromMermaidAddsTheLinesToTheDraft: Story = {
 /** The chosen types and the draft are what the server is asked to convert with. */
 export const ImportSendsTheChosenTypesAndTheDraft: Story = {
   render: () => {
-    const importMermaid = fn(async (): Promise<MermaidImportResult> => ({ kind: "block", text: "x", first_line: 1, counts: { element: 1 }, findings: [] }));
+    const importMermaid = fn(async (): Promise<MermaidImportResult> => ({ kind: "block", text: "x", first_line: 1, counts: { element: 1 }, notices: [] }));
     return <Host api={fakeApi({ importMermaid })} />;
   },
   play: async ({ canvasElement }) => {
@@ -309,7 +309,7 @@ export const ImportListsWhatWasNotImported: Story = {
       api={fakeApi({
         importMermaid: fn(async (): Promise<MermaidImportResult> => ({
           kind: "block", text: "@diagram block\n# Imported from Mermaid\n", first_line: 2, counts: { element: 2, connection: 1 },
-          findings: [
+          notices: [
             { line: 3, kind: "unsupported", statement: "style A fill:#f00", message: "A style is not imported." },
             { line: 4, kind: "unsupported", statement: "classDef x fill:#fff", message: "A class definition is not imported." },
             { line: 2, kind: "adjusted", statement: "A(a) --> B((b))", message: "Node outlines are not imported." },

@@ -7,7 +7,7 @@ The endpoints that turn pasted Mermaid text into diagram text, added to the modu
 
 Responsibilities:
 - Check the person may change the diagram, resolve the chosen element and connection types, run the reader and return the
-  text to preview: the current text with the imported lines added, the line they start on, counts and the findings.
+  text to preview: the current text with the imported lines added, the line they start on, counts and the notices.
 - Write nothing: the preview and apply routes of `diagram_text_routes` are the only writers.
 
 RBAC: the same as a text preview, the diagram manage atom, because the result is only useful to someone who can apply it. Every
@@ -16,7 +16,7 @@ lookup is scoped to the project in the URL.
 Design decisions:
 - The Mermaid text and the diagram text are never logged or audited (they can hold any record text); the apply that follows
   records its own counts.
-- A source that cannot be read at all answers 422 with a sentence; a source that is read answers 200 with its findings, so a
+- A source that cannot be read at all answers 422 with a sentence; a source that is read answers 200 with its notices, so a
   statement that is not imported is shown and never a reason to lose the rest.
 
 Dependencies: `mermaid_import`, `diagram_text_routes` (the targets), `diagram_text_common` (`TypeIndex`), `service`.
@@ -68,7 +68,7 @@ class MermaidImportIn(BaseModel):
     connection_type: str | None = Field(default=None, max_length=200)
 
 
-class MermaidFindingOut(BaseModel):
+class MermaidNoticeOut(BaseModel):
     """A statement or part of one that is not imported (`unsupported`), or a change made to what was written (`adjusted`)."""
 
     line: int
@@ -84,7 +84,7 @@ class MermaidImportOut(BaseModel):
     text: str
     first_line: int
     counts: dict[str, int]
-    findings: list[MermaidFindingOut]
+    notices: list[MermaidNoticeOut]
 
 
 def parse_mermaid(db: Session, project: Project, user: User, target: _Target, diagram_id: uuid.UUID, payload: MermaidImportIn) -> MermaidImportOut:
@@ -111,7 +111,7 @@ def parse_mermaid(db: Session, project: Project, user: User, target: _Target, di
         raise HTTPException(422, str(error)) from error
     return MermaidImportOut(
         kind=converted.kind, text=text, first_line=first_line, counts=converted.counts,
-        findings=[MermaidFindingOut(line=f.line, kind=f.kind, statement=f.statement, message=f.message) for f in converted.findings],
+        notices=[MermaidNoticeOut(line=f.line, kind=f.kind, statement=f.statement, message=f.message) for f in converted.notices],
     )
 
 
@@ -142,7 +142,7 @@ def add_mermaid_import_routes(router: APIRouter) -> None:
         ):
             """Turns pasted Mermaid text (a flowchart for a block diagram, a state diagram for a state machine diagram) into
             diagram text: the current text with the imported lines added. Every statement that is not imported is listed in
-            `findings`. Nothing is written; preview and apply the returned text as usual."""
+            `notices`. Nothing is written; preview and apply the returned text as usual."""
             return parse_mermaid(db, project_or_404(db, project_id), current_user, target, diagram_id, payload)
 
     register("/diagrams", BLOCK_TARGET, view_block)

@@ -12,7 +12,8 @@ import { useDialogGuard } from "./useDialogGuard";
  * too field-heavy for `Popover`. It has the same dialog chrome as `Modal` (portalled to `document.body`; Escape and the
  * close button close it, asking first when a form in it has unsaved changes, and a backdrop click closes it only when it
  * holds no form, see `useDialogGuard.tsx`; focus is trapped and restored, see `dialogA11y.ts`) but is anchored to the
- * right edge at full height, so the page underneath stays visible and in place.
+ * right edge at full height, so the page underneath stays visible and in place. `wide` suits read-only content that needs
+ * room, such as a diagram preview.
  */
 export function SidePanel({
   title,
@@ -20,6 +21,7 @@ export function SidePanel({
   children,
   dirty,
   dismissOnBackdrop,
+  wide,
 }: {
   title: string;
   /** Closes the panel (unmounts it); the guard calls it once nothing is unsaved or the discard is confirmed. */
@@ -29,6 +31,8 @@ export function SidePanel({
   dirty?: boolean;
   /** Overrides whether a backdrop click closes (default: only a panel with no form). */
   dismissOnBackdrop?: boolean;
+  /** Widens the panel (up to 760 px) for content that needs room; the default is 420 px. */
+  wide?: boolean;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const guard = useDialogGuard(onClose, dirty, dismissOnBackdrop);
@@ -59,7 +63,7 @@ export function SidePanel({
           onClick={(e) => e.stopPropagation()}
           style={{
             width: "100%",
-            maxWidth: 420,
+            maxWidth: wide ? 760 : 420,
             height: "100%",
             maxHeight: "100vh",
             borderRadius: 0,

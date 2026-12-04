@@ -227,7 +227,7 @@ def convert_state_diagram(statements: Sequence[Statement], report: Report, handl
 
     Args:
         statements: The statements after the header.
-        report: Receives every finding.
+        report: Receives every notice.
         handles: Allocates the `+handle` of each new record.
 
     Returns:
@@ -266,4 +266,4 @@ def convert_state_diagram(statements: Sequence[Statement], report: Report, handl
         if text.strip():
             lines.append(Line(number=0, kind="note", values={"text": text}, targets=(Ref(handle=keys[item.target]),)))
             counts["note"] += 1
-    return Converted("state", lines, report.findings, counts)
+    return Converted("state", lines, report.notices, counts)

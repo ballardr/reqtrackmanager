@@ -6,7 +6,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 
 ## Status / Resume Here
 
-19 / 28 phases complete.
+20 / 28 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
@@ -29,7 +29,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 | 13 | Diagrams: text format, parser and API | Grammar signed off by the User first | [x] |
 | 14 | Diagrams: text editor and MCP tools | | [x] |
 | 15 | Diagrams: Mermaid import | | [x] |
-| 16 | Diagrams: peek panel | | [ ] |
+| 16 | Diagrams: peek panel | | [x] |
 | 17 | Navigation: back links, project trail, switchers | | [ ] |
 | 18 | Wording: a workflow "phase" becomes "status" | Done before phases 7 and 9 | [ ] |
 | 19 | Delivery status: row controls keep their place and width | The calendar button moves and the dropdowns differ in width from row to row | [ ] |
@@ -438,7 +438,7 @@ STE-001 -> STE-002 : start [ready] / log
 - **Outcome:** paste `flowchart` or `stateDiagram-v2` and get text in our format for the normal preview.
 - **Scope:** one way; the person chooses default element and connection types; every unsupported statement is listed, never ignored silently; parse server-side with no script execution and no Mermaid runtime.
 - **Tests:** supported subset, rejected syntax, our own Mermaid export read back.
-- **Built:** `mermaid_import*.py` (a pure, bounded reader of `flowchart` and `stateDiagram-v2`; findings `unsupported` and `adjusted`) and `POST .../text/mermaid/parse`, which returns the draft with the converted lines added; **Import from Mermaid…** in the Text tab's actions menu (`MermaidImportDialog`). No MCP tool. See `docs/decisions.md`, "Platform review December 2026, Phase 15" and `docs/diagram-text-format.md`.
+- **Built:** `mermaid_import*.py` (a pure, bounded reader of `flowchart` and `stateDiagram-v2`; notices `unsupported` and `adjusted`) and `POST .../text/mermaid/parse`, which returns the draft with the converted lines added; **Import from Mermaid…** in the Text tab's actions menu (`MermaidImportDialog`). No MCP tool. See `docs/decisions.md`, "Platform review December 2026, Phase 15" and `docs/diagram-text-format.md`.
 
 ### 16. Diagrams: peek panel
 
@@ -447,6 +447,7 @@ STE-001 -> STE-002 : start [ready] / log
 - **Outcome:** a read-only preview of a block's inner diagram or state machine (D3).
 - **Scope:** shared side panel; opened from a badge on boxes that have something inside, the Selection card and the Outline, by keyboard too; a list when there is more than one; drill further with a back link; **Open** goes to the page; existing view permissions; double-click unchanged.
 - **Tests:** Storybook, Playwright, an unreadable inner element.
+- **Built:** `ModelElement.inner_diagrams` (the model lists each readable element's open diagrams of its inside, one query); `diagramPeek.ts` (choices, trail), `peekBadge.tsx`, `DiagramPeekViews.tsx` (read-only block and state machine drawings) and `DiagramPeekPanel.tsx` in a `wide` `SidePanel`; the badge, a **Preview inside** Selection card action and an Outline column open it, Open goes through the page's leave confirmation. The state machine badge is kept. See `docs/decisions.md`, "Platform review December 2026, Phase 16".
 
 ### 17. Navigation: back links, project trail, switchers
 

@@ -716,6 +716,13 @@ export interface ModelStateMachine {
   name: string;
 }
 
+/** A block diagram of an element's inside (its scope is the element), as a block links to it for a preview. */
+export interface ModelInnerDiagram {
+  id: string;
+  unique_code: string;
+  name: string;
+}
+
 /** An element as the editor needs it to draw a box and resolve lines; a `locked` one carries its code only. */
 export interface ModelElement {
   id: string;
@@ -732,6 +739,8 @@ export interface ModelElement {
   symbol_id: string | null;
   /** The open state machine diagrams describing the element (none for a locked element or when the caller may not read them). */
   state_machines: ModelStateMachine[];
+  /** The open block diagrams of the element's inside (none for a locked element). */
+  inner_diagrams: ModelInnerDiagram[];
 }
 
 /** A connection type's drawing attributes. */
@@ -1289,20 +1298,20 @@ export interface MermaidImportRequest {
 }
 
 /** A Mermaid statement that is not imported (`unsupported`) or is imported in another form (`adjusted`). */
-export interface MermaidImportFinding {
+export interface MermaidImportNotice {
   line: number;
   kind: "unsupported" | "adjusted";
   statement: string;
   message: string;
 }
 
-/** What the import answers: the diagram text with the imported lines added, where they start, what they create and the findings. */
+/** What the import answers: the diagram text with the imported lines added, where they start, what they create and the notices. */
 export interface MermaidImportResult {
   kind: "block" | "state";
   text: string;
   first_line: number;
   counts: Record<string, number>;
-  findings: MermaidImportFinding[];
+  notices: MermaidImportNotice[];
 }
 
 /** The type names a flowchart can become, from the project's vocabularies. */

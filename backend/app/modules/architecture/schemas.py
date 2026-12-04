@@ -1016,12 +1016,21 @@ class ModelStateMachine(BaseModel):
     name: str
 
 
+class ModelInnerDiagram(BaseModel):
+    """A block diagram of an element's inside (a diagram whose scope is the element), as a block links to it for a preview."""
+
+    id: UUID
+    unique_code: str
+    name: str
+
+
 class ModelElement(BaseModel):
     """An element as the editor needs it to draw a box and to resolve lines in the browser.
 
     A `locked` element is one the viewer cannot read: only its code is given, and its type, name and symbol are blank.
     `state_machines` lists the open state machine diagrams describing a readable element (empty when the caller may not
-    read state machine diagrams)."""
+    read state machine diagrams); `inner_diagrams` lists the open block diagrams of its inside.
+    """
 
     id: UUID
     unique_code: str
@@ -1036,6 +1045,7 @@ class ModelElement(BaseModel):
     color_dark: str | None
     symbol_id: UUID | None
     state_machines: list[ModelStateMachine] = Field(default_factory=list)
+    inner_diagrams: list[ModelInnerDiagram] = Field(default_factory=list)
 
 
 class ModelConnectionType(BaseModel):

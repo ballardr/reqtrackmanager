@@ -9,8 +9,8 @@ route test builds its own organisation."""
 from __future__ import annotations
 
 import shutil
-import time
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -37,18 +37,20 @@ REPO_ROOT = Path(__file__).resolve().parents[5]
 FLOWCHARTS = [
     "flowchart LR\n  A[Gateway] --> B(Router)\n  B -->|REST API| C{{Cloud}}\n  C -.-> D((Dot))\n  D ==> E[(Store)]\n",
     "graph TD\n  A --> B & C\n  B --- D\n  C --o D\n  D <--> A\n  A -- text --> E\n",
-    "flowchart TB\n  subgraph one [Edge]\n    A --> B\n    subgraph two [Inner]\n      C\n    end\n  end\n  X --> one\n  style A fill:#f00\n  classDef k fill:#fff\n  class B k\n",
+    "flowchart TB\n  subgraph one [Edge]\n    A --> B\n    subgraph two [Inner]\n      C\n    end\n  end\n  X --> one\n"
+    "  style A fill:#f00\n  classDef k fill:#fff\n  class B k\n",
     'flowchart LR\n  A["Quoted (label) ; with <br/>break"] --> B["#quot;x#quot; #35;1"]\n  B --> C>Flag]\n  C --> D[/Slant/]\n',
 ]
 STATE_DIAGRAMS = [
     "stateDiagram-v2\n  [*] --> Idle\n  Idle --> Running : go [ready] / spin\n  Running --> [*]\n",
-    "stateDiagram-v2\n  state \"Run mode\" as Run {\n    [*] --> Fast\n    Fast --> [*]\n  }\n  [*] --> Run\n  Idle : entry / init\n  Idle : a description\n  state Pick <<choice>>\n  Run --> Pick\n  Pick --> Idle\n",
+    "stateDiagram-v2\n  state \"Run mode\" as Run {\n    [*] --> Fast\n    Fast --> [*]\n  }\n  [*] --> Run\n"
+    "  Idle : entry / init\n  Idle : a description\n  state Pick <<choice>>\n  Run --> Pick\n  Pick --> Idle\n",
     "stateDiagram-v2\n  A --> B\n  note right of A : a note\n  note left of B\n    two\n    lines\n  end note\n  classDef k fill:#fff\n  class A k\n",
 ]
 
 
 def _flow(source: str, draft: str = "@diagram block\n", connection_type: str | None = "REST API"):
-    """The conversion of a flowchart, its merged text and findings."""
+    """The conversion of a flowchart, its merged text and notices."""
     converted = convert_mermaid(source, "block", draft, "Component", connection_type, TYPES)
     text, first = merge_text(draft, converted)
     return converted, text, first
@@ -72,8 +74,8 @@ def _reads(text: str) -> None:
 
 def _kinds(converted) -> dict[str, list[str]]:
     out: dict[str, list[str]] = {}
-    for finding in converted.findings:
-        out.setdefault(finding.kind, []).append(finding.message)
+    for notice in converted.notices:
+        out.setdefault(notice.kind, []).append(notice.message)
     return out
 
 
@@ -212,8 +214,8 @@ def test_the_imported_lines_follow_the_text_being_edited_and_start_at_their_comm
 ])
 def test_every_statement_that_is_not_read_is_listed_with_its_line_and_a_reason(statement, fragment):
     converted, _text, _ = _flow(f"flowchart LR\n  K --> L\n  {statement}\n")
-    found = [f for f in converted.findings if f.kind == "unsupported" and fragment.lower() in f.message.lower()]
-    assert found and found[0].line == 3, converted.findings
+    found = [f for f in converted.notices if f.kind == "unsupported" and fragment.lower() in f.message.lower()]
+    assert found and found[0].line == 3, converted.notices
     assert converted.counts["element"] >= 2
 
 
@@ -233,7 +235,7 @@ def test_adjustments_are_reported_once_each_with_their_first_line():
     converted, _text, _ = _flow(
         "flowchart LR\n  A(a) -.-> B((b))\n  C(c) ==> D(d)\n  E[<b>Bold</b>] --> F[ELM-001<br/>Named]\n",
     )
-    adjusted = [f for f in converted.findings if f.kind == "adjusted"]
+    adjusted = [f for f in converted.notices if f.kind == "adjusted"]
     assert sorted(f.message.split(" ")[0] for f in adjusted) == ["Line", "Node", "Text", "The"]
     assert {f.line for f in adjusted} == {2, 4}
 
@@ -266,13 +268,13 @@ def test_a_source_that_cannot_be_read_is_refused_with_a_reason(source, message):
 
 def test_a_very_long_statement_is_listed_and_not_read():
     converted, _text, _ = _flow("flowchart LR\n  A\n  B[" + "x" * 12_000 + "]\n")
-    assert any("longer than" in f.message for f in converted.findings)
+    assert any("longer than" in f.message for f in converted.notices)
 
 
 def test_hostile_text_costs_one_pass():
     source = "flowchart LR\n  K\n" + "A" + "-" * 9_000 + "\n" + "A[" * 3_000 + "\n" + ("A --> B " * 1_000) + "\n"
     converted, _text, _ = _flow(source)
-    assert converted.counts["element"] == 1 and len(converted.findings) >= 3
+    assert converted.counts["element"] == 1 and len(converted.notices) >= 3
 
 
 def test_hostile_input_of_every_shape_is_read_in_linear_time():
@@ -353,13 +355,13 @@ def test_a_fork_is_an_ordinary_state_and_says_so():
 ])
 def test_every_state_statement_that_is_not_read_is_listed(statement, fragment):
     converted, _text, _ = _state(f"stateDiagram-v2\n  K --> L\n  {statement}\n")
-    assert any(fragment.lower() in f.message.lower() and f.line == 3 for f in converted.findings if f.kind == "unsupported"), converted.findings
+    assert any(fragment.lower() in f.message.lower() and f.line == 3 for f in converted.notices if f.kind == "unsupported"), converted.notices
 
 
 def test_an_unclosed_note_keeps_what_was_read_and_is_listed():
     converted, text, _ = _state("stateDiagram-v2\n  A --> B\n  note right of A\n    kept\n")
     assert 'note text="kept" to=+A' in text
-    assert any("not closed" in f.message for f in converted.findings)
+    assert any("not closed" in f.message for f in converted.notices)
 
 
 def test_a_state_diagram_without_states_is_refused():
@@ -401,7 +403,7 @@ def test_a_flowchart_is_converted_previewed_and_applied_like_any_text(client, ad
     })
     assert body["kind"] == "block" and body["counts"] == {"element": 2, "connection": 1}
     assert body["text"].startswith(before["text"]) and body["text"].splitlines()[body["first_line"] - 1] == "# Imported from Mermaid"
-    assert {f["kind"] for f in body["findings"]} == {"unsupported", "adjusted"}
+    assert {f["kind"] for f in body["notices"]} == {"unsupported", "adjusted"}
     assert _names(client, token, pid) == []  # converting stores nothing
 
     preview = client.post(_text_url(pid, diagram["id"], "/preview"), json={"text": body["text"]}, headers=auth_headers(token)).json()
@@ -453,7 +455,7 @@ def test_the_mermaid_export_of_a_diagram_reads_back_as_the_same_elements_and_con
         "mermaid": mermaid, "text": _current_text(client, token, pid, target["id"])["text"], "element_type": "Component",
         "connection_type": "REST API",
     })
-    assert not [f for f in body["findings"] if f["kind"] == "unsupported"], body["findings"]
+    assert not [f for f in body["notices"] if f["kind"] == "unsupported"], body["notices"]
     assert body["counts"] == {"element": 3, "connection": 2}
     document = parse_text(body["text"]).document
     assert sorted(line.name or "" for line in document.lines if line.kind == "element") == ["Cloud", "Firewall", "Sensor"]
@@ -474,7 +476,7 @@ def test_the_state_machine_mermaid_export_reads_back_as_the_same_states_and_tran
     body = _parse(client, token, pid, other["id"], {
         "mermaid": mermaid, "text": _current_text(client, token, pid, other["id"], state=True)["text"],
     }, state=True)
-    assert not [f for f in body["findings"] if f["kind"] == "unsupported"], body["findings"]
+    assert not [f for f in body["notices"] if f["kind"] == "unsupported"], body["notices"]
     document = parse_text(body["text"]).document
     names = [line.name for line in document.lines if line.kind == "state" and line.name]
     assert names == ["Running"] and document.lines[-1].kind == "transition"

@@ -9,6 +9,8 @@ Responsibilities:
   connection end), their parents, the project's live connections and the connection types.
 - Resolve each toggle to the elements and connections it switches off, by the same rule matching `build_view`
   uses, so the browser only combines plain ids and never evaluates a rule.
+- List, for each readable element, the open state machine diagrams that describe it and the open block diagrams of
+  its inside, each in one bulk read, so the editor can offer a preview of what is inside a block.
 - Apply visibility: an element the viewer cannot read is a locked entry carrying its code only, and a
   connection to it comes from `records.connection_outs`, which blanks the locked end.
 
@@ -52,6 +54,7 @@ from app.modules.architecture.schemas import (
     DiagramModel,
     ModelConnectionType,
     ModelElement,
+    ModelInnerDiagram,
     ModelRealisation,
     ModelStateMachine,
     ModelToggleMembers,
@@ -111,10 +114,11 @@ def build_model(
     })
 
     described = _state_machines(db, project_id, readable) if machines else {}
+    inside = _inner_diagrams(db, project_id, readable)
 
     return DiagramModel(
         elements=[
-            _model_element(e, i in readable, element_types, symbols, viewer, described.get(i, [])) for i, e in sorted(
+            _model_element(e, i in readable, element_types, symbols, viewer, described.get(i, []), inside.get(i, [])) for i, e in sorted(
                 elements.items(), key=lambda item: item[1].unique_code,
             )
         ],
@@ -165,6 +169,34 @@ def _state_machines(db: Session, project_id: uuid.UUID, element_ids: set[uuid.UU
     return found
 
 
+def _inner_diagrams(db: Session, project_id: uuid.UUID, element_ids: set[uuid.UUID]) -> dict[uuid.UUID, list[ModelInnerDiagram]]:
+    """The open block diagrams of the project whose scope is each of `element_ids` (a readable element), by code.
+
+    Args:
+        db: Session.
+        project_id: The diagram's project (a diagram of another project is never listed).
+        element_ids: The elements the viewer can read.
+
+    Returns:
+        `{element id: [block diagram, ...]}` for the elements that have one; one query however many elements.
+    """
+    if not element_ids:
+        return {}
+    found: dict[uuid.UUID, list[ModelInnerDiagram]] = {}
+    for inner in db.scalars(
+        select(ArchitectureDiagram).where(
+            ArchitectureDiagram.project_id == project_id,
+            ArchitectureDiagram.scope_element_id.in_(element_ids),
+            ArchitectureDiagram.is_archived.is_(False),
+        ).order_by(ArchitectureDiagram.unique_code)
+    ):
+        if inner.scope_element_id is not None:
+            found.setdefault(inner.scope_element_id, []).append(
+                ModelInnerDiagram(id=inner.id, unique_code=inner.unique_code, name=inner.name)
+            )
+    return found
+
+
 def _drawn_symbol(element: ArchitectureElement, element_types: dict[uuid.UUID, ArchitectureElementType]) -> uuid.UUID | None:
     """The symbol an element is drawn with: its own, else its type's."""
     kind = element_types.get(element.element_type_id)
@@ -173,7 +205,7 @@ def _drawn_symbol(element: ArchitectureElement, element_types: dict[uuid.UUID, A
 
 def _model_element(
     element: ArchitectureElement, is_readable: bool, element_types: dict[uuid.UUID, ArchitectureElementType],
-    symbols: set[uuid.UUID], viewer: Viewer, machines: list[ModelStateMachine],
+    symbols: set[uuid.UUID], viewer: Viewer, machines: list[ModelStateMachine], inside: list[ModelInnerDiagram],
 ) -> ModelElement:
     """One element as the editor needs it.
 
@@ -184,6 +216,7 @@ def _model_element(
         symbols: The symbol ids the viewer may read.
         viewer: Who is reading, to tell an element shared from another owner.
         machines: The state machine diagrams describing the element (ignored for an unreadable one).
+        inside: The block diagrams of the element's inside (ignored for an unreadable one).
 
     Returns:
         The editor's entry for the element.
@@ -201,7 +234,7 @@ def _model_element(
         element_type_name=kind.name if kind is not None else "",
         color_light=kind.color_light if kind is not None else None,
         color_dark=kind.color_dark if kind is not None else None,
-        symbol_id=symbol_id if symbol_id in symbols else None, state_machines=machines,
+        symbol_id=symbol_id if symbol_id in symbols else None, state_machines=machines, inner_diagrams=inside,
     )
 
 

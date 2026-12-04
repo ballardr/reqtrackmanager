@@ -94,7 +94,7 @@ Pasted Mermaid becomes lines of this format, to be previewed and applied like an
 ```mermaid
 flowchart LR
     P["Pasted Mermaid"] -->|"POST .../text/mermaid/parse"| C["Converted lines added to the draft"]
-    C --> F["Findings: what was not imported"]
+    C --> F["Notices: what was not imported"]
     C -->|"Preview changes"| V["Preview"]
     V -->|"Apply"| D["Diagram and its records"]
 ```
@@ -111,7 +111,7 @@ flowchart LR
 - **The lines are added at the end of the text being edited**, after a `# Imported from Mermaid` comment, never replacing it (a line missing from a text is a removal). Handles avoid the ones the text already uses.
 - **Nothing is dropped silently.** Every statement that is not read is listed with its line and a reason (`unsupported`): styles, classes and class definitions, links and clicks, accessibility text, front matter and directives, invisible links, extended node properties, edge ids, concurrency separators, a statement that cannot be read, a statement over 10,000 characters. A change to what was written is listed once per kind with its first line (`adjusted`): node outlines, line styles and end marks, markup removed, codes dropped. A comment (`%%`) and the layout direction are not content and are not listed.
 - **Safe to read.** The source is read as data by bounded scans in the backend: no script runs and no Mermaid runtime is used. It is limited to 200,000 characters and 5,000 lines, is never logged or audited, and the result is subject to the text limits above.
-- **Endpoint:** `POST .../text/mermaid/parse` on `/diagrams/{id}` and `/state-machine-diagrams/{id}`, with the diagram manage right. Body: `mermaid`, `text` (the draft), and for a flowchart `element_type` and `connection_type` (names the project may use). Answer: `text` (the draft with the lines added), `first_line`, `counts` and `findings`. It writes nothing.
+- **Endpoint:** `POST .../text/mermaid/parse` on `/diagrams/{id}` and `/state-machine-diagrams/{id}`, with the diagram manage right. Body: `mermaid`, `text` (the draft), and for a flowchart `element_type` and `connection_type` (names the project may use). Answer: `text` (the draft with the lines added), `first_line`, `counts` and `notices`. It writes nothing.
 
 ## Where it is used
 

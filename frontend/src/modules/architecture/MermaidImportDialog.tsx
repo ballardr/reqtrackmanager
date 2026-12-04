@@ -8,7 +8,7 @@
  * - Collect the Mermaid text and, for a block diagram, the element type and connection type, and ask the server to convert it
  *   (`DiagramTextApi.importMermaid`); the converted text replaces the draft through `onImported`.
  * - List every statement the server did not import and every change it made to what was written, so nothing is dropped
- *   without being shown. A clean import closes the dialog; one with findings stays open on the list until the person is done.
+ *   without being shown. A clean import closes the dialog; one with notices stays open on the list until the person is done.
  *
  * Design decisions:
  * - The server is the only reader of Mermaid (one reader for the screen and the MCP-free API); this component never parses it.
@@ -25,30 +25,30 @@ import { LabeledSelect } from "../../components/LabeledSelect";
 import { Modal } from "../../components/Modal";
 import { toErrorMessage } from "../../context/ToastContext";
 import { ARCHITECTURE_HELP } from "./help";
-import { findingHeading, importSummary, splitFindings } from "./mermaidImportModel";
-import type { DiagramTextApi, MermaidImportFinding, MermaidImportResult, MermaidTypeChoices } from "./types";
+import { noticeHeading, importSummary, splitNotices } from "./mermaidImportModel";
+import type { DiagramTextApi, MermaidImportNotice, MermaidImportResult, MermaidTypeChoices } from "./types";
 
 /** The face source text is shown in, as in the diagram text box. */
 const MONOSPACE = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
 
 /**
- * One group of findings: its heading, then a row per statement with its source line, the reason and the statement.
+ * One group of notices: its heading, then a row per statement with its source line, the reason and the statement.
  *
- * @param findings The findings of one kind; nothing is drawn for an empty list.
+ * @param notices The notices of one kind; nothing is drawn for an empty list.
  * @param kind Which kind they are, for the heading.
  */
-export function MermaidFindingList({ findings, kind }: { findings: readonly MermaidImportFinding[]; kind: MermaidImportFinding["kind"] }) {
-  if (findings.length === 0) return null;
-  const title = findingHeading(findings.length, kind);
+export function MermaidNoticeList({ notices, kind }: { notices: readonly MermaidImportNotice[]; kind: MermaidImportNotice["kind"] }) {
+  if (notices.length === 0) return null;
+  const title = noticeHeading(notices.length, kind);
   return (
     <div className="stack" style={{ gap: "var(--space-2)" }}>
       <strong>{title}</strong>
       <ul aria-label={title} style={{ margin: 0, paddingLeft: "var(--space-4)" }}>
-        {findings.map((finding, index) => (
+        {notices.map((notice, index) => (
           <li key={index} data-stress-row style={{ overflowWrap: "anywhere" }}>
-            <span>Line {finding.line}: {finding.message}</span>
+            <span>Line {notice.line}: {notice.message}</span>
             <div className="text-muted" style={{ overflowWrap: "anywhere", fontFamily: MONOSPACE, fontSize: "0.85em" }}>
-              {finding.statement}
+              {notice.statement}
             </div>
           </li>
         ))}
@@ -89,7 +89,7 @@ export function MermaidImportDialog({
         mermaid: source, text, element_type: block ? elementType : null, connection_type: block ? connectionType || null : null,
       });
       onImported(converted);
-      if (converted.findings.length === 0) onClose();
+      if (converted.notices.length === 0) onClose();
       else setResult(converted);
     } catch (err) {
       setError(toErrorMessage(err, "The Mermaid text could not be converted."));
@@ -99,14 +99,14 @@ export function MermaidImportDialog({
   }
 
   if (result) {
-    const { unsupported, adjusted } = splitFindings(result.findings);
+    const { unsupported, adjusted } = splitNotices(result.notices);
     return (
       <Modal title="Import from Mermaid" onClose={onClose}>
         <div className="stack">
           <FormActions onCancel={onClose} onSave={onClose} saveLabel="Done" />
           <span role="status">{importSummary(result)}</span>
-          <MermaidFindingList findings={unsupported} kind="unsupported" />
-          <MermaidFindingList findings={adjusted} kind="adjusted" />
+          <MermaidNoticeList notices={unsupported} kind="unsupported" />
+          <MermaidNoticeList notices={adjusted} kind="adjusted" />
         </div>
       </Modal>
     );

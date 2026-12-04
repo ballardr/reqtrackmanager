@@ -205,7 +205,7 @@ export function buildModelElement(overrides: Partial<ModelElement> = {}): ModelE
   return {
     id: "el-1", unique_code: "ELM-001", name: "Gateway", display_note: "", locked: false, shared: false, status: "active",
     element_type_id: "et-1",
-    element_type_name: "Service", color_light: "#dbeafe", color_dark: "#1e3a8a", symbol_id: null, state_machines: [], ...overrides,
+    element_type_name: "Service", color_light: "#dbeafe", color_dark: "#1e3a8a", symbol_id: null, state_machines: [], inner_diagrams: [], ...overrides,
   };
 }
 
@@ -386,6 +386,11 @@ export interface ArchitectureReads {
   diagrams?: ArchitectureDiagram[];
   diagramView?: DiagramView;
   diagramModel?: DiagramModel;
+  /** Views and models of other diagrams by id (what a peek of an inner diagram reads); the diagram's own answer is `diagramView`. */
+  diagramViews?: Record<string, DiagramView>;
+  diagramModels?: Record<string, DiagramModel>;
+  /** The models of other state machine diagrams by id. */
+  stateMachineModels?: Record<string, StateMachineModel>;
   /** The project's state machine diagrams (the Diagrams list merges them with `diagrams`); none by default. */
   stateMachines?: StateMachineDiagram[];
   /** The diagrams an element's or connection's Diagrams card lists; none by default. */
@@ -501,13 +506,18 @@ export function mockArchitectureReads(reads: ArchitectureReads = {}) {
       if (reads.stateMachinesRefused) throw new ApiError(403, "You do not have access to state machine diagrams.");
       return reads.stateMachines ?? [];
     }
+    const machineId = /\/modules\/architecture\/state-machine-diagrams\/([^/]+)\/model$/.exec(base)?.[1];
+    if (machineId && reads.stateMachineModels?.[machineId]) return reads.stateMachineModels[machineId];
     if (base.includes("/modules/architecture/state-machine-diagrams/") && base.endsWith("/model")) return reads.stateMachineModel ?? buildStateMachineModel();
     if (base.includes("/modules/architecture/state-machine-diagrams/")) return (reads.stateMachineModel ?? buildStateMachineModel()).diagram;
     if (base.endsWith("/modules/architecture/states")) return reads.states ?? [];
     if (base.includes("/modules/architecture/states/") && base.endsWith("/impact")) return { transitions: 2, links: 1 };
-    const unreadable = (reads.unreadableDiagrams ?? []).find((id) => base.endsWith(`/modules/architecture/diagrams/${id}`));
+    const unreadable = (reads.unreadableDiagrams ?? []).find((id) => new RegExp(`/modules/architecture/diagrams/${id}(/view|/model)?$`).test(base));
     if (unreadable) throw new ApiError(404, "Diagram not found.");
     if (base.endsWith("/modules/architecture/diagrams")) return reads.diagrams ?? [buildDiagram()];
+    const diagramPart = /\/modules\/architecture\/diagrams\/([^/]+)\/(view|model)$/.exec(base);
+    if (diagramPart?.[2] === "view" && reads.diagramViews?.[diagramPart[1]]) return reads.diagramViews[diagramPart[1]];
+    if (diagramPart?.[2] === "model" && reads.diagramModels?.[diagramPart[1]]) return reads.diagramModels[diagramPart[1]];
     if (base.includes("/modules/architecture/diagrams/") && base.endsWith("/view")) return reads.diagramView ?? buildDiagramView();
     if (base.includes("/modules/architecture/diagrams/") && base.endsWith("/model")) return reads.diagramModel ?? buildDiagramModel();
     if (base.includes("/modules/architecture/diagrams/")) return (reads.diagramView ?? buildDiagramView()).diagram;

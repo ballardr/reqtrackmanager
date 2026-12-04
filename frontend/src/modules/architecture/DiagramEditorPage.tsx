@@ -61,6 +61,9 @@ import { useRecordCode } from "../../hooks/useRecordCode";
 import { useUrlChoice, useUrlFlag, useUrlList } from "../../hooks/useUrlFilter";
 import { architectureTabPath } from "./architectureTabs";
 import { stateMachinePath } from "./stateMachineLinks";
+import { DiagramPeekPanel } from "./DiagramPeekPanel";
+import { openPeek, peekChoicesOf, peekPath, type PeekState, type PeekTarget } from "./diagramPeek";
+import { peekBadges } from "./peekBadge";
 import { DiagramSwitcher } from "./DiagramSwitcher";
 import { ARCHITECTURE_HELP } from "./help";
 import { DiagramTextPanel } from "./DiagramTextPanel";
@@ -179,10 +182,11 @@ export function DiagramEditorPage() {
   const [toggleForm, setToggleForm] = useState<{ initial?: DiagramToggleValues } | null>(null);
   const [leaveFor, setLeaveFor] = useState<string | null>(null);
   /** The address of a state machine diagram waiting for the person to confirm leaving unsaved changes. */
-  const [leaveForMachine, setLeaveForMachine] = useState<string | null>(null);
+  const [leaveForPath, setLeaveForPath] = useState<string | null>(null);
   const formatCode = useRecordCode();
   const [canManageTypes, setCanManageTypes] = useState(false);
   const [leaveForSetup, setLeaveForSetup] = useState(false);
+  const [peek, setPeek] = useState<PeekState | null>(null);
   /** Where the view centres after an automatic arrangement (a new `key` each time, so the same place is centred again). */
   const [arrangeCenter, setArrangeCenter] = useState<{ x: number; y: number; key: number } | null>(null);
   const [editingConnection, setEditingConnection] = useState<ArchitectureConnection | null>(null);
@@ -379,19 +383,38 @@ export function DiagramEditorPage() {
   /** Opens a state machine diagram from this one; with unsaved changes it first asks, since leaving discards them. */
   const openMachine = useCallback((machine: ModelStateMachine) => {
     const to = stateMachinePath(projectId, machine.id, diagramId);
-    if (dirty) setLeaveForMachine(to);
+    if (dirty) setLeaveForPath(to);
+    else navigate(to);
+  }, [projectId, diagramId, dirty, navigate]);
+  /** What each readable element offers a preview of (its inner diagrams and state machine diagrams). */
+  const peekableById = useMemo(
+    () => new Map((model?.elements ?? []).flatMap((e) => { const choices = peekChoicesOf(e); return choices.length > 0 ? [[e.id, { title: e.name, choices }] as const] : []; })),
+    [model],
+  );
+  /** Opens the preview panel for a box: on `chosen` when given (and when it offers one thing), else on the list of what it offers. */
+  const peekInto = useCallback((elementId: string, chosen?: PeekTarget) => {
+    const found = peekableById.get(elementId);
+    if (found) setPeek(openPeek(found.title, found.choices, chosen));
+  }, [peekableById]);
+  /** Opens a previewed diagram's own page; with unsaved changes it first asks, since leaving discards them. */
+  const openPeeked = useCallback((target: PeekTarget) => {
+    const to = peekPath(projectId, target, diagramId);
+    setPeek(null);
+    if (dirty) setLeaveForPath(to);
     else navigate(to);
   }, [projectId, diagramId, dirty, navigate]);
   const badgesOf = useCallback((elementId: string): GraphNodeBadge[] => {
+    const preview = peekBadges(peekableById.get(elementId)?.choices ?? [], formatCode.code, (target) => peekInto(elementId, target));
     const machines = machinesOf.get(elementId);
-    if (!machines) return [];
+    if (!machines) return preview;
+    // The state machine badge stays first, so the keyboard reaches it right after the box as before.
     return [{
       id: "state-machines",
       label: machines.length === 1 ? "Open state machine diagram" : `Open a state machine diagram (${machines.length} available)`,
       icon: <Workflow />, count: machines.length > 1 ? machines.length : undefined,
       items: machines.map((m) => ({ id: m.id, label: `${formatCode.code(m.unique_code)} ${m.name}`, onSelect: () => openMachine(m) })),
-    }];
-  }, [machinesOf, openMachine, formatCode]);
+    }, ...preview];
+  }, [peekableById, peekInto, machinesOf, openMachine, formatCode]);
 
   const descriptions = useMemo(() => new Map(elements.filter((e) => e.description).map((e) => [e.id, e.description])), [elements]);
   const symbolSvg = useSymbolSvgs(projectId, layout.boxes.map((b) => b.symbol_id));
@@ -886,6 +909,7 @@ export function DiagramEditorPage() {
         onConnect={(box, targetId) => void startConnection(box.elementId, targetId)}
         onOpenInside={(box) => (dirty ? setLeaveFor(box.elementId) : void openInside(box.elementId))}
         stateMachinesOf={(elementId) => machinesOf.get(elementId) ?? []} onOpenMachine={openMachine}
+        canPeek={(elementId) => peekableById.has(elementId)} onPeek={(elementId) => peekInto(elementId)}
         onDeleteElement={(box) => void deleteElement(box.elementId)}
         onAnchorChange={routeLine} onJoinLine={joinLine}
         drawnEdgeIds={drawnEdgeIds}
@@ -1017,6 +1041,7 @@ export function DiagramEditorPage() {
               edges={resolved.edges} drawnEdgeIds={drawnEdgeIds} parents={model.parents} hidden={resolved.hidden} descriptions={descriptions}
               selection={selection} onSelect={setSelection}
               stateMachinesOf={(elementId) => machinesOf.get(elementId) ?? []} onOpenMachine={openMachine}
+        canPeek={(elementId) => peekableById.has(elementId)} onPeek={(elementId) => peekInto(elementId)}
             />
           </div>
           {selectionColumn}
@@ -1079,10 +1104,11 @@ export function DiagramEditorPage() {
           onConfirm={() => { setLeaveForSetup(false); navigate(SETUP_PATH(projectId)); }} onCancel={() => setLeaveForSetup(false)}
         />
       )}
-      {leaveForMachine && (
+      {peek && <DiagramPeekPanel projectId={projectId} initial={peek} onClose={() => setPeek(null)} onOpen={openPeeked} />}
+      {leaveForPath && (
         <ConfirmDialog
           title="Leave this diagram?" message="Your unsaved changes to this diagram will be lost." confirmLabel="Leave"
-          onConfirm={() => { const to = leaveForMachine; setLeaveForMachine(null); navigate(to); }} onCancel={() => setLeaveForMachine(null)}
+          onConfirm={() => { const to = leaveForPath; setLeaveForPath(null); navigate(to); }} onCancel={() => setLeaveForPath(null)}
         />
       )}
       {leaveFor && (
