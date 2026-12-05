@@ -16,7 +16,7 @@
 import { useState, type ReactNode } from "react";
 
 import type { OrgGroup, OrgUser, ProjectGroup, ProjectRole } from "../api/types";
-import { PROJECT_ROLE_LABEL } from "../api/types";
+import { PROJECT_ROLE_LABEL, PROJECT_ROLE_ORDER } from "../api/types";
 import { useStrings } from "../context/TerminologyContext";
 import { Modal } from "./Modal";
 import { ManagedGroupNotice } from "./ManagedGroupNotice";
@@ -25,7 +25,6 @@ import { FormActions } from "./FormActions";
 import { InlineSelect } from "./LabeledSelect";
 
 /** The roles a staged member may be given, in the order the role select lists them. */
-const STAGED_ROLES: ProjectRole[] = ["project_manager", "project_administrator", "stakeholder", "member"];
 
 export type StagedMemberKind = "user" | "group" | "external";
 
@@ -213,7 +212,7 @@ export function AddMembersModal({
                         placeholder={null}
                         onChange={(role) => setRole(entry.key, role)}
                         disabled={state.status === "pending"}
-                        options={STAGED_ROLES.map((role) => ({ value: role, label: PROJECT_ROLE_LABEL[role] }))}
+                        options={PROJECT_ROLE_ORDER.map((role) => ({ value: role, label: PROJECT_ROLE_LABEL[role] }))}
                       />
                     )}
                     <button

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { expectReasonTooltip, loginAs, ORG_NAMES, PERSONAS, selectProjectAdminGroup } from "./helpers";
+import { expectReasonTooltip, loginAs, ORG_NAMES, PERSONAS, selectProjectAdminGroup, memberNameCell } from "./helpers";
 
 /**
  * Job to be done (docs/decisions.md): the unified "Members" section (`ProjectMembersTable`, built on
@@ -57,7 +57,7 @@ test.describe("project admin: Members section", () => {
         name: `Role for ${PERSONAS.memberAlphaBeta.name} (${PERSONAS.memberAlphaBeta.email})`,
       });
       await stagedRoleSelect.selectOption("stakeholder");
-      await expect(page.getByRole("cell", { name: PERSONAS.memberAlphaBeta.name, exact: true })).toHaveCount(0);
+      await expect(memberNameCell(page, PERSONAS.memberAlphaBeta.name)).toHaveCount(0);
 
       await modal.getByRole("button", { name: "Add 1 member" }).click();
       // Every staged entry succeeded — the modal closes itself.
@@ -66,7 +66,7 @@ test.describe("project admin: Members section", () => {
       // match the same row's Role cell, whose `MultiSelectDropdown`
       // trigger button's own accessible name ("<name>'s roles") contains
       // this name as a substring.
-      await expect(page.getByRole("cell", { name: PERSONAS.memberAlphaBeta.name, exact: true })).toBeVisible();
+      await expect(memberNameCell(page, PERSONAS.memberAlphaBeta.name)).toBeVisible();
       const rolesButton = page.getByRole("button", { name: `${PERSONAS.memberAlphaBeta.name}'s roles` });
       await expect(rolesButton).toBeVisible();
       await rolesButton.click();
@@ -89,14 +89,14 @@ test.describe("project admin: Members section", () => {
       await expect(checkbox).toBeEnabled();
       await checkbox.click();
       await expect(rolesGroup.getByRole("checkbox", { name: new RegExp(`Revoke Stakeholder from`) })).toHaveCount(0);
-      await expect(page.getByRole("cell", { name: PERSONAS.memberAlphaBeta.name, exact: true })).toBeVisible();
+      await expect(memberNameCell(page, PERSONAS.memberAlphaBeta.name)).toBeVisible();
       await page.keyboard.press("Escape");
 
       await page.getByRole("button", { name: `${PERSONAS.memberAlphaBeta.name}'s actions` }).click();
       await page.getByRole("menuitem", { name: "Remove all access" }).click();
       await page.getByRole("button", { name: "Remove access" }).click();
       // Re-fetches effective-members after the removal: the row drops out once its only role/source is gone.
-      await expect(page.getByRole("cell", { name: PERSONAS.memberAlphaBeta.name, exact: true })).toHaveCount(0);
+      await expect(memberNameCell(page, PERSONAS.memberAlphaBeta.name)).toHaveCount(0);
     });
 
     await test.step("C-U-08 last-manager guard: the fresh project's creator holds their only manager grant directly (no default group exists any more, 2026-08-31), so that role checkbox is disabled", async () => {
@@ -152,12 +152,12 @@ test.describe("project admin: Members section", () => {
       // `FilterField` `<select>` locator in this suite does.
       const roleFilter = page.getByRole("combobox", { name: "Role", exact: true });
       await roleFilter.selectOption("stakeholder");
-      await expect(page.getByRole("cell", { name: PERSONAS.memberAlphaBeta.name, exact: true })).toBeVisible();
-      await expect(page.getByRole("cell", { name: PERSONAS.orgAdminAlphaBeta.name, exact: true })).toHaveCount(0);
+      await expect(memberNameCell(page, PERSONAS.memberAlphaBeta.name)).toBeVisible();
+      await expect(memberNameCell(page, PERSONAS.orgAdminAlphaBeta.name)).toHaveCount(0);
 
       await roleFilter.selectOption("project_manager");
-      await expect(page.getByRole("cell", { name: PERSONAS.orgAdminAlphaBeta.name, exact: true })).toBeVisible();
-      await expect(page.getByRole("cell", { name: PERSONAS.memberAlphaBeta.name, exact: true })).toHaveCount(0);
+      await expect(memberNameCell(page, PERSONAS.orgAdminAlphaBeta.name)).toBeVisible();
+      await expect(memberNameCell(page, PERSONAS.memberAlphaBeta.name)).toHaveCount(0);
 
       await roleFilter.selectOption("");
     });

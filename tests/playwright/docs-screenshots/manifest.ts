@@ -194,7 +194,7 @@ export const SHOTS: Shot[] = [
     file: "governance-required-group-project",
     terms: "demo",
     run: async (ctx) => {
-      await ctx.admin(DRONE, "Project groups");
+      await ctx.admin(DRONE, "Groups");
       await ctx.shot("governance-required-group-project");
     },
   },

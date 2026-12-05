@@ -183,37 +183,41 @@ export const AtScalePaginated: Story = {
   },
 };
 
+/** Opens the card of a row's Source phrase and returns it. */
+async function openSource(row: HTMLElement, phrase: string) {
+  await userEvent.click(within(row).getByText(phrase));
+  return within(await within(document.body).findByRole("tooltip"));
+}
+
 /** A `direct_group` source names the granting `ProjectGroup` (`via_group_name`) instead of the generic "Via group".
- * Priya's fixture source carries `via_group_id`/`via_group_name` for the "Reviewers" group. That detail is inside the
- * Source column's click-to-open popover; the cell shows the "Group" summary word (`SourceSummaryDirectAndGroup`
- * covers the mixed case). */
+ * Priya's fixture source carries `via_group_id`/`via_group_name` for the "Reviewers" group. That detail is in the
+ * Source phrase's card; the cell shows the "Group" summary word (`SourceSummaryDirectAndGroup` covers the mixed
+ * case). */
 export const NamedGroupSourceLine: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const row = canvas.getByRole("button", { name: "Priya Shah's roles" }).closest("tr")!;
-    await expect(within(row).getByText("Group")).toBeInTheDocument();
-    await userEvent.click(within(row).getByRole("button", { name: "Group" }));
-    const detail = within(document.body).getByRole("dialog", { name: "Priya Shah's access sources" });
-    await expect(within(detail).getByText(/Via group 'Reviewers'/)).toBeInTheDocument();
+    const detail = await openSource(row, "Group");
+    await expect(detail.getByText("Priya Shah's access sources")).toBeInTheDocument();
+    await expect(detail.getByText(/Via group 'Reviewers'/)).toBeInTheDocument();
   },
 };
 
-/** Alex Morgan's only source is `direct_role`: the Source cell reads "Direct" with no popover button. Jordan Lee
- * holds a `direct_role` (member) and a `forward_inherited` (stakeholder) source: the cell reads "Direct and group"
- * and its popover lists both lines, so the summary and detail split loses neither source. */
+/** Alex Morgan's only source is `direct_role`: the Source cell reads "Direct" with no card. Jordan Lee holds a
+ * `direct_role` (member) and a `forward_inherited` (stakeholder) source: the cell reads "Direct and group" and its
+ * card, which hovering opens, lists both lines, so the summary and detail split loses neither source. */
 export const SourceSummaryDirectAndGroup: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const alexRow = canvas.getByRole("button", { name: "Alex Morgan's roles" }).closest("tr")!;
-    await expect(within(alexRow).getByText("Direct")).toBeInTheDocument();
-    await expect(within(alexRow).queryByRole("button", { name: "Direct" })).not.toBeInTheDocument();
+    await userEvent.hover(within(alexRow).getByText("Direct"));
+    await expect(within(document.body).queryByRole("tooltip")).toBeNull();
 
     const jordanRow = canvas.getByRole("button", { name: "Jordan Lee's roles" }).closest("tr")!;
-    await expect(within(jordanRow).getByText("Direct and group")).toBeInTheDocument();
-    await userEvent.click(within(jordanRow).getByRole("button", { name: "Direct and group" }));
-    const detail = within(document.body).getByRole("dialog", { name: "Jordan Lee's access sources" });
-    await expect(within(detail).getByText(/^Direct \(Member\)$/)).toBeInTheDocument();
-    await expect(within(detail).getByText(/Inherited from 'Parent Project'/)).toBeInTheDocument();
+    await userEvent.hover(within(jordanRow).getByText("Direct and group"));
+    const detail = within(await within(document.body).findByRole("tooltip"));
+    await expect(detail.getByText(/^Direct \(Member\)$/)).toBeInTheDocument();
+    await expect(detail.getByText(/Inherited from 'Parent Project'/)).toBeInTheDocument();
   },
 };
 
@@ -225,9 +229,9 @@ export const NamedOrgGroupRoleSourceLine: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const row = canvas.getByRole("button", { name: "Morgan Casey's roles" }).closest("tr")!;
-    await userEvent.click(within(row).getByRole("button", { name: "Group" }));
-    const detail = within(document.body).getByRole("dialog", { name: "Morgan Casey's access sources" });
-    await expect(within(detail).getByText(/Via group 'Engineering' \(direct\)/)).toBeInTheDocument();
+    const detail = await openSource(row, "Group");
+    await expect(detail.getByText(/Via group 'Engineering' \(direct\)/)).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
 
     await userEvent.click(canvas.getByRole("button", { name: "Morgan Casey's roles" }));
     const group = within(document.body).getByRole("group", { name: "Morgan Casey's roles" });
@@ -438,7 +442,7 @@ const GROUP_ROLES: OrgGroupProjectRoleSummary[] = [
 ];
 
 /** The group row's Name cell carries a "Group" badge (the table has no Type column), its Email cell is blank and its
- * Source cell states "Direct" with no per-role breakdown or popover, because nothing upstream of the group's direct
+ * Source cell states "Direct" with no card, because nothing upstream of the group's direct
  * grant exists to disclose and the Role column names the roles. */
 export const GroupRow: Story = {
   args: { groupRoles: GROUP_ROLES },
@@ -595,12 +599,13 @@ export const SortByRoleAndSource: Story = {
   },
 };
 
-/** A group something requires is marked, its required roles cannot be cleared and the group cannot be removed. */
+/** A group something requires reads "By policy", its card names what requires it, its required roles cannot be
+ * cleared and the group cannot be removed. */
 export const RequiredGroupRow: Story = {
   args: {
     groupRoles: [{
       org_group_id: "og-safety", org_group_name: "Safety", roles: ["stakeholder"], required_by: ["Safety critical"],
-      locked_roles: ["stakeholder"], module_roles: [], custom_roles: [{ id: "role-1", name: "Link editor" }],
+      added_directly: false, locked_roles: ["stakeholder"], module_roles: [], custom_roles: [{ id: "role-1", name: "Link editor" }],
     }],
     onToggleGroupRole: fn(),
     onRemoveGroup: fn(),
@@ -608,13 +613,75 @@ export const RequiredGroupRow: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const row = canvas.getByRole("button", { name: "Safety's roles" }).closest("tr")!;
-    await expect(within(row).getByText("Required")).toBeInTheDocument();
+    await expect(within(row).queryByText("Required")).toBeNull();
     await expect(within(row).getByText("Link editor")).toBeInTheDocument();
     await expect(within(row).queryByRole("button", { name: "Actions for Safety" })).toBeNull();
+    const detail = await openSource(row, "By policy");
+    await expect(detail.getByText(/^Required by Safety critical\. It cannot be deleted/)).toBeInTheDocument();
+    await expect(detail.queryByText(/added to the project directly/i)).toBeNull();
+    await userEvent.keyboard("{Escape}");
     await userEvent.click(canvas.getByRole("button", { name: "Safety's roles" }));
     const group = within(document.body).getByRole("group", { name: "Safety's roles" });
     await expect(within(group).getByRole("checkbox", { name: "Revoke Stakeholder from Safety" })).toBeDisabled();
     await expect(within(group).getByRole("checkbox", { name: "Grant Member to Safety" })).toBeEnabled();
+  },
+};
+
+/** A group added to the project and also required says both, and a person who has access through it names the group
+ * and what requires it; a person with a direct role beside it reads "Direct and by policy". */
+export const PolicySources: Story = {
+  args: {
+    invites: [],
+    groupRoles: [{
+      org_group_id: "og-safety", org_group_name: "Safety", roles: ["stakeholder", "member"], required_by: ["Safety critical", "Regulated"],
+      added_directly: true, locked_roles: ["stakeholder"],
+    }],
+    members: [
+      {
+        user_id: "u-sam", display_name: "Sam Rivera", email: "sam@example.com", effective_role: "stakeholder", module_roles: [],
+        sources: [{
+          kind: "direct_org_group_role", role: "stakeholder", via_project_id: null, via_project_name: null, via_mode: null,
+          via_group_id: "og-safety", via_group_name: "Safety", required_by: ["Safety critical"], added_directly: false,
+        }],
+      },
+      {
+        user_id: "u-kim", display_name: "Kim Park", email: "kim@example.com", effective_role: "stakeholder", module_roles: [],
+        sources: [
+          { kind: "direct_role", role: "member", via_project_id: null, via_project_name: null, via_mode: null, via_group_id: null, via_group_name: null },
+          {
+            kind: "direct_group", role: "stakeholder", via_project_id: null, via_project_name: null, via_mode: null,
+            via_group_id: "g-team", via_group_name: "Safety team", required_by: ["Regulated"], added_directly: false,
+          },
+        ],
+      },
+      {
+        user_id: "u-lee", display_name: "Lee Wong", email: "lee@example.com", effective_role: "stakeholder", module_roles: [],
+        sources: [{
+          kind: "direct_org_group_role", role: "stakeholder", via_project_id: null, via_project_name: null, via_mode: null,
+          via_group_id: "og-safety", via_group_name: "Safety", required_by: ["Safety critical"], added_directly: true,
+        }],
+      },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const rowOf = (name: string) => canvas.getByRole("button", { name: `${name}'s roles` }).closest("tr")!;
+
+    let detail = await openSource(rowOf("Safety"), "Direct and by policy");
+    await expect(detail.getByText("Also added to the project directly.")).toBeInTheDocument();
+    await expect(detail.getByText(/^Required by Safety critical, Regulated\./)).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+
+    detail = await openSource(rowOf("Sam Rivera"), "By policy");
+    await expect(detail.getByText("Via group 'Safety' (Stakeholder), required by Safety critical")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+
+    detail = await openSource(rowOf("Kim Park"), "Direct and by policy");
+    await expect(detail.getByText("Via group 'Safety team' (Stakeholder), required by Regulated")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+
+    detail = await openSource(rowOf("Lee Wong"), "Group and by policy");
+    await expect(detail.getByText("Via group 'Safety' (direct) (Stakeholder), also required by Safety critical")).toBeInTheDocument();
   },
 };
 
@@ -631,7 +698,7 @@ export const LongText: Story = {
           invites={[]}
           groupRoles={[{
             org_group_id: "og-safety", org_group_name: stressText(long, "Safety"), roles: ["stakeholder"],
-            required_by: ["Safety critical"], locked_roles: ["stakeholder"], module_roles: [],
+            required_by: [stressText(long, "Safety critical")], added_directly: true, locked_roles: ["stakeholder"], module_roles: [],
             custom_roles: [{ id: "role-1", name: stressText(long, "Link editor") }],
           }]}
         />

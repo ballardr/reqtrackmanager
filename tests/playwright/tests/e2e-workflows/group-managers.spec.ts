@@ -79,11 +79,13 @@ test.describe("Group managers", () => {
       await panel.getByPlaceholder("Type a name or email to add…").fill(joinerName);
       await page.getByRole("option", { name: new RegExp(joinerName) }).click();
       await expect(page.getByText("Member added.")).toBeVisible();
-      await expect(panel.getByText(joinerName)).toBeVisible();
+      // The member's own control, not their name: the panel's history names them too.
+      const remove = panel.getByRole("button", { name: `Remove ${joinerName}` });
+      await expect(remove).toBeVisible();
 
-      await panel.getByRole("button", { name: `Remove ${joinerName}` }).click();
+      await remove.click();
       await expect(page.getByText("Member removed.")).toBeVisible();
-      await expect(panel.getByText(joinerName)).toHaveCount(0);
+      await expect(remove).toHaveCount(0);
       await panel.getByRole("button", { name: "Close" }).click();
     });
 

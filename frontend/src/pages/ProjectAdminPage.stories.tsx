@@ -799,7 +799,7 @@ export const GroupsTabCreateGroupViaModal: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Project groups" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
     await waitFor(() => expect(canvas.getByRole("button", { name: "New group" })).toBeInTheDocument());
 
     const body = within(document.body);
@@ -832,7 +832,7 @@ export const GroupsTabOpensSidePanelWithRoleSelectAndDelete: Story = {
   beforeEach: () => mockProjectAdminApis(),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Project groups" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
     await waitFor(() => expect(canvas.getByRole("button", { name: "Stakeholders" })).toBeInTheDocument());
     // Role (MultiSelectDropdown, not a plain badge) and Members
     // (count) columns render alongside Name, independent of opening the
@@ -866,7 +866,7 @@ export const GroupsTabShowsManagersAndTheirNotice: Story = {
     }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Project groups" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
     await waitFor(() => expect(canvas.getByText("2 managers")).toBeInTheDocument());
     await userEvent.click(canvas.getByRole("button", { name: "Stakeholders" }));
     const panel = within(within(document.body).getByRole("dialog", { name: "Stakeholders details" }));
@@ -887,7 +887,7 @@ export const GroupsTabGrantAndRevokeGroupRole: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Project groups" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
     await waitFor(() => expect(canvas.getByRole("button", { name: "Stakeholders's roles" })).toBeInTheDocument());
 
     await userEvent.click(canvas.getByRole("button", { name: "Stakeholders's roles" }));
@@ -916,7 +916,7 @@ export const GroupsTabAddMemberViaSidePanel: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Project groups" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
     await waitFor(() => expect(canvas.getByRole("button", { name: "Stakeholders" })).toBeInTheDocument());
     await userEvent.click(canvas.getByRole("button", { name: "Stakeholders" }));
     const panel = within(document.body).getByRole("dialog", { name: "Stakeholders details" });
@@ -941,7 +941,7 @@ export const GroupsTabAddOrgGroupViaSidePanel: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Project groups" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
     await waitFor(() => expect(canvas.getByRole("button", { name: "Stakeholders" })).toBeInTheDocument());
     await userEvent.click(canvas.getByRole("button", { name: "Stakeholders" }));
     const panel = within(document.body).getByRole("dialog", { name: "Stakeholders details" });
@@ -971,7 +971,7 @@ export const GroupsTabDeleteGroupRequiresConfirmation: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Project groups" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
     await waitFor(() => expect(canvas.getByRole("button", { name: "Reviewers" })).toBeInTheDocument());
     await userEvent.click(canvas.getByRole("button", { name: "Reviewers" }));
     const panel = within(document.body).getByRole("dialog", { name: "Reviewers details" });
@@ -1054,11 +1054,12 @@ export const MembersTabShowsEffectiveMembersWithProvenance: Story = {
     await userEvent.click(canvas.getByRole("link", { name: "Members" }));
     await waitFor(() => expect(canvas.getByText("Priya Shah")).toBeInTheDocument());
     // The Source column shows a plain-language summary per row; Priya's sole source is `forward_inherited`, so her cell
-    // reads "Group" and the "Inherited from 'Platform'" detail is in that cell's click-to-open popover.
+    // reads "Group" and the "Inherited from 'Platform'" detail is in that phrase's card.
     const priyaRow = canvas.getByText("Priya Shah").closest("tr")!;
-    await userEvent.click(within(priyaRow).getByRole("button", { name: "Group" }));
-    const detail = within(document.body).getByRole("dialog", { name: "Priya Shah's access sources" });
-    await expect(within(detail).getByText(/Inherited from 'Platform'/)).toBeInTheDocument();
+    await userEvent.click(within(priyaRow).getByText("Group"));
+    const detail = within(await within(document.body).findByRole("tooltip"));
+    await expect(detail.getByText("Priya Shah's access sources")).toBeInTheDocument();
+    await expect(detail.getByText(/Inherited from 'Platform'/)).toBeInTheDocument();
 
     await expect(canvas.getByText("Sam Lee")).toBeInTheDocument();
     const samRow = canvas.getByText("Sam Lee").closest("tr")!;
@@ -1485,7 +1486,7 @@ export const MemberSourcesListAndAdd: Story = {
     }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Project groups" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
     await waitFor(() => expect(canvas.getByRole("cell", { name: "Authentication" })).toBeInTheDocument());
     // Its mirror mode/filter role renders as a badge, not just a bare name.
     await expect(canvas.getByText("Mirrors Project manager")).toBeInTheDocument();
@@ -1525,7 +1526,7 @@ export const GroupsTabShowsGroupsAndMemberSourcesTogether: Story = {
     }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Project groups" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
 
     const groupRow = (await canvas.findByRole("cell", { name: "Stakeholders" })).closest("tr")!;
     await expect(within(groupRow).getByText("Project group")).toBeInTheDocument();
@@ -1544,7 +1545,7 @@ export const GroupsTabShowsGroupsAndMemberSourcesTogether: Story = {
   },
 };
 
-/** Name, Role and Members sort the groups on the server (`sort` and `order` on the request); the fully loaded member-source rows
+/** Name, Role, Source and Members sort the groups on the server (`sort` and `order` on the request); the fully loaded member-source rows
  * are ordered in the browser by the same column, and a descending Type sort places them after the groups. */
 export const GroupsTabSortsEveryColumn: Story = {
   beforeEach: () =>
@@ -1559,8 +1560,8 @@ export const GroupsTabSortsEveryColumn: Story = {
     }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Project groups" }));
-    const table = await canvas.findByRole("table", { name: "Project groups" });
+    await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
+    const table = await canvas.findByRole("table", { name: "Groups" });
     await within(table).findByRole("cell", { name: "Stakeholders" });
     const names = () => within(table).getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell")[0].textContent);
     const header = (name: string) => within(table).getByRole("columnheader", { name });
@@ -1576,6 +1577,10 @@ export const GroupsTabSortsEveryColumn: Story = {
     await expect(names()).toEqual(["Alpha", "Zeta", "Stakeholders"]);
     await userEvent.click(within(table).getByRole("button", { name: "Role" }));
     await expect(names()).toEqual(["Zeta", "Alpha", "Stakeholders"]);
+
+    await userEvent.click(within(table).getByRole("button", { name: "Source" }));
+    await waitFor(() => expect(api.getPage).toHaveBeenLastCalledWith(expect.stringContaining("sort=source&order=asc")));
+    await expect(header("Source")).toHaveAttribute("aria-sort", "ascending");
 
     await userEvent.click(within(table).getByRole("button", { name: "Members" }));
     await waitFor(() => expect(api.getPage).toHaveBeenLastCalledWith(expect.stringContaining("sort=members&order=asc")));
@@ -1610,7 +1615,7 @@ export const ProjectGroupCanReferenceAnotherProjectsMembers: Story = {
     }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Project groups" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
     await userEvent.click(canvas.getByRole("button", { name: "Stakeholders" }));
     const panel = within(document.body).getByRole("dialog", { name: "Stakeholders details" });
     await waitFor(() => expect(within(panel).getByText("Authentication's members")).toBeInTheDocument());
@@ -2005,15 +2010,15 @@ export const FieldsAndActionsShowsLinkTypes: Story = {
   },
 };
 
-/** A group something requires is marked, cannot be deleted and has fixed roles; its members stay the project's. A
- * project group's module and custom roles are granted from its panel. */
+/** A group something requires reads "By policy" in its Source, cannot be deleted and has fixed roles; its members stay
+ * the project's. A project group's module and custom roles are granted from its panel. */
 export const RequiredProjectGroup: Story = {
   beforeEach: () => {
     mockProjectAdminApis({
       groups: [{
         manager_count: 0,
         id: "g-required", name: "Safety team", roles: ["member"], member_user_ids: [], member_org_group_ids: [],
-        member_source_project_ids: [], module_roles: [], custom_roles: [], required_by: ["Safety critical"],
+        member_source_project_ids: [], module_roles: [], custom_roles: [], required_by: ["Safety critical"], added_directly: false,
       }],
       groupRoleOptions: { may_grant_custom_roles: true, options: [{ kind: "custom", key: "role-1", label: "Link editor" }] },
     });
@@ -2021,12 +2026,16 @@ export const RequiredProjectGroup: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const body = within(document.body);
-    await userEvent.click(await canvas.findByRole("link", { name: "Project groups" }));
+    await userEvent.click(await canvas.findByRole("link", { name: "Groups" }));
     const row = (await canvas.findByText("Safety team")).closest("tr")!;
-    await expect(within(row).getByText("Required")).toBeInTheDocument();
+    await expect(within(row).queryByText("Required")).toBeNull();
     await expect(within(row).queryByRole("button", { name: "Safety team's roles" })).toBeNull();
+    await userEvent.hover(within(row).getByText("By policy"));
+    await expect(await body.findByRole("tooltip")).toHaveTextContent("Required by Safety critical. It cannot be deleted");
+    await userEvent.unhover(within(row).getByText("By policy"));
     await userEvent.click(within(row).getByText("Safety team"));
     const panel = within(await body.findByRole("dialog", { name: /Safety team/ }));
+    await expect(panel.getByText("By policy")).toBeInTheDocument();
     await expect(panel.queryByRole("button", { name: /Delete group/ })).toBeNull();
     await userEvent.click(panel.getByRole("button", { name: "Module and custom roles of Safety team" }));
     await expect(await body.findByRole("checkbox", { name: "Grant Link editor to Safety team" })).toBeDisabled();
@@ -2042,7 +2051,7 @@ export const RequiredProjectGroupLongName: Story = {
         {
           manager_count: 0,
           id: "g-required", name, roles: ["member", "stakeholder", "project_administrator"], member_user_ids: [],
-          member_org_group_ids: [], member_source_project_ids: [], required_by: ["Safety critical"],
+          member_org_group_ids: [], member_source_project_ids: [], required_by: ["Safety critical"], added_directly: false,
         },
         { manager_count: 0, id: "g-own", name: "Own team", roles: [], member_user_ids: [], member_org_group_ids: [], member_source_project_ids: [] },
       ],
@@ -2050,8 +2059,8 @@ export const RequiredProjectGroupLongName: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole("link", { name: "Project groups" }));
-    const table = (await canvas.findByText("Required")).closest("table")!;
+    await userEvent.click(await canvas.findByRole("link", { name: "Groups" }));
+    const table = (await canvas.findByText("By policy")).closest("table")!;
     await expect(gridLayoutViolations(table.parentElement!)).toEqual([]);
   },
 };

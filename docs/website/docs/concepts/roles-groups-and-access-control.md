@@ -32,7 +32,7 @@ Assigning someone a project role directly — one user, one role — is the defa
 
 A project group can also hold the roles a module contributes and the project's custom roles, so a team has every right a person can be given. The roles are chosen in the group's panel under Project Administration, Groups. Granting a custom role needs an organisation administrator or the right to grant roles, as it does for a person.
 
-An organisation can require groups in projects through a [governance profile](../modules/traceability-governance-module/required-groups.md). A required group is marked **Required**: the project cannot delete it or change the roles it was given, and manages the members of a group the profile defines.
+An organisation can require groups in projects through a [governance profile](../modules/traceability-governance-module/required-groups.md). A required group's **Source** reads **By policy**, naming the profile when hovered over: the project cannot delete it or change the roles it was given, and manages the members of a group the profile defines.
 
 ## Group managers
 

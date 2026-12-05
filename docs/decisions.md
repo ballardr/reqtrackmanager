@@ -22513,3 +22513,27 @@ Files: `frontend/src/components/DeliveryCells.tsx`, `deliveryColumns.tsx`, `Stag
 - **Why:** straight lines through boxes read as hard to follow; Curved leaves each box outward and is a straight line where boxes face each other, so it costs nothing where a straight line is right.
 - **Tests:** the default is pinned for both diagram kinds; tests that read straight drawing output create their diagram with Straight explicitly.
 - **Time shape:** none. **Users and groups:** no person field. **Nested projects:** no new table. **Bundles:** no change to the bundle shape.
+
+## Platform review December 2026, Phase R1: a Source column says what is there by policy (2026-12-05)
+
+```mermaid
+flowchart LR
+    M["managed_grants records<br/>(which roles a requirement owns,<br/>and which existed before)"] --> A["API: required_by, added_directly"]
+    A --> S["Source phrase: Direct, Group, By policy"]
+    S -->|hover, focus or tap| C["Card: the groups and the requirement"]
+```
+
+- **Problem.** A group on a project because a governance profile requires it read Source "Direct" beside a separate "Required" badge, and a person with access through such a group read "Via group (direct)". Both suggested a project administrator had added the group.
+- **The phrase says "By policy" and never names the requirement; hovering names it** (**Decided by: User**), for group rows and for people. A person who has access through a group can hover the phrase to see which group.
+- **Project administration's Groups table gained a Source column** (**Decided by: User**), optional in a new column chooser and sorted on the server (`sort=source`).
+- **The page is called Groups, not "{Project} groups"** (**Decided by: User**), matching Members. "Project group" remains the name of the record.
+- **Combinations** (**Decided by: Agent**): "Direct and by policy" where a group also holds a role no requirement gave it, or held it before one did; "Group and by policy" and "Direct, group and by policy" for a person with several ways in. "Group" keeps covering project references, organisation-wide visibility and inheritance.
+- **The card is the shared `HoverCard`** (**Decided by: Agent**): hover, keyboard focus or tap, replacing the click-only popover of a member's Source. The "Required" badge component is removed.
+- **API** (**Decided by: Agent**): `required_by` and `added_directly` on effective-member sources, and `added_directly` on project groups and organisation group role rows. A `direct_project_ref` source now carries its project group (`via_group_id`, `via_group_name`), so its card names the group and a required one is recognised. Sources of a member are returned in a fixed order.
+- **Limit.** Access inherited from a parent project or a member source names the project it comes from; whether that project holds it by policy is not shown.
+- **Refactor:** the Groups table moved to `ProjectGroupsTable` (the column chooser needs its own component), and the four copies of the ordered project role list became `PROJECT_ROLE_ORDER`.
+- **Security (identify, verify, remediate), access control.** *Identified:* disclosure of governance profile names, or a change to who may read member sources. *Verified:* the three routes keep their gates (`require_project_manage` for effective members and organisation group roles, view or manage for project groups, which already returned `required_by`); no permission, grant or lock changed; the new queries filter by the project id. *Remediated:* nothing.
+- **Time shape:** none. **Users and groups:** both read the same way. **Nested projects:** no new table. **Bundles, search, codes, export, placement, seed scripts, perf:** no record type or stored column.
+- **Browser specs that had fallen behind earlier phases, found by running the member and group specs:** a member's name cell includes their handle (`memberNameCell` in the spec helpers); a group panel's History repeats member names and holds a second select, so specs address the member's own control and the nest choice by name; the Users tab holds a second Save button (imported people) and the handle rule's preview table, which the handle and user-sorting specs now scope around.
+- **One Storybook failure not reproduced:** a single run of five story files ended with no tests, "The iframe `ProjectGroupsTable.stories.tsx` did not become ready within 60000ms". Twelve further runs of that file set (from a cold Vite cache, replaying the earlier run order, and three copies at once) and the full suite (765 files, 6,209 tests) passed. The cause is not established and nothing was changed for it.
+- **The Groups search sits above the table, as on Members** (**Decided by: Agent**). With the Source column, the side panel layout left the table so narrow that names broke a few letters to a line; the table takes the panel's whole width (`FilterPanel layout="top"`), the Name column holds a 12rem floor and a Source phrase keeps its icon beside it. Pinned by `ProjectGroupsTable`'s narrow-panel story.

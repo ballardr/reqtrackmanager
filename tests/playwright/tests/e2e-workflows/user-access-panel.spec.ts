@@ -86,7 +86,8 @@ test.describe("org admin users table sorting", () => {
     const emailHeaderCell = page.locator("th", { has: emailHeader });
 
     async function visibleEmails(): Promise<string[]> {
-      return page.locator("table tbody tr").evaluateAll((rows) =>
+      // The users table alone: the section holds other tables (the handle rule's preview).
+      return page.getByRole("table", { name: "Organisation users" }).locator("tbody tr").evaluateAll((rows) =>
         rows.map((row) => row.querySelector("td")?.textContent?.trim() ?? "")
       );
     }

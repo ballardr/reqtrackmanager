@@ -68,7 +68,7 @@ test.describe("org group nesting", () => {
 
     await test.step("nest the child group inside the parent", async () => {
       const parentPanel = await openOrgGroupPanel(page, parentName);
-      await parentPanel.locator("select").selectOption({ label: childName });
+      await parentPanel.getByRole("combobox", { name: "Nest a group…" }).selectOption({ label: childName });
       await parentPanel.getByRole("button", { name: "Add the chosen group" }).click();
       await expect(parentPanel.getByText(`${childName} (nested group)`)).toBeVisible();
       await parentPanel.getByRole("button", { name: "Close" }).click();
@@ -76,7 +76,7 @@ test.describe("org group nesting", () => {
 
     await test.step("attempting the reverse nesting (would create a cycle) shows an error", async () => {
       const childPanel = await openOrgGroupPanel(page, childName);
-      await childPanel.locator("select").selectOption({ label: parentName });
+      await childPanel.getByRole("combobox", { name: "Nest a group…" }).selectOption({ label: parentName });
       await childPanel.getByRole("button", { name: "Add the chosen group" }).click();
       await expect(childPanel.getByText(/cycle/i)).toBeVisible();
       await expect(childPanel.getByText(`${parentName} (nested group)`)).toHaveCount(0);

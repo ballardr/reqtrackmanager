@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { expectReasonTooltip, loginAs, ORG_NAMES, PERSONAS, PROJECT_NAMES, selectOrgAdminGroup } from "./helpers";
+import { expectReasonTooltip, loginAs, ORG_NAMES, PERSONAS, PROJECT_NAMES, selectOrgAdminGroup, memberNameCell } from "./helpers";
 
 /**
  * Job to be done: an organisation administrator finds a project they hold no role in on the main project list
@@ -97,7 +97,7 @@ test.describe("org admin: Manage users from the project list", () => {
       // Picking a match only stages it — nothing is granted, and both
       // modals stay open, until the commit button is pressed.
       await expect(addMemberModal.getByText(`${PERSONAS.orgAdminGamma.name} (${PERSONAS.orgAdminGamma.email})`)).toBeVisible();
-      await expect(modal.getByRole("cell", { name: PERSONAS.orgAdminGamma.name, exact: true })).toHaveCount(0);
+      await expect(memberNameCell(modal, PERSONAS.orgAdminGamma.name)).toHaveCount(0);
 
       await addMemberModal.getByRole("button", { name: "Add 1 member" }).click();
       // Committing (with no other staged entries pending) closes only the
@@ -108,7 +108,7 @@ test.describe("org admin: Manage users from the project list", () => {
       // match the same row's Role cell, whose `MultiSelectDropdown`
       // trigger button's own accessible name ("<name>'s roles") contains
       // this name as a substring.
-      await expect(modal.getByRole("cell", { name: PERSONAS.orgAdminGamma.name, exact: true })).toBeVisible();
+      await expect(memberNameCell(modal, PERSONAS.orgAdminGamma.name)).toBeVisible();
     });
 
     await test.step("a person's only role cannot be cleared; with another granted, toggling the direct role off calls DELETE .../roles", async () => {

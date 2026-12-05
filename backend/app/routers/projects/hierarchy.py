@@ -342,6 +342,16 @@ def get_effective_members(
         return project_name_cache[pid] or None
 
     module_roles_by_user = member_role_visibility.module_roles_by_user(db, project)
+    requirement_of = managed_grants.access_requirements(db, project_id)
+
+    def source(entry: dict) -> MemberSourceProvenanceOut:
+        requirement = requirement_of(entry["kind"], entry["via_group_id"], ProjectRole(entry["role"]))
+        return MemberSourceProvenanceOut.model_validate({
+            "kind": entry["kind"], "role": entry["role"], "via_project_id": entry["via_project_id"],
+            "via_project_name": project_name(entry["via_project_id"]), "via_mode": entry["via_mode"],
+            "via_group_id": entry["via_group_id"], "via_group_name": entry["via_group_name"],
+            "required_by": list(requirement.required_by), "added_directly": requirement.added_directly,
+        })
 
     handle_of = handles.visible_handles(db, project.organization_id, provenance.keys())
     out: list[EffectiveMemberOut] = []
@@ -357,14 +367,10 @@ def get_effective_members(
             EffectiveMemberOut(
                 user_id=user_id, display_name=user.display_name, handle=handle_of.get(user_id), email=user.email,
                 effective_role=effective_role, is_service_account=user.is_service_account,
-                sources=[
-                    MemberSourceProvenanceOut.model_validate({
-                        "kind": e["kind"], "role": e["role"], "via_project_id": e["via_project_id"],
-                        "via_project_name": project_name(e["via_project_id"]), "via_mode": e["via_mode"],
-                        "via_group_id": e["via_group_id"], "via_group_name": e["via_group_name"],
-                    })
-                    for e in entries
-                ],
+                sources=sorted(
+                    (source(e) for e in entries),
+                    key=lambda s: (s.kind, (s.via_group_name or s.via_project_name or "").casefold(), s.role.value),
+                ),
                 module_roles=module_roles_by_user.get(user_id, []),
             )
         )

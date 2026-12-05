@@ -317,10 +317,13 @@ class MemberSourceProvenanceOut(BaseModel):
     docstring for exactly what `kind`/`via_project_id`/`via_mode` mean.
 
     `via_group_id`/`via_group_name` are populated for the `"direct_group"`/
-    `"direct_org_group"`/`"direct_org_group_role"` kinds — the `ProjectGroup`
-    (for `direct_group`) or `OrgGroup` (for `direct_org_group`/
+    `"direct_org_group"`/`"direct_org_group_role"`/`"direct_project_ref"` kinds — the `ProjectGroup`
+    (for `direct_group` and `direct_project_ref`) or `OrgGroup` (for `direct_org_group`/
     `direct_org_group_role`) that actually granted the role, so the UI can
-    name it instead of only saying "via group"."""
+    name it instead of only saying "via group".
+
+    `required_by` names what requires the role of that group (`services.managed_grants`, for example a governance
+    profile); `added_directly` is false when the group holds the role only because of it."""
 
     kind: str
     role: ProjectRole
@@ -329,6 +332,8 @@ class MemberSourceProvenanceOut(BaseModel):
     via_mode: ProjectRoleInheritanceMode | None = None
     via_group_id: UUID | None = None
     via_group_name: str | None = None
+    required_by: list[str] = []
+    added_directly: bool = True
 
 
 class EffectiveMemberOut(BaseModel):
@@ -620,6 +625,8 @@ class ProjectGroupOut(BaseModel):
     # The names of what requires this group (`services.managed_grants`). While non-empty the group cannot be deleted
     # and its roles cannot be changed in the project; its members can.
     required_by: list[str] = []
+    # False when the group's access in the project comes only from what requires it.
+    added_directly: bool = True
     # How many managers (`services.group_managers`) the group has, so a screen that grants it a role can say so.
     manager_count: int = 0
 
@@ -657,6 +664,8 @@ class OrgGroupProjectRoleSummaryOut(BaseModel):
     module_roles: list[ModuleRoleGrantOut] = []
     custom_roles: list[HeldCustomRoleOut] = []
     required_by: list[str] = []
+    # False when the group's access in the project comes only from what requires it.
+    added_directly: bool = True
     locked_roles: list[ProjectRole] = []
 
 

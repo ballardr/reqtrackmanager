@@ -1927,6 +1927,11 @@ what is switched off, and refuses (403) naming the roles and projects the actor 
 `rbac.may_grant_project_role`, the rule of the project role routes. A change that newly reaches projects created later
 needs `rbac.may_grant_organization_roles`. Narrowing is never checked.
 
+**Why someone has access.** The group routes and the effective-members list say where a requirement is behind access,
+from `locks_for`: `required_by` names the sources, and `added_directly` is false when the access exists only because of
+them (`groups_added_directly` for a group row, `access_requirements` for a person's group-sourced entry). The frontend
+words both as the Source column's phrase (`utils/accessSource`: Direct, Group, By policy or a combination).
+
 ```mermaid
 flowchart LR
     B["reach before"] --> C["the change"] --> A["reach after"]

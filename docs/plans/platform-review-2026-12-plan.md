@@ -6,7 +6,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 
 ## Status / Resume Here
 
-24 / 36 phases complete.
+26 / 37 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
@@ -34,15 +34,16 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 | 18 | Wording: a workflow "phase" becomes "status" | Done before phases 7 and 9 | [x] |
 | 19 | Delivery status: row controls keep their place and width | The calendar button moves and the dropdowns differ in width from row to row | [x] |
 | 20 | MCP verification with an AI client | Every new or changed tool | [x] |
-| R | Review: all changes together | The User reviews phases 1 to 20 as one result | [ ] |
-| R1 | Review: source of a group required by a governance policy | A required group's Source reads "Direct"; the "Required" badge is removed and the source names the policy | [ ] |
+| R | Review: all changes together | The User reviews phases 1 to 20 as one result | [x] |
+| R1 | Review: source of a group required by a governance policy | Source reads "By policy" and names the policy on hover; badge removed; the page is called Groups | [x] |
+| R1a | Review: creating records through the API is slow | Measure decision writes, optimise, apply to every record type, and make future modules follow | [ ] |
 | R2 | Review: By component rows in two tiers | Component and Stage on the outer row; two lines of fields beside them; two-line sortable header | [ ] |
 | R3 | Review: Add to diagram menu | "Add existing elements" first and bold; groups open on hover | [ ] |
 | R4 | Review: peek panel fills the height and can be resized | The preview uses all vertical space under the title; its width is dragged | [ ] |
 | R5 | Review: adding a connection on a diagram is slow | Connecting two elements takes most of a second to appear | [ ] |
 | R6 | Review: diagram comments in the Selection card | A Comments tab when nothing is selected | [ ] |
 | R7 | Review: project Members page tidy-up and finding Groups | Convert-to-direct in an actions menu; role visibility in Settings; a way from Members to Groups | [ ] |
-| R8 | Review: filters on admin lists (org Users, Groups) | Side panel when there is room; above the table with a Filters popover when narrow | [ ] |
+| R8 | Review: filters, badges and rows on admin lists (org Users, Groups) | Side panel when there is room, above the table with a Filters popover when narrow; badges wrap; Users in two-tier rows (after R2) | [ ] |
 | 21 | Website content | After the review | [ ] |
 | S | Security review | | [ ] |
 | C | Local CI test review | Before the pull request is created | [ ] |
@@ -531,7 +532,8 @@ flowchart TB
   - The Add member dropdown (`UserAutocomplete`) was clipped by the dialog's scrolling body; its list is now fixed-position, placed from the input, flips above when there is more room, and has a story that fails on the old code.
   - A new block or state machine diagram defaults to curved lines (migration 0219, create payloads, `docs/decisions.md`); existing diagrams keep their shape.
   - The peek panel's Open button is on the diagram title's line.
-- **Raised and made phases:** R1 to R8 below (the status table lists each); the review continues until the User signs off.
+- **Raised and made phases:** R1 to R8 below (the status table lists each).
+- **Closed:** the User closed the review on 2026-12-05 (**Decided by: User**). R1 to R8 are built before phase 21, so the website describes the product with them in place (**Decided by: Agent**); R8 follows R2.
 
 ### R1. Review: source of a group required by a governance policy
 
@@ -539,6 +541,46 @@ flowchart TB
 - **Risk addressed:** a reader believes the group was added by a project administrator and removes or edits it, or cannot tell why it is present.
 - **Outcome:** the "Required" badge (`RequiredByBadge`, `strings.admin.requiredGroupBadge`) is removed from the members table and the project administration group lists; the Source column names the policy that requires the group (from `required_by`), through the same source wording as other provenance; a group that is both added directly and required shows both sources. Tests: story and Playwright for the row; the members table's long-text story stays stable.
 - **Decided by:** User (direction); wording is the implementing session's.
+- **Settled in the phase** (**Decided by: User**): the Source cell reads "By policy", for groups and for people, and hovering it names the policy (and, for a person, the group) instead of the cell naming it; the Groups table gains a Source column; the page is renamed from "{Project} groups" to "Groups".
+- **Built:** `utils/accessSource` and `AccessSource` (a `HoverCard`) for the Members table, the Groups table (now `ProjectGroupsTable`, with a column chooser and a server `sort=source`) and the group panel; `required_by` and `added_directly` on the three API reads (`managed_grants.groups_added_directly`, `access_requirements`); `RequiredByBadge` removed. See `docs/decisions.md`, "Platform review December 2026, Phase R1".
+
+### R1a. Review: creating records through the API is slow
+
+- **Why:** found in the User's review (2026-12-05): loading the demonstration data takes about 20 minutes, mostly the 1,000 decisions of the project built from this repository's documents. Creating a decision is among its quickest steps; moving it through its states and tagging it cost the most. Performance work brought requirement creation down sharply, so the User asked whether the same is open here.
+- **Risk addressed:** a write path that is slow for every person and AI client, not only for seeding (imports, MCP drafting, bulk edits), and demonstration, screenshot and verification runs that take far longer than needed.
+- **Outcome:** the time of each decision step is accounted for (client, server, database, anything waited on), the optimisations worth having are implemented for decisions and for every other record type's creation, each pinned by a test, a new module gets them without rediscovering them, and the result is recorded in `docs/performance.md` with before and after numbers.
+
+Starting measurements (2026-12-05, Docker on a Mac; not the baseline hardware):
+
+| Measure | Value |
+| --- | --- |
+| 1,000 seeded decisions on the local stack | 13 minutes; 0.6 to 0.9 s a decision, no growth with the count |
+| Calls per decision | 3 to 5, one at a time: create, tag, propose, submit, often approve |
+| A whole seed run (6,096 requests) | About 13 minutes of requests; the decision calls are about 9 of them |
+| Decision steps, median (total over the run) | Create 62 ms (67 s), tags 103 ms (102 s), propose 132 ms (141 s), submit 130 ms (139 s), approve 269 ms (90 s) |
+| Requirement steps in the same run, median | Create 109 ms, update 294 ms, tags 109 ms, complete 46 ms |
+| A new HTTP client for every call, as the seed makes | 25 ms for a health request, against 9 ms with one client |
+| Earlier baseline (finding F7, Linux server) | Requirement create 34 to 39 ms p95, one user; a create runs 46 statements (O11) |
+
+Possible causes, none yet verified:
+
+| Candidate | How to test it |
+| --- | --- |
+| Statements per write: permission, lifecycle, approval policy, audit, terminology and link reads repeated in one request | Count and time statements per decision step; compare with requirement create |
+| Notification email sent inside the request (`services.notifications.notify` calls `send_email`) | Time each step with mail working, unreachable and slow; the seed stacks have no mail host |
+| Work repeated across the steps of one decision that a single call could do | Compare the step sequence with an import of the same records |
+| The seed's own client: a new connection and client per call, no concurrency | Seed with one reused client; measure the difference |
+
+- **Scope:**
+  - Measure first, per step (create, tag, propose, submit, approve) and for requirement create and update, with statement counts and server timings (`perf/README.md`'s tooling, traces); repeat the key figures at T2 and T3.
+  - Fix what the measurement shows in the product, then in the seed. A change to behaviour (for example sending notification email after the response, which changes what a failed delivery looks like) is put to the User first.
+  - Guard the decision write steps against regression (with the check chosen below); findings go in the register with their guard.
+  - **Every other record type**, core and module: measure each registered type's create (the scaling probes create one of each through the real endpoint) and its other write steps where it has them (submit, approve, transition), and the record import that uses the same paths. Apply the same optimisations, preferring a change to the shared path over a copy per type. Record a before and after table of statements and time per type; a type left unchanged has its reason.
+  - **Future modules:** write the rule into `CLAUDE.md` ("Every Item Type and Module Is Profilable") as a standing instruction naming what a create and a write step do and do not do, and the shared helpers to use, with the how-to in `docs/modules.md`. How the rule is checked is chosen from what the measurements show (**Decided by: User**) and put to the User before it is built. A database statement count is repeatable in a test but cannot see a slow join; a time limit sees it but is only reliable in the performance runs on the baseline hardware. Any check is a generic `ModuleDefinition` mechanism, with no per-module edit to a core file.
+  - Seed and screenshot runs: decide with the User whether screenshot runs load fewer decisions (no screenshot entry names that project) or restore a saved database.
+- **Policy:** a change to how audit or approval writes are made needs the logging and change management policies and the identify, verify, remediate review.
+- **Tests:** guards for what is optimised and for future types, of the kind chosen after measuring, each shown to fail on the slow shape it guards against; the audit events and notifications of each step unchanged.
+- **Decided by:** User (investigate as review phase 1a; review every other record type's creation, aim to apply the same optimisations, instruct future modules to use them, and choose the check after measuring); the measurements and candidates are the implementing session's.
 
 ### R2. Review: By component rows in two tiers
 
@@ -546,6 +588,7 @@ flowchart TB
 - **Risk addressed:** a wide single-line row pushes controls off screen at narrow widths; a two-tier row must not break sorting, the column chooser, or the long-text rules.
 - **Outcome:** each row shows Component and Stage as outer cells; beside them an upper line of Progress, Current status and Owner and a lower line of Expected, the calendar control and Notes. The header mirrors it in two lines, every label a sort control (`useUrlSort`, server or client as today); the shared Sort by and Order field stays. Optional fields stay hideable in the column chooser, and a hidden field leaves its slot, not a gap. The two-tier layout is a shared `DirectoryTable` variant (not a one-off in `ComponentTracksList`), the stage plan table is checked for the same shape, and the story has a `LongText` variant with `expectStressStable`. Per phase 19, the status dropdown keeps its fixed width and the calendar button its place.
 - **Interpretation to confirm:** "Phase" in the request is read as the Stage column (a workflow phase is now a status, phase 18).
+- **Reuse:** the org Users table (R8) is the second user of this variant, so it is built generally, driven by a column definition that names each field's line, not by the By component list.
 - **Decided by:** User (layout and header sorting); the shared variant is the implementing session's.
 
 ### R3. Review: Add to diagram menu
@@ -584,19 +627,21 @@ flowchart TB
 - **Outcome:** "Convert all inherited access to direct roles" becomes a row of the Members page's one actions menu (`ListActionsMenu`, with its existing confirmation); "Members' roles are visible to" moves to the project's Settings page (`admin/overview`), as a `HeadedSection` with its help, keeping the organisation-enforced state shown there. The Members page's actions menu gains a "Manage groups" row that opens Project administration → Groups, and the Add member dialog, when a search finds no group, says where groups are created and links to it. Stories and Playwright cover the menu row, the moved setting and the link.
 - **Decided by:** User (both moves); the discoverability links are the implementing session's answer to the question.
 
-### R8. Review: filters on admin lists (org Users, Groups)
+### R8. Review: filters, badges and rows on admin lists (org Users, Groups)
 
 - **Why:** found in the User's review (2026-12-05, screenshots of Organisation admin → Users and Project administration → Project groups): the Users filters are a card of six loose controls above the table (a search, a select and five checkboxes that wrap), and the Groups search is a sidebar card holding one field, which squeezes the table into a horizontal scroll. Both look added without a layout.
 - **Risk addressed:** the same two screenshots show defects the rule on long text and grids exists to prevent: in the Users table the Roles column is cut off at the right edge, a handle breaks across lines (`@agen` / `ti`) and a service user's name breaks one letter per line.
 - **Outcome:** one responsive filter treatment for lists inside an admin panel, shared by org Users, org Groups, project Groups and the other `FilterPanel` lists of the admin shells. With room (a wide window) the filters stay in the side panel, a real card with a title, the result count, the search and each field labelled. Narrow, they move above the table as one toolbar row: search and result count on the left, a **Filters** button (with the number of active filters) opening a `Popover` that holds the role select and checkboxes, the column chooser and Add on the right, and the active filters shown as removable chips. The switch follows the width of the list's own container, not the window, so a panel narrowed by the admin menu switches too. It replaces the per-list `layout="top"` and `layout="side"` choice, and the style guide's "Pattern: filter panel placement" is rewritten around it.
 - **Also fixed here:** the Users table's columns (name, handle, roles) keep their width and show long values with `CellText` and a tooltip; the table never scrolls sideways because of the filters. Stories include a `LongText` variant at a narrow and a wide width, `expectStressStable`, and a Playwright check of both modes.
-- **Decided by:** User (side panel when there is room, above the table with a popover when narrow); the container-width switch is the implementing session's.
+- **Badges wrap:** in the Users table a name cell holding several badges (`Service`, `No responsible party`, and any later ones) lets them wrap onto further lines under the name instead of squeezing the name (the service user shown as `R` / `e`). One shared wrapping badge row (`BadgeList`: `flex-wrap`, a fixed gap, each badge `flex: none`, the name given its own line and `CellText`) replaces the hand-laid badge spans next to names in the Users, Groups and Members tables; its story has a `LongText` variant with five badges.
+- **Two-tier rows for Users:** the Users table has more columns than the window holds (Email, Name, Handle, Roles, and more behind the column chooser), which is why Roles is cut off. This phase applies the two-tier row built in R2 (outer cells for the identity, then two lines of fields) to the Users table so every column is visible at once without a sideways scroll, with its two-line sortable header. R2 builds the shared variant, so R8 follows R2; if R2 is declined for the By component table, this item is decided again. A column that stays hideable remains so through the chooser, and the choice between the two-tier row and the plain row is made by the width of the list, not by the list.
+- **Decided by:** User (side panel when there is room, above the table with a popover when narrow; badges wrap; the two-tier idea for Users); the container-width switch is the implementing session's.
 
 ### 21. Website content
 
 - **Why:** the published documentation must describe the product as reviewed.
 - **Risk addressed:** wrong setup instructions (including the proxy block) and undocumented features.
-- **Outcome:** pages updated for diagram text, placement, anchors, peeking, navigation, group managers and history, MCP tools, toolsets and deployment; glossary terms; screenshots where a page needs them; the performance pages reviewed.
+- **Outcome:** pages updated for diagram text, placement, anchors, peeking, navigation, group managers and history, MCP tools, toolsets and deployment; glossary terms; screenshots where a page needs them (project administration images show the earlier "Project groups" menu entry); the performance pages reviewed.
 
 ### S. Security review
 

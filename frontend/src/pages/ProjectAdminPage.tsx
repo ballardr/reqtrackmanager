@@ -35,7 +35,7 @@ import type {
   StageWorkflow,
   ProjectStatusDefinition,
 } from "../api/types";
-import { CUSTOM_FIELD_TYPE_LABEL, MAX_PROJECT_REPORT_NAME_LENGTH, PROJECT_ROLE_INHERITANCE_MODE_LABEL, PROJECT_ROLE_LABEL } from "../api/types";
+import { CUSTOM_FIELD_TYPE_LABEL, MAX_PROJECT_REPORT_NAME_LENGTH, PROJECT_ROLE_INHERITANCE_MODE_LABEL, PROJECT_ROLE_LABEL, PROJECT_ROLE_ORDER } from "../api/types";
 import { stagePhaseLabel } from "../utils/stageBadge";
 import type { StagedMember } from "../components/AddMembersModal";
 import { AddMembersModal } from "../components/AddMembersModal";
@@ -63,9 +63,6 @@ import { ToggleSwitch } from "../components/ToggleSwitch";
 import { DefinitionList } from "../components/DefinitionList";
 import { ProjectTagsPanel } from "../components/ProjectTagsPanel";
 import { DeleteInUseDialog } from "../components/DeleteInUseDialog";
-import { CellText } from "../components/CellText";
-import type { DirectoryColumn } from "../components/DirectoryTable";
-import { DirectoryTable } from "../components/DirectoryTable";
 import { EntitySwitcher } from "../components/EntitySwitcher";
 import { PageTitle } from "../components/PageTitle";
 import { FilterPanel } from "../components/FilterPanel";
@@ -76,7 +73,8 @@ import { StageCreateModal } from "../components/StageCreateModal";
 import { MultiSelectDropdown } from "../components/MultiSelectDropdown";
 import { ProjectGroupRolesField } from "../components/ProjectGroupRolesField";
 import { ProjectMembersTable } from "../components/ProjectMembersTable";
-import { RequiredByBadge } from "../components/RequiredByBadge";
+import { GroupAccessSource } from "../components/AccessSource";
+import { ProjectGroupsTable, type ProjectGroupSortKey } from "../components/ProjectGroupsTable";
 import type { ResourceMenuGroupDef } from "../components/ResourceMenu";
 import { ResourceMenu } from "../components/ResourceMenu";
 import { SidePanel } from "../components/SidePanel";
@@ -96,7 +94,6 @@ import { installedModules } from "../modules/registry";
 import { loadProjectSwitcherOptions } from "../utils/entitySwitcherLoaders";
 import { describeCodePolicy, normaliseProjectCode } from "../utils/codePolicy";
 import { downloadBlob } from "../utils/download";
-import { sortRows } from "../utils/sortRows";
 import { phaseOptions } from "../utils/phaseOptions";
 import { reportLayoutApi } from "../api/reportLayouts";
 import { reportPackApi } from "../api/reportPacks";
@@ -114,15 +111,10 @@ import { MODES_NEEDING_CONFIRMATION } from "../utils/projectInheritance";
 
 const TERMINOLOGY_KEYS = ["project", "stage", "component", "category", "requirement", "change_request"] as const;
 
-// The four project roles a group's per-row `MultiSelectDropdown` (Groups tab and the group's `SidePanel`) offers; the same
-// list `ProjectMembersTable.tsx`'s Role column iterates for a user.
-const PROJECT_GROUP_ROLES: ProjectRole[] = ["project_manager", "project_administrator", "stakeholder", "member"];
-
-/** The Groups tab's sortable columns. */
-type ProjectGroupSortKey = "name" | "type" | "role" | "members";
-
-/** The `sort` value `list_project_groups` takes for each column it orders; Type has none. */
-const GROUP_SERVER_SORT_KEY: Partial<Record<ProjectGroupSortKey, string>> = { name: "name", role: "roles", members: "members" };
+/** The `sort` value `list_project_groups` takes for each column of the Groups table it orders; Type has none. */
+const GROUP_SERVER_SORT_KEY: Partial<Record<ProjectGroupSortKey, string>> = {
+  name: "name", role: "roles", source: "source", members: "members",
+};
 
 /**
  * The `ResourceMenu` groups. Each key is the route segment under `/projects/:projectId/admin/:group?` (App.tsx), so a
@@ -1080,107 +1072,6 @@ function ProjectAdminSettings() {
 
   if (!stages || !project) return <Spinner />;
 
-  // Project Groups `DirectoryTable`: `groups` is already sorted server-side (`applyGroupSort`/`loadGroups`' `order`), so no
-  // client re-sort. Rows are a frontend `kind`-discriminated union, as in `ProjectMembersTable.tsx`: a `ProjectGroup` beside a
-  // `ProjectMemberSource`, a different mechanism that is shown here as a type-badged mixed row (docs/ux-style-guide.md
-  // "Pattern: type-badged mixed rows in a single directory"). Member-source rows are a fixed, fully loaded set and render first,
-  // so "Load more" only appends groups. A member-source row is read-only detail (mirror mode/filter role, a Remove action) and
-  // has no "click to open" affordance.
-  type GroupsTabRow = { kind: "group"; group: ProjectGroup } | { kind: "member_source"; source: ProjectMemberSource };
-  const memberSourceLabel = (source: ProjectMemberSource) =>
-    source.mirror_mode === "mirror_role" && source.mirror_filter_role
-      ? strings.admin.memberSourceModeRole(PROJECT_ROLE_LABEL[source.mirror_filter_role])
-      : PROJECT_ROLE_INHERITANCE_MODE_LABEL[source.mirror_mode];
-  // The member-source rows are fully loaded, so the page orders them by the active column, by the text each cell shows; the groups
-  // arrive in the server's order. They precede the groups, except that a descending Type sort places them after the loaded groups
-  // ("{Project} group" follows "{Project}" in ascending order).
-  const memberSourceRows = sortRows(
-    memberSources.map((source): GroupsTabRow => ({ kind: "member_source", source })),
-    groupSort,
-    {
-      name: (row) => (row.kind === "member_source" ? row.source.source_project_name : null),
-      type: (row) => (row.kind === "member_source" ? strings.admin.groupTypeBadgeMemberSource : null),
-      role: (row) => (row.kind === "member_source" ? memberSourceLabel(row.source) : null),
-      members: () => null,
-    },
-  );
-  const groupRows = groups.map((group): GroupsTabRow => ({ kind: "group", group }));
-  const sourcesAfterGroups = groupSort?.key === "type" && groupSort.direction === "desc";
-  const groupsTabRows: GroupsTabRow[] = sourcesAfterGroups ? [...groupRows, ...memberSourceRows] : [...memberSourceRows, ...groupRows];
-  /** The Role column's content of a row: read-only roles for a required group, the role picker otherwise. */
-  const groupRoleCell = (row: GroupsTabRow) =>
-    row.kind === "group" && (row.group.required_by?.length ?? 0) > 0 ? (
-      // What requires the group sets its roles, so they are read here, marked with what does.
-      <div className="stack" style={{ gap: "var(--space-1)", alignItems: "flex-start", minWidth: 0 }}>
-        <CellText lines={2}>{row.group.roles.map((role) => PROJECT_ROLE_LABEL[role]).join(", ") || strings.admin.noRolesAssigned}</CellText>
-        <RequiredByBadge sources={row.group.required_by} />
-      </div>
-    ) : row.kind === "group" ? (
-      // A group's role is a MultiSelectDropdown over zero to several independently revocable grants, like `ProjectMembersTable`'s Role column.
-      <MultiSelectDropdown
-        triggerLabel={strings.admin.groupRolesFor(row.group.name)}
-        emptyLabel={strings.admin.noRolesAssigned}
-        options={PROJECT_GROUP_ROLES.map((role) => {
-          const checked = row.group.roles.includes(role);
-          const isLastManager = checked && role === "project_manager" && groupManagerSourceCount <= 1;
-          return {
-            value: role,
-            label: PROJECT_ROLE_LABEL[role],
-            checked,
-            disabled: isLastManager,
-            title: isLastManager ? strings.membersTable.cannotRemoveLastManager : undefined,
-            optionLabel: checked
-              ? strings.membersTable.revokeRole(PROJECT_ROLE_LABEL[role], row.group.name)
-              : strings.membersTable.grantRole(PROJECT_ROLE_LABEL[role], row.group.name),
-            onToggle: () => toggleProjectGroupRole(row.group.id, role, !checked),
-          };
-        })}
-      />
-    ) : (
-      <Badge>
-        {memberSourceLabel(row.source)}
-      </Badge>
-    );
-  const groupsTabColumns: DirectoryColumn<GroupsTabRow>[] = [
-    {
-      key: "name", label: strings.admin.name, sortable: true,
-      render: (row) => (row.kind === "group" ? row.group.name : row.source.source_project_name),
-    },
-    {
-      key: "type", label: strings.admin.groupTypeColumn, sortable: true,
-      render: (row) => (
-        <Badge>
-          {row.kind === "group" ? strings.admin.groupTypeBadgeGroup : strings.admin.groupTypeBadgeMemberSource}
-        </Badge>
-      ),
-    },
-    {
-      key: "role", label: strings.admin.groupRole, sortable: true,
-      // A group with managers carries a warning beside its roles: whoever a manager adds receives them.
-      render: (row) =>
-        row.kind === "group" && row.group.manager_count > 0 ? (
-          <div className="stack" style={{ gap: "var(--space-1)", alignItems: "flex-start", minWidth: 0 }}>
-            {groupRoleCell(row)}
-            <ManagedGroupNotice compact count={row.group.manager_count} />
-          </div>
-        ) : groupRoleCell(row),
-    },
-    {
-      key: "members", label: strings.admin.groupMembersColumn, sortable: true,
-      render: (row) =>
-        row.kind === "group" ? strings.admin.memberCount(row.group.member_user_ids.length) : <span className="text-muted">—</span>,
-    },
-    {
-      key: "actions", label: "",
-      render: (row) =>
-        row.kind === "member_source" ? (
-          <button className="btn" onClick={() => removeMemberSource(row.source.source_project_id)}>
-            {strings.admin.removeMemberSource}
-          </button>
-        ) : null,
-    },
-  ];
-
   // The title is rendered by the header row below, not `ResourceMenu`'s `title` prop: this page has other chrome beside the h1
   // (the "Add sub-project" button), so passing `project.name` to `ResourceMenu` too would duplicate it.
   const projectAdminGroups: ResourceMenuGroupDef<ProjectAdminGroupKey>[] = [
@@ -1805,38 +1696,33 @@ function ProjectAdminSettings() {
           </Modal>
         )}
 
-        {/* Shared `DirectoryTable` in the `.side-grid` + `FilterPanel` layout (docs/decisions.md). `onRowClick`, not `rowHref`: a
-            group named "Members" and this page's `ResourceMenu` "Members" link would both be `role="link"` with one accessible name,
-            ambiguous for screen readers too, while `onRowClick`'s `role="button"` cannot collide with a nav `<Link>`. The
-            `openGroupId`/`useSearchParams` handling below covers the `?openGroup=` deep link; `onRowClick` calls the same
-            `setOpenGroupId`. */}
-        <div className="side-grid">
-          <div className="stack">
-            <DirectoryTable
-              ariaLabel={strings.admin.groups}
-              columns={groupsTabColumns}
-              rows={groupsTabRows}
-              rowKey={(row) => (row.kind === "group" ? `group-${row.group.id}` : `member_source-${row.source.source_project_id}`)}
-              sort={groupSort}
-              onSort={(key) => applyGroupSort(key as ProjectGroupSortKey)}
-              total={groupsTotal + memberSources.length}
-              onLoadMore={() => loadGroups(groupSearch, groups.length, true)}
-              onRowClick={(row) => {
-                if (row.kind === "group") setOpenGroupId(row.group.id);
-              }}
-              emptyState={<p className="text-muted">{strings.admin.noGroupsFound}</p>}
-            />
-          </div>
-          <FilterPanel
-            sectionKey="projectAdminGroupsFilters"
-            search={groupSearch}
-            onSearchChange={handleGroupSearchChange}
-            searchPlaceholder={strings.admin.searchGroups}
-          >
-            {/* Groups have no filter fields beyond search; `FilterPanel` is still the shell, as for Org Groups. */}
-            {null}
-          </FilterPanel>
-        </div>
+        {/* The search sits above the table (`FilterPanel layout="top"`, as on Members): the six columns need the panel's
+            whole width. The table opens a group with `onRowClick`, not `rowHref`: a group named "Members" and this page's
+            `ResourceMenu` "Members" link would both be `role="link"` with one accessible name, ambiguous for screen readers too,
+            while `role="button"` cannot collide with a nav `<Link>`. The `openGroupId`/`useSearchParams` handling below covers
+            the `?openGroup=` deep link; a row click calls the same `setOpenGroupId`. */}
+        <FilterPanel
+          layout="top"
+          sectionKey="projectAdminGroupsFilters"
+          search={groupSearch}
+          onSearchChange={handleGroupSearchChange}
+          searchPlaceholder={strings.admin.searchGroups}
+        >
+          {/* Groups have no filter fields beyond search; `FilterPanel` is still the shell, as for Org Groups. */}
+          {null}
+        </FilterPanel>
+        <ProjectGroupsTable
+          groups={groups}
+          memberSources={memberSources}
+          total={groupsTotal + memberSources.length}
+          sort={groupSort}
+          onSort={applyGroupSort}
+          onLoadMore={() => loadGroups(groupSearch, groups.length, true)}
+          onOpenGroup={setOpenGroupId}
+          onToggleRole={toggleProjectGroupRole}
+          managerSourceCount={groupManagerSourceCount}
+          onRemoveMemberSource={removeMemberSource}
+        />
       </div>
 
       {/* Member sources (docs/decisions.md): the reverse (source to receiving) RBAC mechanism, not a field on the source's form;
@@ -1892,7 +1778,9 @@ function ProjectAdminSettings() {
           return (
             <SidePanel title={strings.admin.groupDetails(g.name)} onClose={() => setOpenGroupId(null)}>
               <div className="stack">
-                <RequiredByBadge sources={g.required_by} />
+                <RecordFieldGroup helpNotNeeded label={strings.membersTable.source}>
+                  <GroupAccessSource name={g.name} group={g} />
+                </RecordFieldGroup>
                 <ManagedGroupNotice count={g.manager_count} />
                 <RecordFieldGroup helpNotNeeded label={strings.admin.groupRoleAtTop}>
                   {/* The same per-row MultiSelectDropdown as the Groups tab's "role" column (`groupsTabColumns`): both read
@@ -1900,7 +1788,7 @@ function ProjectAdminSettings() {
                   <MultiSelectDropdown
                     triggerLabel={strings.admin.groupRolesFor(g.name)}
                     emptyLabel={strings.admin.noRolesAssigned}
-                    options={PROJECT_GROUP_ROLES.map((role) => {
+                    options={PROJECT_ROLE_ORDER.map((role) => {
                       const checked = g.roles.includes(role);
                       const isLastManager = checked && role === "project_manager" && groupManagerSourceCount <= 1;
                       const required = (g.required_by?.length ?? 0) > 0;
@@ -1926,8 +1814,6 @@ function ProjectAdminSettings() {
                 {groupRoleOptions && (groupRoleOptions.options.length > 0 || (g.module_roles?.length ?? 0) + (g.custom_roles?.length ?? 0) > 0) && (
                   <ProjectGroupRolesField
                     group={g} offered={groupRoleOptions}
-                    // False positive (react-hooks/refs): runs only on click, not during render (see the onToggle comment above).
-                    // eslint-disable-next-line react-hooks/refs
                     onToggle={(role, grant) => void toggleProjectGroupExtraRole(g.id, role, grant)}
                   />
                 )}

@@ -46,7 +46,7 @@ from app.schemas.project import (
     ProjectGroupOut,
     ProjectGroupRoleAssign,
 )
-from app.services import engagement, group_audit, group_history, group_managers, group_membership
+from app.services import engagement, group_audit, group_history, group_managers, group_membership, managed_grants
 from app.services.downloads import file_response
 from app.services.group_audit import GroupRef, GroupSource
 from app.services.group_manager_views import managers_out
@@ -96,6 +96,13 @@ _ROLE_LABELS: dict[ProjectRole, str] = {
     ProjectRole.PROJECT_MANAGER: "Project manager", ProjectRole.PROJECT_ADMINISTRATOR: "Project administrator",
     ProjectRole.STAKEHOLDER: "Stakeholder", ProjectRole.MEMBER: "Member",
 }
+
+
+def _source_label(required: bool, added_directly: bool) -> str:
+    """The Source column's text for a project group."""
+    if not required:
+        return "Direct"
+    return "Direct and by policy" if added_directly else "By policy"
 
 
 @router.post("/{project_id}/groups", response_model=ProjectGroupOut, status_code=status.HTTP_201_CREATED)
@@ -148,7 +155,7 @@ def list_project_groups(
     project_id: UUID,
     response: Response,
     search: str | None = None,
-    sort: str = Query("name", pattern="^(name|roles|members)$"),
+    sort: str = Query("name", pattern="^(name|roles|source|members)$"),
     order: str = Query("asc", pattern="^(asc|desc)$"),
     limit: int | None = Query(None, ge=1),
     offset: int = Query(0, ge=0),
@@ -160,8 +167,8 @@ def list_project_groups(
     `search` (case-insensitive name substring) and `limit`/`offset` are optional, as `list_org_groups`:
     omitting `limit` returns every group unpaginated; when given, the pre-slice total is returned via
     `X-Total-Count`. `sort` is `name` (default), `roles` (the joined role names the Role column shows; a group
-    with no role sorts last ascending and first descending) or `members` (the number of user members); `order`
-    sets the direction. Equal values are ordered by name, then id.
+    with no role sorts last ascending and first descending), `source` (the Source column's text) or `members` (the
+    number of user members); `order` sets the direction. Equal values are ordered by name, then id.
     """
     query = select(ProjectGroup).where(ProjectGroup.project_id == project_id)
     if search:
@@ -190,13 +197,21 @@ def list_project_groups(
             descending=descending, tie_of=lambda g: natural_key(g.name),
         )
 
+    locks = locks_for(db, project_id)
+    if sort == "source" and groups:
+        direct = managed_grants.groups_added_directly(db, project_id, PROJECT_GROUP, [g.id for g in groups], locks)
+        groups = order_records(
+            groups, lambda g: _source_label(bool(locks.sources(PROJECT_GROUP, g.id)), g.id in direct),
+            descending=descending, tie_of=lambda g: natural_key(g.name),
+        )
+
     response.headers["X-Total-Count"] = str(len(groups))
     if limit is not None:
         groups = groups[offset:offset + limit]
 
-    locks = locks_for(db, project_id)
     module_roles, custom_roles = _held_roles(db, [g.id for g in groups])
     manager_counts = group_managers.manager_counts(db, "project_group", [g.id for g in groups])
+    direct = managed_grants.groups_added_directly(db, project_id, PROJECT_GROUP, [g.id for g in groups], locks)
     out = []
     for g in groups:
         members = db.scalars(
@@ -213,7 +228,8 @@ def list_project_groups(
             member_org_group_ids=[m.org_group_id for m in members if m.org_group_id],
             member_source_project_ids=[m.source_project_id for m in members if m.source_project_id],
             module_roles=module_roles.get(g.id, []), custom_roles=custom_roles.get(g.id, []),
-            required_by=list(locks.sources(PROJECT_GROUP, g.id)), manager_count=manager_counts.get(g.id, 0),
+            required_by=list(locks.sources(PROJECT_GROUP, g.id)), added_directly=g.id in direct,
+            manager_count=manager_counts.get(g.id, 0),
         ))
     return out
 

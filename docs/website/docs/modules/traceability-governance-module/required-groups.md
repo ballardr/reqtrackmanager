@@ -19,8 +19,8 @@ Required groups are on the **Required groups** tab of a profile. Each names eith
 
 | Organisation admin: the Required groups tab | Project admin: the group the project holds |
 | --- | --- |
-| The Regulated programmes profile requiring an organisation group | The Engineering review board marked Required, with its role read-only |
-| ![Required groups tab of a profile listing the Safety Assurance organisation group with the Member role and an Add required group button](../../../static/img/screenshots/governance-required-groups.png) | ![Project groups table where the Engineering review board shows the Member role and a Required mark, while other groups have a role menu](../../../static/img/screenshots/governance-required-group-project.png) |
+| The Regulated programmes profile requiring an organisation group | The Engineering review board there by policy, with its role read-only |
+| ![Required groups tab of a profile listing the Safety Assurance organisation group with the Member role and an Add required group button](../../../static/img/screenshots/governance-required-groups.png) | ![Groups table where the Engineering review board shows the Member role and the Source By policy, while other groups read Direct and have a role menu](../../../static/img/screenshots/governance-required-group-project.png) |
 
 ## What the project can change
 
@@ -31,7 +31,7 @@ Required groups are on the **Required groups** tab of a profile. Each names eith
 | Required roles | Cannot be removed | Cannot be removed or added to |
 | Other roles | The project may add its own | No |
 
-A required group is marked **Required** in Project Administration, and the mark names the profiles. A project sees the groups each profile requires on **Governance, Profiles**.
+In Project Administration, **Groups** and **Members**, the **Source** of a required group reads **By policy**, and hovering over it names the profiles. A group the project had also added itself, or that holds a role no profile gave it, reads **Direct and by policy**. A person who has access through a required group reads **By policy** too, with the group and the profiles shown on hover. A project sees the groups each profile requires on **Governance, Profiles**.
 
 ## When a requirement applies
 

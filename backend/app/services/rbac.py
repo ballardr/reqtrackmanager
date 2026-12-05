@@ -587,16 +587,15 @@ def _direct_effective_project_roles_by_kind(
     visibility split out on its own) apart instead of collapsing them into
     one set.
 
-    `"direct_group"`, `"direct_org_group"`, and `"direct_org_group_role"`
+    `"direct_group"`, `"direct_org_group"`, `"direct_org_group_role"` and `"direct_project_ref"`
     hold `(role, group_id, group_name)` tuples rather than bare
     `ProjectRole`s — the group that actually granted the role, so provenance
     can name it. This means two *different* groups granting the same role
     produce two distinct tuple entries (they differ by group id/name even
     though the role matches), which is deliberate:
     `get_effective_project_members_with_provenance` must render one Source
-    row per group, not collapse them. The other three kinds
-    (`"direct_role"`, `"direct_project_ref"`, `"direct_org_wide"`) are
-    unaffected and remain plain `set[ProjectRole]`.
+    row per group, not collapse them. The other two kinds
+    (`"direct_role"` and `"direct_org_wide"`) are plain `set[ProjectRole]`.
 
     The kinds let provenance decide whether a role is directly revocable: a
     `UserProjectRole` row (`"direct_role"`) is revocable via
@@ -693,7 +692,10 @@ def _direct_effective_project_roles_by_kind_for_projects(
     # members"): one hop only, via `_direct_project_member_ids_base`, so it never recurses.
     SourceProject = aliased(Project)
     project_ref_rows = db.execute(  # query-order-ok: fills sets keyed by project
-        select(ProjectGroup.project_id, ProjectGroupRole.role, ProjectGroupMember.source_project_id)
+        select(
+            ProjectGroup.project_id, ProjectGroupRole.role, ProjectGroupMember.source_project_id,
+            ProjectGroup.id, ProjectGroup.name,
+        )
         .join(ProjectGroup, ProjectGroup.id == ProjectGroupRole.project_group_id)
         .join(ProjectGroupMember, ProjectGroupMember.project_group_id == ProjectGroup.id)
         .join(Project, Project.id == ProjectGroup.project_id)
@@ -705,11 +707,11 @@ def _direct_effective_project_roles_by_kind_for_projects(
         )
     ).all()
     member_cache: dict[UUID, set[UUID]] = {}
-    for project_id, role, source_id in project_ref_rows:
+    for project_id, role, source_id, group_id, group_name in project_ref_rows:
         if source_id not in member_cache:
             member_cache[source_id] = _direct_project_member_ids_base(db, source_id)
         if user_id in member_cache[source_id]:
-            result[project_id]["direct_project_ref"].add(ProjectRole(role))
+            result[project_id]["direct_project_ref"].add((ProjectRole(role), group_id, group_name))
 
     for project_id, visibility, organization_id in db.execute(  # query-order-ok: fills sets keyed by project
         select(Project.id, Project.visibility, Project.organization_id).where(Project.id.in_(ids))
@@ -738,8 +740,8 @@ def _direct_effective_project_roles(db: Session, user_id: UUID, project_id: UUID
 
     Just `_direct_effective_project_roles_by_kind`'s six sets unioned
     together — see that function's docstring for the finer-grained,
-    kind-preserving version this delegates to. Three of those six kinds
-    (`"direct_group"`/`"direct_org_group"`/`"direct_org_group_role"`) hold
+    kind-preserving version this delegates to. Four of those six kinds
+    (`"direct_group"`/`"direct_org_group"`/`"direct_org_group_role"`/`"direct_project_ref"`) hold
     `(role, group_id, group_name)` tuples rather than bare roles, so each
     entry is normalized down to just its role before being folded into the
     flat set this function returns.
@@ -1762,7 +1764,8 @@ def get_effective_project_members_with_provenance(db: Session, project_id: UUID)
         `OrgGroup` (not the wrapping `ProjectGroup`).
       - `"direct_project_ref"`: a `ProjectGroup` whose members are defined
         as "another project's direct members" (`ProjectGroupMember.
-        source_project_id`).
+        source_project_id`) — `via_group_id`/`via_group_name` name that
+        `ProjectGroup`.
       - `"direct_org_wide"`: `ProjectVisibility.ORG_WIDE`'s baseline MEMBER
         grant.
       - `"direct_org_group_role"`: an org group holding a role on

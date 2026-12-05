@@ -9,6 +9,7 @@ Responsibilities:
   requirements define, grant their roles, withdraw what is not required, and report each access change.
 - Preview a change: apply it and the reconciliation inside a savepoint that is rolled back.
 - Answer what is locked, so the group and role routes refuse to alter what a requirement owns.
+- Say why a group, or a person through a group, has access: by a requirement, on the group's own account, or both.
 - Refuse a change that widens a requirement beyond the roles its author may grant, where the organisation asks for
   that check (`grant_authority`).
 - Carry a requirement's project group through project bundles and template copies.
@@ -35,7 +36,7 @@ Dependencies: `modules.registry` (providers, module availability), `services.rba
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
@@ -49,7 +50,7 @@ from app.models.enums import ProjectRole
 from app.models.managed_grant import SOURCE_NAME_MAX_LENGTH, ManagedGrant, ManagedProjectGroup
 from app.models.module_role import GroupModuleRole, ProjectGroupModuleRole
 from app.models.organization import Organization, OrgGroup
-from app.models.project import OrgGroupProjectRole, Project, ProjectGroup, ProjectGroupRole
+from app.models.project import OrgGroupProjectRole, Project, ProjectGroup, ProjectGroupMember, ProjectGroupRole
 from app.models.user import User
 from app.modules import registry
 from app.modules.seams import EVERY_PROJECT, ApproverRole, ManagedGroupProvider, RequiredGroup, RequirementReach
@@ -60,6 +61,9 @@ from app.services.membership_notifications import (
     actor_bypasses_project_managers,
     notify_managers_of_member_change,
 )
+
+#: `(group_type, group_id, kind, role_key)`: one role of one group.
+RoleKey = tuple[str, uuid.UUID, str, str]
 
 ORG_GROUP = "org_group"
 PROJECT_GROUP = "project_group"
@@ -682,29 +686,147 @@ class Locks:
     Attributes:
         groups: The sources requiring each `(group_type, group_id)`.
         roles: The sources holding each `(group_type, group_id, kind, role_key)`.
+        preexisting: The required roles a group was given before a requirement named them.
     """
 
     groups: Mapping[tuple[str, uuid.UUID], tuple[str, ...]]
-    roles: Mapping[tuple[str, uuid.UUID, str, str], tuple[str, ...]]
+    roles: Mapping[RoleKey, tuple[str, ...]]
+    preexisting: frozenset[RoleKey] = frozenset()
 
     def sources(self, group_type: str, group_id: uuid.UUID) -> tuple[str, ...]:
         """The sources requiring the group (empty when it is not required)."""
         return self.groups.get((group_type, group_id), ())
 
+    def added_directly(self, role: RoleKey) -> bool:
+        """Whether a role a group holds exists on its own account: no requirement holds it, or the group had it before
+        one did."""
+        return role not in self.roles or role in self.preexisting
+
 
 def locks_for(db: Session, project_id: uuid.UUID) -> Locks:
     """The project's locked groups and roles, in one read."""
     groups: dict[tuple[str, uuid.UUID], set[str]] = {}
-    roles: dict[tuple[str, uuid.UUID, str, str], set[str]] = {}
+    roles: dict[RoleKey, set[str]] = {}
+    preexisting: set[RoleKey] = set()
     for row in db.scalars(select(ManagedGrant).where(ManagedGrant.project_id == project_id)):  # query-order-ok: collected into name sets
         if row.kind == PRESENCE:
             groups.setdefault((row.group_type, row.group_id), set()).add(row.source_name)
         else:
-            roles.setdefault((row.group_type, row.group_id, row.kind, row.role_key), set()).add(row.source_name)
+            key = (row.group_type, row.group_id, row.kind, row.role_key)
+            roles.setdefault(key, set()).add(row.source_name)
+            if row.preexisting:
+                preexisting.add(key)
     return Locks(
         groups={key: tuple(sorted(names)) for key, names in groups.items()},
         roles={key: tuple(sorted(names)) for key, names in roles.items()},
+        preexisting=frozenset(preexisting),
     )
+
+
+# --- Why a group, or a person through one, has access -------------------------------------------
+
+
+def _held_role_keys(db: Session, project_id: uuid.UUID, group_type: str, group_ids: Collection[uuid.UUID]) -> Iterator[RoleKey]:
+    """Every project, module and custom role the groups hold in the project, in no particular order."""
+    if group_type == ORG_GROUP:
+        project_roles = select(OrgGroupProjectRole.org_group_id, OrgGroupProjectRole.role).where(
+            OrgGroupProjectRole.project_id == project_id, OrgGroupProjectRole.org_group_id.in_(group_ids))
+        module_roles = select(GroupModuleRole.org_group_id, GroupModuleRole.module_key, GroupModuleRole.role_key).where(
+            GroupModuleRole.project_id == project_id, GroupModuleRole.scope_entity_id.is_(None),
+            GroupModuleRole.org_group_id.in_(group_ids))
+        custom_roles = select(GroupCustomRoleGrant.org_group_id, GroupCustomRoleGrant.custom_role_id).where(
+            GroupCustomRoleGrant.project_id == project_id, GroupCustomRoleGrant.scope_entity_id.is_(None),
+            GroupCustomRoleGrant.org_group_id.in_(group_ids))
+    else:
+        project_roles = select(ProjectGroupRole.project_group_id, ProjectGroupRole.role).where(
+            ProjectGroupRole.project_group_id.in_(group_ids))
+        module_roles = select(
+            ProjectGroupModuleRole.project_group_id, ProjectGroupModuleRole.module_key, ProjectGroupModuleRole.role_key,
+        ).where(ProjectGroupModuleRole.project_group_id.in_(group_ids))
+        custom_roles = select(ProjectGroupCustomRoleGrant.project_group_id, ProjectGroupCustomRoleGrant.custom_role_id).where(
+            ProjectGroupCustomRoleGrant.project_group_id.in_(group_ids))
+    for group_id, role in db.execute(project_roles):  # query-order-ok: tested one by one, collected into a set
+        yield group_type, group_id, "project", role.value
+    for group_id, module_key, role_key in db.execute(module_roles):  # query-order-ok: tested one by one, collected into a set
+        yield group_type, group_id, "module", f"{module_key}:{role_key}"
+    for group_id, custom_role_id in db.execute(custom_roles):  # query-order-ok: tested one by one, collected into a set
+        yield group_type, group_id, "custom", str(custom_role_id)
+
+
+def groups_added_directly(
+    db: Session, project_id: uuid.UUID, group_type: str, group_ids: Collection[uuid.UUID], locks: Locks,
+) -> set[uuid.UUID]:
+    """Which of the groups are in the project on their own account: every group nothing requires, and a required one
+    that also holds a role no requirement gave it, or that it held before one did.
+
+    Args:
+        db: Active session.
+        project_id: The project.
+        group_type: `ORG_GROUP` or `PROJECT_GROUP`.
+        group_ids: The groups asked about.
+        locks: `locks_for` of the project.
+
+    Returns:
+        The ids among `group_ids` added directly.
+    """
+    required = {group_id for group_id in group_ids if locks.sources(group_type, group_id)}
+    direct = set(group_ids) - required
+    if required:
+        direct.update(key[1] for key in _held_role_keys(db, project_id, group_type, required) if locks.added_directly(key))
+    return direct
+
+
+@dataclass(frozen=True)
+class AccessRequirement:
+    """Why a person holds a role through a group.
+
+    Attributes:
+        required_by: The sources requiring the group's role; empty when none does.
+        added_directly: The role also exists on the group's own account; always true when `required_by` is empty.
+    """
+
+    required_by: tuple[str, ...] = ()
+    added_directly: bool = True
+
+
+def access_requirements(db: Session, project_id: uuid.UUID) -> Callable[[str, uuid.UUID | None, ProjectRole], AccessRequirement]:
+    """A lookup of the requirement behind each group-sourced entry of
+    `rbac.get_effective_project_members_with_provenance`, reading the project's records once.
+
+    Args:
+        db: Active session.
+        project_id: The project.
+
+    Returns:
+        `(kind, via_group_id, role)` of a provenance entry to its `AccessRequirement`. For `direct_org_group` the role is
+        that of the project groups the organisation group is nested in.
+    """
+    locks = locks_for(db, project_id)
+    nesting: dict[tuple[uuid.UUID, ProjectRole], list[uuid.UUID]] = {}
+    if locks.roles:
+        for org_group_id, role, project_group_id in db.execute(  # query-order-ok: collected into lists read as sets
+            select(ProjectGroupMember.org_group_id, ProjectGroupRole.role, ProjectGroup.id)
+            .join(ProjectGroup, ProjectGroup.id == ProjectGroupRole.project_group_id)
+            .join(ProjectGroupMember, ProjectGroupMember.project_group_id == ProjectGroup.id)
+            .where(ProjectGroup.project_id == project_id, ProjectGroupMember.org_group_id.is_not(None))
+        ):
+            nesting.setdefault((org_group_id, role), []).append(project_group_id)
+
+    def of(kind: str, via_group_id: uuid.UUID | None, role: ProjectRole) -> AccessRequirement:
+        if not locks.roles or via_group_id is None:
+            return AccessRequirement()
+        if kind == "direct_org_group_role":
+            held: list[RoleKey] = [(ORG_GROUP, via_group_id, "project", role.value)]
+        elif kind == "direct_org_group":
+            held = [(PROJECT_GROUP, group_id, "project", role.value) for group_id in nesting.get((via_group_id, role), [])]
+        else:
+            held = [(PROJECT_GROUP, via_group_id, "project", role.value)]
+        names = {name for key in held for name in locks.roles.get(key, ())}
+        if not names:
+            return AccessRequirement()
+        return AccessRequirement(required_by=tuple(sorted(names)), added_directly=any(locks.added_directly(k) for k in held))
+
+    return of
 
 
 def _locked(what: str, sources: Sequence[str]) -> HTTPException:

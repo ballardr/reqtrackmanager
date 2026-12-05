@@ -49,15 +49,20 @@ test("an administrator sets the handle rule and regenerates; a member edits thei
     await expect(page.getByRole("combobox", { name: /Rule for new handles/ })).toHaveValue("{family}{given:1}");
     const preview = page.getByRole("table", { name: "Handle rule preview" });
     await expect(preview.getByText("@vanbergj")).toBeVisible();
-    await expect(preview.getByText("@leea")).toBeVisible();
+    // Ann Lee's current handle and the one the rule gives are the same.
+    await expect(preview.getByRole("row", { name: /Ann Lee/ }).getByText("@leea")).toHaveCount(2);
   });
 
   await test.step("a new rule is previewed, saved, and leaves existing handles alone", async () => {
     await page.getByRole("combobox", { name: /Rule for new handles/ }).selectOption("{given}.{family}");
     await expect(page.getByRole("table", { name: "Handle rule preview" }).getByText("@jane.vanberg")).toBeVisible();
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    // The handle settings' own Save, beside Regenerate: other sections of the tab have one too.
+    const handleActions = page.getByRole("button", { name: "Regenerate handles…" }).locator("xpath=..");
+    await handleActions.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText("Handle settings saved.")).toBeVisible();
-    await expect(page.getByRole("table", { name: "Handle rule preview" }).getByText("@leea")).toBeVisible();
+    const annRow = page.getByRole("table", { name: "Handle rule preview" }).getByRole("row", { name: /Ann Lee/ });
+    await expect(annRow.getByText("@leea")).toBeVisible();
+    await expect(annRow.getByText("@ann.lee")).toBeVisible();
   });
 
   await test.step("regenerating shows the before and after and applies the chosen people", async () => {

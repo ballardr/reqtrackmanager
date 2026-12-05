@@ -699,7 +699,7 @@ const en = {
     componentsAndCategories: "{Components} & {categories}",
     componentTreeHint: "{Categories} are nested under one {component} each. A {requirement}'s identifier combines its {component}'s and {category}'s prefixes, e.g. SW-PERF-014.",
     categories: "{Categories}",
-    groups: "{Project} groups",
+    groups: "Groups",
     searchGroups: "Search by name",
     noGroupsFound: "No groups match this search.",
     newGroup: "New group",
@@ -807,9 +807,9 @@ const en = {
     // SidePanel-specific additions.
     groupDetails: (name: string) => `${name} details`,
     groupRoleAtTop: "Group role",
-    requiredGroupBadge: "Required",
-    requiredGroupTooltip: (names: string) =>
+    requiredGroupSource: (names: string) =>
       `Required by ${names}. It cannot be deleted, and the roles it was given cannot be changed, in the {project}.`,
+    groupAddedDirectly: "Also added to the {project} directly.",
     requiredGroupRolesLocked: "Set by what requires this group.",
     customRoleGrantNotAllowed: "Granting a custom role needs an organisation administrator or the right to grant roles.",
     moduleRolesSection: "Module roles",
@@ -872,16 +872,18 @@ const en = {
     nRoles: (count: number) => `${count} roles`,
     cannotRemoveOnlyRole: "This is the only role, so clearing it would remove the member. Grant another role first, or use Remove all access.",
     add: "Add",
-    // Whole-row Source-column summary: one phrase per row, since the Role column already names the roles. "Direct"
-    // (`sourceDirectRole`) when every source is `direct_role`, "Group" when every source is another kind, or this when
-    // mixed. Per-source detail is in the summary's click-to-open `Popover` (`sourceSummaryDetailTitle`), which reuses `sourceLine`.
+    // Whole-row Source-column phrases (`accessSourceLabel`): one per row, since the Role column already names the roles.
+    // "Group" covers every indirect kind that nothing requires (group, nested org group, project reference, org-wide,
+    // inherited), "by policy" access something requires; the source's card (`sourceSummaryDetailTitle`) names them.
     sourceSummaryDirectAndGroup: "Direct and group",
-    // Shown when every source is a non-`direct_role` kind (group, nested org group, project reference, org-wide,
-    // inherited): one umbrella word at row level; the detail popover distinguishes the kinds.
     sourceSummaryGroup: "Group",
+    sourceSummaryPolicy: "By policy",
+    sourceSummaryDirectAndPolicy: "Direct and by policy",
+    sourceSummaryGroupAndPolicy: "Group and by policy",
+    sourceSummaryDirectGroupAndPolicy: "Direct, group and by policy",
     sourceSummaryDetailTitle: (name: string) => `${name}'s access sources`,
-    // Per-role provenance text, shown in the Source column's detail popover: one line per source a user holds a role
-    // through (see `MemberSourceProvenanceKind`).
+    // Per-role provenance text, shown in the Source column's card: one line per source a user holds a role through
+    // (see `MemberSourceProvenanceKind`).
     sourceDirectRole: "Direct",
     // Parameterised on the granting group's name (`via_group_name`) so the Source column names the group;
     // `ProjectMembersTable.tsx`'s `sourceLine` gives the fallback when a name is missing.
@@ -891,6 +893,9 @@ const en = {
     // member" autocomplete; distinct from `sourceDirectOrgGroup` (nested inside a `ProjectGroup`), so the wording differs.
     sourceDirectOrgGroupRole: (groupName: string) => `Via group '${groupName}' (direct)`,
     sourceDirectProjectRef: "Via project reference",
+    sourceDirectProjectRefGroup: (groupName: string) => `Via project reference in group '${groupName}'`,
+    sourceRequiredBy: (line: string, names: string) => `${line}, required by ${names}`,
+    sourceAlsoRequiredBy: (line: string, names: string) => `${line}, also required by ${names}`,
     sourceDirectOrgWide: "Organisation-wide visibility",
     sourceForwardInherited: (parentName: string, mode: string) => `Inherited from '${parentName}' (${mode.toLowerCase()})`,
     sourceMemberSourceInherited: (sourceName: string, mode: string) => `Via member source '${sourceName}' (${mode.toLowerCase()})`,

@@ -217,6 +217,15 @@ export async function openProjectGroupPanel(page: Page, groupName: string) {
 }
 
 /**
+ * A members table's Name cell for a person: the display name, followed by their handle while the organisation shows
+ * handles. Anchored at both ends, because the row's other cells are named after the person too.
+ */
+export function memberNameCell(scope: Page | Locator, displayName: string): Locator {
+  const escaped = displayName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return scope.getByRole("cell", { name: new RegExp(`^${escaped}( @[a-z0-9._-]+)?$`) });
+}
+
+/**
  * Selects a group in any page built on the shared `ResourceMenu`. A group is a route segment (for example
  * `/orgs/:orgId/admin/:group?`), and the link's `aria-current="page"` shows whether it is selected, so the call adds no
  * history entry when it already is. The selection is not persisted, so call it before every interaction with a section

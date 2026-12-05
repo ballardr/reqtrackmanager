@@ -163,7 +163,7 @@ test.describe("project admin: custom fields, groups, and terminology", () => {
     });
 
     await test.step("add and remove a project group member", async () => {
-      await selectProjectAdminGroup(page, "Project groups");
+      await selectProjectAdminGroup(page, "Groups");
       // Beta-2 is a shared, persistent project (see this file's docstring) that accumulates a group per run with no reseed
       // in between. The Groups tab paginates (`GROUPS_PAGE_SIZE`, `ProjectAdminPage.tsx`), so without narrowing to this
       // run's group by name, enough prior runs push the new row off the first page and `openProjectGroupPanel` finds no row.
@@ -236,7 +236,7 @@ test.describe("project admin: custom fields, groups, and terminology", () => {
       // created via a direct API call isn't in that state until reloaded.
       await page.reload();
 
-      await selectProjectAdminGroup(page, "Project groups");
+      await selectProjectAdminGroup(page, "Groups");
       // Same accumulated-groups/pagination reasoning as the "add and remove
       // a project group member" step above — the search box's own state
       // doesn't survive the `page.reload()` just above, so this needs its
@@ -264,7 +264,7 @@ test.describe("project admin: custom fields, groups, and terminology", () => {
     // mirroring Org Admin's "New group" popover against the project-scoped endpoint. A group is created bare (zero
     // roles) (docs/decisions.md); a role is a separate grant made afterwards through the new row's `MultiSelectDropdown`.
     await test.step("create a new project group via the New group popover, then grant it a role", async () => {
-      await selectProjectAdminGroup(page, "Project groups");
+      await selectProjectAdminGroup(page, "Groups");
       const newGroupName = `E2E New Project Group ${Date.now()}`;
 
       await page.getByRole("button", { name: "New group" }).click();
@@ -374,21 +374,19 @@ test.describe("project admin: custom fields, groups, and terminology", () => {
       // Visible on the group's member's row, naming the granting group (the per-group provenance) and distinguishing this
       // direct grant from the nesting mechanism. The Source column shows a plain-language summary per row; memberAlphaBeta
       // holds no other role on Beta-2 here, so it reads "Group" (not "Direct and group"), and the named-group line is
-      // behind the summary's click-to-open popover.
+      // in the phrase's card.
       const memberRow = page.locator("tr", { hasText: PERSONAS.memberAlphaBeta.name });
-      await memberRow.getByRole("button", { name: "Group" }).click();
-      await expect(
-        page
-          .getByRole("dialog", { name: `${PERSONAS.memberAlphaBeta.name}'s access sources` })
-          .getByText(`Via group '${directGroupName}' (direct)`)
-      ).toBeVisible();
+      await memberRow.getByText("Group", { exact: true }).hover();
+      const card = page.getByRole("tooltip");
+      await expect(card).toContainText(`${PERSONAS.memberAlphaBeta.name}'s access sources`);
+      await expect(card.getByText(`Via group '${directGroupName}' (direct)`)).toBeVisible();
       await page.keyboard.press("Escape");
 
       // The grant made above is also visible and manageable as the group's own row.
       await test.step("the granting group gets its own row, editable and removable", async () => {
         const groupRow = page.getByRole("button", { name: `${directGroupName}'s roles` }).locator("xpath=ancestor::tr[1]");
         await expect(groupRow.getByText("Group", { exact: true })).toBeVisible();
-        // A group row's Source cell states "Direct" with no popover: nothing is upstream of the group's own grant to
+        // A group row's Source cell states "Direct" with no card: nothing is upstream of the group's own grant to
         // disclose, and the Role column (checked below through the trigger's summary) names the roles it holds.
         // `exact: true` matters: this fixture's group name contains the word "Direct" ("E2E Direct Grant Group ..."), which
         // a substring match against the Name cell's "Group" badge plus name text would also satisfy.
@@ -442,7 +440,7 @@ test.describe("project admin: custom fields, groups, and terminology", () => {
         }
       });
       // Terminology sits in Overview ("Project settings"), so a tab click is still needed here: Overview is the default
-      // tab on a fresh mount, not the active one after "Project groups". Its Save button is "Save terminology", distinct
+      // tab on a fresh mount, not the active one after "Groups". Its Save button is "Save terminology", distinct
       // from Overview's "Save settings" button on the same screen.
       await selectProjectAdminGroup(page, "Project settings");
       await page.getByRole("textbox", { name: "Requirement", exact: true }).fill("Spec");

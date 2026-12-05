@@ -197,6 +197,9 @@ export const ENTITY_ACCENT_COLOR: Record<EntityAccentKind, string> = {
 // rendered directly into the UI should go through one of these maps
 // (or ENTITY_TYPE_LABEL/activityActionLabel below) rather than appearing
 // verbatim; `?? value` fallbacks exist only as a safety net, not a design.
+/** The project roles from the highest down: the order every role picker and role list shows them in. */
+export const PROJECT_ROLE_ORDER: ProjectRole[] = ["project_manager", "project_administrator", "stakeholder", "member"];
+
 export const PROJECT_ROLE_LABEL: Record<ProjectRole, string> = {
   project_manager: "Project manager",
   project_administrator: "Project administrator",
@@ -1246,12 +1249,16 @@ export interface MemberSourceProvenance {
   via_project_name: string | null;
   via_mode: ProjectRoleInheritanceMode | null;
   /** Populated for `"direct_group"`/`"direct_org_group"`/
-   * `"direct_org_group_role"` — the `ProjectGroup` (for `direct_group`) or
-   * `OrgGroup` (for `direct_org_group`/`direct_org_group_role`) that
+   * `"direct_org_group_role"`/`"direct_project_ref"` — the `ProjectGroup` (for `direct_group` and
+   * `direct_project_ref`) or `OrgGroup` (for `direct_org_group`/`direct_org_group_role`) that
    * actually granted the role, so the UI can name it instead of only
    * saying "Via group". `null` for every other kind. */
   via_group_id: string | null;
   via_group_name: string | null;
+  /** What requires the group's role (`services.managed_grants`). */
+  required_by?: string[];
+  /** False when the group holds the role only because of what requires it. */
+  added_directly?: boolean;
 }
 
 export interface EffectiveMember {
@@ -1288,6 +1295,8 @@ export interface OrgGroupProjectRoleSummary {
   roles: ProjectRole[];
   /** What requires the group, the project roles it requires (which cannot be revoked) and the module and custom roles it gives. */
   required_by?: string[];
+  /** False when the group's access in the project comes only from what requires it. */
+  added_directly?: boolean;
   locked_roles?: ProjectRole[];
   module_roles?: ModuleRoleGrant[];
   custom_roles?: HeldCustomRole[];
@@ -1797,6 +1806,8 @@ export interface ProjectGroup {
   custom_roles?: HeldCustomRole[];
   /** What requires the group (`services.managed_grants`); while non-empty it cannot be deleted and its roles are fixed. */
   required_by?: string[];
+  /** False when the group's access in the project comes only from what requires it. */
+  added_directly?: boolean;
   /** How many managers the group has (`GroupManager`), so a screen that grants it a role can say so. */
   manager_count: number;
 }
