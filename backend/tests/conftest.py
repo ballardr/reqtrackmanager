@@ -57,6 +57,7 @@ from app.database import Base, SessionLocal
 from app.database import engine as app_engine
 from app.migrations import _BACKEND_DIR, run_migrations
 from app.modules.registry import configure_alembic_version_locations, import_all_module_models
+from app.services import after_commit
 from app.services.bootstrap import run_bootstrap
 
 import_all_module_models()  # populates Base.metadata for every registered module's own models
@@ -188,6 +189,13 @@ def _can_skip_fk_triggers(conn) -> bool:
     if _CAN_SKIP_FK_TRIGGERS is None:
         _CAN_SKIP_FK_TRIGGERS = bool(conn.scalar(text("SELECT rolsuper FROM pg_roles WHERE rolname = current_user")))
     return _CAN_SKIP_FK_TRIGGERS
+
+
+@pytest.fixture(autouse=True)
+def _deliver_inline(monkeypatch):
+    """Runs work deferred until after a commit (notification email) on the committing thread, so a test can assert on
+    it as soon as the request returns and no thread is left holding a connection when the tables are truncated."""
+    monkeypatch.setattr(after_commit, "run_inline", True)
 
 
 @pytest.fixture(autouse=True)

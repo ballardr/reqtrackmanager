@@ -48,6 +48,8 @@ from app.modules.registry import (
     ScalingProbe,
     SearchColumns,
     SearchField,
+    WriteCeilings,
+    WriteStep,
     markdown_columns,
 )
 from app.modules.traceability import exception_views, exceptions
@@ -388,5 +390,8 @@ def _probe_create(api: Any, project_id: str, start: int, count: int) -> list[str
 
 
 SCALING_PROBES: dict[str, ScalingProbe] = {
-    EXCEPTION_ARTEFACT_TYPE: ScalingProbe(list_path=f"{_BASE}/exceptions", create=_probe_create),
+    EXCEPTION_ARTEFACT_TYPE: ScalingProbe(
+        list_path=f"{_BASE}/exceptions", create=_probe_create,
+        writes=WriteCeilings(create=84, tags=46, steps=(WriteStep("approve", 113, {"comment": "Write guard"}),)),
+    ),
 }

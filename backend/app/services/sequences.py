@@ -37,7 +37,7 @@ def _next_sequence(db: Session, owner: Project | Organization, artefact_type: st
     why. `owner` is the project for a project-scoped record and the
     organisation for an organisation-scoped one."""
     if isinstance(owner, Organization):
-        lock_organization_for_update(db, owner.id)
+        lock_organization_for_update(db, owner.id, for_counter=True)
         org_counter = db.scalar(
             select(OrganizationSequenceCounter).where(
                 OrganizationSequenceCounter.organization_id == owner.id,
@@ -52,7 +52,7 @@ def _next_sequence(db: Session, owner: Project | Organization, artefact_type: st
         org_counter.next_seq = seq + 1
         return seq
     else:
-        lock_project_for_update(db, owner.id)
+        lock_project_for_update(db, owner.id, for_counter=True)
         project_counter = db.scalar(
             select(ProjectSequenceCounter).where(
                 ProjectSequenceCounter.project_id == owner.id,

@@ -71,6 +71,20 @@ In other words: a higher-tier admin never needs the narrower module role explici
 
 **UI convention:** a module's roles are never rendered as a bespoke grant/revoke control. The existing roles column on the org admin Users table and the project members table merges in whichever module roles are currently offered by a currently-enabled module, alongside the fixed core-role options — same component, for every role in the system.
 
+## Write performance
+
+A module's create and edit steps are fast without code if it follows four rules:
+
+| Rule | How |
+| --- | --- |
+| Mark each configuration, module-state, membership or role model `RequestCached` | A write request then reads it once. Never mark a record table |
+| Decorate a lookup function that reads only marked tables `@lookup_memo` | Its answer is reused until the request changes one of those tables |
+| Notify through `services.notifications.notify` | The email is sent after the change is saved |
+| Hand any other remote call to `services.after_commit.defer` | A request never waits on a remote server while it holds database locks |
+
+Each record type also declares, on its scaling probe, the most database statements its create, its tags and each state
+move may run (`writes=WriteCeilings(...)`). The backend test suite fails a type that declares none or runs more.
+
 ## Scheduled jobs
 
 A module that needs periodic background processing — Compliance's daily evidence-expiry, review-due, required-action-due, and target-date sweeps are the working example (see [Compliance module → Scheduled reviews and notifications](./compliance-module/reviews-and-notifications.md)) — declares a tuple of `scheduled_jobs`, each naming a `job_id`, an `hour`/`minute` (container-local time) it fires at, and a `run(db: Session) -> None` callable performing the sweep. The core scheduler registers every module's declared jobs generically, alongside its own two core jobs, job-id-prefixed with the module's own key so two modules can never collide on a job id — no core-file edit needed. Stagger `hour`/`minute` relative to existing jobs to avoid an unnecessary database-load spike; nothing enforces this mechanically. `None`/empty for a module with no scheduled processing of its own.

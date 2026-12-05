@@ -14,18 +14,21 @@ Design decisions:
 
 Run via (from tests/container):
     docker compose exec backend python scripts/seed_demo_data.py
+    docker compose exec backend python scripts/seed_demo_data.py --for-testing   # only what tests and screenshots use
 
 Log in as demo.admin@example.com / DemoDemo123! (org admin, project manager); the printed summary lists every persona and role.
 """
 
 from __future__ import annotations
 
+import argparse
 import os
 import sys
 from datetime import date, timedelta
 from pathlib import Path
 
 import httpx
+from seed_http import web
 
 BASE = os.environ.get("DEMO_API_BASE", "http://localhost:8000/api/v1")
 ADMIN_EMAIL = os.environ.get("DEMO_ADMIN_EMAIL", "admin@example.com")
@@ -37,7 +40,7 @@ ORG_NAME = "Solstice Robotics"
 
 
 def login(email: str, password: str) -> str:
-    r = httpx.post(f"{BASE}/auth/login", json={"email": email, "password": password}, timeout=30)
+    r = web.post(f"{BASE}/auth/login", json={"email": email, "password": password}, timeout=30)
     r.raise_for_status()
     return r.json()["access_token"]
 
@@ -47,7 +50,7 @@ def h(token: str) -> dict:
 
 
 def create_org(headers: dict, name: str) -> dict:
-    r = httpx.post(f"{BASE}/orgs", json={"name": name}, headers=headers, timeout=30)
+    r = web.post(f"{BASE}/orgs", json={"name": name}, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
@@ -71,16 +74,16 @@ def create_org_user(headers: dict, org_id: str, email: str, display_name: str, r
     Raises:
         httpx.HTTPStatusError: On any failure other than "email already in use".
     """
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/orgs/{org_id}/users",
         json={"email": email, "display_name": display_name, "password": PASSWORD, "role": role},
         headers=headers, timeout=30,
     )
     if r.status_code == httpx.codes.CONFLICT:
-        found = httpx.get(f"{BASE}/system/users", params={"search": email}, headers=headers, timeout=30)
+        found = web.get(f"{BASE}/system/users", params={"search": email}, headers=headers, timeout=30)
         found.raise_for_status()
         user = next(u for u in found.json() if u["email"].lower() == email.lower())
-        joined = httpx.post(
+        joined = web.post(
             f"{BASE}/orgs/{org_id}/users/{user['user_id']}/roles",
             json={"user_id": user["user_id"], "role": role}, headers=headers, timeout=30,
         )
@@ -108,7 +111,7 @@ def create_project(
         payload["role_inheritance_mode"] = role_inheritance_mode
     if can_be_parent:
         payload["can_be_parent"] = True
-    r = httpx.post(f"{BASE}/projects", json=payload, headers=headers, timeout=30)
+    r = web.post(f"{BASE}/projects", json=payload, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
@@ -125,7 +128,7 @@ def add_member_source(
         payload["mirror_mode"] = mirror_mode
     if mirror_filter_role is not None:
         payload["mirror_filter_role"] = mirror_filter_role
-    r = httpx.post(f"{BASE}/projects/{project_id}/member-sources", json=payload, headers=headers, timeout=30)
+    r = web.post(f"{BASE}/projects/{project_id}/member-sources", json=payload, headers=headers, timeout=30)
     r.raise_for_status()
 
 
@@ -135,10 +138,10 @@ def create_project_group(headers: dict, project_id: str, name: str, role: str) -
     A project has no default groups, so every group the script demonstrates is created explicitly. A group is
     created bare and each role is a separate grant (as `create_org_group` does); this helper takes one `role`,
     which every seeded group needs, and grants it through the per-group-role endpoint."""
-    r = httpx.post(f"{BASE}/projects/{project_id}/groups", json={"name": name}, headers=headers, timeout=30)
+    r = web.post(f"{BASE}/projects/{project_id}/groups", json={"name": name}, headers=headers, timeout=30)
     r.raise_for_status()
     group = r.json()
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/groups/{group['id']}/roles", json={"role": role}, headers=headers, timeout=30,
     )
     r.raise_for_status()
@@ -150,7 +153,7 @@ def add_project_group_source_reference(headers: dict, project_id: str, group_id:
     """Adds "this group's members = source_project_id's own direct members"
     to a project group — the second, structurally simpler cross-project
     RBAC mechanism alongside `add_member_source` above (docs/decisions.md)."""
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/groups/{group_id}/members", json={"source_project_id": source_project_id},
         headers=headers, timeout=30,
     )
@@ -158,7 +161,7 @@ def add_project_group_source_reference(headers: dict, project_id: str, group_id:
 
 
 def assign_project_role(headers: dict, project_id: str, user_id: str, role: str) -> None:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/roles", json={"user_id": user_id, "role": role},
         headers=headers, timeout=30,
     )
@@ -168,9 +171,9 @@ def assign_project_role(headers: dict, project_id: str, user_id: str, role: str)
 def place_requirement_in_component(headers: dict, project_id: str, requirement: dict, component_id: str) -> dict:
     """Also places `requirement` in the first category of `component_id` (a further place with an alias code of its
     own) and returns the requirement as the server now holds it."""
-    categories = httpx.get(f"{BASE}/projects/{project_id}/categories", headers=headers, timeout=30).json()
+    categories = web.get(f"{BASE}/projects/{project_id}/categories", headers=headers, timeout=30).json()
     target = next(c for c in categories if c["component_id"] == component_id and c["id"] != requirement["category_id"])
-    r = httpx.put(
+    r = web.put(
         f"{BASE}/projects/{project_id}/requirements/{requirement['id']}/aliases",
         json={"places": [{"component_id": component_id, "category_id": target["id"]}]}, headers=headers, timeout=30,
     )
@@ -181,7 +184,7 @@ def place_requirement_in_component(headers: dict, project_id: str, requirement: 
 def create_component(headers: dict, project_id: str, name: str, prefix: str | None = None) -> dict:
     """Creates a component; a prefix left out is suggested from the name by the server."""
     body = {"name": name} if prefix is None else {"name": name, "prefix": prefix}
-    r = httpx.post(f"{BASE}/projects/{project_id}/components", json=body, headers=headers, timeout=30)
+    r = web.post(f"{BASE}/projects/{project_id}/components", json=body, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
@@ -191,7 +194,7 @@ def create_category(headers: dict, project_id: str, component_id: str, name: str
     body = {"name": name, "component_id": component_id}
     if prefix is not None:
         body["prefix"] = prefix
-    r = httpx.post(f"{BASE}/projects/{project_id}/categories", json=body, headers=headers, timeout=30)
+    r = web.post(f"{BASE}/projects/{project_id}/categories", json=body, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
@@ -225,14 +228,14 @@ def create_categories_for_components(
 
 def create_stage(headers: dict, project_id: str, name: str, workflow_id: str | None = None) -> dict:
     body = {"name": name, **({"workflow_id": workflow_id} if workflow_id else {})}
-    r = httpx.post(f"{BASE}/projects/{project_id}/stages", json=body, headers=headers, timeout=30)
+    r = web.post(f"{BASE}/projects/{project_id}/stages", json=body, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
 
 def create_org_workflow(headers: dict, org_id: str, name: str, phases: list[tuple[str, str]]) -> dict:
     """Creates an organisation stage workflow from `(phase name, kind)` pairs, in order."""
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/orgs/{org_id}/stage-workflows",
         json={"name": name, "phases": [{"name": phase, "kind": kind} for phase, kind in phases]},
         headers=headers, timeout=30,
@@ -244,14 +247,14 @@ def create_org_workflow(headers: dict, org_id: str, name: str, phases: list[tupl
 def transition_stage(headers: dict, project_id: str, stage_id: str, phase_name: str) -> None:
     """Moves a stage to the phase called `phase_name` (case-insensitive) in its own workflow."""
     stage = next(
-        st for st in httpx.get(f"{BASE}/projects/{project_id}/stages", headers=headers, timeout=30).json() if st["id"] == stage_id
+        st for st in web.get(f"{BASE}/projects/{project_id}/stages", headers=headers, timeout=30).json() if st["id"] == stage_id
     )
     workflow = next(
-        w for w in httpx.get(f"{BASE}/projects/{project_id}/stage-workflows", headers=headers, timeout=30).json()
+        w for w in web.get(f"{BASE}/projects/{project_id}/stage-workflows", headers=headers, timeout=30).json()
         if w["id"] == stage["workflow_id"]
     )
     phase = next(p for p in workflow["phases"] if p["name"].lower() == phase_name.lower())
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/stages/{stage_id}/transition",
         json={"phase_id": phase["id"], "cascade_to_requirements": False}, headers=headers, timeout=30,
     )
@@ -260,20 +263,20 @@ def transition_stage(headers: dict, project_id: str, stage_id: str, phase_name: 
 
 def enable_component_phases(headers: dict, project_id: str) -> None:
     """Turns component phases on, so each component follows its own workflow per stage."""
-    r = httpx.put(f"{BASE}/projects/{project_id}/component-phases-settings", json={"mode": "on"}, headers=headers, timeout=30)
+    r = web.put(f"{BASE}/projects/{project_id}/component-phases-settings", json={"mode": "on"}, headers=headers, timeout=30)
     r.raise_for_status()
 
 
 def move_component_track(headers: dict, project_id: str, component_id: str, stage_id: str, phase_name: str) -> None:
     """Moves one component's track in a stage to the phase called `phase_name` in the track's own workflow."""
-    tracks = httpx.get(f"{BASE}/projects/{project_id}/component-stages", headers=headers, timeout=30).json()["tracks"]
+    tracks = web.get(f"{BASE}/projects/{project_id}/component-stages", headers=headers, timeout=30).json()["tracks"]
     track = next(t for t in tracks if t["component_id"] == component_id and t["stage_id"] == stage_id)
     workflow = next(
-        w for w in httpx.get(f"{BASE}/projects/{project_id}/stage-workflows", headers=headers, timeout=30).json()
+        w for w in web.get(f"{BASE}/projects/{project_id}/stage-workflows", headers=headers, timeout=30).json()
         if w["id"] == track["workflow_id"]
     )
     phase = next(p for p in workflow["phases"] if p["name"].lower() == phase_name.lower())
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/components/{component_id}/stages/{stage_id}/transition",
         json={"phase_id": phase["id"], "cascade_to_requirements": False}, headers=headers, timeout=30,
     )
@@ -287,17 +290,17 @@ def schedule_phase(
     """Sets the expected range of the phase called `phase_name` in the workflow that applies to the stage,
     or to the component's track within it."""
     stage = next(
-        st for st in httpx.get(f"{BASE}/projects/{project_id}/stages", headers=headers, timeout=30).json() if st["id"] == stage_id
+        st for st in web.get(f"{BASE}/projects/{project_id}/stages", headers=headers, timeout=30).json() if st["id"] == stage_id
     )
     workflow_id = stage["workflow_id"]
     if component_id is not None:
-        tracks = httpx.get(f"{BASE}/projects/{project_id}/component-stages", headers=headers, timeout=30).json()["tracks"]
+        tracks = web.get(f"{BASE}/projects/{project_id}/component-stages", headers=headers, timeout=30).json()["tracks"]
         workflow_id = next(t for t in tracks if t["component_id"] == component_id and t["stage_id"] == stage_id)["workflow_id"]
     workflow = next(
-        w for w in httpx.get(f"{BASE}/projects/{project_id}/stage-workflows", headers=headers, timeout=30).json() if w["id"] == workflow_id
+        w for w in web.get(f"{BASE}/projects/{project_id}/stage-workflows", headers=headers, timeout=30).json() if w["id"] == workflow_id
     )
     phase = next(p for p in workflow["phases"] if p["name"].lower() == phase_name.lower())
-    r = httpx.put(
+    r = web.put(
         f"{BASE}/projects/{project_id}/stages/{stage_id}/phase-plan",
         json={
             "phase_id": phase["id"], "component_id": component_id,
@@ -310,7 +313,7 @@ def schedule_phase(
 
 def mark_component_track_not_applicable(headers: dict, project_id: str, component_id: str, stage_id: str) -> None:
     """Marks a stage as not applicable to one component."""
-    r = httpx.patch(
+    r = web.patch(
         f"{BASE}/projects/{project_id}/components/{component_id}/stages/{stage_id}/track",
         json={"not_applicable": True}, headers=headers, timeout=30,
     )
@@ -318,7 +321,7 @@ def mark_component_track_not_applicable(headers: dict, project_id: str, componen
 
 
 def create_custom_field(headers: dict, project_id: str, entity_kind: str, name: str, field_type: str, options: list | None = None) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/custom-fields",
         json={"entity_kind": entity_kind, "name": name, "field_type": field_type, "options": options},
         headers=headers, timeout=30,
@@ -338,14 +341,14 @@ def create_requirement(
     """Creates a requirement; without `type_name` the project's requirement types are given out in turn (Business,
     Stakeholder, Project), so the demo shows the type column, filter and sort."""
     if project_id not in _REQUIREMENT_TYPES:
-        listed = httpx.get(f"{BASE}/projects/{project_id}/requirement-types", headers=headers, timeout=30)
+        listed = web.get(f"{BASE}/projects/{project_id}/requirement-types", headers=headers, timeout=30)
         listed.raise_for_status()
         _REQUIREMENT_TYPES[project_id] = [t for t in listed.json() if t["is_enabled"]]
     types = _REQUIREMENT_TYPES[project_id]
     position = _REQUIREMENTS_CREATED.get(project_id, 0)
     _REQUIREMENTS_CREATED[project_id] = position + 1
     chosen = next((t for t in types if t["name"] == type_name), None) if type_name else (types[position % len(types)] if types else None)
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/requirements",
         json={
             "name": name, "reasoning": reasoning, "description": description, "component_id": component_id, "category_id": category_id,
@@ -382,21 +385,21 @@ def set_requirement_status(
         body["reviewer"] = {"type": "user", "id": reviewer_id}
     if reviewer is not None:
         body["reviewer"] = reviewer
-    r = httpx.put(f"{BASE}/projects/{project_id}/requirements/{requirement['id']}", json=body, headers=headers, timeout=30)
+    r = web.put(f"{BASE}/projects/{project_id}/requirements/{requirement['id']}", json=body, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
 
 def create_tag(headers: dict, project_id: str, name: str, colour: str | None = None) -> dict:
     """Adds a tag to a project's own vocabulary."""
-    r = httpx.post(f"{BASE}/projects/{project_id}/tags", json={"name": name, "colour": colour}, headers=headers, timeout=30)
+    r = web.post(f"{BASE}/projects/{project_id}/tags", json={"name": name, "colour": colour}, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
 
 def tag_record(headers: dict, project_id: str, artefact_type: str, artefact_id: str, names: list[str]) -> dict:
     """Makes a record carry exactly `names` (any registered artefact type; new names are created in a free project)."""
-    r = httpx.put(
+    r = web.put(
         f"{BASE}/projects/{project_id}/artefacts/{artefact_type}/{artefact_id}/tags", json={"tags": names},
         headers=headers, timeout=30,
     )
@@ -409,7 +412,7 @@ def reference_record(
     role: str | None = None,
 ) -> dict:
     """Adds an external reference (a key in an outside system; any registered artefact type) to a record."""
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/artefacts/{artefact_type}/{artefact_id}/external-references",
         json={"system_id": system_id, "key": key, "role": role}, headers=headers, timeout=30,
     )
@@ -424,7 +427,7 @@ def place_record(
     body = {"placements": [
         {"component_id": component["id"], "category_id": category["id"] if category else None} for component, category in places
     ]}
-    r = httpx.put(
+    r = web.put(
         f"{BASE}/projects/{project_id}/artefacts/{artefact_type}/{artefact_id}/placements", json=body, headers=headers, timeout=30,
     )
     r.raise_for_status()
@@ -437,7 +440,7 @@ def complete_requirement(headers: dict, project_id: str, requirement_id: str) ->
     local copy's `is_completed`/`completed_at`/`completed_by` rather than
     hand-patching a stale `status` field, now that completing no longer
     changes `status` at all."""
-    r = httpx.post(f"{BASE}/projects/{project_id}/requirements/{requirement_id}/complete", headers=headers, timeout=30)
+    r = web.post(f"{BASE}/projects/{project_id}/requirements/{requirement_id}/complete", headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
@@ -447,12 +450,12 @@ def archive_requirement(headers: dict, project_id: str, requirement_id: str) -> 
     than restored in the demo dataset so a reviewer has a concrete example
     to click "Restore" on — see `POST .../unarchive`, added because archive was one-way for requirements, unlike
     projects."""
-    r = httpx.delete(f"{BASE}/projects/{project_id}/requirements/{requirement_id}", headers=headers, timeout=30)
+    r = web.delete(f"{BASE}/projects/{project_id}/requirements/{requirement_id}", headers=headers, timeout=30)
     r.raise_for_status()
 
 
 def add_requirement_comment(headers: dict, project_id: str, requirement_id: str, body: str) -> dict:
-    r = httpx.post(f"{BASE}/projects/{project_id}/requirements/{requirement_id}/comments", json={"body": body}, headers=headers, timeout=30)
+    r = web.post(f"{BASE}/projects/{project_id}/requirements/{requirement_id}/comments", json={"body": body}, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
@@ -464,7 +467,7 @@ def upload_requirement_attachment(
     """Direct requirement attachment (C-M-02) — one of the three sources
     `GET /projects/{id}/files` (ProjectFilesPage) combines into a
     project-wide file list."""
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/requirements/{requirement_id}/files",
         files={"file": (filename, content, content_type)}, headers=headers, timeout=30,
     )
@@ -476,7 +479,7 @@ def upload_action_attachment(
     headers: dict, project_id: str, action_id: str, filename: str, content: bytes,
     content_type: str = "application/pdf",
 ) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/actions/{action_id}/files",
         files={"file": (filename, content, content_type)}, headers=headers, timeout=30,
     )
@@ -488,7 +491,7 @@ def upload_comment_attachment(
     headers: dict, project_id: str, requirement_id: str, comment_id: str, filename: str,
     content: bytes, content_type: str = "text/plain",
 ) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/requirements/{requirement_id}/comments/{comment_id}/files",
         files={"file": (filename, content, content_type)}, headers=headers, timeout=30,
     )
@@ -508,7 +511,7 @@ def attach_picture(headers: dict, project_id: str, record_path: str, picture: tu
     (`modules/context_strategy/pain-points/{record id}`); the record must still accept attachments (a Pain Point at a
     terminal outcome, or an approved requirement, does not)."""
     source, filename, content_type = picture
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/{record_path}/files", files={"file": (filename, source.read_bytes(), content_type)},
         headers=headers, timeout=30,
     )
@@ -537,7 +540,7 @@ def create_change_request(
         body["proposed_component_id"] = component_id
     if category_id:
         body["proposed_category_id"] = category_id
-    r = httpx.post(f"{BASE}/projects/{project_id}/change-requests", json=body, headers=headers, timeout=30)
+    r = web.post(f"{BASE}/projects/{project_id}/change-requests", json=body, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
@@ -556,19 +559,19 @@ def create_add_action_change_request(
         "proposed_action_title": action_title, "proposed_action_description": action_description,
         "proposed_action_type_id": action_type_id, "proposed_action_assignee": assignee,
     }
-    r = httpx.post(f"{BASE}/projects/{project_id}/change-requests", json=body, headers=headers, timeout=30)
+    r = web.post(f"{BASE}/projects/{project_id}/change-requests", json=body, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
 
 def submit_change_request(headers: dict, project_id: str, cr_id: str) -> dict:
-    r = httpx.post(f"{BASE}/projects/{project_id}/change-requests/{cr_id}/submit", headers=headers, timeout=30)
+    r = web.post(f"{BASE}/projects/{project_id}/change-requests/{cr_id}/submit", headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
 
 def decide_change_request(headers: dict, project_id: str, cr_id: str, approve: bool, note: str = "") -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/change-requests/{cr_id}/decide",
         json={"approve": approve, "note": note}, headers=headers, timeout=30,
     )
@@ -577,13 +580,13 @@ def decide_change_request(headers: dict, project_id: str, cr_id: str, approve: b
 
 
 def add_cr_comment(headers: dict, project_id: str, cr_id: str, body: str) -> dict:
-    r = httpx.post(f"{BASE}/projects/{project_id}/change-requests/{cr_id}/comments", json={"body": body}, headers=headers, timeout=30)
+    r = web.post(f"{BASE}/projects/{project_id}/change-requests/{cr_id}/comments", json={"body": body}, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
 
 def cast_vote(headers: dict, project_id: str, cr_id: str, vote: str, comment: str = "") -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/change-requests/{cr_id}/votes",
         json={"vote": vote, "comment": comment}, headers=headers, timeout=30,
     )
@@ -593,7 +596,7 @@ def cast_vote(headers: dict, project_id: str, cr_id: str, vote: str, comment: st
 
 def create_cr_task(headers: dict, project_id: str, cr_id: str, description: str, assignee: dict | None = None, due_date: str | None = None) -> dict:
     """Adds a task to a change request; `assignee` is `{"type": "user" | "org_group" | "project_group", "id": ...}`."""
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/change-requests/{cr_id}/tasks",
         json={"description": description, "assignee": assignee, "due_date": due_date},
         headers=headers, timeout=30,
@@ -603,7 +606,7 @@ def create_cr_task(headers: dict, project_id: str, cr_id: str, description: str,
 
 
 def set_project_status(headers: dict, project_id: str, status_id: str) -> dict:
-    r = httpx.patch(f"{BASE}/projects/{project_id}", json={"status_id": status_id}, headers=headers, timeout=30)
+    r = web.patch(f"{BASE}/projects/{project_id}", json={"status_id": status_id}, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
@@ -614,7 +617,7 @@ def set_project_terminology(headers: dict, project_id: str, terminology: dict[st
     the manual-demo dataset the same way every other admin-settable field
     here does, rather than leaving every seeded project on the English
     defaults that would otherwise hide it entirely."""
-    r = httpx.put(f"{BASE}/projects/{project_id}/terminology", json={"terminology": terminology}, headers=headers, timeout=30)
+    r = web.put(f"{BASE}/projects/{project_id}/terminology", json={"terminology": terminology}, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
@@ -622,7 +625,7 @@ def set_project_terminology(headers: dict, project_id: str, terminology: dict[st
 def set_project_nav_labels(headers: dict, project_id: str, names: dict[str, str]) -> dict:
     """Sets a project's own navigation names (Project Admin's Navigation names panel), keyed by stable navigation
     key, so the manual-demo dataset shows a renamed entry in the navigation, page title and back link."""
-    r = httpx.put(f"{BASE}/projects/{project_id}/nav-labels", json={"names": names}, headers=headers, timeout=30)
+    r = web.put(f"{BASE}/projects/{project_id}/nav-labels", json={"names": names}, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
@@ -630,7 +633,7 @@ def set_project_nav_labels(headers: dict, project_id: str, names: dict[str, str]
 def set_member_role_visibility(headers: dict, project_id: str, visibility: str | None) -> dict:
     """Sets who may see the project's members' roles (`managers` or `members`; `None` follows the organisation), so the
     manual-demo dataset shows a project whose viewers read the members' roles in its settings."""
-    r = httpx.put(f"{BASE}/projects/{project_id}/member-role-visibility", json={"visibility": visibility}, headers=headers, timeout=30)
+    r = web.put(f"{BASE}/projects/{project_id}/member-role-visibility", json={"visibility": visibility}, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
@@ -638,9 +641,9 @@ def set_member_role_visibility(headers: dict, project_id: str, visibility: str |
 def add_overview_widgets(headers: dict, project_id: str, widgets: list[dict]) -> dict:
     """Puts widgets ahead of the built-in overview layout (Customise overview), so the manual-demo dataset shows a
     configured gauge and a filtered record count beside the standard tiles and charts."""
-    layout = httpx.get(f"{BASE}/projects/{project_id}/overview-layout", headers=headers, timeout=30)
+    layout = web.get(f"{BASE}/projects/{project_id}/overview-layout", headers=headers, timeout=30)
     layout.raise_for_status()
-    r = httpx.put(
+    r = web.put(
         f"{BASE}/projects/{project_id}/overview-layout",
         json={"scope": layout.json()["scope"], "widgets": [*widgets, *layout.json()["widgets"]]}, headers=headers, timeout=30,
     )
@@ -653,7 +656,7 @@ def create_announcement(
 ) -> dict:
     """Creates an organisation message (Organisation Admin's Messages group), so the manual-demo dataset shows the
     banner every member sees after signing in. Plain text only, with no web address."""
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/orgs/{org_id}/announcements",
         json={"title": title, "body": body, "severity": severity, "show_on_login": show_on_login},
         headers=headers, timeout=30,
@@ -668,9 +671,9 @@ def publish_org_policy(headers: dict, org_id: str, title: str, paragraphs: list[
     body = {"type": "doc", "content": [
         {"type": "paragraph", "content": [{"type": "text", "text": text}]} for text in paragraphs
     ]}
-    created = httpx.post(f"{BASE}/orgs/{org_id}/policies", json={"title": title, "body": body}, headers=headers, timeout=30)
+    created = web.post(f"{BASE}/orgs/{org_id}/policies", json={"title": title, "body": body}, headers=headers, timeout=30)
     created.raise_for_status()
-    httpx.post(
+    web.post(
         f"{BASE}/orgs/{org_id}/policies/{created.json()['id']}/publish", json={"change_note": "Demonstration text"}, headers=headers,
         timeout=30,
     ).raise_for_status()
@@ -683,11 +686,11 @@ def publish_server_policy(headers: dict, key: str, heading: str, paragraphs: lis
         {"type": "heading", "attrs": {"level": 1}, "content": [{"type": "text", "text": heading}]},
         *({"type": "paragraph", "content": [{"type": "text", "text": text}]} for text in paragraphs),
     ]}
-    created = httpx.post(f"{BASE}/system/policies", json={"key": key, "body": body}, headers=headers, timeout=30)
+    created = web.post(f"{BASE}/system/policies", json={"key": key, "body": body}, headers=headers, timeout=30)
     if created.status_code == 409:
         return
     created.raise_for_status()
-    httpx.post(
+    web.post(
         f"{BASE}/system/policies/{created.json()['id']}/publish", json={"change_note": "Demonstration text"}, headers=headers, timeout=30,
     ).raise_for_status()
 
@@ -697,15 +700,15 @@ def create_org_dashboard(
 ) -> dict:
     """Adds an organisation dashboard page with the given widgets, optionally limited to some users (an organisation
     administrator always sees every page), so the manual-demo dataset shows a second page and a restricted one."""
-    created = httpx.post(f"{BASE}/orgs/{org_id}/dashboards", json={"name": name}, headers=headers, timeout=30)
+    created = web.post(f"{BASE}/orgs/{org_id}/dashboards", json={"name": name}, headers=headers, timeout=30)
     created.raise_for_status()
     page_id = created.json()["dashboard"]["id"]
-    saved = httpx.put(
+    saved = web.put(
         f"{BASE}/orgs/{org_id}/dashboards/{page_id}/layout", json={"scope": "this", "widgets": widgets}, headers=headers, timeout=30,
     )
     saved.raise_for_status()
     if viewer_user_ids:
-        limited = httpx.put(
+        limited = web.put(
             f"{BASE}/orgs/{org_id}/dashboards/{page_id}",
             json={"viewers": [{"type": "user", "id": user_id} for user_id in viewer_user_ids]}, headers=headers, timeout=30,
         )
@@ -720,7 +723,7 @@ def create_link_type(
     """`flow` says where the link's target sits in a traceability chain: "forward_is_upstream",
     "forward_is_downstream" or "none" (see `models.enums.LinkFlow`). `allowed_source_types` /
     `allowed_target_types` restrict which artefact types the link may run from / to (`None` = any)."""
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/orgs/{org_id}/link-types",
         json={
             "forward_name": forward_name, "reverse_name": reverse_name, "flow": flow,
@@ -742,7 +745,7 @@ def create_artefact_link(
     body = {"link_type_id": link_type_id, "direction": direction, "other_type": other_type, "other_id": other_id}
     if other_project_id is not None:
         body["other_project_id"] = other_project_id
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/artefacts/{artefact_type}/{artefact_id}/links", json=body, headers=headers, timeout=30,
     )
     r.raise_for_status()
@@ -956,10 +959,10 @@ def illustrated_brd_tree(starter_tree: dict) -> dict:
 def create_illustrated_brd(headers: dict, org_id: str) -> dict:
     """Creates the organisation layout 'Business Requirements Document (with evidence)': a copy of the starter Business
     Requirements Document with `evidence_nodes` after its own sections."""
-    layouts = httpx.get(f"{BASE}/orgs/{org_id}/report-layouts", headers=headers, timeout=30)
+    layouts = web.get(f"{BASE}/orgs/{org_id}/report-layouts", headers=headers, timeout=30)
     layouts.raise_for_status()
     starter = next(layout for layout in layouts.json() if layout["name"] == "Business Requirements Document")
-    detail = httpx.get(f"{BASE}/orgs/{org_id}/report-layouts/{starter['id']}", headers=headers, timeout=30)
+    detail = web.get(f"{BASE}/orgs/{org_id}/report-layouts/{starter['id']}", headers=headers, timeout=30)
     detail.raise_for_status()
     return create_report_layout(
         headers, f"/orgs/{org_id}", "Business Requirements Document (with evidence)",
@@ -972,7 +975,7 @@ def create_illustrated_brd(headers: dict, org_id: str) -> dict:
 def create_report_layout(headers: dict, path: str, name: str, description: str, tree: dict, folder: str = "") -> dict:
     """Creates a custom report layout at one tier: `/orgs/{id}` or `/projects/{id}` (followed by `/report-layouts`), filed
     under `folder` in the Reports picker (up to three levels, `A/B`)."""
-    r = httpx.post(
+    r = web.post(
         f"{BASE}{path}/report-layouts",
         json={"name": name, "description": description, "folder": folder, "family": "document", "tree": tree},
         headers=headers, timeout=30,
@@ -984,7 +987,7 @@ def create_report_layout(headers: dict, path: str, name: str, description: str, 
 def save_report_layout_draft(headers: dict, path: str, layout: dict, tree: dict) -> None:
     """Leaves unpublished work on a layout: writes `tree` into its shared draft (based on the layout's current version), so the
     designer opens on the draft with its notice. `path` is `/orgs/{id}` or `/projects/{id}`."""
-    r = httpx.put(
+    r = web.put(
         f"{BASE}{path}/report-layouts/{layout['id']}/draft",
         json={"tree": tree, "base_version": layout["current_version"], "revision": 0}, headers=headers, timeout=30,
     )
@@ -998,7 +1001,7 @@ LOGO_PATH = Path(__file__).parent / "data" / "logo.svg"
 
 def upload_report_image(headers: dict, path: str, file_path: Path, content_type: str) -> dict:
     """Adds a picture to a report image library at one tier: `/orgs/{id}` or `/projects/{id}` (followed by `/report-images`)."""
-    r = httpx.post(
+    r = web.post(
         f"{BASE}{path}/report-images", files={"file": (file_path.name, file_path.read_bytes(), content_type)}, headers=headers,
         timeout=30,
     )
@@ -1053,7 +1056,7 @@ def with_snippets(headers: dict, path: str, tree: dict, snippets: list[tuple[str
     that position in the layout's blocks (`None`: the end). `path` is `/orgs/{id}` or `/projects/{id}`."""
     for key, index in snippets:
         target = {"container": "nodes"} | ({} if index is None else {"index": index})
-        r = httpx.post(
+        r = web.post(
             f"{BASE}{path}/report-layouts/snippets/{key}/apply", json={"tree": tree, "target": target}, headers=headers, timeout=30,
         )
         r.raise_for_status()
@@ -1066,7 +1069,7 @@ def with_snippets(headers: dict, path: str, tree: dict, snippets: list[tuple[str
 
 def hide_report_layout(headers: dict, project_id: str, layout_id: str) -> None:
     """Hides an inherited report layout in one project."""
-    r = httpx.put(
+    r = web.put(
         f"{BASE}/projects/{project_id}/report-layouts/{layout_id}/visibility", json={"hidden": True}, headers=headers, timeout=30,
     )
     r.raise_for_status()
@@ -1077,7 +1080,7 @@ def create_report_snippet(
 ) -> dict:
     """Saves blocks `start` to `start + count` of a layout tree as a report snippet at one tier: `/orgs/{id}` or `/projects/{id}`
     (followed by `/report-snippets`)."""
-    r = httpx.post(
+    r = web.post(
         f"{BASE}{path}/report-snippets",
         json={
             "name": name, "description": description, "category": category, "tree": tree,
@@ -1091,7 +1094,7 @@ def create_report_snippet(
 
 def create_report_pack(headers: dict, path: str, name: str, description: str, definition: dict, folder: str = "") -> dict:
     """Creates a report pack at one tier: `/orgs/{id}` or `/projects/{id}` (followed by `/report-packs`), filed under `folder`."""
-    r = httpx.post(
+    r = web.post(
         f"{BASE}{path}/report-packs", json={"name": name, "description": description, "folder": folder, "definition": definition},
         headers=headers, timeout=30,
     )
@@ -1101,7 +1104,7 @@ def create_report_pack(headers: dict, path: str, name: str, description: str, de
 
 def create_report_pack_set(headers: dict, path: str, pack_id: str, name: str, values: dict) -> dict:
     """Saves a variable set with a report pack (`/orgs/{id}` or `/projects/{id}` followed by `/report-packs/{id}/sets`)."""
-    r = httpx.post(f"{BASE}{path}/report-packs/{pack_id}/sets", json={"name": name, "values": values}, headers=headers, timeout=30)
+    r = web.post(f"{BASE}{path}/report-packs/{pack_id}/sets", json={"name": name, "values": values}, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
@@ -1110,7 +1113,7 @@ def create_project_link_type(
     headers: dict, project_id: str, *, forward_name: str, reverse_name: str, flow: str = "none",
 ) -> dict:
     """A link type local to one project (usable there and in every sub-project)."""
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/link-types",
         json={"forward_name": forward_name, "reverse_name": reverse_name, "flow": flow}, headers=headers, timeout=30,
     )
@@ -1120,7 +1123,7 @@ def create_project_link_type(
 
 def set_link_type_visibility(headers: dict, project_id: str, link_type_id: str, hidden: bool) -> dict:
     """Hides (or re-shows) a link type for a project and the sub-projects under it; links already using it keep showing."""
-    r = httpx.put(
+    r = web.put(
         f"{BASE}/projects/{project_id}/link-types/{link_type_id}/visibility", json={"hidden": hidden}, headers=headers, timeout=30,
     )
     r.raise_for_status()
@@ -1128,7 +1131,7 @@ def set_link_type_visibility(headers: dict, project_id: str, link_type_id: str, 
 
 
 def create_requirement_link(headers: dict, project_id: str, requirement_id: str, target_requirement_id: str, link_type_id: str) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/requirements/{requirement_id}/links",
         json={"target_requirement_id": target_requirement_id, "link_type_id": link_type_id}, headers=headers, timeout=30,
     )
@@ -1141,7 +1144,7 @@ def create_and_link_action(
     assignee: dict | None = None, due_date: str | None = None,
 ) -> dict:
     """Creates an action and links it to a requirement; `assignee` is a principal reference (user or group)."""
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/requirements/{requirement_id}/actions/create-and-link",
         json={
             "title": title, "description": description, "action_type_id": action_type_id,
@@ -1154,7 +1157,7 @@ def create_and_link_action(
 
 
 def link_action(headers: dict, project_id: str, requirement_id: str, action_id: str) -> None:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/requirements/{requirement_id}/actions", json={"action_id": action_id},
         headers=headers, timeout=30,
     )
@@ -1162,7 +1165,7 @@ def link_action(headers: dict, project_id: str, requirement_id: str, action_id: 
 
 
 def set_action_outcome(headers: dict, project_id: str, action: dict, outcome_status: str) -> dict:
-    r = httpx.patch(
+    r = web.patch(
         f"{BASE}/projects/{project_id}/actions/{action['id']}",
         json={
             "title": action["title"], "description": action["description"], "action_type_id": action["action_type_id"],
@@ -1176,7 +1179,7 @@ def set_action_outcome(headers: dict, project_id: str, action: dict, outcome_sta
 
 
 def add_action_comment(headers: dict, project_id: str, action_id: str, body: str) -> dict:
-    r = httpx.post(f"{BASE}/projects/{project_id}/actions/{action_id}/comments", json={"body": body}, headers=headers, timeout=30)
+    r = web.post(f"{BASE}/projects/{project_id}/actions/{action_id}/comments", json={"body": body}, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
@@ -1185,7 +1188,7 @@ def archive_action(headers: dict, project_id: str, action_id: str) -> None:
     """Archives a requirement action. Left archived rather than restored in
     the demo dataset so a reviewer has a concrete example to click
     "Restore" on — see `POST .../unarchive`, added because archive was one-way for actions, unlike projects."""
-    r = httpx.post(f"{BASE}/projects/{project_id}/actions/{action_id}/archive", headers=headers, timeout=30)
+    r = web.post(f"{BASE}/projects/{project_id}/actions/{action_id}/archive", headers=headers, timeout=30)
     r.raise_for_status()
 
 
@@ -1196,7 +1199,7 @@ def set_report_look(
 
     The advanced-settings endpoint replaces the settings it is given, so the current ones are read and sent back.
     """
-    r = httpx.put(
+    r = web.put(
         f"{BASE}/orgs/{org_id}/branding",
         json={
             "report_accent_color_hex": accent_color_hex, "report_include_logo": False,
@@ -1206,13 +1209,13 @@ def set_report_look(
         headers=headers, timeout=30,
     )
     r.raise_for_status()
-    r = httpx.get(f"{BASE}/orgs/{org_id}/advanced-settings", headers=headers, timeout=30)
+    r = web.get(f"{BASE}/orgs/{org_id}/advanced-settings", headers=headers, timeout=30)
     r.raise_for_status()
     current = r.json()
     for read_only in ("report_output_default_retention_days", "report_output_max_retention_days"):
         current.pop(read_only, None)
     current.update(report_footer_text=footer_text, report_include_cover_page=include_cover_page)
-    httpx.put(f"{BASE}/orgs/{org_id}/advanced-settings", json=current, headers=headers, timeout=30).raise_for_status()
+    web.put(f"{BASE}/orgs/{org_id}/advanced-settings", json=current, headers=headers, timeout=30).raise_for_status()
 
 
 # --- Compliance Module helpers -
@@ -1231,7 +1234,7 @@ def create_compliance_standard(
     `list_compliance_versions` to fetch that first version's id rather than
     a separate `create_compliance_version` call, which would create a
     redundant second version. `owner` is `{"type": "user" | "org_group", "id": ...}` (the creator when omitted)."""
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/orgs/{org_id}/modules/compliance/standards",
         json={"reference": reference, "name": name, "description": description,
               "issuing_organisation": issuing_organisation, "owner": owner,
@@ -1245,7 +1248,7 @@ def create_compliance_standard(
 
 
 def list_compliance_versions(headers: dict, org_id: str, standard_id: str) -> list[dict]:
-    r = httpx.get(f"{BASE}/orgs/{org_id}/modules/compliance/standards/{standard_id}/versions", headers=headers, timeout=30)
+    r = web.get(f"{BASE}/orgs/{org_id}/modules/compliance/standards/{standard_id}/versions", headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
@@ -1255,7 +1258,7 @@ def create_compliance_version(headers: dict, org_id: str, standard_id: str, *, v
     already-existing standard. Not used for a standard's first version —
     that one is created alongside the standard itself by
     `create_compliance_standard` (see its own docstring)."""
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/orgs/{org_id}/modules/compliance/standards/{standard_id}/versions",
         json={"version_label": version_label, "change_note": change_note}, headers=headers, timeout=30,
     )
@@ -1267,7 +1270,7 @@ def create_compliance_requirement(
     headers: dict, org_id: str, standard_id: str, version_id: str, *, name: str, reference: str | None = None,
     description: str = "", reasoning: str = "", parent_requirement_id: str | None = None,
 ) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/orgs/{org_id}/modules/compliance/standards/{standard_id}/versions/{version_id}/requirements",
         json={"name": name, "reference": reference, "description": description, "reasoning": reasoning,
               "parent_requirement_id": parent_requirement_id},
@@ -1281,7 +1284,7 @@ def create_compliance_required_action(
     headers: dict, org_id: str, standard_id: str, version_id: str, requirement_id: str, action_type_id: str, *,
     name: str, description: str = "", is_mandatory: bool = True,
 ) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/orgs/{org_id}/modules/compliance/standards/{standard_id}/versions/{version_id}/requirements/"
         f"{requirement_id}/required-actions",
         json={"action_type_id": action_type_id, "name": name, "description": description, "is_mandatory": is_mandatory},
@@ -1292,7 +1295,7 @@ def create_compliance_required_action(
 
 
 def publish_compliance_version(headers: dict, org_id: str, standard_id: str, version_id: str) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/orgs/{org_id}/modules/compliance/standards/{standard_id}/versions/{version_id}/publish",
         headers=headers, timeout=30,
     )
@@ -1304,7 +1307,7 @@ def update_compliance_version_summary(headers: dict, org_id: str, standard_id: s
     """A version's own current-standing `summary` — editable at
     any lifecycle stage, `standards_manager`-or-override only once
     published/retired."""
-    r = httpx.patch(
+    r = web.patch(
         f"{BASE}/orgs/{org_id}/modules/compliance/standards/{standard_id}/versions/{version_id}",
         json={"summary": summary}, headers=headers, timeout=30,
     )
@@ -1318,7 +1321,7 @@ def clarify_compliance_requirement(
 ) -> dict:
     """A non-substantive correction to a requirement already on a
     `PUBLISHED` version — `standards_manager`-or-override only."""
-    r = httpx.patch(
+    r = web.patch(
         f"{BASE}/orgs/{org_id}/modules/compliance/standards/{standard_id}/versions/{version_id}/requirements/"
         f"{requirement_id}/clarify",
         json={"name": name, "reference": reference, "description": description, "reasoning": reasoning,
@@ -1330,7 +1333,7 @@ def clarify_compliance_requirement(
 
 
 def assign_compliance_standard(headers: dict, org_id: str, project_id: str, standard_id: str, version_id: str) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/orgs/{org_id}/modules/compliance/projects/{project_id}/project-compliance",
         json={"standard_id": standard_id, "standard_version_id": version_id}, headers=headers, timeout=30,
     )
@@ -1341,7 +1344,7 @@ def assign_compliance_standard(headers: dict, org_id: str, project_id: str, stan
 def create_auditor_role(headers: dict, org_id: str, user_id: str) -> None:
     """Creates the "Auditor" organisation role (View Organisation Audit Log) and grants it to one person, so the
     organisation audit log can be read without an administrator role."""
-    role = httpx.post(
+    role = web.post(
         f"{BASE}/orgs/{org_id}/custom-roles",
         json={
             "name": "Auditor", "description": "Reads and exports the organisation audit log.", "scope": "org",
@@ -1350,7 +1353,7 @@ def create_auditor_role(headers: dict, org_id: str, user_id: str) -> None:
         headers=headers, timeout=30,
     )
     role.raise_for_status()
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/orgs/{org_id}/custom-roles/{role.json()['id']}/users/{user_id}", json={}, headers=headers, timeout=30,
     )
     r.raise_for_status()
@@ -1359,10 +1362,10 @@ def create_auditor_role(headers: dict, org_id: str, user_id: str) -> None:
 def grant_custom_role(headers: dict, org_id: str, role_name: str, user_id: str, project_id: str) -> None:
     """Grants an organisation's project-scoped custom role (looked up by name, e.g. the seeded
     "Link editor" preset) to a user on one project."""
-    roles = httpx.get(f"{BASE}/orgs/{org_id}/custom-roles", headers=headers, timeout=30)
+    roles = web.get(f"{BASE}/orgs/{org_id}/custom-roles", headers=headers, timeout=30)
     roles.raise_for_status()
     role = next(r for r in roles.json() if r["name"] == role_name)
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/orgs/{org_id}/custom-roles/{role['id']}/users/{user_id}", json={"project_id": project_id},
         headers=headers, timeout=30,
     )
@@ -1370,7 +1373,7 @@ def grant_custom_role(headers: dict, org_id: str, role_name: str, user_id: str, 
 
 
 def grant_compliance_officer(headers: dict, project_id: str, user_id: str) -> None:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/members/{user_id}/module-roles",
         json={"module_key": "compliance", "role_key": "compliance_officer"}, headers=headers, timeout=30,
     )
@@ -1383,7 +1386,7 @@ def grant_standard_role(headers: dict, org_id: str, standard_id: str, user_id: s
     `grant_compliance_officer`'s project-scoped grant above; a demo user can
     hold both at once (a project's assessor and a specific standard's own
     working-group contributor are unrelated capabilities)."""
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/orgs/{org_id}/modules/compliance/standards/{standard_id}/members/{user_id}/roles",
         json={"role_key": role_key}, headers=headers, timeout=30,
     )
@@ -1399,7 +1402,7 @@ def update_standard_applicability_default(headers: dict, org_id: str, standard_i
     called after the standard has a published version and after any
     exclusions are already in place (`exclude_project_from_standard_
     default`), not before."""
-    r = httpx.patch(
+    r = web.patch(
         f"{BASE}/orgs/{org_id}/modules/compliance/standards/{standard_id}/applicability-default",
         json={"applicability_default": applicability_default}, headers=headers, timeout=30,
     )
@@ -1412,7 +1415,7 @@ def exclude_project_from_standard_default(headers: dict, org_id: str, standard_i
     projects` default. `reason` is mandatory. Call before flipping the
     standard's applicability default so reconciliation skips this project
     from the start, rather than assigning and then re-archiving it."""
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/orgs/{org_id}/modules/compliance/standards/{standard_id}/exclusions",
         json={"project_id": project_id, "reason": reason}, headers=headers, timeout=30,
     )
@@ -1421,7 +1424,7 @@ def exclude_project_from_standard_default(headers: dict, org_id: str, standard_i
 
 
 def list_compliance_requirements(headers: dict, project_id: str, project_compliance_id: str) -> list[dict]:
-    r = httpx.get(
+    r = web.get(
         f"{BASE}/projects/{project_id}/modules/compliance/project-compliance/{project_compliance_id}/requirements",
         headers=headers, timeout=30,
     )
@@ -1433,7 +1436,7 @@ def update_compliance_assessment(
     headers: dict, project_id: str, project_compliance_id: str, pcr_id: str, *,
     compliance_status: str, justification: str = "", notes: str = "",
 ) -> dict:
-    r = httpx.patch(
+    r = web.patch(
         f"{BASE}/projects/{project_id}/modules/compliance/project-compliance/{project_compliance_id}/requirements/"
         f"{pcr_id}/assessment",
         json={"compliance_status": compliance_status, "justification": justification, "notes": notes},
@@ -1444,7 +1447,7 @@ def update_compliance_assessment(
 
 
 def submit_compliance_for_approval(headers: dict, project_id: str, project_compliance_id: str, pcr_id: str) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/modules/compliance/project-compliance/{project_compliance_id}/requirements/"
         f"{pcr_id}/submit-for-approval",
         headers=headers, timeout=30,
@@ -1454,7 +1457,7 @@ def submit_compliance_for_approval(headers: dict, project_id: str, project_compl
 
 
 def approve_compliance_requirement(headers: dict, project_id: str, project_compliance_id: str, pcr_id: str, *, note: str = "") -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/modules/compliance/project-compliance/{project_compliance_id}/requirements/"
         f"{pcr_id}/approve",
         json={"decision_note": note}, headers=headers, timeout=30,
@@ -1464,7 +1467,7 @@ def approve_compliance_requirement(headers: dict, project_id: str, project_compl
 
 
 def list_required_action_assessments(headers: dict, project_id: str, project_compliance_id: str, pcr_id: str) -> list[dict]:
-    r = httpx.get(
+    r = web.get(
         f"{BASE}/projects/{project_id}/modules/compliance/project-compliance/{project_compliance_id}/requirements/"
         f"{pcr_id}/required-action-assessments",
         headers=headers, timeout=30,
@@ -1478,7 +1481,7 @@ def update_required_action_assessment(
     assignee: dict | None = None, due_date: str | None = None, notes: str = "",
 ) -> dict:
     """Updates a required action's assignee (`{"type": "user" | "org_group" | "project_group", "id": ...}`), due date and notes."""
-    r = httpx.patch(
+    r = web.patch(
         f"{BASE}/projects/{project_id}/modules/compliance/project-compliance/{project_compliance_id}/requirements/"
         f"{pcr_id}/required-action-assessments/{assessment_id}",
         json={"assignee": assignee, "due_date": due_date, "notes": notes}, headers=headers, timeout=30,
@@ -1488,7 +1491,7 @@ def update_required_action_assessment(
 
 
 def complete_required_action_assessment(headers: dict, project_id: str, project_compliance_id: str, pcr_id: str, assessment_id: str) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/modules/compliance/project-compliance/{project_compliance_id}/requirements/"
         f"{pcr_id}/required-action-assessments/{assessment_id}/complete",
         headers=headers, timeout=30,
@@ -1502,7 +1505,7 @@ def create_compliance_evidence(
     issued_date: str | None = None, expiry_date: str | None = None, notes: str = "",
     pcr_ids: list[str] | None = None, assessment_ids: list[str] | None = None,
 ) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/modules/compliance/evidence",
         json={
             "title": title, "issuing_organisation": issuing_organisation, "issued_date": issued_date,
@@ -1520,7 +1523,7 @@ def create_compliance_review(
     recurrence_days: int | None = None, owner: dict | None = None, notes: str = "",
 ) -> dict:
     """Schedules a project review; `owner` is `{"type": "user" | "org_group" | "project_group", "id": ...}`."""
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/modules/compliance/project-compliance/{project_compliance_id}/reviews",
         json={"frequency_label": frequency_label, "next_due_date": next_due_date, "recurrence_days": recurrence_days,
               "owner": owner, "notes": notes},
@@ -1782,7 +1785,7 @@ def enable_module(headers: dict, org_id: str, module_key: str) -> None:
     """`default_enabled=False` modules (Decision Management) need this;
     `default_enabled=True` ones (Compliance) never call it — see `docs/
     modules.md`'s "Effective enabled" formula."""
-    r = httpx.put(f"{BASE}/orgs/{org_id}/modules/{module_key}", json={"enabled": True}, headers=headers, timeout=30)
+    r = web.put(f"{BASE}/orgs/{org_id}/modules/{module_key}", json={"enabled": True}, headers=headers, timeout=30)
     r.raise_for_status()
 
 
@@ -1808,7 +1811,7 @@ def seed_governance_profiles(
     own traceability rules, by a named exemption from the project policy control. The offered project owns a Default
     profile of its own, reaching it and the projects nested in it, with a 60-day review interval for requirements."""
     enable_module(headers, org_id, "traceability")
-    httpx.put(
+    web.put(
         f"{BASE}/orgs/{org_id}/modules/traceability/definition-control",
         json={"settings": [], "exemptions": [{
             "project_id": restricted_project_id, "allows": False, "include_children": False, "inherit": False,
@@ -1817,7 +1820,7 @@ def seed_governance_profiles(
         headers=headers, timeout=60,
     ).raise_for_status()
     base = f"{BASE}/orgs/{org_id}/modules/traceability/profiles"
-    owned = httpx.post(
+    owned = web.post(
         f"{BASE}/projects/{offered_project_id}/modules/traceability/own-profiles",
         json={
             "name": "Programme review cadence", "description": "A shorter review interval for the programme's requirements.",
@@ -1826,34 +1829,34 @@ def seed_governance_profiles(
         headers=headers, timeout=30,
     )
     owned.raise_for_status()
-    httpx.put(
+    web.put(
         f"{base}/{owned.json()['id']}/review/requirement", json={"interval_days": 60, "lead_days": 7},
         headers=headers, timeout=30,
     ).raise_for_status()
-    enforced = httpx.post(
+    enforced = web.post(
         base, json={
             "name": "Regulated programmes", "description": "Policy every project of the organisation follows.",
             "mode": "enforced", "target_kind": "all_projects",
         }, headers=headers, timeout=30,
     )
     enforced.raise_for_status()
-    httpx.post(
+    web.post(
         f"{base}/{enforced.json()['id']}/exemptions",
         json={"project_id": exempt_project_id, "include_children": False, "reason": "Covered by the parent project's own controls."},
         headers=headers, timeout=30,
     ).raise_for_status()
-    httpx.put(
+    web.put(
         f"{base}/{enforced.json()['id']}/lifecycle/requirement", json={"required": ["reviewed"]}, headers=headers, timeout=30,
     ).raise_for_status()
-    httpx.put(
+    web.put(
         f"{base}/{enforced.json()['id']}/approval/change_request",
         json={"roles": [{"kind": "project", "key": "stakeholder"}]}, headers=headers, timeout=30,
     ).raise_for_status()
-    httpx.put(
+    web.put(
         f"{base}/{enforced.json()['id']}/review/requirement", json={"interval_days": 90, "lead_days": 14},
         headers=headers, timeout=30,
     ).raise_for_status()
-    httpx.put(
+    web.put(
         f"{base}/{enforced.json()['id']}/baseline",
         json={
             "applies_to_stage": True, "applies_to_manual": False, "notify_managers": True,
@@ -1862,7 +1865,7 @@ def seed_governance_profiles(
         },
         headers=headers, timeout=30,
     ).raise_for_status()
-    httpx.post(
+    web.post(
         f"{base}/{enforced.json()['id']}/rules",
         json={
             "name": "Project requirements derive from stakeholder requirements",
@@ -1875,14 +1878,14 @@ def seed_governance_profiles(
         },
         headers=headers, timeout=30,
     ).raise_for_status()
-    engineering = httpx.post(
+    engineering = web.post(
         base, json={
             "name": "Engineering baseline", "description": "Shared practice a project may leave.",
             "mode": "default", "target_kind": "all_projects",
         }, headers=headers, timeout=30,
     )
     engineering.raise_for_status()
-    httpx.post(
+    web.post(
         f"{base}/{engineering.json()['id']}/rules",
         json={
             "name": "Stakeholder requirements trace to a business requirement",
@@ -1895,46 +1898,46 @@ def seed_governance_profiles(
         },
         headers=headers, timeout=30,
     ).raise_for_status()
-    assurance = httpx.post(
+    assurance = web.post(
         f"{BASE}/orgs/{org_id}/groups", json={"name": "Safety Assurance"}, headers=headers, timeout=30,
     )
     assurance.raise_for_status()
-    httpx.post(
+    web.post(
         f"{BASE}/orgs/{org_id}/groups/{assurance.json()['id']}/members", json={"user_id": checks_runner_id},
         headers=headers, timeout=30,
     ).raise_for_status()
-    httpx.post(
+    web.post(
         f"{base}/{enforced.json()['id']}/required-groups",
         json={"org_group_id": assurance.json()["id"], "roles": [{"kind": "project", "key": "member"}]},
         headers=headers, timeout=60,
     ).raise_for_status()
     # The group may accept risks beside the Risk Acceptors.
-    httpx.put(
+    web.put(
         f"{base}/{enforced.json()['id']}/approval/risk",
         json={"groups": [{"kind": "org_group", "id": assurance.json()["id"]}]}, headers=headers, timeout=30,
     ).raise_for_status()
-    httpx.post(
+    web.post(
         f"{base}/{engineering.json()['id']}/required-groups",
         json={"group_name": "Engineering review board", "roles": [{"kind": "project", "key": "member"}]},
         headers=headers, timeout=60,
     ).raise_for_status()
-    safety = httpx.post(
+    safety = web.post(
         base, json={
             "name": "Safety case", "description": "Extra policy a project may choose.", "mode": "opt_in",
             "target_kind": "selected_projects", "targets": [{"project_id": offered_project_id, "include_children": True}],
         }, headers=headers, timeout=30,
     )
     safety.raise_for_status()
-    httpx.put(
+    web.put(
         f"{base}/{safety.json()['id']}/lifecycle/skip", json={"forbidden": True}, headers=headers, timeout=30,
     ).raise_for_status()
     # Where a project takes up the safety case, only Safety Assurance may approve its decisions.
-    httpx.put(
+    web.put(
         f"{base}/{safety.json()['id']}/approval/decision",
         json={"groups": [{"kind": "org_group", "id": assurance.json()["id"]}], "only_these_may_approve": True},
         headers=headers, timeout=30,
     ).raise_for_status()
-    httpx.post(
+    web.post(
         f"{base}/{safety.json()['id']}/rules",
         json={
             "name": "Safety requirements are verified",
@@ -1947,7 +1950,7 @@ def seed_governance_profiles(
         },
         headers=headers, timeout=30,
     ).raise_for_status()
-    httpx.put(
+    web.put(
         f"{base}/{safety.json()['id']}/baseline",
         json={
             "applies_to_stage": True, "applies_to_manual": False, "approval_checks": "manual", "notify_managers": True,
@@ -1959,15 +1962,15 @@ def seed_governance_profiles(
         headers, org_id, "Safety-critical delivery",
         [("Hazard analysis", "open"), ("Safety review", "review"), ("Safety case accepted", "locked"), ("Released", "closed")],
     )
-    httpx.put(
+    web.put(
         f"{base}/{safety.json()['id']}/stage-workflow", json={"workflow_id": safety_workflow["id"], "mode": "default"},
         headers=headers, timeout=30,
     ).raise_for_status()
-    httpx.put(
+    web.put(
         f"{BASE}/orgs/{org_id}/modules/traceability/health-defaults", json={"mode": "snapshot_interval", "interval_hours": 12},
         headers=headers, timeout=30,
     ).raise_for_status()
-    httpx.put(
+    web.put(
         f"{BASE}/projects/{offered_project_id}/modules/traceability/health/settings",
         json={"mode": "snapshot_on_change", "interval_hours": None, "checks_runner_id": checks_runner_id},
         headers=headers, timeout=30,
@@ -1976,10 +1979,10 @@ def seed_governance_profiles(
 
 def add_required_group_member(headers: dict, project_id: str, group_name: str, user_id: str) -> None:
     """Adds a person to a project group a governance profile defines in the project."""
-    groups = httpx.get(f"{BASE}/projects/{project_id}/groups", headers=headers, timeout=30)
+    groups = web.get(f"{BASE}/projects/{project_id}/groups", headers=headers, timeout=30)
     groups.raise_for_status()
     group = next(g for g in groups.json() if g["name"] == group_name)
-    httpx.post(
+    web.post(
         f"{BASE}/projects/{project_id}/groups/{group['id']}/members", json={"user_id": user_id}, headers=headers, timeout=30,
     ).raise_for_status()
 
@@ -1987,7 +1990,7 @@ def add_required_group_member(headers: dict, project_id: str, group_name: str, u
 def seed_project_baseline_policy(headers: dict, project_id: str) -> None:
     """Gives a project its own baseline policy beside its profiles': a stage baseline is also refused when a requirement
     has no owner."""
-    httpx.put(
+    web.put(
         f"{BASE}/projects/{project_id}/modules/traceability/baseline-policy",
         json={"settings": {
             "applies_to_stage": True, "applies_to_manual": False, "notify_managers": True,
@@ -2013,7 +2016,7 @@ def seed_requirement_failing_checks(headers: dict, project_id: str, component_id
 def seed_cross_project_rule(headers: dict, child_project_id: str) -> None:
     """Adds a rule to a sub-project that only its parent can satisfy: each of its Decisions addresses a Pain Point of a
     parent project, which the seeded cross-project link from the sub-project's Decision meets."""
-    httpx.post(
+    web.post(
         f"{BASE}/projects/{child_project_id}/modules/traceability/rules",
         json={
             "name": "Subsystem decisions address a programme pain point",
@@ -2028,7 +2031,7 @@ def seed_cross_project_rule(headers: dict, child_project_id: str) -> None:
 def seed_traceability_matrix(headers: dict, project_id: str) -> None:
     """Saves a project's own traceability matrix: each Business Requirement, the Stakeholder Requirements linked to it and
     the Project Requirements linked to those."""
-    httpx.post(
+    web.post(
         f"{BASE}/projects/{project_id}/modules/traceability/matrices",
         json={
             "name": "Business to project requirements",
@@ -2053,16 +2056,16 @@ def seed_traceability_exceptions(requester: dict, approver: dict, project_id: st
         RuntimeError: When fewer than two requirements fail the rule, so the demonstration cannot show both.
     """
     base = f"{BASE}/projects/{project_id}/modules/traceability"
-    listed = httpx.get(f"{base}/rules", headers=approver, timeout=30)
+    listed = web.get(f"{base}/rules", headers=approver, timeout=30)
     listed.raise_for_status()
     rule = next(r for r in listed.json()["rules"] if r["source_type"] == "requirement" and r["enabled"] and not r["hidden"])
-    statuses = httpx.get(f"{base}/status/requirement", headers=approver, timeout=30)
+    statuses = web.get(f"{base}/status/requirement", headers=approver, timeout=30)
     statuses.raise_for_status()
     unmet: list[str] = []
     for record in sorted(statuses.json()["records"], key=lambda r: r["code"]):
         if record["status"] != "incomplete":
             continue
-        detail = httpx.get(f"{base}/status/requirement/{record['record_id']}", headers=approver, timeout=30)
+        detail = web.get(f"{base}/status/requirement/{record['record_id']}", headers=approver, timeout=30)
         detail.raise_for_status()
         if any(r["rule_id"] == rule["id"] and r["state"] == "unmet" for r in detail.json()["rules"]):
             unmet.append(record["record_id"])
@@ -2078,7 +2081,7 @@ def seed_traceability_exceptions(requester: dict, approver: dict, project_id: st
             "The stakeholder requirement this derives from is not yet written.", False,
         ),
     ):
-        made = httpx.post(
+        made = web.post(
             f"{base}/exceptions", json={
                 "artefact_type": "requirement", "artefact_id": requirement_id, "rule_id": rule["id"], "title": title,
                 "reason": reason, "expires_on": (date.today() + timedelta(days=180)).isoformat() if approve else None,
@@ -2087,14 +2090,14 @@ def seed_traceability_exceptions(requester: dict, approver: dict, project_id: st
         )
         made.raise_for_status()
         if approve:
-            httpx.post(
+            web.post(
                 f"{base}/exceptions/{made.json()['id']}/approve", json={"comment": "Accepted until the review."},
                 headers=approver, timeout=30,
             ).raise_for_status()
 
 
 def list_decision_types(headers: dict, project_id: str) -> dict[str, dict]:
-    r = httpx.get(f"{BASE}/projects/{project_id}/modules/decisions/decision-types", headers=headers, timeout=30)
+    r = web.get(f"{BASE}/projects/{project_id}/modules/decisions/decision-types", headers=headers, timeout=30)
     r.raise_for_status()
     return {t["name"]: t for t in r.json()}
 
@@ -2108,7 +2111,7 @@ def create_decision(
     """Creates a Decision. The owner is a user (`owner_id`) or an organisation group (`owner_group_id`);
     the decision maker is a user."""
     owner = {"type": "org_group", "id": owner_group_id} if owner_group_id else {"type": "user", "id": owner_id}
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/modules/decisions",
         json={
             "title": title, "decision_statement": decision_statement, "decision_type_id": decision_type_id,
@@ -2130,17 +2133,17 @@ def advance_decision_to_review(headers: dict, project_id: str, decision_id: str,
     Decisions meant to read as waiting for a verdict (the Approval ageing report)."""
     steps = ["propose", "submit-for-review"] if submit_for_review else ["propose"]
     for step in steps:
-        httpx.post(f"{BASE}/projects/{project_id}/modules/decisions/{decision_id}/{step}", headers=headers, timeout=30).raise_for_status()
+        web.post(f"{BASE}/projects/{project_id}/modules/decisions/{decision_id}/{step}", headers=headers, timeout=30).raise_for_status()
 
 
 def propose_and_approve_decision(headers: dict, project_id: str, decision_id: str, *, approval_comment: str = "") -> dict:
     """Walks a Decision through its full lifecycle to `Approved` in one
     call — `Draft -> Proposed -> Under Review -> Approved` (§13/10.4) — for demo Decisions meant to already read as settled."""
-    httpx.post(f"{BASE}/projects/{project_id}/modules/decisions/{decision_id}/propose", headers=headers, timeout=30).raise_for_status()
-    httpx.post(
+    web.post(f"{BASE}/projects/{project_id}/modules/decisions/{decision_id}/propose", headers=headers, timeout=30).raise_for_status()
+    web.post(
         f"{BASE}/projects/{project_id}/modules/decisions/{decision_id}/submit-for-review", headers=headers, timeout=30
     ).raise_for_status()
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/modules/decisions/{decision_id}/approve",
         json={"comment": approval_comment}, headers=headers, timeout=30,
     )
@@ -2151,7 +2154,7 @@ def propose_and_approve_decision(headers: dict, project_id: str, decision_id: st
 def create_decision_supersession(headers: dict, project_id: str, new_decision_id: str, old_decision_id: str) -> dict:
     """`new_decision_id` supersedes `old_decision_id` — both must already be
     `Approved` for the old one to flip to `Superseded` immediately (§13/10.6; see `service.py`'s own `_maybe_supersede`)."""
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/modules/decisions/{new_decision_id}/supersessions",
         json={"old_decision_id": old_decision_id}, headers=headers, timeout=30,
     )
@@ -2163,13 +2166,13 @@ def create_decision_supersession(headers: dict, project_id: str, new_decision_id
 
 
 def create_org_strategy(headers: dict, org_id: str, **fields) -> dict:
-    r = httpx.post(f"{BASE}/orgs/{org_id}/modules/context_strategy/strategies", json=fields, headers=headers, timeout=30)
+    r = web.post(f"{BASE}/orgs/{org_id}/modules/context_strategy/strategies", json=fields, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
 
 def create_project_strategy(headers: dict, project_id: str, **fields) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/modules/context_strategy/strategies", json=fields, headers=headers, timeout=30
     )
     r.raise_for_status()
@@ -2181,10 +2184,10 @@ def propose_and_approve_org_strategy(headers: dict, org_id: str, strategy_id: st
     Review -> Approved -> Active` in one call, for a demo Strategy meant to
     already read as settled and in force."""
     base = f"{BASE}/orgs/{org_id}/modules/context_strategy/strategies/{strategy_id}"
-    httpx.post(f"{base}/propose", headers=headers, timeout=30).raise_for_status()
-    httpx.post(f"{base}/submit-for-review", headers=headers, timeout=30).raise_for_status()
-    httpx.post(f"{base}/approve", json={"comment": approval_comment}, headers=headers, timeout=30).raise_for_status()
-    r = httpx.post(f"{base}/activate", json={}, headers=headers, timeout=30)
+    web.post(f"{base}/propose", headers=headers, timeout=30).raise_for_status()
+    web.post(f"{base}/submit-for-review", headers=headers, timeout=30).raise_for_status()
+    web.post(f"{base}/approve", json={"comment": approval_comment}, headers=headers, timeout=30).raise_for_status()
+    r = web.post(f"{base}/activate", json={}, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
@@ -2194,10 +2197,10 @@ def propose_and_approve_project_strategy(
 ) -> dict:
     """Project-scoped sibling of `propose_and_approve_org_strategy`."""
     base = f"{BASE}/projects/{project_id}/modules/context_strategy/strategies/{strategy_id}"
-    httpx.post(f"{base}/propose", headers=headers, timeout=30).raise_for_status()
-    httpx.post(f"{base}/submit-for-review", headers=headers, timeout=30).raise_for_status()
-    httpx.post(f"{base}/approve", json={"comment": approval_comment}, headers=headers, timeout=30).raise_for_status()
-    r = httpx.post(f"{base}/activate", json={}, headers=headers, timeout=30)
+    web.post(f"{base}/propose", headers=headers, timeout=30).raise_for_status()
+    web.post(f"{base}/submit-for-review", headers=headers, timeout=30).raise_for_status()
+    web.post(f"{base}/approve", json={"comment": approval_comment}, headers=headers, timeout=30).raise_for_status()
+    r = web.post(f"{base}/activate", json={}, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
@@ -2206,7 +2209,7 @@ def propose_and_approve_project_strategy(
 
 
 def create_org_future_state(headers: dict, org_id: str, **fields) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/orgs/{org_id}/modules/context_strategy/future-states", json=fields, headers=headers, timeout=30
     )
     r.raise_for_status()
@@ -2214,7 +2217,7 @@ def create_org_future_state(headers: dict, org_id: str, **fields) -> dict:
 
 
 def create_project_future_state(headers: dict, project_id: str, **fields) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/modules/context_strategy/future-states", json=fields, headers=headers,
         timeout=30,
     )
@@ -2229,10 +2232,10 @@ def propose_and_approve_org_future_state(
     Review -> Approved -> Active` in one call — sibling of `propose_and_
     approve_org_strategy`."""
     base = f"{BASE}/orgs/{org_id}/modules/context_strategy/future-states/{future_state_id}"
-    httpx.post(f"{base}/propose", headers=headers, timeout=30).raise_for_status()
-    httpx.post(f"{base}/submit-for-review", headers=headers, timeout=30).raise_for_status()
-    httpx.post(f"{base}/approve", json={"comment": approval_comment}, headers=headers, timeout=30).raise_for_status()
-    r = httpx.post(f"{base}/activate", json={}, headers=headers, timeout=30)
+    web.post(f"{base}/propose", headers=headers, timeout=30).raise_for_status()
+    web.post(f"{base}/submit-for-review", headers=headers, timeout=30).raise_for_status()
+    web.post(f"{base}/approve", json={"comment": approval_comment}, headers=headers, timeout=30).raise_for_status()
+    r = web.post(f"{base}/activate", json={}, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
@@ -2242,10 +2245,10 @@ def propose_and_approve_project_future_state(
 ) -> dict:
     """Project-scoped sibling of `propose_and_approve_org_future_state`."""
     base = f"{BASE}/projects/{project_id}/modules/context_strategy/future-states/{future_state_id}"
-    httpx.post(f"{base}/propose", headers=headers, timeout=30).raise_for_status()
-    httpx.post(f"{base}/submit-for-review", headers=headers, timeout=30).raise_for_status()
-    httpx.post(f"{base}/approve", json={"comment": approval_comment}, headers=headers, timeout=30).raise_for_status()
-    r = httpx.post(f"{base}/activate", json={}, headers=headers, timeout=30)
+    web.post(f"{base}/propose", headers=headers, timeout=30).raise_for_status()
+    web.post(f"{base}/submit-for-review", headers=headers, timeout=30).raise_for_status()
+    web.post(f"{base}/approve", json={"comment": approval_comment}, headers=headers, timeout=30).raise_for_status()
+    r = web.post(f"{base}/activate", json={}, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
@@ -2256,7 +2259,7 @@ def propose_and_approve_project_future_state(
 def list_effective_pain_point_types(headers: dict, project_id: str) -> dict[str, dict]:
     """Returns this project's effective Pain Point type list
     keyed by name — mirrors `list_decision_types`'s identical shape."""
-    r = httpx.get(f"{BASE}/projects/{project_id}/modules/context_strategy/pain-point-types", headers=headers, timeout=30)
+    r = web.get(f"{BASE}/projects/{project_id}/modules/context_strategy/pain-point-types", headers=headers, timeout=30)
     r.raise_for_status()
     return {t["name"]: t for t in r.json()}
 
@@ -2271,7 +2274,7 @@ PAIN_POINT_TYPE_DEFINITIONS: dict[str, str] = {
 
 def set_project_module(headers: dict, project_id: str, module_key: str, enabled: bool) -> None:
     """Sets a project's own switch for a module (a project starts with the organisation's defaults)."""
-    r = httpx.put(
+    r = web.put(
         f"{BASE}/projects/{project_id}/modules/{module_key}/enablement", json={"enabled": enabled}, headers=headers, timeout=30,
     )
     r.raise_for_status()
@@ -2281,7 +2284,7 @@ def hide_pain_point_types(headers: dict, project_id: str, names: list[str]) -> N
     """Hides the organisation's default Pain Point types of these names in one project."""
     effective = list_effective_pain_point_types(headers, project_id)
     for name in names:
-        r = httpx.delete(
+        r = web.delete(
             f"{BASE}/projects/{project_id}/modules/context_strategy/pain-point-types/{effective[name]['id']}", headers=headers, timeout=30,
         )
         r.raise_for_status()
@@ -2290,7 +2293,7 @@ def hide_pain_point_types(headers: dict, project_id: str, names: list[str]) -> N
 def add_pain_point_types(headers: dict, project_id: str, definitions: dict[str, str]) -> None:
     """Adds project-only Pain Point types, each with its definition (the text shown under the Type picker)."""
     for name, definition in definitions.items():
-        r = httpx.post(
+        r = web.post(
             f"{BASE}/projects/{project_id}/modules/context_strategy/pain-point-types",
             json={"name": name, "definition": definition}, headers=headers, timeout=30,
         )
@@ -2301,7 +2304,7 @@ def set_pain_point_type_definitions(headers: dict, org_id: str, types_by_name: d
     """Writes the organisation-level definition of each named default Pain Point type. `types_by_name` is a project's
     effective list; an organisation type with no override has the organisation type's own id."""
     for name, definition in definitions.items():
-        r = httpx.patch(
+        r = web.patch(
             f"{BASE}/orgs/{org_id}/modules/context_strategy/pain-point-types/{types_by_name[name]['id']}",
             json={"definition": definition}, headers=headers, timeout=30,
         )
@@ -2311,7 +2314,7 @@ def set_pain_point_type_definitions(headers: dict, org_id: str, types_by_name: d
 def set_record_code_prefix(headers: dict, project_id: str, artefact_type: str, prefix: str) -> None:
     """Gives one project its own record code prefix for a type (`PAIN-001` where the built-in is `PP-001`);
     it applies to records created afterwards, so call it before creating them."""
-    r = httpx.put(
+    r = web.put(
         f"{BASE}/projects/{project_id}/code-prefixes/{artefact_type}", json={"prefix": prefix}, headers=headers, timeout=30
     )
     r.raise_for_status()
@@ -2319,7 +2322,7 @@ def set_record_code_prefix(headers: dict, project_id: str, artefact_type: str, p
 
 def require_lifecycle_states(headers: dict, org_id: str, artefact_type: str, states: list[str]) -> None:
     """Makes the organisation require these optional states of a record type in every project."""
-    r = httpx.put(
+    r = web.put(
         f"{BASE}/orgs/{org_id}/lifecycles/{artefact_type}", json={"required_states": states}, headers=headers, timeout=30
     )
     r.raise_for_status()
@@ -2327,7 +2330,7 @@ def require_lifecycle_states(headers: dict, org_id: str, artefact_type: str, sta
 
 def exempt_project_from_lifecycle(headers: dict, org_id: str, artefact_type: str, project_id: str) -> None:
     """Exempts one project from the organisation's required states of a record type."""
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/orgs/{org_id}/lifecycles/{artefact_type}/exemptions",
         json={"project_id": project_id, "include_children": False}, headers=headers, timeout=30,
     )
@@ -2336,7 +2339,7 @@ def exempt_project_from_lifecycle(headers: dict, org_id: str, artefact_type: str
 
 def require_separate_approver(headers: dict, project_id: str, artefact_type: str) -> None:
     """Makes the project require a separate approver (not the creator) for a record type."""
-    r = httpx.put(
+    r = web.put(
         f"{BASE}/projects/{project_id}/approval-separation/{artefact_type}", json={"separate_approver": True},
         headers=headers, timeout=30,
     )
@@ -2345,7 +2348,7 @@ def require_separate_approver(headers: dict, project_id: str, artefact_type: str
 
 def turn_off_lifecycle_states(headers: dict, project_id: str, artefact_type: str, states: list[str]) -> None:
     """Turns optional states of a record type off for one project (a record then moves past them)."""
-    r = httpx.put(
+    r = web.put(
         f"{BASE}/projects/{project_id}/lifecycles/{artefact_type}", json={"disabled_states": states}, headers=headers,
         timeout=30,
     )
@@ -2354,12 +2357,12 @@ def turn_off_lifecycle_states(headers: dict, project_id: str, artefact_type: str
 
 def allow_skipping_steps(headers: dict, project_id: str) -> None:
     """Lets a person move one record of the project past steps of its lifecycle, with a reason."""
-    r = httpx.put(f"{BASE}/projects/{project_id}/lifecycles/skip", json={"allowed": True}, headers=headers, timeout=30)
+    r = web.put(f"{BASE}/projects/{project_id}/lifecycles/skip", json={"allowed": True}, headers=headers, timeout=30)
     r.raise_for_status()
 
 
 def create_pain_point(headers: dict, project_id: str, **fields) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/modules/context_strategy/pain-points", json=fields, headers=headers, timeout=30
     )
     r.raise_for_status()
@@ -2369,7 +2372,7 @@ def create_pain_point(headers: dict, project_id: str, **fields) -> dict:
 def assign_owner(headers: dict, project_id: str, path: str, record: dict, fields: tuple[str, ...], owner: dict) -> dict:
     """Sets the owner of a Pain Point (`pain-points`) or Open Question (`open-questions`): both are full-replace
     edits, so the record's own `fields` are sent back with the `owner` principal (`{"type", "id"}`)."""
-    r = httpx.put(
+    r = web.put(
         f"{BASE}/projects/{project_id}/modules/context_strategy/{path}/{record['id']}",
         json={**{f: record[f] for f in fields}, "owner": owner}, headers=headers, timeout=30,
     )
@@ -2378,7 +2381,7 @@ def assign_owner(headers: dict, project_id: str, path: str, record: dict, fields
 
 
 def triage_pain_point(headers: dict, project_id: str, pain_point_id: str) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/modules/context_strategy/pain-points/{pain_point_id}/triage",
         json={}, headers=headers, timeout=30,
     )
@@ -2387,7 +2390,7 @@ def triage_pain_point(headers: dict, project_id: str, pain_point_id: str) -> dic
 
 
 def accept_pain_point(headers: dict, project_id: str, pain_point_id: str) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/modules/context_strategy/pain-points/{pain_point_id}/accept",
         json={}, headers=headers, timeout=30,
     )
@@ -2396,7 +2399,7 @@ def accept_pain_point(headers: dict, project_id: str, pain_point_id: str) -> dic
 
 
 def address_pain_point(headers: dict, project_id: str, pain_point_id: str) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/modules/context_strategy/pain-points/{pain_point_id}/address",
         json={}, headers=headers, timeout=30,
     )
@@ -2405,7 +2408,7 @@ def address_pain_point(headers: dict, project_id: str, pain_point_id: str) -> di
 
 
 def reject_pain_point(headers: dict, project_id: str, pain_point_id: str, *, comment: str) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/modules/context_strategy/pain-points/{pain_point_id}/reject",
         json={"comment": comment}, headers=headers, timeout=30,
     )
@@ -2414,7 +2417,7 @@ def reject_pain_point(headers: dict, project_id: str, pain_point_id: str, *, com
 
 
 def mark_pain_point_duplicate(headers: dict, project_id: str, pain_point_id: str, *, comment: str) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/modules/context_strategy/pain-points/{pain_point_id}/mark-duplicate",
         json={"comment": comment}, headers=headers, timeout=30,
     )
@@ -2424,7 +2427,7 @@ def mark_pain_point_duplicate(headers: dict, project_id: str, pain_point_id: str
 
 def get_pain_point_levels(headers: dict, project_id: str) -> dict[str, dict[str, str]]:
     """Returns the org's Pain Point scoring levels as `{axis_key: {level_name: level_id}}`."""
-    r = httpx.get(f"{BASE}/projects/{project_id}/scoring-schemes/pain_point", headers=headers, timeout=30)
+    r = web.get(f"{BASE}/projects/{project_id}/scoring-schemes/pain_point", headers=headers, timeout=30)
     r.raise_for_status()
     return {a["key"]: {lvl["name"]: lvl["id"] for lvl in a["levels"]} for a in r.json()["axes"]}
 
@@ -2437,7 +2440,7 @@ def score_entry(levels: dict[str, dict[str, str]], target_id: str | None = None,
 
 def set_pain_point_scores(headers: dict, project_id: str, pain_point_id: str, scores: list[dict]) -> dict:
     """Replaces a Pain Point's scores (the General row and the personas that differ)."""
-    r = httpx.put(
+    r = web.put(
         f"{BASE}/projects/{project_id}/modules/context_strategy/pain-points/{pain_point_id}/scores",
         json={"scores": scores}, headers=headers, timeout=30,
     )
@@ -2448,7 +2451,7 @@ def set_pain_point_scores(headers: dict, project_id: str, pain_point_id: str, sc
 def set_project_scoring_default_model(headers: dict, project_id: str, scheme: str, model: str) -> dict:
     """Overrides a project's default scoring model (generic scoring-matrix
     core)."""
-    r = httpx.put(
+    r = web.put(
         f"{BASE}/projects/{project_id}/scoring-schemes/{scheme}/default-model", json={"model": model},
         headers=headers, timeout=30,
     )
@@ -2459,7 +2462,7 @@ def set_project_scoring_default_model(headers: dict, project_id: str, scheme: st
 def set_project_scoring_cell_ratings(headers: dict, project_id: str, scheme: str, model: str, cells: list[dict]) -> dict:
     """Overrides a project's per-cell ratings for a two-axis model (generic
     scoring-matrix core)."""
-    r = httpx.put(
+    r = web.put(
         f"{BASE}/projects/{project_id}/scoring-schemes/{scheme}/models/{model}/cell-ratings", json={"cells": cells},
         headers=headers, timeout=30,
     )
@@ -2471,7 +2474,7 @@ def set_project_scoring_cell_ratings(headers: dict, project_id: str, scheme: str
 
 
 def create_org_guiding_principle(headers: dict, org_id: str, **fields) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/orgs/{org_id}/modules/context_strategy/guiding-principles", json=fields, headers=headers, timeout=30
     )
     r.raise_for_status()
@@ -2479,7 +2482,7 @@ def create_org_guiding_principle(headers: dict, org_id: str, **fields) -> dict:
 
 
 def create_project_guiding_principle(headers: dict, project_id: str, **fields) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/modules/context_strategy/guiding-principles", json=fields, headers=headers,
         timeout=30,
     )
@@ -2496,9 +2499,9 @@ def propose_and_approve_org_guiding_principle(
     lifecycle has no `Under Review` state — see `enums.
     GuidingPrincipleStatus`'s own docstring)."""
     base = f"{BASE}/orgs/{org_id}/modules/context_strategy/guiding-principles/{guiding_principle_id}"
-    httpx.post(f"{base}/propose", headers=headers, timeout=30).raise_for_status()
-    httpx.post(f"{base}/approve", json={"comment": approval_comment}, headers=headers, timeout=30).raise_for_status()
-    r = httpx.post(f"{base}/activate", json={}, headers=headers, timeout=30)
+    web.post(f"{base}/propose", headers=headers, timeout=30).raise_for_status()
+    web.post(f"{base}/approve", json={"comment": approval_comment}, headers=headers, timeout=30).raise_for_status()
+    r = web.post(f"{base}/activate", json={}, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
@@ -2508,9 +2511,9 @@ def propose_and_approve_project_guiding_principle(
 ) -> dict:
     """Project-scoped sibling of `propose_and_approve_org_guiding_principle`."""
     base = f"{BASE}/projects/{project_id}/modules/context_strategy/guiding-principles/{guiding_principle_id}"
-    httpx.post(f"{base}/propose", headers=headers, timeout=30).raise_for_status()
-    httpx.post(f"{base}/approve", json={"comment": approval_comment}, headers=headers, timeout=30).raise_for_status()
-    r = httpx.post(f"{base}/activate", json={}, headers=headers, timeout=30)
+    web.post(f"{base}/propose", headers=headers, timeout=30).raise_for_status()
+    web.post(f"{base}/approve", json={"comment": approval_comment}, headers=headers, timeout=30).raise_for_status()
+    r = web.post(f"{base}/activate", json={}, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
@@ -2519,7 +2522,7 @@ def propose_and_approve_project_guiding_principle(
 
 
 def create_open_question(headers: dict, project_id: str, **fields) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/modules/context_strategy/open-questions", json=fields, headers=headers,
         timeout=30,
     )
@@ -2528,7 +2531,7 @@ def create_open_question(headers: dict, project_id: str, **fields) -> dict:
 
 
 def investigate_open_question(headers: dict, project_id: str, open_question_id: str) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/modules/context_strategy/open-questions/{open_question_id}/investigate",
         json={}, headers=headers, timeout=30,
     )
@@ -2537,7 +2540,7 @@ def investigate_open_question(headers: dict, project_id: str, open_question_id: 
 
 
 def mark_open_question_ready_for_decision(headers: dict, project_id: str, open_question_id: str) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/modules/context_strategy/open-questions/{open_question_id}"
         "/mark-ready-for-decision",
         json={}, headers=headers, timeout=30,
@@ -2547,7 +2550,7 @@ def mark_open_question_ready_for_decision(headers: dict, project_id: str, open_q
 
 
 def resolve_open_question(headers: dict, project_id: str, open_question_id: str) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/modules/context_strategy/open-questions/{open_question_id}/resolve",
         json={}, headers=headers, timeout=30,
     )
@@ -2556,7 +2559,7 @@ def resolve_open_question(headers: dict, project_id: str, open_question_id: str)
 
 
 def withdraw_open_question(headers: dict, project_id: str, open_question_id: str, *, comment: str) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/modules/context_strategy/open-questions/{open_question_id}/withdraw",
         json={"comment": comment}, headers=headers, timeout=30,
     )
@@ -2568,7 +2571,7 @@ def withdraw_open_question(headers: dict, project_id: str, open_question_id: str
 
 
 def create_org_strategy_relationship(headers: dict, org_id: str, strategy_id: str, *, kind: str, target_id: str) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/orgs/{org_id}/modules/context_strategy/strategies/{strategy_id}/relationships",
         json={"kind": kind, "target_id": target_id}, headers=headers, timeout=30,
     )
@@ -2579,7 +2582,7 @@ def create_org_strategy_relationship(headers: dict, org_id: str, strategy_id: st
 def create_project_strategy_relationship(
     headers: dict, project_id: str, strategy_id: str, *, kind: str, target_id: str
 ) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/modules/context_strategy/strategies/{strategy_id}/relationships",
         json={"kind": kind, "target_id": target_id}, headers=headers, timeout=30,
     )
@@ -2590,7 +2593,7 @@ def create_project_strategy_relationship(
 def create_project_pain_point_relationship(
     headers: dict, project_id: str, pain_point_id: str, *, kind: str, target_id: str
 ) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/modules/context_strategy/pain-points/{pain_point_id}/relationships",
         json={"kind": kind, "target_id": target_id}, headers=headers, timeout=30,
     )
@@ -2601,7 +2604,7 @@ def create_project_pain_point_relationship(
 def create_org_guiding_principle_relationship(
     headers: dict, org_id: str, guiding_principle_id: str, *, kind: str, target_id: str
 ) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/orgs/{org_id}/modules/context_strategy/guiding-principles/{guiding_principle_id}/relationships",
         json={"kind": kind, "target_id": target_id}, headers=headers, timeout=30,
     )
@@ -2612,7 +2615,7 @@ def create_org_guiding_principle_relationship(
 def create_project_guiding_principle_relationship(
     headers: dict, project_id: str, guiding_principle_id: str, *, kind: str, target_id: str
 ) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/modules/context_strategy/guiding-principles/{guiding_principle_id}/relationships",
         json={"kind": kind, "target_id": target_id}, headers=headers, timeout=30,
     )
@@ -2623,7 +2626,7 @@ def create_project_guiding_principle_relationship(
 def create_project_open_question_relationship(
     headers: dict, project_id: str, open_question_id: str, *, kind: str, target_id: str
 ) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/modules/context_strategy/open-questions/{open_question_id}/relationships",
         json={"kind": kind, "target_id": target_id}, headers=headers, timeout=30,
     )
@@ -2635,19 +2638,19 @@ def create_project_open_question_relationship(
 
 
 def create_org_persona(headers: dict, org_id: str, **fields) -> dict:
-    r = httpx.post(f"{BASE}/orgs/{org_id}/modules/stakeholders/personas", json=fields, headers=headers, timeout=30)
+    r = web.post(f"{BASE}/orgs/{org_id}/modules/stakeholders/personas", json=fields, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
 
 def create_project_persona(headers: dict, project_id: str, **fields) -> dict:
-    r = httpx.post(f"{BASE}/projects/{project_id}/modules/stakeholders/personas", json=fields, headers=headers, timeout=30)
+    r = web.post(f"{BASE}/projects/{project_id}/modules/stakeholders/personas", json=fields, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
 
 def activate_org_persona(headers: dict, org_id: str, persona_id: str) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/orgs/{org_id}/modules/stakeholders/personas/{persona_id}/activate", json={}, headers=headers, timeout=30,
     )
     r.raise_for_status()
@@ -2655,7 +2658,7 @@ def activate_org_persona(headers: dict, org_id: str, persona_id: str) -> dict:
 
 
 def activate_project_persona(headers: dict, project_id: str, persona_id: str) -> dict:
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/modules/stakeholders/personas/{persona_id}/activate", json={}, headers=headers,
         timeout=30,
     )
@@ -2664,7 +2667,7 @@ def activate_project_persona(headers: dict, project_id: str, persona_id: str) ->
 
 
 def set_project_persona_weight_override(headers: dict, project_id: str, persona_id: str, weight: float) -> dict:
-    r = httpx.put(
+    r = web.put(
         f"{BASE}/projects/{project_id}/modules/stakeholders/personas/{persona_id}/weight", json={"weight": weight},
         headers=headers, timeout=30,
     )
@@ -2677,7 +2680,7 @@ def set_project_persona_weight_override(headers: dict, project_id: str, persona_
 
 def get_stakeholder_levels(headers: dict, org_id: str) -> dict[str, dict[str, str]]:
     """`{axis: {level name: level id}}` of the org's `stakeholder` scoring scheme."""
-    r = httpx.get(f"{BASE}/orgs/{org_id}/scoring-schemes/stakeholder", headers=headers, timeout=30)
+    r = web.get(f"{BASE}/orgs/{org_id}/scoring-schemes/stakeholder", headers=headers, timeout=30)
     r.raise_for_status()
     return {a["key"]: {lvl["name"]: lvl["id"] for lvl in a["levels"]} for a in r.json()["axes"]}
 
@@ -2685,7 +2688,7 @@ def get_stakeholder_levels(headers: dict, org_id: str) -> dict[str, dict[str, st
 def get_stakeholder_type_id(headers: dict, *, org_id: str | None = None, project_id: str | None = None, name: str) -> str:
     """The id of the org (or a project's effective) Stakeholder type called `name`."""
     base = f"{BASE}/orgs/{org_id}/modules/stakeholders" if org_id else f"{BASE}/projects/{project_id}/modules/stakeholders"
-    r = httpx.get(f"{base}/stakeholder-types", headers=headers, timeout=30)
+    r = web.get(f"{base}/stakeholder-types", headers=headers, timeout=30)
     r.raise_for_status()
     return next(t["id"] for t in r.json() if t["name"] == name)
 
@@ -2697,15 +2700,15 @@ def create_stakeholder(
     """Creates an org- or project-scoped Stakeholder (exactly one of `org_id`/`project_id`), optionally activating it
     and linking it to the given Persona ids."""
     base = f"{BASE}/orgs/{org_id}/modules/stakeholders" if org_id else f"{BASE}/projects/{project_id}/modules/stakeholders"
-    r = httpx.post(f"{base}/stakeholders", json=fields, headers=headers, timeout=30)
+    r = web.post(f"{base}/stakeholders", json=fields, headers=headers, timeout=30)
     r.raise_for_status()
     stakeholder = r.json()
     if activate:
-        r = httpx.post(f"{base}/stakeholders/{stakeholder['id']}/activate", json={}, headers=headers, timeout=30)
+        r = web.post(f"{base}/stakeholders/{stakeholder['id']}/activate", json={}, headers=headers, timeout=30)
         r.raise_for_status()
         stakeholder = r.json()
     for persona_id in represents:
-        r = httpx.post(
+        r = web.post(
             f"{base}/stakeholders/{stakeholder['id']}/personas", json={"persona_id": persona_id}, headers=headers, timeout=30,
         )
         r.raise_for_status()
@@ -2714,7 +2717,7 @@ def create_stakeholder(
 
 def set_persona_visibility(headers: dict, project_id: str, persona_id: str, hidden: bool) -> dict:
     """Hides an org Persona from a project (`hidden=True`), or shows it again where a parent project hides it."""
-    r = httpx.put(
+    r = web.put(
         f"{BASE}/projects/{project_id}/modules/stakeholders/personas/{persona_id}/visibility",
         json={"hidden": hidden}, headers=headers, timeout=30,
     )
@@ -2728,7 +2731,7 @@ def create_stakeholder_group(
     """Creates an org- or project-scoped Stakeholder group (exactly one of `org_id`/`project_id`); `fields` are
     `name`, `parent_group_id`, `exclusive_children`, `description`."""
     base = f"{BASE}/orgs/{org_id}/modules/stakeholders" if org_id else f"{BASE}/projects/{project_id}/modules/stakeholders"
-    r = httpx.post(f"{base}/stakeholder-groups", json=fields, headers=headers, timeout=30)
+    r = web.post(f"{base}/stakeholder-groups", json=fields, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
@@ -2738,7 +2741,7 @@ def add_stakeholder_to_group(
 ) -> None:
     """Puts a stakeholder directly into a group of the same tier (`org_id` for an org group, `project_id` for a project one)."""
     base = f"{BASE}/orgs/{org_id}/modules/stakeholders" if org_id else f"{BASE}/projects/{project_id}/modules/stakeholders"
-    r = httpx.post(
+    r = web.post(
         f"{base}/stakeholder-groups/{group_id}/members", json={"stakeholder_id": stakeholder_id}, headers=headers, timeout=30,
     )
     r.raise_for_status()
@@ -2746,7 +2749,7 @@ def add_stakeholder_to_group(
 
 def set_stakeholder_visibility(headers: dict, project_id: str, stakeholder_id: str, hidden: bool) -> dict:
     """Hides an org Stakeholder from a project (`hidden=True`), or shows it again where a parent project hides it."""
-    r = httpx.put(
+    r = web.put(
         f"{BASE}/projects/{project_id}/modules/stakeholders/stakeholders/{stakeholder_id}/visibility",
         json={"hidden": hidden}, headers=headers, timeout=30,
     )
@@ -2761,18 +2764,18 @@ def create_need(
     """Creates a project Stakeholder Need, optionally activating it, linking the given `(kind, id)` Stakeholder/Persona
     holders ("has need") and the given Requirement ids ("gives rise to")."""
     base = f"{BASE}/projects/{project_id}/modules/stakeholders/needs"
-    r = httpx.post(base, json=fields, headers=headers, timeout=30)
+    r = web.post(base, json=fields, headers=headers, timeout=30)
     r.raise_for_status()
     need = r.json()
     if activate:
-        r = httpx.post(f"{base}/{need['id']}/activate", json={}, headers=headers, timeout=30)
+        r = web.post(f"{base}/{need['id']}/activate", json={}, headers=headers, timeout=30)
         r.raise_for_status()
         need = r.json()
     for kind, holder_id in holders:
-        r = httpx.post(f"{base}/{need['id']}/holders", json={"kind": kind, "id": holder_id}, headers=headers, timeout=30)
+        r = web.post(f"{base}/{need['id']}/holders", json={"kind": kind, "id": holder_id}, headers=headers, timeout=30)
         r.raise_for_status()
     for requirement_id in requirement_ids:
-        r = httpx.post(f"{base}/{need['id']}/requirements", json={"requirement_id": requirement_id}, headers=headers, timeout=30)
+        r = web.post(f"{base}/{need['id']}/requirements", json={"requirement_id": requirement_id}, headers=headers, timeout=30)
         r.raise_for_status()
     return need
 
@@ -2780,7 +2783,7 @@ def create_need(
 def enable_research_extras(headers: dict, org_id: str) -> None:
     """Turns the Stakeholders module's `research_extras` sub-component (session prompts, anonymous participants,
     findings; off by default) on for an organisation."""
-    r = httpx.put(
+    r = web.put(
         f"{BASE}/orgs/{org_id}/modules/stakeholders/subcomponents/research_extras", json={"enabled": True},
         headers=headers, timeout=30,
     )
@@ -2796,24 +2799,24 @@ def create_engagement(
     `prompts` `(prompt, response_notes)`, `anonymous` `(label, persona_id)` and `findings` `{title, description,
     outcomes}` dicts; the last three need the `research_extras` sub-component."""
     base = f"{BASE}/projects/{project_id}/modules/stakeholders"
-    r = httpx.post(f"{base}/engagements", json=fields, headers=headers, timeout=30)
+    r = web.post(f"{base}/engagements", json=fields, headers=headers, timeout=30)
     r.raise_for_status()
     engagement = r.json()
     url = f"{base}/engagements/{engagement['id']}"
     for kind, target_type, target_id in outcomes:
         body = {"kind": kind, "target_type": target_type, "target_id": target_id}
-        httpx.post(f"{url}/outcomes", json=body, headers=headers, timeout=30).raise_for_status()
+        web.post(f"{url}/outcomes", json=body, headers=headers, timeout=30).raise_for_status()
     for prompt, response_notes in prompts:
-        httpx.post(f"{url}/prompts", json={"prompt": prompt, "response_notes": response_notes}, headers=headers, timeout=30).raise_for_status()
+        web.post(f"{url}/prompts", json={"prompt": prompt, "response_notes": response_notes}, headers=headers, timeout=30).raise_for_status()
     for label, persona_id in anonymous:
-        httpx.post(f"{url}/anonymous-participants", json={"label": label, "persona_id": persona_id}, headers=headers, timeout=30).raise_for_status()
+        web.post(f"{url}/anonymous-participants", json={"label": label, "persona_id": persona_id}, headers=headers, timeout=30).raise_for_status()
     for finding in findings:
         body = {"title": finding["title"], "description": finding.get("description", "")}
-        r = httpx.post(f"{url}/findings", json=body, headers=headers, timeout=30)
+        r = web.post(f"{url}/findings", json=body, headers=headers, timeout=30)
         r.raise_for_status()
         for kind, target_type, target_id in finding.get("outcomes", ()):
             body = {"kind": kind, "target_type": target_type, "target_id": target_id}
-            httpx.post(f"{base}/findings/{r.json()['id']}/outcomes", json=body, headers=headers, timeout=30).raise_for_status()
+            web.post(f"{base}/findings/{r.json()['id']}/outcomes", json=body, headers=headers, timeout=30).raise_for_status()
     return engagement
 
 
@@ -2822,7 +2825,7 @@ def add_stakeholder_relationship(
 ) -> dict:
     """Adds a §10.5 relationship from a Stakeholder (`holder_kind="stakeholder"`) or Persona
     (`"persona"`) to a record of `project_id`, e.g. kind `experiences_pain_point` with target type `pain_point`."""
-    r = httpx.post(
+    r = web.post(
         f"{BASE}/projects/{project_id}/modules/stakeholders/{holder_kind}s/{holder_id}/relationships",
         json={"kind": kind, "target_type": target_type, "target_id": target_id}, headers=headers, timeout=30,
     )
@@ -2832,14 +2835,14 @@ def add_stakeholder_relationship(
 
 def list_effective_risk_types(headers: dict, project_id: str) -> dict[str, dict]:
     """Returns a project's effective Risk types, keyed by name."""
-    r = httpx.get(f"{BASE}/projects/{project_id}/modules/risk_management/risk-types", headers=headers, timeout=30)
+    r = web.get(f"{BASE}/projects/{project_id}/modules/risk_management/risk-types", headers=headers, timeout=30)
     r.raise_for_status()
     return {t["name"]: t for t in r.json()}
 
 
 def get_risk_levels(headers: dict, project_id: str) -> dict[str, dict[str, str]]:
     """Returns the `risk` scoring scheme's level ids as axis key -> level name -> id."""
-    r = httpx.get(f"{BASE}/projects/{project_id}/scoring-schemes/risk", headers=headers, timeout=30)
+    r = web.get(f"{BASE}/projects/{project_id}/scoring-schemes/risk", headers=headers, timeout=30)
     r.raise_for_status()
     return {a["key"]: {lvl["name"]: lvl["id"] for lvl in a["levels"]} for a in r.json()["axes"]}
 
@@ -2855,14 +2858,14 @@ def create_risk(
         if chosen is not None:
             fields[f"{prefix}_likelihood_level_id"] = levels["likelihood"][chosen[0]]
             fields[f"{prefix}_consequence_level_id"] = levels["consequence"][chosen[1]]
-    r = httpx.post(f"{BASE}/projects/{project_id}/modules/risk_management/risks", json=fields, headers=headers, timeout=30)
+    r = web.post(f"{BASE}/projects/{project_id}/modules/risk_management/risks", json=fields, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
 
 def get_request_levels(headers: dict, project_id: str) -> dict[str, dict[str, str]]:
     """Returns the org's enhancement-request scoring levels as `{axis_key: {level_name: level_id}}`."""
-    r = httpx.get(f"{BASE}/projects/{project_id}/scoring-schemes/enhancement_request", headers=headers, timeout=30)
+    r = web.get(f"{BASE}/projects/{project_id}/scoring-schemes/enhancement_request", headers=headers, timeout=30)
     r.raise_for_status()
     return {axis["key"]: {lvl["name"]: lvl["id"] for lvl in axis["levels"]} for axis in r.json()["axes"]}
 
@@ -2885,7 +2888,7 @@ def request_score_fields(
 def create_enhancement_request(headers: dict, base: str, *, title: str, description: str = "", **fields) -> dict:
     """Submits a Product Feedback enhancement request (it starts New). `base` is the project's or organisation's
     `.../modules/product_feedback` URL, so the same helper fills a project list and the organisation inbox."""
-    r = httpx.post(
+    r = web.post(
         f"{base}/requests", json={"title": title, "description": description, **fields}, headers=headers, timeout=30,
     )
     r.raise_for_status()
@@ -2894,7 +2897,7 @@ def create_enhancement_request(headers: dict, base: str, *, title: str, descript
 
 def transition_enhancement_request(headers: dict, base: str, request_id: str, status: str, comment: str = "") -> dict:
     """Moves an enhancement request to `status` (declining needs a `comment`, the decline reason)."""
-    r = httpx.post(
+    r = web.post(
         f"{base}/requests/{request_id}/transition", json={"status": status, "comment": comment}, headers=headers, timeout=30,
     )
     r.raise_for_status()
@@ -2905,7 +2908,7 @@ def transition_risk(headers: dict, project_id: str, risk_id: str, *statuses: str
     """Moves a Risk through the given lifecycle statuses in order and returns the last response."""
     out: dict = {}
     for status in statuses:
-        r = httpx.post(
+        r = web.post(
             f"{BASE}/projects/{project_id}/modules/risk_management/risks/{risk_id}/transition",
             json={"status": status}, headers=headers, timeout=30,
         )
@@ -2932,38 +2935,38 @@ def seed_architecture(headers: dict, org_id: str, project_id: str) -> dict[str, 
     # A new organisation is given neutral element types only (System, Subsystem, Component), so the hardware and software
     # types this drone needs are added to the organisation first, each drawn with a built-in symbol.
     org_arch = f"{BASE}/orgs/{org_id}/modules/architecture"
-    org_symbols = {row["name"]: row["id"] for row in httpx.get(f"{org_arch}/symbols", headers=headers, timeout=30).json()}
-    have = {row["name"] for row in httpx.get(f"{org_arch}/element-types", headers=headers, timeout=30).json()}
+    org_symbols = {row["name"]: row["id"] for row in web.get(f"{org_arch}/symbols", headers=headers, timeout=30).json()}
+    have = {row["name"] for row in web.get(f"{org_arch}/element-types", headers=headers, timeout=30).json()}
     # Software and Hardware are seeded for a new organisation; a type is in the domains it names (none fits every domain).
-    org_domains = {row["name"].lower(): row["id"] for row in httpx.get(f"{org_arch}/domains", headers=headers, timeout=30).json()}
+    org_domains = {row["name"].lower(): row["id"] for row in web.get(f"{org_arch}/domains", headers=headers, timeout=30).json()}
     for name, shape, domain, symbol_name in (
         ("Board", "chip", "hardware", "Board"), ("Sensor", "ellipse", "hardware", "Sensor"), ("Service", "hexagon", "software", "Server"),
     ):
         if name not in have:
-            created = httpx.post(
+            created = web.post(
                 f"{org_arch}/element-types", headers=headers, timeout=30,
                 json={"name": name, "shape": shape, "domain_ids": [org_domains[domain]], "symbol_id": org_symbols.get(symbol_name)},
             )
             created.raise_for_status()
 
     def effective(path: str) -> dict[str, str]:
-        r = httpx.get(f"{base}/{path}", headers=headers, timeout=30)
+        r = web.get(f"{base}/{path}", headers=headers, timeout=30)
         r.raise_for_status()
         return {row["name"]: row["id"] for row in r.json()}
 
     # A connection type's default protocol pre-fills a new connection of that type: the buses and the REST interface below
     # take it where a protocol is left out. A type that already has one is left alone, so a second run changes nothing.
-    org_connection_types = httpx.get(f"{org_arch}/connection-types", headers=headers, timeout=30).json()
+    org_connection_types = web.get(f"{org_arch}/connection-types", headers=headers, timeout=30).json()
     for row in org_connection_types:
         default = {"SPI": "SPI mode 3, 8 MHz", "UART": "UART 115200 baud", "REST API": "HTTPS, JSON"}.get(row["name"])
         if default and not row["default_protocol"]:
-            httpx.patch(
+            web.patch(
                 f"{org_arch}/connection-types/{row['id']}", headers=headers, timeout=30, json={"default_protocol": default},
             ).raise_for_status()
     element_types, connection_types = effective("element-types"), effective("connection-types")
 
     def make_folder(url: str, kind: str, name: str, parent: str | None = None) -> str:
-        r = httpx.post(f"{url}/{kind}-folders", headers=headers, timeout=30, json={"name": name, "parent_id": parent})
+        r = web.post(f"{url}/{kind}-folders", headers=headers, timeout=30, json={"name": name, "parent_id": parent})
         r.raise_for_status()
         return r.json()["id"]
 
@@ -2979,7 +2982,7 @@ def seed_architecture(headers: dict, org_id: str, project_id: str) -> dict[str, 
         'stroke-linecap="round"><circle cx="14" cy="14" r="8"/><circle cx="50" cy="14" r="8"/><circle cx="14" cy="50" r="8"/>'
         '<circle cx="50" cy="50" r="8"/><path d="M20 20l24 24M44 20L20 44"/><rect x="26" y="26" width="12" height="12" rx="2"/></svg>'
     )
-    uploaded = httpx.post(
+    uploaded = web.post(
         f"{base}/symbols", headers=headers, timeout=30, data={"name": "Quadcopter"},
         files={"file": ("quadcopter.svg", quadcopter.encode(), "image/svg+xml")},
     )
@@ -3004,12 +3007,12 @@ def seed_architecture(headers: dict, org_id: str, project_id: str) -> dict[str, 
             '<rect x="4" y="44" width="16" height="12" rx="2"/><rect x="44" y="44" width="16" height="12" rx="2"/>',
         ),
     ):
-        httpx.post(
+        web.post(
             f"{org_arch}/symbols", headers=headers, timeout=30, data={"name": symbol_name, "folder_id": symbol_folder},
             files={"file": (f"{symbol_name.lower().replace(' ', '-')}.svg", drawing(inner), "image/svg+xml")},
         ).raise_for_status()
     airframe_symbols = make_folder(base, "symbol", "Airframe")
-    httpx.post(
+    web.post(
         f"{base}/symbol-folders/move-records", headers=headers, timeout=30,
         json={"record_ids": [uploaded.json()["id"]], "folder_id": airframe_symbols},
     ).raise_for_status()
@@ -3018,7 +3021,7 @@ def seed_architecture(headers: dict, org_id: str, project_id: str) -> dict[str, 
         name: str, type_name: str, description: str, *, parent: str | None = None, ports: tuple = (), symbol: str | None = None,
         folder: str | None = None, note: str = "",
     ) -> dict:
-        r = httpx.post(
+        r = web.post(
             f"{base}/elements", headers=headers, timeout=30,
             json={
                 "name": name, "description": description, "display_note": note, "element_type_id": element_types[type_name],
@@ -3037,7 +3040,7 @@ def seed_architecture(headers: dict, org_id: str, project_id: str) -> dict[str, 
         def port(item: dict, port_name: str) -> str | None:
             return next((p["id"] for p in item["ports"] if p["name"] == port_name), None)
 
-        r = httpx.post(
+        r = web.post(
             f"{base}/connections", headers=headers, timeout=30,
             json={
                 "name": name, "connection_type_id": connection_types[type_name],
@@ -3079,34 +3082,34 @@ def seed_architecture(headers: dict, org_id: str, project_id: str) -> dict[str, 
     upload = connect("Telemetry upload", "REST API", radio, "Downlink", ground, "Telemetry API", None)
     # The interface as the layer above declares it (the airframe to the ground station); the radio's upload realises it.
     downlink = connect("Airframe downlink", "REST API", airframe, "", ground, "Telemetry API", None)
-    httpx.put(
+    web.put(
         f"{base}/connections/{upload['id']}/realisations", headers=headers, timeout=30,
         json={"version": upload["version"], "outer_connection_ids": [downlink["id"]]},
     ).raise_for_status()
 
     # An element the organisation owns, shared with Falcon-3 through a collection, and a connection to it.
     org_base = f"{BASE}/orgs/{org_id}/modules/architecture"
-    org_types = {r["name"]: r["id"] for r in httpx.get(f"{org_base}/element-types", headers=headers, timeout=30).json()}
-    identity = httpx.post(
+    org_types = {r["name"]: r["id"] for r in web.get(f"{org_base}/element-types", headers=headers, timeout=30).json()}
+    identity = web.post(
         f"{org_base}/elements", headers=headers, timeout=30,
         json={"name": "Corporate identity service", "description": "Sign-in for every product.",
               "element_type_id": org_types["Service"], "activate": True,
               "folder_id": make_folder(org_base, "element", "Shared services")},
     )
     identity.raise_for_status()
-    collection = httpx.post(f"{org_base}/collections", headers=headers, timeout=30, json={"name": "Corporate services"})
+    collection = web.post(f"{org_base}/collections", headers=headers, timeout=30, json={"name": "Corporate services"})
     collection.raise_for_status()
     collection_url = f"{org_base}/collections/{collection.json()['id']}"
-    httpx.post(
+    web.post(
         f"{collection_url}/members", headers=headers, timeout=30, json={"element_ids": [identity.json()["id"]]},
     ).raise_for_status()
-    httpx.post(f"{collection_url}/grants", headers=headers, timeout=30, json={"project_id": project_id}).raise_for_status()
+    web.post(f"{collection_url}/grants", headers=headers, timeout=30, json={"project_id": project_id}).raise_for_status()
     connect("Operator sign-in", "REST API", ground, "", identity.json(), "", "OpenID Connect")
 
     # A diagram of the airframe: the sensors on the left, the flight controller and the radio in one row, with a view toggle that
     # hides the sensors (so the toggle's saved default can be flipped on the page and in a report). Boxes are 160 to 170 units
     # wide and each line's label needs about 140, so neighbours sit 250 or more apart and no line crosses another.
-    diagram = httpx.post(
+    diagram = web.post(
         f"{base}/diagrams", headers=headers, timeout=30,
         json={"name": "Airframe data flow", "purpose": "How readings reach the ground station.", "activate": True,
               "scope_element_id": airframe["id"], "connection_detail": True, "line_hops": True, "show_connection_names": True,
@@ -3120,7 +3123,7 @@ def seed_architecture(headers: dict, org_id: str, project_id: str) -> dict[str, 
     ]
     # The airframe's outer connection (to the ground station, outside this diagram's scope) is drawn as a boundary box at the
     # end of the radio's upload. Two annotations point at a box and at a line (a caution and an information note).
-    placed = httpx.put(
+    placed = web.put(
         f"{base}/diagrams/{placed['id']}/layout", headers=headers, timeout=30,
         json={
             "version": placed["version"], "placements": boxes, "boundaries": [{"connection_id": downlink["id"], "x": 1240, "y": 140}],
@@ -3144,7 +3147,7 @@ def seed_architecture(headers: dict, org_id: str, project_id: str) -> dict[str, 
     )
     placed.raise_for_status()
     placed = placed.json()
-    httpx.put(
+    web.put(
         f"{base}/diagrams/{placed['id']}/toggles", headers=headers, timeout=30,
         json={"version": placed["version"], "toggles": [
             {"name": "Sensors", "default_on": True, "rule": {"element_type_ids": [element_types["Sensor"]]}},
@@ -3154,27 +3157,27 @@ def seed_architecture(headers: dict, org_id: str, project_id: str) -> dict[str, 
     # Review comments (saved apart from the layout): a thread pinned on the flight controller's box with a reply, a resolved
     # free marker on empty canvas, and an ordinary comment on an element's own page.
     comments = f"{BASE}/projects/{project_id}/artefacts"
-    pinned = httpx.post(
+    pinned = web.post(
         f"{comments}/architecture_diagram/{placed['id']}/comments", headers=headers, timeout=30,
         json={"body": "Should the flight controller have a second IMU bus for redundancy?",
               "pin": {"anchor_kind": "node", "anchor_key": fc["id"], "x": 580, "y": 110}},
     )
     pinned.raise_for_status()
     thread_pin = pinned.json()["pins"][0]["id"]
-    httpx.post(
+    web.post(
         f"{comments}/architecture_diagram/{placed['id']}/comments", headers=headers, timeout=30,
         json={"body": "Yes, tracked as a decision; the second bus is a stretch goal.", "pin_id": thread_pin},
     ).raise_for_status()
-    free = httpx.post(
+    free = web.post(
         f"{comments}/architecture_diagram/{placed['id']}/comments", headers=headers, timeout=30,
         json={"body": "No connection to the battery monitor yet.", "pin": {"anchor_kind": "none", "x": 300, "y": 20}},
     )
     free.raise_for_status()
-    httpx.patch(
+    web.patch(
         f"{comments}/architecture_diagram/{placed['id']}/comment-pins/{free.json()['pins'][-1]['id']}", headers=headers, timeout=30,
         json={"resolved": True},
     ).raise_for_status()
-    httpx.post(
+    web.post(
         f"{comments}/architecture_element/{gps['id']}/comments", headers=headers, timeout=30,
         json={"body": "Confirm the receiver supports the 10 Hz update rate."},
     ).raise_for_status()
@@ -3182,7 +3185,7 @@ def seed_architecture(headers: dict, org_id: str, project_id: str) -> dict[str, 
     # The flight controller's operating modes as a state machine diagram: a startup self-test, a composite Flying state
     # (Armed, Hovering, Returning home) and a Failsafe state, with a self transition and a guarded exit. It is sound (no
     # error finding), so it is activated.
-    machine = httpx.post(
+    machine = web.post(
         f"{base}/state-machine-diagrams", headers=headers, timeout=30,
         json={"name": "Flight controller modes", "description": "The modes the flight controller moves between in flight.",
               "element_id": fc["id"]},
@@ -3210,7 +3213,7 @@ def seed_architecture(headers: dict, org_id: str, project_id: str) -> dict[str, 
         ),
         ("Landed", "final", None, {"x": 711, "y": 520, "width": 28, "height": 28, "label": "Landed", "label_position": "below"}),
     ):
-        response = httpx.post(
+        response = web.post(
             f"{base}/state-machine-diagrams/{machine_id}/states", headers=headers, timeout=30,
             json={"version": version, "name": name, "kind": kind, "parent_state_id": states[parent] if parent else None, **extra},
         )
@@ -3235,7 +3238,7 @@ def seed_architecture(headers: dict, org_id: str, project_id: str) -> dict[str, 
         ("Returning home", "Landed", {"event": "touchdown"}),
         ("Failsafe", "Landed", {"event": "motors stopped"}),
     ):
-        response = httpx.post(
+        response = web.post(
             f"{base}/state-machine-diagrams/{machine_id}/transitions", headers=headers, timeout=30,
             json={"version": version, "source_state_id": states[source], "target_state_id": states[target], **fields},
         )
@@ -3244,7 +3247,7 @@ def seed_architecture(headers: dict, org_id: str, project_id: str) -> dict[str, 
         version = response.json()["state_machine_diagram_version"]
     # Notes explain the drawing: one below the Failsafe state, one in the free space beside the battery check's line, and a
     # plain caption (no tone) at the top left.
-    noted = httpx.put(
+    noted = web.put(
         f"{base}/state-machine-diagrams/{machine_id}/layout", headers=headers, timeout=30,
         json={"version": version, "states": [], "transitions": [], "notes": [
             {"title": "Fail safe", "text": "Cuts the motors and holds the airframe level.", "tone": "danger", "x": 1010, "y": 630,
@@ -3258,37 +3261,37 @@ def seed_architecture(headers: dict, org_id: str, project_id: str) -> dict[str, 
     )
     noted.raise_for_status()
     version = noted.json()["version"]
-    httpx.post(
+    web.post(
         f"{base}/state-machine-diagrams/{machine_id}/status", headers=headers, timeout=30,
         json={"version": version, "status": "active"},
     ).raise_for_status()
     # Allocation: the flight controller sits in the Avionics component, so its requirements are suggested for it; one
     # suggestion is accepted (an "Allocated to" link) and another dismissed, so the requirement's Architecture card and the
     # element's Requirements card show all three lists.
-    components = httpx.get(f"{BASE}/projects/{project_id}/components", headers=headers, timeout=30)
+    components = web.get(f"{BASE}/projects/{project_id}/components", headers=headers, timeout=30)
     components.raise_for_status()
     avionics = next((c for c in components.json() if c.get("prefix") == "AV"), None)
     if avionics is not None:
         place_record(headers, project_id, "architecture_element", fc["id"], [(avionics, None)])
-        suggested = httpx.get(f"{base}/elements/{fc['id']}/allocation", headers=headers, timeout=30)
+        suggested = web.get(f"{base}/elements/{fc['id']}/allocation", headers=headers, timeout=30)
         suggested.raise_for_status()
         pairs = [
             {"requirement_id": p["requirement"]["id"], "element_id": fc["id"]} for p in suggested.json()["suggested"]
         ]
         if pairs:
-            httpx.post(f"{base}/allocation/accept", headers=headers, timeout=30, json={"pairs": pairs[:1]}).raise_for_status()
+            web.post(f"{base}/allocation/accept", headers=headers, timeout=30, json={"pairs": pairs[:1]}).raise_for_status()
         if len(pairs) > 1:
-            httpx.post(f"{base}/allocation/dismiss", headers=headers, timeout=30, json=pairs[1]).raise_for_status()
+            web.post(f"{base}/allocation/dismiss", headers=headers, timeout=30, json=pairs[1]).raise_for_status()
     # A manual baseline of the architecture, then a later edit, so the baseline's comparison with the live model has a difference.
-    httpx.post(
+    web.post(
         f"{BASE}/projects/{project_id}/baselines", headers=headers, timeout=30,
         json={"label": "Falcon-3 architecture, first agreed", "item_types": [
             "architecture_element", "architecture_connection", "architecture_diagram", "architecture_state_machine_diagram",
         ]},
     ).raise_for_status()
-    current = httpx.get(f"{base}/elements/{fc['id']}", headers=headers, timeout=30)
+    current = web.get(f"{base}/elements/{fc['id']}", headers=headers, timeout=30)
     current.raise_for_status()
-    httpx.put(
+    web.put(
         f"{base}/elements/{fc['id']}", headers=headers, timeout=30,
         json={
             "version": current.json()["version"],
@@ -3298,11 +3301,65 @@ def seed_architecture(headers: dict, org_id: str, project_id: str) -> dict[str, 
     return {"elements": 8, "connections": 6, "diagrams": 1, "state_machine_diagrams": 1}
 
 
-def main() -> None:
+def seed_optional_examples(
+    headers: dict, org: dict, *, drone_id: str, admin_user_id: str, engineer_user_id: str, stakeholder_user_id: str,
+) -> tuple[dict | None, list[str]]:
+    """Seeds what a demonstration shows beyond what the tests and screenshots use.
+
+    Args:
+        headers: Authorization headers of the organisation administrator.
+        org: The demonstration organisation.
+        drone_id: The Falcon-3 project, which the sample notifications point into.
+        admin_user_id / engineer_user_id / stakeholder_user_id: The three demonstration personas.
+
+    Returns:
+        The counts of the project of this product's own records (`None` when it already existed) and the names of the
+        further example templates.
+
+    Raises:
+        httpx.HTTPStatusError: If any API call is refused.
+    """
+    # The project of this product's own records (requirements, decisions, SOC 2 assessment); a module of its own
+    # because it loads a large fixture generated from the repository's documents.
+    import seed_repo_demo
+
+    repo_counts = seed_repo_demo.seed_repo_demo(
+        headers, org, admin_user_id=admin_user_id, member_user_ids=[engineer_user_id, stakeholder_user_id],
+    )
+
+    # Four further example templates (Software delivery, Compliance readiness, Research and discovery, Hardware design).
+    import seed_template_projects
+
+    seed_template_projects.seed_template_projects(headers, org, owner_id=admin_user_id)
+
+    # One notification of every target kind for the engineer (not the admin, so the headline persona's bell stays tidy).
+    from seed_notification_samples import seed_notification_samples
+
+    skipped_kinds = seed_notification_samples("demo.engineer@example.com", org["id"], drone_id)
+    if skipped_kinds:
+        print(f"No record to point a sample notification at for: {', '.join(skipped_kinds)} (not seeded).")
+
+    # Two service users: one with no token yet, one whose token was issued and revoked.
+    from seed_service_users import seed_service_users
+
+    seed_service_users(BASE, headers, org["id"], engineer_user_id)
+    return repo_counts, [spec.name for spec in seed_template_projects.SPECS]
+
+
+def main(*, for_testing: bool = False) -> None:
+    """Seeds the demonstration organisation, unless it already exists.
+
+    Args:
+        for_testing: Seed only what the browser tests and the documentation screenshots use: not the project of this
+            product's own records, the further example templates, the sample notifications or the service users.
+
+    Raises:
+        httpx.HTTPStatusError: If any API call is refused.
+    """
     admin_token = login(ADMIN_EMAIL, ADMIN_PASSWORD)
     h_admin = h(admin_token)
 
-    existing_orgs = httpx.get(f"{BASE}/orgs", headers=h_admin, timeout=30).json()
+    existing_orgs = web.get(f"{BASE}/orgs", headers=h_admin, timeout=30).json()
     if any(o["name"] == ORG_NAME for o in existing_orgs):
         print(f"Demo dataset already seeded (found {ORG_NAME!r}). Exiting without changes.")
         return
@@ -3367,7 +3424,7 @@ def main() -> None:
     set_report_look(h_pm, org["id"], accent_color_hex="#0F62FE", footer_text="Solstice Robotics — Confidential")
 
     print("Setting organisation outgoing-email branding...")
-    httpx.put(
+    web.put(
         f"{BASE}/orgs/{org['id']}/branding",
         json={
             "accent_color_hex": None, "header_title": None,
@@ -3394,8 +3451,8 @@ def main() -> None:
         h_pm, org["id"], forward_name="Is validated in simulation by", reverse_name="Validates in simulation",
         flow="forward_is_downstream", allowed_source_types=["requirement"], allowed_target_types=["requirement_action"],
     )
-    default_link_types = {lt["forward_name"]: lt for lt in httpx.get(f"{BASE}/orgs/{org['id']}/link-types", headers=h_pm, timeout=30).json()}
-    project_statuses = {s["name"]: s for s in httpx.get(f"{BASE}/orgs/{org['id']}/project-statuses", headers=h_pm, timeout=30).json()}
+    default_link_types = {lt["forward_name"]: lt for lt in web.get(f"{BASE}/orgs/{org['id']}/link-types", headers=h_pm, timeout=30).json()}
+    project_statuses = {s["name"]: s for s in web.get(f"{BASE}/orgs/{org['id']}/project-statuses", headers=h_pm, timeout=30).json()}
 
     print("Creating 'Falcon-3 Inspection Drone'...")
     drone = create_project(
@@ -3508,7 +3565,7 @@ def main() -> None:
     create_requirement_link(h_pm, drone["id"], return_to_home_req["id"], flight_time_req["id"], default_link_types["Derives from"]["id"])
 
     print("Creating and linking requirement actions on Falcon-3 (review/test tasks)...")
-    drone_action_types = {t["name"]: t for t in httpx.get(f"{BASE}/projects/{drone['id']}/action-types", headers=h_pm, timeout=30).json()}
+    drone_action_types = {t["name"]: t for t in web.get(f"{BASE}/projects/{drone['id']}/action-types", headers=h_pm, timeout=30).json()}
     # `remote_id_req` is seeded as "complete" (DRONE_REQUIREMENTS: approved and completed, C-G-11), so it is locked and
     # an action is added through an ADD_ACTION change request; the other actions below use the direct create-and-link
     # call on their draft target requirements.
@@ -3526,7 +3583,7 @@ def main() -> None:
     decide_change_request(h_pm, drone["id"], firmware_review_cr["id"], approve=True,
                            note="Approved — compliance review, proceed.")
     firmware_review = next(
-        a for a in httpx.get(f"{BASE}/projects/{drone['id']}/requirements/{remote_id_req['id']}/actions", headers=h_pm, timeout=30).json()
+        a for a in web.get(f"{BASE}/projects/{drone['id']}/requirements/{remote_id_req['id']}/actions", headers=h_pm, timeout=30).json()
         if a["title"] == firmware_review_title
     )
     set_action_outcome(h_pm, drone["id"], firmware_review, "completed")
@@ -3575,28 +3632,28 @@ def main() -> None:
     # Teams used by the group-parity demos below. Created (and the requirement edit made) before the Scoping
     # baseline because baselining approves every draft requirement, which locks it against direct edits.
     # A team can own a Decision (users-and-groups parity): the organisation group owns the OTA Decision further down.
-    architecture_board = httpx.post(
+    architecture_board = web.post(
         f"{BASE}/orgs/{org['id']}/groups", json={"name": "Architecture Board"}, headers=h_pm, timeout=30,
     )
     architecture_board.raise_for_status()
     for member in (demo_admin, demo_engineer):
-        httpx.post(
+        web.post(
             f"{BASE}/orgs/{org['id']}/groups/{architecture_board.json()['id']}/members",
             json={"user_id": member["user_id"]}, headers=h_pm, timeout=30,
         ).raise_for_status()
-    verification_squad = httpx.post(f"{BASE}/projects/{drone['id']}/groups", json={"name": "Verification Squad"}, headers=h_pm, timeout=30)
+    verification_squad = web.post(f"{BASE}/projects/{drone['id']}/groups", json={"name": "Verification Squad"}, headers=h_pm, timeout=30)
     verification_squad.raise_for_status()
-    httpx.post(
+    web.post(
         f"{BASE}/projects/{drone['id']}/groups/{verification_squad.json()['id']}/members",
         json={"user_id": demo_engineer["user_id"]}, headers=h_pm, timeout=30,
     ).raise_for_status()
     # Delegated group managers: an engineer maintains the Architecture Board's people, and the Architecture Board
     # maintains the Verification Squad's, without either holding an administrative right.
-    httpx.post(
+    web.post(
         f"{BASE}/orgs/{org['id']}/groups/{architecture_board.json()['id']}/managers",
         json={"principal": {"type": "user", "id": demo_engineer["user_id"]}, "may_appoint": False}, headers=h_pm, timeout=30,
     ).raise_for_status()
-    httpx.post(
+    web.post(
         f"{BASE}/projects/{drone['id']}/groups/{verification_squad.json()['id']}/managers",
         json={"principal": {"type": "org_group", "id": architecture_board.json()["id"]}, "may_appoint": False},
         headers=h_pm, timeout=30,
@@ -3611,7 +3668,7 @@ def main() -> None:
     )
 
     print("Approving the Scoping stage baseline for Falcon-3...")
-    scoping_stage = httpx.get(f"{BASE}/projects/{drone['id']}/stages", headers=h_pm, timeout=30).json()[0]
+    scoping_stage = web.get(f"{BASE}/projects/{drone['id']}/stages", headers=h_pm, timeout=30).json()[0]
     transition_stage(h_pm, drone["id"], scoping_stage["id"], "review")
     transition_stage(h_pm, drone["id"], scoping_stage["id"], "approved")
 
@@ -3723,7 +3780,7 @@ def main() -> None:
         {**DESIGN_FORMULAE_LAYOUT, "nodes": [*DESIGN_FORMULAE_LAYOUT["nodes"], {"type": "heading", "text": "Margins of safety"}]},
     )
     print("Seeding a report with the logo on a shape (the white mark over an accent plate), and making sure the Project Workbook starter is there...")
-    httpx.post(f"{BASE}/orgs/{org['id']}/report-layouts/starters", headers=h_pm, timeout=30).raise_for_status()
+    web.post(f"{BASE}/orgs/{org['id']}/report-layouts/starters", headers=h_pm, timeout=30).raise_for_status()
     logo = upload_report_image(h_pm, f"/orgs/{org['id']}", LOGO_PATH, "image/svg+xml")
     create_report_layout(
         h_pm, f"/orgs/{org['id']}", "Project overview with logo",
@@ -3772,7 +3829,7 @@ def main() -> None:
     assign_project_role(h_pm, cloud["id"], demo_stakeholder["user_id"], "stakeholder")
     # The opt-in "require a change request to add/remove links on approved requirements" project setting, applied to a
     # project with no direct-link seeding of its own so no earlier link is affected.
-    r = httpx.patch(
+    r = web.patch(
         f"{BASE}/projects/{cloud['id']}", json={"require_change_request_for_approved_links": True},
         headers=h_pm, timeout=30,
     )
@@ -3824,7 +3881,7 @@ def main() -> None:
     print("Proposing an action on the now-locked latency requirement (add-action change request)...")
     # A locked requirement (`latency_req`) takes an action through an ADD_ACTION change request instead of the direct
     # create-and-link endpoint; it is reused here to demonstrate that gate.
-    cloud_action_types = {t["name"]: t for t in httpx.get(f"{BASE}/projects/{cloud['id']}/action-types", headers=h_pm, timeout=30).json()}
+    cloud_action_types = {t["name"]: t for t in web.get(f"{BASE}/projects/{cloud['id']}/action-types", headers=h_pm, timeout=30).json()}
     latency_action_cr = create_add_action_change_request(
         h_pm, cloud["id"], latency_req["id"],
         action_title="Re-run the p95 latency benchmark against the tightened 150ms target",
@@ -3857,15 +3914,15 @@ def main() -> None:
     # looked up, as `drone_action_types` and `cloud_action_types` are.
     compliance_action_types = {
         t["name"]: t
-        for t in httpx.get(f"{BASE}/orgs/{org['id']}/modules/compliance/action-types", headers=h_pm, timeout=30).json()
+        for t in web.get(f"{BASE}/orgs/{org['id']}/modules/compliance/action-types", headers=h_pm, timeout=30).json()
     }
     review_action_type = compliance_action_types["Document Review"]
     test_action_type = compliance_action_types["Test"]
     # A team can own a standard and be assigned its work (users-and-groups parity): an organisation group
     # owns ASA-1 and its annual review, and a project group takes the logging required action below.
-    compliance_office = httpx.post(f"{BASE}/orgs/{org['id']}/groups", json={"name": "Compliance Office"}, headers=h_pm, timeout=30)
+    compliance_office = web.post(f"{BASE}/orgs/{org['id']}/groups", json={"name": "Compliance Office"}, headers=h_pm, timeout=30)
     compliance_office.raise_for_status()
-    httpx.post(
+    web.post(
         f"{BASE}/orgs/{org['id']}/groups/{compliance_office.json()['id']}/members",
         json={"user_id": demo_admin["user_id"]}, headers=h_pm, timeout=30,
     ).raise_for_status()
@@ -4129,20 +4186,20 @@ def main() -> None:
     seed_traceability_matrix(h_pm, drone["id"])
     # The Decision register is only a known report once the module is on for the organisation.
     print("Arranging the Reports list: the organisation files the Decision register under Governance/Decisions...")
-    r = httpx.put(
+    r = web.put(
         f"{BASE}/orgs/{org['id']}/report-placements", json={"report_key": "report:decisions.d1", "folder": "Governance/Decisions"},
         headers=h_pm, timeout=30,
     )
     r.raise_for_status()
     drone_decision_types = list_decision_types(h_pm, drone["id"])
     set_action_outcome(h_pm, drone["id"], {**wind_test, "assignee": {"type": "project_group", "id": verification_squad.json()["id"]}}, "failed")
-    httpx.patch(
+    web.patch(
         f"{BASE}/projects/{drone['id']}/change-requests/{drone_cr['id']}/tasks/{drone_cr_task['id']}",
         json={"assignee": {"type": "org_group", "id": architecture_board.json()["id"]}}, headers=h_pm, timeout=30,
     ).raise_for_status()
     # The Watching tab shows a group and a user side by side.
     for watcher in ({"type": "org_group", "id": architecture_board.json()["id"]}, {"type": "user", "id": demo_engineer["user_id"]}):
-        httpx.post(
+        web.post(
             f"{BASE}/projects/{drone['id']}/requirements/{preflight_req['id']}/watchers",
             json={"principal": watcher}, headers=h_pm, timeout=30,
         ).raise_for_status()
@@ -4200,7 +4257,7 @@ def main() -> None:
     )
     # A picture inside a Decision's text is one of the Decision's own attachments, drawn on its page and in reports.
     diagram = attach_picture(h_pm, drone["id"], f"modules/decisions/{ota_decision['id']}", ARCHITECTURE_DIAGRAM)
-    httpx.put(
+    web.put(
         f"{BASE}/projects/{drone['id']}/modules/decisions/{ota_decision['id']}",
         json={
             **ota_decision,
@@ -4340,9 +4397,9 @@ def main() -> None:
         priority="high", date_identified="2026-08-15",
     )
     # A team can own a Pain Point (users-and-groups parity): a project group, since a Pain Point is project-scoped.
-    field_ops = httpx.post(f"{BASE}/projects/{drone['id']}/groups", json={"name": "Field Operations Squad"}, headers=h_pm, timeout=30)
+    field_ops = web.post(f"{BASE}/projects/{drone['id']}/groups", json={"name": "Field Operations Squad"}, headers=h_pm, timeout=30)
     field_ops.raise_for_status()
-    httpx.post(
+    web.post(
         f"{BASE}/projects/{drone['id']}/groups/{field_ops.json()['id']}/members",
         json={"user_id": demo_engineer["user_id"]}, headers=h_pm, timeout=30,
     ).raise_for_status()
@@ -4401,7 +4458,7 @@ def main() -> None:
     # Decision-to-Pain-Point links have no per-module endpoint: the org's seeded "Addresses" type (Decision ->
     # Pain point) is used from the Pain Point's side, and the core "Implements" type from the Requirement's
     # side, so the chain can be authored (and read as a graph) from any of the three pages.
-    chain_link_types = {lt["forward_name"]: lt for lt in httpx.get(f"{BASE}/orgs/{org['id']}/link-types", headers=h_pm, timeout=30).json()}
+    chain_link_types = {lt["forward_name"]: lt for lt in web.get(f"{BASE}/orgs/{org['id']}/link-types", headers=h_pm, timeout=30).json()}
     create_artefact_link(
         h_pm, drone["id"], "pain_point", pp_accepted["id"], link_type_id=chain_link_types["Addresses"]["id"],
         other_type="decision", other_id=single_fc_decision["id"], direction="incoming",
@@ -4761,7 +4818,7 @@ def main() -> None:
     risk_levels = get_risk_levels(h_pm, drone["id"])
     # Falcon-3 is an airframe project: the organisation's "Environmental" Risk type is hidden here (Project admin ->
     # Risk Types shows "Add organisation defaults (1)"); other projects still see it and no risk below uses it.
-    r = httpx.delete(
+    r = web.delete(
         f"{BASE}/projects/{drone['id']}/modules/risk_management/risk-types/{risk_types['Environmental']['id']}",
         headers=h_pm, timeout=30,
     )
@@ -4808,13 +4865,13 @@ def main() -> None:
     # Treatment links and their verdicts. A link alone only "proposes" a treatment; the project manager
     # (a Risk Manager) attests the pre-flight diagnostics are effective, leaves the return-to-home link proposed, and
     # the modem risk is treated by a dual-sourcing action that is linked but not yet assessed.
-    risk_link_types = {lt["forward_name"]: lt for lt in httpx.get(f"{BASE}/orgs/{org['id']}/link-types", headers=h_pm, timeout=30).json()}
+    risk_link_types = {lt["forward_name"]: lt for lt in web.get(f"{BASE}/orgs/{org['id']}/link-types", headers=h_pm, timeout=30).json()}
     risk_url = f"{BASE}/projects/{drone['id']}/modules/risk_management/risks"
     effective_link = create_artefact_link(
         h_pm, drone["id"], "risk", risk_single_controller["id"], link_type_id=risk_link_types["Mitigates"]["id"],
         other_type="requirement", other_id=preflight_req["id"], direction="incoming",
     )
-    httpx.put(
+    web.put(
         f"{risk_url}/{risk_single_controller['id']}/treatments/{effective_link['id']}",
         json={"status": "effective", "rationale": "Diagnostics detect a degraded controller on the ground, before launch."},
         headers=h_pm, timeout=30,
@@ -4823,9 +4880,9 @@ def main() -> None:
         h_pm, drone["id"], "risk", risk_single_controller["id"], link_type_id=risk_link_types["Mitigates"]["id"],
         other_type="requirement", other_id=return_to_home_req["id"], direction="incoming",
     )
-    modem_action_types = httpx.get(f"{BASE}/projects/{drone['id']}/action-types", headers=h_pm, timeout=30).json()
+    modem_action_types = web.get(f"{BASE}/projects/{drone['id']}/action-types", headers=h_pm, timeout=30).json()
     # A standalone action: every Falcon-3 requirement is approved by now, so none accepts a direct attachment.
-    modem_action_response = httpx.post(
+    modem_action_response = web.post(
         f"{BASE}/projects/{drone['id']}/actions",
         json={
             "title": "Qualify a second cellular modem supplier",
@@ -4846,7 +4903,7 @@ def main() -> None:
     )
     # The single-controller risk has been reviewed (its next review is a month out); the modem risk's
     # scheduled review date has passed, so it shows as overdue and the review-due sweep has something to notify about.
-    httpx.post(
+    web.post(
         f"{risk_url}/{risk_single_controller['id']}/reviews",
         json={
             "outcome": "confirmed", "notes": "Diagnostics still cover the failure mode; the residual rating stands.",
@@ -4854,7 +4911,7 @@ def main() -> None:
         },
         headers=h_pm, timeout=30,
     ).raise_for_status()
-    httpx.put(
+    web.put(
         f"{risk_url}/{risk_modem['id']}", json={"review_date": (date.today() - timedelta(days=5)).isoformat()},
         headers=h_pm, timeout=30,
     ).raise_for_status()
@@ -4872,12 +4929,12 @@ def main() -> None:
     # Falcon-3's own scoring criteria, added to the built-in ones: a "Safety relevance" axis and a weighted-sum model
     # that trades impact against it (the project layer of the scoring scheme).
     scoring_url = f"{BASE}/projects/{drone['id']}/scoring-schemes/enhancement_request"
-    httpx.post(f"{scoring_url}/axes", json={
+    web.post(f"{scoring_url}/axes", json={
         "label": "Safety relevance", "description": "How much the request matters for safe operation.",
         "levels": [{"name": "None", "weight": 1}, {"name": "Supports safe operation", "weight": 2},
                    {"name": "Safety critical", "weight": 4}],
     }, headers=h_pm, timeout=30).raise_for_status()
-    httpx.post(f"{scoring_url}/models", json={
+    web.post(f"{scoring_url}/models", json={
         "label": "Impact and safety", "combination": "weighted_sum", "axes": [
             {"axis_key": "impact", "role": "sum", "importance": 60},
             {"axis_key": "c_safety_relevance", "role": "sum", "importance": 40}],
@@ -4885,17 +4942,17 @@ def main() -> None:
     request_levels = get_request_levels(h_pm, drone["id"])
     # The shared external systems: Jira gets a link template, so a reference with only a key still opens its ticket.
     org_systems = {
-        e["name"]: e["id"] for e in httpx.get(f"{BASE}/orgs/{org['id']}/external-systems", headers=h_pm, timeout=30).json()
+        e["name"]: e["id"] for e in web.get(f"{BASE}/orgs/{org['id']}/external-systems", headers=h_pm, timeout=30).json()
     }
-    httpx.patch(
+    web.patch(
         f"{BASE}/orgs/{org['id']}/external-systems/{org_systems['Jira']}",
         json={"url_template": "https://tracker.example.com/browse/{key}"}, headers=h_pm, timeout=30,
     ).raise_for_status()
     external_systems = {
-        e["name"]: e["id"] for e in httpx.get(f"{BASE}/projects/{drone['id']}/external-systems", headers=h_pm, timeout=30).json()
+        e["name"]: e["id"] for e in web.get(f"{BASE}/projects/{drone['id']}/external-systems", headers=h_pm, timeout=30).json()
     }
     request_channels = {
-        e["name"]: e["id"] for e in httpx.get(f"{feedback_url}/request-channels", headers=h_pm, timeout=30).json()
+        e["name"]: e["id"] for e in web.get(f"{feedback_url}/request-channels", headers=h_pm, timeout=30).json()
     }
     export_request = create_enhancement_request(
         h_pm, feedback_url, title="Export the inspection log as a spreadsheet",
@@ -4933,7 +4990,7 @@ def main() -> None:
     # Demand: who asked is a "Requested by" link to a Stakeholder, Persona or Engagement; a duplicate is merged into
     # the request it repeats, so the accepted request's demand is the union of both requests' requesters.
     requested_by = next(
-        lt for lt in httpx.get(f"{BASE}/orgs/{org['id']}/link-types", headers=h_pm, timeout=30).json()
+        lt for lt in web.get(f"{BASE}/orgs/{org['id']}/link-types", headers=h_pm, timeout=30).json()
         if lt["forward_name"] == "Requested by"
     )
     duplicate_request = create_enhancement_request(
@@ -4948,21 +5005,21 @@ def main() -> None:
             h_pm, drone["id"], "enhancement_request", request["id"], link_type_id=requested_by["id"],
             other_type=other_type, other_id=other["id"],
         )
-    httpx.post(
+    web.post(
         f"{feedback_url}/requests/{duplicate_request['id']}/merge",
         json={"canonical_id": export_request["id"], "note": "Same ask, different wording."}, headers=h_pm, timeout=30,
     ).raise_for_status()
     # The channel per ask: how each requester of the accepted request (merged duplicate's included) asked. The
     # engagement's participants are shown as an Engagement and need none.
     for other, channel in ((stakeholder_fleet, "Support ticket"), (stakeholder_authority, "Email"), (persona_auditor, "Survey")):
-        httpx.put(
+        web.put(
             f"{feedback_url}/requests/{export_request['id']}/requester-channel",
             json={"parties": [{"artefact_type": "persona" if other is persona_auditor else "stakeholder", "id": other["id"]}],
                   "channel_id": request_channels[channel]}, headers=h_pm, timeout=30,
         ).raise_for_status()
     # Problem and delivery: the accepted request addresses a Pain Point and is realised by a requirement; a delivered
     # request has one requester told and one still to tell (the close-the-loop list).
-    link_types = {lt["forward_name"]: lt for lt in httpx.get(f"{BASE}/orgs/{org['id']}/link-types", headers=h_pm, timeout=30).json()}
+    link_types = {lt["forward_name"]: lt for lt in web.get(f"{BASE}/orgs/{org['id']}/link-types", headers=h_pm, timeout=30).json()}
     create_artefact_link(
         h_pm, drone["id"], "enhancement_request", export_request["id"], link_type_id=link_types["Addresses"]["id"],
         other_type="pain_point", other_id=pp_accepted["id"],
@@ -5024,7 +5081,7 @@ def main() -> None:
             h_pm, drone["id"], "enhancement_request", delivered_request["id"], link_type_id=requested_by["id"],
             other_type=other_type, other_id=other["id"],
         )
-    httpx.put(
+    web.put(
         f"{feedback_url}/requests/{delivered_request['id']}/informed",
         json={"parties": [{"artefact_type": "stakeholder", "id": stakeholder_fleet["id"]}], "informed": True,
               "note": "Told at the monthly review."}, headers=h_pm, timeout=30,
@@ -5176,7 +5233,7 @@ def main() -> None:
     reference_record(h_pm, drone["id"], "pain_point", pp_accepted["id"], external_systems["ServiceNow"], "INC0020001", role="origin")
     reference_record(h_pm, drone["id"], "risk", risk_single_controller["id"], external_systems["Jira"], "FAL-350")
     tag_record(h_pm, drone["id"], "persona", drone_operator_persona["id"], ["Regulatory"])
-    create_tag_org = httpx.post(
+    create_tag_org = web.post(
         f"{BASE}/orgs/{org['id']}/tags", json={"name": "Strategic", "colour": "#6b46c1"}, headers=h_pm, timeout=30,
     )
     create_tag_org.raise_for_status()
@@ -5196,7 +5253,7 @@ def main() -> None:
           " so its tag field only offers the list (Falcon-3 stays free)...")
     for name, colour in (("Security", "#c53030"), ("Performance", "#b7791f"), ("Availability", "#2b6cb0")):
         create_tag(h_pm, cloud["id"], name, colour)
-    httpx.put(
+    web.put(
         f"{BASE}/projects/{cloud['id']}/tag-settings", json={"mode": "restricted"}, headers=h_pm, timeout=30,
     ).raise_for_status()
     for index, requirement in enumerate(list(cloud_reqs.values())[:3]):
@@ -5207,31 +5264,12 @@ def main() -> None:
           " SPI, UART and REST connections...")
     architecture_counts = seed_architecture(h_pm, org["id"], drone["id"])
 
-    # The project of this product's own records (requirements, decisions, SOC 2 assessment); a module of its own
-    # because it loads a large fixture generated from the repository's documents.
-    import seed_repo_demo
-
-    repo_counts = seed_repo_demo.seed_repo_demo(
-        h_pm, org, admin_user_id=demo_admin["user_id"],
-        member_user_ids=[demo_engineer["user_id"], demo_stakeholder["user_id"]],
-    )
-
-    # Four further example templates (Software delivery, Compliance readiness, Research and discovery, Hardware design).
-    import seed_template_projects
-
-    seed_template_projects.seed_template_projects(h_pm, org, owner_id=demo_admin["user_id"])
-
-    # One notification of every target kind for the engineer (not the admin, so the headline persona's bell stays tidy).
-    from seed_notification_samples import seed_notification_samples
-
-    skipped_kinds = seed_notification_samples("demo.engineer@example.com", org["id"], drone["id"])
-    if skipped_kinds:
-        print(f"No record to point a sample notification at for: {', '.join(skipped_kinds)} (not seeded).")
-
-    # Two service users: one with no token yet, one whose token was issued and revoked.
-    from seed_service_users import seed_service_users
-
-    seed_service_users(BASE, h_pm, org["id"], demo_engineer["user_id"])
+    repo_counts = template_specs = None
+    if not for_testing:
+        repo_counts, template_specs = seed_optional_examples(
+            h_pm, org, drone_id=drone["id"], admin_user_id=demo_admin["user_id"],
+            engineer_user_id=demo_engineer["user_id"], stakeholder_user_id=demo_stakeholder["user_id"],
+        )
 
     print("Adding a Falcon-3 requirement that the baseline checks fail...")
     # Avionics has no component track on Detailed Design, so that stage's preview names this record too.
@@ -5242,8 +5280,8 @@ def main() -> None:
     print("Done. Demo personas (all share one password: DemoDemo123! unless demo_setup.py rotated it):")
     print("  demo.admin@example.com       - org admin, project manager on all three projects")
     print("  demo.engineer@example.com    - stakeholder on Falcon-3/Solstice Cloud; direct project manager"
-          " on Falcon-3 Avionics Subsystem (also reaches Falcon-3 via its member-source consumption); holds one"
-          " notification of every target kind")
+          " on Falcon-3 Avionics Subsystem (also reaches Falcon-3 via its member-source consumption)"
+          + ("" if for_testing else "; holds one notification of every target kind"))
     print("  demo.stakeholder@example.com - stakeholder on Falcon-3/Solstice Cloud")
     print()
     print(f"Organisation: {ORG_NAME}")
@@ -5312,18 +5350,33 @@ def main() -> None:
           f" diagram of the airframe with a toggle that hides its sensors, and a state machine diagram of the flight controller's"
           f" modes ({architecture_counts['state_machine_diagrams']})")
     if repo_counts:
-        print(f"  {seed_repo_demo.PROJECT_NAME}: " + ", ".join(f"{count} {name}" for name, count in repo_counts.items())
+        print("  This product's own records: " + ", ".join(f"{count} {name}" for name, count in repo_counts.items())
               + " — loaded from this repository's documents (docs/decisions.md, docs/requirements.md, docs/soc2/)")
     print("  Templates: 'Product Design template' (Usability and Accessibility Pain Point types, Cost of Delay ÷ job size scoring,"
           " no Risk Management or Compliance) and 'Project Management template' (Schedule, Budget and Resourcing Pain Point types,"
           " no Product Feedback or Stakeholders); 'Falcon-3 Operator App' was created from the first, with two Pain Points scored by WSJF")
-    print("  More templates: " + ", ".join(repr(spec.name) for spec in seed_template_projects.SPECS)
-          + " — each with its own stage workflow, vocabularies, overview dashboard and starter drafts")
+    if template_specs:
+        print("  More templates: " + ", ".join(repr(name) for name in template_specs)
+              + " — each with its own stage workflow, vocabularies, overview dashboard and starter drafts")
+    if for_testing:
+        print("  Seeded for testing: the project of this product's own records, the further example templates, the sample"
+              " notifications and the service users are left out")
+
+
+def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
+    """The command line (`--for-testing`)."""
+    parser = argparse.ArgumentParser(description="Seed the demonstration organisation.")
+    parser.add_argument(
+        "--for-testing", action="store_true",
+        help="Seed only what the browser tests and the documentation screenshots use (much faster).",
+    )
+    return parser.parse_args(argv)
 
 
 if __name__ == "__main__":
+    arguments = parse_arguments()
     try:
-        main()
+        main(for_testing=arguments.for_testing)
     except httpx.HTTPStatusError as exc:
         print(f"Request failed: {exc.request.method} {exc.request.url} -> {exc.response.status_code} {exc.response.text}", file=sys.stderr)
         raise

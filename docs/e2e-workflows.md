@@ -17,7 +17,7 @@ docker compose exec backend python -m pytest -q          # backend unit/integrat
 docker compose restart backend
 
 docker compose exec backend python scripts/seed_e2e_dataset.py   # already baked into the image, no copy step needed
-docker compose exec backend python scripts/seed_demo_data.py     # tests/badge-filters.spec.ts logs in as this dataset's demo.admin@example.com
+docker compose exec backend python scripts/seed_demo_data.py --for-testing  # tests/badge-filters.spec.ts logs in as this dataset's demo.admin@example.com
 
 cd ../playwright
 npx playwright test        # runs every spec, including tests/e2e-workflows/

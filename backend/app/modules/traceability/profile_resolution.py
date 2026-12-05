@@ -43,7 +43,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.models.project import Project
-from app.modules.registry import scoped_memo
+from app.modules.registry import lookup_memo
 from app.modules.traceability import definition_control
 from app.modules.traceability._shared import PROFILE_DEFINITION_KIND
 from app.modules.traceability.enums import ProfileMode, ProfileOutcome, ProfileTargetKind
@@ -291,7 +291,7 @@ def applicable_profiles(db: Session, project_id: uuid.UUID) -> list[AppliedProfi
     return list(_applied_profiles(db, project_id))
 
 
-@scoped_memo
+@lookup_memo
 def _applied_profiles(db: Session, project_id: uuid.UUID) -> tuple[AppliedProfile, ...]:
     """The resolution behind `applicable_profiles`, kept for the rest of a `memoize_module_state()` block: each policy
     kind, rule list and baseline check kind of one read asks it again."""

@@ -6,7 +6,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 
 ## Status / Resume Here
 
-26 / 37 phases complete.
+27 / 37 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
@@ -36,7 +36,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 | 20 | MCP verification with an AI client | Every new or changed tool | [x] |
 | R | Review: all changes together | The User reviews phases 1 to 20 as one result | [x] |
 | R1 | Review: source of a group required by a governance policy | Source reads "By policy" and names the policy on hover; badge removed; the page is called Groups | [x] |
-| R1a | Review: creating records through the API is slow | Measure decision writes, optimise, apply to every record type, and make future modules follow | [ ] |
+| R1a | Review: creating records through the API is slow | Measure decision writes, optimise, apply to every record type, and make future modules follow | [x] |
 | R2 | Review: By component rows in two tiers | Component and Stage on the outer row; two lines of fields beside them; two-line sortable header | [ ] |
 | R3 | Review: Add to diagram menu | "Add existing elements" first and bold; groups open on hover | [ ] |
 | R4 | Review: peek panel fills the height and can be resized | The preview uses all vertical space under the title; its width is dragged | [ ] |
@@ -581,6 +581,8 @@ Possible causes, none yet verified:
 - **Policy:** a change to how audit or approval writes are made needs the logging and change management policies and the identify, verify, remediate review.
 - **Tests:** guards for what is optimised and for future types, of the kind chosen after measuring, each shown to fail on the slow shape it guards against; the audit events and notifications of each step unchanged.
 - **Decided by:** User (investigate as review phase 1a; review every other record type's creation, aim to apply the same optimisations, instruct future modules to use them, and choose the check after measuring); the measurements and candidates are the implementing session's.
+- **Settled in the phase** (**Decided by: User**): every lookup table is reused within a write request, with invalidation and a limit on its size; notification email is sent after the commit; the existing calls only (no combined create-and-walk call); the demonstration seed gains an option that loads only what tests and screenshots use; the guard is a statement ceiling per write request.
+- **Built:** `app/lookup_cache.py`, `services/after_commit.py`, `seed_demo_data.py --for-testing`, `WriteCeilings` on every scaling probe with `test_write_ceilings.py`, and the `write_steps` performance scenario. Before and after figures for every type are in `docs/performance.md`, "Write paths". See `docs/decisions.md`, "Platform review December 2026, Phase R1a".
 
 ### R2. Review: By component rows in two tiers
 

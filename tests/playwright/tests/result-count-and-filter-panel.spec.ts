@@ -36,12 +36,16 @@ function resultCountLocator(page: import("@playwright/test").Page) {
 }
 
 /** `FilterPanel` itself: `.side-grid`'s second child (the main list column is the first). The Status field's
- * locator is scoped to this container because a page-wide `getByLabel("Status")` can match a bulk-select row
- * checkbox in the main column whose accessible name contains "status" (Solstice Cloud Platform's seeded
- * "API-REL-012 Provide a status page..." requirement). `exact: true` does not help: the Status `<select>`'s
- * accessible name includes its selected option's text (e.g. "StatusApproved"), which changes with the filter. */
+ * locator is scoped to this container because a page-wide label match can find a bulk-select row checkbox in the main
+ * column whose accessible name contains "status" (Solstice Cloud Platform's seeded "API-REL-012 Provide a status
+ * page..." requirement). */
 function filterPanelLocator(page: import("@playwright/test").Page) {
   return page.locator(".filter-panel").first();
+}
+
+/** The panel's Status select, matched exactly: the panel also holds a "Stage status" filter. */
+function statusFilter(panel: import("@playwright/test").Locator) {
+  return panel.getByRole("combobox", { name: "Status", exact: true });
 }
 
 test("ResultCount shows total-only by default, matching-plus-total once a status filter is applied, and total-only again once cleared", async ({
@@ -72,7 +76,7 @@ test("ResultCount shows total-only by default, matching-plus-total once a status
   expect(Number(match?.[1])).toBeGreaterThan(0);
   expect(Number(match?.[1])).toBeLessThan(baselineTotal);
 
-  await filterPanelLocator(page).getByLabel("Status").selectOption("");
+  await statusFilter(filterPanelLocator(page)).selectOption("");
   await expect(resultCount).toHaveText(`${baselineTotal} total`);
 });
 
@@ -133,19 +137,19 @@ test("FilterPanel's filter body starts collapsed below the mobile breakpoint, wi
 
   // Body starts collapsed: the Status filter select isn't reachable yet.
   const filterPanel = filterPanelLocator(page);
-  await expect(filterPanel.getByLabel("Status")).toBeHidden();
+  await expect(statusFilter(filterPanel)).toBeHidden();
   const toggle = page.getByRole("button", { name: "Filters section" });
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
 
   await toggle.click();
-  await expect(filterPanel.getByLabel("Status")).toBeVisible();
+  await expect(statusFilter(filterPanel)).toBeVisible();
   // `CollapsibleSection` renders a new node for its expanded state rather than toggling an attribute on the
   // same one, so the pre-click `toggle` reference is stale: re-query it (as `FilterPanel.stories.tsx`'s
   // `MobileCollapsedByDefault` does).
   await expect(page.getByRole("button", { name: "Filters section" })).toHaveAttribute("aria-expanded", "true");
 
   await page.getByRole("button", { name: "Filters section" }).click();
-  await expect(filterPanel.getByLabel("Status")).toBeHidden();
+  await expect(statusFilter(filterPanel)).toBeHidden();
   await expect(page.getByRole("button", { name: "Filters section" })).toHaveAttribute("aria-expanded", "false");
 
   // Leave the persisted preference collapsed again, matching the reset at

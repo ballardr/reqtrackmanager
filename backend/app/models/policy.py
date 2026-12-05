@@ -34,6 +34,7 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.lookup_cache import RequestCached
 from app.models.base import TimestampMixin, UUIDPKMixin, str_enum
 from app.models.principal import principal_check_constraint, principal_id_column, principal_type_column
 
@@ -45,7 +46,7 @@ class PolicyState(str, enum.Enum):
     PUBLISHED = "published"
 
 
-class PolicyDocument(UUIDPKMixin, TimestampMixin, Base):
+class PolicyDocument(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A policy and its working copy.
 
     Attributes:
@@ -88,7 +89,7 @@ class PolicyDocument(UUIDPKMixin, TimestampMixin, Base):
     )
 
 
-class PolicyDocumentVersion(UUIDPKMixin, Base):
+class PolicyDocumentVersion(UUIDPKMixin, RequestCached, Base):
     """One published snapshot of a policy; never changed after it is written.
 
     Attributes:
@@ -117,7 +118,7 @@ class PolicyDocumentVersion(UUIDPKMixin, Base):
     change_note: Mapped[str] = mapped_column(Text, default="")
 
 
-class PolicyAudience(UUIDPKMixin, Base):
+class PolicyAudience(UUIDPKMixin, RequestCached, Base):
     """A user or group an organisation policy is limited to (`audience_type` is a `PrincipalType`).
 
     A policy with no audience rows is shown to every member of its organisation.
@@ -136,7 +137,7 @@ class PolicyAudience(UUIDPKMixin, Base):
     audience_id: Mapped[uuid.UUID] = principal_id_column()
 
 
-class PolicyAcknowledgement(UUIDPKMixin, Base):
+class PolicyAcknowledgement(UUIDPKMixin, RequestCached, Base):
     """A person's acceptance of one published version of a policy; never changed after it is written.
 
     Holds the person, the policy, the version, a hash of the text accepted and the time (UTC), and nothing else: no

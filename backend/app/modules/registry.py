@@ -30,6 +30,7 @@ from sqlalchemy import select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session
 
+from app import lookup_cache
 from app.config import get_settings
 from app.models.enums import LinkFlow, LinkNestingScope
 from app.modules.mcp_param_schema import MCP_PARAM_TYPES, apply_hints, derive_param_hints
@@ -82,6 +83,22 @@ def module_state_memo() -> dict | None:
     """The active `memoize_module_state()` block's cache, or `None` outside one. Read-only code that wants to keep a
     bulk-loaded answer for the rest of an export (the tags or attachments of every record of a type) stores it here."""
     return _module_state_memo.get()
+
+
+def lookup_memo(fn: Callable) -> Callable:
+    """`scoped_memo` for a question answered from lookup tables only (`lookup_cache.RequestCached`): a write request
+    also reuses the answer, until it changes one of those tables (`lookup_cache.memoized`).
+    """
+    scoped = scoped_memo(fn)
+
+    @functools.wraps(fn)
+    def wrapper(db, *args, **kwargs):
+        if _module_state_memo.get() is not None:
+            return scoped(db, *args, **kwargs)
+        key = ("module", fn.__module__, fn.__qualname__, args, tuple(sorted(kwargs.items())))
+        return lookup_cache.memoized(db, key, lambda: fn(db, *args, **kwargs))
+
+    return wrapper
 
 
 def scoped_memo(fn: Callable) -> Callable:
@@ -2019,6 +2036,40 @@ class PerfDatasetGenerator:
 
 
 @dataclass(frozen=True)
+class WriteStep:
+    """One request that moves or changes a record of a type, with the most SQL statements it may run.
+
+    Attributes:
+        action: The path under the record (`<list_path>/{id}/<action>`), or `""` for the record itself.
+        ceiling: The most statements the request may run.
+        body: The request body, or `body(api, record_path)` returning it, for a body that quotes the record (its
+            version). `api` is a `ScalingProbeApi`.
+        method: The HTTP method.
+    """
+
+    action: str
+    ceiling: int
+    body: Mapping[str, Any] | Callable[[Any, str], Mapping[str, Any]] | None = None
+    method: str = "POST"
+
+
+@dataclass(frozen=True)
+class WriteCeilings:
+    """The most SQL statements each write request of one artefact type may run (`tests/test_write_ceilings.py`).
+
+    Attributes:
+        create: For the request that creates a record: the probe's `post` to `list_path`, otherwise its last `post`.
+        tags: For setting a record's tags.
+        steps: The type's other write requests, walked in order on one new record; a type with a state path lists the
+            moves along it.
+    """
+
+    create: int
+    tags: int
+    steps: tuple[WriteStep, ...] = ()
+
+
+@dataclass(frozen=True)
 class ScalingProbe:
     """How the scaling-shape guard fills and reads one artefact type through its public API, so a test can
     compare the cost of the type's list, detail, comments and link graph at two data sizes.
@@ -2033,12 +2084,14 @@ class ScalingProbe:
             a `ScalingProbeApi`.
         has_comments: Whether the type has a comment thread at `<detail>/comments`.
         has_detail: Whether the type has a detail endpoint at `<list_path>/{id}`.
+        writes: The statement ceilings of the type's write requests. Every probed type declares them.
     """
 
     list_path: str
     create: Callable[[Any, str, int, int], list[str]]
     has_comments: bool = True
     has_detail: bool = True
+    writes: WriteCeilings | None = None
 
 
 @dataclass(frozen=True)
@@ -3199,7 +3252,7 @@ def get_module(module_key: str) -> ModuleDefinition | None:
     return get_module_registry().get(module_key)
 
 
-@scoped_memo
+@lookup_memo
 def is_module_entitled(db: Session, organization_id: uuid.UUID, module_key: str) -> bool:
     """Resolves whether `organization_id` is entitled to use `module_key` (the
     server-tier licensing lever): an explicit `OrganizationModuleEntitlement`
@@ -3236,7 +3289,7 @@ def is_module_entitled(db: Session, organization_id: uuid.UUID, module_key: str)
     return server_settings.default_module_entitlement_policy == ModuleEntitlementPolicy.OPEN
 
 
-@scoped_memo
+@lookup_memo
 def is_module_enabled(db: Session, organization_id: uuid.UUID, module_key: str) -> bool:
     """Resolves the *effective* enabled state of `module_key` for
     `organization_id`: entitled(org, key) AND (org row `enabled` if present,
@@ -3277,7 +3330,7 @@ def is_module_enabled(db: Session, organization_id: uuid.UUID, module_key: str) 
     return definition.default_enabled
 
 
-@scoped_memo
+@lookup_memo
 def _server_module_default(db: Session, module_key: str):
     """Returns the `ServerModuleDefault` row for `module_key`, or `None` when
     the server has no explicit default for it (the registry's own
@@ -3287,7 +3340,7 @@ def _server_module_default(db: Session, module_key: str):
     return db.scalar(select(ServerModuleDefault).where(ServerModuleDefault.module_key == module_key))
 
 
-@scoped_memo
+@lookup_memo
 def resolve_default_project_enabled(db: Session, organization_id: uuid.UUID, module_key: str) -> bool:
     """Resolves the organisation-tier "default for a project with no override"
     value for `module_key`: an explicit
@@ -3327,7 +3380,7 @@ def resolve_default_project_enabled(db: Session, organization_id: uuid.UUID, mod
     return definition.default_enabled
 
 
-@scoped_memo
+@lookup_memo
 def _project_module_override(db: Session, project_id: uuid.UUID, module_key: str):
     """The project's own `ProjectModuleEnablement` row for `module_key`, or `None`."""
     from app.models.module import ProjectModuleEnablement
@@ -3340,7 +3393,7 @@ def _project_module_override(db: Session, project_id: uuid.UUID, module_key: str
     )
 
 
-@scoped_memo
+@lookup_memo
 def _project_subcomponent_override(db: Session, project_id: uuid.UUID, module_key: str, subcomponent_key: str):
     """The project's own `ProjectModuleSubComponentEnablement` row for one sub-component, or `None`."""
     from app.models.module import ProjectModuleSubComponentEnablement
@@ -3354,7 +3407,7 @@ def _project_subcomponent_override(db: Session, project_id: uuid.UUID, module_ke
     )
 
 
-@scoped_memo
+@lookup_memo
 def is_module_enabled_for_project(db: Session, project_id: uuid.UUID, module_key: str) -> bool:
     """Resolves the *effective* enabled state of `module_key` for one project:
 
@@ -3416,7 +3469,7 @@ def is_module_enabled_for_project(db: Session, project_id: uuid.UUID, module_key
     return own or project_module_hold(db, project_id, module_key) is not None
 
 
-@scoped_memo
+@lookup_memo
 def project_module_hold(db: Session, project_id: uuid.UUID, module_key: str) -> ModuleHold | None:
     """What keeps `module_key` switched on in the project (`ModuleDefinition.hold_provider`), with the sub-components
     kept on and everything they require.
@@ -3466,7 +3519,7 @@ def _find_subcomponent_definition(module_key: str, subcomponent_key: str) -> Mod
     return next((s for s in definition.sub_components if s.key == subcomponent_key), None)
 
 
-@scoped_memo
+@lookup_memo
 def resolve_org_subcomponent_state(
     db: Session, organization_id: uuid.UUID, module_key: str, subcomponent_key: str,
 ) -> tuple[bool, bool] | None:
@@ -3504,7 +3557,7 @@ def resolve_org_subcomponent_state(
     return subcomponent.default_enabled, subcomponent.default_enabled
 
 
-@scoped_memo
+@lookup_memo
 def is_module_subcomponent_enabled(
     db: Session, project_id: uuid.UUID, module_key: str, subcomponent_key: str,
 ) -> bool:

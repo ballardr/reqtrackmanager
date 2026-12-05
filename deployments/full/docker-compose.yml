@@ -103,6 +103,10 @@ services:
       # Requests a worker serves at once (0 = the pool's capacity) and how long an extra one waits before a 503.
       MAX_CONCURRENT_REQUESTS: ${MAX_CONCURRENT_REQUESTS:-0}
       REQUEST_QUEUE_TIMEOUT_SECONDS: ${REQUEST_QUEUE_TIMEOUT_SECONDS:-30}
+      # What one write request keeps of its configuration and permission lookups (results, and rows in total); 0 results
+      # switches reuse off.
+      LOOKUP_CACHE_MAX_ENTRIES: ${LOOKUP_CACHE_MAX_ENTRIES:-128}
+      LOOKUP_CACHE_MAX_ROWS: ${LOOKUP_CACHE_MAX_ROWS:-500}
       DATABASE_URL: postgresql://reqtrack:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in production}@db:5432/reqtrack
       # Refuse to start on a placeholder or short JWT secret, a placeholder encryption key or the bundled object
       # store's default key (config.py's weak_secret_problems). Set to false only for a throwaway stack.

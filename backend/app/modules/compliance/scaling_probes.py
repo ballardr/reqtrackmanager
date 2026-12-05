@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.modules.registry import ScalingProbe
+from app.modules.registry import ScalingProbe, WriteCeilings, WriteStep
 
 _BASE = "modules/compliance"
 
@@ -24,4 +24,9 @@ def _create(api: Any, project_id: str, start: int, count: int) -> list[str]:
     return [api.post(f"/projects/{project_id}/{_BASE}/evidence", {"title": f"Probe evidence {start + i}"})["id"] for i in range(count)]
 
 
-SCALING_PROBES = {"compliance_evidence": ScalingProbe(list_path=f"{_BASE}/evidence", create=_create, has_comments=False)}
+SCALING_PROBES = {
+    "compliance_evidence": ScalingProbe(
+        list_path=f"{_BASE}/evidence", create=_create, has_comments=False,
+        writes=WriteCeilings(create=28, tags=42, steps=(WriteStep("revalidate", 23, {"justification": "Write guard"}),)),
+    ),
+}

@@ -43,7 +43,7 @@ def _next_sequence(project: Project) -> int:
     db = object_session(project)
     if db is None:
         raise RuntimeError("The project is not attached to a session.")
-    lock_project_for_update(db, project.id)
+    lock_project_for_update(db, project.id, for_counter=True)
     db.refresh(project, attribute_names=["next_action_seq"])
     seq = project.next_action_seq
     project.next_action_seq = seq + 1

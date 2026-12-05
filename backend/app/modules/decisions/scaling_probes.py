@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.modules.registry import ScalingProbe
+from app.modules.registry import ScalingProbe, WriteCeilings, WriteStep
 
 _BASE = "modules/decisions"
 
@@ -29,4 +29,11 @@ def _create(api: Any, project_id: str, start: int, count: int) -> list[str]:
     ]
 
 
-SCALING_PROBES = {"decision": ScalingProbe(list_path=_BASE, create=_create)}
+SCALING_PROBES = {
+    "decision": ScalingProbe(
+        list_path=_BASE, create=_create,
+        writes=WriteCeilings(create=31, tags=43, steps=(
+            WriteStep("propose", 36), WriteStep("submit-for-review", 36), WriteStep("approve", 65, {"comment": "Write guard"}),
+        )),
+    ),
+}

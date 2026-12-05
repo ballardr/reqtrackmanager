@@ -30,6 +30,7 @@ from dataclasses import dataclass
 
 import httpx
 import seed_demo_data as base
+from seed_http import web
 
 MODULES = ("decisions", "context_strategy", "risk_management", "stakeholders", "compliance")
 
@@ -379,7 +380,7 @@ def project_exists(headers: dict, org_id: str, name: str) -> bool:
     Returns:
         True when a project with exactly this name is listed.
     """
-    found = httpx.get(
+    found = web.get(
         f"{base.BASE}/projects",
         headers=headers,
         params={"organization_id": org_id, "search": name, "include_templates": True},
@@ -406,7 +407,7 @@ def add_vocabulary(headers: dict, project_id: str, kind: str, names: tuple[str, 
         "risk": f"{base.BASE}/projects/{project_id}/modules/risk_management/risk-types",
     }[kind]
     for name in names:
-        httpx.post(url, json={"name": name}, headers=headers, timeout=30).raise_for_status()
+        web.post(url, json={"name": name}, headers=headers, timeout=30).raise_for_status()
 
 
 def set_overview_layout(headers: dict, project_id: str, widgets: list[dict]) -> None:
@@ -420,9 +421,9 @@ def set_overview_layout(headers: dict, project_id: str, widgets: list[dict]) -> 
     Raises:
         httpx.HTTPStatusError: If the layout is refused.
     """
-    layout = httpx.get(f"{base.BASE}/projects/{project_id}/overview-layout", headers=headers, timeout=30)
+    layout = web.get(f"{base.BASE}/projects/{project_id}/overview-layout", headers=headers, timeout=30)
     layout.raise_for_status()
-    saved = httpx.put(
+    saved = web.put(
         f"{base.BASE}/projects/{project_id}/overview-layout",
         json={"scope": layout.json()["scope"], "widgets": widgets},
         headers=headers,
@@ -502,8 +503,8 @@ def seed_software(headers: dict, project: dict, owner_id: str) -> None:
         owner_id=owner_id,
         options_considered="A relational database; a document database.",
     )
-    action_types = {t["name"]: t for t in httpx.get(f"{base.BASE}/projects/{project_id}/action-types", headers=headers, timeout=30).json()}
-    requirement = httpx.get(f"{base.BASE}/projects/{project_id}/requirements", headers=headers, timeout=30).json()[0]
+    action_types = {t["name"]: t for t in web.get(f"{base.BASE}/projects/{project_id}/action-types", headers=headers, timeout=30).json()}
+    requirement = web.get(f"{base.BASE}/projects/{project_id}/requirements", headers=headers, timeout=30).json()[0]
     base.create_and_link_action(
         headers,
         project_id,
@@ -687,10 +688,10 @@ def seed_hardware(headers: dict, project: dict, owner_id: str) -> None:
         statement="A shortage of the one qualified sensor stops production until a replacement is qualified.",
         risk_event="The supplier extends its lead time beyond 20 weeks.",
     )
-    action_types = {t["name"]: t for t in httpx.get(f"{base.BASE}/projects/{project_id}/action-types", headers=headers, timeout=30).json()}
+    action_types = {t["name"]: t for t in web.get(f"{base.BASE}/projects/{project_id}/action-types", headers=headers, timeout=30).json()}
     requirement = next(
         r
-        for r in httpx.get(f"{base.BASE}/projects/{project_id}/requirements", headers=headers, timeout=30).json()
+        for r in web.get(f"{base.BASE}/projects/{project_id}/requirements", headers=headers, timeout=30).json()
         if r["name"].startswith("Run for 24 months")
     )
     base.create_and_link_action(
@@ -757,12 +758,12 @@ def main() -> int:
         0 on success, 1 when the demo organisation does not exist.
     """
     h_admin = base.h(base.login(base.ADMIN_EMAIL, base.ADMIN_PASSWORD))
-    org = next((o for o in httpx.get(f"{base.BASE}/orgs", headers=h_admin, timeout=30).json() if o["name"] == base.ORG_NAME), None)
+    org = next((o for o in web.get(f"{base.BASE}/orgs", headers=h_admin, timeout=30).json() if o["name"] == base.ORG_NAME), None)
     if org is None:
         print(f"Organisation {base.ORG_NAME!r} not found; run seed_demo_data.py first.", file=sys.stderr)
         return 1
     headers = base.h(base.login("demo.admin@example.com", base.PASSWORD))
-    users = {u["email"]: u for u in httpx.get(f"{base.BASE}/orgs/{org['id']}/users", headers=headers, timeout=30).json()}
+    users = {u["email"]: u for u in web.get(f"{base.BASE}/orgs/{org['id']}/users", headers=headers, timeout=30).json()}
     seed_template_projects(headers, org, owner_id=users["demo.admin@example.com"]["user_id"])
     return 0
 

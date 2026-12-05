@@ -307,6 +307,74 @@ class Edit(PerfUser):
         )
 
 
+class WriteSteps(PerfUser):
+    """Records taken through their write steps one request at a time, as a person or a client loading records does:
+    a decision is created, tagged, proposed, submitted and approved; a requirement created, edited, tagged, approved and
+    completed; a change request created, submitted and decided (which notifies the project's members)."""
+
+    needs_admin = True
+    wait_time = constant_throughput(1)
+
+    def on_start(self) -> None:
+        """Reads the decision type new decisions take."""
+        super().on_start()
+        self.decision_type = self.client.get(f"{self.base}/modules/decisions/decision-types", name="setup: read").json()[0]["id"]
+
+    def _step(self, method: str, path: str, name: str, **kwargs) -> dict | None:
+        """One write; the response body, or `None` (recorded as a failure) when it is refused."""
+        with self.client.request(method, path, name=name, catch_response=True, timeout=LONG_TIMEOUT, **kwargs) as response:
+            if response.status_code >= 300:
+                response.failure(f"{response.status_code}: {response.text[:120]}")
+                return None
+            return response.json() if response.content else {}
+
+    def _tag(self, artefact_type: str, record_id: str) -> None:
+        self._step("PUT", f"{self.base}/artefacts/{artefact_type}/{record_id}/tags", f"PUT /artefacts/{artefact_type}/{{id}}/tags (write step)",
+                   json={"tags": [random.choice(TAG_WORDS)]})
+
+    @task(3)
+    def decision(self) -> None:
+        url = f"{self.base}/modules/decisions"
+        made = self._step("POST", url, "POST /decisions (create)", json={
+            "title": f"Perf decision {uuid.uuid4().hex[:8]}", "decision_statement": "Decided by the load generator.",
+            "decision_type_id": self.decision_type, "rationale": "Measured.",
+        })
+        if made is None:
+            return
+        self._tag("decision", made["id"])
+        for step, body in (("propose", None), ("submit-for-review", None), ("approve", {"comment": "Load test."})):
+            if self._step("POST", f"{url}/{made['id']}/{step}", f"POST /decisions/{{id}}/{step}", json=body) is None:
+                return
+
+    def _requirement_body(self) -> dict:
+        return {"name": f"Perf stepped {uuid.uuid4().hex[:8]}", "reasoning": "Created by the load generator.",
+                "component_id": self.project["component_id"], "category_id": self.project["category_id"]}
+
+    @task(2)
+    def requirement(self) -> None:
+        url = f"{self.base}/requirements"
+        made = self._step("POST", url, "POST /projects/{id}/requirements (create)", json=self._requirement_body())
+        if made is None:
+            return
+        owner = {"type": "user", "id": self.persona["user_id"]}
+        self._step("PUT", f"{url}/{made['id']}", "PUT /projects/{id}/requirements/{id} (edit)",
+                   json={**self._requirement_body(), "owner": owner, "change_note": "Load test edit."})
+        self._tag("requirement", made["id"])
+        if self._step("POST", f"{url}/{made['id']}/approve", "POST /requirements/{id}/approve") is not None:
+            self._step("POST", f"{url}/{made['id']}/complete", "POST /requirements/{id}/complete")
+
+    @task(1)
+    def change_request(self) -> None:
+        url = f"{self.base}/change-requests"
+        made = self._step("POST", url, "POST /change-requests (create)", json={
+            "kind": "new_requirement", "proposed_name": f"Perf change {uuid.uuid4().hex[:8]}", "reason": "Load test.",
+            "proposed_component_id": self.project["component_id"], "proposed_category_id": self.project["category_id"],
+        })
+        if made is None or self._step("POST", f"{url}/{made['id']}/submit", "POST /change-requests/{id}/submit") is None:
+            return
+        self._step("POST", f"{url}/{made['id']}/decide", "POST /change-requests/{id}/decide", json={"approve": True, "comment": "Load test."})
+
+
 class ExportCsv(PerfUser):
     """The list as a CSV (the file the list's Export button downloads)."""
 
@@ -1111,6 +1179,7 @@ SCENARIOS: dict[str, type[PerfUser]] = {
     "search": Search,
     "links": Links,
     "edit": Edit,
+    "write_steps": WriteSteps,
     "export_csv": ExportCsv,
     "import_preview": ImportPreview,
     "report_pdf": ReportPdf,

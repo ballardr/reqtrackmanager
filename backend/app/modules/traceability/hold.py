@@ -34,7 +34,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.modules import registry
-from app.modules.registry import scoped_memo
+from app.modules.registry import lookup_memo
 from app.modules.seams import ModuleHold, ModuleHoldProvider
 from app.modules.traceability import definition_control, profile_resolution
 from app.modules.traceability._shared import TRACEABILITY_MODULE_KEY
@@ -47,7 +47,7 @@ CONTROL_SOURCE = "Project policy control"
 CONTROL_SOURCE_LABEL = "organisation setting"
 
 
-@scoped_memo
+@lookup_memo
 def _organization_has_enforced_profile(db: Session, organization_id: uuid.UUID) -> bool:
     """Whether the organisation has any Enforced profile at all."""
     return db.scalar(

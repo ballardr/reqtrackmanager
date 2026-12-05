@@ -19,6 +19,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.code_rules import ABSOLUTE_MAX_CODE_LENGTH
 from app.database import Base
+from app.lookup_cache import RequestCached
 from app.models.base import TimestampMixin, UUIDPKMixin, str_enum, utcnow
 from app.models.enums import (
     ProjectRole,
@@ -33,7 +34,7 @@ from app.models.principal import principal_check_constraint, principal_id_column
 MAX_REPORT_NAME_LENGTH = 255
 
 
-class Project(UUIDPKMixin, TimestampMixin, Base):
+class Project(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """An engineering project that requirements and change requests belong to.
 
     Attributes:
@@ -230,7 +231,7 @@ class StageReviewResponse(UUIDPKMixin, Base):
     responded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
-class ProjectComponent(UUIDPKMixin, TimestampMixin, Base):
+class ProjectComponent(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A project component with a settable identifier prefix (C-G-07)."""
 
     __tablename__ = "project_components"
@@ -242,7 +243,7 @@ class ProjectComponent(UUIDPKMixin, TimestampMixin, Base):
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
 
 
-class ProjectCategory(UUIDPKMixin, TimestampMixin, Base):
+class ProjectCategory(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A requirement category with a settable identifier prefix (C-G-07),
     nested under exactly one component — components and categories form a
     two-level tree (a component has many categories; a category belongs to
@@ -264,7 +265,7 @@ class ProjectCategory(UUIDPKMixin, TimestampMixin, Base):
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
 
 
-class ProjectGroup(UUIDPKMixin, TimestampMixin, Base):
+class ProjectGroup(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A named group that may hold zero, one, or several of the four fixed
     project roles (C-U-11), each an independent, revocable grant.
 
@@ -291,7 +292,7 @@ class ProjectGroup(UUIDPKMixin, TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(255))
 
 
-class ProjectGroupMember(UUIDPKMixin, TimestampMixin, Base):
+class ProjectGroupMember(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A member of a project group: a user, a nested org group, or a
     reference to another project's own membership roster.
 
@@ -327,7 +328,7 @@ class ProjectGroupMember(UUIDPKMixin, TimestampMixin, Base):
     )
 
 
-class UserProjectRole(UUIDPKMixin, TimestampMixin, Base):
+class UserProjectRole(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A direct (non-group) project role assignment for a single user."""
 
     __tablename__ = "user_project_roles"
@@ -338,7 +339,7 @@ class UserProjectRole(UUIDPKMixin, TimestampMixin, Base):
     role: Mapped[ProjectRole] = mapped_column(str_enum(ProjectRole))
 
 
-class OrgGroupProjectRole(UUIDPKMixin, TimestampMixin, Base):
+class OrgGroupProjectRole(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A direct (non-nested) project role assignment for an organisation group: the group-level counterpart
     to `UserProjectRole`, held by the group itself as an independently revocable record instead of by nesting
     it in a `ProjectGroup` (`ProjectGroupMember.org_group_id`, C-U-12).
@@ -367,7 +368,7 @@ class OrgGroupProjectRole(UUIDPKMixin, TimestampMixin, Base):
     role: Mapped[ProjectRole] = mapped_column(str_enum(ProjectRole))
 
 
-class ProjectGroupRole(UUIDPKMixin, TimestampMixin, Base):
+class ProjectGroupRole(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """One role a `ProjectGroup` holds: the project-group counterpart to `UserProjectRole` and
     `OrgGroupProjectRole`. A group holds zero, one or several independently revocable roles, one row per
     role, not an array column. It mirrors `OrgGroupProjectRole`, scoped to a `ProjectGroup`; no
@@ -388,7 +389,7 @@ class ProjectGroupRole(UUIDPKMixin, TimestampMixin, Base):
     role: Mapped[ProjectRole] = mapped_column(str_enum(ProjectRole))
 
 
-class ProjectMemberSource(UUIDPKMixin, TimestampMixin, Base):
+class ProjectMemberSource(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """One entry in a project's "consume members from this other project" list: the reverse (source ->
     receiving project) RBAC mechanism, an explicit list owned and authorised by the receiving project, not
     a flag on the source.

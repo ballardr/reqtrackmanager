@@ -63,6 +63,7 @@ from sqlalchemy import inspect as sa_inspect
 from sqlalchemy import select
 from sqlalchemy.orm import DeclarativeBase, Session, aliased
 
+from app import lookup_cache
 from app.database import get_db
 from app.deps import get_current_user, get_current_user_or_module_frame
 from app.models.custom_role import (
@@ -101,7 +102,7 @@ from app.modules.registry import (
     is_module_enabled_for_project,
     is_module_subcomponent_enabled,
     is_org_module_subcomponent_enabled,
-    scoped_memo,
+    lookup_memo,
 )
 from app.services import reading_terms
 from app.services.lookups import present
@@ -294,12 +295,12 @@ def memoize_user_lookups() -> Iterator[None]:
         _user_lookup_memo.reset(token)
 
 
-def _memoized(key: tuple, compute: Callable[[], _T]) -> _T:
+def _memoized(db: Session, key: tuple, compute: Callable[[], _T]) -> _T:
     """Returns `compute()`, cached under `key` while `memoize_user_lookups`
-    is active (otherwise always computed)."""
+    is active; in a write request, reused until the request changes a lookup table (`lookup_cache.memoized`)."""
     memo = _user_lookup_memo.get()
     if memo is None:
-        return compute()
+        return lookup_cache.memoized(db, ("rbac", *key), compute)
     if key not in memo:
         memo[key] = compute()
     return memo[key]
@@ -316,7 +317,7 @@ def get_effective_org_roles(db: Session, user_id: UUID, organization_id: UUID) -
         ).all()
         return frozenset(OrgRole(r) for r in rows)
 
-    return set(_memoized(("org_roles", user_id, organization_id), compute))
+    return set(_memoized(db, ("org_roles", user_id, organization_id), compute))
 
 
 def _all_user_org_group_ids(db: Session, user_id: UUID) -> frozenset[UUID]:
@@ -326,7 +327,7 @@ def _all_user_org_group_ids(db: Session, user_id: UUID) -> frozenset[UUID]:
         direct = set(db.scalars(select(OrgGroupMember.org_group_id).where(OrgGroupMember.user_id == user_id)).all())
         return frozenset(direct | _ancestor_org_group_ids(db, direct))
 
-    return _memoized(("org_group_ids", user_id), compute)
+    return _memoized(db, ("org_group_ids", user_id), compute)
 
 
 def effective_org_group_ids_for_user(db: Session, user_id: UUID) -> frozenset[UUID]:
@@ -374,7 +375,7 @@ def get_user_org_group_ids(db: Session, user_id: UUID, organization_id: UUID) ->
 
     # Memoized inside `memoize_user_lookups` (a search resolves permissions for every project of one
     # organisation); copies are returned so a caller may modify what it gets.
-    direct_ids, inherited_ids = _memoized(("org_group_ids_in_org", user_id, organization_id), compute)
+    direct_ids, inherited_ids = _memoized(db, ("org_group_ids_in_org", user_id, organization_id), compute)
     return set(direct_ids), set(inherited_ids)
 
 
@@ -751,7 +752,7 @@ def _direct_effective_project_roles(db: Session, user_id: UUID, project_id: UUID
 
     # Memoized inside `memoize_user_lookups`: inheritance walks re-read an
     # ancestor's direct roles once per descendant.
-    return set(_memoized(("direct_project_roles", user_id, project_id), compute))
+    return set(_memoized(db, ("direct_project_roles", user_id, project_id), compute))
 
 
 def _flatten_by_kind(by_kind: _ByKind) -> frozenset[ProjectRole]:
@@ -764,7 +765,7 @@ def _project_inheritance_row(db: Session, project_id: UUID):
     """`(parent_project_id, role_inheritance_mode, role_inheritance_filter_role)`
     for one project, or None — memoized inside `memoize_user_lookups` and
     preloaded in bulk by `prefetch_project_roles`."""
-    return _memoized(("inheritance_row", project_id), lambda: db.execute(  # query-order-ok: unique key (project id)
+    return _memoized(db, ("inheritance_row", project_id), lambda: db.execute(  # query-order-ok: unique key (project id)
         select(Project.parent_project_id, Project.role_inheritance_mode, Project.role_inheritance_filter_role)
         .where(Project.id == project_id)
     ).first())
@@ -1469,7 +1470,7 @@ def get_effective_project_roles(db: Session, user_id: UUID, project_id: UUID) ->
         roles |= _member_source_derived_roles(db, user_id, project_id)
         return frozenset(_normalize(roles))
 
-    return set(_memoized(("project_roles", user_id, project_id), compute))
+    return set(_memoized(db, ("project_roles", user_id, project_id), compute))
 
 
 def _direct_project_managers(db: Session, project_id: UUID) -> set[UUID]:
@@ -1596,7 +1597,7 @@ def is_inherited_manager(db: Session, user_id: UUID, project_id: UUID) -> bool:
     return ProjectRole.PROJECT_MANAGER in _forward_inherited_roles(db, user_id, project_id)
 
 
-def lock_project_for_update(db: Session, project_id: UUID) -> None:
+def lock_project_for_update(db: Session, project_id: UUID, *, for_counter: bool = False) -> None:
     """Acquires a Postgres row lock on the project for the rest of the
     current transaction.
 
@@ -1619,8 +1620,16 @@ def lock_project_for_update(db: Session, project_id: UUID) -> None:
     stay serialised), but only `FOR UPDATE` also blocks the `KEY SHARE` lock every foreign-key check on `projects` takes,
     which stalled every other insert for the project (audit events, comments, versions) behind a creating request.
     Under load that lock took 0.9 s on average and capped a six-worker stack at about 240 requests per second.
+
+    Args:
+        db: Active session.
+        project_id: The project to lock.
+        for_counter: True when the lock serialises only a sequence counter, which the caller re-reads itself; the
+            request's kept lookups (`lookup_cache`) then stay. A guard leaves it False, so what it checks next is read
+            afresh.
     """
-    db.execute(select(Project.id).where(Project.id == project_id).with_for_update(key_share=True))
+    statement = select(Project.id).where(Project.id == project_id).with_for_update(key_share=True)
+    db.execute(statement, execution_options=lookup_cache.KEEPS_LOOKUPS if for_counter else {})
 
 
 def lock_projects_for_update(db: Session, project_ids: Collection[UUID]) -> None:
@@ -1649,13 +1658,14 @@ def projects_where_manager(db: Session, user_id: UUID, project_ids: Collection[U
         return {pid for pid in project_ids if ProjectRole.PROJECT_MANAGER in get_effective_project_roles(db, user_id, pid)}
 
 
-def lock_organization_for_update(db: Session, organization_id: UUID) -> None:
+def lock_organization_for_update(db: Session, organization_id: UUID, *, for_counter: bool = False) -> None:
     """Acquires a Postgres row lock on the organisation for the rest of the
     current transaction, serializing concurrent org-membership-count-
     sensitive operations (currently: `leave_organization`'s sole-admin
     check) against each other — see `lock_project_for_update` for the same
-    race shape one level up."""
-    db.execute(select(Organization.id).where(Organization.id == organization_id).with_for_update(key_share=True))
+    race shape one level up, and for `for_counter`."""
+    statement = select(Organization.id).where(Organization.id == organization_id).with_for_update(key_share=True)
+    db.execute(statement, execution_options=lookup_cache.KEEPS_LOOKUPS if for_counter else {})
 
 
 def lock_row_for_update(db: Session, model: type[DeclarativeBase], row_id: UUID) -> None:
@@ -2059,7 +2069,7 @@ def require_org_admin_or_server_admin(
     return current_user
 
 
-@scoped_memo
+@lookup_memo
 def _project_organization_id(db: Session, project_id: UUID) -> UUID | None:
     """Resolves a project's owning organisation id, or None if the project
     doesn't exist — used to gate project-scoped dependencies on the org's
@@ -3538,7 +3548,7 @@ def get_effective_permissions(
     about each of them once per record type, matrix column and related project.
     """
     return set(_memoized(
-        ("effective_permissions", user_id, organization_id, project_id, entity_scope, entity_id),
+        db, ("effective_permissions", user_id, organization_id, project_id, entity_scope, entity_id),
         lambda: _effective_permissions(
             db, user_id, organization_id=organization_id, project_id=project_id,
             entity_scope=entity_scope, entity_id=entity_id,

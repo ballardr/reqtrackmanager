@@ -30,6 +30,7 @@ from app.concurrency_limit import ConcurrencyLimitMiddleware
 from app.config import get_settings
 from app.database import SessionLocal, engine
 from app.deps import INVALID_TOKEN_CODE, InvalidTokenError, capture_lifecycle_skip
+from app.lookup_cache import LookupReuseMiddleware
 from app.metrics import http_request_duration_seconds, http_requests_total, run_worker_gauge_loop
 from app.migrations import run_migrations
 from app.modules.registry import get_module_registry, sync_module_role_definitions
@@ -92,7 +93,7 @@ from app.routers import (
     tags,
     ws,
 )
-from app.services import markdown_fields, pubsub, reading_terms, report_font_catalogue, secret_keys
+from app.services import after_commit, markdown_fields, pubsub, reading_terms, report_font_catalogue, secret_keys
 from app.services.bootstrap import run_bootstrap
 from app.services.client_date import reset_client_date, set_client_date
 from app.services.disk_monitor import run_disk_monitor_loop
@@ -123,6 +124,10 @@ def _check_secrets() -> None:
     if settings.require_strong_secrets:
         raise RuntimeError("Refusing to start with weak secrets: " + "; ".join(problems) + ".")
     logger.warning("Weak or placeholder secrets in use (acceptable only for local development): %s.", "; ".join(problems))
+
+
+SHUTDOWN_DRAIN_SECONDS = 8
+"""How long a stopping worker waits for work deferred until after a commit (under Docker's 10 s stop timeout)."""
 
 
 @asynccontextmanager
@@ -196,6 +201,8 @@ async def lifespan(_: FastAPI):
     leadership_task.cancel()
     stop_singletons()
     pubsub.stop_listener()
+    # Emails queued by requests already answered get this long to leave before the process exits.
+    await asyncio.to_thread(after_commit.drain, SHUTDOWN_DRAIN_SECONDS)
 
 
 markdown_fields.install()
@@ -210,6 +217,10 @@ app = FastAPI(
     dependencies=[Depends(enforce_template_read_only)],
 )
 
+# Innermost: a write request reads each configuration, module and role lookup once (`lookup_cache`), and what it defers
+# until after its commit starts once the response has been sent (`services.after_commit`).
+app.add_middleware(LookupReuseMiddleware)
+app.add_middleware(after_commit.AfterResponseMiddleware)
 # Added before CORS so it ends up inside it (middleware added last runs first): a 413 still carries the CORS
 # headers the browser needs to read it. The concurrency limit is innermost, so a refused (503) request still
 # carries them too and only requests that pass the body check wait for a slot.

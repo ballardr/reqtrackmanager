@@ -1599,6 +1599,47 @@ flowchart LR
 - **A new read that loops over types or rules** reads links and summaries through these helpers, not through ORM queries of its own.
 - `modules/traceability/tests/test_traceability_statement_counts.py` fails when a Traceability or Governance read grows with the records or loses the memo.
 
+### 4l16b. Write paths: lookups and outbound work
+
+What a module gets on its create and write steps without code, and what it must do to keep it.
+
+| A write path | How |
+| --- | --- |
+| Reads its type vocabulary, settings and rules once per request | Mark each configuration, module-state, membership or role model `RequestCached` (`app.lookup_cache`): `class RiskTypeDefinition(UUIDPKMixin, TimestampMixin, RequestCached, Base)`. Never mark a record table, or a table a request polls |
+| Asks a lookup question from several places | Decorate the function `@lookup_memo` (`modules.registry`) when it reads marked tables only; `@scoped_memo` stays for read-only blocks |
+| Locks a counter | `lock_project_for_update(db, id, for_counter=True)`: any other lock drops every kept lookup, so what it guards is read afresh |
+| Tells someone | `services.notifications.notify`: the email leaves after the commit and the response |
+| Calls a remote service after a change | `services.after_commit.defer(db, work, record_id)`: never inside the request, which holds row locks until it commits |
+
+- A change made through any session or Core statement invalidates; a database trigger or an `ON UPDATE` foreign key that wrote a marked table would not be seen, and `backend/tests/test_lookup_cache.py` fails for either.
+- A foreign key that cascades or clears must be declared on the model as in the migration (the same test).
+
+#### Statement ceilings
+
+Each type declares, on its `ScalingProbe`, the most SQL statements its write requests may run:
+
+```python
+ScalingProbe(
+    list_path=_BASE, create=_create,
+    writes=WriteCeilings(create=31, tags=43, steps=(
+        WriteStep("propose", 36), WriteStep("approve", 65, {"comment": "Write guard"}),
+    )),
+)
+```
+
+| Field | Meaning |
+| --- | --- |
+| `create` | The probe's `post` to `list_path`, otherwise its last `post` |
+| `tags` | Setting the record's tags |
+| `steps` | The other writes, walked in order on one new record; `action` is the path under the record (`""` for the record itself), `body` a mapping or `body(api, record_path)`, `method` defaults to `POST` |
+
+`backend/tests/test_write_ceilings.py` fails a probed type with no `writes`, a type with a state path and no step, a
+request over its ceiling, and a ceiling more than three above what runs. To set the figures, declare `0` and read them
+from the failure. A create runs about 30 to 40 statements for a plain record and 55 to 100 for one that also writes
+links, places or ports; a state move 20 to 65, and more where it notifies several people or applies a change. A type far
+outside these is reading something once per row or from an unmarked table. Counts say nothing about a slow statement:
+that is what the `write_steps` performance scenario measures.
+
 ### 4l17. Governance profiles (Traceability & Governance Phase 1b)
 
 An organisation sets governance policy for its projects through **profiles**: named sets of policy that bind, default or are offered to the projects they reach. `modules/traceability/` owns the tables (`governance_profiles`, `governance_profile_targets`, `governance_profile_exemptions`, `governance_profile_choices`); a profile holds no policy itself, each later policy table carries a `profile_id` and registers a `ProfileContributor`.

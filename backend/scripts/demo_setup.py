@@ -41,6 +41,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
+from seed_http import web
 
 _BACKEND_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_BACKEND_DIR))
@@ -112,7 +113,7 @@ def api(method: str, path: str, headers: dict, **kwargs) -> httpx.Response:
     Returns:
         The response (not checked).
     """
-    return httpx.request(method, f"{base.BASE}{path}", headers=headers, timeout=60, **kwargs)
+    return web.request(method, f"{base.BASE}{path}", headers=headers, timeout=60, **kwargs)
 
 
 def demo_organisation_ids(admin: dict) -> dict[str, str]:
@@ -199,7 +200,7 @@ def rotate_accounts(admin: dict, state_dir: Path) -> str:
         if not any(u["email"].lower() == account.email for u in found.json()):
             continue
         for current in known:
-            tried = httpx.post(f"{base.BASE}/auth/login", json={"email": account.email, "password": current}, timeout=60)
+            tried = web.post(f"{base.BASE}/auth/login", json={"email": account.email, "password": current}, timeout=60)
             if tried.status_code == httpx.codes.OK:
                 headers = base.h(tried.json()["access_token"])
                 api("POST", "/auth/change-password", headers, json={"current_password": current, "new_password": new_password}).raise_for_status()

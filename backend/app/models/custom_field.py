@@ -21,6 +21,7 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.lookup_cache import RequestCached
 from app.models.base import TimestampMixin, UUIDPKMixin, str_enum
 
 
@@ -40,7 +41,7 @@ class CustomFieldType(str, enum.Enum):
     LIST = "list"
 
 
-class CustomFieldDefinition(UUIDPKMixin, TimestampMixin, Base):
+class CustomFieldDefinition(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A project-scoped custom attribute definition (C-C-01).
 
     Attributes:

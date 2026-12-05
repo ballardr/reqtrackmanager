@@ -19,6 +19,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.code_rules import ABSOLUTE_MAX_CODE_LENGTH, DEFAULT_POLICY, default_code_for_name
 from app.database import Base
+from app.lookup_cache import RequestCached
 from app.models.base import TimestampMixin, UUIDPKMixin, str_enum
 from app.models.encrypted_type import EncryptedString
 from app.models.enums import ExternalUserPolicy, ModuleEntitlementPolicy, OrgRole, ProjectRole, SignupMode
@@ -27,7 +28,7 @@ if TYPE_CHECKING:  # the relationship target names the model; importing it at ru
     from app.models.user import User
 
 
-class Organization(UUIDPKMixin, TimestampMixin, Base):
+class Organization(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A tenant boundary that owns projects, groups, and members.
 
     Attributes:
@@ -277,7 +278,7 @@ class Organization(UUIDPKMixin, TimestampMixin, Base):
     storage_warned: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
 
 
-class ServerSettings(UUIDPKMixin, TimestampMixin, Base):
+class ServerSettings(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """Platform-wide defaults for UI branding, created on demand as a single row
     (`services/branding.py::get_server_settings`).
 
@@ -420,7 +421,7 @@ class PendingInvite(UUIDPKMixin, TimestampMixin, Base):
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
-class UserOrgRole(UUIDPKMixin, TimestampMixin, Base):
+class UserOrgRole(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """Grants a user a role within an organisation (C-U-01).
 
     Attributes:
@@ -441,7 +442,7 @@ class UserOrgRole(UUIDPKMixin, TimestampMixin, Base):
     user: Mapped[User] = relationship(back_populates="org_roles")
 
 
-class OrgGroup(UUIDPKMixin, TimestampMixin, Base):
+class OrgGroup(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A named grouping of organisation users (C-U-08 groups requirement).
 
     Organisation groups can be nested inside project groups (C-U-12) so that an
@@ -481,7 +482,7 @@ class OrgGroup(UUIDPKMixin, TimestampMixin, Base):
     granted_org_role: Mapped[OrgRole | None] = mapped_column(str_enum(OrgRole), nullable=True)
 
 
-class OrgGroupMember(UUIDPKMixin, TimestampMixin, Base):
+class OrgGroupMember(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A member of an organisation group: either a user, or another org
     group nested inside it (transitively resolved — see `OrgGroup`'s
     docstring).

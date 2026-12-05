@@ -58,6 +58,7 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, declared_attr, mapped_column, relationship
 
 from app.database import Base
+from app.lookup_cache import RequestCached
 from app.models.base import TimestampMixin, UUIDPKMixin
 from app.models.principal import principal_check_constraint, principal_id_column, principal_type_column
 from app.modules.architecture.enums import DISPLAY_NOTE_MAX, NOTE_TITLE_MAX, SYMBOL_LABEL_LENGTH
@@ -100,7 +101,7 @@ class OwnedVocabularyMixin(OwnedNamedMixin):
     color_dark: Mapped[str | None] = mapped_column(String(7), nullable=True)
 
 
-class ArchitectureDomain(OwnedNamedMixin, Base):
+class ArchitectureDomain(OwnedNamedMixin, RequestCached, Base):
     """A domain (Software, Hardware, Mechanical, ...): a name an element type or a connection type can be in, used to
     narrow the pickers and a diagram's toggle rules. A vocabulary of its own with the two tiers of the types; it has no
     colour. A type with no domain fits every domain.
@@ -117,7 +118,7 @@ class ArchitectureDomain(OwnedNamedMixin, Base):
     )
 
 
-class ArchitectureSymbol(OwnedNamedMixin, Base):
+class ArchitectureSymbol(OwnedNamedMixin, RequestCached, Base):
     """A drawing an element type, or one element, is shown with: a library entry, not a record (no code, link or search).
 
     Owned by a project or the organisation (a CHECK keeps exactly one) and listed, hidden and restored like a type
@@ -156,7 +157,7 @@ class ArchitectureSymbol(OwnedNamedMixin, Base):
         return self.builtin_key is not None
 
 
-class ArchitectureElementType(OwnedVocabularyMixin, Base):
+class ArchitectureElementType(OwnedVocabularyMixin, RequestCached, Base):
     """An element type (a project's own, or an organisation default).
 
     Attributes:
@@ -204,7 +205,7 @@ class ArchitectureElementType(OwnedVocabularyMixin, Base):
         return [link.domain_id for link in self.domain_links]
 
 
-class ArchitectureElementTypeSuggestion(Base):
+class ArchitectureElementTypeSuggestion(RequestCached, Base):
     """One suggestion: a connection with an element of `element_type_id` at an end is offered `connection_type_id` first.
 
     Guidance only: nothing is refused when another type is chosen. The connection type is in the element type's own
@@ -229,7 +230,7 @@ class ArchitectureElementTypeSuggestion(Base):
     )
 
 
-class ArchitectureElementTypeDomain(Base):
+class ArchitectureElementTypeDomain(RequestCached, Base):
     """One domain an element type is in. The domain is in the type's own tier or an organisation default visible to it
     (the service checks); deleting either removes the row.
 
@@ -251,7 +252,7 @@ class ArchitectureElementTypeDomain(Base):
     )
 
 
-class ArchitectureConnectionType(OwnedVocabularyMixin, Base):
+class ArchitectureConnectionType(OwnedVocabularyMixin, RequestCached, Base):
     """A connection type (a project's own, or an organisation default).
 
     Attributes:
@@ -295,7 +296,7 @@ class ArchitectureConnectionType(OwnedVocabularyMixin, Base):
         return [link.domain_id for link in self.domain_links]
 
 
-class ArchitectureConnectionTypeDomain(Base):
+class ArchitectureConnectionTypeDomain(RequestCached, Base):
     """One domain a connection type is in (see `ArchitectureElementTypeDomain`).
 
     Attributes:
@@ -316,7 +317,7 @@ class ArchitectureConnectionTypeDomain(Base):
     )
 
 
-class ArchitectureConnectionTypeParent(Base):
+class ArchitectureConnectionTypeParent(RequestCached, Base):
     """One edge of the connection type tree: `child_id` sits under `parent_id`.
 
     A type may have several parents and the tree has any depth (the service refuses a cycle and a chain deeper than
@@ -594,7 +595,7 @@ class ArchitectureCollectionMember(UUIDPKMixin, TimestampMixin, Base):
     )
 
 
-class ArchitectureCollectionGrant(UUIDPKMixin, TimestampMixin, Base):
+class ArchitectureCollectionGrant(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """Access to a collection for one project or one group of the collection owner's organisation.
 
     Exactly one target is set: a project (with `include_descendants`, resolved at read time so a child project

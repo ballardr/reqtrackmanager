@@ -81,6 +81,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+from app.lookup_cache import RequestCached
 from app.models.base import TimestampMixin, UUIDPKMixin, str_enum
 from app.models.principal import principal_check_constraint, principal_id_column, principal_type_column
 from app.modules.context_strategy.enums import (
@@ -435,7 +436,7 @@ class FutureStateFile(UUIDPKMixin, Base):
 # --- Pain Points ---------------------------------------------------
 
 
-class PainPointTypeDefinition(UUIDPKMixin, TimestampMixin, Base):
+class PainPointTypeDefinition(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """Organisation-scoped base Pain Point type vocabulary —
     same shape as `RequirementLinkTypeDefinition`/`ActionTypeDefinition`.
     Seeded with Market/User/Operator defaults for every organisation
@@ -476,7 +477,7 @@ class PainPointTypeDefinition(UUIDPKMixin, TimestampMixin, Base):
     definition: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
-class ProjectPainPointType(UUIDPKMixin, TimestampMixin, Base):
+class ProjectPainPointType(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A project's own view onto the Pain Point type vocabulary — either a local override of one org type, or a fully project-local
     type not backed by any org row.
 
@@ -723,7 +724,7 @@ class PainPointFile(UUIDPKMixin, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
-class PainPointSubmissionSetting(UUIDPKMixin, TimestampMixin, Base):
+class PainPointSubmissionSetting(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """Who may submit a Pain Point: a project's own choice (`project_id` set) or an organisation's default
     (`project_id` NULL). A row exists only where someone chose a value; resolution is project, nearest
     ancestor, organisation default, then `PainPointSubmissionPolicy.MANAGERS`

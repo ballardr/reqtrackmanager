@@ -34,13 +34,14 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.lookup_cache import RequestCached
 from app.models.base import TimestampMixin, UUIDPKMixin, utcnow
 
 #: Maximum tag name length in characters (after trimming).
 MAX_TAG_NAME_LENGTH = 40
 
 
-class Tag(UUIDPKMixin, TimestampMixin, Base):
+class Tag(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """One entry of a tag vocabulary.
 
     Attributes:

@@ -135,7 +135,7 @@ def _next_sequence(db: Session, project: Project) -> int:
     Locks the project row and re-reads the counter first, so concurrent creates cannot take the same value
     (the same lock `services.sequences` uses).
     """
-    lock_project_for_update(db, project.id)
+    lock_project_for_update(db, project.id, for_counter=True)
     db.refresh(project, attribute_names=["next_requirement_seq"])
     seq = project.next_requirement_seq
     project.next_requirement_seq = seq + 1

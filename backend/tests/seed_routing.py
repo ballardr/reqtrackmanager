@@ -3,8 +3,8 @@ Module: tests.seed_routing
 
 Runs the seed scripts' HTTP calls against the application under test.
 
-Responsibilities: put `scripts/` on the import path and replace a seed module's `httpx` with the test client, so a seed
-function exercises the real routes and database without a running server.
+Responsibilities: put `scripts/` on the import path and replace a seed module's HTTP client (`web`) with the test
+client, so a seed function exercises the real routes and database without a running server.
 """
 
 from __future__ import annotations
@@ -22,11 +22,11 @@ ORIGIN = "http://localhost:8000"
 
 
 def route_seed_httpx(client: TestClient, monkeypatch: pytest.MonkeyPatch, *modules: ModuleType) -> None:
-    """Routes each seed module's `httpx` calls to the test client.
+    """Routes each seed module's `web` calls to the test client.
 
     Args:
         client: The application's test client.
-        monkeypatch: Restores each module's `httpx` after the test.
+        monkeypatch: Restores each module's `web` after the test.
         modules: The seed script modules to route.
     """
 
@@ -38,6 +38,5 @@ def route_seed_httpx(client: TestClient, monkeypatch: pytest.MonkeyPatch, *modul
         return call
 
     shim = SimpleNamespace(**{method: route(method) for method in ("get", "post", "put", "patch", "delete")})
-    shim.HTTPStatusError = Exception
     for module in modules:
-        monkeypatch.setattr(module, "httpx", shim)
+        monkeypatch.setattr(module, "web", shim)
