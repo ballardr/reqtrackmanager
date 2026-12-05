@@ -131,7 +131,7 @@ An action is a task (a review, a test) owned by the project and linked to the re
 - **Read:** `list_action_types` (the `action_type_id` values), `list_actions` (filter by `outcome_status`, `action_type_id`, `include_archived`), `get_action`, `list_action_requirements` and `list_requirement_actions`.
 - **Write:** `create_action`, `create_and_link_action` (one step, so a retry cannot leave an unlinked duplicate) and `update_action` (only the arguments sent change; `null` clears the assignee or due date). Record the result with `outcome_status` (`pending`, `completed`, `failed`). Archive with `archive_action`, restore with `unarchive_action`; an action is never deleted.
 - **Links:** `link_action_to_requirement`, `unlink_action_from_requirement`. A requirement that is approved answers 409: its actions change through a change request.
-- **Order:** `move_requirement` moves a requirement one place within its component and category, only while the current stage is in an open status. `move_component`, `move_category` (requirements toolset) and `move_stage` (stages toolset) reorder the structure.
+- **Order:** `move_requirement` moves a requirement one place within its component and category (read `sort_order` in the answer; list tools order by code, and a move past either end changes nothing), only while the current stage is in an open status. `move_component`, `move_category` (requirements toolset) and `move_stage` (stages toolset) reorder the structure.
 
 ## Roles and permissions (read only)
 

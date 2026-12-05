@@ -177,8 +177,10 @@ ACTION_MCP_TOOLS: tuple[McpToolDefinition, ...] = (
         description=(
             "Moves a requirement one place up or down among the requirements of its component and category. Allowed only "
             "while the current stage is in an open status (409 otherwise) and not for an archived requirement; needs a "
-            "stakeholder, manager or administrator role. This changes the order of the list, not the requirement's stage "
-            "or component."
+            "stakeholder, manager or administrator role. This changes the requirement's `sort_order` (read it from the "
+            "answer to see the new position; moving the first one up, or the last one down, succeeds and changes nothing), "
+            "not its stage or component. List tools order by code unless asked otherwise, so the move shows in "
+            "`sort_order`, not in the order of a list."
         ),
         toolset="requirements", method="POST", path_template="/api/v1/projects/{project_id}/requirements/{requirement_id}/move",
         params=[

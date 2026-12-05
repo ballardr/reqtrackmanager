@@ -194,7 +194,7 @@ async def test_full_tool_chain_returns_consistent_real_data(admin_token):
             pytest.skip("No projects visible to the admin account — seed data (E2E or demo) hasn't been loaded.")
         project = projects[0]
 
-        requirements = (await client.call_tool("list_requirements", {"project_id": project["id"]})).data
+        requirements = (await client.call_tool("list_requirements", {"project_id": project["id"]})).data["requirements"]
         if not requirements:
             pytest.skip(f"Project {project['name']!r} has no requirements to fetch.")
         requirement = requirements[0]
@@ -220,7 +220,7 @@ async def test_get_artefact_link_graph_returns_the_root_and_validates_arguments(
         if not projects:
             pytest.skip("No projects visible to the admin account — seed data hasn't been loaded.")
         project = projects[0]
-        requirements = (await client.call_tool("list_requirements", {"project_id": project["id"]})).data
+        requirements = (await client.call_tool("list_requirements", {"project_id": project["id"]})).data["requirements"]
         if not requirements:
             pytest.skip(f"Project {project['name']!r} has no requirements to fetch.")
         requirement = requirements[0]
@@ -284,7 +284,7 @@ async def test_requirement_comments_tool_returns_a_list(admin_token):
             pytest.skip("No projects visible to the admin account — seed data hasn't been loaded.")
         project = projects[0]
 
-        requirements = (await client.call_tool("list_requirements", {"project_id": project["id"]})).data
+        requirements = (await client.call_tool("list_requirements", {"project_id": project["id"]})).data["requirements"]
         if not requirements:
             pytest.skip(f"Project {project['name']!r} has no requirements to fetch comments for.")
         requirement = requirements[0]
@@ -812,7 +812,7 @@ async def test_default_scope_headers_let_project_id_be_omitted(admin_token):
         assert created.data["name"] == "Defaulted scope"
 
         requirements = await client.call_tool("list_requirements", {})
-        assert any(r["id"] == created.data["id"] for r in requirements.data)
+        assert any(r["id"] == created.data["id"] for r in requirements.data["requirements"])
 
 
 @pytest.mark.asyncio

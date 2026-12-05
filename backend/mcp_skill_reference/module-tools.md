@@ -328,7 +328,7 @@ Parameters: `project_id*` (uuid, in path), `requirement_id*` (uuid, in path), `t
 
 #### `move_requirement` (write)
 
-Moves a requirement one place up or down among the requirements of its component and category. Allowed only while the current stage is in an open status (409 otherwise) and not for an archived requirement; needs a stakeholder, manager or administrator role. This changes the order of the list, not the requirement's stage or component.
+Moves a requirement one place up or down among the requirements of its component and category. Allowed only while the current stage is in an open status (409 otherwise) and not for an archived requirement; needs a stakeholder, manager or administrator role. This changes the requirement's `sort_order` (read it from the answer to see the new position; moving the first one up, or the last one down, succeeds and changes nothing), not its stage or component. List tools order by code unless asked otherwise, so the move shows in `sort_order`, not in the order of a list.
 
 Toolset: `requirements`
 
@@ -617,7 +617,7 @@ Parameters: `organization_id*` (uuid, in path), `mapping_id*` (uuid, in path)
 
 #### `compliance_admin_assign_standard_to_project` (write)
 
-Assigns a compliance standard version to a project (the org-scoped, Compliance-Manager administrative path — see 'assign_standard_to_project' for the project-scoped self-service path).
+Assigns a compliance standard version to a project (the org-scoped, Compliance-Manager administrative path — see 'assign_standard_to_project' for the project-scoped self-service path). Only a published version can be assigned (409 otherwise): publish a draft with `publish_standard_version` first.
 
 Parameters: `organization_id*` (uuid, in path), `project_id*` (uuid, in path), `standard_id*` (uuid, in body), `standard_version_id*` (uuid, in body), `target_compliance_date` (string, in body)
 
@@ -653,7 +653,7 @@ Parameters: `organization_id*` (uuid, in path), `standard_id*` (uuid, in path), 
 
 #### `compliance_assign_standard_to_project` (write)
 
-Assigns a compliance standard version to this project — the default, self-service path a compliance_officer/PROJECT_MANAGER uses (see 'admin_assign_standard_to_project' for the org-scoped Compliance-Manager administrative path).
+Assigns a compliance standard version to this project — the default, self-service path a compliance_officer/PROJECT_MANAGER uses (see 'admin_assign_standard_to_project' for the org-scoped Compliance-Manager administrative path). Only a published version can be assigned (409 otherwise): publish a draft with `publish_standard_version` first.
 
 Parameters: `project_id*` (uuid, in path), `standard_id*` (uuid, in body), `standard_version_id*` (uuid, in body), `target_compliance_date` (string, in body)
 
@@ -2407,7 +2407,7 @@ Read and write tools (names start `architecture_`; the generated reference lists
 - **Look up types first.** `list_element_types` and `list_connection_types` give the ids `create_element`, `update_element`, `create_connection` and `create_port` need. Connection types are a tree; a type's `default_protocol` fills a new connection's protocol when you leave `protocol` out.
 - **Elements:** `list_elements` (filter by `parent_id`, `roots_only`, `element_type_id`, `search`), `get_element` (with ports), `create_element` (`ports` creates them in the same call), `update_element`, `change_element_status`, `archive_element`, `delete_element`, and `create_port`, `update_port`, `delete_port`. `list_shared_elements` lists elements other owners share (read only).
 - **Connections:** `list_connections` (`element_id` for either end), `get_connection`, `create_connection` (source and target elements, optional ports), `update_connection`, `change_connection_status`, `archive_connection`, `delete_connection`, and `set_connection_realisations` (which outer connections an inner one realises; the list replaces the old one).
-- **Block diagrams:** `list_diagrams`, `get_diagram`, and `get_diagram_view` (the elements and lines shown). Positions, sizes and routes are drawn on the screen and are not set by a tool; to change what a diagram contains, edit its text (below) or the model.
+- **Block diagrams:** `list_diagrams`, `get_diagram`, and `get_diagram_view` (the elements and lines shown), and `create_diagram` (a draft, empty or with `populate`). Positions, sizes and routes are drawn on the screen and are not set by a tool; to change what a diagram contains, edit its text (below) or the model.
 - **State machines:** `list_state_machine_diagrams`, `get_state_machine_model` (states, transitions and validation issues in one call), `get_state_machine_mermaid`, then `create_state_machine_diagram`, `add_state`, `add_transition`, `update_state`, `update_transition`, `delete_state`, `delete_transition`, and the diagram's `change_state_machine_status`, `archive_state_machine_diagram`, `delete_state_machine_diagram`. Build in this order: the diagram, its initial state, the other states, the transitions; a diagram cannot become `active` while validation reports an error (for example no initial state).
 - **Diagram text** (both kinds): `get_diagram_text` / `get_state_machine_text` return the diagram as text with its `version`, `preview_*_text` checks an edited text and writes nothing, and `apply_*_text` applies it in one transaction through each record's own rules (a refused change applies nothing). Always start from the text just read and change it; a line states the whole record, so an optional attribute left out is emptied (layout attributes `via`, `bends` and `shape` are kept). Read the grammar in the preview tool's description. A preview answers the problems with a line and column, or the changes in order with removals flagged; show the person what it removes and pass `confirm_removals` only once they agree. On a block diagram, removing an element line only takes it off the diagram and removing a connection line changes nothing; on a state machine diagram removing a state, transition or note line deletes it. A `+` line creates a record and the answer's text carries the new codes. A 409 means the diagram changed first: read the text again and redo the edit.
 - **Links are core tools.** Allocate a requirement to an element, constrain a connection, or link a risk or decision with `create_artefact_link` (read the types with `list_artefact_link_types`); this module has no link tools of its own.
@@ -2615,6 +2615,12 @@ Permanently deletes a connection with its links. Archive it instead when it may 
 
 Parameters: `project_id*` (uuid, in path), `connection_id*` (uuid, in path)
 
+#### `architecture_create_diagram` (write)
+
+Creates a block diagram (a draft) showing the inside of one element, or the system context. `populate` places the scope's child elements on it; otherwise it starts empty and its content is set by editing its text (`get_diagram_text`, `preview_diagram_text`, `apply_diagram_text`). Needs the Architect role.
+
+Parameters: `project_id*` (uuid, in path), `name*` (string, in body), `purpose` (string, in body), `scope_element_id` (uuid, in body), `connection_detail` (boolean, in body), `show_connection_names` (boolean, in body), `activate` (boolean, in body), `populate` (boolean, in body)
+
 #### `architecture_create_state_machine_diagram` (write)
 
 Creates a state machine diagram for an element (a draft). `activate` is refused while the validation finds an error, and a new diagram has no initial state. Needs the Architect role.
@@ -2695,7 +2701,7 @@ Parameters: `project_id*` (uuid, in path), `diagram_id*` (uuid, in path)
 
 #### `architecture_preview_diagram_text` (write)
 
-Checks an edited block diagram text without writing anything. It answers either the problems found, each with a line and column, or every change the text would make in order (create, update, remove), with the removals flagged (`requires_confirmation`). Needs the Architect role. The first line is the header `@diagram block`. One line per record: an element is `ELM-001 "Name" [Element type]` with optional `note=`, `desc=` and `parent=` attributes, indented two spaces below its parent; a connection is `CON-004: ELM-001 -> ELM-002 [Connection type] name=".." protocol=".."`; a note is `note title=".." text=".." to=ELM-001`. A line that starts with `+` creates a record (`+store "Name" [Type]`, or `+: ELM-001 -> +store [Type]` for a connection); other lines may name a new element as `+store`. A line states the whole record, so an optional attribute left out is emptied, except the layout attributes `via`, `bends` and `shape`, which are kept. Start from the current text read with `architecture_get_diagram_text` and change it; never write it from nothing. Removing an element line takes the element off the diagram and keeps the element; removing a connection line changes nothing, because a connection is drawn whenever both ends are on the diagram.
+Checks an edited block diagram text without writing anything. It answers either the problems found, each with a line and column, or every change the text would make in order (create, update, remove), with the removals flagged (`requires_confirmation`). Needs the Architect role. The first line is the header `@diagram block`. One line per record: an element is `ELM-001 "Name" [Element type]` with optional `note=`, `desc=` and `parent=` attributes, indented two spaces below its parent; a connection is `CON-004: ELM-001 -> ELM-002 [Connection type] name=".." protocol=".."`; a note is `note title=".." text=".." to=ELM-001`. A line that starts with `+` creates a record: a new element is declared on its own line (`+store "Name" [Type]`), and a new connection is `+: ELM-001 -> +store [Type]`, which names the new element by its alias alone, never with its name or type. A line states the whole record, so an optional attribute left out is emptied, except the layout attributes `via`, `bends` and `shape`, which are kept. Start from the current text read with `architecture_get_diagram_text` and change it; never write it from nothing. Removing an element line takes the element off the diagram and keeps the element, so the lines of its connections go too; removing a connection line changes nothing, because a connection is drawn whenever both ends are on the diagram.
 
 Parameters: `project_id*` (uuid, in path), `diagram_id*` (uuid, in path), `text*` (string, in body)
 

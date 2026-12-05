@@ -51,7 +51,7 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse
 
 from toolset_filter import ToolsetMiddleware
-from toolsets import HAND_WRITTEN_TOOLSETS
+from toolsets import CORE_TOOLSETS, HAND_WRITTEN_TOOLSETS
 from transport import TrailingSlashMiddleware, public_mcp_url, uvicorn_options, validated_public_url
 
 logger = logging.getLogger(__name__)
@@ -3454,7 +3454,16 @@ class _DeclarativeModuleTool(Tool):
         if self.spec.merge_fields:
             current = (await _call_backend("GET", merge_path)).json()
             body = merge_with_current(current, self.spec.merge_fields, body)
-        response = await _call_backend(self.spec.method, path, params=query or None, json=body or None)
+        try:
+            response = await _call_backend(self.spec.method, path, params=query or None, json=body or None)
+        except LookupError as exc:
+            if self.spec.toolset and self.spec.toolset not in CORE_TOOLSETS:
+                # A module's routes answer 404 for a project where the module is off, the same as for a missing record.
+                raise LookupError(
+                    f"{exc} If the record exists, the {self.spec.toolset} module may not be enabled for this project: "
+                    "`get_project_configuration` (section `modules`) lists the enabled modules."
+                ) from exc
+            raise
         return _tool_result(response.json())
 
 

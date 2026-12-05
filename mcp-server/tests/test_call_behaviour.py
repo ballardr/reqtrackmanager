@@ -106,6 +106,21 @@ async def test_a_module_delete_tool_reports_success_after_a_204():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(("toolset", "names_the_module"), [("fixture", True), ("stages", False)])
+async def test_a_not_found_answer_from_a_module_tool_names_the_module_but_a_core_tool_does_not(toolset, names_the_module):
+    _register(_entry("fixture_get_thing", "GET", toolset=toolset))
+    with patch.object(srv, "_forward_auth_header", return_value={}), _transport_returning(_response(404)):
+        async with Client(srv.mcp) as client:
+            result = await client.call_tool(
+                "fixture_get_thing", {"organization_id": ORG, "thing_id": RECORD}, raise_on_error=False
+            )
+    text = result.content[0].text
+    assert "does not exist, or you don't have access" in text
+    assert ("may not be enabled for this project" in text) is names_the_module
+    assert ("get_project_configuration" in text) is names_the_module
+
+
+@pytest.mark.asyncio
 async def test_an_empty_list_from_a_module_tool_is_visible():
     _register(_entry("fixture_list_things", "GET", path_template="/api/v1/orgs/{organization_id}/modules/fixture/things",
                      params=[{"name": "organization_id", "type": "uuid", "required": True, "in": "path"}]))

@@ -1272,7 +1272,8 @@ MODULE_DEFINITION = ModuleDefinition(
             name="admin_assign_standard_to_project",
             description=(
                 "Assigns a compliance standard version to a project (the org-scoped, Compliance-Manager "
-                "administrative path — see 'assign_standard_to_project' for the project-scoped self-service path)."
+                "administrative path — see 'assign_standard_to_project' for the project-scoped self-service path). Only a "
+                "published version can be assigned (409 otherwise): publish a draft with `publish_standard_version` first."
             ),
             method="POST",
             path_template=f"{_ROUTER_PREFIX}/projects/{{project_id}}/project-compliance",
@@ -1365,7 +1366,8 @@ MODULE_DEFINITION = ModuleDefinition(
             description=(
                 "Assigns a compliance standard version to this project — the default, self-service path a "
                 "compliance_officer/PROJECT_MANAGER uses (see 'admin_assign_standard_to_project' for the "
-                "org-scoped Compliance-Manager administrative path)."
+                "org-scoped Compliance-Manager administrative path). Only a published version can be assigned (409 "
+                "otherwise): publish a draft with `publish_standard_version` first."
             ),
             method="POST",
             path_template=f"{_PROJECT_ROUTER_PREFIX}/project-compliance",

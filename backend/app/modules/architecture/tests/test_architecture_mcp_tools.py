@@ -76,7 +76,7 @@ def _call(client, token: str, tool: str, **arguments: Any):
 def test_every_declared_tool_resolves_against_the_real_routes():
     declared = {t.name for t in build_mcp_tools(_PROJECT_ROUTER_PREFIX)}
     assert declared == set(_manifest()) - {n for n in _manifest() if n.startswith("get_") and n.endswith("_report")}
-    assert len(declared) == 50
+    assert len(declared) == 51
 
 
 def test_reads_are_get_and_non_mutating_and_the_rest_mutate():
@@ -402,3 +402,25 @@ def test_the_text_tools_keep_the_architect_gate(client, admin_token):
     assert _call(
         client, member, "apply_diagram_text", project_id=pid, diagram_id=diagram["id"], version=1, text=text.json()["text"]
     ).status_code == 403
+
+
+def test_an_agent_creates_a_block_diagram_and_fills_it_from_text(client, admin_token):
+    org, project, token = setup(client, admin_token, "Arch mcp create diagram")
+    pid = project["id"]
+    make_element(client, token, pid, "Gateway")
+
+    created = _call(client, token, "create_diagram", project_id=pid, name="Overview", populate=True)
+    assert created.status_code == 201, created.text
+    diagram = created.json()
+    assert diagram["name"] == "Overview" and diagram["status"] == "draft"
+
+    read = _call(client, token, "get_diagram_text", project_id=pid, diagram_id=diagram["id"]).json()
+    assert "Gateway" in read["text"], "populate places the system context's root elements"
+    applied = _call(
+        client, token, "apply_diagram_text", project_id=pid, diagram_id=diagram["id"], version=read["version"],
+        text=read["text"] + '\n+store "Telemetry store" [Component]\n',
+    )
+    assert applied.status_code == 200, applied.text
+    assert "Telemetry store" in applied.json()["text"]
+    _uid, member = add_member(client, token, org["id"], pid, "mcp-create-diagram-member@example.com")
+    assert _call(client, member, "create_diagram", project_id=pid, name="Not allowed").status_code == 403

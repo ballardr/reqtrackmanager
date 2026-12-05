@@ -491,12 +491,13 @@ _TEXT_FORMAT_BLOCK = (
     "The first line is the header `@diagram block`. One line per record: an element is `ELM-001 \"Name\" [Element type]` with "
     "optional `note=`, `desc=` and `parent=` attributes, indented two spaces below its parent; a connection is "
     "`CON-004: ELM-001 -> ELM-002 [Connection type] name=\"..\" protocol=\"..\"`; a note is `note title=\"..\" text=\"..\" to=ELM-001`. "
-    "A line that starts with `+` creates a record (`+store \"Name\" [Type]`, or `+: ELM-001 -> +store [Type]` for a connection); "
-    "other lines may name a new element as `+store`. A line states the whole record, so an optional attribute left out is "
+    "A line that starts with `+` creates a record: a new element is declared on its own line (`+store \"Name\" [Type]`), and a "
+    "new connection is `+: ELM-001 -> +store [Type]`, which names the new element by its alias alone, never with its name or "
+    "type. A line states the whole record, so an optional attribute left out is "
     "emptied, except the layout attributes `via`, `bends` and `shape`, which are kept. Start from the current text read with "
     "`architecture_get_diagram_text` and change it; never write it from nothing. Removing an element line takes the element "
-    "off the diagram and keeps the element; removing a connection line changes nothing, because a connection is drawn "
-    "whenever both ends are on the diagram."
+    "off the diagram and keeps the element, so the lines of its connections go too; removing a connection line changes "
+    "nothing, because a connection is drawn whenever both ends are on the diagram."
 )
 
 _TEXT_FORMAT_STATE = (
@@ -519,6 +520,29 @@ _CONFIRM_REMOVALS = _body(
 _TEXT_VERSION = _body(
     "version", "integer", "The diagram's `version` as read with the text (409 when another change came first).", required=True
 )
+
+
+def _diagram_writes() -> list[McpToolDefinition]:
+    """Creating a block diagram, the one block diagram change that the diagram text cannot make."""
+    return [
+        _tool(
+            "create_diagram",
+            "Creates a block diagram (a draft) showing the inside of one element, or the system context. `populate` places the "
+            "scope's child elements on it; otherwise it starts empty and its content is set by editing its text "
+            "(`get_diagram_text`, `preview_diagram_text`, `apply_diagram_text`). Needs the Architect role.",
+            "POST",
+            "/diagrams",
+            [
+                _body("name", "string", "The diagram's name.", required=True),
+                _body("purpose", "string", "What the diagram shows and who it is for."),
+                _body("scope_element_id", "uuid", "The element whose inside the diagram shows; left out is the system context."),
+                _body("connection_detail", "boolean", "Draw typed, labelled connections instead of plain lines."),
+                _body("show_connection_names", "boolean", "Label each line with the names of its connections."),
+                _body("activate", "boolean", "Create it active instead of draft."),
+                _body("populate", "boolean", "Place the scope's child elements (the root elements for the system context)."),
+            ],
+        ),
+    ]
 
 
 def _text_tools() -> list[McpToolDefinition]:
@@ -567,7 +591,7 @@ def build_mcp_tools(project_router_prefix: str) -> tuple[McpToolDefinition, ...]
         project_router_prefix: The project router's mount prefix, e.g. `/api/v1/projects/{project_id}/modules/<key>`.
 
     Returns:
-        The read tools first, then the element, connection, state machine and diagram text tools, in declaration order.
+        The read tools first, then the element, connection, diagram, state machine and diagram text tools, in declaration order.
     """
-    relative = [*_reads(), *_element_writes(), *_connection_writes(), *_state_machine_writes(), *_text_tools()]
+    relative = [*_reads(), *_element_writes(), *_connection_writes(), *_diagram_writes(), *_state_machine_writes(), *_text_tools()]
     return tuple(replace(t, path_template=f"{project_router_prefix}{t.path_template}") for t in relative)

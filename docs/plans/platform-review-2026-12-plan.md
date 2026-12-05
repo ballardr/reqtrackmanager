@@ -6,7 +6,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 
 ## Status / Resume Here
 
-23 / 28 phases complete.
+24 / 28 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
@@ -33,7 +33,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 | 17 | Navigation: back links, project trail, switchers | | [x] |
 | 18 | Wording: a workflow "phase" becomes "status" | Done before phases 7 and 9 | [x] |
 | 19 | Delivery status: row controls keep their place and width | The calendar button moves and the dropdowns differ in width from row to row | [x] |
-| 20 | MCP verification with an AI client | Every new or changed tool | [ ] |
+| 20 | MCP verification with an AI client | Every new or changed tool | [x] |
 | R | Review: all changes together | The User reviews phases 1 to 20 as one result | [ ] |
 | 21 | Website content | After the review | [ ] |
 | S | Security review | | [ ] |
@@ -511,6 +511,7 @@ flowchart TB
 - **Risk addressed:** tools that pass tests but that an AI cannot find or call.
 - **Outcome:** each new or changed tool exercised on the local stack by a fresh AI session with no repository context, from plain-language tasks.
 - **Scope:** seeded local data and a temporary token; include one end-to-end planning task (create components and stages, link actions, report progress) with the AI-approval opt-in both off and on; fix and re-run; record tool, task and result in `docs/decisions.md`; revoke the token.
+- **Built:** eleven sessions of fresh `claude -p` sessions over every new or changed tool, with the AI-approval opt-in off and on (the User approved switching it on for the local test records); six failures fixed (no way to create a block diagram, so `architecture_create_diagram` was added; the diagram text description; the module-disabled 404 hint; `move_requirement` and compliance assignment descriptions; `test_server.py` reading the Phase 6 `list_requirements` shape). See `docs/decisions.md`, "Platform review December 2026, Phase 20".
 
 ### R. Review: all changes together
 
