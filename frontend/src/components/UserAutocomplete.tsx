@@ -1,5 +1,5 @@
 import { FolderKanban, Users } from "lucide-react";
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 
 import { api } from "../api/client";
 import type { ExternalUserMatch, OrgGroup, OrgUser, OrgUserSearchResult, ProjectGroup } from "../api/types";
@@ -11,6 +11,12 @@ import { ServiceBadge } from "./ServiceBadge";
 import { useResetOnChange } from "../hooks/useResetOnChange";
 
 const strings = t();
+
+const LIST_VIEWPORT_MARGIN_PX = 8;
+const LIST_GAP_PX = 4;
+const LIST_MAX_HEIGHT_PX = 260;
+/** Room below the input under which the list opens above it instead, when that side has more room. */
+const LIST_MIN_USABLE_ROOM_PX = 160;
 
 /**
  * Whether a typed fragment finds a person: in the display name, the email address or the handle (a leading `@` is ignored).
@@ -54,6 +60,11 @@ type Option =
  * `ProjectGroup`s by name, with the same client-side substring match. A project group is local to one project rather than
  * org-wide, so it has a distinct treatment: `FolderKanban` (the icon `Layout.tsx`'s nav rail uses for "Projects") and a
  * "Project group" badge, so the two group badges cannot be confused. Selecting one calls `onSelectProjectGroup(groupId)`.
+ *
+ * The option list is `position: fixed`, placed from the input's rectangle, so a scrolling dialog body or card
+ * (`overflow` clips only non-fixed descendants) cannot clip it; it opens above the input when there is more room
+ * there, is capped to the room and scrolls inside, and follows the input on scroll and resize. Focus stays in the
+ * input (the list ignores `mousedown`), so a pick never moves focus out of an enclosing dialog.
  */
 export function UserAutocomplete({
   users,
@@ -98,12 +109,15 @@ export function UserAutocomplete({
   const [external, setExternal] = useState<ExternalUserMatch | null>(null);
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const containerRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const orgLabel = useOrgLabel();
   const listboxId = useId();
 
   useEffect(() => {
     function onClickOutside(e: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node;
+      if (containerRef.current?.contains(target) || listRef.current?.contains(target)) return;
+      setOpen(false);
     }
     document.addEventListener("mousedown", onClickOutside);
     return () => document.removeEventListener("mousedown", onClickOutside);
@@ -177,6 +191,45 @@ export function UserAutocomplete({
     ...(canInvite ? [{ kind: "external", match: external! } as Option] : []),
   ];
   const showDropdown = open && options.length > 0;
+
+  // Positions the fixed list from the input's rectangle; applied to the node directly so the first paint is already placed.
+  useLayoutEffect(() => {
+    if (!showDropdown) return;
+    function place() {
+      const input = containerRef.current?.querySelector("input");
+      const list = listRef.current;
+      if (!input || !list) return;
+      list.style.maxHeight = "";
+      const anchor = input.getBoundingClientRect();
+      const natural = Math.min(list.scrollHeight, LIST_MAX_HEIGHT_PX);
+      const below = window.innerHeight - anchor.bottom - LIST_GAP_PX - LIST_VIEWPORT_MARGIN_PX;
+      const above = anchor.top - LIST_GAP_PX - LIST_VIEWPORT_MARGIN_PX;
+      const openBelow = below >= natural || below >= Math.min(above, LIST_MIN_USABLE_ROOM_PX) || below >= above;
+      const room = Math.max(0, openBelow ? below : above);
+      const height = Math.min(natural, room);
+      list.style.maxHeight = `${height}px`;
+      list.style.left = `${anchor.left}px`;
+      list.style.width = `${anchor.width}px`;
+      list.style.top = `${openBelow ? anchor.bottom + LIST_GAP_PX : anchor.top - LIST_GAP_PX - height}px`;
+      list.style.visibility = "visible";
+    }
+    place();
+    // Deferred a frame: placing the list resizes it, which must not re-enter the observer's own notification.
+    const observer = new ResizeObserver(() => window.requestAnimationFrame(place));
+    if (listRef.current) observer.observe(listRef.current);
+    window.addEventListener("resize", place);
+    // Capture: the page and dialog bodies scroll inside containers, not the window. The list's own scroll is ignored.
+    const onScroll = (e: Event) => {
+      if (e.target instanceof Node && listRef.current?.contains(e.target)) return;
+      place();
+    };
+    window.addEventListener("scroll", onScroll, true);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", onScroll, true);
+    };
+  }, [showDropdown, options.length]);
 
   function pick(user: OrgUser) {
     onSelect(user.user_id);
@@ -270,12 +323,15 @@ export function UserAutocomplete({
       )}
       {showDropdown && (
         <div
+          ref={listRef}
           id={listboxId}
           role="listbox"
           className="card stack scroll-region"
+          // Keeps focus in the input, so choosing an option never moves it out of an enclosing dialog.
+          onMouseDown={(e) => e.preventDefault()}
           style={{
-            position: "absolute", top: "100%", left: 0, right: 0, zIndex: 10, marginTop: "var(--space-1)",
-            padding: "var(--space-1)", gap: "0.15rem", maxHeight: 260,
+            position: "fixed", zIndex: 1100, visibility: "hidden",
+            padding: "var(--space-1)", gap: "0.15rem",
           }}
         >
           {matches.map((u, i) => (

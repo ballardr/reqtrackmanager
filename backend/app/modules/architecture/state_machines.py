@@ -224,7 +224,7 @@ def create_state_machine(
     diagram = ArchitectureStateMachineDiagram(
         project_id=project.id,
         unique_code=generate_unique_code(db, project, STATE_MACHINE_ARTEFACT_TYPE, STATE_MACHINE_CODE_PREFIX),
-        name=payload.name.strip(), description=payload.description, element_id=payload.element_id,
+        name=payload.name.strip(), description=payload.description, element_id=payload.element_id, line_shape=payload.line_shape.value,
         status=RecordStatus.DRAFT.value, version=1, creator_id=actor.id, is_archived=False,
     )
     db.add(diagram)

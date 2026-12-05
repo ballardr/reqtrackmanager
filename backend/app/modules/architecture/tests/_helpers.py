@@ -211,7 +211,9 @@ def shared_names(client, token, project_id, **params) -> set[str]:
 
 
 def make_diagram(client, token, project_id, name="Context", *, expect=201, **fields) -> dict:
-    """Creates a diagram; returns the response body (or the response when `expect` is not 201)."""
+    """Creates a diagram, Straight unless `line_shape` is given so a test of drawing does not depend on the default; returns
+    the response body (or the response when `expect` is not 201)."""
+    fields.setdefault("line_shape", "straight")
     resp = client.post(f"{project_base(project_id)}/diagrams", json={"name": name, **fields}, headers=auth_headers(token))
     assert resp.status_code == expect, resp.text
     return resp.json()
@@ -255,7 +257,9 @@ def save_toggles(client, token, project_id, diagram, toggles, *, expect=200) -> 
 
 
 def make_machine(client, token, project_id, element_id, name="Modes", *, expect=201, **fields) -> dict:
-    """Creates a state machine diagram of an element; returns the response body (or the response when `expect` is not 201)."""
+    """Creates a state machine diagram of an element, Straight unless `line_shape` is given; returns the response body (or
+    the response when `expect` is not 201)."""
+    fields.setdefault("line_shape", "straight")
     resp = client.post(
         f"{project_base(project_id)}/state-machine-diagrams", json={"name": name, "element_id": element_id, **fields},
         headers=auth_headers(token),

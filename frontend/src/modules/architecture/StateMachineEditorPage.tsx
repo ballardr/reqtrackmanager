@@ -526,7 +526,7 @@ export function StateMachineEditorPage() {
       <StateMachineSettingsButton
         lineHops={diagram?.line_hops ?? false} disabled={!editable || editor.saving}
         onLineHopsChange={(next) => void editor.updateFields({ line_hops: next })}
-        lineShape={diagram?.line_shape ?? "straight"} onLineShapeChange={(next) => void editor.updateFields({ line_shape: next })}
+        lineShape={diagram?.line_shape ?? "curved"} onLineShapeChange={(next) => void editor.updateFields({ line_shape: next })}
         snapToGrid={snap.on} onSnapToGridChange={snap.setOn} attachPointsAlways={attachPoints.always} onAttachPointsAlwaysChange={attachPoints.setAlways} />
       {dirty && <span className="text-muted" role="status">Unsaved changes.</span>}
     </div>

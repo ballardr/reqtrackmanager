@@ -70,11 +70,13 @@ def _edit(client, token, project_id, diagram, **fields):
 # --- The diagram's default -----------------------------------------------------------------------------------------------
 
 
-def test_a_diagram_default_is_straight_and_is_set_at_creation_and_by_an_edit(client, admin_token):
+def test_a_diagram_default_is_curved_and_is_set_at_creation_and_by_an_edit(client, admin_token):
     _org, project, token = setup(client, admin_token, "Arch shape default")
     p = project["id"]
-    plain = make_diagram(client, token, p, "Plain")
-    assert plain["line_shape"] == "straight"
+    made = client.post(f"{project_base(p)}/diagrams", json={"name": "Plain"}, headers=auth_headers(token))
+    assert made.status_code == 201, made.text
+    plain = made.json()
+    assert plain["line_shape"] == "curved"
     curved = make_diagram(client, token, p, "Curved", line_shape="curved")
     assert curved["line_shape"] == "curved"
     edited = _edit(client, token, p, plain, line_shape="spline")
@@ -288,7 +290,12 @@ def test_a_state_machine_default_and_a_transitions_own_shape(client, admin_token
     element = make_element(client, token, p, "Printer")
     machine, states = sound_machine(client, token, p, element["id"])
     _spread(client, token, p, machine, states)
-    assert machine["line_shape"] == "straight"
+    assert machine["line_shape"] == "straight"  # the helper's explicit shape
+    plain = client.post(
+        f"{project_base(p)}/state-machine-diagrams", json={"name": "Plain", "element_id": element["id"]}, headers=auth_headers(token),
+    )
+    assert plain.status_code == 201, plain.text
+    assert plain.json()["line_shape"] == "curved"
     url = f"{project_base(p)}/state-machine-diagrams/{machine['id']}"
     edited = client.put(url, json={"version": machine_version(client, token, p, machine["id"]), "line_shape": "curved"}, headers=auth_headers(token))
     assert edited.status_code == 200 and edited.json()["line_shape"] == "curved"

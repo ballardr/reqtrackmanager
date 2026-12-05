@@ -67,15 +67,15 @@ export function DiagramPeekPanel({
     <SidePanel title={current ? `Preview of ${label(current)}` : `Inside ${state.title}`} onClose={onClose} wide>
       {current ? (
         <div className="stack">
-          <div className="row" style={{ alignItems: "center", justifyContent: "space-between", gap: "var(--space-2)", flexWrap: "nowrap" }}>
-            {canGoBack(state) ? <BackLink onClick={() => setState((s) => goBack(s))} label={backLabelOf(state, label)} /> : <span />}
+          {canGoBack(state) && <BackLink onClick={() => setState((s) => goBack(s))} label={backLabelOf(state, label)} />}
+          <div className="row" style={{ alignItems: "flex-start", justifyContent: "space-between", gap: "var(--space-2)", flexWrap: "nowrap" }}>
+            <div className="stack" style={{ gap: "var(--space-1)", flex: "1 1 0", minWidth: 0 }}>
+              <CellText lines={2}>{current.name}</CellText>
+              <span className="text-muted">{KIND_LABEL[current.kind]} {formatCode.code(current.code)}</span>
+            </div>
             <button type="button" className="btn btn-sm" style={{ flex: "none" }} onClick={() => onOpen(current)}>
               Open {KIND_LABEL[current.kind].toLowerCase()}
             </button>
-          </div>
-          <div className="stack" style={{ gap: "var(--space-1)" }}>
-            <CellText lines={2}>{current.name}</CellText>
-            <span className="text-muted">{KIND_LABEL[current.kind]} {formatCode.code(current.code)}</span>
           </div>
           {current.kind === "machine"
             ? <StateMachinePeek key={current.id} projectId={projectId} machineId={current.id} />

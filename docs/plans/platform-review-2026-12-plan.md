@@ -6,7 +6,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 
 ## Status / Resume Here
 
-24 / 28 phases complete.
+24 / 36 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
@@ -35,6 +35,14 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 | 19 | Delivery status: row controls keep their place and width | The calendar button moves and the dropdowns differ in width from row to row | [x] |
 | 20 | MCP verification with an AI client | Every new or changed tool | [x] |
 | R | Review: all changes together | The User reviews phases 1 to 20 as one result | [ ] |
+| R1 | Review: source of a group required by a governance policy | A required group's Source reads "Direct"; the "Required" badge is removed and the source names the policy | [ ] |
+| R2 | Review: By component rows in two tiers | Component and Stage on the outer row; two lines of fields beside them; two-line sortable header | [ ] |
+| R3 | Review: Add to diagram menu | "Add existing elements" first and bold; groups open on hover | [ ] |
+| R4 | Review: peek panel fills the height and can be resized | The preview uses all vertical space under the title; its width is dragged | [ ] |
+| R5 | Review: adding a connection on a diagram is slow | Connecting two elements takes most of a second to appear | [ ] |
+| R6 | Review: diagram comments in the Selection card | A Comments tab when nothing is selected | [ ] |
+| R7 | Review: project Members page tidy-up and finding Groups | Convert-to-direct in an actions menu; role visibility in Settings; a way from Members to Groups | [ ] |
+| R8 | Review: filters on admin lists (org Users, Groups) | Side panel when there is room; above the table with a Filters popover when narrow | [ ] |
 | 21 | Website content | After the review | [ ] |
 | S | Security review | | [ ] |
 | C | Local CI test review | Before the pull request is created | [ ] |
@@ -519,6 +527,70 @@ flowchart TB
 - **Risk addressed:** inconsistencies between phases that no single phase shows.
 - **Outcome:** every item raised is fixed in place or becomes a numbered phase; website work starts only after sign-off.
 - **Inputs:** a running local stack with seeded examples and a short list of what to try per phase.
+- **Fixed in place during the review (2026-12-05):**
+  - The Add member dropdown (`UserAutocomplete`) was clipped by the dialog's scrolling body; its list is now fixed-position, placed from the input, flips above when there is more room, and has a story that fails on the old code.
+  - A new block or state machine diagram defaults to curved lines (migration 0219, create payloads, `docs/decisions.md`); existing diagrams keep their shape.
+  - The peek panel's Open button is on the diagram title's line.
+- **Raised and made phases:** R1 to R8 below (the status table lists each); the review continues until the User signs off.
+
+### R1. Review: source of a group required by a governance policy
+
+- **Why:** found in the User's review (2026-12-05, Manage users dialog): a group that is on the project because a governance policy requires it shows Source "Direct" and a separate "Required" badge, so the Source column misstates where its access comes from.
+- **Risk addressed:** a reader believes the group was added by a project administrator and removes or edits it, or cannot tell why it is present.
+- **Outcome:** the "Required" badge (`RequiredByBadge`, `strings.admin.requiredGroupBadge`) is removed from the members table and the project administration group lists; the Source column names the policy that requires the group (from `required_by`), through the same source wording as other provenance; a group that is both added directly and required shows both sources. Tests: story and Playwright for the row; the members table's long-text story stays stable.
+- **Decided by:** User (direction); wording is the implementing session's.
+
+### R2. Review: By component rows in two tiers
+
+- **Why:** found in the User's review (2026-12-05, Project status page, By component): one line per track is wide and hard to scan; Component and Stage should stay at the outer level with the remaining width split into two lines.
+- **Risk addressed:** a wide single-line row pushes controls off screen at narrow widths; a two-tier row must not break sorting, the column chooser, or the long-text rules.
+- **Outcome:** each row shows Component and Stage as outer cells; beside them an upper line of Progress, Current status and Owner and a lower line of Expected, the calendar control and Notes. The header mirrors it in two lines, every label a sort control (`useUrlSort`, server or client as today); the shared Sort by and Order field stays. Optional fields stay hideable in the column chooser, and a hidden field leaves its slot, not a gap. The two-tier layout is a shared `DirectoryTable` variant (not a one-off in `ComponentTracksList`), the stage plan table is checked for the same shape, and the story has a `LongText` variant with `expectStressStable`. Per phase 19, the status dropdown keeps its fixed width and the calendar button its place.
+- **Interpretation to confirm:** "Phase" in the request is read as the Stage column (a workflow phase is now a status, phase 18).
+- **Decided by:** User (layout and header sorting); the shared variant is the implementing session's.
+
+### R3. Review: Add to diagram menu
+
+- **Why:** found in the User's review (2026-12-05): "Add existing elements" is the common first move, yet it sits below the element-type groups, and a group needs a click to open.
+- **Risk addressed:** the first action is hard to find; opening by hover is a change to the shared `ActionMenu` (every menu in the product), where it is unreliable on touch screens and for keyboard use, and a pointer crossing a group opens it by accident.
+- **Outcome:** "Add existing elements" is the first row of the menu in bold. Groups open when the pointer rests on them for a short moment and still open on click and by key, so touch and keyboard are unaffected; the behaviour is a generic `ActionMenu` option the diagram menu turns on, not a diagram-only copy, and the style guide's "Pattern: action menu" is updated. Stories assert the order, bold row and hover open.
+- **Interpretation to confirm:** "it" is read as the group rows of the menu (for example "New software element"). Tell me if hover should instead apply to something else.
+- **Decided by:** User (order, bold, hover); the delay and the shared option are the implementing session's.
+
+### R4. Review: peek panel fills the height and can be resized
+
+- **Why:** found in the User's review (2026-12-05): the preview canvas has a fixed 440 px height, so the panel leaves empty space under it, and its width is fixed at 760 px.
+- **Risk addressed:** wasted space on tall windows and a cramped drawing; the canvas must still have a usable minimum on a short window.
+- **Outcome:** the preview canvas takes all the vertical space under the title row, with a minimum height; the panel body scrolls only when the window is shorter than the minimum. The Open button is on the title's line (done in review). The panel's left edge is a drag handle that makes it wider or narrower, also by keyboard (arrow keys on the focused handle, with `role="separator"` and its value announced), within a minimum and the window's width, and the chosen width is kept for the session. It is a generic `SidePanel` option (`resizable`), not a peek-only copy, and the style guide's side panel pattern is updated. Stories at a tall and a short window, a story for the drag and the keys, and a Playwright check that the canvas bottom meets the panel bottom and that dragging changes the width.
+- **Decided by:** User.
+
+### R5. Review: adding a connection on a diagram is slow
+
+- **Why:** found in the User's review (2026-12-05): after joining two elements the connection takes the better part of a second to show.
+- **Risk addressed:** a drawing action that feels laggy; the cause is not yet measured. The code in `DiagramEditorPage.addConnection` runs in sequence: save the diagram first if it has unsaved changes (`ensureSaved`), create the connection, then reload what the diagram shows (`connectionCreated`), so up to three round trips and a rebuild of the view happen before the line appears.
+- **Outcome:** measure first (time of each request and of the render, on the local stack with a small and a large diagram, and the statements behind the create and the reload), then remove the largest part: draw the line at once from the create response and reconcile in the background, send no reload when the response carries what the view needs, and do no save when nothing is unsaved. A budget (the line is visible within 150 ms of the create response) is asserted in a story or Playwright check; the create and diagram-view endpoints are added to the scaling probe's checks if a statement count grows with the diagram.
+- **Decided by:** User (the problem); the approach follows the measurement.
+
+### R6. Review: diagram comments in the Selection card
+
+- **Why:** found in the User's review (2026-12-05): a diagram's comments are reached only by a separate panel, though the Selection card already holds a record's comments when an element or connection is selected.
+- **Risk addressed:** two places for comments on a diagram, one of them easy to miss; the Selection card must not gain a second copy of the thread.
+- **Outcome:** with nothing selected, the Selection card shows tabs, Properties and Comments, where Comments is the diagram's thread (the same `DiagramCommentsPanel` thread, through the shared `Tabs`), with its count on the tab. The same applies to a state machine diagram's Selection card. A person who may not comment sees the thread read-only; the old entry point is removed in the same change, per "unreleased work is not legacy" only if it is unreleased (check `main`). Stories and a Playwright check that a comment added from the tab appears on the diagram's page.
+- **Decided by:** User.
+
+### R7. Review: project Members page tidy-up and finding Groups
+
+- **Why:** found in the User's review (2026-12-05): two controls on the project Members page do not belong on it, and the User could not find where project groups are created.
+- **Risk addressed:** a whole-list bulk action and a project-wide setting sit among the member controls, against the style guide's one primary action and actions menu pattern; project groups are created on a separate admin page (Project administration → Groups → New group) that nothing on the Members page points to, although the Members list shows groups and the Add member dialog offers them.
+- **Outcome:** "Convert all inherited access to direct roles" becomes a row of the Members page's one actions menu (`ListActionsMenu`, with its existing confirmation); "Members' roles are visible to" moves to the project's Settings page (`admin/overview`), as a `HeadedSection` with its help, keeping the organisation-enforced state shown there. The Members page's actions menu gains a "Manage groups" row that opens Project administration → Groups, and the Add member dialog, when a search finds no group, says where groups are created and links to it. Stories and Playwright cover the menu row, the moved setting and the link.
+- **Decided by:** User (both moves); the discoverability links are the implementing session's answer to the question.
+
+### R8. Review: filters on admin lists (org Users, Groups)
+
+- **Why:** found in the User's review (2026-12-05, screenshots of Organisation admin → Users and Project administration → Project groups): the Users filters are a card of six loose controls above the table (a search, a select and five checkboxes that wrap), and the Groups search is a sidebar card holding one field, which squeezes the table into a horizontal scroll. Both look added without a layout.
+- **Risk addressed:** the same two screenshots show defects the rule on long text and grids exists to prevent: in the Users table the Roles column is cut off at the right edge, a handle breaks across lines (`@agen` / `ti`) and a service user's name breaks one letter per line.
+- **Outcome:** one responsive filter treatment for lists inside an admin panel, shared by org Users, org Groups, project Groups and the other `FilterPanel` lists of the admin shells. With room (a wide window) the filters stay in the side panel, a real card with a title, the result count, the search and each field labelled. Narrow, they move above the table as one toolbar row: search and result count on the left, a **Filters** button (with the number of active filters) opening a `Popover` that holds the role select and checkboxes, the column chooser and Add on the right, and the active filters shown as removable chips. The switch follows the width of the list's own container, not the window, so a panel narrowed by the admin menu switches too. It replaces the per-list `layout="top"` and `layout="side"` choice, and the style guide's "Pattern: filter panel placement" is rewritten around it.
+- **Also fixed here:** the Users table's columns (name, handle, roles) keep their width and show long values with `CellText` and a tooltip; the table never scrolls sideways because of the filters. Stories include a `LongText` variant at a narrow and a wide width, `expectStressStable`, and a Playwright check of both modes.
+- **Decided by:** User (side panel when there is room, above the table with a popover when narrow); the container-width switch is the implementing session's.
 
 ### 21. Website content
 

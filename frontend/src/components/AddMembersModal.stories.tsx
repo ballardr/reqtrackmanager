@@ -54,6 +54,26 @@ export default meta;
 
 type Story = StoryObj<typeof AddMembersModal>;
 
+/** The option list is fixed over the dialog, so the dialog's scrolling body never cuts it off: every
+ * option sits within the window and the last one is the topmost element at its own centre. */
+export const OptionListIsNotClipped: Story = {
+  play: async () => {
+    const body = within(document.body);
+    await userEvent.type(body.getByPlaceholderText("Type a name to add, or an email to invite…"), "e");
+    const listbox = await body.findByRole("listbox");
+    await waitFor(() => expect(listbox.style.visibility).toBe("visible"));
+
+    await waitFor(() => expect(body.getAllByRole("option").length).toBeGreaterThan(1));
+    const options = body.getAllByRole("option");
+    const rect = listbox.getBoundingClientRect();
+    expect(rect.top).toBeGreaterThanOrEqual(0);
+    expect(rect.bottom).toBeLessThanOrEqual(window.innerHeight);
+    const last = options[options.length - 1].getBoundingClientRect();
+    const hit = document.elementFromPoint(last.left + last.width / 2, last.top + last.height / 2);
+    expect(options[options.length - 1].contains(hit)).toBe(true);
+  },
+};
+
 /** Picking two people stages both, with no network call yet — the commit
  * button stays disabled until at least one row is staged, and shows the
  * staged count once it isn't. */
