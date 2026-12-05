@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, spyOn, userEvent, waitFor, within } from "storybook/test";
+import { page } from "vitest/browser";
 
 import { api } from "../api/client";
-import { expectHeaderSorts } from "../testing/sortHelpers";
+import { expectHeaderSorts, headerLabels } from "../testing/sortHelpers";
 import { expectStressStable, stressText } from "../testing/stressFixtures";
 import { TextStress } from "../testing/TextStress";
 import { buildPhasePlan, buildStage, buildStageWorkflow, buildUser, withAuth, withStatefulAuth, withToast } from "../testing/storybook-helpers";
@@ -31,7 +32,7 @@ export const ProgressDatesAndOverdue: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getAllByText("Step 1 of 5")).toHaveLength(2);
     await expect(canvas.getByText("Overdue")).toBeInTheDocument();
-    await expect(canvas.getByText("No dates set")).toBeInTheDocument();
+    await expect(canvas.getAllByText("No dates set")).toHaveLength(2);
   },
 };
 
@@ -119,6 +120,15 @@ export const TimelineView: Story = {
   },
 };
 
+/** Each row has a dates button beside the whole stage's range as well as beside the current status's dates. */
+export const TheWholeStageDatesHaveAButton: Story = {
+  args: { onSchedule: fn() },
+  play: async ({ canvasElement, args }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Set whole stage dates for Design" }));
+    await expect(args.onSchedule).toHaveBeenCalledWith(expect.objectContaining({ id: "s1" }));
+  },
+};
+
 /** The Stage header orders the stages by name, ascending then descending (the default is the project's stage order). */
 export const StageHeaderSortsTheStages: Story = {
   play: async ({ canvasElement }) => {
@@ -132,12 +142,12 @@ export const OptionalColumnsCanBeHidden: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const table = canvas.getByRole("table");
-    const heads = () => within(table).getAllByRole("columnheader").map((h) => h.textContent);
-    await expect(heads()).toEqual(["Stage", "Current status", "Owner", "Progress", "Expected"]);
+    const heads = () => headerLabels(table);
+    await expect(heads()).toEqual(["Stage", "Progress", "Current status", "Current status dates", "Owner", "Whole stage dates"]);
     await userEvent.click(canvas.getByRole("button", { name: "Choose columns" }));
     const dialog = await screen.findByRole("dialog", { name: "Columns" });
     await userEvent.click(within(dialog).getByRole("checkbox", { name: "Owner" }));
-    await expect(heads()).toEqual(["Stage", "Current status", "Progress", "Expected"]);
+    await expect(heads()).toEqual(["Stage", "Progress", "Current status", "Current status dates", "Whole stage dates"]);
     await userEvent.click(within(dialog).getByRole("button", { name: "Show the default columns" }));
     await expect(heads()).toContain("Owner");
   },
@@ -182,8 +192,49 @@ export const ControlsKeepTheirPlaceOnEveryRow: Story = {
     await expect(new Set(buttons.map((b) => Math.round(b.getBoundingClientRect().left))).size).toBe(1);
     const pickers = canvas.getAllByRole("combobox", { name: /^Status of/ });
     await expect(new Set(pickers.map((p) => Math.round(p.getBoundingClientRect().width))).size).toBe(1);
-    await expect(within(canvas.getByRole("table")).getAllByRole("columnheader").map((h) => h.textContent))
-      .toEqual(["Stage", "Current status", "Owner", "Progress", "Expected", "Actions"]);
+    await expect(headerLabels(canvas.getByRole("table")))
+      .toEqual(["Stage", "Progress", "Current status", "Current status dates", "Owner", "Whole stage dates"]);
+  },
+};
+
+/** A stage is two lines: Progress over Owner, and the current status's dates, with their button, over the whole range. */
+export const EachStageIsTwoLines: Story = {
+  args: { onSchedule: fn() },
+  decorators: [withStatefulAuth(buildUser({ id: "user-1" }))],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const table = canvas.getByRole("table");
+    await expect(table.querySelectorAll("tbody")).toHaveLength(2);
+    const header = (name: string) => within(table).getByRole("columnheader", { name }).getBoundingClientRect();
+    for (const [upper, lower] of [["Progress", "Owner"], ["Current status dates", "Whole stage dates"]]) {
+      await expect(Math.round(header(lower).left)).toBe(Math.round(header(upper).left));
+      await expect(header(lower).top).toBeGreaterThan(header(upper).top);
+    }
+    await userEvent.click(canvas.getByRole("button", { name: "Choose columns" }));
+    const dialog = await screen.findByRole("dialog", { name: "Columns" });
+    await userEvent.click(within(dialog).getByRole("checkbox", { name: "Progress" }));
+    await expect(Math.round(header("Owner").top)).toBe(Math.round(header("Current status").top));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Show the default columns" }));
+  },
+};
+
+/** While the rows are stacked, Sort by and Order above the table order the stages; Project order is the default. */
+export const NarrowScreensSortWithFields: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    try {
+      await page.viewport(500, 800);
+      const sortBy = await canvas.findByRole("combobox", { name: "Sort by" });
+      await expect(sortBy).toHaveDisplayValue("Project order");
+      const firstStage = () => canvasElement.querySelector("tbody td")!.textContent;
+      await expect(firstStage()).toBe("Design");
+      await userEvent.selectOptions(sortBy, "Stage");
+      await waitFor(() => expect(firstStage()).toBe("Build"));
+      await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Order" }), "Descending");
+      await waitFor(() => expect(firstStage()).toBe("Design"));
+    } finally {
+      await page.viewport(1200, 800);
+    }
   },
 };
 

@@ -5,8 +5,8 @@
  * expected finish and overdue state, kept up to date in place without project administration.
  *
  * Responsibilities:
- * - Show stages with phase, owner, progress and range as a table or timeline (`StagePlanTable`; a manager moves a stage
- *   and sets dates) and, when component phases are on, every component's track (`ComponentTracksList`; a manager or the
+ * - Show stages with phase, owner, progress and dates as a table or timeline (`StagePlanTable`; a manager moves a stage
+ *   and sets the dates of its phases, `usePhaseDatesEditor`) and, when component phases are on, every component's track (`ComponentTracksList`; a manager or the
  *   track's owner moves it).
  * - Offer a stakeholder the stage reviews they may respond to (`StageReviewResponses`).
  * - Remember the table or timeline choice per person (`useUiPreference`) and offer the link to Project Admin's stages
@@ -24,8 +24,9 @@ import type { Component, ComponentPhases, PhasePlans, ProjectStage, StageWorkflo
 import { useStrings } from "../context/TerminologyContext";
 import { toErrorMessage } from "../context/ToastContext";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
-import { usePhaseRangeEditor } from "../hooks/usePhaseRangeEditor";
+import { usePhaseDatesEditor } from "../hooks/usePhaseDatesEditor";
 import { useUiPreference } from "../hooks/useUiPreference";
+import { statusDates } from "../utils/deliveryPlan";
 import { ComponentTracksList } from "./ComponentTracksList";
 import { Spinner } from "./Spinner";
 import { ToggleButton } from "./ToggleButton";
@@ -69,14 +70,12 @@ export function ProjectStagesTab({ projectId }: { projectId: string }) {
     }
   }, [base, t.loadFailed]);
   useLoadOnChange(load, [base]);
-  const rangeEditor = usePhaseRangeEditor(base, () => void load());
+  const datesEditor = usePhaseDatesEditor(base, () => void load());
 
   if (error) return <p style={{ color: "var(--color-danger)" }}>{error}</p>;
   if (!stages || !state || !plans) return <Spinner />;
 
   const canManage = stages.some((stage) => stage.can_manage);
-  const planOf = (stageId: string, componentId: string | null, phaseId: string) =>
-    plans.plans.find((p) => p.stage_id === stageId && p.component_id === componentId && p.phase_id === phaseId);
   const viewButton = (mode: "table" | "timeline", label: string, icon: ReactNode) => (
     <ToggleButton label={label} pressed={view === mode} onClick={() => setView(mode)}>{icon}</ToggleButton>
   );
@@ -103,13 +102,10 @@ export function ProjectStagesTab({ projectId }: { projectId: string }) {
           <StagePlanTable
             projectId={projectId} stages={stages} workflows={workflows} plans={plans.plans} canManage={canManage} view={view}
             onChanged={() => void load()}
-            onSchedule={canManage ? (stage) => {
-              const row = planOf(stage.id, null, stage.phase_id);
-              rangeEditor.open({
-                stageId: stage.id, componentId: null, phaseId: stage.phase_id, title: strings.phaseSchedule.editTitle(stage.name, stage.phase_name),
-                expectedFrom: row?.expected_from ?? null, expectedTo: row?.expected_to ?? null,
-              });
-            } : undefined}
+            onSchedule={canManage ? (stage) => datesEditor.open({
+              stageId: stage.id, componentId: null, title: strings.phaseDates.stageTitle(stage.name),
+              statuses: statusDates({ stageId: stage.id, componentId: null, workflowId: stage.workflow_id, phaseId: stage.phase_id }, workflows, plans.plans),
+            }) : undefined}
           />
         )}
       </section>
@@ -122,21 +118,21 @@ export function ProjectStagesTab({ projectId }: { projectId: string }) {
             <ComponentTracksList
               projectId={projectId} state={state} stages={stages} components={components} workflows={workflows}
               plans={plans.plans} view={view} onChanged={() => void load()}
-              onSchedule={canManage ? (track) => {
-                const stage = stages.find((s) => s.id === track.stage_id);
-                const component = components.find((c) => c.id === track.component_id);
-                const row = planOf(track.stage_id, track.component_id, track.phase_id);
-                rangeEditor.open({
-                  stageId: track.stage_id, componentId: track.component_id, phaseId: track.phase_id,
-                  title: strings.componentPhases.editTitle(component?.name ?? "", stage?.name ?? ""),
-                  expectedFrom: row?.expected_from ?? null, expectedTo: row?.expected_to ?? null,
-                });
-              } : undefined}
+              onSchedule={canManage ? (track) => datesEditor.open({
+                stageId: track.stage_id, componentId: track.component_id,
+                title: strings.phaseDates.trackTitle(
+                  components.find((c) => c.id === track.component_id)?.name ?? "", stages.find((st) => st.id === track.stage_id)?.name ?? "",
+                ),
+                statuses: statusDates(
+                  { stageId: track.stage_id, componentId: track.component_id, workflowId: track.workflow_id, phaseId: track.phase_id },
+                  workflows, plans.plans,
+                ),
+              }) : undefined}
             />
           )}
         </section>
       )}
-      {rangeEditor.dialog}
+      {datesEditor.dialog}
     </>
   );
 }

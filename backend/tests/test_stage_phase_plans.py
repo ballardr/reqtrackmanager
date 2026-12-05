@@ -8,7 +8,10 @@ import uuid
 import zipfile
 from datetime import UTC, date, datetime, timedelta
 
+from sqlalchemy import select
+
 from app.database import SessionLocal
+from app.models.audit import AuditEvent
 from app.services.report_fields import load_records
 from app.services.review_engine import send_review_reminders
 from tests.conftest import auth_headers, create_component_and_category, create_org_user, create_project, create_project_group, login
@@ -93,6 +96,77 @@ def test_a_range_must_run_forward_and_belong_to_the_stage_workflow(client, admin
         json={"name": "Other", "phases": [{"name": "Draft", "kind": "open"}]}, headers=auth_headers(admin_token),
     ).json()
     assert _plan(client, admin_token, project["id"], stage["id"], other["phases"][0]["id"], "2026-12-01", "2026-12-02").status_code == 400
+
+
+def _plan_many(client, token, project_id, stage_id, ranges, component_id=None):
+    return client.put(
+        _url(project_id, f"stages/{stage_id}/phase-plans"),
+        json={"component_id": component_id, "ranges": [{"phase_id": p, "expected_from": a, "expected_to": b} for p, a, b in ranges]},
+        headers=auth_headers(token),
+    )
+
+
+def _ranges(client, token, project_id) -> dict:
+    return {p["phase_id"]: (p["expected_from"], p["expected_to"]) for p in _plans(client, token, project_id)["plans"]}
+
+
+def test_several_ranges_are_saved_together_and_each_is_audited(client, admin_token, org_id):
+    project, stage = _world(client, admin_token, org_id)
+    review = _phase(client, admin_token, project["id"], "Review")
+    approved = _phase(client, admin_token, project["id"], "Approved")
+    scoping = _phase(client, admin_token, project["id"], "Scoping")
+    _plan(client, admin_token, project["id"], stage["id"], scoping, "2026-11-01", "2026-11-05")
+    resp = _plan_many(client, admin_token, project["id"], stage["id"], [
+        (review, "2026-12-01", "2026-12-10"), (approved, "2026-12-11", None),
+    ])
+    assert resp.status_code == 200, resp.text
+    # A status that is not listed keeps its range.
+    assert _ranges(client, admin_token, project["id"]) == {
+        scoping: ("2026-11-01", "2026-11-05"), review: ("2026-12-01", "2026-12-10"), approved: ("2026-12-11", None),
+    }
+    db = SessionLocal()
+    try:
+        logged = db.scalars(
+            select(AuditEvent.detail).where(AuditEvent.entity_type == "stage_phase_plan", AuditEvent.project_id == uuid.UUID(project["id"]))
+            .order_by(AuditEvent.created_at, AuditEvent.id)
+        ).all()
+    finally:
+        db.close()
+    assert sorted(d["phase"] for d in logged) == ["Approved", "Review", "Scoping"]
+    cleared = _plan_many(client, admin_token, project["id"], stage["id"], [(review, None, None)])
+    assert cleared.status_code == 200, cleared.text
+    assert review not in _ranges(client, admin_token, project["id"])
+
+
+def test_one_refused_range_saves_none_of_them(client, admin_token, org_id):
+    project, stage = _world(client, admin_token, org_id)
+    review = _phase(client, admin_token, project["id"], "Review")
+    approved = _phase(client, admin_token, project["id"], "Approved")
+    backwards = _plan_many(client, admin_token, project["id"], stage["id"], [
+        (review, "2026-12-01", "2026-12-10"), (approved, "2026-12-20", "2026-12-11"),
+    ])
+    assert backwards.status_code == 400, backwards.text
+    foreign = _plan_many(client, admin_token, project["id"], stage["id"], [
+        (review, "2026-12-01", "2026-12-10"), (str(uuid.uuid4()), "2026-12-11", "2026-12-12"),
+    ])
+    assert foreign.status_code == 400, foreign.text
+    twice = _plan_many(client, admin_token, project["id"], stage["id"], [(review, "2026-12-01", None), (review, None, "2026-12-02")])
+    assert twice.status_code == 422, twice.text
+    assert _plan_many(client, admin_token, project["id"], stage["id"], []).status_code == 422
+    assert _ranges(client, admin_token, project["id"]) == {}
+
+
+def test_several_ranges_need_a_manager_and_the_projects_own_stage_and_component(client, admin_token, org_id):
+    project, stage = _world(client, admin_token, org_id)
+    other, other_stage = _world(client, admin_token, org_id)
+    review = _phase(client, admin_token, project["id"], "Review")
+    _, member = _member(client, admin_token, org_id, project["id"], "ranges-member@example.com")
+    wanted = [(review, "2026-12-01", "2026-12-10")]
+    assert _plan_many(client, member, project["id"], stage["id"], wanted).status_code == 403
+    assert _plan_many(client, admin_token, project["id"], other_stage["id"], wanted).status_code == 404
+    component_id, _ = create_component_and_category(client, admin_token, other["id"])
+    assert _plan_many(client, admin_token, project["id"], stage["id"], wanted, component_id=component_id).status_code == 404
+    assert _ranges(client, admin_token, project["id"]) == {}
 
 
 def test_only_a_manager_may_set_a_range_or_the_lead_time(client, admin_token, org_id):

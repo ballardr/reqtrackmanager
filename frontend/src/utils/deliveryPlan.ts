@@ -7,7 +7,9 @@
  * - Progress: phases of the holder's workflow completed (a closed phase counts
  *   the whole workflow), so "Review" of five phases reads 20 %.
  * - Expected range: earliest expected start and latest expected end over the
- *   holder's own plan rows; nothing is inferred (no dates gives `null`, no bar).
+ *   holder's own plan rows (`wholeRange`); nothing is inferred (no dates gives
+ *   `null`, no bar). The current phase's own dates are kept beside it, and
+ *   `statusDates` lists every phase's for editing.
  * - Overdue: the server's `phase_attention_counts` rule: the current phase is not
  *   closed and its expected end is before the viewer's day.
  * - Timeline bounds and day arithmetic shared by the chart and the table.
@@ -40,6 +42,9 @@ export interface DeliveryRow {
   progress: number;
   expectedFrom: string | null;
   expectedTo: string | null;
+  /** The current phase's own expected dates; either may be missing. */
+  currentFrom: string | null;
+  currentTo: string | null;
   /** The earliest recorded start of any phase, as the viewer's local day, or null. */
   actualFrom: string | null;
   /** When the holder reached a closed phase, as the viewer's local day, or null. */
@@ -81,13 +86,56 @@ export function formatDay(day: string): string {
   return new Date(year, month - 1, date).toLocaleDateString();
 }
 
+/**
+ * The range a set of expected dates covers: the earliest start to the latest end. A range with one date stands for both
+ * of its ends.
+ *
+ * @param ranges Each phase's dates (`YYYY-MM-DD` or null).
+ * @returns Both ends, or both null when no date is set.
+ */
+export function wholeRange(ranges: { from: string | null; to: string | null }[]): { from: string | null; to: string | null } {
+  const starts = ranges.flatMap((r) => (r.from ?? r.to ? [(r.from ?? r.to) as string] : [])).sort();
+  const ends = ranges.flatMap((r) => (r.to ?? r.from ? [(r.to ?? r.from) as string] : [])).sort();
+  return { from: starts[0] ?? null, to: ends[ends.length - 1] ?? null };
+}
+
+/** One phase of a holder's workflow with its expected dates. */
+export interface StatusDates {
+  phaseId: string;
+  name: string;
+  current: boolean;
+  closed: boolean;
+  from: string | null;
+  to: string | null;
+}
+
+/**
+ * Every phase of the workflow a stage or track follows, in order, with its expected dates.
+ *
+ * @param holder The stage (`componentId` null) or track, its workflow and its current phase.
+ * @param workflows Every workflow a stage or track may follow.
+ * @param plans The project's phase plan rows.
+ */
+export function statusDates(
+  holder: { stageId: string; componentId: string | null; workflowId: string; phaseId: string },
+  workflows: StageWorkflow[], plans: PhasePlan[],
+): StatusDates[] {
+  const phases = workflows.find((w) => w.id === holder.workflowId)?.phases ?? [];
+  return [...phases].sort((a, b) => a.sort_order - b.sort_order).map((phase) => {
+    const row = plans.find((p) => p.stage_id === holder.stageId && p.component_id === holder.componentId && p.phase_id === phase.id);
+    return {
+      phaseId: phase.id, name: phase.name, current: phase.id === holder.phaseId, closed: phase.kind === "closed",
+      from: row?.expected_from ?? null, to: row?.expected_to ?? null,
+    };
+  });
+}
+
 function buildRow(holder: Holder, workflows: StageWorkflow[], plans: PhasePlan[], today: string): DeliveryRow {
   const phases = workflows.find((w) => w.id === holder.workflowId)?.phases ?? [];
   const phaseIds = new Set(phases.map((p) => p.id));
   const own = plans.filter((p) =>
     p.stage_id === holder.stageId && p.component_id === holder.componentId && phaseIds.has(p.phase_id));
-  const starts = own.flatMap((p) => (p.expected_from ?? p.expected_to) ? [(p.expected_from ?? p.expected_to) as string] : []).sort();
-  const ends = own.flatMap((p) => (p.expected_to ?? p.expected_from) ? [(p.expected_to ?? p.expected_from) as string] : []).sort();
+  const whole = wholeRange(own.map((p) => ({ from: p.expected_from, to: p.expected_to })));
   const started = own.flatMap((p) => (p.started_at ? [localToday(new Date(p.started_at))] : [])).sort();
   const completed = holder.phaseKind === "closed";
   const index = [...phases].sort((a, b) => a.sort_order - b.sort_order).findIndex((p) => p.id === holder.phaseId);
@@ -98,7 +146,8 @@ function buildRow(holder: Holder, workflows: StageWorkflow[], plans: PhasePlan[]
     componentId: holder.componentId, stageId: holder.stageId, workflowId: holder.workflowId, phaseId: holder.phaseId,
     phaseName: holder.phaseName, phaseKind: holder.phaseKind, notApplicable: holder.notApplicable,
     completedPhases, totalPhases: phases.length, progress: phases.length ? completedPhases / phases.length : 0,
-    expectedFrom: starts[0] ?? null, expectedTo: ends[ends.length - 1] ?? null,
+    expectedFrom: whole.from, expectedTo: whole.to,
+    currentFrom: current?.expected_from ?? null, currentTo: current?.expected_to ?? null,
     actualFrom: started[0] ?? null,
     actualTo: completed && holder.completedAt ? localToday(new Date(holder.completedAt)) : null,
     overdue: !holder.notApplicable && !completed && !!current?.expected_to && current.expected_to < today,

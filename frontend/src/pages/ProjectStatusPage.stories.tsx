@@ -161,10 +161,14 @@ export const AManagerSetsTheStageDates: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole("button", { name: "Set expected dates for Design" }));
     const dialog = within(await within(document.body).findByRole("dialog"));
+    // The dialog holds every status of the stage's workflow; only the changed ones are sent.
+    await expect(dialog.getByLabelText("Expected end of Scoping")).toHaveValue("2020-02-01");
+    await userEvent.type(dialog.getByLabelText("Expected start of Review"), "2020-02-02");
+    await userEvent.type(dialog.getByLabelText("Expected end of Review"), "2020-03-01");
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(
-      "/api/v1/projects/project-1/stages/s1/phase-plan",
-      { phase_id: "phase-scoping", component_id: null, expected_from: "2020-01-01", expected_to: "2020-02-01" },
+      "/api/v1/projects/project-1/stages/s1/phase-plans",
+      { component_id: null, ranges: [{ phase_id: "phase-review", expected_from: "2020-02-02", expected_to: "2020-03-01" }] },
     ));
   },
 };

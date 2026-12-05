@@ -25,6 +25,8 @@ import type { SortDirection } from "./sortState";
  * @param fixedOrder The keys of a choice that has one order only (the requirements' component and category order), for which
  *   the Order select is unavailable.
  * @param describe The help line of a choice of the list's own that the common keys do not describe (keyed by the choice).
+ * @param intro The help's first line, for a list that does not remember the choice.
+ * @param timeChoices Whether to offer Created and Modified; false for a list whose rows have no such times.
  */
 export function SortField({
   list,
@@ -33,6 +35,8 @@ export function SortField({
   titleKey = "title",
   fixedOrder = [],
   describe = {},
+  intro,
+  timeChoices = true,
 }: {
   list: ListSortState;
   columns: readonly SortableColumn[];
@@ -40,10 +44,12 @@ export function SortField({
   titleKey?: string;
   fixedOrder?: readonly string[];
   describe?: Record<string, string>;
+  intro?: string;
+  timeChoices?: boolean;
 }) {
   const strings = useStrings();
   const text = strings.sort;
-  const offered = sortChoices(columns, text.created, text.modified);
+  const offered = sortChoices(columns, timeChoices ? text.created : null, timeChoices ? text.modified : null);
   // A sort in force whose column the table does not show (a hidden score column) stays visible, by its key.
   const choices = offered.some((c) => c.value === list.sort.key) ? offered : [...offered, { value: list.sort.key, label: list.sort.key }];
   const labelOf = (choice: SortChoice) => choice.label;
@@ -58,7 +64,7 @@ export function SortField({
   };
   const codeChoice = choices.find((c) => c.value === codeKey);
   const help = [
-    text.sortByIntro,
+    intro ?? text.sortByIntro,
     ...choices.map(lineFor),
     ...(codeChoice ? [text.defaultNote.replace("{label}", codeChoice.label)] : []),
   ].join("\n");

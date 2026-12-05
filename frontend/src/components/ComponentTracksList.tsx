@@ -5,17 +5,20 @@
  * project administration (which also edits a track) and the "Project status" page (where a track's owner moves
  * theirs).
  *
- * - One flat row per component and stage (component always; stage, status, owner, notes and, with `plans`, progress
- *   and expected range by default; workflow on request through the column chooser), in the column order of
- *   `StagePlanTable`, filterable by stage and by "tracks I can move".
+ * - One row per component and stage (component always; stage, status, owner, notes and, with `plans`, progress, the
+ *   current status's expected dates and the whole stage's range by default; workflow on request through the column
+ *   chooser), filterable by stage and by "tracks I
+ *   can move". With `plans` the rows are the two-line rows of `StagePlanTable` (`deliveryLines`), the notes under the
+ *   component's name with no heading; without, one line. Each note explains itself in a tooltip.
+ * - A track that does not apply says so in place of its status.
  * - Moving a track (a closed status first asks whether to complete the approved requirements too) is reported
  *   through `onChanged`. The server decides who may move (`can_move`); a person who may not sees the status as text,
  *   and a locked-status move by someone who cannot make it is not offered. A status the project's lifecycle does not
  *   allow the track to move to is shown unavailable (`utils/phaseOptions`).
- * - With `plans`, it shows progress, expected range and overdue state (`utils/deliveryPlan`) and a timeline view
- *   (`view="timeline"`); `onSchedule` adds a control for the current status's expected range. Editing a track is
- *   offered only where the host passes `onEdit`. Both controls are in the last column (`DeliveryCells`), the schedule
- *   control absent on a track that does not apply.
+ * - With `plans`, it shows progress, expected dates and overdue state (`utils/deliveryPlan`) and a timeline view
+ *   (`view="timeline"`); `onSchedule` adds a button beside the current status's dates and one beside the whole stage's,
+ *   each opening the dates of every status, absent on a track that does not apply. Editing a track is offered only where the host passes `onEdit`, in a
+ *   last column of its own.
  */
 import { Pencil } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -29,8 +32,8 @@ import { trackRows, type DeliveryRow } from "../utils/deliveryPlan";
 import { phaseOptions } from "../utils/phaseOptions";
 import { Badge } from "./Badge";
 import { CellText } from "./CellText";
-import { ExpectedCell, ScheduleAction, StatusCell } from "./DeliveryCells";
-import { DELIVERY_STATUS_WIDTH, deliveryActionsColumn } from "./deliveryColumns";
+import { CurrentDatesCell, ExpectedCell, ScheduleAction, StatusCell, type ScheduleControl } from "./DeliveryCells";
+import { DELIVERY_STATUS_WIDTH, deliveryActionsColumn, deliveryLines } from "./deliveryColumns";
 import { DeliveryTimeline } from "./DeliveryTimeline";
 import { DirectoryTable, type DirectoryColumn } from "./DirectoryTable";
 import { ProgressMeter } from "./ProgressMeter";
@@ -38,6 +41,7 @@ import { CheckboxField } from "./FormFields";
 import { FilterSelect } from "./FilterSelect";
 import { IconAction } from "./IconAction";
 import { PrincipalBadge } from "./PrincipalBadge";
+import { Tooltip } from "./Tooltip";
 
 /**
  * @param projectId The project.
@@ -49,7 +53,7 @@ import { PrincipalBadge } from "./PrincipalBadge";
  * @param onEdit Opens the host's track editor; omit it where the person cannot edit a track.
  * @param plans The project's phase plan rows; when given the list shows progress and dates.
  * @param view `"table"` (default) or `"timeline"`; the filters above apply to both.
- * @param onSchedule Opens the host's expected-range editor for a track's current phase; omit it where the person cannot.
+ * @param onSchedule Opens the host's editor of a track's expected dates (used with `plans`); omit it where the person cannot.
  */
 export function ComponentTracksList({
   projectId, state, stages, components, workflows, onChanged, onEdit, plans, view = "table", onSchedule,
@@ -103,27 +107,28 @@ export function ComponentTracksList({
   const table = useTableSort(rows, {
     component: (track) => nameOf(components, track.component_id),
     stage: (track) => nameOf(stages, track.stage_id),
-    phase: (track) => (track.not_applicable ? null : track.phase_name),
+    phase: (track) => (track.not_applicable ? t.notApplicableBadge : track.phase_name),
     workflow: (track) => track.workflow_name,
     owner: (track) => track.owner?.label ?? null,
     progress: (track) => (track.not_applicable ? null : planRowOf(track)?.progress ?? null),
+    current: (track) => (track.not_applicable ? null : planRowOf(track)?.currentFrom ?? planRowOf(track)?.currentTo ?? null),
     expected: (track) => (track.not_applicable ? null : planRowOf(track)?.expectedFrom ?? null),
     state: (track) => stateBadges(track).join(", ") || null,
   });
   function stateBadges(track: ComponentTrack): string[] {
     return [
-      ...(track.not_applicable ? [t.notApplicableBadge] : []),
       ...(track.customised ? [t.customisedBadge] : []),
       ...(track.previous_closed ? [t.previousClosedBadge] : []),
     ];
   }
+  const names = (track: ComponentTrack): [string, string] => [nameOf(components, track.component_id), nameOf(stages, track.stage_id)];
   const columns: DirectoryColumn<ComponentTrack>[] = [
-    { key: "component", label: t.component, sortable: true, render: (track) => <strong><CellText lines={2}>{nameOf(components, track.component_id)}</CellText></strong> },
-    { key: "stage", label: strings.componentPhases.stageColumn, sortable: true, optional: true, render: (track) => <CellText lines={2}>{nameOf(stages, track.stage_id)}</CellText> },
+    { key: "component", label: t.component, sortable: true, render: (track) => <strong className="delivery-name"><CellText lines={2}>{nameOf(components, track.component_id)}</CellText></strong> },
+    { key: "stage", label: strings.componentPhases.stageColumn, sortable: true, optional: true, render: (track) => <span className="delivery-stage"><CellText lines={2}>{nameOf(stages, track.stage_id)}</CellText></span> },
     {
-      key: "phase", label: plans ? strings.deliveryPlan.currentPhaseColumn : t.phaseColumn, sortable: true, optional: true, fixedWidth: DELIVERY_STATUS_WIDTH,
+      key: "phase", label: plans ? strings.deliveryPlan.currentPhaseColumn : t.phaseColumn, help: strings.help.deliveryTrackStatus, sortable: true, optional: true, fixedWidth: DELIVERY_STATUS_WIDTH,
       render: (track) => {
-        if (track.not_applicable) return <span className="delivery-status-text text-muted">{t.noPhase}</span>;
+        if (track.not_applicable) return <span className="delivery-status-text text-muted">{t.notApplicableBadge}</span>;
         const phases = workflows.find((w) => w.id === track.workflow_id)?.phases ?? [{ id: track.phase_id, name: track.phase_name, kind: track.phase_kind }];
         return (
           <StatusCell
@@ -135,34 +140,29 @@ export function ComponentTracksList({
       },
     },
     ...(plans ? [] : [{ key: "workflow", label: t.workflow, sortable: true, optional: true, defaultHidden: true, render: (track: ComponentTrack) => <CellText lines={2}>{track.workflow_name}</CellText> }]),
-    { key: "owner", label: t.owner, sortable: true, optional: true, render: (track) => <PrincipalBadge principal={track.owner} placeholder="" /> },
-    ...(plans ? planColumns(planRows, strings.deliveryPlan) : []),
+    { key: "owner", label: t.owner, help: strings.help.componentTrackOwner, sortable: true, optional: true, render: (track) => <span className="delivery-owner"><PrincipalBadge principal={track.owner} placeholder="" lines={2} /></span> },
+    ...(plans ? planColumns(planRows, strings, onSchedule && ((track, whole) => ({
+      label: (whole ? strings.deliveryPlan.scheduleWholeAria : strings.deliveryPlan.scheduleAria)(...names(track)),
+      onClick: () => onSchedule(track),
+    }))) : []),
     {
-      key: "state", label: t.stateColumn, sortable: true, optional: true,
-      render: (track) => (
-        <span className="row">
-          {track.not_applicable && <Badge>{t.notApplicableBadge}</Badge>}
-          {track.customised && <Badge>{t.customisedBadge}</Badge>}
-          {track.previous_closed && <Badge tone="info">{t.previousClosedBadge}</Badge>}
+      key: "state", label: t.stateColumn, help: `${t.customisedBadge}: ${strings.help.deliveryNoteCustomised}\n${t.previousClosedBadge}: ${strings.help.deliveryNotePreviousClosed}`, sortable: true, optional: true,
+      render: (track) => stateBadges(track).length === 0 ? null : (
+        <span className="row" style={{ gap: "var(--space-2)" }}>
+          {track.customised && <Tooltip label={strings.help.deliveryNoteCustomised} wrap><Badge>{t.customisedBadge}</Badge></Tooltip>}
+          {track.previous_closed && <Tooltip label={strings.help.deliveryNotePreviousClosed} wrap><Badge tone="info">{t.previousClosedBadge}</Badge></Tooltip>}
         </span>
       ),
     },
   ];
-  const names = (track: ComponentTrack): [string, string] => [nameOf(components, track.component_id), nameOf(stages, track.stage_id)];
-  if (onEdit || onSchedule) {
-    columns.push(deliveryActionsColumn<ComponentTrack>(t.actionsColumn, onEdit && onSchedule ? 2 : 1, (track) => {
-      const schedule = onSchedule && !track.not_applicable;
-      if (!schedule && !onEdit) return null;
-      return (
-        <>
-          {schedule && <ScheduleAction label={strings.deliveryPlan.scheduleAria(...names(track))} onClick={() => onSchedule(track)} />}
-          {onEdit && <IconAction label={t.editTrack(...names(track))} onClick={() => onEdit(track)}><Pencil /></IconAction>}
-        </>
-      );
-    }));
+  if (onEdit) {
+    columns.push(deliveryActionsColumn<ComponentTrack>(t.actionsColumn, (track) => (
+      <IconAction label={t.editTrack(...names(track))} onClick={() => onEdit(track)}><Pencil /></IconAction>
+    )));
   }
 
-  const chosen = useOptionalColumns("component_tracks", columns);
+  const arranged = plans ? deliveryLines(columns) : columns;
+  const chosen = useOptionalColumns("component_tracks", arranged);
 
   return (
     <div className="stack">
@@ -194,6 +194,10 @@ export function ComponentTracksList({
         <DirectoryTable
           ariaLabel={plans ? strings.deliveryPlan.tracksTable : t.tracksTable} columns={chosen.columns} rows={table.rows}
           sort={table.sort} onSort={table.onSort}
+          stackedSort={plans ? {
+            onChange: table.setSort, columns: arranged, defaultLabel: strings.deliveryPlan.defaultOrder,
+            defaultHelp: strings.deliveryPlan.trackOrderHelp,
+          } : undefined}
           rowKey={(track) => `${track.component_id}:${track.stage_id}`}
           emptyState={<div className="text-muted">{movableOnly ? t.noMovable : t.noTracks}</div>}
         />
@@ -203,24 +207,34 @@ export function ComponentTracksList({
   );
 }
 
-/** Progress and expected-range columns, read from the rows `trackRows` built. */
-function planColumns(rows: Map<string, DeliveryRow>, t: ReturnType<typeof useStrings>["deliveryPlan"]): DirectoryColumn<ComponentTrack>[] {
-  const rowOf = (track: ComponentTrack) => rows.get(`${track.component_id}:${track.stage_id}`);
+/** Progress and expected-date columns, read from the rows `trackRows` built; `schedule` gives a row's dates button beside
+ * the current status's dates or, with `whole`, beside the whole stage's. */
+function planColumns(
+  rows: Map<string, DeliveryRow>, strings: ReturnType<typeof useStrings>,
+  schedule: ((track: ComponentTrack, whole: boolean) => ScheduleControl) | undefined,
+): DirectoryColumn<ComponentTrack>[] {
+  const t = strings.deliveryPlan;
+  const rowOf = (track: ComponentTrack) => (track.not_applicable ? undefined : rows.get(`${track.component_id}:${track.stage_id}`));
   return [
     {
-      key: "progress", label: t.progressColumn, sortable: true, optional: true,
+      key: "progress", label: t.progressColumn, help: strings.help.deliveryTrackProgress, sortable: true, optional: true,
       render: (track) => {
         const row = rowOf(track);
-        return row && !track.not_applicable
-          ? <ProgressMeter value={row.completedPhases} max={row.totalPhases} label={t.progress(row.completedPhases, row.totalPhases)} />
-          : "";
+        return row ? <ProgressMeter value={row.completedPhases} max={row.totalPhases} label={t.progress(row.completedPhases, row.totalPhases)} /> : "";
       },
     },
     {
-      key: "expected", label: t.expectedColumn, sortable: true, optional: true,
+      key: "current", label: t.currentDatesColumn, help: strings.help.deliveryCurrentDates, sortable: true, optional: !schedule,
       render: (track) => {
         const row = rowOf(track);
-        return row && !track.not_applicable ? <ExpectedCell row={row} /> : "";
+        return row ? <CurrentDatesCell row={row} schedule={schedule?.(track, false)} /> : "";
+      },
+    },
+    {
+      key: "expected", label: t.wholeDatesColumn, help: strings.help.deliveryTrackExpected, sortable: true, optional: true,
+      render: (track) => {
+        const row = rowOf(track);
+        return row ? <ExpectedCell row={row} schedule={schedule?.(track, true)} /> : "";
       },
     },
   ];

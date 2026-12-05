@@ -6,7 +6,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 
 ## Status / Resume Here
 
-27 / 37 phases complete.
+28 / 39 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
@@ -37,13 +37,15 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 | R | Review: all changes together | The User reviews phases 1 to 20 as one result | [x] |
 | R1 | Review: source of a group required by a governance policy | Source reads "By policy" and names the policy on hover; badge removed; the page is called Groups | [x] |
 | R1a | Review: creating records through the API is slow | Measure decision writes, optimise, apply to every record type, and make future modules follow | [x] |
-| R2 | Review: By component rows in two tiers | Component and Stage on the outer row; two lines of fields beside them; two-line sortable header | [ ] |
+| R2 | Review: By component rows in two tiers | Component and Stage on the outer row; two lines of fields beside them; two-line sortable header | [x] |
 | R3 | Review: Add to diagram menu | "Add existing elements" first and bold; groups open on hover | [ ] |
 | R4 | Review: peek panel fills the height and can be resized | The preview uses all vertical space under the title; its width is dragged | [ ] |
 | R5 | Review: adding a connection on a diagram is slow | Connecting two elements takes most of a second to appear | [ ] |
 | R6 | Review: diagram comments in the Selection card | A Comments tab when nothing is selected | [ ] |
 | R7 | Review: project Members page tidy-up and finding Groups | Convert-to-direct in an actions menu; role visibility in Settings; a way from Members to Groups | [ ] |
 | R8 | Review: filters, badges and rows on admin lists (org Users, Groups) | Side panel when there is room, above the table with a Filters popover when narrow; badges wrap; Users in two-tier rows (after R2) | [ ] |
+| R9 | Review: "server could not be reached" notices stay and stack | One notice, removed when the server answers again; background polls raise none | [ ] |
+| R10 | Review: calendar view on the Project status page | A third view beside Table and Timeline; design questions first | [ ] |
 | 21 | Website content | After the review | [ ] |
 | S | Security review | | [ ] |
 | C | Local CI test review | Before the pull request is created | [ ] |
@@ -533,7 +535,8 @@ flowchart TB
   - A new block or state machine diagram defaults to curved lines (migration 0219, create payloads, `docs/decisions.md`); existing diagrams keep their shape.
   - The peek panel's Open button is on the diagram title's line.
 - **Raised and made phases:** R1 to R8 below (the status table lists each).
-- **Closed:** the User closed the review on 2026-12-05 (**Decided by: User**). R1 to R8 are built before phase 21, so the website describes the product with them in place (**Decided by: Agent**); R8 follows R2.
+- **Raised after closing:** R9 (2026-12-06).
+- **Closed:** the User closed the review on 2026-12-05 (**Decided by: User**). R1 to R9 are built before phase 21, so the website describes the product with them in place (**Decided by: Agent**); R8 follows R2.
 
 ### R1. Review: source of a group required by a governance policy
 
@@ -592,6 +595,8 @@ Possible causes, none yet verified:
 - **Interpretation to confirm:** "Phase" in the request is read as the Stage column (a workflow phase is now a status, phase 18).
 - **Reuse:** the org Users table (R8) is the second user of this variant, so it is built generally, driven by a column definition that names each field's line, not by the By component list.
 - **Decided by:** User (layout and header sorting); the shared variant is the implementing session's.
+- **Settled in the phase** (**Decided by: User**): Component and Stage are the outer cells; both Project status tables take the layout, the administration list stays one line; a hidden field's partner moves up; the tables sort by header, and Sort by and Order appear above them only where the header is not shown (neither table had the fields the scope above assumes). On review of the built rows: "Not applicable" is the status of a track that does not apply, and the other notes sit under the component's name; headings have help and a divider between a column's two; Component and Stage are centred; the current status's dates and the whole stage's dates are both shown, each with a button that opens the dates of every status; the notes have no heading or sort, and a row with no dates shows a dash; a calendar view became phase R10.
+- **Built:** `DirectoryColumn.tier` and `under` with `components/directoryLines`, `stackedSort` with `StackedSort`, `deliveryLines`; two-line tables stack as cards under 49rem of their own room; the status column is 12rem; `CurrentDatesCell`, `PhaseDatesEditor` and `PUT .../stages/{id}/phase-plans`. See `docs/decisions.md`, "Platform review December 2026, Phase R2".
 
 ### R3. Review: Add to diagram menu
 
@@ -639,11 +644,39 @@ Possible causes, none yet verified:
 - **Two-tier rows for Users:** the Users table has more columns than the window holds (Email, Name, Handle, Roles, and more behind the column chooser), which is why Roles is cut off. This phase applies the two-tier row built in R2 (outer cells for the identity, then two lines of fields) to the Users table so every column is visible at once without a sideways scroll, with its two-line sortable header. R2 builds the shared variant, so R8 follows R2; if R2 is declined for the By component table, this item is decided again. A column that stays hideable remains so through the chooser, and the choice between the two-tier row and the plain row is made by the width of the list, not by the list.
 - **Decided by:** User (side panel when there is room, above the table with a popover when narrow; badges wrap; the two-tier idea for Users); the container-width switch is the implementing session's.
 
+### R9. Review: "server could not be reached" notices stay and stack
+
+- **Why:** found in the User's review (2026-12-06, screenshot of the sign-in page): "The server could not be reached. Check the connection and try again." notices never time out and fill the screen, running off its top.
+- **Risk addressed:** a short outage leaves a column of identical notices that must each be dismissed, covering the page, including after the person has been taken to the sign-in page.
+- **Cause (read, not run):**
+  - `hooks/useUnhandledRequestFailures` gives every notice `details`, and `ToastProvider` never removes a toast that has them.
+  - Its repeat guard is a 15 second window, not "while the notice is shown".
+  - `NotificationBell` polls every 30 seconds and does not catch a failure, so each failed poll adds another notice.
+  - The notices belong to the application, not the page, so they remain on the sign-in page. The released code on `main` has this hook.
+- **Outcome:**
+  - A failure to reach the server (a network failure or a read that times out) shows **one** notice, however many requests fail. While it is shown the application checks the server at increasing intervals and removes it once the server answers; it can still be dismissed, and keeps its Reload action (**Decided by: User**).
+  - Any other unhandled failure keeps today's behaviour (stays until dismissed), with no second notice for a text already on screen.
+  - A background poll raises no notice: `NotificationBell` keeps its last list on failure, and `useLoadOnChange` with `intervalMs` handles a failed repeat for every caller.
+  - Ending the session or signing out removes the previous session's notices.
+  - The toast stack never runs off the window.
+  - The style guide's request failure rule is updated.
+- **Scope note:** removing the notice does not reload the page, so a part that failed to load stays missing until the person reloads. The notice is replaced by a short "The server is reachable again." toast with Reload that times out (**Decided by: Agent**).
+- **Tests:** stories for one notice across repeated failures after the repeat window, removal on recovery, no notice from a failed poll and removal at session end; a Playwright check that blocks the API, sees one notice, restores it and sees the notice go.
+- **Decided by:** User (the problem; one notice cleared on reconnect); the remaining behaviour is the implementing session's.
+
+### R10. Review: calendar view on the Project status page
+
+- **Why:** found in the User's review of phase R2 (2026-12-06): expected dates are hard to relate to one another in a table; the User asked for a calendar view, perhaps as another view style of the page.
+- **Risk addressed:** overlapping or missing dates go unnoticed. The Timeline view draws only each row's whole range.
+- **Outcome:** a Calendar view beside Table and Timeline, showing the expected dates of stages and component tracks status by status, with the same filters and the same editing as the other views.
+- **Settle first, with the User:** the span (month, quarter, or a choice); what one entry is (a status's range, a start and an end marker); how stages and components are told apart and filtered; whether dates are edited through the dates dialog only or also by dragging; how overdue and today read; the layout on a narrow screen and the keyboard and screen-reader equivalent.
+- **Decided by:** User (the view, as its own phase).
+
 ### 21. Website content
 
 - **Why:** the published documentation must describe the product as reviewed.
 - **Risk addressed:** wrong setup instructions (including the proxy block) and undocumented features.
-- **Outcome:** pages updated for diagram text, placement, anchors, peeking, navigation, group managers and history, MCP tools, toolsets and deployment; glossary terms; screenshots where a page needs them (project administration images show the earlier "Project groups" menu entry); the performance pages reviewed.
+- **Outcome:** pages updated for diagram text, placement, anchors, peeking, navigation, group managers and history, MCP tools, toolsets and deployment; glossary terms; screenshots where a page needs them (project administration images show the earlier "Project groups" menu entry; the Project status image shows one-line rows); the performance pages reviewed.
 
 ### S. Security review
 

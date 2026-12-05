@@ -395,6 +395,93 @@ export const LongText: Story = {
   },
 };
 
+/** The demo columns as two-line rows: Name spans both lines; Email sits over Joined, and Status over the button. */
+const LINE_COLUMNS: DirectoryColumn<DemoRow>[] = [
+  { key: "name", label: "Name", sortable: true, render: (row) => <CellText lines={2}>{row.name}</CellText> },
+  { key: "email", label: "Email", sortable: true, tier: { slot: 0, line: "upper" }, render: (row) => <CellText lines={2}>{row.email}</CellText> },
+  { key: "status", label: "Status", tier: { slot: 1, line: "upper" }, render: (row) => <Badge>{row.status === "active" ? "Active" : "Invited"}</Badge> },
+  { key: "joined", label: "Joined", sortable: true, tier: { slot: 0, line: "lower" }, render: (row) => row.joined },
+  { key: "actions", label: "Actions", tier: { slot: 1, line: "lower" }, render: (row) => <button className="btn" aria-label={`Edit ${row.id}`}>Edit</button> },
+];
+
+/**
+ * Columns with a `tier` make two-line rows: one `<tbody>` a record, each cell naming its header, and the selection box
+ * and the row link spanning both lines.
+ */
+export const TwoLineRows: Story = {
+  render: (args) => (
+    <DirectoryTable
+      {...args} columns={LINE_COLUMNS} rowHref={(row) => `/users/${row.id}`} onSort={fn()}
+      selection={{ selected: new Set(), onChange: fn(), label: (row) => `Select ${row.name}` }}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const table = canvas.getByRole("table");
+    await expect(table.querySelectorAll("tbody")).toHaveLength(3);
+    await expect(table.querySelectorAll("thead tr")).toHaveLength(2);
+    await expect(canvas.getAllByRole("checkbox", { name: /^Select Alex/ })[0].closest("td")).toHaveAttribute("rowspan", "2");
+    await expect(canvas.getByRole("link", { name: "Alex Morgan" }).closest("td")).toHaveAttribute("rowspan", "2");
+    const joined = canvas.getByRole("columnheader", { name: "Joined" });
+    const cell = canvas.getByText("2026-01-14").closest("td")!;
+    await expect(cell).toHaveAttribute("headers", joined.id);
+    await expect(cell).toHaveAttribute("data-label", "Joined");
+    await expect(Math.round(cell.getBoundingClientRect().left)).toBe(Math.round(canvas.getByText("alex@example.com").closest("td")!.getBoundingClientRect().left));
+  },
+};
+
+/** In less than 49rem of room the two-line rows stack as cards, each cell captioned with its column. */
+export const TwoLineRowsStackInANarrowRoom: Story = {
+  render: (args) => (
+    <div style={{ width: 500 }}>
+      <DirectoryTable
+        {...args} columns={LINE_COLUMNS} onSort={fn()}
+        stackedSort={{ onChange: fn(), defaultLabel: "Given order", defaultHelp: "Given order: as listed." }}
+      />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("columnheader")).not.toBeInTheDocument();
+    await expect(canvas.getByRole("combobox", { name: "Sort by" })).toHaveDisplayValue("Given order");
+    const cell = canvas.getByText("2026-01-14").closest("td")!;
+    await expect(getComputedStyle(cell).display).toBe("block");
+    await expect(getComputedStyle(cell, "::before").content).toBe('"Joined"');
+  },
+};
+
+/** With no slot holding two fields the rows are one line. */
+export const TiersWithOneFieldEachAreOneLine: Story = {
+  render: (args) => <DirectoryTable {...args} columns={LINE_COLUMNS.filter((c) => c.tier?.line !== "lower")} />,
+  play: async ({ canvasElement }) => {
+    const table = within(canvasElement).getByRole("table");
+    await expect(table.querySelectorAll("thead tr")).toHaveLength(1);
+    await expect(within(table).getAllByRole("row")).toHaveLength(4);
+  },
+};
+
+/** Long text in several cells of two-line rows does not change the shape of the table. */
+export const TwoLineRowsLongText: Story = {
+  render: (args) => (
+    <TextStress
+      width={820}
+      render={(long) => (
+        <DirectoryTable
+          {...args} columns={LINE_COLUMNS}
+          rows={[
+            { ...ROWS[0], name: stressText(long, ROWS[0].name), email: stressText(long, ROWS[0].email, "word") },
+            ROWS[1],
+            { ...ROWS[2], name: stressText(long, ROWS[2].name, "word"), email: stressText(long, ROWS[2].email, "summary") },
+          ]}
+        />
+      )}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await expectStressStable(canvasElement);
+  },
+};
+
 /**
  * A column with `minWidth` holds that floor and stays at the left edge when the table scrolls sideways (sortable or
  * plain header alike); a `hideBelow` column drops while the table has under 40rem of room and returns when it has more.

@@ -4129,6 +4129,26 @@ const en = {
       "The workflow this {component} follows for this {stage}. It can be changed only while the track is in an Open status and has no baseline of its own.",
     componentTrackOwner:
       "A user or group who may move this track, including into a locked status. A project manager always may.",
+    deliveryStageProgress:
+      "How far the {stage} is through its own workflow: the position of its current status, for example Step 2 of 5. Completed once the status is a Closed one.",
+    deliveryTrackProgress:
+      "How far this {component} is through the workflow it follows for this {stage}: the position of its current status, for example Step 2 of 5. Completed once the status is a Closed one.",
+    deliveryStageStatus:
+      "Where the {stage} is in its workflow now. A person who may move it chooses the next status here; others see it as text.",
+    deliveryTrackStatus:
+      "Where this {component} is in its workflow for this {stage} now. A person who may move it chooses the next status here; others see it as text.\nNot applicable: the {component} takes no part in this {stage}.",
+    deliveryCurrentDates:
+      "The expected start and end of the current status only. The calendar button beside them opens the dates of every status.\nOverdue: the current status is not Closed and its expected end has passed.",
+    deliveryStageExpected:
+      "When the whole {stage} is expected to run: the earliest expected start to the latest expected end of all the statuses in its workflow. Dates set for a {component} are not included. The calendar button beside them opens the dates of every status.",
+    deliveryTrackExpected:
+      "When this {component} is expected to work through the whole {stage}: the earliest expected start to the latest expected end of all the statuses in its workflow. The calendar button beside them opens the dates of every status.",
+    deliveryAllDates:
+      "Each status of the workflow with its expected start and end. The whole range runs from the earliest of these dates to the latest. Leave both dates of a status empty when it has no schedule. All changes are saved together.",
+    deliveryNoteCustomised:
+      "This {component} has its own saved settings for this {stage}, such as a status that has been moved, its own workflow or an owner. Otherwise it follows the {stage}'s workflow from the starting status.",
+    deliveryNotePreviousClosed:
+      "This {component} has reached a Closed status in the {stage} before this one. It is information only and does not restrict a move.",
     componentTrackNotApplicable:
       "The {component} takes no part in this {stage}, so its status does not change and the {stage}'s own lock applies to its {requirement}s.",
     phaseScheduleLeadDays:
@@ -5086,15 +5106,28 @@ const en = {
       "None of the rows shown has expected dates, so the timeline has nothing to draw. Set expected dates with the schedule button in the table view.",
     today: "Today",
     noDates: "No dates set",
+    noDatesMark: "—",
     notApplicable: "Not applicable",
     overdue: "Overdue",
     progressColumn: "Progress",
     progress: (done: number, total: number) => (done >= total ? "Completed" : `Step ${done + 1} of ${total}`),
-    expectedColumn: "Expected",
+    currentDatesColumn: "Current status dates",
+    wholeDatesColumn: "Whole {stage} dates",
+    defaultOrder: "{Project} order",
+    stageOrderHelp: "{Project} order: the order of the {stage}s set in {project} administration.",
+    trackOrderHelp: "{Project} order: the {component}s, then the {stage}s of each, in the order set in {project} administration.",
     expectedRange: (from: string, to: string) => `${from} – ${to}`,
     scheduleAria: (name: string, within: string) => (within ? `Set expected dates for ${name} in ${within}` : `Set expected dates for ${name}`),
+    scheduleWholeAria: (name: string, within: string) => (within ? `Set whole {stage} dates for ${name} in ${within}` : `Set whole {stage} dates for ${name}`),
     rowSummary: (name: string, within: string | null, phase: string, progress: string, dates: string | null, overdue: boolean) =>
       `${within ? `${name} in ${within}` : name}: ${phase}, ${progress}, ${dates ? `expected ${dates}` : "no dates set"}${overdue ? ", overdue" : ""}.`,
+  },
+  phaseDates: {
+    heading: "Expected dates by status",
+    stageTitle: (stage: string) => `Expected dates: ${stage}`,
+    trackTitle: (component: string, stage: string) => `Expected dates: ${component}, ${stage}`,
+    startAria: (status: string) => `Expected start of ${status}`,
+    endAria: (status: string) => `Expected end of ${status}`,
   },
   componentPhases: {
     heading: "{Component} statuses",
@@ -5130,7 +5163,6 @@ const en = {
     phaseColumn: "Status",
     stateColumn: "Notes",
     actionsColumn: "Actions",
-    noPhase: "None",
     tracksTable: "Component statuses by {stage}",
     loadFailed: "Could not load the component statuses.",
     nounSingular: "component status",
@@ -5245,6 +5277,7 @@ const en = {
     column: "{label}: the value in that column.",
     orderHelp: "Ascending: A to Z, lowest, earliest or oldest first.\nDescending: Z to A, highest, latest or newest first.",
     defaultNote: "The default order is {label}, ascending.",
+    stackedIntro: "How the rows are ordered while the table's headings are not shown.",
   },
   filters: {
     status: "Status",

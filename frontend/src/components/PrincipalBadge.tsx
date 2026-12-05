@@ -29,8 +29,11 @@ const ICON: Record<PrincipalType, typeof User> = { user: User, org_group: Users,
  *
  * @param principal The resolved principal from the API (`PrincipalOut`).
  * @param placeholder Shown when the field is empty.
+ * @param lines How many lines the name may take before it is cut (default 1); two where its column should give way.
  */
-export function PrincipalBadge({ principal, placeholder = "Unassigned" }: { principal: Principal | null | undefined; placeholder?: string }) {
+export function PrincipalBadge({
+  principal, placeholder = "Unassigned", lines,
+}: { principal: Principal | null | undefined; placeholder?: string; lines?: number }) {
   const allStrings = useStrings();
   const strings = allStrings.principalBadge;
   if (!principal) return <span className="text-muted">{placeholder}</span>;
@@ -48,7 +51,7 @@ export function PrincipalBadge({ principal, placeholder = "Unassigned" }: { prin
     <>
       {detail ? <Tooltip label={detail} style={{ flex: "none" }}>{icon}</Tooltip> : icon}
       {detail && <span className="sr-only">{detail}</span>}
-      <CellText detail={detail}>{principal.label}</CellText>
+      <CellText detail={detail} lines={lines}>{principal.label}</CellText>
       {principal.imported && <Badge tone="warning">{allStrings.importPeople.importedBadge}</Badge>}
       {principal.service && <ServiceBadge />}
       {principal.type !== "user" && !principal.exists && <Badge tone="muted">{strings.deleted}</Badge>}

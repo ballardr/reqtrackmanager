@@ -11,7 +11,7 @@ from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.models.enums import StagePhaseKind
 from app.models.stage_workflow import MAX_WORKFLOW_NAME_LENGTH
@@ -151,6 +151,29 @@ class PhasePlanSet(BaseModel):
     component_id: UUID | None = None
     expected_from: date | None = None
     expected_to: date | None = None
+
+
+class PhaseRange(BaseModel):
+    """The expected range of one status; both dates null clears it."""
+
+    phase_id: UUID
+    expected_from: date | None = None
+    expected_to: date | None = None
+
+
+class PhaseRangesSet(BaseModel):
+    """Set or clear the expected ranges of several statuses of one stage (`component_id` null) or of one component's track."""
+
+    component_id: UUID | None = None
+    ranges: list[PhaseRange] = Field(min_length=1, max_length=100)
+
+    @field_validator("ranges")
+    @classmethod
+    def _one_range_per_status(cls, ranges: list[PhaseRange]) -> list[PhaseRange]:
+        """Raises `ValueError` when a status is named twice, since only one of its ranges could be kept."""
+        if len({r.phase_id for r in ranges}) != len(ranges):
+            raise ValueError("Each status may be listed once.")
+        return ranges
 
 
 class PhasePlanOut(BaseModel):

@@ -93,8 +93,9 @@ The stages view is a status view, not a planning tool: anyone who can see the pr
 
 - the **Current status** it is in;
 - its **Progress**: the step it has reached in its workflow ("Step 2 of 5", with a small bar; "Completed" once it is in a Closed status);
-- the **Expected** range, from the earliest expected start to the latest expected end set in its status schedule, or **No dates set** (nothing is inferred for a row without dates);
-- an **Overdue** badge when the current status is not closed and its expected end is before your own day.
+- the **Current status dates**, the expected start and end of the status it is in now;
+- the **Whole stage dates** (for a component, its whole track through the stage), from the earliest expected start to the latest expected end of all the statuses in its workflow (a dash where no date is set: nothing is inferred);
+- an **Overdue** badge beside the current status dates when the status is not closed and its expected end is before your own day.
 
 A person who may change stages and statuses also sees a settings (gear) link on the page that opens **Project Admin → Stages and statuses**. A stage notification (a status overdue, a stage moved) opens this page.
 
@@ -103,13 +104,15 @@ A person who may change stages and statuses also sees a settings (gear) link on 
 | Stages and component tracks with their current status, progress and expected dates |
 | ![Project status page listing project stages and component tracks with progress, expected dates and an Overdue badge](../../static/img/screenshots/project-status.png) |
 
+In the table each row has two lines beside its name (and, under **By component**, its stage): **Progress** above **Owner**, the **Current status**, and the **Current status dates** above the **Whole stage dates**. The calendar button beside either set of dates opens the expected dates of every status of that stage or track, which are saved together. A component's notes, such as **Customised**, appear under its name with an explanation on each, and a track that does not apply shows **Not applicable** as its status. Every heading sorts, and the **(?)** beside a heading says what it covers. Where the table has too little room, each row is shown as a card, with **Sort by** and **Order** above the list.
+
 Two views of the same rows are offered and the choice is remembered for you: a **table** and a **timeline** (one bar per row on a shared date axis with today marked, the filled part showing progress and a thin line beneath the recorded start to completion). The table is the accessible alternative and carries the same information in words.
 
 Statuses are changed in place, by the same rules as in project administration:
 
 | Who | What they can do on the page |
 | --- | --- |
-| Project manager | Move a stage or any track; set the expected range of a stage's or a track's current status |
+| Project manager | Move a stage or any track; set the expected dates of every status of a stage or a track |
 | Track owner (not a manager) | Move their own track |
 | Any other member | Read only |
 

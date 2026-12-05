@@ -2983,6 +2983,145 @@ th.directory-table-floor {
   overflow-wrap: anywhere;
   vertical-align: top;
 }
+/* A two-line `DirectoryTable` (`directoryLines`): each record is a `<tbody>` of two rows, with the rule between records
+   only, and every field starts in a box one control high so the text of a line sits level with the controls beside it. */
+.directory-table--lines tr:not(:last-child) > :not([rowspan]) {
+  border-bottom: none;
+}
+.directory-table--lines tr:not(:last-child) > td:not([rowspan]) {
+  padding-bottom: var(--space-1);
+}
+.directory-table--lines tr:not(:first-child) > td {
+  padding-top: var(--space-1);
+}
+.directory-table--lines th {
+  vertical-align: top;
+}
+/* The identifying columns ahead of the two lines stand level with the middle of their record. */
+.directory-table--lines .directory-table-outer {
+  vertical-align: middle;
+}
+/* A faint broken rule between the two headings of one column, so they do not read as one heading. */
+.directory-table--lines thead tr:first-child > th:not([rowspan]):not(:only-child) {
+  border-bottom: 1px dashed var(--color-border);
+}
+.directory-table--lines .th-sort {
+  padding-block: var(--space-1);
+}
+.directory-table--lines th:not(:has(.th-sort)),
+.directory-table--lines td {
+  padding-inline: var(--space-3);
+}
+.directory-table--lines .th-sort {
+  padding-inline: var(--space-3);
+}
+.directory-table--lines .progress-meter {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+/* The current status's dates with their button: the dates keep one width, so the button stands in one place down the
+   rows, and only the overdue badge may wrap. */
+.delivery-current {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.delivery-current__pair {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+.delivery-current__range {
+  display: inline-block;
+  min-width: 11.5rem;
+}
+/* Floors for the delivery tables' text columns, so a short name keeps its words whole while a long one gives way. */
+.directory-line-field > .delivery-name {
+  min-width: 7rem;
+}
+.directory-line-field > .delivery-stage {
+  min-width: 5rem;
+}
+.directory-line-field > .delivery-owner {
+  min-width: 6.5rem;
+}
+.directory-line-field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  min-width: 0;
+  min-height: 2.25rem;
+}
+.directory-line-field > * {
+  min-width: 0;
+  max-width: 100%;
+}
+/* Values drawn under a cell's own (`DirectoryColumn.under`) start level with the row's lower line. */
+.directory-line-field + .directory-line-field {
+  margin-top: calc(2 * var(--space-1));
+}
+/* Sort by and Order for a table with no sort field of its own: only while the rows are stacked and the header hidden. */
+.row.directory-stacked-sort {
+  display: none;
+  align-items: flex-end;
+}
+/* The help of the stacked columns, on a line of its own under Sort by and Order. */
+.directory-stacked-help {
+  flex-basis: 100%;
+}
+@media (max-width: 720px) {
+  .row.directory-stacked-sort {
+    display: flex;
+  }
+}
+
+/* A two-line table also stacks its records as cards when its own room is too small for the columns, whatever the window's
+   width (a nav rail or a panel narrows it); the declarations are those of the stacked layout below 720px. */
+.directory-lines-room {
+  container-type: inline-size;
+}
+@container (max-width: 49rem) {
+  .directory-table--lines,
+  .directory-table--lines tbody,
+  .directory-table--lines th,
+  .directory-table--lines td,
+  .directory-table--lines tr {
+    display: block;
+  }
+  .directory-table--lines thead {
+    display: none;
+  }
+  .directory-table--lines tbody {
+    border-bottom: 1px solid var(--color-border);
+    padding: var(--space-3) 0;
+  }
+  .directory-table--lines tr > td {
+    border-bottom: none;
+    padding-block: 0.15rem;
+  }
+  .directory-table--lines td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--color-text-muted);
+  }
+  .directory-table--lines .directory-table-fixed {
+    width: auto;
+    min-width: 0;
+    max-width: none;
+  }
+  .directory-table--lines .directory-line-field {
+    min-height: 0;
+  }
+  .directory-lines-room > .row.directory-stacked-sort {
+    display: flex;
+  }
+}
+
 /* A table with `hideBelow` columns measures the room it is given (the list column, which the filter panel narrows),
    not the window's: under 40rem those columns drop so the Name column keeps its width. Below 720px every table
    stacks its cells as a card (above) and there is nothing to squeeze, so nothing drops there. */
@@ -3136,6 +3275,21 @@ th.directory-table-floor {
   tr {
     border-bottom: 1px solid var(--color-border);
     padding: var(--space-3) 0;
+  }
+  /* A two-line record is one card: the rule and the spacing belong to its `<tbody>`. */
+  .directory-table--lines tbody {
+    border-bottom: 1px solid var(--color-border);
+    padding: var(--space-3) 0;
+  }
+  .directory-table--lines tbody tr {
+    border-bottom: none;
+    padding: 0;
+  }
+  .directory-table--lines tr > td {
+    padding-block: 0.15rem;
+  }
+  .directory-line-field {
+    min-height: 0;
   }
 }
 

@@ -1393,15 +1393,43 @@ A control that appears on every row is found by its position, so it is in the sa
 
 | Rule | How |
 | --- | --- |
-| The row's icon controls (an expected-dates button, Edit) are the **last column**, never optional, with its own fixed width | `deliveryActionsColumn` (`components/deliveryColumns.tsx`) over `DirectoryColumn.fixedWidth`; the header text is for assistive technology only |
+| A button that edits one value stands beside that value, in a place of fixed width | The expected-dates button follows the current status's dates (`CurrentDatesCell`), which keep one width; a column that carries a row control cannot be hidden by a person who may use it |
+| A control for the row as a whole (Edit) is the **last column**, never optional, with its own fixed width | `deliveryActionsColumn` (`components/deliveryColumns.tsx`) over `DirectoryColumn.fixedWidth`; the header text is for assistive technology only |
 | A column that holds a control for a person who may not use it shows nothing, or text, never a disabled control | A row that has no action leaves its cell empty (a track that does not apply has no schedule button); the Actions column is absent when no row can have one |
 | A select down the rows has the column's width, not its options' | `fixedWidth` on the column and `InlineSelect fixedWidth="100%"` ([Pattern: selects](#pattern-selects)) |
-| Text beside a control never moves it | Put what varies in length (a range, a badge) in its own column; keep a date range on one line (`white-space: nowrap`) and let only the badge wrap |
-| Tables of the same kind share their column order and their cells | Stages and components: name, status, owner, progress, expected, notes, actions; the cells are `StatusCell` and `ExpectedCell` (`components/DeliveryCells.tsx`) |
+| Text beside a control never moves it | Give text that varies in length (a range) a box of one width before the control, or its own column; keep a date range on one line (`white-space: nowrap`) and let only a badge wrap |
+| Tables of the same kind share their arrangement and their cells | Stages and components on the Project status page share the [two-line rows](#pattern-two-line-rows) of `deliveryLines`; the cells are `StatusCell`, `CurrentDatesCell` and `ExpectedCell` (`components/DeliveryCells.tsx`) |
 | A timeline row's control has a slot of its own | `DeliveryTimeline` places `actions` in a fixed column at the end of the label, not after the badges |
 | An icon button has a tooltip, not a native `title` | `IconAction`, `ToggleButton` |
 
 A new table or list with a control on each row has a story with rows whose text differs in length and asserts that the controls share one horizontal position and the selects one width, and a `LongText` variant ([Pattern: long text in a grid or table](#pattern-long-text-in-a-grid-or-table)).
+
+## Pattern: two-line rows
+
+A list whose fields do not fit one line keeps its identifying columns on the outside and sets the rest on two lines beside them. It is a `DirectoryTable` variant, never a hand-built row.
+
+```mermaid
+flowchart LR
+    O["Outer cells<br/>Component with its badges,<br/>Stage"] --- A["Progress<br/>Owner"]
+    A --- B["Current status<br/>(both lines)"]
+    B --- C["Current status dates and button<br/>Whole stage dates and button"]
+```
+
+| Rule | How |
+| --- | --- |
+| A column names its place | `tier: { slot, line: "upper" \| "lower" }`; a column without one spans both lines. Columns of one slot share a table column |
+| A few short marks belong under a name | `under: "<key of the outer column>"`: badges in that column's cell, with no heading and no sort; each badge explains itself in a tooltip. A row with none draws nothing |
+| The header mirrors the rows, and every label sorts | Two header rows from the same columns, each label its own `SortableHeader` |
+| A hidden field leaves no gap | Its partner spans both lines from the top; a slot with neither field takes no column. A column never changes slot because another is hidden |
+| The two headings of a column read as two | A broken rule between the upper and lower heading |
+| Identifying columns stand level with the middle of their record | The columns without a `tier` ahead of the two lines; tiered fields and a trailing controls column start at the top |
+| A heading that needs explaining says so | `help` on the column: a `(?)` beside the heading, repeated above the cards when the header is hidden. Say what the value covers, not only what it is called |
+| Each record reads as one | One `<tbody>` per record, the rule between records only; each cell names its header (`headers`) |
+| The table never scrolls sideways to show a field | Under 49rem of its own room the records stack as cards with a caption on each field, whatever the window's width |
+| Sorting stays available without the header | A table whose list has no Sort by field passes `stackedSort`: **Sort by** and **Order** appear above the stacked cards only, with the list's own order ("Project order") first |
+| Short names keep their words whole | Text columns have a floor width; a long value is cut by `CellText` or `PrincipalBadge lines={2}` |
+
+A story of a two-line table asserts the pairs share a left edge, a hidden field's partner spans both lines, and `expectStressStable` at a wide width and at the narrowest width the table is drawn.
 
 ## Pattern: text beside controls
 

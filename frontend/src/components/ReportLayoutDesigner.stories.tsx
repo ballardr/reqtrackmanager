@@ -487,7 +487,8 @@ export const BlocksWithProblemsCannotBeSavedAndShowThemInTheInspector: Story = {
     const heading = await setHeadingText(canvasElement, "");
     await expect(await canvas.findByText("1 problem to fix", undefined, { timeout: TEXT_CHECKED_MS })).toBeInTheDocument();
     await waitFor(() => expect(heading.getIcon(Blockly.icons.IconType.WARNING)).toBeTruthy());
-    Blockly.common.setSelected(heading);
+    // The inspector still shows the heading. Selecting it again would deliver its event on a later frame, which would
+    // bring the Block tab back over a tab clicked in the meantime.
     await expect(await canvas.findByText("Must not be empty.")).toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: "Save new version" })).toBeDisabled();
     await userEvent.click(canvas.getByRole("tab", { name: "Preview" }));
