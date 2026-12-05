@@ -144,7 +144,9 @@ test.describe("stage review deadlines and completion", () => {
       await page.goto(`/projects/${projectId}/stage-phases`);
       await page.getByRole("group", { name: `Review of ${stageName}` }).getByRole("button", { name: "Approve", exact: true }).click();
       await expect(page.getByText(/review recorded/i).first()).toBeVisible();
-      await expect(phasePicker().locator("option:checked")).toHaveText("Review");
+      // The stakeholder cannot move the stage, so the status is text, not a picker.
+      await expect(phasePicker()).toHaveCount(0);
+      await expect(page.getByRole("table", { name: "Status by stage" }).getByRole("row", { name: new RegExp(stageName) })).toContainText("Review");
     });
 
     await test.step("PM approves the stage, which locks its requirements and writes a baseline", async () => {

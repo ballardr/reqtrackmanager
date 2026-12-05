@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, within } from "storybook/test";
+import { expect, fn, screen, userEvent, within } from "storybook/test";
 
 import { InlineSelect, LabeledSelect } from "./LabeledSelect";
 import { MultiSelectDropdown } from "./MultiSelectDropdown";
@@ -58,6 +58,39 @@ export const AutoWidthTakesTheWidthOfItsOptions: Story = {
     const canvas = within(canvasElement);
     const select = canvas.getByLabelText("Mode");
     await expect(select.getBoundingClientRect().width).toBeLessThan(canvasElement.getBoundingClientRect().width / 2);
+  },
+};
+
+/**
+ * Selects repeated down rows take their width from `fixedWidth`, not from their options: a short and a long choice are the
+ * same width, and the tooltip with the full text appears only on the one that is cut off.
+ */
+export const FixedWidthSelectsShareOneWidth: Story = {
+  render: () => (
+    <div className="stack" style={{ width: 400 }}>
+      <InlineSelect ariaLabel="Short" value="a" placeholder={null} fixedWidth="10rem" onChange={() => {}} options={[{ value: "a", label: "Go" }]} />
+      <InlineSelect
+        ariaLabel="Long" value="a" placeholder={null} fixedWidth="10rem" onChange={() => {}}
+        options={[{ value: "a", label: "Waiting for the external supplier to confirm the delivery schedule" }]}
+      />
+      <LabeledSelect
+        helpNotNeeded label="Labelled" value="a" placeholder={null} fixedWidth="10rem" onChange={() => {}}
+        options={[{ value: "a", label: "Waiting for the external supplier to confirm" }]}
+      />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const short = canvas.getByRole("combobox", { name: "Short" });
+    const long = canvas.getByRole("combobox", { name: "Long" });
+    await expect(Math.round(short.getBoundingClientRect().width)).toBe(160);
+    await expect(Math.round(long.getBoundingClientRect().width)).toBe(160);
+    await expect(Math.round(canvas.getByRole("combobox", { name: "Labelled" }).getBoundingClientRect().width)).toBe(160);
+    await userEvent.hover(short);
+    await expect(screen.queryByText("Go", { selector: ".tooltip-bubble, .tooltip-bubble *" })).not.toBeInTheDocument();
+    await userEvent.unhover(short);
+    await userEvent.hover(long);
+    await expect(await screen.findByText(/Waiting for the external supplier to confirm the delivery schedule/, { selector: ".tooltip-bubble, .tooltip-bubble *" })).toBeInTheDocument();
   },
 };
 

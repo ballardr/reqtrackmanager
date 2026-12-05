@@ -41,7 +41,8 @@ test.describe("stage statuses page", () => {
     await page.goto(`/projects/${project.projectId}/stage-phases`);
     await expect(page.getByRole("heading", { name: "Project status" })).toBeVisible();
     await expect(page.getByRole("combobox", { name: new RegExp(`^Status of ${first.name} in `) }).first()).toBeEnabled();
-    await expect(page.getByRole("combobox", { name: new RegExp(`^Status of ${second.name} in `) }).first()).toBeDisabled();
+    // A track the person may not move shows its status as text, with no picker.
+    await expect(page.getByRole("combobox", { name: new RegExp(`^Status of ${second.name} in `) })).toHaveCount(0);
 
     const picker = page.getByRole("combobox", { name: `Status of ${first.name} in ${stages[0].name}` });
     await picker.selectOption({ label: "Review" });

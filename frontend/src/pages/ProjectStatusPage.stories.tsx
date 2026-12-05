@@ -169,13 +169,14 @@ export const AManagerSetsTheStageDates: Story = {
   },
 };
 
-/** Without the manager role a stage cannot be moved or scheduled from the page. */
+/** Without the manager role a stage's status is text, and it cannot be moved or scheduled from the page. */
 export const AMemberCannotScheduleAStage: Story = {
   decorators: at(),
   beforeEach: () => mockReads({ plans: SCHEDULED, stages: [buildStage({ id: "s1", name: "Design", can_lock: false })] }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole("combobox", { name: "Status of Design" })).toBeDisabled();
+    await expect(await canvas.findByText("Design")).toBeInTheDocument();
+    await expect(canvas.queryByRole("combobox", { name: "Status of Design" })).not.toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: /Set expected dates/ })).not.toBeInTheDocument();
   },
 };

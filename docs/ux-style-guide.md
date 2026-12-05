@@ -1364,11 +1364,13 @@ One component per place a single-choice select appears; a `<select>` is never wr
 | --- | --- | --- |
 | A narrowing filter in a filter panel | `FilterSelect` (`components/FilterSelect.tsx`) | Caption (`label`, optional `help`), `allLabel` for the entry that clears the filter, `options`. The select is named by its caption. |
 | A field in a form | `LabeledSelect` | Caption, `help` or `helpNotNeeded`, `required`. |
-| A control in a row of other controls with no caption | `InlineSelect` | `ariaLabel` is required; `autoWidth`, `maxWidth`, per-option `disabled` and `group` (an `<optgroup>`) are supported. |
+| A control in a row of other controls with no caption | `InlineSelect` | `ariaLabel` is required; `autoWidth`, `fixedWidth`, `maxWidth`, per-option `disabled` and `group` (an `<optgroup>`) are supported. |
 
 - **Typed to the enum.** `value` and `onChange` take the option values' type, so a status filter is `RequirementStatus | ""`, not `string`; `labelOptions(REQUIREMENT_STATUS_LABEL)` (`utils/labelOptions.ts`) builds the options from the existing label map (Principle 12), never from the raw enum string.
 - **"All" is `""`.** `allLabel` shows the leading entry; a select that always holds a value (a model switcher) omits it, and `InlineSelect` passes `placeholder={null}`.
 - **Explanation goes in `help`**, one line per option ([Pattern: explain in help](#pattern-explain-in-help-not-in-the-layout)); with `help` the caption and select are siblings, so the select names itself with `aria-label`, which the components set.
+- **A select repeated down rows has one width: `fixedWidth`, never `autoWidth`.** `autoWidth` sizes a select to its own longest option, so rows whose options differ (a status picker in a workflow of short names beside one of long names, an approval choice whose wording depends on the record type) come out in different widths down one column. A select that repeats (a table column, a stack of settings, a list of ports) takes `fixedWidth` (a CSS length; `"100%"` in a table cell whose column has `DirectoryColumn.fixedWidth`): a chosen text too long for it is cut off, with the full text in a tooltip only while it is cut off (`useIsSelectClipped`) and in the open list always. `autoWidth` stays for a select that appears once. Reason: a column of unequal dropdowns is hard to scan, and a width that depends on text changes when the text does.
+- **A person who may not change the value sees text, not a dropdown.** A disabled select that is only ever disabled is an item the person cannot use ("no permission, no item"). Draw the value as text in the same place and at the height of the select (`.delivery-status-text`, `StatusCell`); keep the select while a change is running and where it explains why an option is unavailable.
 - **Checked** by `scripts/check_select_components.py` (pinned by `backend/tests/test_select_components.py`, empty baseline): a raw `<select` outside `FilterSelect.tsx` and `LabeledSelect.tsx` fails. Stories are excluded.
 - Reason: every select then has the same caption, "All" entry, accessible name and chevron, and a change to one (for example a new keyboard behaviour) reaches all of them.
 
@@ -1383,6 +1385,22 @@ Every single-value `<select className="input">` draws **one chevron, in one plac
 - **A custom dropdown matches.** A new dropdown built from a button shows `ChevronDown` at size 14 at the trigger's right padding, never nearer to the edge.
 - **A multi-line select** (`multiple`, `size`) has no chevron and keeps its native look.
 - **Checked** by the `LabeledSelect` story `SelectChevronsLineUpWithTheCustomDropdown`, which compares the select's chevron gap with the dropdown's.
+
+## Pattern: controls repeated down a table
+
+A control that appears on every row is found by its position, so it is in the same place and the same size on every row, at any window width and whatever the row's text says (the delivery status tables, `StagePlanTable` and `ComponentTracksList`, are the reference).
+
+| Rule | How |
+| --- | --- |
+| The row's icon controls (an expected-dates button, Edit) are the **last column**, never optional, with its own fixed width | `deliveryActionsColumn` (`components/deliveryColumns.tsx`) over `DirectoryColumn.fixedWidth`; the header text is for assistive technology only |
+| A column that holds a control for a person who may not use it shows nothing, or text, never a disabled control | A row that has no action leaves its cell empty (a track that does not apply has no schedule button); the Actions column is absent when no row can have one |
+| A select down the rows has the column's width, not its options' | `fixedWidth` on the column and `InlineSelect fixedWidth="100%"` ([Pattern: selects](#pattern-selects)) |
+| Text beside a control never moves it | Put what varies in length (a range, a badge) in its own column; keep a date range on one line (`white-space: nowrap`) and let only the badge wrap |
+| Tables of the same kind share their column order and their cells | Stages and components: name, status, owner, progress, expected, notes, actions; the cells are `StatusCell` and `ExpectedCell` (`components/DeliveryCells.tsx`) |
+| A timeline row's control has a slot of its own | `DeliveryTimeline` places `actions` in a fixed column at the end of the label, not after the badges |
+| An icon button has a tooltip, not a native `title` | `IconAction`, `ToggleButton` |
+
+A new table or list with a control on each row has a story with rows whose text differs in length and asserts that the controls share one horizontal position and the selects one width, and a `LongText` variant ([Pattern: long text in a grid or table](#pattern-long-text-in-a-grid-or-table)).
 
 ## Pattern: text beside controls
 

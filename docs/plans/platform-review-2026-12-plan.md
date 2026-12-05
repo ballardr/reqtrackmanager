@@ -6,7 +6,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 
 ## Status / Resume Here
 
-22 / 28 phases complete.
+23 / 28 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
@@ -32,7 +32,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 | 16 | Diagrams: peek panel | | [x] |
 | 17 | Navigation: back links, project trail, switchers | | [x] |
 | 18 | Wording: a workflow "phase" becomes "status" | Done before phases 7 and 9 | [x] |
-| 19 | Delivery status: row controls keep their place and width | The calendar button moves and the dropdowns differ in width from row to row | [ ] |
+| 19 | Delivery status: row controls keep their place and width | The calendar button moves and the dropdowns differ in width from row to row | [x] |
 | 20 | MCP verification with an AI client | Every new or changed tool | [ ] |
 | R | Review: all changes together | The User reviews phases 1 to 20 as one result | [ ] |
 | 21 | Website content | After the review | [ ] |
@@ -502,6 +502,8 @@ flowchart TB
   - Without the right to move it, show the status as text, aligned with the pickers (D32). The picker stays while a move is running, and where it explains why an option is unavailable.
   - Apply the same to every other `InlineSelect` repeated down rows (approval separation at both levels, people import, ports), and record the rule in the style guide's select pattern.
 - **Tests:** `LongText` stories with `expectStressStable` for both tables, with mixed date states; a story asserting the buttons share one horizontal position and the pickers one width, with workflows of different status names; no picker for a person who cannot move; Playwright at a narrow width.
+
+- **Built:** `DeliveryCells.tsx` (`StatusCell`, `ExpectedCell`, `ScheduleAction`) and `deliveryColumns.tsx` (`deliveryActionsColumn`, `DELIVERY_STATUS_WIDTH`); `DirectoryColumn.fixedWidth`; `fixedWidth` on `InlineSelect` and `LabeledSelect` with a tooltip only while the text is cut off (`useIsSelectClipped`), applied to the approval separation, people import and port selects; the timeline's button in its own slot; the view buttons are `ToggleButton`s. The Notes column stays before Actions. See `docs/decisions.md`, "Platform review December 2026, Phase 19" and the style guide's "Pattern: controls repeated down a table".
 
 ### 20. MCP verification with an AI client
 

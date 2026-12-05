@@ -91,7 +91,7 @@ export function ImportPeopleStep({
               </td>
               <td>
                 <InlineSelect
-                  ariaLabel={text.choiceLabel(p.display_name)} placeholder={null} autoWidth
+                  ariaLabel={text.choiceLabel(p.display_name)} placeholder={null} fixedWidth="16rem"
                   value={choices.mapping[p.email] ?? AUTOMATIC} onChange={(v) => choose(p.email, v)} options={options}
                 />
               </td>

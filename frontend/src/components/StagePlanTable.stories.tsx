@@ -3,6 +3,8 @@ import { expect, fn, screen, spyOn, userEvent, waitFor, within } from "storybook
 
 import { api } from "../api/client";
 import { expectHeaderSorts } from "../testing/sortHelpers";
+import { expectStressStable, stressText } from "../testing/stressFixtures";
+import { TextStress } from "../testing/TextStress";
 import { buildPhasePlan, buildStage, buildStageWorkflow, buildUser, withAuth, withStatefulAuth, withToast } from "../testing/storybook-helpers";
 import { StagePlanTable } from "./StagePlanTable";
 
@@ -58,13 +60,29 @@ export const SaysWhenAMoveIsRunning: Story = {
   },
 };
 
-/** Without the manager role the picker is unavailable and no schedule button is offered. */
+/** Without the manager role the status is text, not a picker, and no schedule button or Actions column is offered. */
 export const ReadOnlyForAMember: Story = {
   args: { canManage: false, stages: [buildStage({ id: "s1", name: "Design", can_lock: false })] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("combobox", { name: "Status of Design" })).toBeDisabled();
+    await expect(canvas.queryByRole("combobox", { name: "Status of Design" })).not.toBeInTheDocument();
+    await expect(canvas.getByText("Scoping")).toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: /Set expected dates/ })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("columnheader", { name: "Actions" })).not.toBeInTheDocument();
+  },
+};
+
+/** A stage's status as text lines up with the pickers of the stages above and below it, at the same height. */
+export const TextStatusLinesUpWithThePickers: Story = {
+  args: { stages: [buildStage({ id: "s1", name: "Design", can_lock: true }), buildStage({ id: "s2", name: "Build", sort_order: 1, can_lock: false })], canManage: false },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const picker = canvas.getByRole("combobox", { name: "Status of Design" });
+    const text = canvasElement.querySelector<HTMLElement>(".delivery-status-text .cell-text")!;
+    const field = picker.getBoundingClientRect();
+    const words = text.getBoundingClientRect();
+    await expect(Math.round(words.left)).toBe(Math.round(field.left + 1 + 0.6 * 16));
+    await expect(Math.round(picker.getBoundingClientRect().height)).toBe(Math.round(text.closest<HTMLElement>(".delivery-status-text")!.getBoundingClientRect().height));
   },
 };
 
@@ -138,5 +156,69 @@ export const ATurnedOffPhaseIsUnavailable: Story = {
     const off = within(picker).getByRole("option", { name: "Review (turned off in this project)" });
     await expect(off).toBeDisabled();
     await expect(within(picker).getByRole("option", { name: "Approved" })).toBeEnabled();
+  },
+};
+
+const SHORT_WORKFLOW = buildStageWorkflow({
+  id: "workflow-2", name: "Short",
+  phases: [{ id: "short-a", name: "Go", kind: "open", sort_order: 0 }, { id: "short-b", name: "Done", kind: "closed", sort_order: 1 }],
+});
+
+/** The schedule buttons share one position and the status pickers one width, whatever the dates and the workflow's status names say. */
+export const ControlsKeepTheirPlaceOnEveryRow: Story = {
+  args: {
+    stages: [DESIGN, BUILD, buildStage({ id: "s3", name: "Test", sort_order: 2, can_lock: true, workflow_id: "workflow-2", phase_id: "short-a", phase_name: "Go" })],
+    workflows: [buildStageWorkflow(), SHORT_WORKFLOW],
+    plans: [
+      buildPhasePlan({ stage_id: "s1", component_id: null, phase_id: "phase-scoping", expected_from: "2020-01-01", expected_to: "2020-02-01" }),
+      buildPhasePlan({ stage_id: "s3", component_id: null, phase_id: "short-a", expected_from: "2099-01-01", expected_to: "2099-02-01" }),
+    ],
+    onSchedule: fn(),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const buttons = canvas.getAllByRole("button", { name: /^Set expected dates for/ });
+    await expect(buttons).toHaveLength(3);
+    await expect(new Set(buttons.map((b) => Math.round(b.getBoundingClientRect().left))).size).toBe(1);
+    const pickers = canvas.getAllByRole("combobox", { name: /^Status of/ });
+    await expect(new Set(pickers.map((p) => Math.round(p.getBoundingClientRect().width))).size).toBe(1);
+    await expect(within(canvas.getByRole("table")).getAllByRole("columnheader").map((h) => h.textContent))
+      .toEqual(["Stage", "Current status", "Owner", "Progress", "Expected", "Actions"]);
+  },
+};
+
+/** The timeline view's buttons share one position too, whatever badges the label holds. */
+export const TimelineButtonsKeepTheirPlace: Story = {
+  args: { ...ControlsKeepTheirPlaceOnEveryRow.args, view: "timeline" },
+  play: async ({ canvasElement }) => {
+    const buttons = within(canvasElement).getAllByRole("button", { name: /^Set expected dates for/ });
+    await expect(buttons).toHaveLength(3);
+    await expect(new Set(buttons.map((b) => Math.round(b.getBoundingClientRect().left))).size).toBe(1);
+  },
+};
+
+/** Long stage and status names and mixed dates in several rows do not change the shape of the table. */
+export const LongText: Story = {
+  args: { onSchedule: fn() },
+  render: (args) => (
+    <TextStress
+      width={1000}
+      render={(long) => {
+        const status = stressText(long, "Scoping");
+        return (
+          <StagePlanTable
+            {...args}
+            stages={[
+              buildStage({ id: "s1", name: stressText(long, "Design"), can_lock: true, phase_name: status }),
+              buildStage({ id: "s2", name: stressText(long, "Build", "word"), sort_order: 1, can_lock: true, phase_name: status }),
+            ]}
+            workflows={[buildStageWorkflow({ phases: [{ id: "phase-scoping", name: status, kind: "open", sort_order: 0 }, { id: "phase-completed", name: "Completed", kind: "closed", sort_order: 1 }] })]}
+          />
+        );
+      }}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await expectStressStable(canvasElement);
   },
 };

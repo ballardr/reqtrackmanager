@@ -2,6 +2,8 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 
 import { expectHeaderSorts, expectHeaderOrdersText } from "../testing/sortHelpers";
+import { expectStressStable, stressText } from "../testing/stressFixtures";
+import { TextStress } from "../testing/TextStress";
 import {
   buildComponent, buildComponentPhases, buildComponentTrack, buildPhasePlan, buildStage, buildStageWorkflow, buildUser, withAuth,
   withStatefulAuth, withToast,
@@ -34,12 +36,13 @@ export default meta;
 
 type Story = StoryObj<typeof ComponentTracksList>;
 
-/** A picker for every track, disabled where the person may not move it. */
+/** A picker for every track the person may move; a track they may not move shows its status as text, with no picker. */
 export const PickersFollowWhoMayMove: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("combobox", { name: "Status of Software in Release 1" })).toBeEnabled();
-    await expect(canvas.getByRole("combobox", { name: "Status of Hardware in Release 1" })).toBeDisabled();
+    await expect(canvas.queryByRole("combobox", { name: "Status of Hardware in Release 1" })).not.toBeInTheDocument();
+    await expect(canvas.getAllByText("Scoping").length).toBeGreaterThan(0);
     await expect(canvas.getByText("Not applicable")).toBeInTheDocument();
   },
 };
@@ -105,7 +108,7 @@ export const ProgressDatesAndOverdue: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const columnHeaders = within(canvas.getByRole("table")).getAllByRole("columnheader").map((h) => h.textContent);
-    await expect(columnHeaders).toEqual(["Component", "Stage", "Current status", "Progress", "Expected", "Owner", "Notes"]);
+    await expect(columnHeaders).toEqual(["Component", "Stage", "Current status", "Owner", "Progress", "Expected", "Notes"]);
     await expect(canvas.getAllByText("Step 1 of 5").length).toBeGreaterThan(0);
     await expect(canvas.getByText("Overdue")).toBeInTheDocument();
     await expect(canvas.getAllByText("No dates set").length).toBeGreaterThan(0);
@@ -178,5 +181,118 @@ export const AnUnavailablePhaseIsNotChoosable: Story = {
     const picker = within(canvasElement).getByRole("combobox", { name: "Status of Software in Release 1" });
     await expect(within(picker).getByRole("option", { name: "Review (turned off in this project)" })).toBeDisabled();
     await expect(within(picker).getByRole("option", { name: "Completed" })).toBeEnabled();
+  },
+};
+
+/** A second workflow whose status names are short, so a row's picker would be narrower if its options set the width. */
+const SHORT_WORKFLOW = buildStageWorkflow({
+  id: "workflow-2", name: "Short",
+  phases: [{ id: "short-a", name: "Go", kind: "open", sort_order: 0 }, { id: "short-b", name: "Done", kind: "closed", sort_order: 1 }],
+});
+/** A workflow with a very long status name. */
+const LONG_WORKFLOW = buildStageWorkflow({
+  id: "workflow-3", name: "Long",
+  phases: [
+    { id: "long-a", name: "Waiting for the external supplier to confirm the delivery schedule", kind: "open", sort_order: 0 },
+    { id: "long-b", name: "Done", kind: "closed", sort_order: 1 },
+  ],
+});
+const MIXED_TRACKS = [
+  buildComponentTrack({ component_id: "c1", stage_id: "s1", can_move: true }),
+  buildComponentTrack({ component_id: "c1", stage_id: "s2", can_move: true, workflow_id: "workflow-2", workflow_name: "Short", phase_id: "short-a", phase_name: "Go" }),
+  buildComponentTrack({
+    component_id: "c2", stage_id: "s1", can_move: true, workflow_id: "workflow-3", workflow_name: "Long", phase_id: "long-a",
+    phase_name: "Waiting for the external supplier to confirm the delivery schedule",
+  }),
+  buildComponentTrack({ component_id: "c2", stage_id: "s2", can_move: true, not_applicable: true }),
+];
+/** One row with a range, one overdue, one with none, so the expected cells differ in length and badges. */
+const MIXED_PLANS = [
+  buildPhasePlan({ stage_id: "s1", component_id: "c1", phase_id: "phase-scoping", expected_from: "2099-01-01", expected_to: "2099-02-01" }),
+  buildPhasePlan({ stage_id: "s2", component_id: "c1", phase_id: "short-a", expected_from: "2020-01-01", expected_to: "2020-02-01" }),
+];
+
+/** The expected-dates buttons share one position and the status pickers one width, whatever the dates and the status names say. */
+export const ControlsKeepTheirPlaceOnEveryRow: Story = {
+  args: {
+    state: buildComponentPhases({ tracks: MIXED_TRACKS }), workflows: [buildStageWorkflow(), SHORT_WORKFLOW, LONG_WORKFLOW],
+    plans: MIXED_PLANS, onSchedule: fn(),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const buttons = canvas.getAllByRole("button", { name: /^Set expected dates for/ });
+    await expect(buttons).toHaveLength(3);
+    const lefts = buttons.map((b) => Math.round(b.getBoundingClientRect().left));
+    await expect(new Set(lefts).size).toBe(1);
+    const pickers = canvas.getAllByRole("combobox", { name: /^Status of/ });
+    await expect(pickers).toHaveLength(3);
+    const widths = pickers.map((p) => Math.round(p.getBoundingClientRect().width));
+    await expect(new Set(widths).size).toBe(1);
+    await expect(canvas.getByText("Overdue")).toBeInTheDocument();
+    await expect(canvas.getAllByText("No dates set").length).toBeGreaterThan(0);
+    const table = canvas.getByRole("table");
+    await expect(within(table).getAllByRole("columnheader").slice(-1)[0]).toHaveTextContent("Actions");
+  },
+};
+
+/** The same holds in a narrow list column: the table scrolls sideways rather than moving a control or resizing a picker. */
+export const ControlsKeepTheirPlaceWhenNarrow: Story = {
+  ...ControlsKeepTheirPlaceOnEveryRow,
+  decorators: [(Story) => <div style={{ width: 560 }}><Story /></div>],
+};
+
+/** The long status name is cut off in its picker, with the whole name in the tooltip while it is cut and in the open list. */
+export const ALongStatusNameIsCutOffWithATooltip: Story = {
+  args: { state: buildComponentPhases({ tracks: MIXED_TRACKS }), workflows: [buildStageWorkflow(), SHORT_WORKFLOW, LONG_WORKFLOW] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const picker = canvas.getByRole("combobox", { name: "Status of Hardware in Release 1" });
+    await userEvent.hover(picker);
+    await expect(await screen.findByText("Waiting for the external supplier to confirm the delivery schedule", { selector: ".tooltip-bubble, .tooltip-bubble *" })).toBeInTheDocument();
+    await expect(within(picker).getByRole("option", { name: "Waiting for the external supplier to confirm the delivery schedule" })).toBeInTheDocument();
+    const short = canvas.getByRole("combobox", { name: "Status of Software in Release 2" });
+    await userEvent.unhover(picker);
+    await userEvent.hover(short);
+    await expect(screen.queryByText("Go", { selector: ".tooltip-bubble, .tooltip-bubble *" })).not.toBeInTheDocument();
+  },
+};
+
+/** A person who may not set dates sees no schedule button and no Actions column. */
+export const NoActionsColumnWithoutAnActionToOffer: Story = {
+  args: { plans: MIXED_PLANS },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("columnheader", { name: "Actions" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: /^Set expected dates for/ })).not.toBeInTheDocument();
+  },
+};
+
+/** Long component, stage and status names and mixed dates in several rows do not change the shape of the table. */
+export const LongText: Story = {
+  args: { plans: MIXED_PLANS, onSchedule: fn(), onEdit: fn() },
+  render: (args) => (
+    <TextStress
+      width={1100}
+      render={(long) => {
+        const status = stressText(long, "Scoping", "name");
+        const workflow = buildStageWorkflow({
+          phases: [{ id: "phase-scoping", name: status, kind: "open", sort_order: 0 }, { id: "phase-completed", name: "Completed", kind: "closed", sort_order: 1 }],
+        });
+        const track = (component: string, stage: string, overrides = {}) =>
+          buildComponentTrack({ component_id: component, stage_id: stage, can_move: true, phase_name: status, ...overrides });
+        return (
+          <ComponentTracksList
+            {...args}
+            components={[buildComponent({ id: "c1", name: stressText(long, "Software") }), buildComponent({ id: "c2", name: stressText(long, "Hardware", "word"), sort_order: 1 })]}
+            stages={[buildStage({ id: "s1", name: stressText(long, "Release 1") }), buildStage({ id: "s2", name: stressText(long, "Release 2", "word"), sort_order: 1 })]}
+            state={buildComponentPhases({ tracks: [track("c1", "s1"), track("c1", "s2", { can_move: false }), track("c2", "s1"), track("c2", "s2", { not_applicable: true })] })}
+            workflows={[workflow]}
+          />
+        );
+      }}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await expectStressStable(canvasElement);
   },
 };

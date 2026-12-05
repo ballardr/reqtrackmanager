@@ -8,6 +8,7 @@
  * - Each row's expected range is an outlined bar filled by progress (workflow phases completed), with the recorded
  *   actual range as a thin solid line beneath; a row with no dates shows "No dates set" and no bar (nothing is
  *   inferred). Month ticks and today come from `utils/deliveryPlan.timelineBounds`.
+ * - A row's control (`actions`) has a slot of its own at the end of the label, so it is in the same place whatever the badges say.
  * - Each row has a one-sentence accessible name (phase, progress, dates, overdue); the bars are decorative. Plain
  *   CSS positioning, no chart library; an overdue row carries a text badge and icon, so colour is never the only cue.
  */
@@ -81,16 +82,16 @@ export function DeliveryTimeline({
         const actualEnd = row.actualTo ?? today;
         return (
           <div key={row.key} className="delivery-timeline-row" role="listitem">
-            <div className="delivery-timeline-label">
-              <span>
+            <div className={`delivery-timeline-label${actions ? " delivery-timeline-label--actions" : ""}`}>
+              <span className="delivery-timeline-label__title">
                 <strong>{item.title}</strong>
                 {item.subtitle && <span className="text-muted"> · {item.subtitle}</span>}
               </span>
-              <span className="row" style={{ gap: "var(--space-2)" }}>
+              <span className="row delivery-timeline-label__badges" style={{ gap: "var(--space-2)" }}>
                 {row.notApplicable ? <Badge>{t.notApplicable}</Badge> : <Badge tone={row.completed ? "accent" : "info"}>{row.phaseName}</Badge>}
                 {row.overdue && <Badge tone="danger"><TriangleAlert aria-hidden="true" size={12} /> {t.overdue}</Badge>}
-                {actions?.(item)}
               </span>
+              {actions && <span className="delivery-timeline-label__actions">{actions(item)}</span>}
               <span className="sr-only">
                 {t.rowSummary(
                   item.title, item.subtitle ?? null, row.phaseName, t.progress(row.completedPhases, row.totalPhases),

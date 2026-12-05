@@ -13,11 +13,12 @@
  * and be chosen by the person (`optional`, `defaultHidden`: see `useOptionalColumns`, which filters the columns
  * before they reach this table). Below 720px the rows stack as cards and each cell after the first is captioned with its
  * column's text label (`data-label`), since the header row is hidden. `rowAccent` draws the record type's accent stripe on each row. `alignTop` starts
- * every cell at the top of its row, for a table whose cells hold several lines each. Excluded: a search box (`FilterPanel`'s own), `.side-grid` wrapping, an add slot and
+ * every cell at the top of its row, for a table whose cells hold several lines each. `fixedWidth` gives a column of controls
+ * one width on every row. Excluded: a search box (`FilterPanel`'s own), `.side-grid` wrapping, an add slot and
  * any fetch or mutate logic.
  */
 import { useEffect, useRef } from "react";
-import type { JSX, ReactNode } from "react";
+import type { CSSProperties, JSX, ReactNode } from "react";
 import { Link } from "react-router-dom";
 
 import type { RecordReferencesApi } from "../api/externalReferences";
@@ -61,6 +62,10 @@ export interface DirectoryColumn<Row> {
    * it has no effect on a `sortable` column. */
   width?: string;
   render: (row: Row) => ReactNode;
+  /** A width the column always has (a CSS length such as `"14rem"`), whatever its cells hold, from 721px up (the
+   * stacked cards below take the width they are given): a column of controls (an actions column) or of selects
+   * repeated down the rows, so each row's control is in the same place and the same size. */
+  fixedWidth?: string;
   /** A floor width (a CSS length such as `"12rem"`) the column never shrinks below: the Name column's. The cell stays
    * at the left edge when the table scrolls sideways, so it needs a first column. */
   minWidth?: string;
@@ -75,10 +80,16 @@ export interface DirectoryColumn<Row> {
   chooserLabel?: string;
 }
 
-/** The class and inline style a column's header and body cells share (floor width, narrow-width drop). */
-function cellProps<Row>(column: DirectoryColumn<Row>): { className?: string; style?: { minWidth: string } } {
-  const classes = [column.minWidth ? "directory-table-floor" : "", column.hideBelow ? "directory-table-wide" : ""].filter(Boolean).join(" ");
-  return { className: classes || undefined, style: column.minWidth ? { minWidth: column.minWidth } : undefined };
+/** The class and inline style a column's header and body cells share (floor width, fixed width, narrow-width drop). */
+function cellProps<Row>(column: DirectoryColumn<Row>): { className?: string; style?: CSSProperties } {
+  const classes = [
+    column.minWidth ? "directory-table-floor" : "", column.hideBelow ? "directory-table-wide" : "",
+    column.fixedWidth ? "directory-table-fixed" : "",
+  ].filter(Boolean).join(" ");
+  const style: Record<string, string> = {};
+  if (column.minWidth) style.minWidth = column.minWidth;
+  if (column.fixedWidth) style["--column-width"] = column.fixedWidth;
+  return { className: classes || undefined, style: Object.keys(style).length > 0 ? (style as CSSProperties) : undefined };
 }
 
 /** The row ids on the page grouped by record type, for the Components column's read (one type unless the list mixes several). */

@@ -74,6 +74,14 @@ function mockPostWithoutBody() {
   return spyOn(api, "post").mockImplementation(async (path: string) => (path.endsWith("/handles/preview") ? [] : undefined) as never);
 }
 
+/**
+ * Answers every POST with `body`, except the handle rule preview the Users section reads (after a short delay) when it opens,
+ * which is a list: a foreign body there would be drawn as the preview table's rows.
+ */
+function mockPostResolving(body: unknown) {
+  return spyOn(api, "post").mockImplementation(async (path: string) => (path.endsWith("/handles/preview") ? [] : body) as never);
+}
+
 /** The paths posted to so far, leaving out the handle rule preview the Users section reads on load. */
 function postsOtherThanHandlePreview(): string[] {
   const calls = (api.post as unknown as { mock: { calls: string[][] } }).mock.calls;
@@ -803,7 +811,7 @@ const pendingOrgInvite: OrgPendingInvite = {
 export const UsersSectionShowsInvitedRowWithResend: Story = {
   beforeEach: () => {
     mockOrgAdminApis({ orgInvites: [pendingOrgInvite] });
-    spyOn(api, "post").mockResolvedValue(pendingOrgInvite);
+    mockPostResolving(pendingOrgInvite);
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -1736,7 +1744,7 @@ export const GroupsSectionSsoSyncSectionHiddenWithoutSso: Story = {
 export const ScimSectionGenerateToken: Story = {
   beforeEach: () => {
     mockOrgAdminApis();
-    spyOn(api, "post").mockResolvedValue({ token: "rtm_scim_fake-secret-value", token_prefix: "rtm_scim_fak" });
+    mockPostResolving({ token: "rtm_scim_fake-secret-value", token_prefix: "rtm_scim_fak" });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -2286,7 +2294,7 @@ const fixtureCustomRole: CustomRoleDefinition = {
 export const RoleManagementCreateCustomRole: Story = {
   beforeEach: () => {
     mockOrgAdminApis({ permissions: fixturePermissions });
-    spyOn(api, "post").mockResolvedValue({ ...fixtureCustomRole, id: "role-new", permissions: ["grant_roles"] });
+    mockPostResolving({ ...fixtureCustomRole, id: "role-new", permissions: ["grant_roles"] });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -2325,7 +2333,7 @@ export const RoleManagementCreateFromLinkEditorPreset: Story = {
         scope: "project", permissions: ["*:link:"],
       }],
     });
-    spyOn(api, "post").mockResolvedValue({ ...fixtureCustomRole, id: "role-new", name: "Link editor" });
+    mockPostResolving({ ...fixtureCustomRole, id: "role-new", name: "Link editor" });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -2598,7 +2606,7 @@ export const SsoSaveShowsAToast: Story = {
 export const ScimRegenerateAndRevokeAskFirst: Story = {
   beforeEach: () => {
     mockOrgAdminApis({ scim: { enabled: true, token_prefix: "rtm_scim_abc" } });
-    spyOn(api, "post").mockResolvedValue({ token: "rtm_scim_new-secret", token_prefix: "rtm_scim_new" });
+    mockPostResolving({ token: "rtm_scim_new-secret", token_prefix: "rtm_scim_new" });
     spyOn(api, "delete").mockResolvedValue(undefined);
   },
   play: async ({ canvasElement }) => {

@@ -73,6 +73,24 @@ test.describe("project stages on the project status page", () => {
       await expect(page.getByRole("table", { name: /Status by component and stage/ }).getByText(/2099/).first()).toBeVisible();
     });
 
+    await test.step("the schedule buttons and status pickers keep one place and width on every row at a narrow width", async () => {
+      await page.setViewportSize({ width: 800, height: 900 });
+      await page.getByRole("button", { name: "Table view" }).click();
+      // One position for the stage table's buttons and one for the component table's: the tables are separate.
+      const stageTable = page.getByRole("table", { name: "Status by stage" });
+      const stageLefts = await stageTable.getByRole("button", { name: /^Set expected dates for/ }).evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().left)));
+      expect(stageLefts.length).toBeGreaterThan(0);
+      expect(new Set(stageLefts).size).toBe(1);
+      const trackTable = page.getByRole("table", { name: /Status by component and stage/ });
+      const trackLefts = await trackTable.getByRole("button", { name: /^Set expected dates for/ }).evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().left)));
+      expect(trackLefts.length).toBeGreaterThan(1);
+      expect(new Set(trackLefts).size).toBe(1);
+      const widths = await trackTable.getByRole("combobox").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().width)));
+      expect(widths.length).toBeGreaterThan(1);
+      expect(new Set(widths).size).toBe(1);
+      await page.setViewportSize({ width: 1280, height: 720 });
+    });
+
     await test.step("a manager moves a stage from the page", async () => {
       const picker = page.getByRole("combobox", { name: `Status of ${stages[0].name}` });
       await picker.selectOption({ label: workflowPhases[1].name });
@@ -103,7 +121,8 @@ test.describe("project stages on the project status page", () => {
 
     await loginAs(page, memberEmail);
     await page.goto(`/projects/${project.projectId}/stage-phases?view=stages`);
-    await expect(page.getByRole("combobox", { name: `Status of ${stages[0].name}` })).toBeDisabled();
+    // A stage the person may not move shows its status as text, with no picker.
+    await expect(page.getByRole("combobox", { name: `Status of ${stages[0].name}` })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /Set expected dates for/ })).toHaveCount(0);
     await expect(page.getByRole("combobox", { name: `Status of ${first.name} in ${stages[0].name}` })).toBeEnabled();
   });

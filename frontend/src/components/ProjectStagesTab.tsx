@@ -28,6 +28,7 @@ import { usePhaseRangeEditor } from "../hooks/usePhaseRangeEditor";
 import { useUiPreference } from "../hooks/useUiPreference";
 import { ComponentTracksList } from "./ComponentTracksList";
 import { Spinner } from "./Spinner";
+import { ToggleButton } from "./ToggleButton";
 import { StagePlanTable } from "./StagePlanTable";
 import { StageReviewResponses } from "./StageReviewResponses";
 import { Tooltip } from "./Tooltip";
@@ -77,9 +78,7 @@ export function ProjectStagesTab({ projectId }: { projectId: string }) {
   const planOf = (stageId: string, componentId: string | null, phaseId: string) =>
     plans.plans.find((p) => p.stage_id === stageId && p.component_id === componentId && p.phase_id === phaseId);
   const viewButton = (mode: "table" | "timeline", label: string, icon: ReactNode) => (
-    <button className={`btn ${view === mode ? "btn-primary" : ""}`} aria-label={label} title={label} aria-pressed={view === mode} onClick={() => setView(mode)}>
-      {icon}
-    </button>
+    <ToggleButton label={label} pressed={view === mode} onClick={() => setView(mode)}>{icon}</ToggleButton>
   );
 
   return (

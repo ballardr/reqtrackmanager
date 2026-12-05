@@ -2941,6 +2941,26 @@ td .principal-badge .cell-text {
 .directory-table--top td {
   vertical-align: top;
 }
+/* A column with a fixed width (`DirectoryColumn.fixedWidth`) keeps it on every row, whatever its cells hold. Below 720px
+   the rows stack as cards, so the width is not applied there. */
+@media (min-width: 721px) {
+  .directory-table-fixed {
+    box-sizing: border-box;
+    width: var(--column-width);
+    min-width: var(--column-width);
+    max-width: var(--column-width);
+  }
+}
+/* A status held as text where the person may not change it: the box of a picker without its border, so the words line
+   up with the pickers above and below and a row keeps its height. */
+.delivery-status-text {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 2.25rem;
+  padding: 0 0.6rem;
+  border: 1px solid transparent;
+}
 td.directory-table-floor,
 th.directory-table-floor {
   position: sticky;
@@ -4703,6 +4723,30 @@ th:has(> .th-with-action > .th-sort) > .th-with-action {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  min-width: 0;
+}
+.delivery-timeline-label__title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* A row's control has its own slot at the end of the label (a fixed 2.25rem column), so it does not follow the
+   badges' width from row to row. */
+.delivery-timeline-label--actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 2.25rem;
+  grid-template-areas: "title actions" "badges actions";
+  column-gap: var(--space-2);
+}
+.delivery-timeline-label--actions .delivery-timeline-label__title {
+  grid-area: title;
+}
+.delivery-timeline-label--actions .delivery-timeline-label__badges {
+  grid-area: badges;
+}
+.delivery-timeline-label__actions {
+  grid-area: actions;
+  align-self: center;
+  justify-self: end;
 }
 .delivery-timeline-track {
   position: relative;

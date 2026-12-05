@@ -1,32 +1,31 @@
 /**
  * Module: components/StagePlanTable
  *
- * The project's stages on the Project status page: each stage's current phase (movable in place by a project manager),
+ * The project's stages on the Project status page: each stage's current status (movable in place by a project manager),
  * owner, progress, expected range and overdue state (the stage always; the rest through the column chooser), as a
  * table or, with `view="timeline"`, as bars on the shared axis.
  *
- * Responsibilities: one row per stage from `utils/deliveryPlan.stageRows`; the phase picker moves a stage through the
- * shared `usePhaseMove` (a closed phase first asks about completing its requirements); a locked phase is shown
- * unavailable with the reason to a person who cannot enter or leave it (the server enforces it), as is a phase the
- * project's lifecycle does not allow (`utils/phaseOptions`); `onSchedule` adds a control to set the current phase's
- * expected range, for a manager.
+ * Responsibilities: one row per stage from `utils/deliveryPlan.stageRows`; the status picker moves a stage through the
+ * shared `usePhaseMove` (a closed status first asks about completing its requirements); a locked status is shown
+ * unavailable with the reason to a person who cannot enter or leave it (the server enforces it), as is a status the
+ * project's lifecycle does not allow (`utils/phaseOptions`); a person who may not move the stage sees the status as
+ * text; `onSchedule` adds a control, in the last column, to set the current status's expected range, for a manager.
  *
- * Design decision: the same columns and wording as `ComponentTracksList`; a stage's workflow, owner and name are edited
- * in project administration.
+ * Design decision: the same columns, column order and cells (`DeliveryCells`) as `ComponentTracksList`; a stage's
+ * workflow, owner and name are edited in project administration.
  */
-import { CalendarRange } from "lucide-react";
-
 import type { PhasePlan, ProjectStage, StageWorkflow } from "../api/types";
 import { useStrings } from "../context/TerminologyContext";
 import { useOptionalColumns } from "../hooks/useOptionalColumns";
 import { usePhaseMove } from "../hooks/usePhaseMove";
 import { useTableSort } from "../hooks/useTableSort";
-import { formatDay, stageRows, type DeliveryRow } from "../utils/deliveryPlan";
+import { stageRows, type DeliveryRow } from "../utils/deliveryPlan";
 import { phaseOptions } from "../utils/phaseOptions";
-import { Badge } from "./Badge";
+import { CellText } from "./CellText";
+import { ExpectedCell, ScheduleAction, StatusCell } from "./DeliveryCells";
+import { DELIVERY_STATUS_WIDTH, deliveryActionsColumn } from "./deliveryColumns";
 import { DeliveryTimeline } from "./DeliveryTimeline";
 import { DirectoryTable, type DirectoryColumn } from "./DirectoryTable";
-import { InlineSelect } from "./LabeledSelect";
 import { PrincipalBadge } from "./PrincipalBadge";
 import { ProgressMeter } from "./ProgressMeter";
 
@@ -61,6 +60,7 @@ export function StagePlanTable({
   );
   const rows = new Map<string, DeliveryRow>(stageRows(stages, workflows, plans, canManage).map((row) => [row.key, row]));
   const scheduleLabel = (stage: ProjectStage) => t.scheduleAria(stage.name, "");
+  const canMove = (stage: ProjectStage) => canManage || Boolean(stage.can_lock);
   const table = useTableSort(stages, {
     stage: (stage) => stage.name,
     phase: (stage) => stage.phase_name,
@@ -70,15 +70,15 @@ export function StagePlanTable({
   });
 
   const columns: DirectoryColumn<ProjectStage>[] = [
-    { key: "stage", label: strings.componentPhases.stageColumn, sortable: true, render: (stage) => <strong>{stage.name}</strong> },
+    { key: "stage", label: strings.componentPhases.stageColumn, sortable: true, render: (stage) => <strong><CellText lines={2}>{stage.name}</CellText></strong> },
     {
-      key: "phase", label: t.currentPhaseColumn, sortable: true, optional: true,
+      key: "phase", label: t.currentPhaseColumn, sortable: true, optional: true, fixedWidth: DELIVERY_STATUS_WIDTH,
       render: (stage) => {
         const phases = workflows.find((w) => w.id === stage.workflow_id)?.phases ?? [{ id: stage.phase_id, name: stage.phase_name, kind: stage.phase_kind }];
         return (
-          <InlineSelect
-            ariaLabel={strings.stageWorkflows.changePhaseAria(stage.name)} value={stage.phase_id} placeholder={null} autoWidth
-            disabled={!(canManage || stage.can_lock) || phaseMove.moving}
+          <StatusCell
+            ariaLabel={strings.stageWorkflows.changePhaseAria(stage.name)} value={stage.phase_id} text={stage.phase_name}
+            canChange={canMove(stage)} disabled={phaseMove.moving}
             onChange={(next) => {
               const phase = phases.find((p) => p.id === next);
               if (phase && phase.id !== stage.phase_id) {
@@ -104,20 +104,12 @@ export function StagePlanTable({
       key: "expected", label: t.expectedColumn, sortable: true, optional: true,
       render: (stage) => {
         const row = rows.get(stage.id);
-        if (!row) return "";
-        return (
-          <span className="row" style={{ gap: "var(--space-2)" }}>
-            {row.expectedFrom && row.expectedTo
-              ? t.expectedRange(formatDay(row.expectedFrom), formatDay(row.expectedTo))
-              : <span className="text-muted">{t.noDates}</span>}
-            {row.overdue && <Badge tone="danger">{t.overdue}</Badge>}
-            {onSchedule && (
-              <button className="btn" aria-label={scheduleLabel(stage)} title={scheduleLabel(stage)} onClick={() => onSchedule(stage)}><CalendarRange /></button>
-            )}
-          </span>
-        );
+        return row ? <ExpectedCell row={row} /> : "";
       },
     },
+    ...(onSchedule
+      ? [deliveryActionsColumn<ProjectStage>(strings.componentPhases.actionsColumn, 1, (stage) => <ScheduleAction label={scheduleLabel(stage)} onClick={() => onSchedule(stage)} />)]
+      : []),
   ];
 
   const chosen = useOptionalColumns("stage_plan", columns);
@@ -131,7 +123,7 @@ export function StagePlanTable({
         })}
         actions={onSchedule ? (item) => {
           const stage = stages.find((s) => s.id === item.row.key);
-          return stage ? <button className="btn" aria-label={scheduleLabel(stage)} title={scheduleLabel(stage)} onClick={() => onSchedule(stage)}><CalendarRange /></button> : null;
+          return stage ? <ScheduleAction label={scheduleLabel(stage)} onClick={() => onSchedule(stage)} /> : null;
         } : undefined}
       />
     );

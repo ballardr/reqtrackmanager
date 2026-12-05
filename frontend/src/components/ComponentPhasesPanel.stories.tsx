@@ -108,7 +108,7 @@ export const ClosingAsksAboutRequirements: Story = {
   },
 };
 
-/** A track the caller cannot move is read-only, and a not applicable stage shows no picker. */
+/** A track the caller cannot move shows its status as text, and a not applicable stage shows no picker. */
 export const ReadOnlyAndNotApplicable: Story = {
   beforeEach: () =>
     mockReads(buildComponentPhases({
@@ -116,7 +116,9 @@ export const ReadOnlyAndNotApplicable: Story = {
     })),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole("combobox", { name: "Status of Software in Release 1" })).toBeDisabled();
+    await expect(await canvas.findByText("Not applicable")).toBeInTheDocument();
+    await expect(canvas.queryByRole("combobox", { name: "Status of Software in Release 1" })).not.toBeInTheDocument();
+    await expect(canvas.getAllByText("Scoping").length).toBeGreaterThan(0);
     await expect(canvas.getByText("Not applicable")).toBeInTheDocument();
     await expect(canvas.queryByRole("combobox", { name: "Status of Software in Release 2" })).not.toBeInTheDocument();
   },
