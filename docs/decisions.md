@@ -22677,3 +22677,20 @@ flowchart LR
 - **Height** (**Decided by: Agent**): the drawing sits in a flex item of `1 0 320px` with an absolutely placed layer holding a `100%` canvas, so the height is definite for React Flow whatever the window height; the panel body scrolls only when the window leaves less room than the minimum. The fixed 440 px was removed.
 - **Tests:** `SidePanel` stories (handle announced, keys within limits, drag, width kept, no handle when not resizable); peek stories (frame fills a tall column, keeps its minimum in a short one, the panel's drawing meets the foot of the body); the Playwright spec checks a tall and a short window, a drag, the keys and a reopened panel.
 - **Security:** frontend only; no permission, data or API change. **Records:** none. **Time shape:** none. **Users and groups:** not involved.
+
+## Platform review December 2026, Phase R5: a drawn connection shows at once
+
+```mermaid
+flowchart LR
+    A["Release on a box"] --> B["POST connection"]
+    B --> C["Line drawn from the response: modelWithConnection, local drawn ends, selection"]
+    B --> D["Background: connections list, model read, then the stored layout"]
+```
+
+- **Measured** (local stack, Playwright, the time from the end of the create response to the first frame holding the line): 313 ms on two boxes and 914 ms on sixty. The create itself took 105 to 170 ms. The line waited for three reads of the diagram (record, view, model), made in parallel after the create, and a rebuild of the view; four list reads and the drawn-ends save followed. A browser CPU profile of the new path shows script time is a small share; the rest is the browser laying out and painting the boxes.
+- **Change** (**Decided by: User** for the problem, **Decided by: Agent** for the approach): `DiagramEditorPage.connectionCreated` adds the stored connection (and its type, when the model does not list it) to the model the editor resolves its lines from (`diagramModelEdit.modelWithConnection`, `useDiagramEditor.addConnection`), keeps the drawn ends in the layout at once and selects the line. The model is then read in the background (one request, not three), the connections list is read (not the elements lists), and the stored layout follows; a connection drawn to a boundary box is marked as realising its outer connection first and the whole diagram is read, since the box's coverage changes. `useCreateConnection` passes the stored record to its callback. Nothing was saved before the create when the layout was unchanged (`ensureSaved` already skipped it).
+- **Result:** 79 ms on two boxes and 106 to 131 ms on sixty (117 ms under two parallel workers). The Playwright budget is 150 ms on a small diagram and 250 ms on a large one (**Decided by: Agent**: the plan proposed 150 ms; on sixty boxes the margin under it was 20 ms on a quiet host, which would fail under load, and 250 ms is still a third of the earlier figure).
+- **Server:** `test_architecture_connection_scaling.py` counts the statements of the connection create and of the diagram record, view and model reads at four and fourteen elements and asserts they are equal; they already were, so no backend change was needed.
+- **Not changed:** a state machine transition is created and read back through one `editor.write` call and was not part of the report.
+- **Tests:** stories for `modelWithConnection` and for a line that shows while every read after the create is held back; Playwright `diagram-connection-speed.spec.ts` (budget, small and large); the diagram specs for drawn anchors, line anchors, names, routes, vertices, undo and the boundary connection pass.
+- **Security:** no permission, data or API change; the server still checks the create, and the next read replaces the local model. **Records:** none. **Time shape:** none. **Users and groups:** not involved.

@@ -6,7 +6,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 
 ## Status / Resume Here
 
-30 / 39 phases complete.
+31 / 39 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
@@ -40,7 +40,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 | R2 | Review: By component rows in two tiers | Component and Stage on the outer row; two lines of fields beside them; two-line sortable header | [x] |
 | R3 | Review: Add to diagram menu | "Add existing elements" first and bold; groups open on hover | [x] |
 | R4 | Review: peek panel fills the height and can be resized | The preview uses all vertical space under the title; its width is dragged | [x] |
-| R5 | Review: adding a connection on a diagram is slow | Connecting two elements takes most of a second to appear | [ ] |
+| R5 | Review: adding a connection on a diagram is slow | Connecting two elements takes most of a second to appear | [x] |
 | R6 | Review: diagram comments in the Selection card | A Comments tab when nothing is selected | [ ] |
 | R7 | Review: project Members page tidy-up and finding Groups | Convert-to-direct in an actions menu; role visibility in Settings; a way from Members to Groups | [ ] |
 | R8 | Review: filters, badges and rows on admin lists (org Users, Groups) | Side panel when there is room, above the table with a Filters popover when narrow; badges wrap; Users in two-tier rows (after R2) | [ ] |
@@ -621,6 +621,7 @@ Possible causes, none yet verified:
 - **Risk addressed:** a drawing action that feels laggy; the cause is not yet measured. The code in `DiagramEditorPage.addConnection` runs in sequence: save the diagram first if it has unsaved changes (`ensureSaved`), create the connection, then reload what the diagram shows (`connectionCreated`), so up to three round trips and a rebuild of the view happen before the line appears.
 - **Outcome:** measure first (time of each request and of the render, on the local stack with a small and a large diagram, and the statements behind the create and the reload), then remove the largest part: draw the line at once from the create response and reconcile in the background, send no reload when the response carries what the view needs, and do no save when nothing is unsaved. A budget (the line is visible within 150 ms of the create response) is asserted in a story or Playwright check; the create and diagram-view endpoints are added to the scaling probe's checks if a statement count grows with the diagram.
 - **Decided by:** User (the problem); the approach follows the measurement.
+- **Built:** measured 313 ms (two boxes) and 914 ms (sixty) from the create response to the line; the line is now drawn from the response through `modelWithConnection` and `useDiagramEditor.addConnection`, with the drawn ends kept in the layout at once and one background model read instead of three, now 79 ms and 106 to 131 ms. The budget is 150 ms small and 250 ms large (`diagram-connection-speed.spec.ts`); the create and the diagram reads were already flat in statements (`test_architecture_connection_scaling.py`). See `docs/decisions.md`, "Platform review December 2026, Phase R5".
 
 ### R6. Review: diagram comments in the Selection card
 

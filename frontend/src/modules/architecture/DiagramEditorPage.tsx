@@ -76,7 +76,7 @@ import { defaultConnectionType } from "./connectionGuidance";
 import { architectureLifecycle } from "./architectureLifecycle";
 import { AddElementsDialog } from "./AddElementsDialog";
 import { ConnectionFormModal } from "./ConnectionFormModal";
-import { addBoundaries, addBoxes, boundaryFromConnection, boxWithElement, boundaryNodeId, boundaryOutsideName, boxFromElement, canvasEdges, canvasLeaders, canvasNodes, clearConnectionRoute, moveItems, nextFreePosition, removeBoundary, removeBox, resizeItems, routedConnectionOf, routedConnections, sharesItsPair, setConnectionRoute, setDrawnAnchor, setLineAnchor, type DrawnEnds, boxFrame, lockedBoxLabel, BOUNDARY_NODE_PREFIX } from "./diagramEditorModel";
+import { addBoundaries, addBoxes, boundaryFromConnection, boxWithElement, boundaryNodeId, boundaryOutsideName, boxFromElement, canvasEdges, canvasLeaders, canvasNodes, clearConnectionRoute, moveItems, nextFreePosition, removeBoundary, removeBox, resizeItems, routedConnectionOf, routedConnections, sharesItsPair, setConnectionRoute, setDrawnAnchor, setLineAnchor, type DrawnEnds, type EditorLayout, boxFrame, lockedBoxLabel, BOUNDARY_NODE_PREFIX } from "./diagramEditorModel";
 import {
   LEADER_REACH, MAX_NOTE_LEADERS, NOTE_HEIGHT, NOTE_NODE_PREFIX, NOTE_WIDTH, addLeader, addNote, newLeader, newLeaderKey, newNote, newNoteKey,
   noteFrame, patchLeader, removeLeader, removeNote, setLeaderTarget, updateNote, type EditorLeader, type NoteLeaderTarget,
@@ -192,6 +192,12 @@ export function DiagramEditorPage() {
   const [editingConnection, setEditingConnection] = useState<ArchitectureConnection | null>(null);
   const [connectionFormError, setConnectionFormError] = useState<string | null>(null);
 
+  /** Reads the project's connections again; resolves once the list is set. */
+  const reloadConnections = useCallback(
+    (): Promise<void> => projectConnectionApi(projectId).list({ open_only: true }).then(setConnections).catch(() => setConnections([])),
+    [projectId],
+  );
+
   /** Reads the project's elements and connections again; resolves once both lists are set. */
   const reloadModelLists = useCallback((): Promise<unknown> => {
     if (!projectId) return Promise.resolve();
@@ -200,9 +206,9 @@ export function DiagramEditorPage() {
       Promise.all([elementApi.list({ open_only: true }), elementApi.listShared({ open_only: true })])
         .then(([own, shared]) => setElements([...own, ...shared]))
         .catch(() => setElements([])),
-      projectConnectionApi(projectId).list({ open_only: true }).then(setConnections).catch(() => setConnections([])),
+      reloadConnections(),
     ]);
-  }, [projectId]);
+  }, [projectId, reloadConnections]);
   useEffect(() => { reloadModelLists(); }, [reloadModelLists]);
   useEffect(() => {
     if (!projectId) return;
@@ -288,28 +294,34 @@ export function DiagramEditorPage() {
   }, [projectId, reloadModelLists]);
 
   /**
-   * After a connection exists: marks it as realising a boundary box's outer connection when it was drawn to one, reads the model
-   * again and, once its line is drawn, selects it with the cursor in its name. The attach points it was drawn between are
-   * stored with the layout at once (`line`), so the diagram is not left with an unsaved change.
+   * After a connection exists: draws its line at once from the stored record (added to the model the lines are resolved from,
+   * with the points it was drawn between kept in the layout), selects it with the cursor in its name, and reads the server's
+   * answer in the background. A connection drawn to a boundary box is then marked as realising its outer connection and the
+   * whole diagram is read, since the box's coverage changes; the stored layout carries the drawn points once that has settled.
    *
+   * @param created The stored connection.
+   * @param outerId The outer connection a boundary box stands for, when the line was drawn to one.
    * @param line The boxes the line was drawn between and its drawn ends, or undefined when nothing is to be kept.
    */
-  function connectionCreated(id: string, outerId?: string, line?: { source: string; target: string; drawn: DrawnEnds }) {
-    void reloadModelLists();
+  function connectionCreated(created: ArchitectureConnection, outerId?: string, line?: { source: string; target: string; drawn: DrawnEnds }) {
+    const keepDrawnEnds = (l: EditorLayout) => (line ? setDrawnAnchor(l, line.source, line.target, line.drawn) : l);
+    editor.addConnection(created, reference.connectionTypes.find((t) => t.id === created.connection_type_id));
+    setConnections((list) => (list.some((c) => c.id === created.id) ? list : [...list, created]));
+    if (line) editor.edit(keepDrawnEnds);
+    setFocusNew(created.id);
+    setSelectConnection(created.id);
     void (async () => {
       if (outerId) {
         try {
-          const created = await projectConnectionApi(projectId).get(id);
-          await projectConnectionApi(projectId).setRealisations(id, created.version, [outerId]);
+          const stored = await projectConnectionApi(projectId).get(created.id);
+          await projectConnectionApi(projectId).setRealisations(created.id, stored.version, [outerId]);
           showToast("The connection realises the outer connection.");
         } catch (err) {
           showToast(toErrorMessage(err, "The connection was created but could not be marked as realising the outer connection."), "error");
         }
       }
-      await editor.reload(false);
-      if (line) editor.editAndSave((l) => setDrawnAnchor(l, line.source, line.target, line.drawn));
-      setFocusNew(id);
-      setSelectConnection(id);
+      await Promise.all([reloadConnections(), outerId ? editor.reload(false) : editor.reloadModel()]);
+      if (line) editor.editAndSave(keepDrawnEnds);
     })();
   }
 
@@ -321,12 +333,12 @@ export function DiagramEditorPage() {
     return joined ? undefined : drawn;
   }
   // The dialog is reached only by a project with no connection type, which cannot save one; the hook keeps its refusal shown.
-  const createConnection = useCreateConnection(projectId, (id, values) => {
+  const createConnection = useCreateConnection(projectId, (_id, values, created) => {
     const { realises: outerId, drawn, source, target } = connecting ?? { source: "", target: "" };
     setConnecting(null);
     // The drawn points belong to the boxes drawn between: a form that changed an end keeps none of them.
     const kept = values.source_element_id === source && values.target_element_id === target ? drawnEndsOf(source, target, drawn) : undefined;
-    connectionCreated(id, outerId, kept && { source, target, drawn: kept });
+    connectionCreated(created, outerId, kept && { source, target, drawn: kept });
   });
 
   // A switch's state on this page: the address overrides the saved default (the choice is never stored).
@@ -553,7 +565,7 @@ export function DiagramEditorPage() {
       const created = await projectConnectionApi(projectId).create({ ...blankConnectionValues(type.id, source, target, null, type.default_protocol), activate: false });
       showToast("Connection created.");
       const kept = drawnEndsOf(source, target, drawn);
-      connectionCreated(created.id, realises, kept && { source, target, drawn: kept });
+      connectionCreated(created, realises, kept && { source, target, drawn: kept });
     } catch (err) {
       showToast(toErrorMessage(err, "Could not create the connection."), "error");
     }

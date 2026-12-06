@@ -2198,6 +2198,37 @@ export const ALineDrawnBetweenAttachPointsKeepsBothEnds: Story = {
   },
 };
 
+/**
+ * A drawn connection's line shows from the create response alone: every read made after the create is held back (it never
+ * answers), yet the line is drawn, selected, and its drawn ends are kept in the layout.
+ */
+export const ADrawnConnectionShowsBeforeAnyReadAnswers: Story = {
+  beforeEach: () => {
+    mockDrawingConnections();
+    let posted = false;
+    (api.post as unknown as { mockImplementation: (fn: unknown) => void }).mockImplementation(async () => {
+      posted = true;
+      return buildConnection({ id: "con-9", unique_code: "CON-009", name: "", target_element_id: "el-3", target_element_code: "ELM-003", target_element_name: "Firewall" });
+    });
+    const spy = api.get as unknown as { getMockImplementation: () => (...args: unknown[]) => Promise<unknown>; mockImplementation: (fn: unknown) => void };
+    const original = spy.getMockImplementation();
+    spy.mockImplementation((...args: unknown[]) => (posted ? new Promise(() => undefined) : original(...args)));
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const gateway = await canvas.findByLabelText("Gateway, node");
+    const firewall = await canvas.findByLabelText("Firewall, node");
+    await settled(canvasElement);
+    await expect(canvas.queryByLabelText("Connection from Gateway to Firewall")).not.toBeInTheDocument();
+    const end = firewall.querySelector('.react-flow__handle[data-handleid="top"]') as HTMLElement;
+    await drawFrom(canvasElement, gateway, "bottom", centreOf(end), end);
+    await expect(await canvas.findByLabelText("Connection from Gateway to Firewall")).toBeInTheDocument();
+    await expect(await canvas.findByRole("region", { name: "Selection" })).toBeInTheDocument();
+    // The ends it was drawn between are held in the layout until the reads have answered and the layout is stored.
+    await expect(canvas.getByRole("button", { name: "Save diagram" })).toBeEnabled();
+  },
+};
+
 /** A line released on another box's body keeps the end it was drawn from; the end on the body stays automatic. */
 export const ALineReleasedOnABoxBodyLeavesThatEndAutomatic: Story = {
   beforeEach: () => { mockDrawingConnections(); },

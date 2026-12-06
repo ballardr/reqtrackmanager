@@ -18,12 +18,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../../api/client";
 import { toErrorMessage } from "../../context/ToastContext";
 import { projectDiagramApi } from "./api";
+import { modelWithConnection } from "./diagramModelEdit";
 import {
   EMPTY_LAYOUT, commit, isDirty, layoutFromView, layoutToSave, mergeView, redo, refreshPresent, startHistory, undo,
   type EditorBox, type EditorLayout, type History,
 } from "./diagramEditorModel";
 import type {
-  ArchitectureDiagram, DiagramFieldValues, DiagramLabelSettingValues, DiagramModel, DiagramSettingValues, DiagramToggleValues, DiagramView,
+  ArchitectureConnection, ArchitectureDiagram, ConnectionType, DiagramFieldValues, DiagramLabelSettingValues, DiagramModel,
+  DiagramSettingValues, DiagramToggleValues, DiagramView,
 } from "./types";
 
 export interface DiagramEditor {
@@ -62,6 +64,13 @@ export interface DiagramEditor {
   refreshBoxes: (change: (box: EditorBox) => EditorBox) => void;
   /** Reads only the model data (after an element or connection was created elsewhere on the page). */
   reloadModel: () => Promise<void>;
+  /**
+   * Adds a connection the server has just created to the model, so its line is drawn before the model is read again.
+   *
+   * @param connection The created connection.
+   * @param type Its type, listed with the model when the model does not hold it yet.
+   */
+  addConnection: (connection: ArchitectureConnection, type: ConnectionType | undefined) => void;
   /** Replaces the record (after a status change or archive made outside the editor). */
   setDiagram: (diagram: ArchitectureDiagram) => void;
 }
@@ -199,6 +208,7 @@ export function useDiagramEditor(projectId: string, diagramId: string): DiagramE
     refreshBoxes: (change) => setHistory((h) => refreshPresent(h, { ...h.present, boxes: h.present.boxes.map(change) })),
     reload: (discard = false) => read(discard),
     reloadModel,
+    addConnection: (connection, type) => setModel((m) => (m ? modelWithConnection(m, connection, type) : m)),
     setDiagram,
   };
 }
