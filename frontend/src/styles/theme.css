@@ -168,6 +168,8 @@ textarea {
   /* Medium is 36px whatever the font's line height is (a Linux fallback font gave 35px), so a text button
      and a `.btn-icon` of the same size are one height. */
   min-height: 2.25rem;
+  /* A link drawn as a button inherits the page's 1.5 line height and a `button` element does not; one value keeps both 36px. */
+  line-height: normal;
   cursor: pointer;
 }
 
@@ -4820,6 +4822,10 @@ th:has(> .th-with-action > .th-sort) > .th-with-action {
   min-height: 2.25rem;
 }
 
+.colour-choice.btn-sm {
+  min-height: 0;
+}
+
 .colour-choice__heading {
   font-size: 0.75rem;
   font-weight: 600;
@@ -5118,6 +5124,282 @@ th:has(> .th-with-action > .th-sort) > .th-with-action {
   left: 0;
   top: 0.15rem;
   font-size: 0.85rem;
+}
+
+/* `DeliveryCalendar` (components/DeliveryCalendar.tsx): month grids with the plan's bars over the days. A week is a grid of
+   seven day columns; each group of bars is a block that shares those columns through a subgrid, so an inner bar lines up
+   with the days beneath it. The rows are sized by the bars, never by their text (the text is clipped by `.cell-text`). */
+.delivery-calendar {
+  min-width: 0;
+  container-type: inline-size;
+}
+.dc-months {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+@container (min-width: 54rem) {
+  .delivery-calendar[data-span="quarter"] .dc-months {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (min-width: 30rem) {
+  .delivery-calendar[data-span="year"] .dc-months {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (min-width: 48rem) {
+  .delivery-calendar[data-span="year"] .dc-months {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (min-width: 72rem) {
+  .delivery-calendar[data-span="year"] .dc-months {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.dc-month {
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.dc-month-title {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  font-size: 0.95rem;
+  background: var(--color-surface-alt);
+}
+.dc-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  padding: var(--space-1) 0;
+  font-size: 0.75rem;
+  text-align: center;
+  color: var(--color-text-muted);
+}
+.dc-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  min-height: 3.5rem;
+  border-top: 1px solid var(--color-border);
+}
+.dc-day {
+  min-width: 0;
+  padding: 0.15rem 0.3rem;
+  border-left: 1px solid var(--color-border);
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+.dc-day:first-child {
+  border-left: none;
+}
+.dc-day[data-outside] {
+  background: var(--color-surface-alt);
+}
+.dc-day[data-today] .dc-day-number {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-danger);
+  color: var(--color-surface);
+  font-weight: 600;
+}
+.dc-day[data-active] {
+  background: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+}
+.dc-block {
+  display: grid;
+  grid-template-columns: subgrid;
+  row-gap: 2px;
+  min-width: 0;
+  margin: 0 2px 2px;
+  pointer-events: none;
+}
+.dc-bar-trigger {
+  display: block;
+  min-width: 0;
+  position: relative;
+  z-index: 1;
+  pointer-events: auto;
+}
+.dc-outer {
+  z-index: 0;
+  border: 1px solid color-mix(in srgb, var(--color-info) 65%, var(--color-surface));
+  background: color-mix(in srgb, var(--color-info) 20%, var(--color-surface));
+}
+.dc-outer[data-overdue],
+.dc-bar[data-overdue] {
+  box-shadow: inset 0 0 0 2px var(--color-danger);
+}
+.dc-outer-title {
+  display: flex;
+  align-items: center;
+  min-height: 1.35rem;
+  padding: 0 var(--space-2);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+.dc-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 1.35rem;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: 0;
+  font: inherit;
+  font-size: 0.8rem;
+  text-align: left;
+  background: var(--color-info);
+  color: var(--color-surface);
+}
+.dc-bar[data-kind="stage"] {
+  background: var(--color-accent);
+}
+.dc-bar[data-starts],
+.dc-outer[data-starts] {
+  border-top-left-radius: var(--radius-sm);
+  border-bottom-left-radius: var(--radius-sm);
+}
+.dc-bar[data-ends],
+.dc-outer[data-ends] {
+  border-top-right-radius: var(--radius-sm);
+  border-bottom-right-radius: var(--radius-sm);
+}
+button.dc-bar {
+  cursor: pointer;
+}
+button.dc-bar:focus-visible,
+.dc-bar:focus-visible,
+.dc-outer-title:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+.dc-bar[data-draggable] {
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.dc-bar[data-active] {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+  z-index: 2;
+}
+.dc-bar__text {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+}
+.dc-bar__text > .cell-text {
+  flex: 0 1 auto;
+}
+/* The edge handle is the few pixels inside each end of a bar, so two bars that meet are still told apart; it is enlarged and
+   lit while it is pointed at or held. */
+.dc-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: ew-resize;
+  touch-action: none;
+  background: color-mix(in srgb, var(--color-surface) 35%, transparent);
+  transition: width 80ms;
+}
+.dc-handle--start {
+  left: 0;
+  border-top-left-radius: var(--radius-sm);
+  border-bottom-left-radius: var(--radius-sm);
+}
+.dc-handle--end {
+  right: 0;
+  border-top-right-radius: var(--radius-sm);
+  border-bottom-right-radius: var(--radius-sm);
+}
+.dc-handle:hover,
+.dc-bar[data-dragging="start"] .dc-handle--start,
+.dc-bar[data-dragging="end"] .dc-handle--end {
+  width: 12px;
+  background: color-mix(in srgb, var(--color-surface) 70%, transparent);
+}
+.dc-bar[data-dragging] {
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--color-text) 35%, transparent);
+}
+.delivery-calendar[data-dragging] {
+  user-select: none;
+}
+.delivery-calendar[data-dragging="move"] * {
+  cursor: grabbing;
+}
+.delivery-calendar[data-dragging="start"] *,
+.delivery-calendar[data-dragging="end"] * {
+  cursor: ew-resize;
+}
+/* The legend lists a swatch beside each kind of bar; the swatches are the bars' own rules at a fixed size. */
+.dc-legend {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.85rem;
+}
+.dc-legend-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.dc-legend-key {
+  display: flex;
+  flex: none;
+  width: 3rem;
+  justify-content: center;
+}
+.dc-legend-swatch {
+  position: relative;
+  display: block;
+  flex: none;
+  box-sizing: border-box;
+  width: 3rem;
+  height: 1rem;
+  min-height: 0;
+  padding: 0;
+}
+.dc-legend-swatch .dc-handle {
+  width: 8px;
+}
+.dc-legend-today {
+  flex: none;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-danger);
+  color: var(--color-surface);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+/* A year shows each month small: the bars are thin and their names are in the tooltip and the accessible name. */
+.delivery-calendar[data-span="year"] .dc-bar,
+.delivery-calendar[data-span="year"] .dc-outer-title {
+  min-height: 0.7rem;
+  padding: 0;
+}
+.delivery-calendar[data-span="year"] .dc-bar__text {
+  display: none;
+}
+.delivery-calendar[data-span="year"] .dc-week {
+  min-height: 2.5rem;
+}
+.delivery-calendar[data-span="year"] .dc-day {
+  padding: 0.1rem 0.15rem;
+  font-size: 0.65rem;
 }
 
 /* `ProgressMeter`: a small bar with its value in words beside it. */

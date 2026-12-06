@@ -100,10 +100,11 @@ export function ColourChoiceList({
  * @param allowNames Whether scheme names are choices.
  * @param disabled Read-only.
  * @param hint Muted text under the control.
+ * @param size `sm` for a trigger in a row of small buttons (a toolbar); `md` (default) in a form.
  */
 export function ColourChoiceField({
   label, value, onChange, context, layoutPalette = [], emptyLabel, allowNone = true, allowNames = true, disabled = false, hint,
-  help, required,
+  help, required, size = "md",
 }: FieldHelpProps & {
   label: string;
   value: string;
@@ -115,6 +116,7 @@ export function ColourChoiceField({
   allowNames?: boolean;
   disabled?: boolean;
   hint?: string;
+  size?: "sm" | "md";
 }) {
   const text = useStrings().reportColours;
   const id = useId();
@@ -127,7 +129,7 @@ export function ColourChoiceField({
   return (
     <FieldShell label={label} controlId={id} help={help} hint={hint} required={required}>
       <button
-        ref={trigger} id={id} type="button" className="btn colour-choice" disabled={disabled} aria-haspopup="dialog" aria-expanded={open}
+        ref={trigger} id={id} type="button" className={`btn${size === "sm" ? " btn-sm" : ""} colour-choice`} disabled={disabled} aria-haspopup="dialog" aria-expanded={open}
         aria-label={text.buttonName(label, shownName)} onClick={() => setOpen((o) => !o)}
       >
         <ColourSwatch hex={shownHex} />

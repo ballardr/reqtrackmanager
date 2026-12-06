@@ -6,7 +6,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 
 ## Status / Resume Here
 
-35 / 39 phases complete.
+36 / 39 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
@@ -45,7 +45,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 | R7 | Review: project Members page tidy-up and finding Groups | Convert-to-direct in an actions menu; role visibility in Settings; a way from Members to Groups | [x] |
 | R8 | Review: filters, badges and rows on admin lists (org Users, Groups) | Side panel when there is room, above the table with a Filters popover when narrow; badges wrap; Users in two-tier rows (after R2) | [x] |
 | R9 | Review: "server could not be reached" notices stay and stack | One notice, removed when the server answers again; background polls raise none | [x] |
-| R10 | Review: calendar view on the Project status page | A third view beside Table and Timeline; design questions first | [ ] |
+| R10 | Review: calendar view on the Project status page | A third view beside Table and Timeline; design questions first | [x] |
 | 21 | Website content | After the review | [ ] |
 | S | Security review | | [ ] |
 | C | Local CI test review | Before the pull request is created | [ ] |
@@ -681,6 +681,8 @@ Possible causes, none yet verified:
 - **Outcome:** a Calendar view beside Table and Timeline, showing the expected dates of stages and component tracks status by status, with the same filters and the same editing as the other views.
 - **Settle first, with the User:** the span (month, quarter, or a choice); what one entry is (a status's range, a start and an end marker); how stages and components are told apart and filtered; whether dates are edited through the dates dialog only or also by dragging; how overdue and today read; the layout on a narrow screen and the keyboard and screen-reader equivalent.
 - **Decided by:** User (the view, as its own phase).
+- **Settled with the User** (**Decided by: User**): a month grid with a Month, Quarter and Year choice; a component's whole range as an outer bar holding the bars of its stages (the User's drawing); hover on a bar for status and dates; **Show** (components and stages, components only, stages only); a click opens the dates dialog; dragging off by default, the held edge enlarged and highlighted, a few pixels inside each end as the grab zone.
+- **Built:** `utils/deliveryCalendar.ts`, `DeliveryCalendar.tsx` (drawing, dragging), `DeliveryCalendarView.tsx` (controls, wiring), `.dc-*` styles, `usePhaseDatesEditor.apply`; a drag edits the statuses that define the derived whole range (`retimeStatuses`). See `docs/decisions.md`, "Platform review December 2026, Phase R10".
 
 ### 21. Website content
 

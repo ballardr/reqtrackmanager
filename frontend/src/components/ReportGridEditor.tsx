@@ -220,11 +220,11 @@ export function ReportGridEditor({
               <Bold size={14} aria-hidden="true" />
             </ToggleButton>
             <ColourChoiceField
-              helpNotNeeded label={text.fill} value={activeStyle.fill ?? ""} context={colours} layoutPalette={palette} emptyLabel={emptyColourLabel}
+              size="sm" helpNotNeeded label={text.fill} value={activeStyle.fill ?? ""} context={colours} layoutPalette={palette} emptyLabel={emptyColourLabel}
               onChange={(word) => apply({ fill: word === "" ? undefined : word })}
             />
             <ColourChoiceField
-              helpNotNeeded label={text.textColour} value={activeStyle.color ?? ""} context={colours} layoutPalette={palette} emptyLabel={emptyColourLabel}
+              size="sm" helpNotNeeded label={text.textColour} value={activeStyle.color ?? ""} context={colours} layoutPalette={palette} emptyLabel={emptyColourLabel}
               onChange={(word) => apply({ color: word === "" ? undefined : word })}
             />
             <LabeledSelect

@@ -106,7 +106,7 @@ A person who may change stages and statuses also sees a settings (gear) link on 
 
 In the table each row has two lines beside its name (and, under **By component**, its stage): **Progress** above **Owner**, the **Current status**, and the **Current status dates** above the **Whole stage dates**. The calendar button beside either set of dates opens the expected dates of every status of that stage or track, which are saved together. A component's notes, such as **Customised**, appear under its name with an explanation on each, and a track that does not apply shows **Not applicable** as its status. Every heading sorts, and the **(?)** beside a heading says what it covers. Where the table has too little room, each row is shown as a card, with **Sort by** and **Order** above the list.
 
-Two views of the same rows are offered and the choice is remembered for you: a **table** and a **timeline** (one bar per row on a shared date axis with today marked, the filled part showing progress and a thin line beneath the recorded start to completion). The table is the accessible alternative and carries the same information in words.
+Three views of the same rows are offered and the choice is remembered for you: a **table**, a **timeline** (one bar per row on a shared date axis with today marked, the filled part showing progress and a thin line beneath the recorded start to completion) and a **calendar** (below). The table is the accessible alternative and carries the same information in words.
 
 Statuses are changed in place, by the same rules as in project administration:
 
@@ -121,9 +121,24 @@ flowchart LR
     Reads["Stages, tracks and status schedule"] --> Rows["One row per stage or track"]
     Rows --> Table["Table view"]
     Rows --> Timeline["Timeline view"]
+    Rows --> Calendar["Calendar view"]
     Table --> Edit["Move a status or set dates in place"]
     Timeline --> Edit
+    Calendar --> Edit
 ```
+
+### Calendar view
+
+The calendar draws the expected dates on month grids, so overlapping or missing dates can be seen against each other. Each component's **whole range** is a bar with the bars of its stages inside it, over the days they cover; the project's own stages are separate bars. Hover or focus a bar to read its component and stage, status, progress, expected dates and whether it is overdue. Today's day is marked, and an overdue bar carries a warning icon.
+
+| Control | What it does |
+| --- | --- |
+| **View options** (gear) | Opens **Span** (**Month**, **Quarter** or **Year**), **Show** (**Components and stages**, **Components only** or **Stages only**), the **Stage** filter and **Only tracks I can move**. The gear's name states the current choice and it is outlined when the choice is not the default. |
+| **Legend** (information icon) | Opens a list of what each bar and marker means. It is closed until asked for. |
+| **Drag to change dates** | A project manager can switch it on (it starts off every visit). |
+| **Previous**, **Today**, **Next** | Move by the span. |
+
+A click, or Enter on the keyboard, opens the expected dates of every status of a stage or track, as the calendar button in the table does. With **Drag to change dates** on, the few pixels inside each end of a bar are its edge: drag one to change the start or the end, or drag the rest of the bar to move it, then release to save. The held edge is enlarged and the days it covers are highlighted, so bars that meet can be told apart; Escape abandons a drag. A component's whole range is worked out from its stages, so only a stage or a stage's bar inside a component can be dragged. Rows with no expected dates are counted above the calendar and are not drawn.
 
 ## Renaming and deleting stages
 

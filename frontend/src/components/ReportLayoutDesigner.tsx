@@ -835,7 +835,7 @@ export function ReportLayoutDesigner({
               {editable && (
                 <div className="row" style={{ alignItems: "center", gap: "var(--space-3)" }}>
                   <ReportLayoutBlockToolbar family={detail.family} onInsert={(snippet) => insert(snippet, true)} />
-                  {blockTypes && <ReportSnippetMenu onInsert={() => void openTextSnippets()} onSave={() => void openTextSave()} />}
+                  {blockTypes && <ReportSnippetMenu size="sm" onInsert={() => void openTextSnippets()} onSave={() => void openTextSave()} />}
                   <ReportLayoutPageSetup
                     text={draft} onChange={setDraft} images={{ library: api.images, scope: api.scope.kind }}
                     placeholders={catalogue?.placeholders} look={{ fonts, colours }} newLayout={detail.current_version <= 1}

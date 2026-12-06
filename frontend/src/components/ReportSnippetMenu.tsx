@@ -15,13 +15,15 @@ import { ActionMenu, type ActionMenuItem } from "./ActionMenu";
  * @param onInsert Opens the snippet picker; omit where snippets cannot be inserted (no Insert snippet item).
  * @param onSave Starts saving the selection as a snippet; omit where it cannot be saved (no Save as snippet item).
  * @param saveDisabledReason When set, Save as snippet is unavailable and this is its tooltip (nothing is selected yet).
+ * @param size `sm` in a row of small buttons (the text view's toolbar); `md` (default) beside medium ones.
  */
 export function ReportSnippetMenu({
-  onInsert, onSave, saveDisabledReason,
+  onInsert, onSave, saveDisabledReason, size = "md",
 }: {
   onInsert?: () => void;
   onSave?: () => void;
   saveDisabledReason?: string;
+  size?: "sm" | "md";
 }) {
   const text = useStrings().reportSnippets;
   const items: ActionMenuItem[] = [];
@@ -30,5 +32,5 @@ export function ReportSnippetMenu({
     items.push({ key: "save", label: text.saveButton, title: saveDisabledReason, disabled: saveDisabledReason !== undefined, onSelect: onSave });
   }
   if (items.length === 0) return null;
-  return <ActionMenu triggerLabel={text.menuButton} items={items} icon={<Puzzle aria-hidden="true" />} />;
+  return <ActionMenu triggerLabel={text.menuButton} items={items} icon={<Puzzle aria-hidden="true" />} size={size} />;
 }

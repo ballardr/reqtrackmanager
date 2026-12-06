@@ -34,6 +34,8 @@ const CARET_INSET_PX = 14;
  *
  * - `fit` sizes the panel to its content instead of the fixed 280px (up to the viewport width less a margin,
  *   `.popover-bubble`'s `max-width`), for a menu whose longest label would clip.
+ * - `align="start"` puts the panel's left edge on the anchor's (growing to the right), for an anchor at the start of a row
+ *   whose panel is wide; the default puts the right edges level (growing to the left), for an anchor at the end of a row.
  * - `placement="side"` opens to the right of the anchor with top edges level, for a small (+) button whose panel
  *   should not cover its field; it opens below when the width does not fit.
  * - `menu` gives the look of an action menu (`ActionMenuList`): tighter padding, soft shadow and a caret pointing at
@@ -57,6 +59,7 @@ export function Popover({
   matchAnchor = false,
   maxWidth,
   placement = "below",
+  align = "end",
   menu = false,
   flush = false,
   steady = false,
@@ -69,6 +72,7 @@ export function Popover({
   matchAnchor?: boolean;
   maxWidth?: number;
   placement?: "below" | "side";
+  align?: "start" | "end";
   menu?: boolean;
   flush?: boolean;
   steady?: boolean;
@@ -100,7 +104,7 @@ export function Popover({
       if (matchAnchor) bubble.style.width = `${Math.max(MATCH_ANCHOR_MIN_WIDTH_PX, Math.min(anchorRect.width, maxWidth ?? Infinity))}px`;
       const bubbleRect = bubble.getBoundingClientRect();
 
-      let left = matchAnchor ? anchorRect.left : anchorRect.right - bubbleRect.width;
+      let left = matchAnchor || align === "start" ? anchorRect.left : anchorRect.right - bubbleRect.width;
       left = Math.max(VIEWPORT_MARGIN_PX, Math.min(left, window.innerWidth - bubbleRect.width - VIEWPORT_MARGIN_PX));
 
       // `side`: to the right of the anchor, top edges level, when the whole width fits there; otherwise it
@@ -175,7 +179,7 @@ export function Popover({
       window.removeEventListener("resize", placeAfresh);
       window.removeEventListener("scroll", onScroll, true);
     };
-  }, [anchorRef, matchAnchor, maxWidth, placement, menu, flush, steady]);
+  }, [anchorRef, matchAnchor, maxWidth, placement, align, menu, flush, steady]);
 
   useEffect(() => {
     // Capture-phase `pointerdown`: React Flow's pane and nodes (d3-zoom, d3-drag) stop `mousedown` before it bubbles

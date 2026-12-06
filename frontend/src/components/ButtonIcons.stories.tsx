@@ -47,6 +47,7 @@ export const SmallButtons: Story = {
 
 /** A `size` prop on the icon cannot override the button: this is the drift the CSS rule exists to stop. */
 export const SizePropIsOverriddenByTheButton: Story = {
+  parameters: { buttonSizesMayDiffer: "the story pairs a medium and a small button to compare their icon sizes" },
   render: () => (
     <div className="row">
       <button className="btn"><Plus size={24} />Add</button>

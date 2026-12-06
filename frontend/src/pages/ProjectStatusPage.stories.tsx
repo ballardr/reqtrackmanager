@@ -150,6 +150,22 @@ export const SwitchesToTheTimeline: Story = {
   },
 };
 
+/** The calendar is the third view: it replaces both tables with one calendar of the stages and the tracks, and the choice is remembered. */
+export const SwitchesToTheCalendar: Story = {
+  decorators: at(),
+  beforeEach: () => mockReads({ phases: buildComponentPhases({ tracks: [buildComponentTrack({ component_id: "c1", stage_id: "s1" })] }), plans: SCHEDULED }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("table", { name: "Status by stage" });
+    await userEvent.click(canvas.getByRole("button", { name: "Calendar view" }));
+    await expect(await canvas.findByRole("group", { name: "Delivery calendar" })).toBeInTheDocument();
+    await expect(canvas.getByRole("heading", { name: "Project calendar" })).toBeInTheDocument();
+    await expect(canvas.queryByRole("table", { name: "Status by stage" })).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Table view" }));
+    await expect(await canvas.findByRole("table", { name: "Status by stage" })).toBeInTheDocument();
+  },
+};
+
 /** A manager sets the expected range of a stage's current phase from the page. */
 export const AManagerSetsTheStageDates: Story = {
   decorators: at(),
