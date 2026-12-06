@@ -71,7 +71,9 @@ function syncPhrase(value: unknown, strings: ReturnType<typeof useStrings>["grou
 function describeChange(entry: GroupHistoryEntry, strings: ReturnType<typeof useStrings>["groupHistory"]): ReactNode {
   const words = strings.changes;
   const inProject = entry.project_name && entry.group_kind === "org_group" ? ` ${words.inProject(entry.project_name)}` : "";
-  const named = entry.member ? <> <PrincipalBadge principal={entry.member} /></> : null;
+  const named = entry.member
+    ? <> <PrincipalBadge principal={entry.member} /></>
+    : entry.member_project_name ? <> {words.sourceProject(entry.member_project_name)}</> : null;
   switch (entry.change) {
     case "created": return words.created;
     case "deleted": return words.deleted;

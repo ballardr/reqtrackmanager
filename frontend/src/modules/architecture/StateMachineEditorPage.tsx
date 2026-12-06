@@ -107,7 +107,6 @@ const EDITOR_TABS = [
   { key: "drawing", label: "Drawing" },
   { key: "outline", label: "Outline" },
   { key: "text", label: "Text" },
-  { key: "comments", label: "Comments" },
   { key: "configuration", label: "Configuration" },
 ] as const;
 type EditorTab = (typeof EDITOR_TABS)[number]["key"];
@@ -126,7 +125,7 @@ export function StateMachineEditorPage() {
   const stateApi = useMemo(() => projectStateApi(projectId), [projectId]);
   const stateLabels = useStateLabel();
 
-  const [tabChoice, setTabChoice] = useUrlChoice("tab", ["outline", "text", "comments", "configuration"] as const);
+  const [tabChoice, setTabChoice] = useUrlChoice("tab", ["outline", "text", "configuration"] as const);
   const tab: EditorTab = tabChoice || "drawing";
   const editor = useStateMachineEditor(projectId, diagramId);
   const { model, layout, dirty } = editor;
@@ -546,6 +545,10 @@ export function StateMachineEditorPage() {
         onPointsChange={(transition, change) => editor.edit((l) => setTransitionPoints(l, transition.id, change))}
         onConnect={(state, targetId) => void addTransition(state.id, targetId)}
         notes={noteHandlers}
+        comments={{
+          count: commentLayer.comments.thread?.comments.length ?? 0,
+          panel: <DiagramCommentsPanel layer={commentLayer} describe={statePinDescriber(model, stateLabels)} currentUserId={currentUser?.id} onShow={() => setTabChoice("")} />,
+        }}
         onOpenValidation={(subject) => setValidation({ open: true, subject })}
         onComment={(target) => {
           // A transition has no position of its own here, so the comment starts at the middle of the states it joins.
@@ -691,12 +694,6 @@ export function StateMachineEditorPage() {
             api={textApi} kind="state" editable={editable} draft={textTab.draft} onDraftChange={textTab.setDraft}
             onApplied={() => void editor.reload(true)}
           />
-        </div>
-      )}
-
-      {tab === "comments" && (
-        <div className="stack" {...tabPanelProps("state-machine-editor", "comments")}>
-          <DiagramCommentsPanel layer={commentLayer} describe={statePinDescriber(model, stateLabels)} currentUserId={currentUser?.id} onShow={() => setTabChoice("")} />
         </div>
       )}
 

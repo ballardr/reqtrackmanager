@@ -17,7 +17,7 @@ installCleanupHook();
  */
 test.describe("Group history", () => {
   test("a member change is recorded, read by its manager, and a deleted group stays in the organisation history", async ({ page }) => {
-    const { suffix, org, adminHeaders } = await setUpOrg(page, "GroupHist");
+    const { suffix, org, project, adminHeaders } = await setUpOrg(page, "GroupHist");
     const api = `${API_BASE_URL}/api/v1`;
     const post = async (path: string, data: unknown) => {
       const resp = await page.request.post(`${api}${path}`, { headers: adminHeaders, data });
@@ -61,6 +61,18 @@ test.describe("Group history", () => {
       await page.getByRole("button", { name: "Group history section" }).click();
       const table = page.getByRole("table", { name: "Group history" });
       await expect(table.getByRole("row", { name: new RegExp(`${retiredName}.*Deleted the group`) })).toBeVisible();
+    });
+
+    await test.step("a project group built from another project names that project in the history", async () => {
+      const source = await post("/projects", { organization_id: org.id, name: `Hist Source ${suffix}`, summary: "" });
+      const everyone = await post(`/projects/${project.id}/groups`, { name: `Hist Everyone ${suffix}` });
+      await post(`/projects/${project.id}/groups/${everyone.id}/members`, { source_project_id: source.id });
+      await page.reload();
+      await selectOrgAdminGroup(page, "Groups");
+      const section = page.getByRole("button", { name: "Group history section" });
+      if ((await section.getAttribute("aria-expanded")) !== "true") await section.click();
+      const table = page.getByRole("table", { name: "Group history" });
+      await expect(table.getByRole("row", { name: new RegExp(`Hist Everyone ${suffix}.*Added every member of the project Hist Source ${suffix}`) })).toBeVisible();
     });
 
     await logout(page);

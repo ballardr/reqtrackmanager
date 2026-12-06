@@ -527,16 +527,18 @@ def _attach_group_members(db: Session, entries: list[ChangeEntryOut]) -> None:
     for position, entry in enumerate(entries):
         if entry.entity_type in ("project_group", "org_group") and entry.detail:
             ref = member_ref(entry.detail)
-            if ref is not None and ref[0] in ("user", "org_group", "project_group"):
+            if ref is not None and ref[0] in ("user", "org_group", "project_group", "source_project"):
                 named[position] = ref
     if not named:
         return
-    labels = principal_labels(db, list(named.values()))
+    labels = principal_labels(db, [ref for ref in named.values() if ref[0] != "source_project"])
+    source_ids = {ref[1] for ref in named.values() if ref[0] == "source_project"}
+    project_names = dict(db.execute(select(Project.id, Project.name).where(Project.id.in_(source_ids))).tuples().all()) if source_ids else {}
     for position, ref in named.items():
-        label = labels.get(ref)
+        label = project_names.get(ref[1]) if ref[0] == "source_project" else getattr(labels.get(ref), "label", None)
         detail = entries[position].detail
         if label is not None and detail is not None:
-            entries[position].detail = {**detail, "member_label": label.label}
+            entries[position].detail = {**detail, "member_label": label}
 
 
 def _attach_record_labels(db: Session, project: Project, viewer_id: UUID, entries: list[ChangeEntryOut]) -> None:

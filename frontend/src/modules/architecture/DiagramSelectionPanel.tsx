@@ -36,7 +36,6 @@ import { Link } from "react-router-dom";
 import { ActivityNote } from "../../components/ActivityNote";
 import { BackLink } from "../../components/BackLink";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { DetailCard } from "../../components/DetailCard";
 import type { GraphCanvasSelection } from "../../components/GraphCanvas";
 import { returnFocusToCanvas } from "../../utils/canvasFocus";
 import { overlayIsOpen } from "../../utils/keyboardTargets";
@@ -63,6 +62,7 @@ import { ElementSelectionFields } from "./ElementSelectionFields";
 import { LineVertexFields } from "./LineVertexFields";
 import { PortList } from "./PortList";
 import { selectionAction, type SelectionAction } from "./selectionAction";
+import { SelectionCard, type SelectionComments } from "./SelectionCard";
 import { SelectionActions } from "./SelectionActions";
 import type {
   ArchitectureConnection, ArchitectureElement, ArchitectureSymbol, ConnectionFieldValues, ConnectionRef, ConnectionType, DiagramAnchor, LineRouteChange,
@@ -151,11 +151,12 @@ function stateMachineActions(
  * @param onConnectBoundary Starts a connection between an inner element and the element outside a boundary box.
  * @param onSetRealises Sets the outer connections a connection realises (stored at once; may reject).
  * @param onComment Starts a comment on the selected box or line (the keyboard route to what a click in comment mode does); when absent no button is shown.
+ * @param comments The diagram's thread, shown on the card's Comments tab; absent, the card has no tabs.
  */
 export function DiagramSelectionPanel({
   projectId, selection, boxes, notes, edges, anchors, lineEnds, defaultShape, hidden, editable, onRemoveBox, onConnect, onOpenInside, onDeleteElement,
   onAnchorChange, onJoinLine, drawnEdgeIds, onNoteChange, onAddLeader, onSelectLeader, onSelectNote, onLeaderTarget, onLeaderChange, onRemoveLeader, onRemoveNote, elements, connectionTypes, elementEditor, elementTypes, domains, onSaveElement, onSaveConnection, focusNew, onFocused, chosenConnectionId, onChooseConnection, onEditConnection, onAddPort, onChangePort, onRemovePort, maxHeight,
-  boundaries, connectionsById, realisedBy, onRemoveBoundary, onConnectBoundary, onSetRealises, onComment, stateMachinesOf, onOpenMachine, canPeek, onPeek,
+  boundaries, connectionsById, realisedBy, onRemoveBoundary, onConnectBoundary, onSetRealises, onComment, comments, stateMachinesOf, onOpenMachine, canPeek, onPeek,
 }: {
   projectId: string;
   stateMachinesOf: (elementId: string) => readonly ModelStateMachine[];
@@ -172,6 +173,7 @@ export function DiagramSelectionPanel({
   onConnectBoundary: (box: EditorBoundary, elementId: string) => void;
   onSetRealises: (connection: ArchitectureConnection, outerIds: string[]) => Promise<void>;
   onComment?: (target: { kind: "node" | "edge"; id: string }) => void;
+  comments?: SelectionComments;
   edges: DiagramViewEdge[];
   anchors: DiagramAnchor[];
   lineEnds: (edgeId: string) => LineEnds | null;
@@ -470,8 +472,8 @@ export function DiagramSelectionPanel({
   }
 
   return (
-    <DetailCard
-      heading="Selection" title={title} maxHeight={maxHeight}
+    <SelectionCard
+      selection={selection} title={title} maxHeight={maxHeight} comments={comments}
       onKeyDown={(event) => {
         returnFocusToCanvas(event, selection);
         if (chosen && leavesChosenConnection(event)) { event.preventDefault(); chooseBack(); }
@@ -487,7 +489,7 @@ export function DiagramSelectionPanel({
           onCancel={() => setDeleting(null)}
         />
       )}
-    </DetailCard>
+    </SelectionCard>
   );
 }
 

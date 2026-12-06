@@ -35,6 +35,8 @@ class GroupHistoryEntryOut(BaseModel):
             `organisation_membership` or `system`.
         actor: Who made the change; `None` for provisioning or the system.
         member: The person or group a membership or manager change names.
+        member_project_name: The name of the project a membership change names, when the member is a source project
+            (every member of that project belongs to the group); `member` is then `None`.
         role_kind: `project`, `module` or `custom` for a role change.
         role_key: The role's key (a project role value, `module:role`, a custom role's name).
         role_label: The role as a person reads it.
@@ -55,6 +57,7 @@ class GroupHistoryEntryOut(BaseModel):
     source: str
     actor: PrincipalOut | None = None
     member: PrincipalOut | None = None
+    member_project_name: str | None = None
     role_kind: str | None = None
     role_key: str | None = None
     role_label: str | None = None

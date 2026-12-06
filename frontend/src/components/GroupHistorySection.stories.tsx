@@ -15,7 +15,7 @@ import { GroupHistorySection } from "./GroupHistorySection";
 const ENTRY: GroupHistoryEntry = {
   id: "e1", timestamp: "2026-11-30T23:15:00Z", group_kind: "org_group", group_id: "group-1", group_name: "Engineering",
   group_exists: true, project_id: null, project_name: null, change: "created", category: "settings", source: "manual",
-  actor: { type: "user", id: "u", label: "Robin Shaw", member_count: null, exists: true }, member: null,
+  actor: { type: "user", id: "u", label: "Robin Shaw", member_count: null, exists: true }, member: null, member_project_name: null,
   role_kind: null, role_key: null, role_label: null, before: null, after: { name: "Engineering" },
 };
 

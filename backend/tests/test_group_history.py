@@ -129,6 +129,24 @@ def test_project_group_changes_and_roles_are_recorded_and_the_group_outlives_its
     assert {e["group_name"] for e in mine} == {"Reviewers"}
 
 
+def test_a_source_project_added_to_a_project_group_is_listed_by_its_name(client, admin_token):
+    org_id, token = _org(client, admin_token, "History Source Org")
+    project = create_project(client, token, org_id, "History Target")
+    source = create_project(client, token, org_id, "History Source")
+    group_id = create_project_group(client, token, project["id"], "Everyone in the source")
+    base = f"/api/v1/projects/{project['id']}/groups/{group_id}"
+
+    added = client.post(f"{base}/members", json={"source_project_id": source["id"]}, headers=auth_headers(token))
+    assert added.status_code == 204, added.text
+    client.delete(f"{base}/members/{source['id']}", headers=auth_headers(token))
+
+    entries = _history(client, token, f"{base}/history")
+    assert [e["change"] for e in entries] == ["created", "member_added", "member_removed"]
+    assert [e["member_project_name"] for e in entries] == [None, "History Source", "History Source"]
+    assert entries[1]["member"] is None
+    assert any(e["member_project_name"] == "History Source" for e in _history(client, token, f"/api/v1/orgs/{org_id}/group-history"))
+
+
 def test_directory_provisioning_records_who_was_added_removed_and_renamed(client, admin_token):
     org_id, token = _org(client, admin_token, "History Scim Org")
     scim = client.post(f"/api/v1/orgs/{org_id}/scim-token", headers=auth_headers(token)).json()["token"]
@@ -406,3 +424,20 @@ def test_the_project_history_names_the_person_a_group_event_concerns(client, adm
     assert [c["detail"]["member_label"] for c in added] == ["lena"]
     group_history = _history(client, token, f"/api/v1/projects/{project['id']}/groups/{group_id}/history")
     assert [e["member"]["label"] for e in group_history if e["change"] == "member_added"] == ["lena"]
+
+
+def test_the_project_history_names_the_source_project_of_a_group_event(client, admin_token):
+    org_id, token = _org(client, admin_token, "History Source Page Org")
+    project = create_project(client, token, org_id, "Page Target")
+    source = create_project(client, token, org_id, "Page Source")
+    group_id = create_project_group(client, token, project["id"], "Everyone in the source")
+    client.post(
+        f"/api/v1/projects/{project['id']}/groups/{group_id}/members", json={"source_project_id": source["id"]}, headers=auth_headers(token),
+    )
+
+    changes = client.get(
+        f"/api/v1/projects/{project['id']}/changes", params={"entity_type": "project_group"}, headers=auth_headers(token),
+    )
+    assert changes.status_code == 200, changes.text
+    added = [c for c in changes.json() if c["action"] == "member_added" and c["entity_id"] == group_id]
+    assert [c["detail"]["member_label"] for c in added] == ["Page Source"]

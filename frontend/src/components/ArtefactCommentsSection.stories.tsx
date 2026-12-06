@@ -63,5 +63,17 @@ export const AuthorCanEdit: Story = {
   },
 };
 
+/** `bare` draws the rows and the composer with no card or heading of their own, for a host that is a card already. */
+export const Bare: Story = {
+  args: { comments: [comment()], bare: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Alex Morgan")).toBeInTheDocument();
+    await expect(canvas.getByLabelText("Add a comment")).toBeInTheDocument();
+    await expect(canvas.queryByRole("heading", { name: "Comments" })).toBeNull();
+    await expect(canvas.queryByRole("region", { name: "Comments" })).toBeNull();
+  },
+};
+
 export const LightTheme: Story = { ...WithComments };
 export const DarkTheme: Story = { ...WithComments, globals: { theme: "dark" } };

@@ -6,7 +6,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 
 ## Status / Resume Here
 
-31 / 39 phases complete.
+32 / 39 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
@@ -41,7 +41,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 | R3 | Review: Add to diagram menu | "Add existing elements" first and bold; groups open on hover | [x] |
 | R4 | Review: peek panel fills the height and can be resized | The preview uses all vertical space under the title; its width is dragged | [x] |
 | R5 | Review: adding a connection on a diagram is slow | Connecting two elements takes most of a second to appear | [x] |
-| R6 | Review: diagram comments in the Selection card | A Comments tab when nothing is selected | [ ] |
+| R6 | Review: diagram comments in the Selection card | A Comments tab beside Properties, with the count | [x] |
 | R7 | Review: project Members page tidy-up and finding Groups | Convert-to-direct in an actions menu; role visibility in Settings; a way from Members to Groups | [ ] |
 | R8 | Review: filters, badges and rows on admin lists (org Users, Groups) | Side panel when there is room, above the table with a Filters popover when narrow; badges wrap; Users in two-tier rows (after R2) | [ ] |
 | R9 | Review: "server could not be reached" notices stay and stack | One notice, removed when the server answers again; background polls raise none | [ ] |
@@ -629,6 +629,8 @@ Possible causes, none yet verified:
 - **Risk addressed:** two places for comments on a diagram, one of them easy to miss; the Selection card must not gain a second copy of the thread.
 - **Outcome:** with nothing selected, the Selection card shows tabs, Properties and Comments, where Comments is the diagram's thread (the same `DiagramCommentsPanel` thread, through the shared `Tabs`), with its count on the tab. The same applies to a state machine diagram's Selection card. A person who may not comment sees the thread read-only; the old entry point is removed in the same change, per "unreleased work is not legacy" only if it is unreleased (check `main`). Stories and a Playwright check that a comment added from the tab appears on the diagram's page.
 - **Decided by:** User.
+- **Settled in the phase** (**Decided by: User**): the tab strip is always on the card, beside Properties, rather than only when nothing is selected; the page-level Comments tab is removed (it was on `main`, so `?tab=comments` now opens Drawing).
+- **Built:** `SelectionCard` (Properties and Comments tabs through the shared `Tabs`, count on the tab, back to Properties when another item is selected) used by `DiagramSelectionPanel` and `StateMachineSelectionPanel`; `ArtefactCommentsSection bare`; the thread is the page's existing `DiagramCommentsPanel`. No read-only mode: commenting needs only view access. See `docs/decisions.md`, "Platform review December 2026, Phase R6".
 
 ### R7. Review: project Members page tidy-up and finding Groups
 

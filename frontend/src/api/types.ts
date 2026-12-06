@@ -2247,6 +2247,8 @@ export interface GroupHistoryEntry {
   actor: Principal | null;
   /** The person or group a membership or manager change names. */
   member: Principal | null;
+  /** The project a membership change names when the member is a source project (every member of that project is in the group); `member` is then null. */
+  member_project_name: string | null;
   role_kind: string | null;
   role_key: string | null;
   role_label: string | null;

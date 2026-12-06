@@ -302,10 +302,15 @@ def _entries(db: Session, events: list[AuditEvent]) -> list[GroupHistoryEntryOut
         if group_uuids else []
     )
     project_names_of_group = {gid: (name, pid) for gid, name, pid in project_group_rows}
-    project_ids = {e.project_id for e in events if e.project_id is not None} | {pid for _, pid in project_names_of_group.values()}
+    sources = {event_id: ref[1] for event_id, ref in members.items() if ref[0] == "source_project"}
+    project_ids = (
+        {e.project_id for e in events if e.project_id is not None}
+        | {pid for _, pid in project_names_of_group.values()} | set(sources.values())
+    )
     projects = dict(db.execute(select(Project.id, Project.name).where(Project.id.in_(project_ids))).tuples().all()) if project_ids else {}
     labels = principal_labels(db, [
-        *(("user", e.actor_id) for e in events if e.actor_id is not None), *members.values(),
+        *(("user", e.actor_id) for e in events if e.actor_id is not None),
+        *(ref for event_id, ref in members.items() if event_id not in sources),
     ])
     last_names: dict[str, str] = {}
     for event in sorted(events, key=lambda e: (e.created_at, str(e.id))):
@@ -329,7 +334,8 @@ def _entries(db: Session, events: list[AuditEvent]) -> list[GroupHistoryEntryOut
             project_id=project_id, project_name=projects.get(project_id) if project_id else None,
             change=_change_of(event), category=category_of(event.action), source=_source_of(event, detail),
             actor=labels.get(("user", event.actor_id)) if event.actor_id is not None else None,
-            member=labels.get((member[0], member[1])) if member else None,
+            member=labels.get((member[0], member[1])) if member and event.id not in sources else None,
+            member_project_name=projects.get(sources[event.id]) if event.id in sources else None,
             role_kind=role_kind, role_key=role_key, role_label=role_label, before=before, after=after,
         ))
     return entries

@@ -121,7 +121,6 @@ const EDITOR_TABS = [
   { key: "drawing", label: "Drawing" },
   { key: "outline", label: "Outline" },
   { key: "text", label: "Text" },
-  { key: "comments", label: "Comments" },
   { key: "configuration", label: "Configuration" },
 ] as const;
 type EditorTab = (typeof EDITOR_TABS)[number]["key"];
@@ -147,7 +146,7 @@ export function DiagramEditorPage() {
   const [toggleOff, setToggleOff] = useUrlList("toggle_off");
   // The Drawing tab is the default and so leaves the address unmarked; the pending layout, selection and undo history live
   // in this page, so they survive a change of tab.
-  const [tabChoice, setTabChoice] = useUrlChoice("tab", ["outline", "text", "comments", "configuration"] as const);
+  const [tabChoice, setTabChoice] = useUrlChoice("tab", ["outline", "text", "configuration"] as const);
   const tab: EditorTab = tabChoice || "drawing";
   const editor = useDiagramEditor(projectId, diagramId);
   const { diagram, view, model, layout, dirty } = editor;
@@ -896,6 +895,15 @@ export function DiagramEditorPage() {
         onRemoveBoundary={(box) => { editor.edit((l) => removeBoundary(l, box.connectionId)); setSelection(null); }}
         onConnectBoundary={(box, elementId) => void startBoundaryConnection(box.connectionId, elementId)}
         onSetRealises={setRealises}
+        comments={{
+          count: commentLayer.comments.thread?.comments.length ?? 0,
+          panel: (
+            <DiagramCommentsPanel
+              layer={commentLayer} describe={blockPinDescriber(layout.boxes, drawnLines(resolved.edges, drawnEdgeIds))} currentUserId={currentUser?.id}
+              onShow={() => setTabChoice("")}
+            />
+          ),
+        }}
         onComment={(target) => {
           // A line has no position of its own here, so the comment starts at the middle of the boxes it joins.
           const line = target.kind === "edge" ? resolved.edges.find((e) => e.id === target.id) : undefined;
@@ -1065,15 +1073,6 @@ export function DiagramEditorPage() {
           <DiagramTextPanel
             api={textApi} kind="block" mermaidTypes={mermaidTypes} editable={editable} draft={textTab.draft} onDraftChange={textTab.setDraft}
             onApplied={() => { void editor.reload(true); void reloadModelLists(); }}
-          />
-        </div>
-      )}
-
-      {tab === "comments" && (
-        <div className="stack" {...tabPanelProps("diagram-editor", "comments")}>
-          <DiagramCommentsPanel
-            layer={commentLayer} describe={blockPinDescriber(layout.boxes, drawnLines(resolved.edges, drawnEdgeIds))} currentUserId={currentUser?.id}
-            onShow={() => setTabChoice("")}
           />
         </div>
       )}

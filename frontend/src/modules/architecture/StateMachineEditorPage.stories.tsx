@@ -50,8 +50,13 @@ async function select(canvas: ReturnType<typeof within>, name: string) {
 }
 
 /** Chooses an editor tab (the Drawing tab is the default). */
-async function openTab(canvas: ReturnType<typeof within>, name: "Drawing" | "Outline" | "Text" | "Comments" | "Configuration") {
+async function openTab(canvas: ReturnType<typeof within>, name: "Drawing" | "Outline" | "Text" | "Configuration") {
   await userEvent.click(await canvas.findByRole("tab", { name }));
+}
+
+/** Chooses the Selection card's Comments tab (its name carries the count of comments). */
+async function openCommentsTab(canvas: ReturnType<typeof within>) {
+  await userEvent.click(await canvas.findByRole("tab", { name: /^Comments/ }));
 }
 
 /** Opens the "Add to diagram" menu and chooses an entry (the menu is a popover outside the story's canvas). */
@@ -906,10 +911,33 @@ export const CommentsAreAnchoredToAStateAndNameIt: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await openTab(canvas, "Comments");
+    await openCommentsTab(canvas);
     await expect(await canvas.findByText("Why idle first?")).toBeInTheDocument();
     await expect(canvas.getByText("On STE-001 Idle")).toBeInTheDocument();
     await expect(canvas.getByText("On STE-001 → STE-002")).toBeInTheDocument();
+  },
+};
+
+/** The comments are a tab of the Selection card, with their count, and selecting a state returns the card to its properties. */
+export const CommentsAreATabOfTheSelectionCard: Story = {
+  beforeEach: () => {
+    mockArchitectureReads({
+      comments: {
+        pins: [buildPin({ id: "p-1", anchor_kind: "node", anchor_key: "ste-1" })],
+        comments: [buildComment({ id: "c-1", pin_id: "p-1", body: "Why idle first?" })],
+      },
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText("Idle, node");
+    await expect(canvas.queryByRole("tab", { name: "Comments" })).toBeNull();
+    const card = within(await canvas.findByRole("region", { name: "Selection" }));
+    await userEvent.click(await card.findByRole("tab", { name: "Comments (1)" }));
+    await expect(await card.findByText("Why idle first?")).toBeInTheDocument();
+    await select(canvas, "Idle");
+    await expect(card.getByRole("tab", { name: /^Properties/ })).toHaveAttribute("aria-selected", "true");
+    await expect(card.queryByText("Why idle first?")).toBeNull();
   },
 };
 

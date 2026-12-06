@@ -55,8 +55,13 @@ async function select(canvas: ReturnType<typeof within>, name: string) {
 }
 
 /** Chooses an editor tab (the Drawing tab is the default). */
-async function openTab(canvas: ReturnType<typeof within>, name: "Drawing" | "Outline" | "Text" | "Comments" | "Configuration") {
+async function openTab(canvas: ReturnType<typeof within>, name: "Drawing" | "Outline" | "Text" | "Configuration") {
   await userEvent.click(await canvas.findByRole("tab", { name }));
+}
+
+/** Chooses the Selection card's Comments tab (its name carries the count of comments). */
+async function openCommentsTab(canvas: ReturnType<typeof within>) {
+  await userEvent.click(await canvas.findByRole("tab", { name: /^Comments/ }));
 }
 
 /** Opens the diagram settings (the gear beside Export) and returns the switch for connection detail. */
@@ -1984,7 +1989,7 @@ export const TheOutlineListsTheOuterConnectionsWithTheirDirectionAndCoverage: St
 };
 
 
-/** A pinned thread shows as a marker on the Drawing, and opening it or reading the Comments tab never marks the layout unsaved. */
+/** A pinned thread shows as a marker on the Drawing, and opening it or reading the Selection card's Comments tab never marks the layout unsaved. */
 export const PinnedCommentsShowAsMarkersAndNeverMakeTheLayoutDirty: Story = {
   beforeEach: () => {
     mockArchitectureReads({
@@ -2034,7 +2039,7 @@ export const CommentModeAndTheDisplaySwitches: Story = {
   },
 };
 
-/** The Comments tab lists every comment, marks the pinned ones with what they are anchored to, and filters by state. */
+/** The Selection card's Comments tab lists every comment, marks the pinned ones with what they are anchored to, and filters by state. */
 export const TheCommentsTabListsEveryCommentAndFiltersByState: Story = {
   beforeEach: () => {
     mockArchitectureReads({
@@ -2054,7 +2059,7 @@ export const TheCommentsTabListsEveryCommentAndFiltersByState: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await openTab(canvas, "Comments");
+    await openCommentsTab(canvas);
     await expect(await canvas.findByText("Open thread on the gateway.")).toBeInTheDocument();
     await expect(canvas.getByText("On ELM-001 Gateway")).toBeInTheDocument();
     await expect(canvas.getByText("Its box or line was removed")).toBeInTheDocument();
@@ -2067,7 +2072,7 @@ export const TheCommentsTabListsEveryCommentAndFiltersByState: Story = {
   },
 };
 
-/** Show on drawing returns to the Drawing tab with the thread open. */
+/** Show on drawing opens the thread on the canvas. */
 export const ShowOnDrawingOpensTheThreadOnTheCanvas: Story = {
   beforeEach: () => {
     mockArchitectureReads({
@@ -2077,7 +2082,7 @@ export const ShowOnDrawingOpensTheThreadOnTheCanvas: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await openTab(canvas, "Comments");
+    await openCommentsTab(canvas);
     await userEvent.click(await canvas.findByRole("button", { name: "Show on drawing" }));
     await expect(await within(document.body).findByRole("dialog", { name: "Comment thread" })).toBeInTheDocument();
     await expect(await canvas.findByLabelText("Gateway, node")).toBeInTheDocument();
@@ -2093,8 +2098,104 @@ export const AnArchivedDiagramStillTakesComments: Story = {
     const canvas = within(canvasElement);
     const toggle = await canvas.findByRole("button", { name: "Comment" });
     await expect(toggle).toBeEnabled();
-    await openTab(canvas, "Comments");
+    await openCommentsTab(canvas);
     await expect(await canvas.findByRole("textbox", { name: "Add a comment" })).toBeEnabled();
+  },
+};
+
+/** The comments are on the Selection card (with their count on the tab), not on a page tab of their own. */
+export const CommentsAreATabOfTheSelectionCardWithTheirCount: Story = {
+  beforeEach: () => {
+    mockArchitectureReads({
+      elements: ELEMENTS,
+      comments: {
+        pins: [buildPin({ id: "p-1", anchor_kind: "node", anchor_key: "el-1" })],
+        comments: [buildComment({ id: "c-1", pin_id: "p-1", body: "Pinned on the gateway." }), buildComment({ id: "c-2", pin_id: null, body: "An ordinary comment." })],
+      },
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText("Gateway, node");
+    await expect(canvas.queryByRole("tab", { name: "Comments" })).toBeNull();
+    const card = within(await canvas.findByRole("region", { name: "Selection" }));
+    await expect(card.getByRole("tab", { name: "Properties" })).toHaveAttribute("aria-selected", "true");
+    await userEvent.click(await card.findByRole("tab", { name: "Comments (2)" }));
+    await expect(await card.findByText("An ordinary comment.")).toBeInTheDocument();
+    await expect(card.getByRole("heading", { name: "Selection" })).toBeInTheDocument();
+    await expect(canvas.queryByRole("heading", { name: "Comments" })).toBeNull();
+  },
+};
+
+/** A comment written on the card's tab is added to the diagram's thread and the tab's count follows. */
+export const ACommentWrittenInTheSelectionCardIsAdded: Story = {
+  beforeEach: () => {
+    mockArchitectureReads({ elements: ELEMENTS });
+    spyOn(api, "post").mockResolvedValue({
+      comments: [buildComment({ id: "c-new", pin_id: null, body: "Check the retry path" })], pins: [], can_pin: true, can_manage: true,
+    } as never);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await openCommentsTab(canvas);
+    await userEvent.type(await canvas.findByRole("textbox", { name: "Add a comment" }), "Check the retry path");
+    await userEvent.click(canvas.getByRole("button", { name: "Add comment" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(
+      expect.stringMatching(/\/artefacts\/architecture_diagram\/.*\/comments$/), expect.objectContaining({ body: "Check the retry path" }),
+    ));
+    await expect(await canvas.findByText("Check the retry path")).toBeInTheDocument();
+    await expect(canvas.getByRole("tab", { name: "Comments (1)" })).toBeInTheDocument();
+  },
+};
+
+/** Selecting a box on the drawing answers with that box's properties, even while the Comments tab was showing. */
+export const SelectingABoxReturnsTheCardToItsProperties: Story = {
+  beforeEach: () => { mockArchitectureReads({ elements: ELEMENTS }); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await openCommentsTab(canvas);
+    await expect(await canvas.findByRole("textbox", { name: "Add a comment" })).toBeInTheDocument();
+    await select(canvas, "Gateway");
+    const card = within(await canvas.findByRole("region", { name: "Selection" }));
+    await expect(card.getByRole("tab", { name: "Properties" })).toHaveAttribute("aria-selected", "true");
+    await expect(card.queryByRole("textbox", { name: "Add a comment" })).toBeNull();
+    await expect(card.getByRole("heading", { name: /Gateway/ })).toBeInTheDocument();
+  },
+};
+
+/** A long unbroken comment wraps inside the Selection card: the card never scrolls sideways or grows wider than its column. */
+export const ALongCommentStaysInsideTheSelectionCard: Story = {
+  beforeEach: () => {
+    mockArchitectureReads({
+      elements: ELEMENTS,
+      comments: {
+        pins: [buildPin({ id: "p-1", anchor_kind: "node", anchor_key: "el-1" })],
+        comments: [
+          buildComment({ id: "c-1", pin_id: "p-1", author_display_name: "A reviewer with a very long display name that keeps going and going", body: `https://example.test/${"segment/".repeat(40)}${"x".repeat(120)}` }),
+          buildComment({ id: "c-2", pin_id: null, body: "word ".repeat(300) }),
+        ],
+      },
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await openCommentsTab(canvas);
+    const card = await canvas.findByRole("region", { name: "Selection" });
+    await canvas.findByText(/^word word/);
+    const scroller = within(card).getByRole("group", { name: "Selection content" });
+    await expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth + 1);
+    await expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth + 1);
+  },
+};
+
+/** The Outline shows the same card, so the comments are reachable there too. */
+export const TheOutlineSelectionCardHasTheCommentsTab: Story = {
+  beforeEach: () => { mockArchitectureReads({ elements: ELEMENTS }); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await openTab(canvas, "Outline");
+    await openCommentsTab(canvas);
+    await expect(await canvas.findByRole("textbox", { name: "Add a comment" })).toBeInTheDocument();
   },
 };
 

@@ -31,7 +31,7 @@ function entry(over: Partial<GroupHistoryEntry> = {}): GroupHistoryEntry {
   return {
     id: "event-1", timestamp: "2026-11-30T23:15:00Z", group_kind: "org_group", group_id: "group-1", group_name: "Engineering",
     group_exists: true, project_id: null, project_name: null, change: "member_added", category: "membership",
-    source: "manual", actor: ADMIN, member: ALEX, role_kind: null, role_key: null, role_label: null, before: null, after: null,
+    source: "manual", actor: ADMIN, member: ALEX, member_project_name: null, role_kind: null, role_key: null, role_label: null, before: null, after: null,
     ...over,
   };
 }
@@ -44,6 +44,7 @@ const ENTRIES: GroupHistoryEntry[] = [
   entry({ id: "e5", change: "manager_changed", category: "managers", member: ALEX, after: { may_appoint: true } }),
   entry({ id: "e6", change: "role_granted", category: "roles", member: null, role_label: "Stakeholder", project_name: "Apollo" }),
   entry({ id: "e7", change: "renamed", category: "settings", member: null, before: { name: "Dev" }, after: { name: "Engineering" } }),
+  entry({ id: "e9", change: "member_added", member: null, member_project_name: "Apollo" }),
   entry({ id: "e8", change: "settings_changed", category: "settings", member: null, after: { idp_synced_group_name: "eng-team" } }),
 ];
 
@@ -81,6 +82,7 @@ export const WordsEveryChange: Story = {
     ]) await expect(within(table).getByText(text)).toBeInTheDocument();
     await expect(within(table).getAllByText("Alex Morgan").length).toBeGreaterThan(0);
     await expect(within(table).getByText("Platform")).toBeInTheDocument();
+    await expect(within(table).getByText(/every member of the project Apollo/)).toBeInTheDocument();
     await expect(within(table).getByText(/May appoint managers/)).toBeInTheDocument();
     await expect(within(table).getByText("No person (provisioning or system)")).toBeInTheDocument();
   },
