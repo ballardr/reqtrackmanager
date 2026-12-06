@@ -391,6 +391,14 @@ flowchart TD
     M --> G3["Other (collapsed)"]
 ```
 
+**A long menu of groups may open them on hover** (`openGroupsOnHover` on `ActionMenu`, `MenuButton` and `ActionMenuList`). It is for a menu a person works through with a pointer and visits often, such as a diagram editor's Add to diagram menu; every other menu opens its groups by click and key alone. Such a menu:
+
+- opens a parent when a mouse or pen **rests** on its row for a quarter of a second (`HOVER_OPEN_DELAY_MS`), so a pointer passing over it opens nothing; a click and the keys open it as in any menu, and touch has no hover;
+- keeps **one branch open at a time**, however it was opened: opening a parent closes its siblings, never its own parents. Hover only opens: resting on an ordinary row, or leaving the menu, closes nothing;
+- moves the rows below a group that closes, so after a hover opens a parent the pointer must travel a few pixels before hover opens another; the panel stays on the side of its trigger it opened on and never narrows (`Popover steady`), and a click on the row hover has just opened keeps it open.
+
+**The entry most often wanted goes first.** A menu whose common first move is not the first of its kinds (Add existing elements, ahead of the element types) places that entry at the top and marks it `emphasised` (bold). One emphasised row per menu at most.
+
 **A menu always closes on a click outside it, on Escape and when Tab leaves it, and returns focus to its trigger**, including a menu opened over a canvas that handles its own pointer events. The shared `Popover` listens for `pointerdown` in the capture phase on the document, because React Flow's pane and boxes stop the `mousedown` before it bubbles, which once left an Add to diagram menu open over a diagram. A dismissal that works on one page and not on another is a defect in the shared `Popover`, not something a page patches. A group holding one item is not a parent: its name stays as a heading over that item.
 
 **Every list a control opens uses the same row, not only `ActionMenu`.** Where a popover or dropdown lists choices, destinations or options, the rows are `.menu-item` text rows: `ActionMenuList` for actions (split-button alternatives, export formats), and the `menu-item` class on a link (`EntitySwitcher`), a badge's list (`GraphNodeBadges`) or a listbox option (`UserAutocomplete`, `TagInput`, `QuickLinkField`, whose highlighted option is `aria-selected` and keeps its own listbox roles). A new list reuses one of these and never styles a `btn` as a row.

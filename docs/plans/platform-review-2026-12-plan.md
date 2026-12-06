@@ -6,7 +6,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 
 ## Status / Resume Here
 
-28 / 39 phases complete.
+29 / 39 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
@@ -38,7 +38,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 | R1 | Review: source of a group required by a governance policy | Source reads "By policy" and names the policy on hover; badge removed; the page is called Groups | [x] |
 | R1a | Review: creating records through the API is slow | Measure decision writes, optimise, apply to every record type, and make future modules follow | [x] |
 | R2 | Review: By component rows in two tiers | Component and Stage on the outer row; two lines of fields beside them; two-line sortable header | [x] |
-| R3 | Review: Add to diagram menu | "Add existing elements" first and bold; groups open on hover | [ ] |
+| R3 | Review: Add to diagram menu | "Add existing elements" first and bold; groups open on hover | [x] |
 | R4 | Review: peek panel fills the height and can be resized | The preview uses all vertical space under the title; its width is dragged | [ ] |
 | R5 | Review: adding a connection on a diagram is slow | Connecting two elements takes most of a second to appear | [ ] |
 | R6 | Review: diagram comments in the Selection card | A Comments tab when nothing is selected | [ ] |
@@ -603,8 +603,9 @@ Possible causes, none yet verified:
 - **Why:** found in the User's review (2026-12-05): "Add existing elements" is the common first move, yet it sits below the element-type groups, and a group needs a click to open.
 - **Risk addressed:** the first action is hard to find; opening by hover is a change to the shared `ActionMenu` (every menu in the product), where it is unreliable on touch screens and for keyboard use, and a pointer crossing a group opens it by accident.
 - **Outcome:** "Add existing elements" is the first row of the menu in bold. Groups open when the pointer rests on them for a short moment and still open on click and by key, so touch and keyboard are unaffected; the behaviour is a generic `ActionMenu` option the diagram menu turns on, not a diagram-only copy, and the style guide's "Pattern: action menu" is updated. Stories assert the order, bold row and hover open.
-- **Interpretation to confirm:** "it" is read as the group rows of the menu (for example "New software element"). Tell me if hover should instead apply to something else.
 - **Decided by:** User (order, bold, hover); the delay and the shared option are the implementing session's.
+- **Settled in the phase** (**Decided by: User**): only the group rows open on hover, not the toolbar button; opening a group closes the other; "Add note" is the second row and the "Other" heading is gone.
+- **Built:** `openGroupsOnHover` and `ActionMenuItem.emphasised` on the shared menu, used by both diagram editors' Add menus; `Popover steady`; the resize loop messages of the diagram editors fixed (`Popover`, `LifecycleTrack`, `useMeasuredSizes`). Backend faults the browser runs exposed were fixed in the phase (**Decided by: User**): uvicorn 0.55.0 with `BACKEND_WORKER_HEALTH_TIMEOUT`, a deadlock answered 409, and failures inside a deleted project or organisation answered 404. See `docs/decisions.md`, "Platform review December 2026, Phase R3" and its backend faults entry.
 
 ### R4. Review: peek panel fills the height and can be resized
 

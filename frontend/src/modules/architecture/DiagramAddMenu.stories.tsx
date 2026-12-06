@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { DOMAINS, ELEMENT_TYPES } from "./architectureFixtures";
 import { addMenuItems } from "./diagramAddItems";
@@ -56,5 +56,45 @@ export const TheMenuShowsTheGroupsOfTheProjectsDomains: Story = {
     for (const heading of ["New software element", "New hardware element", "New element"]) {
       await expect(menu.getByText(heading)).toBeInTheDocument();
     }
+  },
+};
+
+/** "Add existing elements" is the first row, in bold, with "Add note" under it, ahead of the element types. */
+export const AddExistingElementsLeadsTheMenuInBold: Story = {
+  play: async ({ canvasElement, args }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Add to diagram" }));
+    const menu = within(await within(document.body).findByRole("menu", { name: "Add to diagram" }));
+    const [first, second] = menu.getAllByRole("menuitem");
+    await expect(first).toHaveAccessibleName("Add existing elements");
+    await expect(getComputedStyle(first).fontWeight).toBe("700");
+    await expect(second).toHaveAccessibleName("Add note");
+    await expect(getComputedStyle(second).fontWeight).toBe("400");
+    await userEvent.click(first);
+    await expect(args.onAddExisting).toHaveBeenCalledOnce();
+  },
+};
+
+/** Two types in each of two domains, so each domain is a group of the menu. */
+const GROUPED_TYPES: ElementType[] = [
+  ...ELEMENT_TYPES,
+  { ...ELEMENT_TYPES[0], id: "et-4", name: "Library" },
+  { ...ELEMENT_TYPES[1], id: "et-5", name: "Sensor" },
+];
+
+/** A group of element types opens when the pointer rests on its row, and the group open before closes. */
+export const AGroupOfTypesOpensUnderARestingPointer: Story = {
+  args: { elementTypes: GROUPED_TYPES },
+  play: async ({ canvasElement, args }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Add to diagram" }));
+    const menu = within(await within(document.body).findByRole("menu", { name: "Add to diagram" }));
+    const software = menu.getByRole("menuitem", { name: "New software element" });
+    const hardware = menu.getByRole("menuitem", { name: "New hardware element" });
+    await expect(software).toHaveAttribute("aria-expanded", "true");
+    const box = hardware.getBoundingClientRect();
+    await userEvent.pointer({ target: hardware, coords: { clientX: box.left + 20, clientY: box.top + box.height / 2 } });
+    await waitFor(() => expect(hardware).toHaveAttribute("aria-expanded", "true"));
+    await expect(software).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(menu.getByRole("menuitem", { name: "Sensor" }));
+    await expect(args.onAddType).toHaveBeenCalledWith("et-5");
   },
 };

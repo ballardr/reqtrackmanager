@@ -1,10 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useEffect, useState } from "react";
 import { Download, Pencil } from "lucide-react";
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fireEvent, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { contrastRatio } from "../utils/color";
-import { ActionMenu } from "./ActionMenu";
+import { ActionMenu, HOVER_OPEN_DELAY_MS } from "./ActionMenu";
 
 const meta: Meta<typeof ActionMenu> = {
   title: "Components/ActionMenu",
@@ -284,6 +284,225 @@ export const AClickOnASurfaceThatStopsMouseDownClosesTheMenu: Story = {
     await userEvent.click(within(canvasElement).getByTestId("swallows"));
     await waitFor(() => expect(within(document.body).queryByRole("menu")).not.toBeInTheDocument());
     await expect(trigger).toHaveFocus();
+  },
+};
+
+const manyGroups = () => [
+  { label: "Add existing", emphasised: true, onSelect: fn() },
+  { label: "Service", group: "New software element", onSelect: fn() },
+  { label: "Module", group: "New software element", onSelect: fn() },
+  { label: "Board", group: "New hardware element", onSelect: fn() },
+  { label: "Chip", group: "New hardware element", onSelect: fn() },
+  { label: "Lens", group: "New optical element", onSelect: fn() },
+  { label: "Mirror", group: "New optical element", onSelect: fn() },
+];
+
+/** The viewport coordinates of the middle of an element. */
+function middleOf(element: HTMLElement) {
+  const box = element.getBoundingClientRect();
+  return { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
+}
+
+/** A mouse that remembers where it is, so moving it on tells the row it left. */
+function mouse() {
+  const user = userEvent.setup();
+  return (row: HTMLElement, coords = middleOf(row)) => user.pointer({ target: row, coords });
+}
+
+/** Waits well past the hover delay, for asserting that nothing happened. */
+const pastTheDelay = () => new Promise((resolve) => setTimeout(resolve, HOVER_OPEN_DELAY_MS * 2));
+
+/** Opens the menu and returns finders for its group rows. */
+async function openGroupMenu(canvasElement: HTMLElement) {
+  await userEvent.click(within(canvasElement).getByRole("button", { name: "Acme Corp actions" }));
+  const body = within(document.body);
+  const group = (name: string) => body.getByRole("menuitem", { name: `New ${name} element` });
+  return { body, software: group("software"), hardware: () => group("hardware"), optical: () => group("optical") };
+}
+
+/** An `emphasised` row is bold; the others are not. */
+export const AnEmphasisedRowIsBold: Story = {
+  args: { items: manyGroups() },
+  play: async ({ canvasElement }) => {
+    const { body } = await openGroupMenu(canvasElement);
+    await expect(getComputedStyle(body.getByRole("menuitem", { name: "Add existing" })).fontWeight).toBe("700");
+    await expect(getComputedStyle(body.getByRole("menuitem", { name: "Service" })).fontWeight).toBe("400");
+  },
+};
+
+/** Without `openGroupsOnHover` a resting pointer opens nothing: a menu opens its groups by click and key alone. */
+export const HoverOpensNothingByDefault: Story = {
+  args: { items: manyGroups() },
+  play: async ({ canvasElement }) => {
+    const pointAt = mouse();
+    const { hardware } = await openGroupMenu(canvasElement);
+    await pointAt(hardware());
+    await pastTheDelay();
+    await expect(hardware()).toHaveAttribute("aria-expanded", "false");
+  },
+};
+
+/** With `openGroupsOnHover` a group the pointer rests on opens and the one open before closes; resting on an ordinary
+ * row or leaving the menu closes nothing. */
+export const ARestingPointerOpensAGroupAndClosesTheOther: Story = {
+  args: { items: manyGroups(), openGroupsOnHover: true },
+  play: async ({ canvasElement }) => {
+    const pointAt = mouse();
+    const { body, software, hardware } = await openGroupMenu(canvasElement);
+    await expect(software).toHaveAttribute("aria-expanded", "true");
+    await pointAt(hardware());
+    await expect(hardware()).toHaveAttribute("aria-expanded", "false"); // not before the delay
+    await waitFor(() => expect(hardware()).toHaveAttribute("aria-expanded", "true"));
+    await expect(software).toHaveAttribute("aria-expanded", "false");
+    await pointAt(body.getByRole("menuitem", { name: "Add existing" }));
+    await userEvent.unhover(body.getByRole("menuitem", { name: "Add existing" }));
+    await pastTheDelay();
+    await expect(hardware()).toHaveAttribute("aria-expanded", "true");
+  },
+};
+
+/** A pointer that crosses a group and moves on before the delay opens nothing. */
+export const APointerCrossingAGroupOpensNothing: Story = {
+  args: { items: manyGroups(), openGroupsOnHover: true },
+  play: async ({ canvasElement }) => {
+    const pointAt = mouse();
+    const { body, software, hardware } = await openGroupMenu(canvasElement);
+    await pointAt(hardware());
+    await pointAt(body.getByRole("menuitem", { name: "Add existing" }));
+    await pastTheDelay();
+    await expect(hardware()).toHaveAttribute("aria-expanded", "false");
+    await expect(software).toHaveAttribute("aria-expanded", "true");
+  },
+};
+
+/** Closing a group above moves the rows below it, so after hover opens a group the pointer must travel a few pixels
+ * before hover opens another: a tremor on the row that arrived under it opens nothing. */
+export const ATremorAfterAHoverOpensNothingFurther: Story = {
+  args: { items: manyGroups(), openGroupsOnHover: true },
+  play: async ({ canvasElement }) => {
+    const pointAt = mouse();
+    const { hardware, optical } = await openGroupMenu(canvasElement);
+    const rested = middleOf(hardware());
+    await pointAt(hardware(), rested);
+    await waitFor(() => expect(hardware()).toHaveAttribute("aria-expanded", "true"));
+    await pointAt(optical(), { clientX: rested.clientX + 2, clientY: rested.clientY + 2 });
+    await pastTheDelay();
+    await expect(optical()).toHaveAttribute("aria-expanded", "false");
+    await pointAt(optical());
+    await waitFor(() => expect(optical()).toHaveAttribute("aria-expanded", "true"));
+    await expect(hardware()).toHaveAttribute("aria-expanded", "false");
+  },
+};
+
+/** A click on the group hover has just opened leaves it open; the next click closes it. */
+export const AClickOnAGroupJustOpenedByHoverKeepsItOpen: Story = {
+  args: { items: manyGroups(), openGroupsOnHover: true },
+  play: async ({ canvasElement }) => {
+    const pointAt = mouse();
+    const { hardware } = await openGroupMenu(canvasElement);
+    await pointAt(hardware());
+    await waitFor(() => expect(hardware()).toHaveAttribute("aria-expanded", "true"));
+    await userEvent.click(hardware());
+    await expect(hardware()).toHaveAttribute("aria-expanded", "true");
+    await userEvent.click(hardware());
+    await expect(hardware()).toHaveAttribute("aria-expanded", "false");
+    await pastTheDelay();
+    await expect(hardware()).toHaveAttribute("aria-expanded", "false");
+  },
+};
+
+/** Touch has no hover: a finger moving over a row opens nothing, and a tap opens and closes it. */
+export const TouchOpensByTapOnly: Story = {
+  args: { items: manyGroups(), openGroupsOnHover: true },
+  play: async ({ canvasElement }) => {
+    const { software, hardware } = await openGroupMenu(canvasElement);
+    await fireEvent.pointerMove(hardware(), { pointerType: "touch", clientX: 40, clientY: 40 });
+    await pastTheDelay();
+    await expect(hardware()).toHaveAttribute("aria-expanded", "false");
+    await fireEvent.click(hardware(), { detail: 1 });
+    await expect(hardware()).toHaveAttribute("aria-expanded", "true");
+    await expect(software).toHaveAttribute("aria-expanded", "false");
+  },
+};
+
+/** The keys open and close groups as in any menu, one branch at a time; and when a hover closes the group holding the
+ * focus, the focus moves to the group being opened. */
+export const KeysWorkAndFocusSurvivesAHover: Story = {
+  args: { items: manyGroups(), openGroupsOnHover: true },
+  play: async ({ canvasElement }) => {
+    const pointAt = mouse();
+    const { body, software, hardware, optical } = await openGroupMenu(canvasElement);
+    hardware().focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await waitFor(() => expect(body.getByRole("menuitem", { name: "Board" })).toHaveFocus());
+    await expect(software).toHaveAttribute("aria-expanded", "false");
+    await pointAt(optical());
+    await waitFor(() => expect(optical()).toHaveAttribute("aria-expanded", "true"));
+    await expect(optical()).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await expect(optical()).toHaveAttribute("aria-expanded", "false");
+  },
+};
+
+/** A hover opens a nested group without closing the groups it sits in. */
+export const AHoverKeepsTheGroupsAboveANestedOneOpen: Story = {
+  args: {
+    openGroupsOnHover: true,
+    items: [
+      { label: "Export", onSelect: fn(), children: [{ label: "Documents", onSelect: fn(), children: [{ label: "PDF", onSelect: fn() }] }] },
+      { label: "Import", onSelect: fn(), children: [{ label: "CSV", onSelect: fn() }] },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const pointAt = mouse();
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Acme Corp actions" }));
+    const body = within(document.body);
+    await pointAt(body.getByRole("menuitem", { name: "Documents" }));
+    await expect(await body.findByRole("menuitem", { name: "PDF" })).toBeInTheDocument();
+    await expect(body.getByRole("menuitem", { name: "Export" })).toHaveAttribute("aria-expanded", "true");
+    await pointAt(body.getByRole("menuitem", { name: "Import" }));
+    await expect(await body.findByRole("menuitem", { name: "CSV" })).toBeInTheDocument();
+    await expect(body.getByRole("menuitem", { name: "Export" })).toHaveAttribute("aria-expanded", "false");
+  },
+};
+
+/** A menu near the foot of the window that grows past the room below stays on the side it opened on and scrolls, so its
+ * rows do not jump to the other side of the trigger; and it does not narrow when a group with long rows closes. */
+export const AHoverMenuStaysWhereItOpened: Story = {
+  args: {
+    openGroupsOnHover: true,
+    items: [
+      { label: "A long entry name that sets the width of the open menu", group: "First", onSelect: fn() },
+      { label: "Second entry", group: "First", onSelect: fn() },
+      ...Array.from({ length: 12 }, (_, i) => ({ label: `Entry ${String(i + 1)}`, group: "Many", onSelect: fn() })),
+    ],
+  },
+  decorators: [(Story) => <div style={{ position: "fixed", left: 200, bottom: 170 }}><Story /></div>],
+  play: async ({ canvasElement }) => {
+    const pointAt = mouse();
+    const trigger = within(canvasElement).getByRole("button", { name: "Acme Corp actions" });
+    await userEvent.click(trigger);
+    const body = within(document.body);
+    const popover = body.getByRole("dialog", { name: "Acme Corp actions" });
+    await waitFor(() => expect(popover.dataset.side).toBeDefined());
+    const side = popover.dataset.side;
+    const width = popover.getBoundingClientRect().width;
+    const many = body.getByRole("menuitem", { name: "Many" });
+    const refused: string[] = [];
+    const listen = (e: ErrorEvent) => refused.push(e.message);
+    window.addEventListener("error", listen);
+    await pointAt(many);
+    await waitFor(() => expect(many).toHaveAttribute("aria-expanded", "true"));
+    await waitFor(() => expect(popover.scrollHeight).toBeGreaterThan(popover.clientHeight));
+    await expect(popover.getBoundingClientRect().width).toBeGreaterThanOrEqual(width - 1);
+    if (side === "below") await expect(popover.getBoundingClientRect().top).toBeGreaterThan(trigger.getBoundingClientRect().bottom);
+    else await expect(popover.getBoundingClientRect().bottom).toBeLessThan(trigger.getBoundingClientRect().top);
+    const row = many.getBoundingClientRect();
+    await expect(row.top).toBeGreaterThanOrEqual(popover.getBoundingClientRect().top - 1);
+    await expect(row.bottom).toBeLessThanOrEqual(popover.getBoundingClientRect().bottom + 1);
+    // Resizing the panel as its content grows raises no resize loop error.
+    window.removeEventListener("error", listen);
+    await expect(refused).toEqual([]);
   },
 };
 

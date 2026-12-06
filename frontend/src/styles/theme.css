@@ -3633,6 +3633,10 @@ th.directory-table-floor {
   color: var(--color-danger);
 }
 
+.menu-item-emphasised {
+  font-weight: 700;
+}
+
 /* A heading over a run of related menu items (`ActionMenuItem.group`) that holds only one item, e.g. the record
    kind in a list's export and import menu. */
 .menu-group-label {

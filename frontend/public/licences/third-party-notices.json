@@ -24849,7 +24849,7 @@
    "ecosystem": "python",
    "licence": "Apache-2.0 OR BSD-3-Clause",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/cryptography/51.0.0/",
+   "link": "https://pypi.org/project/cryptography/51.0.1/",
    "name": "cryptography",
    "review": "none",
    "texts": [
@@ -24857,7 +24857,7 @@
     "602c4c7482de",
     "aac73b3148f6"
    ],
-   "version": "51.0.0"
+   "version": "51.0.1"
   },
   {
    "components": [
@@ -24883,13 +24883,13 @@
    "ecosystem": "python",
    "licence": "Apache-2.0",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/cyclopts/5.7.2/",
+   "link": "https://pypi.org/project/cyclopts/5.7.3/",
    "name": "cyclopts",
    "review": "none",
    "texts": [
     "f14b20048c12"
    ],
-   "version": "5.7.2"
+   "version": "5.7.3"
   },
   {
    "components": [
@@ -25143,13 +25143,13 @@
    "ecosystem": "python",
    "licence": "BSD-3-Clause",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/httpcore2/2.17.1/",
+   "link": "https://pypi.org/project/httpcore2/2.18.0/",
    "name": "httpcore2",
    "review": "none",
    "texts": [
     "c4df125c807b"
    ],
-   "version": "2.17.1"
+   "version": "2.18.0"
   },
   {
    "components": [
@@ -25225,13 +25225,13 @@
    "ecosystem": "python",
    "licence": "BSD-3-Clause",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/httpx2/2.17.1/",
+   "link": "https://pypi.org/project/httpx2/2.18.0/",
    "name": "httpx2",
    "review": "none",
    "texts": [
     "7e7d6dbaf7fe"
    ],
-   "version": "2.17.1"
+   "version": "2.18.0"
   },
   {
    "components": [
@@ -25242,13 +25242,13 @@
    "ecosystem": "python",
    "licence": "BSD-3-Clause",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/idna/3.20/",
+   "link": "https://pypi.org/project/idna/3.21/",
    "name": "idna",
    "review": "none",
    "texts": [
     "1a9a4f0e3d47"
    ],
-   "version": "3.20"
+   "version": "3.21"
   },
   {
    "components": [
@@ -25695,13 +25695,13 @@
    "ecosystem": "python",
    "licence": "Apache-2.0",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/opentelemetry-api/1.45.3/",
+   "link": "https://pypi.org/project/opentelemetry-api/1.46.1/",
    "name": "opentelemetry-api",
    "review": "none",
    "texts": [
     "c71d239df917"
    ],
-   "version": "1.45.3"
+   "version": "1.46.1"
   },
   {
    "components": [
@@ -26770,25 +26770,10 @@
   },
   {
    "components": [
-    "backend"
-   ],
-   "direct": true,
-   "ecosystem": "python",
-   "licence": "BSD-3-Clause",
-   "licence_source": "metadata",
-   "link": "https://pypi.org/project/uvicorn/0.30.6/",
-   "name": "uvicorn",
-   "review": "none",
-   "texts": [
-    "efe1acf3e62f"
-   ],
-   "version": "0.30.6"
-  },
-  {
-   "components": [
+    "backend",
     "mcp-server"
    ],
-   "direct": false,
+   "direct": true,
    "ecosystem": "python",
    "licence": "BSD-3-Clause",
    "licence_source": "metadata",

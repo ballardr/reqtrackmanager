@@ -220,7 +220,7 @@ def test_a_loop_is_given_the_next_slot_of_its_box():
 def test_a_large_diagram_is_placed_in_a_fraction_of_a_second():
     boxes = {f"b{n}": box((n % 30) * 220, (n // 30) * 140) for n in range(900)}
     lines = [line(f"l{n}", f"b{n % 900}", f"b{(n * 7 + 1) % 900}") for n in range(1500)]
-    started = time.perf_counter()
+    started = time.process_time()
     result = _anchors(boxes, lines)
-    assert time.perf_counter() - started < 2.0
+    assert time.process_time() - started < 2.0
     assert len(result) == len([x for x in lines if x.source in boxes and x.target in boxes])

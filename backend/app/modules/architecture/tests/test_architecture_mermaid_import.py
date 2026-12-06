@@ -288,7 +288,7 @@ def test_hostile_input_of_every_shape_is_read_in_linear_time():
         "A --> B : " + "[" * limit, "A --> B : " + "/ " * (limit // 2), "state " + "<<" * (limit // 2), "A : " + "#a;" * (limit // 3),
         "note right of A : " + "<b>" * (limit // 3), "A --> B : " + "x [" * (limit // 3),
     ]
-    started = time.perf_counter()
+    started = time.process_time()
     for row in flow:
         for tail in ("", "\n  K --> L\n"):
             try:
@@ -300,7 +300,7 @@ def test_hostile_input_of_every_shape_is_read_in_linear_time():
             convert_mermaid(f"stateDiagram-v2\n  K --> L\n  {row}\n", "state", "", None, None, [])
         except MermaidError:
             pass
-    assert time.perf_counter() - started < 5
+    assert time.process_time() - started < 5
 
 
 def test_a_flowchart_needs_an_element_type_and_a_connection_type_when_it_has_arrows():

@@ -22,6 +22,8 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from psycopg2.errors import DeadlockDetected
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm.exc import ObjectDeletedError, StaleDataError
 
 from app import profiling
@@ -29,6 +31,7 @@ from app.body_limit import BodySizeLimitMiddleware
 from app.concurrency_limit import ConcurrencyLimitMiddleware
 from app.config import get_settings
 from app.database import SessionLocal, engine
+from app.deleted_scope import DeletedScopeMiddleware
 from app.deps import INVALID_TOKEN_CODE, InvalidTokenError, capture_lifecycle_skip
 from app.lookup_cache import LookupReuseMiddleware
 from app.metrics import http_request_duration_seconds, http_requests_total, run_worker_gauge_loop
@@ -221,6 +224,8 @@ app = FastAPI(
 # until after its commit starts once the response has been sent (`services.after_commit`).
 app.add_middleware(LookupReuseMiddleware)
 app.add_middleware(after_commit.AfterResponseMiddleware)
+# A request that fails because its project or organisation was deleted while it ran answers 404 (`deleted_scope`).
+app.add_middleware(DeletedScopeMiddleware)
 # Added before CORS so it ends up inside it (middleware added last runs first): a 413 still carries the CORS
 # headers the browser needs to read it. The concurrency limit is innermost, so a refused (503) request still
 # carries them too and only requests that pass the body check wait for a slot.
@@ -305,6 +310,28 @@ async def record_changed_during_request(request: Request, exc: StaleDataError) -
     """
     logger.warning("Stale write: %s %s: %s", request.method, request.scope["route"].path, exc)
     detail = "The record was changed or removed by another request. Reload and try again."
+    return JSONResponse(status_code=status.HTTP_409_CONFLICT, content={"detail": detail})
+
+
+@app.exception_handler(OperationalError)
+async def transaction_lost_a_deadlock(request: Request, exc: OperationalError) -> JSONResponse:
+    """Answers a request the database stopped to break a deadlock, such as a save that overlaps the deletion of its
+    organisation: a write locks a record and then its project, a deletion the other way round.
+
+    Args:
+        request: The request whose transaction was chosen to lose.
+        exc: The failed statement.
+
+    Returns:
+        A 409 response; nothing of the request is stored. The log names the route only, never the statement's values.
+
+    Raises:
+        OperationalError: Every other database fault, unchanged, which answers 500.
+    """
+    if not isinstance(exc.orig, DeadlockDetected):
+        raise exc
+    logger.warning("Deadlock: %s %s: the request's transaction was rolled back", request.method, request.scope["route"].path)
+    detail = "The change conflicted with another change made at the same time and was not saved. Try again."
     return JSONResponse(status_code=status.HTTP_409_CONFLICT, content={"detail": detail})
 
 

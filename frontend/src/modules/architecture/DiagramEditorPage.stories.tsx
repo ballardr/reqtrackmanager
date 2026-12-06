@@ -1244,9 +1244,9 @@ export const TheAddMenuGroupsTheTypesByDomain: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: "Add to diagram" }));
     const menu = within(await within(document.body).findByRole("menu", { name: "Add to diagram" }));
     const labels = menu.getAllByRole("menuitem").map((item) => item.textContent?.trim());
-    // A group of one item is a heading over it; "Other" holds two, so it is a row that is open at first.
-    await expect(labels).toEqual(["Service", "Board", "Custom block", "Other", "Add existing elements", "Add note"]);
-    for (const heading of ["New software element", "New hardware element", "New element", "Other"]) {
+    // The entries that create no record lead; a group of one item is a heading over it.
+    await expect(labels).toEqual(["Add existing elements", "Add note", "Service", "Board", "Custom block"]);
+    for (const heading of ["New software element", "New hardware element", "New element"]) {
       await expect(menu.getByText(heading)).toBeInTheDocument();
     }
     // A type can be dragged onto the canvas as well as chosen.

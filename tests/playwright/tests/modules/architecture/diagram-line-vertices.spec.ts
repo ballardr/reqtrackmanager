@@ -63,7 +63,7 @@ test.describe("System Architecture: vertices on lines", () => {
       headers: adminHeaders, data: { connection_type_id: types[0].id, source_element_id: alpha, target_element_id: bravo, activate: true },
     });
     expect(connection.ok(), await connection.text()).toBeTruthy();
-    const made = await page.request.post(`${arch}/diagrams`, { headers: adminHeaders, data: { name: `Main ${suffix}`, activate: true, populate: true } });
+    const made = await page.request.post(`${arch}/diagrams`, { headers: adminHeaders, data: { name: `Main ${suffix}`, activate: true, populate: true, line_shape: "straight" } });
     expect(made.ok(), await made.text()).toBeTruthy();
     const diagram = await made.json();
     await page.goto(`/projects/${project.id}/modules/architecture/diagrams/${diagram.id}`);

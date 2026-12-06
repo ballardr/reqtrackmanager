@@ -94,6 +94,8 @@ services:
     environment:
       # Worker processes (CPU cores the API can use); see backend/docker-entrypoint.sh.
       BACKEND_WORKERS: ${BACKEND_WORKERS:-4}
+      # Seconds a worker may take to answer the health check before it is replaced.
+      BACKEND_WORKER_HEALTH_TIMEOUT: ${BACKEND_WORKER_HEALTH_TIMEOUT:-30}
       # Optional: replace each worker after this many requests (uvicorn --limit-max-requests; empty = never), which hands
       # a worker's retained memory back at the cost of a restart. Off by default: see docs/performance.md, O22.
       UVICORN_LIMIT_MAX_REQUESTS: ${LIMIT_MAX_REQUESTS:-}

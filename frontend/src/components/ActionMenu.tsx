@@ -22,11 +22,15 @@
  *   row; Left closes an open parent, or the level the focus is in, and returns to its parent; Escape closes the
  *   level the focus is in, or the menu when the focus is not in a level; Enter, Space and a click open or close
  *   a parent; Tab closes the menu.
+ * - `openGroupsOnHover` (a menu of many groups, such as a diagram's Add menu) opens a parent the mouse or pen rests
+ *   on, and keeps one branch open at a time, however it was opened. Hover only opens: resting on a leaf or leaving the
+ *   menu closes nothing, and touch is ignored (a tap is the click). Closing a branch above a row moves that row, so
+ *   after a hover opens a parent the pointer must travel a few pixels before hover opens another, the panel keeps the
+ *   side it opened on and never narrows (`Popover steady`), and a click on the row just opened keeps it open.
  */
-import type { ReactNode } from "react";
 import { ChevronRight, MoreVertical } from "lucide-react";
-import { Fragment, useEffect, useId, useRef, useState } from "react";
-import type { DragEvent, KeyboardEvent } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import type { DragEvent, KeyboardEvent, PointerEvent, ReactNode } from "react";
 
 import { Popover } from "./Popover";
 import { Tooltip } from "./Tooltip";
@@ -41,6 +45,8 @@ export interface ActionMenuItem {
   disabled?: boolean;
   /** Marks a destructive action (Archive, Delete permanently) with the danger outline. */
   danger?: boolean;
+  /** Draws the row's label in bold: the one entry most often wanted from a long menu, placed first by the caller. */
+  emphasised?: boolean;
   /** Stable identity when `label` isn't a plain string; defaults to the
    * string label. Never relies on position, since the item list can change
    * while the menu is open. */
@@ -63,6 +69,14 @@ export interface ActionMenuItem {
 
 /** Levels of a menu tree: a group, an item with children, and the items under it. */
 const MAX_LEVELS = 3;
+
+/** How long the pointer rests on a parent row before a menu with `openGroupsOnHover` opens it: long enough that a
+ * pointer crossing the row on its way elsewhere opens nothing. */
+export const HOVER_OPEN_DELAY_MS = 250;
+
+/** How far the pointer must travel from where hover last opened a parent before hover opens another, so a hand's tremor
+ * on a row that has moved under a resting pointer opens nothing. */
+const HOVER_REARM_PX = 8;
 
 /** A row of the menu as drawn: a leaf (an action), a parent that expands, or a heading over a lone grouped item. */
 type MenuNode =
@@ -87,6 +101,7 @@ const itemKeyOf = (item: ActionMenuItem, index: number): string =>
  * @param icon - The trigger's picture in place of the kebab.
  * @param triggerText - A word beside the icon, for a trigger that must say what it opens.
  * @param size - `sm` for a trigger that sits beside a field's title (the placeholder menu); `md` (default) otherwise.
+ * @param openGroupsOnHover - Opens a parent the pointer rests on and keeps one branch open at a time (module comment).
  */
 export function ActionMenu({
   triggerLabel,
@@ -96,6 +111,7 @@ export function ActionMenu({
   icon,
   size = "md",
   triggerText,
+  openGroupsOnHover,
 }: {
   triggerLabel: string;
   items: ActionMenuItem[];
@@ -107,6 +123,7 @@ export function ActionMenu({
   size?: "sm" | "md";
   /** A word shown beside the icon ("+ Field") for a trigger that must say what it opens; the accessible name stays `triggerLabel`. */
   triggerText?: string;
+  openGroupsOnHover?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -129,8 +146,8 @@ export function ActionMenu({
         </button>
       </Tooltip>
       {open && (
-        <Popover anchorRef={triggerRef} fit menu title={triggerLabel} onClose={() => setOpen(false)}>
-          <ActionMenuList label={triggerLabel} items={items} footer={footer} onSelect={() => setOpen(false)} />
+        <Popover anchorRef={triggerRef} fit menu steady={openGroupsOnHover} title={triggerLabel} onClose={() => setOpen(false)}>
+          <ActionMenuList label={triggerLabel} items={items} footer={footer} openGroupsOnHover={openGroupsOnHover} onSelect={() => setOpen(false)} />
         </Popover>
       )}
     </>
@@ -178,6 +195,59 @@ function buildNodes(items: ActionMenuItem[], level: number, prefix: string): Men
 /** The key of the first parent at the top level, which starts open so the menu is not a column of closed rows. */
 const firstParentKey = (nodes: MenuNode[]): string | undefined => nodes.find((n) => n.kind === "parent")?.key;
 
+/** The keys of the parents leading to `key`, outermost first and ending with it; empty when no parent has the key. */
+function branchTo(nodes: MenuNode[], key: string): string[] {
+  for (const node of nodes) {
+    if (node.kind !== "parent") continue;
+    if (node.key === key) return [key];
+    const below = branchTo(node.children, key);
+    if (below.length > 0) return [node.key, ...below];
+  }
+  return [];
+}
+
+/**
+ * Times the rest of a mouse or pen on a parent row.
+ *
+ * @param enabled - False makes every call a no-op.
+ * @param onRest - Called with the parent's key once the pointer has rested on it for `HOVER_OPEN_DELAY_MS`.
+ * @returns `move` and `leave` for a parent row's pointer events; `keeps`, true when a click lands on the row hover has
+ *   just opened (which the click then leaves open); and `cancel`, which drops a pending rest.
+ */
+function useHoverOpen(enabled: boolean, onRest: (key: string) => void) {
+  const pending = useRef<number | undefined>(undefined);
+  const openedKey = useRef<string | null>(null);
+  const openedAt = useRef<{ x: number; y: number } | null>(null);
+  const cancel = () => window.clearTimeout(pending.current);
+  useEffect(() => () => window.clearTimeout(pending.current), []);
+  return {
+    cancel,
+    move(key: string, isOpen: boolean, e: PointerEvent) {
+      if (!enabled || e.pointerType === "touch") return;
+      cancel();
+      if (isOpen) return;
+      const at = { x: e.clientX, y: e.clientY };
+      const from = openedAt.current;
+      if (from && Math.hypot(at.x - from.x, at.y - from.y) < HOVER_REARM_PX) return;
+      pending.current = window.setTimeout(() => {
+        openedKey.current = key;
+        openedAt.current = at;
+        onRest(key);
+      }, HOVER_OPEN_DELAY_MS);
+    },
+    leave(key: string) {
+      cancel();
+      if (openedKey.current === key) openedKey.current = null;
+    },
+    keeps(key: string, isOpen: boolean): boolean {
+      cancel();
+      const kept = isOpen && openedKey.current === key;
+      openedKey.current = null;
+      return kept;
+    },
+  };
+}
+
 /**
  * The `role="menu"` list of items both `ActionMenu` (kebab) and `MenuButton` (labelled button) show in
  * their `Popover`. Selecting an item calls `onSelect` (the caller closes the popover) and then the item's
@@ -187,31 +257,55 @@ const firstParentKey = (nodes: MenuNode[]): string | undefined => nodes.find((n)
  * @param items - The rows, in display order.
  * @param onSelect - Called first when any item is chosen, and when Tab leaves the menu.
  * @param footer - Muted text under the items.
+ * @param openGroupsOnHover - Opens a parent the pointer rests on and keeps one branch open at a time (module comment).
  */
 export function ActionMenuList({
   label,
   items,
   onSelect,
   footer,
+  openGroupsOnHover = false,
 }: {
   label: string;
   items: ActionMenuItem[];
   onSelect: () => void;
   footer?: ReactNode;
+  openGroupsOnHover?: boolean;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const nodes = buildNodes(items, 1, "");
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set(firstParentKey(nodes) ? [firstParentKey(nodes) as string] : []));
   const focusInto = useRef<string | null>(null);
+  const reveal = useRef<string | null>(null);
 
   function setOpen(key: string, open: boolean) {
+    if (open && openGroupsOnHover) reveal.current = key;
     setExpanded((current) => {
+      if (open && openGroupsOnHover) return new Set(branchTo(nodes, key));
       const next = new Set(current);
       if (open) next.add(key);
       else next.delete(key);
       return next;
     });
   }
+
+  const parentRow = (key: string) =>
+    Array.from(rootRef.current?.querySelectorAll<HTMLElement>("[data-parent-key]") ?? []).find((p) => p.dataset.parentKey === key);
+
+  const hover = useHoverOpen(openGroupsOnHover, (key) => {
+    // A row that has the focus and is about to leave the menu hands it to the parent being opened, so the menu keys
+    // keep working.
+    const focused = rootRef.current?.contains(document.activeElement) ? document.activeElement?.closest<HTMLElement>("[data-group-key]") : null;
+    if (focused?.dataset.groupKey && !branchTo(nodes, key).includes(focused.dataset.groupKey)) parentRow(key)?.focus();
+    setOpen(key, true);
+  });
+
+  // Closing the branch above a parent can carry its row out of a scrolling menu; it is brought back into view.
+  useLayoutEffect(() => {
+    if (reveal.current === null) return;
+    parentRow(reveal.current)?.scrollIntoView({ block: "nearest" });
+    reveal.current = null;
+  });
 
   /** Moves focus to the first row of a parent's group, which must be in the document. */
   function focusFirstRowOf(parentKey: string) {
@@ -229,6 +323,7 @@ export function ActionMenuList({
   /** The menu keys (see the module comment). Events from outside a row (the footer) are ignored. */
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     const target = e.target as HTMLElement;
+    hover.cancel();
     if (target.getAttribute("role") !== "menuitem") return;
     if (e.key === "Tab") {
       e.preventDefault();
@@ -252,7 +347,7 @@ export function ActionMenuList({
       }
       if (!group?.dataset.groupKey) return false;
       setOpen(group.dataset.groupKey, false);
-      Array.from(rootRef.current?.querySelectorAll<HTMLElement>("[data-parent-key]") ?? []).find((p) => p.dataset.parentKey === group.dataset.groupKey)?.focus();
+      parentRow(group.dataset.groupKey)?.focus();
       return true;
     };
     if (e.key === "ArrowDown") move(at + 1);
@@ -275,10 +370,30 @@ export function ActionMenuList({
 
   return (
     <div ref={rootRef} role="menu" aria-label={label} className="menu-list" onKeyDown={onKeyDown}>
-      <MenuRows nodes={nodes} expanded={expanded} onToggle={(key) => setOpen(key, !expanded.has(key))} onSelect={onSelect} />
+      <MenuRows
+        nodes={nodes}
+        expanded={expanded}
+        onSelect={onSelect}
+        parent={{
+          // A pointer click carries a click count; Enter and Space do not, and always open or close.
+          onClick: (key, clicks) => {
+            if (!(hover.keeps(key, expanded.has(key)) && clicks > 0)) setOpen(key, !expanded.has(key));
+          },
+          onPointerMove: (key, e) => hover.move(key, expanded.has(key), e),
+          onPointerLeave: hover.leave,
+        }}
+      />
       {footer && <span role="presentation" className="menu-footer text-muted">{footer}</span>}
     </div>
   );
+}
+
+/** The events of a parent row, each given the parent's key. */
+interface ParentRowEvents {
+  /** `clicks` is the pointer's click count, 0 for a click made from the keyboard. */
+  onClick: (key: string, clicks: number) => void;
+  onPointerMove: (key: string, e: PointerEvent) => void;
+  onPointerLeave: (key: string) => void;
 }
 
 /**
@@ -287,15 +402,15 @@ export function ActionMenuList({
  *
  * @param nodes - The rows of this level.
  * @param expanded - The keys of the parents that are open.
- * @param onToggle - Called with a parent's key when its row is clicked.
+ * @param parent - What a parent row does with a click and with the pointer.
  * @param onSelect - Called first when a leaf is chosen.
  */
 function MenuRows({
-  nodes, expanded, onToggle, onSelect,
+  nodes, expanded, parent, onSelect,
 }: {
   nodes: MenuNode[];
   expanded: ReadonlySet<string>;
-  onToggle: (key: string) => void;
+  parent: ParentRowEvents;
   onSelect: () => void;
 }) {
   const idPrefix = useId();
@@ -313,7 +428,7 @@ function MenuRows({
               key={node.key}
               type="button"
               role="menuitem"
-              className={item.danger ? "menu-item menu-item-danger" : "menu-item"}
+              className={["menu-item", item.danger && "menu-item-danger", item.emphasised && "menu-item-emphasised"].filter(Boolean).join(" ")}
               title={item.title}
               disabled={item.disabled}
               draggable={item.onDragStart !== undefined && !item.disabled}
@@ -340,14 +455,16 @@ function MenuRows({
               aria-expanded={isOpen}
               aria-controls={isOpen ? groupId : undefined}
               data-parent-key={node.key}
-              onClick={() => onToggle(node.key)}
+              onClick={(e) => parent.onClick(node.key, e.detail)}
+              onPointerMove={(e) => parent.onPointerMove(node.key, e)}
+              onPointerLeave={() => parent.onPointerLeave(node.key)}
             >
               {node.icon} {node.label}
               <ChevronRight aria-hidden="true" size={14} className="menu-parent-chevron" />
             </button>
             {isOpen && (
               <div id={groupId} role="group" aria-label={node.name} className="menu-tree-group" data-group-key={node.key}>
-                <MenuRows nodes={node.children} expanded={expanded} onToggle={onToggle} onSelect={onSelect} />
+                <MenuRows nodes={node.children} expanded={expanded} parent={parent} onSelect={onSelect} />
               </div>
             )}
           </Fragment>

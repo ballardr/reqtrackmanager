@@ -22606,4 +22606,59 @@ flowchart LR
 - **Browser test failures under load.** The stage and status specs failed four of eight in the first run at two workers, made straight after an image build, and seven of fifteen at five workers. At five workers the pages were still loading when the assertions timed out, and reads that take under 150 ms alone waited 1.5 to 4 s in the traces; load average was about 16 on 12 cores shared by the browsers and the container machine. Four later runs of the same specs at two workers (8, 24, 8 and, with `grid-long-text` and Traceability governance, 27 tests) passed. The traces of the first run were not kept, so its cause is inferred from the others. The enabled-modules read was measured as a suspect (42 statements, about 40 ms) and left unchanged. No timeout was raised. On the final build, 42 of 42 passed at two workers across these specs, `orphaned-controls`, `grid-long-text` and Traceability governance.
 - **A test race over a saved choice** (**Decided by: Agent**): the table or timeline view is stored per person, and `delivery-plan.spec.ts` and `stage-allowed-phases.spec.ts` set it as the same organisation administrator, so one could change it between the other's click and reload. `delivery-plan.spec.ts` creates its own project manager.
 - **Tests:** stories for both tables (two lines, every label sorting, a hidden field, narrow window, narrow column, narrowest table, long text at two widths), `DirectoryTable` and `gridStability` stories, `delivery-plan.spec.ts`.
+- **Verification at close:** the last full Storybook run passed 6,233 of 6,233; the later changes (dash, notes, second button) were checked by the 99 affected stories. The status, delivery, long-text and governance browser specs passed 42 of 42 at two workers on the final build; `mypy` no findings; 127 targeted backend tests passed. The full backend suite was started and stopped at 26% with no failure to that point (**Decided by: User**); it is left to the plan's local CI phase.
 - **Security:** the one API addition is reviewed above; no permission or stored data shape changes. **Time shape:** none new (expected dates stay calendar dates). **Users and groups:** the owner cell shows either, unchanged.
+
+## Platform review December 2026, Phase R3: the Add to diagram menu
+
+```mermaid
+flowchart TD
+    M["Add to diagram"] --> E["Add existing elements (bold, first)"]
+    M --> N["Add note"]
+    M --> G["Type groups"]
+    G -- "pointer rests, click or key" --> O["That group opens, the other closes"]
+```
+
+- **Problem.** The usual first move, adding existing elements, sat below the type groups, and every group needed a click.
+- **Hover** (**Decided by: User**): only the group rows inside the menu open on hover; the Add to diagram button still needs a click.
+- **One group at a time** (**Decided by: User**): opening a group closes the other. The accepted cost: closing a group above the pointer moves the rows under it.
+- **Order** (**Decided by: User**): "Add existing elements" is first and bold, "Add note" second; the "Other" heading is gone.
+- **Shared option** (**Decided by: Agent**): `openGroupsOnHover` on `ActionMenu`, `MenuButton` and `ActionMenuList`, and `ActionMenuItem.emphasised`. Both diagram editors turn hover on, so the two Add to diagram menus behave alike. Other menus are unchanged.
+- **Details** (**Decided by: Agent**): the pointer rests 250 ms before a group opens; a mouse or pen only, so a tap still opens and closes; one branch stays open for click and keys too, so the menu has one rule; resting on an ordinary row closes nothing; after a hover opens a group, the pointer must travel 8 px before hover opens another, so a tremor on a row that has just moved under it opens nothing; a click on the row hover has just opened keeps it open; focus in a group that a hover closes moves to the group opened.
+- **A steady panel** (**Decided by: Agent**): `Popover steady` keeps the side of the trigger the menu opened on and never narrows it while only its content changes, so a growing group cannot flip the menu to the other side of the button.
+- **Resize loop messages** (**Decided by: Agent**), found while testing: the browser reported `ResizeObserver loop completed with undelivered notifications`, 43 times in two state machine story files before this change. Three causes, each fixed:
+  - `Popover` resized itself inside its own resize callback; it measures a content change on the next frame.
+  - `LifecycleTrack` recreated its observer on every render; it observes its container once.
+  - The diagram canvas handed React Flow each box without its measured size, so every redraw marked every box unmeasured and observed it again; `useMeasuredSizes` gives the size back while the box is drawn at that size, so a resized box is still measured and its attach points placed afresh.
+  - `Popover` also starts observing itself on the next frame, so one opened by a canvas measurement raises nothing.
+- **Tests:** `ActionMenu` stories (bold, resting, crossing, tremor, click after hover, touch, keys and focus, nesting, a menu near the foot of the window), `DiagramAddMenu` stories, `GraphCanvas` stories (no resize loop on redraw, a resized box measured again), `diagram-menus.spec.ts`.
+- **Browser specs found failing** (**Decided by: Agent**):
+  - Five architecture specs still expected straight lines, which new diagrams stopped using when curved became the default; each creates its diagram as straight.
+  - `term-help.spec.ts` hovered the Ports help before the Diagrams card above it had loaded, which then moved the button from under the pointer; it waits for the card.
+  - `elements-and-connections.spec.ts` packed five journeys into one test, which used the whole 30 s limit on a loaded host (394 API calls, none stalled). Hiding a default type is its own test, and the lifecycle test creates its elements through the API. `diagram-comment-link.spec.ts` was the same shape (six editor loads, 20 s alone) and is two tests. No limit was raised.
+  - `diagram-snap-to-grid.spec.ts` reloaded as soon as **Save** was unavailable, which it also is while the save runs, so the reload cancelled the save before it was sent. It waits for the server's answer.
+  - Two diagram comment tests failed once, at the time the backend's supervisor replaced a worker process, which drops that worker's requests (below). Both passed 12 of 12 repeats and the next full run.
+- **Verification:** Storybook 6,247 of 6,247 with no resize message; the architecture browser specs passed 123 of 124 on the final frontend build, the one failure being the over-long test, whose file then passed 18 of 18 repeated; `tsc` and `eslint` clean.
+- **Security:** frontend only; no permission, data or API change. **Time shape:** none. **Users and groups:** not involved.
+
+## Platform review December 2026, Phase R3: backend faults found by the browser runs
+
+```mermaid
+flowchart TD
+    R["A request overlaps a fault"] --> D{"What happened"}
+    D -- "database breaks a deadlock" --> C["409, nothing stored"]
+    D -- "project or organisation deleted" --> N["404, logged without values"]
+    D -- "worker silent for 30 s" --> W["Worker replaced; a crash leaves thread stacks"]
+```
+
+- **Scope** (**Decided by: User**): both faults the browser runs exposed are fixed in this phase, although the phase itself changed no backend code.
+- **Worker replacements.** In one architecture browser run on a loaded host the uvicorn parent replaced four workers (`Child process died`), failing their requests. Not out of memory (the container's counters showed no kill). Two later runs, one at three browser workers with a temporary probe on the health check, replaced none; the slowest answer seen was 1.7 s against the fixed 5 s limit of uvicorn 0.30.6, which logs no reason. **Whether the four stalled or crashed is not established.**
+- **Fix** (**Decided by: User**): uvicorn 0.30.6 to 0.55.0; `BACKEND_WORKER_HEALTH_TIMEOUT` (default 30 s) passed as `--timeout-worker-healthcheck`; `PYTHONFAULTHANDLER=1`, so a crash writes each thread's stack. Accepted cost: a hung worker is replaced after 30 s, not 5 s. The next occurrence shows which it was.
+- **Upgrade review** (**Decided by: Agent**): the release notes after 0.30.6 were read. Relevant: trusted-proxy handling reworked (0.31.0, 0.49.0) and `::1` trusted by default (0.53.0), which matters only where `FORWARDED_ALLOW_IPS` is unset and trusts loopback, as `127.0.0.1` already was; `websockets-sansio` is the default WebSocket implementation (0.50.0); the minimum Python is 3.11. The forwarded-header, proxy, listener and WebSocket tests pass.
+- **Deadlock.** Deleting an organisation while a save inside it ran deadlocked (the save locks a record then its project; the deletion the other way) and the save answered 500. The transaction the database stops now answers 409 and stores nothing; the log names the route only. Reproduced by a test that failed before the change. **Decided by: Agent**: the lock order is not changed, since every write path and every module's deletion would have to agree on it.
+- **Other requests overlapping a deletion** (**Decided by: User**, one general rule): two more 500s (a diagram view, a state machine record's extensions) read a record whose organisation was being deleted. `app/deleted_scope.py` answers 404 when a request fails and the project, or else the organisation, of its path no longer exists. The log holds the exception's type and frames, never its message. Any failure while they exist is unchanged.
+- **Review** (logging and access control; identify, verify, remediate): *identified* a statement's values reaching the log, a defect hidden as "not found", and an answer revealing whether a record exists. *Verified* by test that the message is not logged; the rule applies only after the record is gone and logs a warning with the frames; a request that reaches a handler has passed its dependencies, and a missing project answers the same "no longer exists" to everyone who could fail there. Nothing further to remediate.
+- **Records:** no data shape changes. **Time shape:** none. **Users and groups:** not involved.
+- **Tests:** `test_deleted_during_request.py`, `test_worker_health.py`.
+
+- **Timing test flake (Decided by: Agent).** The full backend run failed `test_a_large_diagram_is_placed_in_a_fraction_of_a_second` once: 3.0 s of wall clock under four parallel workers against 0.22 s alone, so the assertion measured scheduler contention, not the algorithm. The five backend tests that assert a duration (line anchors, line hops, Mermaid import, report layout text, stakeholder router lookup) now measure `time.process_time()` (CPU time of the process) with their budgets unchanged; none of the budgets was raised.

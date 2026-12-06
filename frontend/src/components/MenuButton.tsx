@@ -23,6 +23,7 @@ import { Tooltip } from "./Tooltip";
  * @param help - What the menu is for, one line per choice where they need explaining; the trigger's tooltip.
  * @param size - `md` (default) at page or panel level; `sm` inside a group of small buttons such as a diagram editor's
  *   toolbar, so the trigger matches its neighbours' height (docs/ux-style-guide.md, "Pattern: button sizes").
+ * @param openGroupsOnHover - Opens a group the pointer rests on and keeps one branch open at a time (`ActionMenu`).
  */
 export function MenuButton({
   label,
@@ -32,6 +33,7 @@ export function MenuButton({
   menuLabel,
   help,
   size = "md",
+  openGroupsOnHover,
 }: {
   label: ReactNode;
   items: ActionMenuItem[];
@@ -40,6 +42,7 @@ export function MenuButton({
   menuLabel?: string;
   help?: string;
   size?: "md" | "sm";
+  openGroupsOnHover?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -66,8 +69,8 @@ export function MenuButton({
     <>
       {help ? <Tooltip label={help} wrap bubbleId={bubbleId}>{trigger}</Tooltip> : trigger}
       {open && (
-        <Popover anchorRef={triggerRef} fit menu title={name} onClose={() => setOpen(false)}>
-          <ActionMenuList label={name} items={items} onSelect={() => setOpen(false)} />
+        <Popover anchorRef={triggerRef} fit menu steady={openGroupsOnHover} title={name} onClose={() => setOpen(false)}>
+          <ActionMenuList label={name} items={items} openGroupsOnHover={openGroupsOnHover} onSelect={() => setOpen(false)} />
         </Popover>
       )}
     </>

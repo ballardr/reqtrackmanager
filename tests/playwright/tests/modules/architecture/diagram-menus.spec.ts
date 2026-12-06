@@ -26,8 +26,8 @@ async function openAddMenu(page: Page) {
 }
 
 /**
- * Job to be done: a menu opened over a diagram goes away when the person clicks elsewhere, and a menu with groups is a
- * tree that opens in place. The editors' canvas (React Flow) stops the mouse press before it reaches the page, so a
+ * Job to be done: a menu opened over a diagram goes away when the person clicks elsewhere; the Add menu leads with
+ * "Add existing elements"; and its groups open in place, one at a time, under a resting pointer or by key. The editors' canvas (React Flow) stops the mouse press before it reaches the page, so a
  * menu that listens for it on the page stays open over the diagram.
  *
  * Disposable org, admin and project via `setUpOrg` with System Architecture on; records are created through the API as
@@ -38,6 +38,13 @@ test.describe("System Architecture: menus over a diagram", () => {
     const { suffix, project, adminHeaders } = await setUpOrg(page, "ArchMenu", true, "System Architecture");
     const arch = `${API}/api/v1/projects/${project.id}/modules/architecture`;
     await createElement(page.request, arch, adminHeaders, `Hub ${suffix}`);
+    // A second group of types beside the default "New element": two types in the Software domain.
+    const domains = await (await page.request.get(`${arch}/domains`, { headers: adminHeaders })).json();
+    const software = domains.find((d: { name: string }) => d.name === "Software");
+    for (const name of [`Service ${suffix}`, `Library ${suffix}`]) {
+      const type = await page.request.post(`${arch}/element-types`, { headers: adminHeaders, data: { name, domain_ids: [software.id] } });
+      expect(type.ok(), await type.text()).toBeTruthy();
+    }
     const diagramRes = await page.request.post(`${arch}/diagrams`, { headers: adminHeaders, data: { name: `Main ${suffix}`, activate: true, populate: true } });
     expect(diagramRes.ok(), await diagramRes.text()).toBeTruthy();
     const diagram = await diagramRes.json();
@@ -89,19 +96,49 @@ test.describe("System Architecture: menus over a diagram", () => {
       await expect(trigger).toBeFocused();
     });
 
+    await test.step("Add existing elements is the first row, in bold, with Add note under it", async () => {
+      const menu = await openAddMenu(page);
+      const rows = menu.getByRole("menuitem");
+      await expect(rows.nth(0)).toHaveAccessibleName("Add existing elements");
+      await expect(rows.nth(0)).toHaveCSS("font-weight", "700");
+      await expect(rows.nth(0)).toBeFocused();
+      await expect(rows.nth(1)).toHaveAccessibleName("Add note");
+      await page.keyboard.press("Escape");
+    });
+
     await test.step("a group is a row that opens in place by keyboard, and its rows are text rows, not buttons", async () => {
       const menu = await openAddMenu(page);
-      const other = menu.getByRole("menuitem", { name: "Other", exact: true });
-      await expect(other).toHaveAttribute("aria-expanded", "false");
-      await other.focus();
+      const plain = menu.getByRole("menuitem", { name: "New element", exact: true });
+      await expect(plain).toHaveAttribute("aria-expanded", "false");
+      await plain.focus();
       await page.keyboard.press("ArrowRight");
-      await expect(other).toHaveAttribute("aria-expanded", "true");
-      await expect(menu.getByRole("menuitem", { name: "Add existing elements" })).toBeFocused();
-      await expect(menu.getByRole("menuitem", { name: "Add existing elements" })).not.toHaveClass(/btn/);
+      await expect(plain).toHaveAttribute("aria-expanded", "true");
+      const group = menu.getByRole("group", { name: "New element", exact: true });
+      await expect(group.getByRole("menuitem").first()).toBeFocused();
+      await expect(group.getByRole("menuitem").first()).not.toHaveClass(/btn/);
       await page.keyboard.press("Escape");
-      await expect(other).toBeFocused();
-      await expect(other).toHaveAttribute("aria-expanded", "false");
+      await expect(plain).toBeFocused();
+      await expect(plain).toHaveAttribute("aria-expanded", "false");
       await expect(page.getByRole("menu", { name: "Add to diagram" })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menu", { name: "Add to diagram" })).toHaveCount(0);
+    });
+
+    await test.step("a group opens under a resting pointer, one at a time, and a click keeps it open", async () => {
+      const menu = await openAddMenu(page);
+      const softwareGroup = menu.getByRole("menuitem", { name: "New software element", exact: true });
+      const plain = menu.getByRole("menuitem", { name: "New element", exact: true });
+      await expect(softwareGroup).toHaveAttribute("aria-expanded", "true");
+      await plain.hover();
+      await expect(plain).toHaveAttribute("aria-expanded", "true");
+      await expect(softwareGroup).toHaveAttribute("aria-expanded", "false");
+      await softwareGroup.hover();
+      await expect(softwareGroup).toHaveAttribute("aria-expanded", "true");
+      await expect(plain).toHaveAttribute("aria-expanded", "false");
+      await softwareGroup.click();
+      await expect(softwareGroup).toHaveAttribute("aria-expanded", "true");
+      await expect(menu.getByRole("menuitem", { name: `Library ${suffix}`, exact: true })).toBeVisible();
+      await page.keyboard.press("Escape");
       await page.keyboard.press("Escape");
       await expect(page.getByRole("menu", { name: "Add to diagram" })).toHaveCount(0);
     });

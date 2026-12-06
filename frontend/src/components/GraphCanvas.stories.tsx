@@ -2166,3 +2166,50 @@ export const SeveralLoopsOnOneBoxTakeDifferentCorners: Story = {
     expect(within(canvasElement).getByText("second")).toBeTruthy();
   },
 };
+
+/** A canvas whose consumer adds a box and widens one, as an editor redraws after a change. */
+function RedrawingHost() {
+  const [nodes, setNodes] = useState(NODES.slice(0, 2));
+  const [selection, setSelection] = useState<GraphCanvasSelection | null>(null);
+  return (
+    <div className="stack">
+      <button type="button" onClick={() => setNodes((current) => [...current, NODES[2]])}>Add box</button>
+      <button type="button" onClick={() => setNodes((current) => current.map((n) => (n.id === "sensor" ? { ...n, width: 220 } : n)))}>Widen Sensor</button>
+      <GraphCanvas nodes={nodes} edges={[EDGES[0]]} ariaLabel="Telemetry system" selected={selection} onSelect={setSelection} showViewToggle={false} />
+    </div>
+  );
+}
+
+/** Redrawing measured boxes (a selection, a box added) hands each back with its size, so nothing is observed again from
+ * inside the measuring and the browser reports no resize loop. */
+export const RedrawingTheCanvasRaisesNoResizeLoop: Story = {
+  render: () => <RedrawingHost />,
+  play: async ({ canvasElement }) => {
+    const refused: string[] = [];
+    const listen = (e: ErrorEvent) => refused.push(e.message);
+    window.addEventListener("error", listen);
+    const canvas = within(canvasElement);
+    const node = await canvas.findByLabelText("Sensor, node");
+    await settled(canvasElement);
+    node.focus();
+    await userEvent.keyboard("{Enter}");
+    await userEvent.click(canvas.getByRole("button", { name: "Add box" }));
+    await canvas.findByLabelText("Cloud service, node");
+    await settled(canvasElement);
+    window.removeEventListener("error", listen);
+    await expect(refused).toEqual([]);
+  },
+};
+
+/** A box that changes size is measured again, so its attach points, and the lines that end at them, follow it. */
+export const AResizedBoxIsMeasuredAgain: Story = {
+  render: () => <RedrawingHost />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText("Sensor, node");
+    await waitFor(() => expect(lineEnds(canvasElement, "e1").length).toBeGreaterThanOrEqual(4));
+    const before = lineEnds(canvasElement, "e1")[0];
+    await userEvent.click(canvas.getByRole("button", { name: "Widen Sensor" }));
+    await waitFor(() => expect(lineEnds(canvasElement, "e1")[0]).toBeCloseTo(before + 60, 0));
+  },
+};

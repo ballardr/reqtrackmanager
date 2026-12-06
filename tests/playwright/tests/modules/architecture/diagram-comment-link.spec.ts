@@ -26,6 +26,30 @@ async function pinFreeComment(request: APIRequestContext, base: string, headers:
 }
 
 /**
+ * Sets up a project with a block diagram holding one box and one free comment thread.
+ *
+ * @param page The page, signed in as the new organisation's administrator on return.
+ * @returns The ids and address a test needs, and the box's locator.
+ */
+async function blockDiagramWithThread(page: Page, label: string) {
+  const { suffix, project, adminHeaders } = await setUpOrg(page, label, true, "System Architecture");
+  const base = `${API}/api/v1/projects/${project.id}`;
+  const arch = `${base}/modules/architecture`;
+  const types = await (await page.request.get(`${arch}/element-types`, { headers: adminHeaders })).json();
+  const element = await page.request.post(`${arch}/elements`, { headers: adminHeaders, data: { name: `Hub ${suffix}`, element_type_id: types[0].id, activate: true } });
+  expect(element.ok(), await element.text()).toBeTruthy();
+  const diagramRes = await page.request.post(`${arch}/diagrams`, { headers: adminHeaders, data: { name: `Main ${suffix}`, activate: true, populate: true } });
+  expect(diagramRes.ok(), await diagramRes.text()).toBeTruthy();
+  const diagram = await diagramRes.json();
+  const comment = await pinFreeComment(page.request, base, adminHeaders, "architecture_diagram", diagram.id, { x: 700, y: 400 });
+  return {
+    suffix, project, arch, adminHeaders, comment,
+    path: `/projects/${project.id}/modules/architecture/diagrams/${diagram.id}`,
+    hub: page.getByLabel(`Hub ${suffix}, node`, { exact: true }),
+  };
+}
+
+/**
  * Job to be done: a person opens a diagram from an element's page. The diagram never starts with a comment thread open; one
  * opens only from a link that names it, after the view is fitted to the drawing, and it closes by Escape, a click on empty canvas
  * or its own symbol, after which a reload keeps it closed.
@@ -34,19 +58,8 @@ async function pinFreeComment(request: APIRequestContext, base: string, headers:
  * through the API as setup.
  */
 test.describe("System Architecture: a diagram opened from a comment link", () => {
-  test("the block diagram has no thread open unless a link names it, and every way of closing one clears the link", async ({ page }) => {
-    const { suffix, project, adminHeaders } = await setUpOrg(page, "ArchPin", true, "System Architecture");
-    const base = `${API}/api/v1/projects/${project.id}`;
-    const arch = `${base}/modules/architecture`;
-    const types = await (await page.request.get(`${arch}/element-types`, { headers: adminHeaders })).json();
-    const element = await page.request.post(`${arch}/elements`, { headers: adminHeaders, data: { name: `Hub ${suffix}`, element_type_id: types[0].id, activate: true } });
-    expect(element.ok(), await element.text()).toBeTruthy();
-    const diagramRes = await page.request.post(`${arch}/diagrams`, { headers: adminHeaders, data: { name: `Main ${suffix}`, activate: true, populate: true } });
-    expect(diagramRes.ok(), await diagramRes.text()).toBeTruthy();
-    const diagram = await diagramRes.json();
-    const comment = await pinFreeComment(page.request, base, adminHeaders, "architecture_diagram", diagram.id, { x: 700, y: 400 });
-    const path = `/projects/${project.id}/modules/architecture/diagrams/${diagram.id}`;
-    const hub = page.getByLabel(`Hub ${suffix}, node`, { exact: true });
+  test("the block diagram has no thread open unless a link names it, and Escape closes one and clears the link", async ({ page }) => {
+    const { suffix, project, arch, adminHeaders, comment, path, hub } = await blockDiagramWithThread(page, "ArchPin");
 
     // A second diagram of the same boxes with no thread: the view a thread must never change.
     const bareRes = await page.request.post(`${arch}/diagrams`, { headers: adminHeaders, data: { name: `Bare ${suffix}`, activate: true, populate: true } });
@@ -92,6 +105,10 @@ test.describe("System Architecture: a diagram opened from a comment link", () =>
       await expect(thread(page)).toHaveCount(0);
       expect(await viewport(page)).toBe(fitted);
     });
+  });
+
+  test("a click on empty canvas and the thread's own symbol each close it and clear the link", async ({ page }) => {
+    const { comment, path } = await blockDiagramWithThread(page, "ArchPinClose");
 
     await test.step("a click on empty canvas closes it and clears the link", async () => {
       await page.goto(`${path}?pin=${comment.pin_id}`);

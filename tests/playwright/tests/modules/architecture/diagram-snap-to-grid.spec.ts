@@ -226,7 +226,10 @@ test.describe("System Architecture: snap to grid", () => {
     });
 
     await test.step("saved and reloaded, every symbol is where it was dropped", async () => {
+      // Save is also unavailable while the save runs, so a reload waits for the server's answer, not for the button.
+      const saved = page.waitForResponse((r) => r.url().endsWith("/layout") && r.request().method() === "PUT");
       await page.getByRole("button", { name: "Save diagram" }).click();
+      expect((await saved).ok()).toBeTruthy();
       await expect(page.getByRole("button", { name: "Save diagram" })).toBeDisabled();
       await page.reload();
       await expect(node("Idle")).toBeVisible();

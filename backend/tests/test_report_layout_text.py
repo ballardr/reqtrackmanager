@@ -747,7 +747,7 @@ def test_unclosed_quote_with_many_escapes_is_rejected_in_linear_time():
     import time
 
     hostile = '@each requirement where status eq "' + '\\"' * 200_000
-    started = time.perf_counter()
+    started = time.process_time()
     result = parse_text("@layout document\n" + hostile)
-    assert time.perf_counter() - started < 5
+    assert time.process_time() - started < 5
     assert any("never closed" in error.message for error in result.errors)
