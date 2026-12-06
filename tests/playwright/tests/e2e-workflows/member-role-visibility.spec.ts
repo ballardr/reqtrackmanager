@@ -7,7 +7,6 @@ import {
   loginAs,
   PASSWORD,
   selectOrgAdminGroup,
-  selectProjectAdminGroup,
   SERVER_ADMIN_LOGIN,
 } from "./helpers";
 
@@ -61,7 +60,7 @@ test("the members' roles are visible to viewers only while the project and the o
     await page.context().clearCookies();
     await loginAs(page, adminEmail, PASSWORD);
     await page.goto(`/projects/${project.id}/admin`);
-    await selectProjectAdminGroup(page, "Members");
+    await expect(page.getByRole("heading", { name: "Who can see members' roles" })).toBeVisible();
     await page.getByRole("combobox", { name: /Members' roles are visible to/ }).selectOption("members");
     await expect(page.getByText("The setting was saved.")).toBeVisible();
   });

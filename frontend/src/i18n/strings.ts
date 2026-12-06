@@ -635,6 +635,16 @@ const en = {
     effectiveMembers: "Members",
     effectiveMembersHint: "Everyone with access to this {project}, direct or inherited — add, edit, and invite from this one table.",
     materializeAll: "Convert all inherited access to direct roles",
+    materializeConfirmTitle: "Convert inherited access to direct roles?",
+    materializeConfirmMessage:
+      "Each person whose access to this {project} is inherited receives the same roles as direct roles. Direct roles remain when inheritance is later turned off, and each can be removed separately.",
+    materializeConfirmButton: "Convert",
+    // Row of the Members tab's actions menu that opens the Groups tab, where groups are created.
+    manageGroups: "Manage groups",
+    // Shown under the Add member search when nothing matches: a group must exist before it can be added.
+    addMembersNoMatch: "No person or group matches.",
+    addMembersGroupsHint: "A group is created first, under",
+    addMembersGroupsLink: "Project administration, Groups",
     materializedCount: (n: number) => (n === 0 ? "Nothing to convert — no inherited access to make direct." : `Converted ${n} ${n === 1 ? "user" : "users"} to direct roles.`),
     email: "Email",
     terminology: "Terminology",

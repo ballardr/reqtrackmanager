@@ -3,6 +3,7 @@ import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../api/client";
 import type { OrgGroup, OrgUser, OrgUserSearchResult, ProjectGroup } from "../api/types";
+import { withRouter } from "../testing/storybook-helpers";
 import { AddMembersModal } from "./AddMembersModal";
 
 const users: OrgUser[] = [
@@ -212,6 +213,39 @@ export const ProjectGroupMatchHandsOff: Story = {
     expect(args.onAddEntry).not.toHaveBeenCalled();
     // Nothing staged — this was a hand-off, not an add.
     await expect(body.getByRole("button", { name: "Add member(s)" })).toBeDisabled();
+  },
+};
+
+/** With `groupsHref`, a search that matches nothing says a group is created first, under Groups, and the link closes the dialog;
+ * the message is absent while the search is empty or has a match. */
+export const NoMatchPointsToWhereGroupsAreCreated: Story = {
+  decorators: [withRouter("/projects/proj-1/admin/members")],
+  args: { projectGroups, onSelectProjectGroup: fn(), groupsHref: "/projects/proj-1/admin/groups" },
+  play: async ({ args }) => {
+    const body = within(document.body);
+    const input = body.getByPlaceholderText("Type a name to add, or an email to invite…");
+    await expect(body.queryByText(/No person or group matches/)).not.toBeInTheDocument();
+
+    await userEvent.type(input, "Review");
+    await body.findByRole("option", { name: /Reviewers/ });
+    await expect(body.queryByText(/No person or group matches/)).not.toBeInTheDocument();
+
+    await userEvent.clear(input);
+    await userEvent.type(input, "Zzzz Nobody");
+    await expect(await body.findByText(/No person or group matches/)).toBeInTheDocument();
+    const link = body.getByRole("link", { name: "Project administration, Groups" });
+    await expect(link).toHaveAttribute("href", "/projects/proj-1/admin/groups");
+    await userEvent.click(link);
+    expect(args.onClose).toHaveBeenCalled();
+  },
+};
+
+/** Without `groupsHref` (a picker with no project groups) nothing is said about groups. */
+export const NoMatchSaysNothingWithoutGroupsLink: Story = {
+  play: async () => {
+    const body = within(document.body);
+    await userEvent.type(body.getByPlaceholderText("Type a name to add, or an email to invite…"), "Zzzz Nobody");
+    await expect(body.queryByText(/No person or group matches/)).not.toBeInTheDocument();
   },
 };
 

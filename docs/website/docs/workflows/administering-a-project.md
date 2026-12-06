@@ -67,6 +67,8 @@ Under **Project Admin → Settings**, below Terminology, **Navigation names** re
 
 ## Project groups
 
+Groups are created under **Project Admin → Groups**. From **Project Admin → Members**, the actions menu has **Manage groups**, which opens that tab, and a search in **Add member** that matches no person or group links to it.
+
 **Project Admin → Groups** lists the project's groups with their roles, source and member counts; **New group** creates one. Opening a group shows its roles, its **Members** (users, organisation groups and other projects' members, each with a remove control and a picker to add) and its **Managers**. Rather than assigning roles one person at a time, add someone (or a whole organisation-level group) to a group holding the access they need.
 
 The **Source** column, here and on **Members**, says why a group or person has access: **Direct** (added to the project), **Group** (through a group, a project reference, organisation-wide visibility or a parent project), **By policy** (a [governance profile](../modules/traceability-governance-module/required-groups.md) requires it), or a combination such as **Direct and by policy**. Hover over anything other than **Direct**, or select it, to see the groups and policies behind it. Columns of the **Groups** list can be hidden with **Choose columns**.
@@ -75,7 +77,11 @@ A group with managers is marked with their number beside its roles, because whoe
 
 ## Who can see members' roles
 
-**Project Admin → Members** has the setting **Members' roles are visible to**. **Project managers only** (the default) lets only project managers, project administrators and organisation administrators see each member's roles. **All project members** lets everyone who can view the project open **Project Admin**, which then shows only the **Members** list: each member's name, handle and roles (the project roles, highest first, then the roles of enabled modules), never an email address or how the access was granted. A project with no value of its own follows its parent project, then the organisation; **Use inherited value** goes back to that. The organisation can limit every project to project managers, in which case the choice is unavailable and says so. Group roles and group members stay visible to every viewer. Someone who cannot see the roles does not see **Project Admin** in the navigation.
+**Project Admin → Settings** has the group **Who can see members' roles**, with the setting **Members' roles are visible to**; it is saved as soon as it is changed. **Project managers only** (the default) lets only project managers, project administrators and organisation administrators see each member's roles. **All project members** lets everyone who can view the project open **Project Admin**, which then shows only the **Members** list: each member's name, handle and roles (the project roles, highest first, then the roles of enabled modules), never an email address or how the access was granted. A project with no value of its own follows its parent project, then the organisation; **Use inherited value** goes back to that. The organisation can limit every project to project managers, in which case the choice is unavailable and says so. Group roles and group members stay visible to every viewer. Someone who cannot see the roles does not see **Project Admin** in the navigation.
+
+## Converting inherited access
+
+**Project Admin → Members** has **Convert all inherited access to direct roles** in its actions menu. After a confirmation, everyone whose access is inherited receives the same roles as direct roles, which remain when inheritance is later turned off; each can be removed separately.
 
 ## Adding external users
 

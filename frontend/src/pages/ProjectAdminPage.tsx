@@ -42,6 +42,8 @@ import { AddMembersModal } from "../components/AddMembersModal";
 import { CollapsibleSection } from "../components/CollapsibleSection";
 import { LinkTypesPanel } from "../components/LinkTypesPanel";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { HeadedSection } from "../components/HeadedSection";
+import { ListMenuItems } from "../components/ListActions";
 import { Tooltip } from "../components/Tooltip";
 import { StageWorkflowEditor, type StageWorkflowValues } from "../components/StageWorkflowEditor";
 import { StageWorkflowsPanel } from "../components/StageWorkflowsPanel";
@@ -68,7 +70,7 @@ import { PageTitle } from "../components/PageTitle";
 import { FilterPanel } from "../components/FilterPanel";
 import { CustomFieldCreateModal, type CustomFieldDraft } from "../components/CustomFieldCreateModal";
 import { Modal } from "../components/Modal";
-import { ActionMenu } from "../components/ActionMenu";
+import { ActionMenu, type ActionMenuItem } from "../components/ActionMenu";
 import { StageCreateModal } from "../components/StageCreateModal";
 import { MultiSelectDropdown } from "../components/MultiSelectDropdown";
 import { ProjectGroupRolesField } from "../components/ProjectGroupRolesField";
@@ -259,6 +261,15 @@ function ProjectAdminSettings() {
   // Organisation groups with a direct `OrgGroupProjectRole` grant on this project, shown as `ProjectMembersTable`'s `kind: "group"` rows.
   const [groupRoles, setGroupRoles] = useState<OrgGroupProjectRoleSummary[]>([]);
   const [materializing, setMaterializing] = useState(false);
+  const [confirmingMaterialize, setConfirmingMaterialize] = useState(false);
+  // The Members tab's one actions menu: the whole-list conversion and the way to the Groups tab, where groups are created.
+  const memberMenuItems = useMemo<ActionMenuItem[]>(
+    () => [
+      { label: strings.admin.manageGroups, onSelect: () => navigate(`/projects/${projectId}/admin/groups`) },
+      { label: strings.admin.materializeAll, disabled: materializing, onSelect: () => setConfirmingMaterialize(true) },
+    ],
+    [strings, navigate, projectId, materializing],
+  );
   // Module-contributed role definitions available to grant on this project, offered in `ProjectMembersTable`'s Role column
   // beside the four core roles; `[]` until `reload()` resolves or when no module registers roles.
   const [availableModuleRoles, setAvailableModuleRoles] = useState<ModuleRoleDefinition[]>([]);
@@ -1335,6 +1346,12 @@ function ProjectAdminSettings() {
           </button>
         </div>
 
+        {/* Saves as soon as it changes, with its own confirmation, so it sits outside the Save settings row above. */}
+        <FormDivider />
+        <HeadedSection title={strings.memberRoleVisibility.heading}>
+          {projectId && <MemberRoleVisibilitySettingsPanel scope={{ kind: "project", projectId }} />}
+        </HeadedSection>
+
         {/* Terminology settings, shown in Overview. */}
         <FormDivider />
         <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{strings.admin.terminology}</h2>
@@ -1574,27 +1591,33 @@ function ProjectAdminSettings() {
       {activeGroup === "members" && (
       <div className="stack">
         <div className="card stack">
-          <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{strings.memberRoleVisibility.heading}</h2>
-          {projectId && <MemberRoleVisibilitySettingsPanel scope={{ kind: "project", projectId }} />}
-        </div>
-        <div className="card stack">
           <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap" }}>
             <div className="stack" style={{ gap: "0.15rem" }}>
               <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{strings.admin.effectiveMembers}</h2>
               <p className="text-muted" style={{ margin: 0 }}>{strings.admin.effectiveMembersHint}</p>
             </div>
-            {/* Convert-inherited-to-direct (docs/decisions.md): a safety net before disabling inheritance elsewhere drops someone's
-                access. It acts on the whole member set, so it is not a `ProjectMembersTable` row action. */}
-            <button className="btn" onClick={materializeInheritedAccess} disabled={materializing}>
-              {strings.admin.materializeAll}
-            </button>
+            {/* One primary action and one actions menu (docs/ux-style-guide.md, "Pattern: page actions menu"). The conversion acts
+                on the whole member set, so it is a row of the menu rather than a `ProjectMembersTable` row action. */}
+            <div className="row" style={{ alignItems: "center" }}>
+              <button className="btn btn-primary" onClick={() => setAddMemberModalOpen(true)}>
+                <Plus /> {strings.admin.addMember}
+              </button>
+              <ListMenuItems items={memberMenuItems} />
+            </div>
           </div>
-          <div className="row" style={{ gap: "var(--space-3)", flexWrap: "wrap" }}>
-            <button className="btn btn-primary" onClick={() => setAddMemberModalOpen(true)}>
-              <Plus /> {strings.admin.addMember}
-            </button>
-            {/* No sibling "Add group" button: the autocomplete below also matches organisation groups (see UserAutocomplete's module docstring). */}
-          </div>
+          {confirmingMaterialize && (
+            <ConfirmDialog
+              title={strings.admin.materializeConfirmTitle}
+              message={strings.admin.materializeConfirmMessage}
+              confirmLabel={strings.admin.materializeConfirmButton}
+              confirmTone="primary"
+              onCancel={() => setConfirmingMaterialize(false)}
+              onConfirm={() => {
+                setConfirmingMaterialize(false);
+                void materializeInheritedAccess();
+              }}
+            />
+          )}
           {/* The shared staged multi-add component (`AddMembersModal`) in two configurations; see its module docstring for the
               project-group hand-off design. */}
           {addMemberModalOpen && addMemberTargetGroup && (
@@ -1625,6 +1648,7 @@ function ProjectAdminSettings() {
               users={orgUsers}
               groups={orgGroups}
               projectGroups={memberTableGroups}
+              groupsHref={`/projects/${projectId}/admin/groups`}
               organizationId={project?.organization_id}
               projectId={project?.id}
               onSelectProjectGroup={(groupId) =>

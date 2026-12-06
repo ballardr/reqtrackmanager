@@ -6,7 +6,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 
 ## Status / Resume Here
 
-32 / 39 phases complete.
+33 / 39 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
@@ -42,7 +42,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 | R4 | Review: peek panel fills the height and can be resized | The preview uses all vertical space under the title; its width is dragged | [x] |
 | R5 | Review: adding a connection on a diagram is slow | Connecting two elements takes most of a second to appear | [x] |
 | R6 | Review: diagram comments in the Selection card | A Comments tab beside Properties, with the count | [x] |
-| R7 | Review: project Members page tidy-up and finding Groups | Convert-to-direct in an actions menu; role visibility in Settings; a way from Members to Groups | [ ] |
+| R7 | Review: project Members page tidy-up and finding Groups | Convert-to-direct in an actions menu; role visibility in Settings; a way from Members to Groups | [x] |
 | R8 | Review: filters, badges and rows on admin lists (org Users, Groups) | Side panel when there is room, above the table with a Filters popover when narrow; badges wrap; Users in two-tier rows (after R2) | [ ] |
 | R9 | Review: "server could not be reached" notices stay and stack | One notice, removed when the server answers again; background polls raise none | [ ] |
 | R10 | Review: calendar view on the Project status page | A third view beside Table and Timeline; design questions first | [ ] |
@@ -638,6 +638,7 @@ Possible causes, none yet verified:
 - **Risk addressed:** a whole-list bulk action and a project-wide setting sit among the member controls, against the style guide's one primary action and actions menu pattern; project groups are created on a separate admin page (Project administration → Groups → New group) that nothing on the Members page points to, although the Members list shows groups and the Add member dialog offers them.
 - **Outcome:** "Convert all inherited access to direct roles" becomes a row of the Members page's one actions menu (`ListActionsMenu`, with its existing confirmation); "Members' roles are visible to" moves to the project's Settings page (`admin/overview`), as a `HeadedSection` with its help, keeping the organisation-enforced state shown there. The Members page's actions menu gains a "Manage groups" row that opens Project administration → Groups, and the Add member dialog, when a search finds no group, says where groups are created and links to it. Stories and Playwright cover the menu row, the moved setting and the link.
 - **Decided by:** User (both moves); the discoverability links are the implementing session's answer to the question.
+- **Built:** the setting is a `HeadedSection` of the Settings tab; the Members tab has Add member and one actions menu (`ListMenuItems`) with **Manage groups** and the conversion, which now asks first (it had no confirmation); `UserAutocomplete.noMatchHint` and `AddMembersModal.groupsHref` carry the link in the Add member dialog. See `docs/decisions.md`, "Platform review December 2026, Phase R7".
 
 ### R8. Review: filters, badges and rows on admin lists (org Users, Groups)
 

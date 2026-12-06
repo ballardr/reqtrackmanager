@@ -205,7 +205,9 @@ test.describe("hierarchical (parent/child) projects", () => {
     });
 
     await test.step("materializing converts that inherited access into a direct role, without dropping the inherited grant", async () => {
-      await page.getByRole("button", { name: "Convert all inherited access to direct roles" }).click();
+      await page.getByRole("button", { name: "List actions" }).click();
+      await page.getByRole("menuitem", { name: "Convert all inherited access to direct roles" }).click();
+      await page.getByRole("dialog", { name: "Convert inherited access to direct roles?" }).getByRole("button", { name: "Convert" }).click();
       await expect(page.getByText(/Converted \d+ users? to direct roles\./)).toBeVisible();
       const memberRow = page.locator("tr", { hasText: PERSONAS.projectMgrGamma.name });
       // A user with both a direct grant and an inherited one reads "Direct and group"; the per-source breakdown (both

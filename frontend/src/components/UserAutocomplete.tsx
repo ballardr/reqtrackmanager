@@ -1,5 +1,5 @@
 import { FolderKanban, Users } from "lucide-react";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { api } from "../api/client";
 import type { ExternalUserMatch, OrgGroup, OrgUser, OrgUserSearchResult, ProjectGroup } from "../api/types";
@@ -78,6 +78,7 @@ export function UserAutocomplete({
   projectId,
   placeholder,
   ariaLabel,
+  noMatchHint,
 }: {
   users: OrgUser[];
   onSelect: (userId: string) => void;
@@ -102,6 +103,9 @@ export function UserAutocomplete({
   /** Accessible name for the search input, for callers where the visible `placeholder` alone cannot tell several
    * instances on one page apart (e.g. one per row). Falls back to `placeholder` when omitted. */
   ariaLabel?: string;
+  /** Shown under the input while a search is typed and nothing matches (no person, group or invitation), for a caller that
+   * can say what to do next (create the group first). Omit for no message. */
+  noMatchHint?: ReactNode;
 }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -316,6 +320,11 @@ export function UserAutocomplete({
         onFocus={() => setOpen(true)}
         onKeyDown={handleKeyDown}
       />
+      {noMatchHint && needle.length > 0 && options.length === 0 && (
+        <p className="text-muted" role="status" style={{ margin: "var(--space-1) 0 0", fontSize: "0.75rem" }}>
+          {noMatchHint}
+        </p>
+      )}
       {inviteCapable && !query && (
         <p className="text-muted" style={{ margin: "var(--space-1) 0 0", fontSize: "0.75rem" }}>
           {strings.userAutocomplete.canInviteHint}

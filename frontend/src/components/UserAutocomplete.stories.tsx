@@ -183,6 +183,22 @@ export const NoMatches: Story = {
   },
 };
 
+/** `noMatchHint` appears under the input only while a typed search matches nothing. */
+export const NoMatchHintShowsOnlyWhenNothingMatches: Story = {
+  args: { noMatchHint: "Nothing found. Create a group first." },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const input = canvas.getByPlaceholderText("Add a user…");
+    await expect(canvas.queryByText("Nothing found. Create a group first.")).not.toBeInTheDocument();
+    await userEvent.type(input, "Alex");
+    await canvas.findByRole("option", { name: /Alex Morgan/ });
+    await expect(canvas.queryByText("Nothing found. Create a group first.")).not.toBeInTheDocument();
+    await userEvent.clear(input);
+    await userEvent.type(input, "nobody");
+    await expect(await canvas.findByText("Nothing found. Create a group first.")).toBeInTheDocument();
+  },
+};
+
 /** Arrow keys move the highlighted option (wrapping at the ends) and Enter
  * selects it — no mouse required. */
 export const KeyboardNavigationSelectsHighlightedOption: Story = {

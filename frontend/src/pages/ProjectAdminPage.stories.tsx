@@ -40,6 +40,7 @@ import {
   buildRequirementTypes,
 } from "../testing/storybook-helpers";
 import { buildMemberRoles, buildProjectVisibility } from "../testing/memberRoleVisibilityFixtures";
+import { chooseListAction } from "../testing/listActionsMenu";
 import { requiredCaptions } from "../testing/requiredMarkers";
 import { buildLayoutSummary } from "../testing/reportLayoutFixtures";
 import { buildUsage, buildVocabulary } from "../testing/tagsFixtures";
@@ -1000,14 +1001,17 @@ const pendingInvitePending: PendingInvite = {
   created_at: "2026-08-20T10:00:00Z", expires_at: "2026-09-03T10:00:00Z",
 };
 
-/** A manager sees the "Who can see members' roles" setting above the members table. */
-export const MembersTabOffersTheRoleVisibilitySetting: Story = {
+/** The "Who can see members' roles" setting is a group of the Settings tab, and is no longer on the Members tab. */
+export const SettingsTabOffersTheRoleVisibilitySetting: Story = {
   beforeEach: () => mockProjectAdminApis(),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole("link", { name: "Members" }));
     await expect(await canvas.findByRole("heading", { name: "Who can see members' roles" })).toBeInTheDocument();
     await expect(await canvas.findByRole("combobox", { name: /Members' roles are visible to/ })).toHaveValue("inherit");
+    await userEvent.click(await canvas.findByRole("link", { name: "Members" }));
+    await expect(await canvas.findByRole("button", { name: "Add member" })).toBeInTheDocument();
+    await expect(canvas.queryByRole("heading", { name: "Who can see members' roles" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("combobox", { name: /Members' roles are visible to/ })).not.toBeInTheDocument();
   },
 };
 
@@ -1672,7 +1676,8 @@ export const MembersTabSearchFilters: Story = {
   },
 };
 
-export const MaterializeButtonConvertsInheritedAccess: Story = {
+/** The conversion is a row of the Members tab's one actions menu and asks for confirmation; declining calls nothing. */
+export const MaterializeMenuRowConvertsInheritedAccess: Story = {
   beforeEach: () => {
     mockProjectAdminApis({
       effectiveMembers: [
@@ -1689,11 +1694,56 @@ export const MaterializeButtonConvertsInheritedAccess: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    const body = within(document.body);
     await userEvent.click(canvas.getByRole("link", { name: "Members" }));
-    await waitFor(() => expect(canvas.getByRole("button", { name: "Convert all inherited access to direct roles" })).toBeInTheDocument());
-    await userEvent.click(canvas.getByRole("button", { name: "Convert all inherited access to direct roles" }));
+    await waitFor(() => expect(canvas.getByText("Priya Shah")).toBeInTheDocument());
+    // One primary button; the conversion is not a button of the page.
+    await expect(canvas.queryByRole("button", { name: "Convert all inherited access to direct roles" })).not.toBeInTheDocument();
+
+    await chooseListAction(canvas, "Convert all inherited access to direct roles");
+    const confirm = await body.findByRole("dialog", { name: "Convert inherited access to direct roles?" });
+    await userEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    await expect(body.queryByRole("dialog", { name: "Convert inherited access to direct roles?" })).not.toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+
+    await chooseListAction(canvas, "Convert all inherited access to direct roles");
+    await userEvent.click(within(await body.findByRole("dialog", { name: "Convert inherited access to direct roles?" })).getByRole("button", { name: "Convert" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(`/api/v1/projects/${PROJECT_ID}/materialize-inherited-access`));
-    await waitFor(() => expect(within(document.body).getByText("Converted 1 user to direct roles.")).toBeInTheDocument());
+    await waitFor(() => expect(body.getByText("Converted 1 user to direct roles.")).toBeInTheDocument());
+  },
+};
+
+/** The Members tab's menu has a "Manage groups" row that opens the Groups tab, where project groups are created. */
+export const MembersTabMenuOpensTheGroupsTab: Story = {
+  beforeEach: () => mockProjectAdminApis(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("link", { name: "Members" }));
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Add member" })).toBeInTheDocument());
+    await chooseListAction(canvas, "Manage groups");
+    await expect(await canvas.findByRole("button", { name: "New group" })).toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Add member" })).not.toBeInTheDocument();
+  },
+};
+
+/** A search in the Add member dialog that matches no person or group says where a group is created, and the link closes the
+ * dialog and opens the Groups tab. */
+export const AddMemberSearchWithNoMatchPointsToGroups: Story = {
+  beforeEach: () => mockProjectAdminApis(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    await userEvent.click(canvas.getByRole("link", { name: "Members" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Add member" }));
+    const dialog = await body.findByRole("dialog", { name: "Add member" });
+    const search = within(dialog).getByPlaceholderText("Type a name to add, or an email to invite…");
+    await expect(within(dialog).queryByText(/No person or group matches/)).not.toBeInTheDocument();
+
+    await userEvent.type(search, "Zzzz");
+    await expect(await within(dialog).findByText(/No person or group matches/)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("link", { name: "Project administration, Groups" }));
+    await expect(body.queryByRole("dialog", { name: "Add member" })).not.toBeInTheDocument();
+    await expect(await canvas.findByRole("button", { name: "New group" })).toBeInTheDocument();
   },
 };
 
