@@ -468,8 +468,10 @@ export function GraphCanvas(props: GraphCanvasProps) {
   const { initialView = "diagram", showViewToggle = true } = props;
   const [view, setView] = useState(initialView);
   const list = <GraphListView nodes={props.nodes} edges={props.edges} ariaLabel={props.ariaLabel} />;
+  // A percentage height needs a definite height on this wrapper too, or the drawing collapses to its minimum.
+  const fillsContainer = typeof props.height === "string" && props.height.endsWith("%");
   return (
-    <div className="stack">
+    <div className="stack" style={fillsContainer ? { height: props.height } : undefined}>
       {showViewToggle && (
         <div className="row">
           <button type="button" className="btn" onClick={() => setView(view === "list" ? "diagram" : "list")}>

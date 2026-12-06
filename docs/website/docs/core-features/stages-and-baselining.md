@@ -12,7 +12,7 @@ sidebar_position: 3
 | Project stages |
 | --- |
 | A project's stage sequence, with review/approve actions per stage |
-| ![Project stages admin panel showing Scoping, Development in review, and Hardening](../../static/img/screenshots/project-stages.png) |
+| ![Workflows and statuses page of project administration, listing the organisation's workflows with their number of steps](../../static/img/screenshots/project-stages.png) |
 
 ## Workflows and statuses
 
@@ -102,7 +102,7 @@ A person who may change stages and statuses also sees a settings (gear) link on 
 | Project status |
 | --- |
 | Stages and component tracks with their current status, progress and expected dates |
-| ![Project status page listing project stages and component tracks with progress, expected dates and an Overdue badge](../../static/img/screenshots/project-status.png) |
+| ![Project status page listing project stages with progress, the current status, its dates, the whole stage dates and an Overdue badge](../../static/img/screenshots/project-status.png) |
 
 In the table each row has two lines beside its name (and, under **By component**, its stage): **Progress** above **Owner**, the **Current status**, and the **Current status dates** above the **Whole stage dates**. The calendar button beside either set of dates opens the expected dates of every status of that stage or track, which are saved together. A component's notes, such as **Customised**, appear under its name with an explanation on each, and a track that does not apply shows **Not applicable** as its status. Every heading sorts, and the **(?)** beside a heading says what it covers. Where the table has too little room, each row is shown as a card, with **Sort by** and **Order** above the list.
 
@@ -128,6 +128,10 @@ flowchart LR
 ```
 
 ### Calendar view
+
+| The calendar view: a component's whole range holding the bars of its stages, with an overdue stage outlined |
+| --- |
+| ![The Project status page in calendar view for December 2026, with green and blue bars for stages and an outlined overdue bar](../../static/img/screenshots/project-status-calendar.png) |
 
 The calendar draws the expected dates on month grids, so overlapping or missing dates can be seen against each other. Each component's **whole range** is a bar with the bars of its stages inside it, over the days they cover; the project's own stages are separate bars. Hover or focus a bar to read its component and stage, status, progress, expected dates and whether it is overdue. Today's day is marked, and an overdue bar carries a warning icon.
 

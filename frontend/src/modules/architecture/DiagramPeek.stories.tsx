@@ -360,6 +360,8 @@ export const ThePreviewPanelIsResizableAndItsDrawingMeetsTheBodysFoot: Story = {
     expect(await within(dialog).findByLabelText("Auth, node")).toBeInTheDocument();
     expect(within(dialog).getByRole("separator", { name: "Resize panel" })).toBeInTheDocument();
     const frame = within(dialog).getByTestId("peek-frame").getBoundingClientRect();
+    const drawing = dialog.querySelector(".react-flow") as HTMLElement;
+    expect(Math.abs(drawing.getBoundingClientRect().height - frame.height)).toBeLessThanOrEqual(1);
     const bodyElement = dialog.querySelector(".dialog-body") as HTMLElement;
     const bottomPadding = parseFloat(getComputedStyle(bodyElement).paddingBottom);
     expect(Math.abs(bodyElement.getBoundingClientRect().bottom - bottomPadding - frame.bottom)).toBeLessThanOrEqual(1);

@@ -32,6 +32,8 @@ Or in `.mcp.json` directly, with environment-variable expansion so the token isn
 
 (Omit `X-Default-Project-Id`/`X-Default-Organization-Id` entirely if you don't want a default scope — they're optional.)
 
+To load fewer tool definitions, add `"X-Reqtrack-Toolsets": "requirements,reports"` to `headers`, or end the address with `?toolsets=requirements,reports` (see [Overview → Toolsets](./overview.md#toolsets)); a client that cannot set headers uses the address form. Omit it to load every tool.
+
 ## Self-refreshing token (recommended for anything longer than a quick test)
 
 Claude Code supports a `headersHelper` — a command it runs fresh on every connection and reconnect, and automatically re-runs (retrying the failed call once) if a tool call comes back 401/403. `mcp-server/scripts/get_auth_header.sh` is written exactly for this: it logs in and prints the header JSON `headersHelper` expects.

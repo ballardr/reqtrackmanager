@@ -35,6 +35,8 @@ flowchart LR
     S -- "Return to, or Open in diagram" --> B
 ```
 
+To look at a state machine diagram without leaving the block diagram, choose the block's **preview badge** or **Preview inside**: a read-only drawing opens in a side panel, as described under [Previewing what is inside a box](block-diagram-editor.md#previewing-what-is-inside-a-box). **Open** in the panel goes to the page, and the page's **Return to** link goes back to the block diagram.
+
 ## Notation
 
 The diagrams use UML state machine notation, which is also the SysML state machine notation.
@@ -109,6 +111,10 @@ The same button holds **Always show attach points**, off by default: a state the
 Draw a line from one state to another (a line drawn from point to point keeps both points, and one released on the body of a state keeps only the point it started from, the other end staying automatic; both are stored at once), or select a state and choose a target in **Add transition to** (choosing the state itself draws a loop). The transition is added at once with no event, condition or action, selected in the **Selection** card, with the cursor in its **Event**; for a line leaving a choice the cursor is in **Condition (guard)**, because the lines leaving a choice are told apart by their conditions. The card edits the transition in place: its two states, event, condition (guard), action and description. A transition can be routed with **vertices** like a line on a block diagram (see [Block diagram editor](block-diagram-editor.md)): drag the dot on the middle of the selected line, or use the card's **Vertices** list and **Smooth curve** switch; a transition from a state to itself keeps its fixed loop. Transitions never draw over one another: a transition each way between two states, or a line back out of a choice, takes the next free attach points (see [Block diagram editor](block-diagram-editor.md)), and several loops on one state take its corners in turn. The Outline's **Vertices** column counts them. Changes are stored when the cursor leaves the card's fields, or with **Save**. Double-clicking a line opens the same fields in a dialog.
 
 **Auto arrange** in the toolbar places the states by their transitions, **Left to right** or **Top to bottom**. Each level is arranged on its own, innermost first: a state that holds others is sized to hold them, and a transition between states in different frames orders the frames. States with no transition between them are packed into a block. Markers keep the label drawn beside them, notes follow the states and transitions they point at, and every transition's attach points and vertices (and every note leader's) return to Automatic, keeping each transition's own shape. When any was chosen, a confirmation names how many first. The arrangement is one step of **Undo** and is stored only when you choose **Save**.
+
+## Text view
+
+The **Text** tab shows the states, transitions and notes as lines that can be edited, previewed and applied, and can import `stateDiagram-v2` Mermaid; see [Text view and Mermaid import](text-view.md). Unlike a block diagram, a state machine diagram owns its states and transitions, so a state or transition line removed from the text is deleted, after the preview lists it and you confirm.
 
 ## Validation
 

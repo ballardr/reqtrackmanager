@@ -131,6 +131,24 @@ The limits in `deployments/full/docker-compose.yml` are set from these peaks and
 - The Dell workstation spends about 1.4 times as much CPU per request as the Linux server and gets worse with more workers: a host-specific result, not a statement about the application.
 - Overload shows as queueing (a lower delivered rate and slower responses), not as errors: no request failed at any level.
 
+## Writing records
+
+A request that creates, edits or moves a record reads each configuration, module and permission lookup once, and sends notification email after the response, not inside it. The figures below are single requests on a developer Mac (Docker Desktop, two workers, a 6 GiB cap), before and after that change; they show the shape of the cost, not a capacity for your host.
+
+| Step | Statements | Median ms, one user (T2) | Median ms, four users (T2) |
+|------|------------|--------------------------|----------------------------|
+| Decision create | 32 to 31 | 52 to 53 | 81 to 91 |
+| Decision approve | 120 to 65 | 120 to 97 | 250 to 150 |
+| Requirement create | 43 to 36 | 76 to 63 | 130 to 110 |
+| Requirement approve | 114 to 64 | 120 to 88 | 200 to 150 |
+| Change request submit | 93 to 61 | 120 to 95 | 210 to 150 |
+| Change request decide | 198 to 102 | 210 to 140 | 420 to 230 |
+
+- **Steps with nothing repeated do not change**: a create reads its lookups once already, and keeping them costs 1 to 2 ms. Steps that approve or decide ran the same lookups many times and fall by a third or more.
+- **At the largest tier (T3) with four users the latency result is mixed** over two repeats, in both directions, so no latency gain is claimed there; the statement counts are exact at every tier.
+- **Email never holds a request.** A change request submission notifying five people took 312 ms with a working mail relay, 2.3 s with a slow one and 300 s with an unreachable one, with its row locks held; it now takes 94 to 117 ms whichever relay is configured, because the mail is sent after the response. A refused or unreachable relay is logged and does not fail the change.
+- **Memory.** Each write request keeps at most `LOOKUP_CACHE_MAX_ENTRIES` lookup results of at most `LOOKUP_CACHE_MAX_ROWS` rows (see the [configuration reference](./configuration-reference.md)), released when its transaction ends: about 1.5 MB a request at most, and peak worker memory was not higher in the write runs.
+
 ## Project size
 
 <PerformanceFigure

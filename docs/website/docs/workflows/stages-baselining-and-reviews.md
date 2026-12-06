@@ -11,7 +11,7 @@ sidebar_position: 6
 | Project stages |
 | --- |
 | A project's stage sequence, with review/approve actions per stage |
-| ![Project stages admin panel showing Scoping, Development in review, and Hardening](../../static/img/screenshots/project-stages.png) |
+| ![Workflows and statuses page of project administration, listing the organisation's workflows with their number of steps](../../static/img/screenshots/project-stages.png) |
 
 ## Moving a stage through review to approval
 

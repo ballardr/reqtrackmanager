@@ -20,9 +20,13 @@ flowchart LR
 | Types | Element types, connection types | None; types are managed on the settings pages |
 | Elements and ports | List with filters, one element with its ports, shared elements | Create (ports in the same call), edit, change status, archive, restore, delete; add, edit and delete ports |
 | Connections | List (by element, type or status), one connection | Create, edit, change status, archive, restore, delete, set the outer connections it realises |
-| Block diagrams | List, one diagram, the elements and lines it shows | None; the layout is edited on screen |
-| State machine diagrams | List, one diagram with all states, transitions and validation issues, Mermaid text, states list | Create, edit, change status, archive, restore, delete; add, edit and delete states and transitions |
+| Block diagrams | List, one diagram, the elements and lines it shows, the diagram as text | Create a diagram, and change what it shows by applying an edited text (see below); positions, line routes and view switches are edited on screen |
+| State machine diagrams | List, one diagram with all states, transitions and validation issues, Mermaid text, the diagram as text, states list | Create, edit, change status, archive, restore, delete; add, edit and delete states and transitions; apply an edited text |
 | Reports | The seven [reports](./reports-and-interchange.md#reports) | None |
+
+## Reading and changing a diagram as text
+
+For each diagram kind there are three tools: read the diagram as [text](text-view.md) together with its `version`, check an edited text, and apply it. The check changes nothing and answers with problems by line and column, or with every change in order and the removals flagged. The apply quotes the `version` and, when the text deletes or removes anything, `confirm_removals`; it is refused if someone changed the diagram since the text was read. Each change goes through the record's own rules, so the Architect role, the version check and the audit event are the same as on the screen. The check is a `POST`, so a deployment with MCP writes switched off does not offer it.
 
 ## Rules an assistant follows
 

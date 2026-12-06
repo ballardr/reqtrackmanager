@@ -42,6 +42,10 @@ One of the eight points on the edge of a box (the four corners and the four midp
 
 The record of security- and administration-relevant events (logins, permission grants, password changes), independent of any one requirement's own change log — *who did what* across the system. See [Discussions, notifications, and audit](../concepts/discussions-notifications-and-audit.md).
 
+#### Auto arrange
+
+A toolbar action of both diagram editors that places the boxes or states by the lines between them, **Left to right** or **Top to bottom**, with no overlap. Attach points and vertices return to Automatic, and one **Undo** step reverses it. See [Block diagram editor](../modules/system-architecture-module/block-diagram-editor.md).
+
 #### Baseline
 
 A permanent snapshot of every requirement that was in draft or reviewed status at the moment a project stage was approved. Answers "what did we commit to" reliably, even after later changes. See [Change requests and baselines](../concepts/change-requests-and-baselines.md). A baseline can also hold a module's records (the architecture), and can be taken manually without a stage; see [Baselines](../modules/system-architecture-module/baselines.md).
@@ -61,6 +65,10 @@ A dashed line on a block diagram that stands in for an element hidden by a [view
 #### Change log
 
 The formal, versioned history of a requirement or change request: who changed what, and when, as part of the governed content itself — distinct from its discussion thread. See [Discussions, notifications, and audit](../concepts/discussions-notifications-and-audit.md).
+
+#### Calendar view
+
+A view of the Project status page, beside Table and Timeline, that draws the expected dates of stages and component tracks on month grids. See [Stages and baselining](../core-features/stages-and-baselining.md#calendar-view).
 
 #### Carried-over link
 
@@ -121,6 +129,14 @@ The organisation's choice of which links into parent and child projects a status
 #### Custom field
 
 A project-defined attribute (short text, long text, checkbox, or option list) attached to requirements or change requests, versioned alongside every built-in field. See [Custom fields, terminology, and templates](../concepts/custom-fields-terminology-and-templates.md).
+
+#### Diagram text
+
+The text form of a block diagram or state machine diagram: a header line, then one line per element, connection, state, transition or note, edited in the **Text** tab. See [Text view and Mermaid import](../modules/system-architecture-module/text-view.md).
+
+#### Diagram text preview
+
+The list of changes an edited diagram text would make, or the problems in it by line and column, shown before anything is written. **Apply** is available only for a clean preview of the current diagram version. See [Text view and Mermaid import](../modules/system-architecture-module/text-view.md#previewing-and-applying).
 
 #### Direct grant
 
@@ -338,6 +354,10 @@ One JSON file holding the whole configuration of a module for an organisation or
 
 A named point where a connection meets an element, one for each interface, for example "CAN bus" or "Power in". A port is optional; it lets a connection say which interface it uses. Each port has a direction (In, Out or Both) and, optionally, the connection type it expects. See [Elements, ports and connections](../modules/system-architecture-module/elements-ports-and-connections.md).
 
+#### Preview inside
+
+A read-only drawing of a box's inner diagram or state machine diagram, opened in a side panel from the box's preview badge, so the page's place and unsaved changes are kept. See [Block diagram editor](../modules/system-architecture-module/block-diagram-editor.md#previewing-what-is-inside-a-box).
+
 #### Project
 
 Belongs to exactly one organisation, and can optionally have a parent project, modelling a larger programme as a tree of related projects. See [Organisations and projects](../concepts/organisations-and-projects.md).
@@ -486,9 +506,17 @@ A short follow-up item tied to a change request, with an optional assignee and d
 
 A project-level renaming of a fixed set of nouns (project, stage, component, category, requirement, change request) so a team sees its own vocabulary throughout the UI. See [Custom fields, terminology, and templates](../concepts/custom-fields-terminology-and-templates.md).
 
+#### Text handle
+
+A name beginning `+` (`+store`) that a line in a diagram text gives a record it creates, so other lines can refer to it before it has a code. After an apply the text is written again with the codes. See [Text view and Mermaid import](../modules/system-architecture-module/text-view.md).
+
 #### Tier A / Tier B / Tier C module
 
 The three ways a module can supply its frontend UI: Tier A is compiled directly into the core frontend image, Tier B renders in a sandboxed iframe, and Tier C is loaded dynamically at runtime with no rebuild and no sandbox. See [Modules → Overview](../modules/overview.md) and [Third-party and federated modules](../modules/third-party-and-federated-modules.md).
+
+#### Toolset
+
+A named group of MCP tools (`requirements`, `changes`, `stages` and a module's key, for example). A connection asks for the toolsets it needs with the `X-Reqtrack-Toolsets` header or the `toolsets` address option, so an assistant loads fewer tool definitions. It limits what is listed, never what the caller may do. See [AI assistants (MCP) → Overview](../api-integrations/ai-assistants-mcp/overview.md#toolsets).
 
 #### Trace
 

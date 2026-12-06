@@ -20,6 +20,8 @@ docker exec <container> wget -qO- http://127.0.0.1:3000/health  # frontend; work
 
 The probes also have a start period (60 seconds; backend 120) so a slow first boot, which runs migrations, is not counted as failures. A monitor that probes `/health` through a reverse proxy needs that path exposed; see [TLS and reverse proxy](./tls-and-reverse-proxy.md).
 
+**Users see "The server could not be reached" and it does not go away.** The browser could not get an answer from the backend: a network drop, a proxy or backend restart, or a request that timed out. One notice is shown for all such failures, it stays until dismissed, and the page checks `GET /health` in the background after 2, 4, 8 and 16 seconds and then every 30 seconds. When the server answers, the notice is replaced by "The server is reachable again." for four seconds; the page is not reloaded, so choose **Reload** to refresh what it shows. The notice is removed when the person signs out. If it stays, check the same `/health` address from the person's network (for example through the reverse proxy), then the proxy's and the backend's logs.
+
 ## Verifying a deployment
 
 After `docker compose up -d`, confirm:

@@ -57,6 +57,21 @@ flowchart LR
 - A group whose users come from the directory (single sign-on group sync) cannot have its users changed by anyone; its managers still maintain its nested groups and managers.
 - Managers who are not administrators find their groups under **Groups I manage** in the navigation. Selecting a group opens its page, where they change its members and managers.
 
+## Group history
+
+Every change to a group is recorded and listed in its **History** section: its members, managers, roles, name and directory synchronisation, with who made it, when and how. The **Source** of a change is Manual, Single sign-on, Directory provisioning, Import, Template, Organisation membership change or System. The section filters by period, kind (Membership, Managers, Roles, Settings) and person, and exports the list as CSV.
+
+| Where | Shows | Who can read it |
+| --- | --- | --- |
+| A group's own page, organisation or project | That group's changes | Organisation administrators and the group's managers (for a project group, whoever manages the project) |
+| **Group history** on the organisation's **Groups** tab | The changes of every organisation group and project group, deleted groups included | Organisation administrators |
+
+| A group's page with its History section |
+| --- |
+| ![An organisation group's page showing its members, managers and a History table with the time, change and person of each entry](../../static/img/screenshots/org-group-history.png) |
+
+Entries are part of the audit trail and are kept for its retention period of one year. Changes made before group history was recorded by single sign-on sync, directory provisioning, import, template creation and organisation membership changes were not recorded and cannot be recovered. A person's name is not shown for an erased account, and the CSV leaves out names unless the organisation allows personal data in exports and you hold the export right.
+
 ## Person hover card
 
 A person's name opens a small card on hover, keyboard focus or tap: in owner and assignee fields, in the member tables and in the people pickers. It shows the display name and handle, the email address, and inside a project the person's project and module roles. What appears follows the rules that already apply:

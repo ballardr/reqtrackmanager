@@ -137,6 +137,8 @@ test.describe("System Architecture: peek inside a block", () => {
       await page.setViewportSize({ width: 1280, height: 1000 });
       await expect.poll(gapBelow).toBeLessThanOrEqual(1);
       expect((await frame.boundingBox())!.height).toBeGreaterThan(500);
+      const canvasHeight = (await panel.locator(".react-flow").first().boundingBox())!.height;
+      expect(Math.abs(canvasHeight - (await frame.boundingBox())!.height)).toBeLessThanOrEqual(1);
     });
 
     await test.step("a short window: the drawing keeps its minimum height and the body scrolls", async () => {

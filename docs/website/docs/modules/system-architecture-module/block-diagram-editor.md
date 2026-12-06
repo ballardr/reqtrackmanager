@@ -42,6 +42,8 @@ Where two lines still cross, switch on **Line hops** in the settings button so t
 
 **Delete** (or Backspace, which is the key labelled Delete on a Mac) takes the selected box, note or note line off the drawing at once, as **Remove from diagram** does; the element stays in the model, and **Undo** puts it back. It works wherever the cursor is except in a text box or while a dialog is open. After adding an element or typing a name, press **Escape** to leave the text box with the item still selected, then Delete. To delete the element itself use **Delete element** in the Selection card, which asks for its code. A connection is not removed from a drawing by the key: open the connection to delete it.
 
+**Text** shows the diagram as lines of text that can be edited, previewed and applied, and can convert pasted Mermaid; see [Text view and Mermaid import](text-view.md).
+
 Open another diagram of the project from the chevron beside the title (state machine diagrams have the same chevron, listing state machine diagrams). Hover the title to read what the diagram shows: the system context, or **Inside** the element it describes.
 
 ## Layers
@@ -83,6 +85,22 @@ The **Outline** lists what the drawing shows as text: the elements as a tree or 
 | Bridged | Stands in for an element hidden by a view switch |
 
 Selecting a row selects the matching box or line on the drawing.
+
+## Previewing what is inside a box
+
+A box whose element has an open diagram of its inside, or a state machine diagram, shows a small **preview badge**. Choose it, or choose **Preview inside** in the Selection card or **Preview** in the Outline's **Inside** column, to open a read-only drawing beside the diagram. Checking what is inside costs neither your place nor your unsaved changes: the page underneath keeps its selection, view and edits.
+
+| A state machine diagram previewed in the side panel while the block diagram stays as it was |
+| --- |
+| ![The Airframe data flow diagram with a side panel open, showing the Flight controller modes state machine diagram read only, with an Open state machine diagram button](../../../static/img/screenshots/architecture-diagram-peek.png) |
+
+- **More than one.** When the element has several diagrams, the panel first lists them; choosing one draws it. **Back** returns to the list.
+- **Going deeper.** A box inside the previewed block diagram has its own preview badge, so you can look further in; the panel lists the steps taken and **Back** removes one. A state machine diagram has no boxes to open.
+- **Open.** **Open** goes to the previewed diagram's page. If the drawing you are editing has unsaved changes, you are asked first what to do with them. Double-clicking a box still opens its inside as a diagram.
+- **Size.** The drawing fills the height of the panel under its title. Drag the panel's left edge, or focus it and use the arrow keys (Shift for larger steps), to change its width; the width is kept for the browser session.
+- **What is shown.** Only diagrams you can read are offered, and a diagram you cannot read shows as not found. Switches are at their defaults and a state machine diagram is drawn without its validation marks.
+
+The badge for a state machine diagram still opens that diagram's page and is reached with Tab first; the preview badge follows it.
 
 ## Notes, comments and export
 

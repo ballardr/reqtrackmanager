@@ -15,7 +15,7 @@ import path from "node:path";
 
 import { expect } from "@playwright/test";
 
-import type { Ctx } from "./context";
+import { dismissAnnouncement, type Ctx } from "./context";
 
 /** One image. */
 export interface Shot {
@@ -375,6 +375,67 @@ export const SHOTS: Shot[] = [
       await ctx.shot("org-admin-modules");
     },
   },
+
+  // Project status, workflows and People
+  railPage("project-status", "Project status"),
+  {
+    file: "project-status-calendar",
+    run: async (ctx) => {
+      await ctx.project(DRONE);
+      await ctx.rail("Project status");
+      await ctx.page.getByRole("button", { name: "Calendar view" }).click();
+      await ctx.settle();
+      await ctx.shot("project-status-calendar");
+    },
+  },
+  adminPage("project-stages", "Workflows and statuses"),
+  {
+    file: "stage-workflow-editor",
+    run: async (ctx) => {
+      await ctx.orgAdmin("Workflow");
+      await ctx.page.getByRole("button", { name: "Edit workflow Hardware design gates" }).click();
+      await ctx.settle();
+      await ctx.shot("stage-workflow-editor");
+    },
+  },
+  {
+    file: "org-admin-users",
+    run: async (ctx) => {
+      await ctx.orgAdmin("Users");
+      await ctx.shot("org-admin-users");
+    },
+  },
+  {
+    file: "org-group-history",
+    run: async (ctx) => {
+      await ctx.orgAdmin("Groups");
+      await ctx.page.getByRole("link", { name: "Architecture Board" }).first().click();
+      await ctx.settle();
+      await ctx.scrollTo("History");
+      await ctx.shot("org-group-history");
+    },
+  },
+
+  // Diagram text and preview
+  record("architecture-diagram-text", "System Architecture", /Airframe data flow/, {
+    before: async (ctx) => ctx.page.getByRole("tab", { name: "Diagrams" }).click(),
+    after: async (ctx) => {
+      await ctx.page.getByRole("tab", { name: "Text" }).click();
+      await ctx.settle();
+    },
+  }),
+  record("architecture-diagram-peek", "System Architecture", /Airframe data flow/, {
+    before: async (ctx) => ctx.page.getByRole("tab", { name: "Diagrams" }).click(),
+    after: async (ctx) => {
+      await ctx.settle();
+      await dismissAnnouncement(ctx.page);
+      await ctx.page.getByRole("button", { name: /Preview what is inside/ }).first().click();
+      await ctx.page.getByRole("button", { name: /Flight controller modes/ }).first().click().catch(() => undefined);
+      await ctx.page.getByRole("dialog").locator(".react-flow__node").first().waitFor({ timeout: 20000 });
+      await ctx.settle();
+      await ctx.page.waitForTimeout(1000);
+    },
+  }),
 
   // Project Administration
   adminPage("project-admin-settings", "Project settings"),

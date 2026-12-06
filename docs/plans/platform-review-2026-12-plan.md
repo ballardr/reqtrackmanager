@@ -6,7 +6,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 
 ## Status / Resume Here
 
-36 / 39 phases complete.
+37 / 39 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
@@ -46,7 +46,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 | R8 | Review: filters, badges and rows on admin lists (org Users, Groups) | Side panel when there is room, above the table with a Filters popover when narrow; badges wrap; Users in two-tier rows (after R2) | [x] |
 | R9 | Review: "server could not be reached" notices stay and stack | One notice, removed when the server answers again; background polls raise none | [x] |
 | R10 | Review: calendar view on the Project status page | A third view beside Table and Timeline; design questions first | [x] |
-| 21 | Website content | After the review | [ ] |
+| 21 | Website content | After the review | [x] |
 | S | Security review | | [ ] |
 | C | Local CI test review | Before the pull request is created | [ ] |
 
@@ -689,6 +689,7 @@ Possible causes, none yet verified:
 - **Why:** the published documentation must describe the product as reviewed.
 - **Risk addressed:** wrong setup instructions (including the proxy block) and undocumented features.
 - **Outcome:** pages updated for diagram text, placement, anchors, peeking, navigation, group managers and history, MCP tools, toolsets and deployment; glossary terms; screenshots where a page needs them (project administration images show the earlier "Project groups" menu entry; the Project status image shows one-line rows); the performance pages reviewed.
+- **Built:** a Text view and Mermaid import page, the preview section on the block diagram page, the MCP overview's toolsets, configuration, stage and action sections, group history, navigation controls, the unreachable-server notice, write-path figures on the sizing page, seven glossary terms and thirteen retaken plus four new screenshots (`tests/playwright/docs-screenshots/manifest.ts` gained eight entries). Reading the retaken image found the diagram preview drawing 2 px high; fixed in `GraphCanvas`. See `docs/decisions.md`, "Platform review December 2026, Phase 21".
 
 ### S. Security review
 
