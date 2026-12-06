@@ -204,7 +204,8 @@ function ProtectedRoutes() {
 }
 
 export function App() {
-  useUnhandledRequestFailures();
+  const { user } = useAuth();
+  useUnhandledRequestFailures({ sessionKey: user?.id ?? null });
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />

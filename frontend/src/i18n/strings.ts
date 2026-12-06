@@ -5571,6 +5571,7 @@ const en = {
   requestFailure: {
     generic: "A request could not be completed.",
     incomplete: "Part of this page may not have loaded.",
+    reachableAgain: "The server is reachable again.",
     reload: "Reload",
     retry: "Retry",
     /** The line of a page whose data could not be loaded; `what` names it ("The organisation list"). */

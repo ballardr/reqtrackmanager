@@ -6,7 +6,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 
 ## Status / Resume Here
 
-34 / 39 phases complete.
+35 / 39 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
@@ -44,7 +44,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 | R6 | Review: diagram comments in the Selection card | A Comments tab beside Properties, with the count | [x] |
 | R7 | Review: project Members page tidy-up and finding Groups | Convert-to-direct in an actions menu; role visibility in Settings; a way from Members to Groups | [x] |
 | R8 | Review: filters, badges and rows on admin lists (org Users, Groups) | Side panel when there is room, above the table with a Filters popover when narrow; badges wrap; Users in two-tier rows (after R2) | [x] |
-| R9 | Review: "server could not be reached" notices stay and stack | One notice, removed when the server answers again; background polls raise none | [ ] |
+| R9 | Review: "server could not be reached" notices stay and stack | One notice, removed when the server answers again; background polls raise none | [x] |
 | R10 | Review: calendar view on the Project status page | A third view beside Table and Timeline; design questions first | [ ] |
 | 21 | Website content | After the review | [ ] |
 | S | Security review | | [ ] |
@@ -672,6 +672,7 @@ Possible causes, none yet verified:
 - **Scope note:** removing the notice does not reload the page, so a part that failed to load stays missing until the person reloads. The notice is replaced by a short "The server is reachable again." toast with Reload that times out (**Decided by: Agent**).
 - **Tests:** stories for one notice across repeated failures after the repeat window, removal on recovery, no notice from a failed poll and removal at session end; a Playwright check that blocks the API, sees one notice, restores it and sees the notice go.
 - **Decided by:** User (the problem; one notice cleared on reconnect); the remaining behaviour is the implementing session's.
+- **Built:** `ToastProvider` `showToast` takes `key` (one toast per key on screen) and `onDismiss`, and its stack scrolls inside the window; `useUnhandledRequestFailures` shows one `server-unreachable` notice for every status 0 failure, probes `GET /health` through `utils/serverRecovery.watchForServer` (2, 4, 8, 16, then 30 seconds, and on `online`), replaces the notice with a four second "The server is reachable again." toast, stops when it is dismissed and removes its notices when the session changes (`sessionKey`); `useLoadOnChange` drops a failed timed reload and `NotificationBell` keeps its list on a failed read. See `docs/decisions.md`, "Platform review December 2026, Phase R9".
 
 ### R10. Review: calendar view on the Project status page
 

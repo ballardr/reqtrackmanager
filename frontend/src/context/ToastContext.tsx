@@ -10,6 +10,12 @@ export interface ToastOptions {
   action?: { label: string; onClick: () => void };
   /** Extra lines under the text. A toast with details stays until dismissed, so they can be read. */
   details?: string[];
+  /** Names the notice: while a toast with this key is on screen, showing another with the same key adds nothing and
+   * returns the existing toast's id, so a condition that raises the same notice repeatedly is shown once. */
+  key?: string;
+  /** Runs when the toast leaves the screen, whether the person closed it, its action ran, it timed out or it was
+   * dismissed in code (so the code that raised it can stop watching what it reports). */
+  onDismiss?: () => void;
 }
 
 interface ToastMessage extends ToastOptions {
@@ -37,20 +43,34 @@ const AUTO_DISMISS_MS = 4000;
  */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  // The shown list is also kept here so a repeated key is recognised before the next render.
+  const shown = useRef<ToastMessage[]>([]);
   const nextId = useRef(0);
 
-  const dismiss = useCallback((id: number) => {
-    setToasts((current) => current.filter((toast) => toast.id !== id));
+  const replaceShown = useCallback((next: ToastMessage[]) => {
+    shown.current = next;
+    setToasts(next);
   }, []);
+
+  const dismiss = useCallback((id: number) => {
+    const leaving = shown.current.find((toast) => toast.id === id);
+    if (!leaving) return;
+    replaceShown(shown.current.filter((toast) => toast.id !== id));
+    leaving.onDismiss?.();
+  }, [replaceShown]);
 
   const showToast = useCallback(
     (text: string, kind: ToastKind = "success", options?: ToastOptions) => {
+      if (options?.key !== undefined) {
+        const existing = shown.current.find((toast) => toast.key === options.key);
+        if (existing) return existing.id;
+      }
       const id = nextId.current++;
-      setToasts((current) => [...current, { id, text, kind, ...options }]);
+      replaceShown([...shown.current, { id, text, kind, ...options }]);
       if (!options?.details?.length) setTimeout(() => dismiss(id), AUTO_DISMISS_MS);
       return id;
     },
-    [dismiss]
+    [dismiss, replaceShown]
   );
 
   return (

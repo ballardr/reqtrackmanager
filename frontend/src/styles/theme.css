@@ -3356,7 +3356,10 @@ th.directory-table-floor {
   flex-direction: column;
   gap: var(--space-3);
   align-items: flex-end;
-  pointer-events: none;
+  /* Many notices scroll inside the stack instead of running off the top of the window. */
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .toast {
@@ -3370,7 +3373,7 @@ th.directory-table-floor {
   box-shadow: var(--shadow-sm);
   font-size: 0.88rem;
   max-width: 360px;
-  pointer-events: auto;
+  flex: none;
 }
 
 .toast-error {

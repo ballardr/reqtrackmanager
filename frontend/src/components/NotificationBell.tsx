@@ -21,9 +21,13 @@ export function NotificationBell() {
   const location = useLocation();
   const navigate = useNavigate();
 
+  // A failed read keeps the last list: the bell polls in the background, so a failure is not the person's to handle.
   async function reload() {
-    const list = await api.get<Notification[]>("/api/v1/notifications");
-    setNotifications(list);
+    try {
+      setNotifications(await api.get<Notification[]>("/api/v1/notifications"));
+    } catch {
+      // The next poll tries again.
+    }
   }
 
   useLoadOnChange(reload, [], { intervalMs: 30_000 });

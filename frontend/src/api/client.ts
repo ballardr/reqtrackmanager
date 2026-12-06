@@ -142,6 +142,29 @@ export function isDeadSessionResponse(status: number, wwwAuthenticate: string | 
   return typeof body === "object" && body !== null && (body as { code?: unknown }).code === INVALID_TOKEN_CODE;
 }
 
+/** How long a reachability check waits for the server before it counts as unreachable. */
+const REACHABILITY_TIMEOUT_MS = 5_000;
+
+/**
+ * Asks the server's health endpoint whether it is answering again. It carries no credentials and never raises, so it
+ * is safe to repeat while the server is down.
+ *
+ * @returns True when the server answered with success; false when it did not answer in time, refused the connection
+ * or reported itself unhealthy.
+ */
+export async function checkServerReachable(): Promise<boolean> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REACHABILITY_TIMEOUT_MS);
+  try {
+    const response = await fetch(`${BASE_URL}/health`, { signal: controller.signal, cache: "no-store" });
+    return response.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Whether a request with these options is an ordinary read that gets the default ceiling. */
 function isPlainRead(options: RequestInit): boolean {
   return (options.method ?? "GET").toUpperCase() === "GET";

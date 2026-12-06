@@ -38,3 +38,31 @@ export const LoadsOnMountAndWhenDepsChangeOnly: Story = {
     await waitFor(() => expect(canvas.getByTestId("calls")).toHaveTextContent("a:0,b:1"));
   },
 };
+
+function PollingHarness() {
+  const [calls, setCalls] = useState(0);
+  useLoadOnChange(() => {
+    setCalls((n) => n + 1);
+    // The first load succeeds; every timed reload after it fails.
+    return calls === 0 ? Promise.resolve() : Promise.reject(new Error("The server could not be reached."));
+  }, [], { intervalMs: 20 });
+  return <p data-testid="calls">{calls}</p>;
+}
+
+/** A timed reload that fails is dropped: it raises no unhandled rejection, and the next tick tries again. */
+export const AFailedTimedReloadRaisesNothingAndTriesAgain: Story = {
+  render: () => <PollingHarness />,
+  play: async ({ canvasElement }) => {
+    const unhandled: unknown[] = [];
+    const record = (event: PromiseRejectionEvent) => unhandled.push(event.reason);
+    window.addEventListener("unhandledrejection", record);
+    try {
+      const canvas = within(canvasElement);
+      await waitFor(() => expect(Number(canvas.getByTestId("calls").textContent)).toBeGreaterThanOrEqual(4));
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      await expect(unhandled).toEqual([]);
+    } finally {
+      window.removeEventListener("unhandledrejection", record);
+    }
+  },
+};
