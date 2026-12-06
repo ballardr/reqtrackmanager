@@ -15,18 +15,22 @@
  *   (`GroupAccessSource`).
  * - A member source's row is read-only detail with no panel to open.
  *
- * Dependencies: `DirectoryTable`, `useOptionalColumns`, `MultiSelectDropdown`, `AccessSource`, `ManagedGroupNotice`.
+ * Dependencies: `DirectoryTable`, `FilteredList`, `useOptionalColumns`, `MultiSelectDropdown`, `AccessSource`, `ManagedGroupNotice`.
  */
+import type { ComponentProps, ReactNode } from "react";
+
 import { PROJECT_ROLE_INHERITANCE_MODE_LABEL, PROJECT_ROLE_LABEL, PROJECT_ROLE_ORDER } from "../api/types";
 import type { ProjectGroup, ProjectMemberSource, ProjectRole } from "../api/types";
 import { useStrings } from "../context/TerminologyContext";
 import { useOptionalColumns } from "../hooks/useOptionalColumns";
+import { useUnfilteredTotal } from "../hooks/useUnfilteredTotal";
 import { accessSourceLabel, groupAccessOrigin } from "../utils/accessSource";
 import { sortRows } from "../utils/sortRows";
 import { GroupAccessSource } from "./AccessSource";
 import { Badge } from "./Badge";
 import { CellText } from "./CellText";
 import { DirectoryTable, type DirectoryColumn } from "./DirectoryTable";
+import { FilteredList } from "./FilteredList";
 import { ManagedGroupNotice } from "./ManagedGroupNotice";
 import { MultiSelectDropdown } from "./MultiSelectDropdown";
 import type { SortState } from "./sortState";
@@ -37,6 +41,9 @@ export type ProjectGroupSortKey = "name" | "type" | "role" | "source" | "members
 type Row = { kind: "group"; group: ProjectGroup } | { kind: "member_source"; source: ProjectMemberSource };
 
 /**
+ * @param filtered The search (`FilteredList` props other than the list and its controls).
+ * @param narrowed Whether a search is in use, so the unfiltered count can be kept for the result count.
+ * @param addButton The New group button, placed with the other controls.
  * @param groups The loaded project groups, in the server's order for `sort`.
  * @param memberSources Every member source of the project.
  * @param total The number of rows there are, loaded or not.
@@ -48,8 +55,11 @@ type Row = { kind: "group"; group: ProjectGroup } | { kind: "member_source"; sou
  * @param onRemoveMemberSource Removes a member source.
  */
 export function ProjectGroupsTable({
-  groups, memberSources, total, sort, onSort, onLoadMore, onOpenGroup, onToggleRole, managerSourceCount, onRemoveMemberSource,
+  filtered, narrowed, addButton, groups, memberSources, total, sort, onSort, onLoadMore, onOpenGroup, onToggleRole, managerSourceCount, onRemoveMemberSource,
 }: {
+  filtered: Omit<ComponentProps<typeof FilteredList>, "children" | "toolbar" | "total" | "matching">;
+  narrowed: boolean;
+  addButton: ReactNode;
   groups: ProjectGroup[];
   memberSources: ProjectMemberSource[];
   total: number;
@@ -162,9 +172,10 @@ export function ProjectGroupsTable({
   ];
   const shown = useOptionalColumns("project_groups", columns);
 
+  const unfilteredTotal = useUnfilteredTotal(total, narrowed);
+
   return (
-    <>
-      {shown.chooser && <div className="row" style={{ justifyContent: "flex-end" }}>{shown.chooser}</div>}
+    <FilteredList {...filtered} total={unfilteredTotal} matching={total} toolbar={<>{shown.chooser}{addButton}</>}>
       <DirectoryTable
         ariaLabel={strings.admin.groups}
         columns={shown.columns}
@@ -177,8 +188,9 @@ export function ProjectGroupsTable({
         onRowClick={(row) => {
           if (row.kind === "group") onOpenGroup(row.group.id);
         }}
+        rowNotOpenableReason={(row) => (row.kind === "member_source" ? strings.admin.memberSourceNotOpenable : undefined)}
         emptyState={<p className="text-muted">{strings.admin.noGroupsFound}</p>}
       />
-    </>
+    </FilteredList>
   );
 }

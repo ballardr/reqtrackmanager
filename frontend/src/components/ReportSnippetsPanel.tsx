@@ -29,7 +29,7 @@ import { ActionMenu, type ActionMenuItem } from "./ActionMenu";
 import { Badge } from "./Badge";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DirectoryTable, type DirectoryColumn } from "./DirectoryTable";
-import { FilterPanel } from "./FilterPanel";
+import { FilteredList } from "./FilteredList";
 import { ReportSnippetEditorDialog } from "./ReportSnippetEditorDialog";
 import { RestoreOrgDefaultsButton } from "./RestoreOrgDefaultsButton";
 import { Spinner } from "./Spinner";
@@ -174,10 +174,6 @@ export function ReportSnippetsPanel({
   return (
     <div className="stack">
       <p className="text-muted" style={{ margin: 0 }}>{text.hint}</p>
-      <div className="row">
-        <button type="button" className="btn btn-primary" aria-haspopup="dialog" onClick={() => setDialog({ kind: "new" })}>{text.newButton}</button>
-        {chosen.chooser}
-      </div>
       {inProject && api.restore && (
         <div className="row">
           <RestoreOrgDefaultsButton
@@ -191,12 +187,16 @@ export function ReportSnippetsPanel({
           />
         </div>
       )}
-      <FilterPanel
-        sectionKey={`reportSnippets.${api.scope.kind}`} layout="top" matching={shown.length} total={rows.length}
+      <FilteredList
+        sectionKey={`reportSnippets.${api.scope.kind}`} matching={shown.length} total={rows.length}
         search={search} onSearchChange={setSearch} searchPlaceholder={text.searchLabel} searchAriaLabel={text.searchLabel}
+        toolbar={(
+          <>
+            {chosen.chooser}
+            <button type="button" className="btn btn-primary" aria-haspopup="dialog" onClick={() => setDialog({ kind: "new" })}>{text.newButton}</button>
+          </>
+        )}
       >
-        {null}
-      </FilterPanel>
       {copyBlocked.length > 0 && (
         <div role="alert" className="stack" style={{ gap: "var(--space-1)", color: "var(--color-danger)" }}>
           <span>{text.copyBlocked}</span>
@@ -208,6 +208,7 @@ export function ReportSnippetsPanel({
         sort={table.sort} onSort={table.onSort}
         emptyState={<p className="text-muted" style={{ margin: 0 }}>{rows.length > 0 ? text.noMatch : text.empty}</p>}
       />
+      </FilteredList>
       {dialog?.kind === "new" && (
         <ReportSnippetEditorDialog
           api={api} layoutApi={layoutApi} categories={categories} onClose={() => setDialog(null)}

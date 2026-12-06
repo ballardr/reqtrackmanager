@@ -30,7 +30,7 @@ The reasoning: organisation administration and project content are different tru
 
 Assigning someone a project role directly — one user, one role — is the default, simplest path, and is how a project's creator gets their own initial Project Manager grant. For onboarding more than a person at a time, a project can also define its own named **project groups** (any name, created as needed — not a fixed set seeded on every project) and grant a role to the group as a whole; organisation members, whole organisation-level groups one level deep, or even another project's own member roster can be added to a group, making onboarding and offboarding a matter of group membership rather than hunting down every individual grant.
 
-A project group can also hold the roles a module contributes and the project's custom roles, so a team has every right a person can be given. The roles are chosen in the group's panel under Project Administration, Groups. Granting a custom role needs an organisation administrator or the right to grant roles, as it does for a person.
+A project group can also hold the roles a module contributes and the project's custom roles, so a team has every right a person can be given. The roles are chosen on the group's page under Project Administration, Groups. Granting a custom role needs an organisation administrator or the right to grant roles, as it does for a person.
 
 An organisation can require groups in projects through a [governance profile](../modules/traceability-governance-module/required-groups.md). A required group's **Source** reads **By policy**, naming the profile when hovered over: the project cannot delete it or change the roles it was given, and manages the members of a group the profile defines.
 
@@ -52,10 +52,10 @@ flowchart LR
 ```
 
 - **May appoint managers** lets a manager add, change and remove managers, and pass that right on. A manager without it changes members only and can remove only themselves as a manager.
-- A manager may add anyone in the organisation, themselves included, so the group's roles reach whoever they add. The group's panel lists the access it grants, every change is recorded, and a screen that grants a role to a group with managers says so.
+- A manager may add anyone in the organisation, themselves included, so the group's roles reach whoever they add. The group's page lists the access it grants, every change is recorded, and a screen that grants a role to a group with managers says so.
 - Managing a group does not extend to the groups nested in it.
 - A group whose users come from the directory (single sign-on group sync) cannot have its users changed by anyone; its managers still maintain its nested groups and managers.
-- Managers who are not administrators find their groups under **Groups I manage** in the navigation.
+- Managers who are not administrators find their groups under **Groups I manage** in the navigation. Selecting a group opens its page, where they change its members and managers.
 
 ## Person hover card
 

@@ -34,7 +34,13 @@ from app.modules.registry import (
 )
 from app.routers.projects.core import _require_user_in_org
 from app.schemas.group_history import GroupHistoryPageOut
-from app.schemas.group_manager import GroupManagerCreate, GroupManagerOut, GroupManagersOut, GroupManagerUpdate
+from app.schemas.group_manager import (
+    GroupManagerCreate,
+    GroupManagerOut,
+    GroupManagersOut,
+    GroupManagerUpdate,
+    ManagedGroupMemberOut,
+)
 from app.schemas.org import ModuleRoleAssign, ModuleRoleGrantOut
 from app.schemas.principal import PrincipalRef, PrincipalUsageOut
 from app.schemas.project import (
@@ -49,7 +55,7 @@ from app.schemas.project import (
 from app.services import engagement, group_audit, group_history, group_managers, group_membership, managed_grants
 from app.services.downloads import file_response
 from app.services.group_audit import GroupRef, GroupSource
-from app.services.group_manager_views import managers_out
+from app.services.group_manager_views import managers_out, members_out
 from app.services.group_membership import Member
 from app.services.list_sort import natural_key, order_records
 from app.services.lookups import affected_rows, present, project_or_404
@@ -795,6 +801,22 @@ def remove_project_group_member(
         if not get_effective_project_roles(db, affected_user_id, project.id):
             engagement.remove_subscriptions_and_favorites_for_projects(db, affected_user_id, [project.id])
     db.commit()
+
+
+@router.get("/{project_id}/groups/{group_id}/members", response_model=list[ManagedGroupMemberOut])
+def list_project_group_members(
+    project_id: UUID, group_id: UUID,
+    project: Project = Depends(require_group_member_change),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """A project group's direct members (users, nested organisation groups and project rosters) with their names, for
+    whoever manages the project or the group.
+
+    Raises:
+        HTTPException: 404 if the group isn't in this project; 403 for a caller who may not change its members.
+    """
+    return members_out(db, group_managers.load_project_group(db, project, group_id), current_user)
 
 
 @router.get("/{project_id}/groups/{group_id}/managers", response_model=GroupManagersOut)

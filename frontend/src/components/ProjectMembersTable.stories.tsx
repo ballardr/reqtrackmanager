@@ -112,10 +112,9 @@ export const MixedMembersAndInvited: Story = {
     await expect(canvas.getByText("invitee@example.com")).toBeInTheDocument();
     await expect(canvas.getByText("Pending")).toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: "Resend invite to invitee@example.com" })).toBeInTheDocument();
-    // The Role (`MultiSelectDropdown`) and Source (multi-line provenance text) columns are too wide for a side
-    // panel, so the table's `FilterPanel` renders `layout="top"` (docs/ux-style-guide.md, "Pattern: filter panel
-    // placement — side vs. top"); both call sites inherit it from this shared component.
-    await expect(canvasElement.querySelector(".filter-panel-top")).toBeInTheDocument();
+    // The table draws its filters through `FilteredList` (docs/ux-style-guide.md, "Pattern: filter panel placement");
+    // both call sites inherit it from this shared component.
+    await expect(canvasElement.querySelector("[data-mode]")).toBeInTheDocument();
   },
 };
 
@@ -291,14 +290,14 @@ export const SearchNarrowed: Story = {
   },
 };
 
-/** A member's handle is shown beside the name and found by the search box, with or without the `@`. */
-export const HandlesShownAndSearchable: Story = {
+/** A member's handle is not drawn in the table (the hover card has it) but the search box still finds it, with or without the `@`. */
+export const HandlesNotShownButSearchable: Story = {
   args: { members: MEMBERS.map((m, index) => ({ ...m, handle: index === 0 ? "morgana" : `member${index}x` })) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("@morgana")).toBeInTheDocument();
+    await expect(canvas.queryByText("@morgana")).not.toBeInTheDocument();
     await userEvent.type(canvas.getByRole("textbox", { name: "Search by name or email" }), "@morgana");
-    await expect(canvas.getByText("@morgana")).toBeInTheDocument();
+    await expect(canvas.getByText("Alex Morgan")).toBeInTheDocument();
     await expect(canvas.queryByText("Priya Shah")).not.toBeInTheDocument();
   },
 };
@@ -720,13 +719,13 @@ const VIEWER_MEMBERS: MemberRole[] = [
 ];
 const VIEWER_MODULE_ROLES: ModuleRoleDefinition[] = [{ module_key: "compliance", role_key: "compliance_officer", name: "Compliance officer", description: "" }];
 
-/** The read-only mode a viewer sees: name, handle and roles only, with no email, source, invites or controls. */
-export const ReadOnlyMembersShowNamesHandlesAndRoles: Story = {
+/** The read-only mode a viewer sees: name and roles only, with no email, source, invites or controls. */
+export const ReadOnlyMembersShowNamesAndRoles: Story = {
   args: { readOnlyMembers: VIEWER_MEMBERS, availableModuleRoles: VIEWER_MODULE_ROLES },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText("Alex Morgan")).toBeInTheDocument();
-    await expect(canvas.getByText("@morgana")).toBeInTheDocument();
+    await expect(canvas.queryByText("@morgana")).not.toBeInTheDocument();
     await expect(canvas.getByText("Project manager, Member")).toBeInTheDocument();
     await expect(canvas.getByText("Stakeholder, Member, Compliance officer")).toBeInTheDocument();
     await expect(canvas.getByText("Service")).toBeInTheDocument();

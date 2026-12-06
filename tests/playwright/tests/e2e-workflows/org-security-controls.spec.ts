@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { clickAndAwaitSave, deleteOrgOnCleanup, ensureExpanded, ensureTwoFactorSectionExpanded, nextTotpCode, installCleanupHook, loginAs, PASSWORD, selectOrgAdminGroup, selectPreferencesGroup, selectProjectAdminGroup } from "./helpers";
+import { clickAndAwaitSave, deleteOrgOnCleanup, ensureExpanded, ensureTwoFactorSectionExpanded, nextTotpCode, installCleanupHook, loginAs, PASSWORD, selectOrgAdminGroup, selectPreferencesGroup, selectProjectAdminGroup, withFilters } from "./helpers";
 
 // Deletes this file's disposable orgs after each test (see deleteOrgOnCleanup).
 installCleanupHook();
@@ -64,10 +64,12 @@ test.describe("org security controls: 2FA requirement, display-name lock, member
       // unchecked explicitly. Each toggle waits for its own reload (`/users?` with or without the filter's param) so a
       // late reload cannot re-render a row menu shut.
       const toggle = async (name: string, param: string, on: boolean) => {
-        await Promise.all([
-          page.waitForResponse((r) => r.url().includes("/users?") && r.url().includes(param) === on),
-          page.getByRole("checkbox", { name }).click(),
-        ]);
+        await withFilters(page, async () => {
+          await Promise.all([
+            page.waitForResponse((r) => r.url().includes("/users?") && r.url().includes(param) === on),
+            page.getByRole("checkbox", { name }).click(),
+          ]);
+        });
       };
       await toggle("No 2FA", "has_2fa=false", true);
       await expect(page.getByText(adminEmail)).toBeVisible();

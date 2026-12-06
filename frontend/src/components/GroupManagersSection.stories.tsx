@@ -49,6 +49,7 @@ function fakeApi(initial: GroupManagers): GroupManagersApi {
   let state = initial;
   return {
     list: fn(async () => state),
+    members: fn(async () => []),
     add: fn(async (_scope, principal, mayAppoint) => {
       const entry = manager(`m-${state.managers.length + 1}`, { label: principal.type === "org_group" ? "Security team" : "New person", type: principal.type, may_appoint: mayAppoint });
       state = { ...state, managers: [...state.managers, entry] };

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { API_BASE_URL, setUpOrg } from "../modules/stakeholders/helpers";
-import { installCleanupHook, loginAs, logout, openOrgGroupPanel, PASSWORD, selectOrgAdminGroup } from "./helpers";
+import { installCleanupHook, loginAs, logout, openOrgGroupPage, PASSWORD, selectOrgAdminGroup } from "./helpers";
 
 // Deletes this file's disposable orgs after each test (see deleteOrgOnCleanup).
 installCleanupHook();
@@ -43,14 +43,14 @@ test.describe("Group history", () => {
     await test.step("the administrator adds a member and reads the change under History", async () => {
       await page.goto(`/orgs/${org.id}/admin`);
       await selectOrgAdminGroup(page, "Groups");
-      const panel = await openOrgGroupPanel(page, teamName);
+      const panel = await openOrgGroupPage(page, teamName);
       await panel.getByPlaceholder("Type a name or email to add…").fill(joinerName);
       await page.getByRole("option", { name: new RegExp(joinerName) }).click();
       await expect(page.getByText("Member added.")).toBeVisible();
       const history = panel.getByRole("table", { name: "Group history" });
       await expect(history.getByText("Created the group")).toBeVisible();
       await expect(history.getByRole("row", { name: new RegExp(`Added.*${joinerName}`) })).toBeVisible();
-      await panel.getByRole("button", { name: "Close" }).click();
+      await panel.getByRole("link", { name: /Groups$/ }).click();
     });
 
     await test.step("the administrator deletes a group and finds it in the organisation history", async () => {
@@ -81,10 +81,10 @@ test.describe("Group history", () => {
     await test.step("the manager reads the same history under Groups I manage", async () => {
       await page.goto("/projects");
       await page.getByRole("navigation").getByRole("link", { name: "Groups I manage" }).click();
-      await page.getByRole("button", { name: teamName, exact: true }).click();
-      const panel = page.getByRole("dialog", { name: `${teamName} details` });
+      await page.getByRole("table", { name: "Groups I manage" }).getByRole("link", { name: new RegExp(`^${teamName}`) }).first().click();
+      const panel = page.getByRole("region", { name: `${teamName} details` });
       await expect(panel.getByRole("row", { name: new RegExp(`Added.*${joinerName}`) })).toBeVisible();
-      await panel.getByRole("button", { name: "Close" }).click();
+      await panel.getByRole("link", { name: /Groups I manage$/ }).click();
     });
   });
 });

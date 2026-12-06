@@ -109,6 +109,16 @@ def _members_of(db: Session, managed: gm.ManagedGroup) -> list[ManagedGroupMembe
     return out
 
 
+def members_out(db: Session, managed: gm.ManagedGroup, caller: User) -> list[ManagedGroupMemberOut]:
+    """A group's direct members resolved for display, for a caller who may change them (an administrator or a manager).
+
+    Raises:
+        HTTPException: 403 when the caller may not change the group's members.
+    """
+    gm.require_member_rights(db, caller, managed)
+    return _members_of(db, managed)
+
+
 def managed_group_out(db: Session, managed: gm.ManagedGroup, caller: User) -> ManagedGroupOut:
     """One group of the "Groups I manage" list."""
     rights = gm.group_rights(db, caller, managed)

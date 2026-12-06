@@ -1,12 +1,17 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { page } from "vitest/browser";
 import { expect, screen, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { ApiError, api } from "../api/client";
 import type { ServiceUser } from "../api/serviceUsers";
 import type { ArtefactLinkRule, ArtefactTypeOption, CustomRoleDefinition, CustomRolePreset, DuplicateGroupName, GroupManagers, EntityScope, LinkTypeDefinition, ModuleRoleDefinition, ModuleUse, OrgAccess, OrgAdvancedSettings, OrgGroup, OrgModule, OrgModuleSubComponent, OrgPendingInvite, OrgPersonalAccessToken, OrgRole, OrgSsoConfig, OrgUser, Organization, OutsideDomainUser, Permission, ProjectStatusDefinition, UserAccess } from "../api/types";
 import { installedModules } from "../modules/registry";
+import { filterFields } from "../testing/filterFields";
+import { chooseRecordAction } from "../testing/recordActions";
+import { gridLayoutViolations } from "../testing/gridStability";
 import { buildHandleSettings } from "../testing/handleFixtures";
 import { buildServiceUser } from "../testing/serviceUserFixtures";
+import { STRESS_TEXT } from "../testing/stressFixtures";
 import { buildLinkType, buildProjectStatus, buildUser, withRouter, withStatefulAuth, withToast, openAddDialog } from "../testing/storybook-helpers";
 import { OrgAdminPage } from "./OrgAdminPage";
 
@@ -146,6 +151,13 @@ function mockOrgAdminApis(overrides: {
     if (path.includes("/handles/settings")) return buildHandleSettings();
     if (path.endsWith("/member-role-visibility")) return { visibility: "managers", enforced: false };
     if (path.endsWith("/managers")) return overrides.groupManagers ?? NO_GROUP_MANAGERS;
+    const membersOf = path.match(/\/groups\/([^/]+)\/members$/);
+    if (membersOf) {
+      const group = orgGroups.find((g) => g.id === membersOf[1]);
+      return (group?.member_user_ids ?? []).map((id) => ({
+        type: "user", id, label: orgUsers.find((u) => u.user_id === id)?.display_name ?? id, handle: null,
+      }));
+    }
     if (path.includes("/groups")) return orgGroups;
     if (path.includes("/resources")) return [];
     if (path.includes("archived=false")) return [];
@@ -237,7 +249,7 @@ const meta: Meta<typeof OrgAdminPage> = {
   component: OrgAdminPage,
   decorators: [
     withStatefulAuth(buildUser({ id: "user-1", is_server_admin: false })),
-    withRouter(`/orgs/${ORG_ID}/admin`, "/orgs/:orgId/admin/:group?"),
+    withRouter(`/orgs/${ORG_ID}/admin`, "/orgs/:orgId/admin/:group?/:section?"),
     withToast(),
   ],
 };
@@ -271,8 +283,8 @@ export const UsersSectionAndCreateUser: Story = {
     await waitFor(() => expect(canvas.getByText("alex@example.com")).toBeInTheDocument());
     // Scoped to the roles dropdown trigger, not a page-wide `getByText`: the role `FilterField` also has an "Org admin" `<option>`.
     await expect(canvas.getByRole("button", { name: "Alex Morgan's roles" })).toHaveTextContent("Org admin");
-    // This table's 6 columns crowd a side sidebar, so its `FilterPanel` renders `layout="top"` (docs/ux-style-guide.md "Pattern: filter panel placement").
-    await expect(canvasElement.querySelector(".filter-panel-top")).toBeInTheDocument();
+    // The list draws its filters through `FilteredList` (docs/ux-style-guide.md "Pattern: filter panel placement").
+    await expect(canvasElement.querySelector("[data-mode]")).toBeInTheDocument();
   },
 };
 
@@ -321,6 +333,70 @@ export const GroupsNameTheDuplicateNames: Story = {
   },
 };
 
+/** Users with a 200-character name, an unbroken 60-character word and a service user with two flags: the shape the table keeps. */
+const longTextUsers = (): OrgUser[] => [
+  { ...orgUser, user_id: "lt-1", email: `${STRESS_TEXT.word}@example.com`, display_name: STRESS_TEXT.name, handle: "alexmorgan", roles: ["org_admin", "member"] },
+  {
+    ...orgUser, user_id: "lt-2", email: "svc@service.invalid", display_name: STRESS_TEXT.word, handle: "build-agent", is_service_account: true,
+    has_deliverable_email: false, service_flags: ["no_responsible", "administrator"], is_2fa_enabled: false,
+  },
+  { ...orgUser, user_id: "lt-3", email: "short@example.com", display_name: "Short Name", handle: "short", roles: ["member"] },
+];
+
+/** The table inside the Users list, once its rows are drawn. */
+async function usersTable(canvas: ReturnType<typeof within>): Promise<HTMLElement> {
+  await canvas.findByText("Short Name");
+  return canvas.getByRole("table", { name: /users$/i });
+}
+
+/** Every column of the Users table is drawn at once, in two-line rows, without the table scrolling sideways, whether the filters
+ * are a side card (a wide box) or a toolbar (a narrower one). */
+const usersKeepTheirShape = (viewport: number, mode: "side" | "bar"): Story => ({
+  beforeEach: () => mockOrgAdminApis({ users: longTextUsers() }),
+  play: async ({ canvasElement }) => {
+    await page.viewport(viewport, 900);
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByRole("heading", { name: "Acme Corp" })).toBeInTheDocument());
+    await userEvent.click(canvas.getByRole("link", { name: "Users" }));
+    const table = await usersTable(canvas);
+    await waitFor(() => expect(canvasElement.querySelector("[data-mode]")).toHaveAttribute("data-mode", mode));
+    for (const name of ["Email", "Name", "Handle", "Roles", "Status", "Last login", "2FA"]) {
+      await expect(within(table).getByRole("columnheader", { name: new RegExp(`^${name}`) })).toBeInTheDocument();
+    }
+    const scroller = table.parentElement as HTMLElement;
+    await expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth + 1);
+    // Two-line rows, not cards: the table keeps its table layout in the narrow box a laptop window gives it.
+    await expect(getComputedStyle(table).display).toBe("table");
+    if (mode === "bar") await expect(scroller.clientWidth).toBeLessThan(49 * 16);
+    await expect(gridLayoutViolations(table)).toEqual([]);
+    // The service user's name and its two flags are on lines of their own: the name is not squeezed to a letter a line.
+    const nameCell = within(table).getByRole("button", { name: STRESS_TEXT.word }).closest("td") as HTMLElement;
+    await expect(nameCell.getBoundingClientRect().width).toBeGreaterThan(120);
+    await expect(within(nameCell).getByText("No responsible party")).toBeInTheDocument();
+  },
+});
+export const UsersKeepTheirShapeWithLongTextInAWideBox: Story = usersKeepTheirShape(1800, "side");
+export const UsersKeepTheirShapeWithLongTextInANarrowBox: Story = usersKeepTheirShape(1000, "bar");
+
+/** In a narrow box the role filter is in the Filters popover; choosing it shows a chip, counts it on the button, and removing the chip clears it. */
+export const UsersFiltersCollapseIntoAPopoverWithChips: Story = {
+  beforeEach: () => mockOrgAdminApis({ users: [orgUser, secondOrgUser] }),
+  play: async ({ canvasElement }) => {
+    await page.viewport(1000, 900);
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("link", { name: "Users" }));
+    await waitFor(() => expect(canvas.getByText("alex@example.com")).toBeInTheDocument());
+    await expect(canvas.queryByRole("combobox", { name: "Organisation role" })).not.toBeInTheDocument();
+    await userEvent.selectOptions((await filterFields(canvas)).getByRole("combobox", { name: "Organisation role" }), "Project creator");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Filters (1)" })).toBeInTheDocument());
+    const chips = within(canvas.getByRole("list", { name: "Active filters" }));
+    await userEvent.click(chips.getByRole("button", { name: "Remove the filter Organisation role: Project creator" }));
+    await waitFor(() => expect(api.getPage).toHaveBeenLastCalledWith(expect.not.stringContaining("org_role=")));
+    await expect(canvas.queryByRole("list", { name: "Active filters" })).not.toBeInTheDocument();
+  },
+};
+
 /** A service user is badged in the Users table, its two-factor cell reads Not applicable, and it has no reset-link action. */
 export const UsersTableMarksServiceUsers: Story = {
   beforeEach: () => {
@@ -332,7 +408,7 @@ export const UsersTableMarksServiceUsers: Story = {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("heading", { name: "Acme Corp" })).toBeInTheDocument());
     await userEvent.click(canvas.getByRole("link", { name: "Users" }));
-    const row = (await canvas.findByText("Build agent")).closest("tr") as HTMLElement;
+    const row = (await canvas.findByText("Build agent")).closest("tbody") as HTMLElement;
     await expect(within(row).getByText("Service", { exact: true })).toBeInTheDocument();
     // Two-factor and last sign-in both do not apply: it has no sign-in.
     await expect(within(row).getAllByText("Not applicable")).toHaveLength(2);
@@ -352,7 +428,7 @@ export const ServiceUsersAreRowsOfTheUsersList: Story = {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("heading", { name: "Acme Corp" })).toBeInTheDocument());
     await userEvent.click(canvas.getByRole("link", { name: "Users" }));
-    const row = (await canvas.findByRole("button", { name: "Build agent" })).closest("tr") as HTMLElement;
+    const row = (await canvas.findByRole("button", { name: "Build agent" })).closest("tbody") as HTMLElement;
     await expect(within(row).getByText("No responsible party")).toBeInTheDocument();
     // The generated address is never shown, and there is no sign-in to report.
     await expect(within(row).queryByText(/service\.invalid/)).not.toBeInTheDocument();
@@ -418,7 +494,8 @@ export const IncludeArchivedFilterAsksForArchivedAccounts: Story = {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("heading", { name: "Acme Corp" })).toBeInTheDocument());
     await userEvent.click(canvas.getByRole("link", { name: "Users" }));
-    await userEvent.click(await canvas.findByRole("checkbox", { name: "Include archived" }));
+    await canvas.findByText("alex@example.com");
+    await userEvent.click(await (await filterFields(canvas)).findByRole("checkbox", { name: "Include archived" }));
     await waitFor(() => expect(api.getPage).toHaveBeenCalledWith(expect.stringContaining("include_archived=true")));
   },
 };
@@ -714,29 +791,6 @@ export const UsersActionsMenuRemoveFromOrg: Story = {
   },
 };
 
-/** "Add to group" uses the `addGroupMember` handler of the group's `SidePanel` member picker, from the user's row through
- * `AddToGroupControl`'s anchored `Popover`. */
-export const UsersActionsMenuAddToGroup: Story = {
-  beforeEach: () => {
-    mockOrgAdminApis({ users: [orgUser, secondOrgUser] });
-    mockPostWithoutBody();
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Users" }));
-    await waitFor(() => expect(canvas.getByText("jordan@example.com")).toBeInTheDocument());
-
-    await userEvent.click(canvas.getByRole("button", { name: "Add Jordan Lee to a group" }));
-    const popover = within(document.body).getByRole("dialog", { name: "Add Jordan Lee to a group" });
-    await userEvent.selectOptions(within(popover).getByLabelText("Group"), "grp1");
-    await userEvent.click(within(popover).getByRole("button", { name: "Add" }));
-
-    await waitFor(() =>
-      expect(api.post).toHaveBeenCalledWith(`/api/v1/orgs/${ORG_ID}/groups/grp1/members`, { user_id: "user-2" })
-    );
-  },
-};
-
 /** "Invite user" is an email-only `Modal` (the invitee sets the name and password at signup) calling `POST /orgs/{id}/pending-invites`. */
 export const InviteUserOpensModalAndCreates: Story = {
   beforeEach: () => {
@@ -839,7 +893,7 @@ export const UsersSectionHideInvitedFilter: Story = {
     await userEvent.click(canvas.getByRole("link", { name: "Users" }));
     await waitFor(() => expect(canvas.getByText("invitee@example.com")).toBeInTheDocument());
 
-    await userEvent.click(canvas.getByRole("checkbox", { name: "Show invited" }));
+    await userEvent.click((await filterFields(canvas)).getByRole("checkbox", { name: "Show invited" }));
     await expect(canvas.queryByText("invitee@example.com")).not.toBeInTheDocument();
     // The real user row stays.
     await expect(canvas.getByText("alex@example.com")).toBeInTheDocument();
@@ -856,7 +910,7 @@ export const UsersSectionRoleFilterNarrowsResults: Story = {
     await waitFor(() => expect(canvas.getByText("alex@example.com")).toBeInTheDocument());
     await expect(canvas.getByText("jordan@example.com")).toBeInTheDocument();
 
-    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Organisation role" }), "Project creator");
+    await userEvent.selectOptions((await filterFields(canvas)).getByRole("combobox", { name: "Organisation role" }), "Project creator");
     await waitFor(() =>
       expect(api.getPage).toHaveBeenLastCalledWith(expect.stringContaining("org_role=project_creator"))
     );
@@ -873,13 +927,13 @@ export const UsersSectionMigratedFilterCheckboxesWorkIndependently: Story = {
     await userEvent.click(canvas.getByRole("link", { name: "Users" }));
     await waitFor(() => expect(canvas.getByText("alex@example.com")).toBeInTheDocument());
 
-    await userEvent.click(canvas.getByRole("checkbox", { name: "Stale (180+ days)" }));
+    await userEvent.click((await filterFields(canvas)).getByRole("checkbox", { name: "Stale (180+ days)" }));
     await waitFor(() =>
       expect(api.getPage).toHaveBeenLastCalledWith(expect.stringContaining("stale_since_days=180"))
     );
     // Checking a second, independent filter keeps the first one applied —
     // both params present on the same request.
-    await userEvent.click(canvas.getByRole("checkbox", { name: "No 2FA" }));
+    await userEvent.click((await filterFields(canvas)).getByRole("checkbox", { name: "No 2FA" }));
     await waitFor(() =>
       expect(api.getPage).toHaveBeenLastCalledWith(
         expect.stringMatching(/stale_since_days=180.*has_2fa=false|has_2fa=false.*stale_since_days=180/)
@@ -1028,7 +1082,7 @@ export const GroupsSectionSortByMembers: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
-    await waitFor(() => expect(canvas.getByRole("button", { name: "Engineering" })).toBeInTheDocument());
+    await waitFor(() => expect(canvas.getByRole("link", { name: "Engineering" })).toBeInTheDocument());
 
     await userEvent.click(canvas.getByRole("button", { name: "Members" }));
     await waitFor(() => expect(api.getPage).toHaveBeenLastCalledWith(expect.stringContaining("sort=members&order=asc")));
@@ -1578,22 +1632,42 @@ export const SsoSectionSaveDisabledWhenNotConfigured: Story = {
   },
 };
 
-/** In Org Groups a `DirectoryTable` row's Name cell opens a `SidePanel`, as Project Groups do. */
-export const GroupsSectionOpensSidePanel: Story = {
+/** In Org Groups a `DirectoryTable` row's Name cell is a link to the group's own page, with a way back to the list. */
+export const GroupsSectionOpensGroupPage: Story = {
   beforeEach: () => mockOrgAdminApis(),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
-    await waitFor(() => expect(canvas.getByRole("button", { name: "Engineering" })).toBeInTheDocument());
+    await waitFor(() => expect(canvas.getByRole("link", { name: "Engineering" })).toBeInTheDocument());
     // Members column shows the count without opening anything.
     await expect(canvas.getByRole("cell", { name: "1 member(s)" })).toBeInTheDocument();
-    await userEvent.click(canvas.getByRole("button", { name: "Engineering" }));
-    await expect(within(document.body).getByRole("dialog", { name: "Engineering details" })).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("link", { name: "Engineering" }));
+    const page = canvas.getByRole("region", { name: "Engineering details" });
+    await expect(within(page).getByRole("heading", { name: "Engineering" })).toBeInTheDocument();
+    // The list is not drawn beside it, and no dialog or side panel opens.
+    await expect(canvas.queryByRole("table", { name: /groups$/i })).not.toBeInTheDocument();
+    await expect(within(document.body).queryByRole("dialog")).not.toBeInTheDocument();
+    await userEvent.click(within(page).getByRole("link", { name: /Groups$/ }));
+    await expect(await canvas.findByRole("table", { name: /groups$/i })).toBeInTheDocument();
   },
 };
 
-/** Organisation groups are deletable: the side panel's Delete opens a Tier 1 confirmation naming the group; confirming calls the delete
- * endpoint, closes the panel and toasts. */
+/** The Users table leads with the name, then the email. */
+export const UsersTableLeadsWithTheName: Story = {
+  beforeEach: () => mockOrgAdminApis(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("link", { name: "Users" }));
+    await waitFor(() => expect(canvas.getByText("alex@example.com")).toBeInTheDocument());
+    const heads = within(canvas.getByRole("table", { name: /users$/i })).getAllByRole("columnheader").map((h) => h.textContent?.trim());
+    await expect(heads.indexOf("Name")).toBe(0);
+    await expect(heads.indexOf("Email")).toBe(1);
+    await expect(canvas.queryByRole("button", { name: /to a group$/ })).not.toBeInTheDocument();
+  },
+};
+
+/** Organisation groups are deletable: the group page's Delete group menu row opens a Tier 1 confirmation naming the group; confirming calls
+ * the delete endpoint, returns to the list and toasts. */
 export const GroupsSectionDeleteGroup: Story = {
   beforeEach: () => {
     mockOrgAdminApis();
@@ -1603,10 +1677,10 @@ export const GroupsSectionDeleteGroup: Story = {
     const canvas = within(canvasElement);
     const body = within(document.body);
     await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
-    await waitFor(() => expect(canvas.getByRole("button", { name: "Engineering" })).toBeInTheDocument());
-    await userEvent.click(canvas.getByRole("button", { name: "Engineering" }));
-    const panel = body.getByRole("dialog", { name: "Engineering details" });
-    await userEvent.click(within(panel).getByRole("button", { name: "Delete group" }));
+    await waitFor(() => expect(canvas.getByRole("link", { name: "Engineering" })).toBeInTheDocument());
+    await userEvent.click(canvas.getByRole("link", { name: "Engineering" }));
+    const panel = canvas.getByRole("region", { name: "Engineering details" });
+    await chooseRecordAction(within(panel), "Group", "Delete group");
 
     const confirm = body.getByRole("dialog", { name: 'Delete "Engineering"?' });
     await expect(within(confirm).getByText(/Members lose every role and project access/)).toBeInTheDocument();
@@ -1614,7 +1688,7 @@ export const GroupsSectionDeleteGroup: Story = {
 
     await waitFor(() => expect(api.delete).toHaveBeenCalledWith(`/api/v1/orgs/${ORG_ID}/groups/grp1`));
     await expect(body.getByText("Group deleted")).toBeInTheDocument();
-    await waitFor(() => expect(body.queryByRole("dialog", { name: "Engineering details" })).not.toBeInTheDocument());
+    await waitFor(() => expect(canvas.queryByRole("region", { name: "Engineering details" })).not.toBeInTheDocument());
   },
 };
 
@@ -1630,17 +1704,17 @@ export const GroupsSectionDeleteGroupRefused: Story = {
     const canvas = within(canvasElement);
     const body = within(document.body);
     await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
-    await waitFor(() => expect(canvas.getByRole("button", { name: "Engineering" })).toBeInTheDocument());
-    await userEvent.click(canvas.getByRole("button", { name: "Engineering" }));
-    await userEvent.click(within(body.getByRole("dialog", { name: "Engineering details" })).getByRole("button", { name: "Delete group" }));
+    await waitFor(() => expect(canvas.getByRole("link", { name: "Engineering" })).toBeInTheDocument());
+    await userEvent.click(canvas.getByRole("link", { name: "Engineering" }));
+    await chooseRecordAction(within(canvas.getByRole("region", { name: "Engineering details" })), "Group", "Delete group");
     await userEvent.click(within(body.getByRole("dialog", { name: 'Delete "Engineering"?' })).getByRole("button", { name: "Delete group" }));
     await expect(await body.findByText(/designated fallback compliance-managers group/)).toBeInTheDocument();
-    await expect(body.getByRole("dialog", { name: "Engineering details" })).toBeInTheDocument();
+    await expect(canvas.getByRole("region", { name: "Engineering details" })).toBeInTheDocument();
   },
 };
 
-/** The SSO group-to-role mapping belongs to the group being synced into: set with its SSO group name and saved by one button in the
- * group's `SidePanel`. The mock's `ssoConfig` has an issuer and client id, so the sync sub-section renders; Engineering is not synced
+/** The SSO group-to-role mapping belongs to the group being synced into: set with its SSO group name and saved by one button on the
+ * group's page. The mock's `ssoConfig` has an issuer and client id, so the sync sub-section renders; Engineering is not synced
  * (`idp_synced_group_name: null`), so the toggle starts unchecked and the name and role fields hidden. */
 export const GroupsSectionSaveIdpSyncAndGrantedRole: Story = {
   beforeEach: () => {
@@ -1650,9 +1724,9 @@ export const GroupsSectionSaveIdpSyncAndGrantedRole: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
-    await waitFor(() => expect(canvas.getByRole("button", { name: "Engineering" })).toBeInTheDocument());
-    await userEvent.click(canvas.getByRole("button", { name: "Engineering" }));
-    const panel = within(document.body).getByRole("dialog", { name: "Engineering details" });
+    await waitFor(() => expect(canvas.getByRole("link", { name: "Engineering" })).toBeInTheDocument());
+    await userEvent.click(canvas.getByRole("link", { name: "Engineering" }));
+    const panel = canvas.getByRole("region", { name: "Engineering details" });
 
     const toggle = within(panel).getByRole("checkbox", { name: "Sync membership and role from an SSO/IdP group" });
     await expect(toggle).not.toBeChecked();
@@ -1683,9 +1757,9 @@ export const GroupsSectionSyncToggleDefaultsCheckedWhenAlreadySynced: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
-    await waitFor(() => expect(canvas.getByRole("button", { name: "Engineering" })).toBeInTheDocument());
-    await userEvent.click(canvas.getByRole("button", { name: "Engineering" }));
-    const panel = within(document.body).getByRole("dialog", { name: "Engineering details" });
+    await waitFor(() => expect(canvas.getByRole("link", { name: "Engineering" })).toBeInTheDocument());
+    await userEvent.click(canvas.getByRole("link", { name: "Engineering" }));
+    const panel = canvas.getByRole("region", { name: "Engineering details" });
 
     await expect(within(panel).getByRole("checkbox", { name: "Sync membership and role from an SSO/IdP group" })).toBeChecked();
     await expect(within(panel).getByPlaceholderText("e.g. eng-team")).toHaveValue("eng-team");
@@ -1704,9 +1778,9 @@ export const GroupsSectionToggleSyncOffClearsFields: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
-    await waitFor(() => expect(canvas.getByRole("button", { name: "Engineering" })).toBeInTheDocument());
-    await userEvent.click(canvas.getByRole("button", { name: "Engineering" }));
-    const panel = within(document.body).getByRole("dialog", { name: "Engineering details" });
+    await waitFor(() => expect(canvas.getByRole("link", { name: "Engineering" })).toBeInTheDocument());
+    await userEvent.click(canvas.getByRole("link", { name: "Engineering" }));
+    const panel = canvas.getByRole("region", { name: "Engineering details" });
 
     const toggle = within(panel).getByRole("checkbox", { name: "Sync membership and role from an SSO/IdP group" });
     await expect(toggle).toBeChecked();
@@ -1729,9 +1803,9 @@ export const GroupsSectionSsoSyncSectionHiddenWithoutSso: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
-    await waitFor(() => expect(canvas.getByRole("button", { name: "Engineering" })).toBeInTheDocument());
-    await userEvent.click(canvas.getByRole("button", { name: "Engineering" }));
-    const panel = within(document.body).getByRole("dialog", { name: "Engineering details" });
+    await waitFor(() => expect(canvas.getByRole("link", { name: "Engineering" })).toBeInTheDocument());
+    await userEvent.click(canvas.getByRole("link", { name: "Engineering" }));
+    const panel = canvas.getByRole("region", { name: "Engineering details" });
 
     await expect(within(panel).queryByRole("checkbox", { name: "Sync membership and role from an SSO/IdP group" })).not.toBeInTheDocument();
     await expect(within(panel).queryByPlaceholderText("e.g. eng-team")).not.toBeInTheDocument();
@@ -1763,10 +1837,10 @@ export const GroupsSectionShowsMembers: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
-    await waitFor(() => expect(canvas.getByRole("button", { name: "Engineering" })).toBeInTheDocument());
+    await waitFor(() => expect(canvas.getByRole("link", { name: "Engineering" })).toBeInTheDocument());
     // A group's member list renders only once its row is opened (style guide "Pattern: directories at scale").
-    await userEvent.click(canvas.getByRole("button", { name: "Engineering" }));
-    const panel = within(document.body).getByRole("dialog", { name: "Engineering details" });
+    await userEvent.click(canvas.getByRole("link", { name: "Engineering" }));
+    const panel = canvas.getByRole("region", { name: "Engineering details" });
     await expect(within(panel).getByText(/Alex Morgan/)).toBeInTheDocument();
   },
 };
@@ -1779,9 +1853,9 @@ export const GroupsSectionNestGroup: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
-    await waitFor(() => expect(canvas.getByRole("button", { name: "Engineering" })).toBeInTheDocument());
-    await userEvent.click(canvas.getByRole("button", { name: "Engineering" }));
-    const panel = within(document.body).getByRole("dialog", { name: "Engineering details" });
+    await waitFor(() => expect(canvas.getByRole("link", { name: "Engineering" })).toBeInTheDocument());
+    await userEvent.click(canvas.getByRole("link", { name: "Engineering" }));
+    const panel = canvas.getByRole("region", { name: "Engineering details" });
 
     // Exactly one <option>Platform</option> exists (Engineering's nest-picker): Platform's own row excludes itself and offers "Engineering".
     const platformOption = within(panel).getByText("Platform", { selector: "option" });
@@ -1815,8 +1889,8 @@ export const GroupsSectionShowsManagersAndAccess: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
-    await userEvent.click(await canvas.findByRole("button", { name: "Engineering" }));
-    const panel = within(within(document.body).getByRole("dialog", { name: "Engineering details" }));
+    await userEvent.click(await canvas.findByRole("link", { name: "Engineering" }));
+    const panel = within(canvas.getByRole("region", { name: "Engineering details" }));
     await expect(await panel.findByText("Jamie Lee")).toBeInTheDocument();
     await expect(panel.getByRole("checkbox", { name: "Jamie Lee may appoint managers" })).toBeChecked();
     await expect(panel.getByRole("button", { name: "Add manager" })).toBeInTheDocument();
@@ -1833,8 +1907,8 @@ export const GroupsSectionSyncedGroupLocksUserMembers: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
-    await userEvent.click(await canvas.findByRole("button", { name: "Engineering" }));
-    const panel = within(within(document.body).getByRole("dialog", { name: "Engineering details" }));
+    await userEvent.click(await canvas.findByRole("link", { name: "Engineering" }));
+    const panel = within(canvas.getByRole("region", { name: "Engineering details" }));
     await expect(panel.getByText(/come from the organisation's directory/)).toBeInTheDocument();
     await expect(panel.queryByRole("button", { name: "Remove Alex Morgan" })).not.toBeInTheDocument();
     await expect(panel.queryByPlaceholderText("Type a name or email to add…")).not.toBeInTheDocument();

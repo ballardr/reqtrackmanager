@@ -5,21 +5,23 @@
  * of their organisations, for someone who maintains a group's members without being an administrator.
  *
  * Responsibilities: list the groups (name, where the group applies, member and manager counts) with a search and
- * column sort kept in the address; open a group in a `SidePanel` with the shared member editor (`GroupMembersEditor`)
- * and the shared managers section (`GroupManagersSection`); reload after every change, so a group the person stops
- * managing leaves the list and its panel closes.
+ * column sort kept in the address; open a group as its own page (`/my-groups/<kind>/<id>`) with the shared member editor
+ * (`GroupMembersEditor`), the shared managers section (`GroupManagersSection`) and its history; reload after every
+ * change, so a group the person stops managing leaves the list and its page reports that it is no longer available.
  *
  * Design decisions: the page reads `GET /orgs/{id}/managed-groups` for each of the person's organisations
  * (`api/groupManagers`), which carries each group's members resolved for display, so a manager who holds no role in a
  * project can still maintain a group of it. Another project's members in a project group are read-only here: only
  * whoever manages the project may change them. The list is not a record type, so it has no export or import.
  *
- * Dependencies: `api/groupManagers` (injectable), `ListPageLayout`, `DirectoryTable`, `FilterPanel`, `SidePanel`.
+ * Dependencies: `api/groupManagers` (injectable), `ListPageLayout`, `DirectoryTable`, `FilterPanel`, `RecordHeader`.
  */
 import { useState } from "react";
+import { useParams } from "react-router-dom";
 
 import { groupManagersApi, type GroupManagersApi, type GroupMemberRef, type GroupScope, type ManagedGroupsResult } from "../api/groupManagers";
 import type { ManagedGroup } from "../api/types";
+import { BackLink } from "../components/BackLink";
 import { CellText } from "../components/CellText";
 import { DirectoryTable, type DirectoryColumn } from "../components/DirectoryTable";
 import { FilterPanel } from "../components/FilterPanel";
@@ -30,7 +32,7 @@ import { HeadedSection } from "../components/HeadedSection";
 import { ItemRowList } from "../components/ItemRowList";
 import { ListPageLayout } from "../components/ListPageLayout";
 import { LoadFailed } from "../components/LoadFailed";
-import { SidePanel } from "../components/SidePanel";
+import { RecordHeader } from "../components/RecordHeader";
 import { cycleSort } from "../components/sortState";
 import { Spinner } from "../components/Spinner";
 import { useOrgLabel } from "../context/BrandingContext";
@@ -45,7 +47,12 @@ type SortKey = "name" | "scope" | "members" | "managers";
 const SORT_KEYS: readonly SortKey[] = ["name", "scope", "members", "managers"];
 const ORG_GROUP_KINDS = ["org_group"] as const;
 
-/** The key that tells an organisation group from a project group with the same id space. */
+/** The address of a group's page: the kind tells an organisation group from a project group. */
+function groupPath(group: ManagedGroup): string {
+  return `/my-groups/${group.kind === "org_group" ? "org-group" : "project-group"}/${group.id}`;
+}
+
+/** The key of a list row: the kind tells an organisation group from a project group with the same id space. */
 function groupKey(group: ManagedGroup): string {
   return `${group.kind}:${group.id}`;
 }
@@ -66,7 +73,7 @@ export function ManagedGroupsPage({ api = groupManagersApi }: { api?: GroupManag
   const strings = useStrings();
   const [result, setResult] = useState<ManagedGroupsResult | null>(null);
   const [failed, setFailed] = useState(false);
-  const [openKey, setOpenKey] = useState<string | null>(null);
+  const { kind: kindParam, groupId: groupIdParam } = useParams<{ kind?: string; groupId?: string }>();
   const [search, setSearch] = useUrlText("q");
   const [sort, setSort] = useUrlSort<SortKey>(SORT_KEYS);
 
@@ -106,7 +113,29 @@ export function ManagedGroupsPage({ api = groupManagersApi }: { api?: GroupManag
     { key: "members", label: strings.managedGroups.columnMembers, sortable: true, render: (g) => g.members.length },
     { key: "managers", label: strings.managedGroups.columnManagers, sortable: true, render: (g) => g.manager_count },
   ];
-  const open = openKey ? result.groups.find((g) => groupKey(g) === openKey) : undefined;
+  if (kindParam && groupIdParam) {
+    const open = result.groups.find((g) => g.id === groupIdParam && g.kind === (kindParam === "org-group" ? "org_group" : "project_group"));
+    if (!open) {
+      return (
+        <div className="stack">
+          <BackLink to="/my-groups" label={strings.managedGroups.title} />
+          <p className="text-muted">{strings.managedGroups.notAvailable}</p>
+        </div>
+      );
+    }
+    return (
+      <section className="stack" aria-label={strings.managedGroups.details(open.name)}>
+        <RecordHeader
+          recordLabel={strings.managedGroups.recordLabel}
+          title={open.name}
+          back={{ to: "/my-groups", label: strings.managedGroups.title }}
+        />
+        <div className="card stack">
+          <ManagedGroupPanelBody group={open} api={api} onChanged={() => void load()} />
+        </div>
+      </section>
+    );
+  }
 
   return (
     <ListPageLayout
@@ -132,24 +161,19 @@ export function ManagedGroupsPage({ api = groupManagersApi }: { api?: GroupManag
         rowKey={groupKey}
         sort={sort}
         onSort={(key) => setSort((current) => cycleSort(current, key as SortKey))}
-        onRowClick={(g) => setOpenKey(groupKey(g))}
+        rowHref={groupPath}
         emptyState={
           <p className="text-muted" style={{ margin: 0 }}>
             {result.groups.length === 0 ? strings.managedGroups.empty : strings.managedGroups.noMatch}
           </p>
         }
       />
-      {open && (
-        <SidePanel title={strings.managedGroups.details(open.name)} onClose={() => setOpenKey(null)}>
-          <ManagedGroupPanelBody group={open} api={api} onChanged={() => void load()} />
-        </SidePanel>
-      )}
     </ListPageLayout>
   );
 }
 
 /**
- * The body of one group's panel: its members and its managers.
+ * The body of one group's page: its members and its managers.
  *
  * @param group The group, with its members resolved for display.
  * @param api The calls.

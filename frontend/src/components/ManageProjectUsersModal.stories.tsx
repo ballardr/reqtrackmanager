@@ -57,7 +57,7 @@ export const ShowsEffectiveMembers: Story = {
     const modal = await within(document.body).findByRole("dialog", { name: "Manage users — Beta" });
     await waitFor(() => expect(within(modal).getByRole("cell", { name: "Alex Morgan" })).toBeInTheDocument());
     await expect(within(modal).getByRole("button", { name: "Alex Morgan's roles" })).toBeInTheDocument();
-    await expect(modal.querySelector(".filter-panel-top")).toBeInTheDocument();
+    await expect(modal.querySelector("[data-mode]")).toBeInTheDocument();
   },
 };
 

@@ -21,7 +21,8 @@ import { useRef, useState } from "react";
 import { REPORT_FORMAT } from "../../api/reportFormats";
 import type { ReportFileKind } from "../../api/reports";
 import { ActionMenu, type ActionMenuItem } from "../../components/ActionMenu";
-import { FilterCheckbox, FilterPanel } from "../../components/FilterPanel";
+import { FilterCheckbox } from "../../components/FilterPanel";
+import { FilteredList, type ActiveFilter } from "../../components/FilteredList";
 import { FilterSelect } from "../../components/FilterSelect";
 import { ProjectScopeFilter } from "../../components/ProjectScopeFilter";
 import { Spinner } from "../../components/Spinner";
@@ -29,6 +30,7 @@ import { TagFilterField } from "../../components/TagFilterField";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useProjectScope } from "../../hooks/useProjectScope";
+import { useRecordFilterChips } from "../../hooks/useRecordFilterChips";
 import { useTagFilter } from "../../hooks/useTagFilter";
 import { useUrlChoice, useUrlFlag } from "../../hooks/useUrlFilter";
 import { downloadBlob } from "../../utils/download";
@@ -63,6 +65,7 @@ export function MatrixViewer({
   const [gapsOnly, setGapsOnly] = useUrlFlag("gaps");
   const tagFilter = useTagFilter();
   const projectScope = useProjectScope(projectId);
+  const recordChips = useRecordFilterChips(tagFilter, projectScope);
   const [limit, setLimit] = useState(PAGE);
   const [view, setView] = useState<MatrixView | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -107,23 +110,44 @@ export function MatrixViewer({
     key: format, label: REPORT_FORMAT[format].label, title: REPORT_FORMAT[format].title, group: "Download",
     onSelect: () => void download(format), disabled: downloading,
   }));
+  const filterChips: ActiveFilter[] = [
+    ...(layout === "grid" ? [{ key: "layout", label: `Layout: ${MATRIX_LAYOUT_LABEL.grid}`, onRemove: () => setLayout("") }] : []),
+    ...(gapsOnly ? [{ key: "gaps", label: "Gaps only", onRemove: () => setGapsOnly(false) }] : []),
+    ...recordChips,
+  ];
+  function clearFilters() {
+    setLayout("");
+    setGapsOnly(false);
+    tagFilter.setTags([]);
+    tagFilter.setComponents([]);
+    tagFilter.setCategories([]);
+    tagFilter.setReferenceSystems([]);
+    tagFilter.setReferenceKey("");
+    tagFilter.setRecordFilters([]);
+    projectScope.setScope("this");
+  }
   const total = view?.total_rows ?? 0;
   const shown = view?.rows.length ?? 0;
 
   return (
     <div className="stack">
-      <FilterPanel sectionKey="traceability.matrix" layout="top">
-        {gridAvailable && (
-          <FilterSelect
-            label="Layout" help={MATRIX_HELP.layout} value={layout} options={labelOptions(MATRIX_LAYOUT_LABEL)}
-            onChange={(next) => setLayout(next === "grid" ? "grid" : "chain")}
-          />
+      <FilteredList
+        sectionKey="traceability.matrix" activeFilters={filterChips} onClearFilters={clearFilters}
+        toolbar={<ActionMenu triggerLabel="Matrix actions" items={items} />}
+        filters={(
+          <>
+            {gridAvailable && (
+              <FilterSelect
+                label="Layout" help={MATRIX_HELP.layout} value={layout} options={labelOptions(MATRIX_LAYOUT_LABEL)}
+                onChange={(next) => setLayout(next === "grid" ? "grid" : "chain")}
+              />
+            )}
+            <FilterCheckbox label="Gaps only" help={MATRIX_HELP.gapsOnly} checked={gapsOnly} onChange={setGapsOnly} />
+            <ProjectScopeFilter scope={projectScope} />
+            <TagFilterField projectId={projectId} artefactType={rowType} filter={tagFilter} />
+          </>
         )}
-        <FilterCheckbox label="Gaps only" help={MATRIX_HELP.gapsOnly} checked={gapsOnly} onChange={setGapsOnly} />
-        <ProjectScopeFilter scope={projectScope} />
-        <TagFilterField projectId={projectId} artefactType={rowType} filter={tagFilter} />
-        <ActionMenu triggerLabel="Matrix actions" items={items} />
-      </FilterPanel>
+      >
       {failure && <p role="alert">{failure}</p>}
       {generating && !failure && <Spinner label="Generating the matrix…" />}
       {downloading && <Spinner label="Preparing the download…" />}
@@ -154,6 +178,7 @@ export function MatrixViewer({
       {view && shown < total && limit >= MAX_ROWS && (
         <p className="text-muted">{`The first ${shown} of ${total} rows are shown. Download a file for the whole matrix.`}</p>
       )}
+      </FilteredList>
     </div>
   );
 }

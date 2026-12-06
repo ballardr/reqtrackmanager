@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { apiHeaders, ensureExpanded, installCleanupHook, loginAs, onCleanup, openOrgGroupPanel, PERSONAS, selectOrgAdminGroup } from "./helpers";
+import { apiHeaders, ensureExpanded, installCleanupHook, loginAs, onCleanup, openOrgGroupPage, PERSONAS, selectOrgAdminGroup, chooseDeleteOrgGroup } from "./helpers";
 
 /**
  * Job to be done: an org admin can nest one organisation group inside another (resolved transitively for project
@@ -59,44 +59,43 @@ test.describe("org group nesting", () => {
         await dialog.getByPlaceholder("e.g. Engineering").fill(name);
         await dialog.getByRole("button", { name: "Create" }).click();
         await expect(dialog).not.toBeVisible();
-        // Each group is now a `DirectoryTable` row — its Name cell (a real
-        // `<button>`, `onRowClick`) is visible without opening anything,
-        // proving the group was actually created.
-        await expect(page.getByRole("button", { name })).toBeVisible();
+        // Each group is a `DirectoryTable` row — its Name cell (a link to the group's page) is visible without opening
+        // anything, proving the group was actually created.
+        await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
       }
     });
 
     await test.step("nest the child group inside the parent", async () => {
-      const parentPanel = await openOrgGroupPanel(page, parentName);
+      const parentPanel = await openOrgGroupPage(page, parentName);
       await parentPanel.getByRole("combobox", { name: "Nest a group…" }).selectOption({ label: childName });
       await parentPanel.getByRole("button", { name: "Add the chosen group" }).click();
       await expect(parentPanel.getByText(`${childName} (nested group)`)).toBeVisible();
-      await parentPanel.getByRole("button", { name: "Close" }).click();
+      await parentPanel.getByRole("link", { name: /Groups$/ }).click();
     });
 
     await test.step("attempting the reverse nesting (would create a cycle) shows an error", async () => {
-      const childPanel = await openOrgGroupPanel(page, childName);
+      const childPanel = await openOrgGroupPage(page, childName);
       await childPanel.getByRole("combobox", { name: "Nest a group…" }).selectOption({ label: parentName });
       await childPanel.getByRole("button", { name: "Add the chosen group" }).click();
       await expect(childPanel.getByText(/cycle/i)).toBeVisible();
       await expect(childPanel.getByText(`${parentName} (nested group)`)).toHaveCount(0);
-      await childPanel.getByRole("button", { name: "Close" }).click();
+      await childPanel.getByRole("link", { name: /Groups$/ }).click();
     });
 
     await test.step("remove the nested group", async () => {
-      const parentPanel = await openOrgGroupPanel(page, parentName);
+      const parentPanel = await openOrgGroupPage(page, parentName);
       await parentPanel.getByText(`${childName} (nested group)`).locator("xpath=ancestor::li[1]").getByRole("button").click();
       await expect(parentPanel.getByText(`${childName} (nested group)`)).toHaveCount(0);
-      await parentPanel.getByRole("button", { name: "Close" }).click();
+      await parentPanel.getByRole("link", { name: /Groups$/ }).click();
     });
 
     await test.step("delete both groups (Tier 1 confirmation, toast)", async () => {
       for (const name of [childName, parentName]) {
-        const panel = await openOrgGroupPanel(page, name);
-        await panel.getByRole("button", { name: "Delete group" }).click();
+        const panel = await openOrgGroupPage(page, name);
+        await chooseDeleteOrgGroup(page, panel);
         await page.getByRole("dialog", { name: `Delete "${name}"?` }).getByRole("button", { name: "Delete group" }).click();
         await expect(page.getByText("Group deleted").last()).toBeVisible();
-        await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0);
+        await expect(page.getByRole("link", { name, exact: true })).toHaveCount(0);
       }
     });
   });

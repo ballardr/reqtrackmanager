@@ -16,7 +16,7 @@
  * every cell at the top of its row, for a table whose cells hold several lines each. `fixedWidth` gives a column of controls
  * one width on every row. A column with a `tier` makes the rows two lines high (`directoryLines`): outer cells span both
  * lines, tiered ones sit in pairs, a column drawn `under` another shares that column's cell and has no heading, the header
- * mirrors the rest, and each record is one `<tbody>`; such a table also stacks as cards when its own room is under 49rem. `stackedSort` offers Sort by and Order fields above the table while its rows are
+ * mirrors the rest, and each record is one `<tbody>`; such a table also stacks as cards when its own room is under 49rem (36rem with `compactLines`). `stackedSort` offers Sort by and Order fields above the table while its rows are
  * stacked and the header is hidden. Excluded: a search box (`FilterPanel`'s own), `.side-grid` wrapping, an add slot and
  * any fetch or mutate logic.
  */
@@ -38,6 +38,7 @@ import { ReferencesCell } from "./ReferencesCell";
 import { SortableHeader } from "./SortableHeader";
 import type { SortState } from "./sortState";
 import { StackedSort } from "./StackedSort";
+import { Tooltip } from "./Tooltip";
 
 /** Row selection for a bulk action: a leading column of checkboxes, with a box in the header that selects every row that can be. */
 export interface DirectoryTableSelection<Row> {
@@ -139,11 +140,13 @@ export function DirectoryTable<Row>({
   onLoadMore,
   onRowClick,
   rowHref,
+  rowNotOpenableReason,
   emptyState,
   placements,
   selection,
   rowAccent,
   alignTop = false,
+  compactLines = false,
   stackedSort,
 }: {
   /** Accessible name for the `<table>` itself. */
@@ -171,6 +174,9 @@ export function DirectoryTable<Row>({
   /** Makes the first column's cell a `<Link>` to this href, for a bookmarkable, deep-linkable row. Takes priority
    * over `onRowClick`. */
   rowHref?: (row: Row) => string;
+  /** For a row that cannot be opened although others can: the reason, shown as a tooltip on its name, which is drawn as
+   * plain text instead of a link or button. Return `undefined` for a row that opens. */
+  rowNotOpenableReason?: (row: Row) => string | undefined;
   /** Shown instead of the table when `rows` is empty. The caller decides
    * "nothing here yet" vs. "no results match this search/filter" copy —
    * only it knows whether a filter is currently active. */
@@ -195,6 +201,9 @@ export function DirectoryTable<Row>({
   rowAccent?: string;
   /** Starts every cell at the top of its row (default: centred), where cells of a row differ in height by design. */
   alignTop?: boolean;
+  /** For a two-line table whose fields are short (a role picker, a status, a date): its lines stack as cards under 36rem of
+   * its own room instead of 49rem, so a table in a panel beside a navigation menu keeps its columns. */
+  compactLines?: boolean;
   /** For a table whose list has no Sort by field of its own: Sort by and Order fields shown only while the rows are
    * stacked as cards, over the same `sort`. */
   stackedSort?: {
@@ -261,7 +270,7 @@ export function DirectoryTable<Row>({
   };
 
   const bodyCell = (row: Row, { column, spans, index, under }: LineCell<Row>) => {
-    const content = index === 0 ? renderFirstCell({ row, content: column.render(row), onRowClick, rowHref }) : column.render(row);
+    const content = index === 0 ? renderFirstCell({ row, content: column.render(row), onRowClick, rowHref, notOpenableReason: rowNotOpenableReason?.(row) }) : column.render(row);
     const below = under?.render(row);
     return (
       <td
@@ -311,7 +320,7 @@ export function DirectoryTable<Row>({
   );
 
   return (
-    <div className={tiered ? "stack directory-lines-room" : "stack"}>
+    <div className={tiered ? `stack directory-lines-room${compactLines ? " directory-lines-room--compact" : ""}` : "stack"}>
       {stackedSort && onSort && (
         <StackedSort
           columns={stackedSort.columns ?? columns} explained={columns.filter((c) => !c.under)} sort={sort} onChange={stackedSort.onChange}
@@ -319,7 +328,7 @@ export function DirectoryTable<Row>({
         />
       )}
       <div className={columns.some((c) => c.hideBelow && !c.tier) ? "directory-table-scroll--responsive" : undefined} style={{ overflowX: "auto" }}>
-        <table aria-label={ariaLabel} className={[alignTop || tiered ? "directory-table--top" : "", tiered ? "directory-table--lines" : ""].filter(Boolean).join(" ") || undefined}>
+        <table aria-label={ariaLabel} className={[alignTop || tiered ? "directory-table--top" : "", tiered ? "directory-table--lines" : "", tiered && compactLines ? "directory-table--compact" : ""].filter(Boolean).join(" ") || undefined}>
           <thead>
             <tr>
               {selection && (
@@ -358,18 +367,28 @@ export function DirectoryTable<Row>({
 }
 
 /** The first column's cell content, optionally wrapped in a `<Link>` or `<button>` (`rowHref` wins). Both use the
- * same `.directory-table-row-trigger` styling, so a navigating row and a panel-opening row look identical. */
+ * same `.directory-table-row-trigger` styling, so a navigating row and a panel-opening row look identical; a row with a
+ * not-openable reason is plain text with the reason as a tooltip. */
 function renderFirstCell<Row>({
   row,
   content,
   onRowClick,
   rowHref,
+  notOpenableReason,
 }: {
   row: Row;
   content: ReactNode;
   onRowClick: ((row: Row) => void) | undefined;
   rowHref: ((row: Row) => string) | undefined;
+  notOpenableReason: string | undefined;
 }): ReactNode {
+  if (notOpenableReason && (rowHref || onRowClick)) {
+    return (
+      <Tooltip label={notOpenableReason} wrap style={{ display: "block", minWidth: 0 }}>
+        <span className="directory-table-row-static" tabIndex={0}>{content}</span>
+      </Tooltip>
+    );
+  }
   if (rowHref) {
     return (
       <Link to={rowHref(row)} className="directory-table-row-trigger">

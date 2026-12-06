@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { installCleanupHook, openOrgGroupPanel, selectOrgAdminGroup } from "../../e2e-workflows/helpers";
+import { installCleanupHook, openOrgGroupPage, selectOrgAdminGroup, chooseDeleteOrgGroup } from "../../e2e-workflows/helpers";
 import { API_BASE_URL, setUpOrg } from "./helpers";
 
 // Deletes this file's disposable orgs after each test (see deleteOrgOnCleanup).
@@ -72,8 +72,8 @@ test.describe("Stakeholders & Personas: groups as owners", () => {
     // --- Deleting the org group is blocked while it owns records; hand them to the admin.
     await page.goto(`/orgs/${org.id}/admin`);
     await selectOrgAdminGroup(page, "Groups");
-    const panel = await openOrgGroupPanel(page, teamName);
-    await panel.getByRole("button", { name: "Delete group" }).click();
+    const panel = await openOrgGroupPage(page, teamName);
+    await chooseDeleteOrgGroup(page, panel);
     await page.getByRole("dialog", { name: `Delete "${teamName}"?` }).getByRole("button", { name: "Delete group" }).click();
 
     const inUse = page.getByRole("dialog", { name: `Delete “${teamName}”?` });

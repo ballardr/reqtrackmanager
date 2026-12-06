@@ -1,6 +1,8 @@
 import { useMutation } from "../hooks/useMutation";
 import { useOrgDelegate } from "../hooks/useOrgDelegate";
 import { useOptionalColumns } from "../hooks/useOptionalColumns";
+import { useGroupMembers } from "../hooks/useGroupMembers";
+import { useUnfilteredTotal } from "../hooks/useUnfilteredTotal";
 import { useTableSort } from "../hooks/useTableSort";
 import { instantOf, type SortValue } from "../utils/sortRows";
 import { usePlatformBranding } from "../hooks/usePlatformBranding";
@@ -8,8 +10,8 @@ import { ImportWarnings } from "../components/ImportWarnings";
 import { UploadsDisabledPrompt } from "../components/UploadsDisabledPrompt";
 import { uploadsDisabledInfo, type UploadsDisabledInfo } from "../utils/uploadsDisabled";
 import { Download, Eye, KeyRound, Lock, Pencil, Plus, Send, Trash2, Unlock, Upload } from "lucide-react";
-import { useEffect, useRef, useState, type ComponentProps } from "react";
-import { Link, Navigate, useParams } from "react-router-dom";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 
 import { ApiError, api, fileUrl } from "../api/client";
 import { useAuth } from "../context/AuthContext";
@@ -59,7 +61,6 @@ import {
 } from "../api/types";
 import { ActionMenu } from "../components/ActionMenu";
 import { Tooltip } from "../components/Tooltip";
-import { AddToGroupControl } from "../components/AddToGroupControl";
 import { CollapsibleSection } from "../components/CollapsibleSection";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ModuleSwitchOffDialog } from "../components/ModuleUseWarning";
@@ -74,7 +75,8 @@ import { DirectoryTable } from "../components/DirectoryTable";
 import { EntitySwitcher } from "../components/EntitySwitcher";
 import { BackLink } from "../components/BackLink";
 import { PageTitle } from "../components/PageTitle";
-import { FilterCheckbox, FilterPanel } from "../components/FilterPanel";
+import { FilterCheckbox } from "../components/FilterPanel";
+import { FilteredList, type ActiveFilter } from "../components/FilteredList";
 import { FilterSelect } from "../components/FilterSelect";
 import { ImportConflictPanel } from "../components/ImportConflictPanel";
 import { StageWorkflowsPanel } from "../components/StageWorkflowsPanel";
@@ -106,6 +108,7 @@ import { MemberRoleVisibilitySettingsPanel } from "../components/MemberRoleVisib
 import { RequirementAliasSettingsPanel } from "../components/RequirementAliasSettingsPanel";
 import type { ResourceMenuGroupDef } from "../components/ResourceMenu";
 import { ResourceMenu } from "../components/ResourceMenu";
+import { RecordHeader } from "../components/RecordHeader";
 import { SidePanel } from "../components/SidePanel";
 import { orgGroupHistoryAllPath } from "../api/groupHistory";
 import { GroupHistoryPanel } from "../components/GroupHistoryPanel";
@@ -183,21 +186,57 @@ type AdvancedGroup = "email" | "security" | "pats";
 type UsersRow = { kind: "user"; user: OrgUser } | { kind: "invited"; invite: OrgPendingInvite };
 
 /**
- * The organisation Users table with its column chooser: Email and Name are always drawn, Roles, Status, Last login and
- * 2FA are chosen, and the chooser sits above the table. It is its own component so the choice hook is not
- * called after `OrgAdminPage`'s early returns.
+ * The organisation Users list: the shared filter layout (`FilteredList`) around the table, with the table's column chooser
+ * and the Add menu in the list's controls. It is its own component so the column choice hook is not called after
+ * `OrgAdminPage`'s early returns.
  *
  * @param columns Every column of the table, with the optional ones marked.
+ * @param filtered The search, filters and chips (`FilteredList` props other than the list and its controls).
+ * @param narrowed Whether a search or filter is in use, so the unfiltered count can be kept for the result count.
+ * @param addMenu The Add menu, placed with the other controls.
  * @param table The remaining `DirectoryTable` props (rows, sort, paging).
- * @returns The chooser row and the table.
+ * @returns The filters, the controls and the table.
  */
-function OrgUsersTable({ columns, ...table }: { columns: DirectoryColumn<UsersRow>[] } & Omit<ComponentProps<typeof DirectoryTable<UsersRow>>, "columns">) {
+function OrgUsersList({
+  columns, filtered, narrowed, addMenu, ...table
+}: {
+  columns: DirectoryColumn<UsersRow>[];
+  filtered: Omit<ComponentProps<typeof FilteredList>, "children" | "toolbar" | "total" | "matching">;
+  narrowed: boolean;
+  addMenu: ReactNode;
+} & Omit<ComponentProps<typeof DirectoryTable<UsersRow>>, "columns">) {
   const shown = useOptionalColumns("org_users", columns);
+  const matching = table.total ?? table.rows.length;
+  const total = useUnfilteredTotal(matching, narrowed);
   return (
-    <>
-      {shown.chooser && <div className="row" style={{ justifyContent: "flex-end" }}>{shown.chooser}</div>}
-      <DirectoryTable {...table} columns={shown.columns} />
-    </>
+    <FilteredList {...filtered} total={total} matching={matching} toolbar={<>{shown.chooser}{addMenu}</>}>
+      <DirectoryTable {...table} columns={shown.columns} compactLines />
+    </FilteredList>
+  );
+}
+
+/**
+ * The organisation Groups list: the shared filter layout around the table, with the Add button in the list's controls.
+ *
+ * @param filtered The search (`FilteredList` props other than the list and its controls).
+ * @param narrowed Whether a search is in use, so the unfiltered count can be kept for the result count.
+ * @param addButton The New group button.
+ * @param table The `DirectoryTable` props.
+ * @returns The toolbar and the table.
+ */
+function OrgGroupsList({
+  filtered, narrowed, addButton, ...table
+}: {
+  filtered: Omit<ComponentProps<typeof FilteredList>, "children" | "toolbar" | "total" | "matching">;
+  narrowed: boolean;
+  addButton: ReactNode;
+} & ComponentProps<typeof DirectoryTable<OrgGroup>>) {
+  const matching = table.total ?? table.rows.length;
+  const total = useUnfilteredTotal(matching, narrowed);
+  return (
+    <FilteredList {...filtered} total={total} matching={matching} toolbar={addButton}>
+      <DirectoryTable {...table} />
+    </FilteredList>
   );
 }
 
@@ -242,6 +281,7 @@ export function OrgAdminPage() {
   const run = useMutation();
   const strings = useStrings();
   const { orgId, group: groupParam, section: sectionParam } = useParams<{ orgId: string; group?: string; section?: string }>();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const { showToast } = useToast();
   const orgLabel = useOrgLabel();
@@ -282,12 +322,11 @@ export function OrgAdminPage() {
   // Every organisation group by id/name, unpaginated and ignoring `groupSearch`: nested-group name resolution and the "add nested group"
   // dropdown must offer every group whatever the paginated `groups` list shows.
   const [allGroups, setAllGroups] = useState<OrgGroup[]>([]);
-  // Org Groups `DirectoryTable` with a per-row `SidePanel`, the shape Project Groups use. `list_org_groups` pages via `limit`/`offset`, so Name
+  // Org Groups `DirectoryTable`; a row opens the group's own page (`/admin/groups/{id}`). `list_org_groups` pages via `limit`/`offset`, so Name
   // sort is a backend `sort`/`order` refetch, as in Org Users, not a client sort of the loaded page (style guide "Pattern: sortable
   // column header"); Members orders by the user-member count.
   type OrgGroupSortKey = "name" | "members";
   const [groupSort, setGroupSort] = useState<SortState<OrgGroupSortKey> | null>(null);
-  const [openOrgGroupId, setOpenOrgGroupId] = useState<string | null>(null);
   // Organisation group pending deletion in its Tier 1 `ConfirmDialog`, or null.
   const [deletingOrgGroupId, setDeletingOrgGroupId] = useState<string | null>(null);
   const [inUseOrgGroup, setInUseOrgGroup] = useState<{ id: string; usage: PrincipalUsage } | null>(null);
@@ -664,6 +703,23 @@ export function OrgAdminPage() {
     setUserFilterArchived(merged.archived);
     setUserRoleFilter(merged.role);
     loadUsers(merged, userSearch, 0, false);
+  }
+
+  /** The Users filters that differ from their defaults, one chip each. */
+  const userFiltersActive: ActiveFilter[] = [
+    ...(userRoleFilter ? [{ key: "role", label: `${strings.orgAdmin.orgRole(orgLabelCap)}: ${ORG_ROLE_LABEL[userRoleFilter]}`, onRemove: () => applyUserFilters({ role: "" }) }] : []),
+    ...(userFilterStale ? [{ key: "stale", label: strings.orgAdmin.filterStale, onRemove: () => applyUserFilters({ stale: false }) }] : []),
+    ...(userFilterNo2fa ? [{ key: "no2fa", label: strings.orgAdmin.filterNo2fa, onRemove: () => applyUserFilters({ no2fa: false }) }] : []),
+    ...(userFilterNoAccess ? [{ key: "noAccess", label: strings.orgAdmin.filterNoProjectAccess, onRemove: () => applyUserFilters({ noAccess: false }) }] : []),
+    ...(userFilterService ? [{ key: "service", label: strings.orgAdmin.filterServiceUsers, onRemove: () => applyUserFilters({ service: false }) }] : []),
+    ...(userFilterArchived ? [{ key: "archived", label: strings.orgAdmin.filterIncludeArchived, onRemove: () => applyUserFilters({ archived: false }) }] : []),
+    ...(showInvitedUsers ? [] : [{ key: "invited", label: strings.orgAdmin.filterInvitedHidden, onRemove: () => setShowInvitedUsers(true) }]),
+  ];
+
+  /** Returns every Users filter to its default in one reload. */
+  function clearUserFilters() {
+    applyUserFilters({ stale: false, no2fa: false, noAccess: false, service: false, archived: false, role: "" });
+    setShowInvitedUsers(true);
   }
 
   function handleUserSearchChange(value: string) {
@@ -1314,7 +1370,7 @@ export function OrgAdminPage() {
       await api.delete(`/api/v1/orgs/${orgId}/groups/${groupId}${suffix}`);
       setDeletingOrgGroupId(null);
       setInUseOrgGroup(null);
-      if (openOrgGroupId === groupId) setOpenOrgGroupId(null);
+      if (sectionParam === groupId) navigate(`/orgs/${orgId}/admin/groups`);
       showToast(strings.admin.groupDeleted);
       reload();
     } catch (err) {
@@ -1600,6 +1656,15 @@ export function OrgAdminPage() {
     setImportMergeError(null);
   }
 
+  // The open group page's members are read from the group's own endpoint: the paged people list above never holds every member.
+  const openOrgGroup = groupParam === "groups" && sectionParam
+    ? (allGroups.find((x) => x.id === sectionParam) ?? groups.find((x) => x.id === sectionParam))
+    : undefined;
+  const openGroupMembers = useGroupMembers(
+    openOrgGroup && orgId ? { kind: "org_group", organizationId: orgId, groupId: openOrgGroup.id } : null,
+    openOrgGroup ? `${openOrgGroup.member_user_ids.join(",")}|${openOrgGroup.member_org_group_ids.join(",")}` : "",
+  );
+
   const orgIsDisabled = loadError?.toLowerCase().includes("disabled") ?? false;
 
   if (loadError && orgIsDisabled && user?.is_server_admin) {
@@ -1760,17 +1825,8 @@ export function OrgAdminPage() {
   }
   const usersColumns: DirectoryColumn<UsersRow>[] = [
     {
-      key: "email", label: strings.orgAdmin.email, sortable: true,
-      render: (row) => {
-        if (row.kind === "invited") return row.invite.email;
-        // A service user with no address of its own has only a generated one, which is never shown.
-        if (row.user.has_deliverable_email === false) return <span className="text-muted">—</span>;
-        return row.user.email;
-      },
-    },
-    {
       // For an invited row there is no display name yet (the invitee sets it at signup), so this shows who sent the invite.
-      key: "display_name", label: strings.orgAdmin.name, sortable: true,
+      key: "display_name", label: strings.orgAdmin.name, sortable: true, minWidth: "8rem",
       render: (row) =>
         row.kind === "user" ? (
           <OrgUserNameCell user={row.user} onOpenServiceUser={serviceUserDialogs.openDetail} />
@@ -1779,12 +1835,21 @@ export function OrgAdminPage() {
         ),
     },
     {
-      key: "handle", label: strings.handles.columnHandle, sortable: true, optional: true,
+      key: "email", label: strings.orgAdmin.email, sortable: true, minWidth: "7rem",
+      render: (row) => {
+        if (row.kind === "invited") return <CellText lines={2}>{row.invite.email}</CellText>;
+        // A service user with no address of its own has only a generated one, which is never shown.
+        if (row.user.has_deliverable_email === false) return <span className="text-muted">—</span>;
+        return <CellText lines={2}>{row.user.email}</CellText>;
+      },
+    },
+    {
+      key: "handle", label: strings.handles.columnHandle, sortable: true, optional: true, tier: { slot: 0, line: "lower" },
       render: (row) =>
         row.kind === "user" && row.user.handle ? <CellText lines={2}>{`@${row.user.handle}`}</CellText> : <span className="text-muted">—</span>,
     },
     {
-      key: "roles", label: strings.orgAdmin.roles, sortable: true, optional: true,
+      key: "roles", label: strings.orgAdmin.roles, sortable: true, optional: true, tier: { slot: 0, line: "upper" }, fixedWidth: "11rem",
       render: (row) => {
         if (row.kind === "invited") return <span className="text-muted">—</span>;
         const u = row.user;
@@ -1851,7 +1916,7 @@ export function OrgAdminPage() {
       },
     },
     {
-      key: "status", label: strings.orgAdmin.status, sortable: true, optional: true,
+      key: "status", label: strings.orgAdmin.status, sortable: true, optional: true, tier: { slot: 1, line: "upper" },
       render: (row) => {
         if (row.kind === "invited") {
           const invite = row.invite;
@@ -1878,7 +1943,7 @@ export function OrgAdminPage() {
     },
     {
       // For an invited row this shows when the invite was sent, since there is no last login yet.
-      key: "last_login_at", label: strings.orgAdmin.lastLogin, sortable: true, optional: true,
+      key: "last_login_at", label: strings.orgAdmin.lastLogin, sortable: true, optional: true, tier: { slot: 1, line: "lower" },
       render: (row) => {
         if (row.kind === "invited") {
           return (
@@ -1893,7 +1958,7 @@ export function OrgAdminPage() {
       },
     },
     {
-      key: "2fa", label: strings.orgAdmin.twoFactor, sortable: true, optional: true,
+      key: "2fa", label: strings.orgAdmin.twoFactor, sortable: true, optional: true, tier: { slot: 2, line: "upper" },
       render: (row) =>
         row.kind === "invited"
           ? ""
@@ -1902,8 +1967,8 @@ export function OrgAdminPage() {
             : row.user.is_2fa_enabled ? strings.common.yes : strings.common.no,
     },
     {
-      // Users table Actions column (docs/decisions.md): one `ActionMenu` (View access, lock/unlock display name, "Remove from {org}"). "Add to group" is
-      // a separate small control beside it because `AddToGroupControl` needs its own anchored `Popover`, which a single-`onSelect` menu item cannot host.
+      // Users table Actions column (docs/decisions.md): one `ActionMenu` (View access, lock/unlock display name, "Remove from {org}"). Group
+      // membership is managed from the group's own page, not from a user's row.
       key: "actions", label: "",
       render: (row) => {
         if (row.kind === "invited") return null;
@@ -1938,7 +2003,6 @@ export function OrgAdminPage() {
                     ]),
               ]}
             />
-            <AddToGroupControl user={u} groups={allGroups} onAdd={(groupId, userId) => run(() => addGroupMember(groupId, userId), "add", "group member")} />
           </div>
         );
       },
@@ -2055,17 +2119,15 @@ export function OrgAdminPage() {
         {activeGroup === "users" && (
           <div className="stack">
             <CollapsibleSection sectionKey="orgAdmin.users" collapsible={false} title={strings.orgAdmin.users(orgLabelCap)}>
-              <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "var(--space-3)" }}>
-                <AddUserMenu onInvite={() => setInviteUserModalOpen(true)} onNewUser={() => setNewUserModalOpen(true)} onNewServiceUser={serviceUserDialogs.openCreate} />
-                {advanced?.auto_accept_email_domain && (
-                  <button
-                    className={`btn${outsideDomainUsers !== null ? " btn-primary" : ""}`}
-                    onClick={toggleOutsideDomainUsers}
-                  >
-                    {strings.orgAdmin.showOutsideDomainUsers}
-                  </button>
-                )}
-              </div>
+              {advanced?.auto_accept_email_domain && (
+                <button
+                  className={`btn${outsideDomainUsers !== null ? " btn-primary" : ""}`}
+                  style={{ alignSelf: "flex-start" }}
+                  onClick={toggleOutsideDomainUsers}
+                >
+                  {strings.orgAdmin.showOutsideDomainUsers}
+                </button>
+              )}
               <InlineMessage>{outsideDomainError}</InlineMessage>
               {outsideDomainUsers !== null && (
                 <div className="card stack">
@@ -2087,69 +2149,48 @@ export function OrgAdminPage() {
                 </div>
               )}
 
-              {/* Shared `DirectoryTable` with `FilterPanel` as a full-width bar above the table (`layout="top"`) instead of the standard `.side-grid`
-                  layout (docs/ux-style-guide.md "Pattern: filter panel placement — side vs. top"): the 6 columns (Email, Name, Role, Last login,
-                  2FA, Actions) are too wide for a 240px side sidebar. */}
-              <div className="stack">
-                <FilterPanel
-                  layout="top"
-                  sectionKey="orgAdminUsersFilters"
-                  search={userSearch}
-                  onSearchChange={handleUserSearchChange}
-                  searchPlaceholder={strings.orgAdmin.searchUsers}
-                >
-                  {/* `strings.orgAdmin.orgRole` is deliberately distinct from the "New user" modal's "Role" label: the modal renders through a portal while this
-                      page stays mounted, so an unscoped `getByLabel("Role")` would be ambiguous. */}
-                  <FilterSelect
-                    label={strings.orgAdmin.orgRole(orgLabelCap)}
-                    value={userRoleFilter}
-                    onChange={(v) => applyUserFilters({ role: v })}
-                    allLabel={strings.orgAdmin.allRoles}
-                    options={[{ value: "member", label: ORG_ROLE_LABEL.member }, { value: "project_creator", label: ORG_ROLE_LABEL.project_creator }, { value: "org_admin", label: ORG_ROLE_LABEL.org_admin }]}
-                  />
-                  <FilterCheckbox
-                    label={strings.orgAdmin.filterStale}
-                    checked={userFilterStale}
-                    onChange={(checked) => applyUserFilters({ stale: checked })}
-                  />
-                  <FilterCheckbox
-                    label={strings.orgAdmin.filterNo2fa}
-                    checked={userFilterNo2fa}
-                    onChange={(checked) => applyUserFilters({ no2fa: checked })}
-                  />
-                  <FilterCheckbox
-                    label={strings.orgAdmin.filterNoProjectAccess}
-                    checked={userFilterNoAccess}
-                    onChange={(checked) => applyUserFilters({ noAccess: checked })}
-                  />
-                  <FilterCheckbox
-                    label={strings.orgAdmin.filterServiceUsers}
-                    checked={userFilterService}
-                    onChange={(checked) => applyUserFilters({ service: checked })}
-                  />
-                  <FilterCheckbox
-                    label={strings.orgAdmin.filterIncludeArchived}
-                    checked={userFilterArchived}
-                    onChange={(checked) => applyUserFilters({ archived: checked })}
-                  />
-                  <FilterCheckbox
-                    label={strings.orgAdmin.filterShowInvited}
-                    checked={showInvitedUsers}
-                    onChange={setShowInvitedUsers}
-                  />
-                </FilterPanel>
-                <OrgUsersTable
-                  ariaLabel={strings.orgAdmin.users(orgLabelCap)}
-                  columns={usersColumns}
-                  rows={usersRows}
-                  rowKey={(row) => (row.kind === "user" ? `user-${row.user.user_id}` : `invited-${row.invite.id}`)}
-                  sort={userSort}
-                  onSort={(key) => applyUserSort(key as OrgUserSortKey)}
-                  total={usersTotal + filteredOrgInvites.length}
-                  onLoadMore={() => loadUsers(currentUserFilters(), userSearch, users.length, true)}
-                  emptyState={<p className="text-muted">{strings.orgAdmin.noUsersFound}</p>}
-                />
-              </div>
+              {/* `FilteredList`: the filters are a side card when the list has room and a toolbar with a Filters popover when it has not
+                  (docs/ux-style-guide.md "Pattern: filter panel placement"). */}
+              <OrgUsersList
+                ariaLabel={strings.orgAdmin.users(orgLabelCap)}
+                columns={usersColumns}
+                rows={usersRows}
+                rowKey={(row) => (row.kind === "user" ? `user-${row.user.user_id}` : `invited-${row.invite.id}`)}
+                sort={userSort}
+                onSort={(key) => applyUserSort(key as OrgUserSortKey)}
+                total={usersTotal + filteredOrgInvites.length}
+                onLoadMore={() => loadUsers(currentUserFilters(), userSearch, users.length, true)}
+                emptyState={<p className="text-muted">{strings.orgAdmin.noUsersFound}</p>}
+                narrowed={userSearch !== "" || userFiltersActive.some((filter) => filter.key !== "invited")}
+                addMenu={<AddUserMenu onInvite={() => setInviteUserModalOpen(true)} onNewUser={() => setNewUserModalOpen(true)} onNewServiceUser={serviceUserDialogs.openCreate} />}
+                filtered={{
+                  sectionKey: "orgAdminUsersFilters",
+                  search: userSearch,
+                  onSearchChange: handleUserSearchChange,
+                  searchPlaceholder: strings.orgAdmin.searchUsers,
+                  activeFilters: userFiltersActive,
+                  onClearFilters: clearUserFilters,
+                  // `strings.orgAdmin.orgRole` is deliberately distinct from the "New user" modal's "Role" label: the modal renders through a portal while this
+                  // page stays mounted, so an unscoped `getByLabel("Role")` would be ambiguous.
+                  filters: (
+                    <>
+                      <FilterSelect
+                        label={strings.orgAdmin.orgRole(orgLabelCap)}
+                        value={userRoleFilter}
+                        onChange={(v) => applyUserFilters({ role: v })}
+                        allLabel={strings.orgAdmin.allRoles}
+                        options={[{ value: "member", label: ORG_ROLE_LABEL.member }, { value: "project_creator", label: ORG_ROLE_LABEL.project_creator }, { value: "org_admin", label: ORG_ROLE_LABEL.org_admin }]}
+                      />
+                      <FilterCheckbox label={strings.orgAdmin.filterStale} checked={userFilterStale} onChange={(checked) => applyUserFilters({ stale: checked })} />
+                      <FilterCheckbox label={strings.orgAdmin.filterNo2fa} checked={userFilterNo2fa} onChange={(checked) => applyUserFilters({ no2fa: checked })} />
+                      <FilterCheckbox label={strings.orgAdmin.filterNoProjectAccess} checked={userFilterNoAccess} onChange={(checked) => applyUserFilters({ noAccess: checked })} />
+                      <FilterCheckbox label={strings.orgAdmin.filterServiceUsers} checked={userFilterService} onChange={(checked) => applyUserFilters({ service: checked })} />
+                      <FilterCheckbox label={strings.orgAdmin.filterIncludeArchived} checked={userFilterArchived} onChange={(checked) => applyUserFilters({ archived: checked })} />
+                      <FilterCheckbox label={strings.orgAdmin.filterShowInvited} checked={showInvitedUsers} onChange={setShowInvitedUsers} />
+                    </>
+                  ),
+                }}
+              />
             </CollapsibleSection>
 
             {newUserModalOpen && (
@@ -2259,80 +2300,18 @@ export function OrgAdminPage() {
 
         {activeGroup === "groups" && (
           <div className="stack">
-            <CollapsibleSection sectionKey="orgAdmin.groups" collapsible={false} title={strings.orgAdmin.groups(orgLabelCap)}>
-              {orgId && <DuplicateGroupNamesNotice organizationId={orgId} />}
-              <button
-                className="btn btn-primary"
-                style={{ alignSelf: "flex-start" }}
-                onClick={() => setNewGroupModalOpen(true)}
-              >
-                <Plus /> {strings.orgAdmin.newGroup}
-              </button>
-              {newGroupModalOpen && (
-                // Style guide "Pattern: modal dialog for entity create/rename": a new entity opens in a Modal; the Popover-vs-Modal decision tree
-                // reserves Popover for a quick action on something that exists.
-                <Modal title={strings.orgAdmin.newGroup} onClose={() => setNewGroupModalOpen(false)}>
-                  <TextField helpNotNeeded required
-                    label={strings.admin.name}
-                    value={newGroupName}
-                    onChange={setNewGroupName}
-                    placeholder={strings.orgAdmin.groupNamePlaceholder}
-                    inputProps={{ autoFocus: true, onKeyDown: (e) => {
-                        if (e.key === "Enter" && newGroupName) createGroup();
-                      } }}
-                  />
-                  <FormActions
-                    onCancel={() => setNewGroupModalOpen(false)}
-                    onSave={createGroup}
-                    saveLabel={strings.common.create}
-                    saveDisabled={!newGroupName}
-                  />
-                </Modal>
-              )}
-
-              {/* `FilterPanel` as a full-width bar above the table, like Users: search is its only control, so a side
-                  column would waste the width (style guide "Pattern: filter panel placement — side vs. top"). Each
-                  row opens a `SidePanel` ("Pattern: entity detail panel"). */}
-              <div className="stack">
-                <FilterPanel
-                  layout="top"
-                  sectionKey="orgAdminGroupsFilters"
-                  search={groupSearch}
-                  onSearchChange={handleGroupSearchChange}
-                  searchPlaceholder={strings.orgAdmin.searchGroups}
-                >
-                  {null}
-                </FilterPanel>
-                <DirectoryTable
-                  ariaLabel={strings.orgAdmin.groups(orgLabelCap)}
-                  columns={orgGroupColumns}
-                  rows={groups}
-                  rowKey={(row) => row.id}
-                  sort={groupSort}
-                  onSort={(key) => applyGroupSort(key as OrgGroupSortKey)}
-                  total={groupsTotal}
-                  onLoadMore={() => loadGroups(groupSearch, groups.length, true)}
-                  onRowClick={(row) => setOpenOrgGroupId(row.id)}
-                  emptyState={<p className="text-muted">{strings.orgAdmin.noGroupsFound}</p>}
-                />
-              </div>
-            </CollapsibleSection>
-
-            {orgId && (
-              <CollapsibleSection
-                sectionKey="orgAdmin.groupHistory" defaultCollapsed title={strings.groupHistory.organizationHeading}
-                help={strings.groupHistory.organizationHeadingHelp}
-              >
-                <GroupHistoryPanel basePath={orgGroupHistoryAllPath(orgId)} organizationId={orgId} showGroup />
-              </CollapsibleSection>
-            )}
-
-            {openOrgGroupId && (() => {
-              const g = groups.find((x) => x.id === openOrgGroupId);
-              if (!g) return null;
-              const memberIds = new Set(g.member_user_ids);
-              const members = users.filter((u) => memberIds.has(u.user_id));
-              const nonMembers = users.filter((u) => !memberIds.has(u.user_id));
+            {sectionParam ? (
+            (() => {
+              const g = allGroups.find((x) => x.id === sectionParam) ?? groups.find((x) => x.id === sectionParam);
+              if (!g) {
+                return (
+                  <div className="stack">
+                    <BackLink to={`${adminBasePath}/groups`} label={strings.orgAdmin.groupGroups} />
+                    <p className="text-muted">{strings.orgAdmin.groupNotFound}</p>
+                  </div>
+                );
+              }
+              const members = openGroupMembers.filter((m) => m.type === "user");
               const nestedGroupIds = new Set(g.member_org_group_ids);
               // Resolved against `allGroups` (every group, unpaginated), not the paginated/searched `groups`: a nested group's name, or a candidate to
               // nest, can fall outside the page or search the Groups list shows.
@@ -2342,13 +2321,20 @@ export function OrgAdminPage() {
               const ssoConfigured = !!(ssoConfig?.oidc_issuer_url && ssoConfig?.oidc_client_id);
               const syncEnabled = syncEnabledEdits[g.id] ?? g.idp_synced_group_name != null;
               return (
-                <SidePanel title={strings.orgAdmin.groupDetails(g.name)} onClose={() => setOpenOrgGroupId(null)}>
-                  <div className="stack">
+                <section className="stack" aria-label={strings.orgAdmin.groupDetails(g.name)}>
+                  <RecordHeader
+                    recordLabel={strings.orgAdmin.groupRecordLabel}
+                    title={g.name}
+                    headingLevel="h2"
+                    back={{ to: `${adminBasePath}/groups`, label: strings.orgAdmin.groupGroups }}
+                    actions={[{ label: strings.admin.deleteGroup, icon: <Trash2 size={14} />, onSelect: () => setDeletingOrgGroupId(g.id) }]}
+                  />
+                  <div className="card stack">
                     <GroupMembersEditor
-                      users={members.map((u) => ({ id: u.user_id, label: u.display_name, detail: u.email }))}
+                      users={members.map((m) => ({ id: m.id, label: m.label, detail: m.handle ? `@${m.handle}` : null }))}
                       nestedGroups={nestedGroups.map((og) => ({ id: og.id, label: strings.orgAdmin.nestedGroupLabel(og.name) }))}
                       usersLocked={g.idp_synced_group_name != null}
-                      userSearch={{ candidates: nonMembers }}
+                      userSearch={{ candidates: [], organizationId: orgId }}
                       onAddUser={(userId) => void run(() => addGroupMember(g.id, userId), "add", "group member")}
                       onRemoveUser={(userId) => void removeGroupMember(g.id, userId)}
                       groupCandidates={nestableGroups.map((og) => ({ id: og.id, label: og.name }))}
@@ -2418,17 +2404,74 @@ export function OrgAdminPage() {
                     ) : (
                       <span className="text-muted" style={{ fontSize: "0.8rem" }}>{strings.orgAdmin.ssoNotConfiguredHint(orgLabel)}</span>
                     )}
-                    <button
-                      className="btn btn-danger"
-                      style={{ alignSelf: "flex-start" }}
-                      onClick={() => setDeletingOrgGroupId(g.id)}
-                    >
-                      <Trash2 /> {strings.admin.deleteGroup}
-                    </button>
                   </div>
-                </SidePanel>
+                </section>
               );
-            })()}
+            })()
+            ) : (
+              <>
+            <CollapsibleSection sectionKey="orgAdmin.groups" collapsible={false} title={strings.orgAdmin.groups(orgLabelCap)}>
+              {orgId && <DuplicateGroupNamesNotice organizationId={orgId} />}
+              {newGroupModalOpen && (
+                // Style guide "Pattern: modal dialog for entity create/rename": a new entity opens in a Modal; the Popover-vs-Modal decision tree
+                // reserves Popover for a quick action on something that exists.
+                <Modal title={strings.orgAdmin.newGroup} onClose={() => setNewGroupModalOpen(false)}>
+                  <TextField helpNotNeeded required
+                    label={strings.admin.name}
+                    value={newGroupName}
+                    onChange={setNewGroupName}
+                    placeholder={strings.orgAdmin.groupNamePlaceholder}
+                    inputProps={{ autoFocus: true, onKeyDown: (e) => {
+                        if (e.key === "Enter" && newGroupName) createGroup();
+                      } }}
+                  />
+                  <FormActions
+                    onCancel={() => setNewGroupModalOpen(false)}
+                    onSave={createGroup}
+                    saveLabel={strings.common.create}
+                    saveDisabled={!newGroupName}
+                  />
+                </Modal>
+              )}
+
+              {/* Search is the list's only filter, so `FilteredList` draws a toolbar at every width (style guide "Pattern: filter panel
+                  placement"). Each row opens the group's page. */}
+              <OrgGroupsList
+                filtered={{
+                  sectionKey: "orgAdminGroupsFilters",
+                  search: groupSearch,
+                  onSearchChange: handleGroupSearchChange,
+                  searchPlaceholder: strings.orgAdmin.searchGroups,
+                }}
+                narrowed={groupSearch !== ""}
+                addButton={(
+                  <button className="btn btn-primary" onClick={() => setNewGroupModalOpen(true)}>
+                    <Plus /> {strings.orgAdmin.newGroup}
+                  </button>
+                )}
+                ariaLabel={strings.orgAdmin.groups(orgLabelCap)}
+                columns={orgGroupColumns}
+                rows={groups}
+                rowKey={(row) => row.id}
+                sort={groupSort}
+                onSort={(key) => applyGroupSort(key as OrgGroupSortKey)}
+                total={groupsTotal}
+                onLoadMore={() => loadGroups(groupSearch, groups.length, true)}
+                rowHref={(row) => `${adminBasePath}/groups/${row.id}`}
+                emptyState={<p className="text-muted">{strings.orgAdmin.noGroupsFound}</p>}
+              />
+            </CollapsibleSection>
+
+            {orgId && (
+              <CollapsibleSection
+                sectionKey="orgAdmin.groupHistory" defaultCollapsed title={strings.groupHistory.organizationHeading}
+                help={strings.groupHistory.organizationHeadingHelp}
+              >
+                <GroupHistoryPanel basePath={orgGroupHistoryAllPath(orgId)} organizationId={orgId} showGroup />
+              </CollapsibleSection>
+            )}
+              </>
+            )}
             {deletingOrgGroupId && (
               <ConfirmDialog
                 title={strings.admin.deleteGroupTitle(

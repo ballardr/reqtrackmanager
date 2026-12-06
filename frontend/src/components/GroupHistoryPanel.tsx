@@ -30,11 +30,13 @@ import { periodRange, type PeriodKey } from "../utils/historyPeriod";
 import { Badge } from "./Badge";
 import { CellText } from "./CellText";
 import { DirectoryTable, type DirectoryColumn } from "./DirectoryTable";
-import { FilterField, FilterPanel } from "./FilterPanel";
+import { FilterField } from "./FilterPanel";
+import { FilteredList, type ActiveFilter } from "./FilteredList";
 import { ListExportMenu } from "./ListExportMenu";
 import { LoadFailed } from "./LoadFailed";
 import { MultiSelectDropdown } from "./MultiSelectDropdown";
 import { PeriodFilter } from "./PeriodFilter";
+import { periodFilterChips } from "./periodFilterChips";
 import { PrincipalBadge } from "./PrincipalBadge";
 import { PrincipalListField } from "./PrincipalListField";
 import { Spinner } from "./Spinner";
@@ -201,6 +203,15 @@ export function GroupHistoryPanel({
   const shown = useOptionalColumns(showGroup ? "group_history_all" : "group_history", columns);
 
   const filtered = Boolean(period || kinds.length || people.length);
+  const filterChips: ActiveFilter[] = [
+    ...periodFilterChips(period, () => { setPeriod(""); setSince(""); setUntil(""); }),
+    ...(kinds.length > 0
+      ? [{ key: "kinds", label: `${strings.kind}: ${kinds.map((kind) => strings.kinds[kind]).join(", ")}`, onRemove: () => setKinds([]) }]
+      : []),
+    ...(people.length > 0
+      ? [{ key: "people", label: `${strings.person}: ${people.map((person) => person.label).join(", ")}`, onRemove: () => setPeople([]) }]
+      : []),
+  ];
   function clearFilters() {
     setPeriod("");
     setSince("");
@@ -215,32 +226,40 @@ export function GroupHistoryPanel({
 
   return (
     <div className="stack">
-      <div className="row" style={{ justifyContent: "flex-end" }}>
-        <ListExportMenu
-          label={strings.exportLabel} note={strings.exportNote} kinds={["csv"]}
-          exportFile={() => api.exportFile(basePath, query())}
-        />
-        {shown.chooser}
-      </div>
-      <FilterPanel layout="top" sectionKey={showGroup ? "groupHistoryAllFilters" : "groupHistoryFilters"} total={total} matching={total}>
-        <PeriodFilter period={period} since={since} until={until} onPeriod={setPeriod} onSince={setSince} onUntil={setUntil} />
-        <FilterField label={strings.kind} help={strings.help.kind}>
-          <MultiSelectDropdown
-            triggerLabel={strings.kind} emptyLabel={strings.allKinds} summaryLimit={2}
-            options={KINDS.map((kind) => ({
-              value: kind, label: strings.kinds[kind], optionLabel: strings.kinds[kind], checked: kinds.includes(kind),
-              onToggle: () => setKinds(kinds.includes(kind) ? kinds.filter((k) => k !== kind) : [...kinds, kind]),
-            }))}
-          />
-        </FilterField>
-        <PrincipalListField
-          label={strings.person} ariaLabel={strings.personAriaLabel} help={strings.help.person}
-          values={people} orgUsers={[]} organizationId={organizationId} kinds={PERSON_KINDS}
-          emptyText={strings.personEmpty}
-          onChange={(refs: PrincipalRef[]) => setPeople(refs.map((ref) => people.find((p) => p.id === ref.id)
-            ?? { type: "user", id: ref.id, label: "…", member_count: null, exists: true }))}
-        />
-      </FilterPanel>
+      <FilteredList
+        sectionKey={showGroup ? "groupHistoryAllFilters" : "groupHistoryFilters"} total={total} matching={total}
+        activeFilters={filterChips} onClearFilters={clearFilters}
+        toolbar={(
+          <>
+            <ListExportMenu
+              label={strings.exportLabel} note={strings.exportNote} kinds={["csv"]}
+              exportFile={() => api.exportFile(basePath, query())}
+            />
+            {shown.chooser}
+          </>
+        )}
+        filters={(
+          <>
+            <PeriodFilter period={period} since={since} until={until} onPeriod={setPeriod} onSince={setSince} onUntil={setUntil} />
+            <FilterField label={strings.kind} help={strings.help.kind}>
+              <MultiSelectDropdown
+                triggerLabel={strings.kind} emptyLabel={strings.allKinds} summaryLimit={2}
+                options={KINDS.map((kind) => ({
+                  value: kind, label: strings.kinds[kind], optionLabel: strings.kinds[kind], checked: kinds.includes(kind),
+                  onToggle: () => setKinds(kinds.includes(kind) ? kinds.filter((k) => k !== kind) : [...kinds, kind]),
+                }))}
+              />
+            </FilterField>
+            <PrincipalListField
+              label={strings.person} ariaLabel={strings.personAriaLabel} help={strings.help.person}
+              values={people} orgUsers={[]} organizationId={organizationId} kinds={PERSON_KINDS}
+              emptyText={strings.personEmpty}
+              onChange={(refs: PrincipalRef[]) => setPeople(refs.map((ref) => people.find((p) => p.id === ref.id)
+                ?? { type: "user", id: ref.id, label: "…", member_count: null, exists: true }))}
+            />
+          </>
+        )}
+      >
       {entries === null ? <Spinner /> : (
         <DirectoryTable
           ariaLabel={strings.tableLabel}
@@ -259,6 +278,7 @@ export function GroupHistoryPanel({
           )}
         />
       )}
+      </FilteredList>
     </div>
   );
 }

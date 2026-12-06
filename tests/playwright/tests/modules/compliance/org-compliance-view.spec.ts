@@ -195,7 +195,7 @@ test.describe("Compliance Module: org compliance view + dashboard", () => {
   /**
    * The Outstanding tab has a Standard/Standard version/Sub-section filter set beside the Category/Evidence
    * status pair, and its `FilterPanel` is the right-hand sidebar (`layout="side"`, per the style guide's
-   * placement rule), so `.filter-panel-top` does not render. "Sub-section" means "top-level ancestor
+   * placement rule), so no `FilteredList` bar renders. "Sub-section" means "top-level ancestor
    * requirement" (a standard's hierarchy is `parent_requirement_id`-based; there is no section field), so
    * the fixture creates one top-level requirement with a child, assesses the child non-compliantly, and
    * confirms the *other* top-level requirement as the filter hides it while its real parent keeps it.
@@ -260,9 +260,8 @@ test.describe("Compliance Module: org compliance view + dashboard", () => {
     await openComplianceStatusTab(page, "Outstanding", ORG_NAMES.alpha);
     await expect(page.getByText(childRequirementName)).toBeVisible();
 
-    // 40a: the filter panel is the right-hand sidebar, not a full-width top
-    // bar — `.filter-panel-top` must not render here at all.
-    await expect(page.locator(".filter-panel-top")).toHaveCount(0);
+    // 40a: the filter panel is the right-hand sidebar of the list page layout, not a toolbar above the table.
+    await expect(page.locator("[data-mode]")).toHaveCount(0);
     await expect(page.locator(".list-page__filter")).toBeVisible();
 
     // 40b/40c: filtering by this standard narrows to its own rows and

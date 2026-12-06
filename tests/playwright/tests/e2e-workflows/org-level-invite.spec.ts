@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { deleteOrgOnCleanup, ensureExpanded, installCleanupHook } from "./helpers";
+import { deleteOrgOnCleanup, ensureExpanded, installCleanupHook, withFilters } from "./helpers";
 
 // Deletes this file's disposable orgs after each test (see deleteOrgOnCleanup).
 installCleanupHook();
@@ -236,11 +236,11 @@ test("filtering the Users table by organisation role narrows results", async ({ 
   await expect(page.getByText(creatorEmail)).toBeVisible();
   await expect(page.getByText(memberEmail)).toBeVisible();
 
-  await page.getByRole("combobox", { name: "Organisation role" }).selectOption({ label: "Project creator" });
+  await withFilters(page, () => page.getByRole("combobox", { name: "Organisation role" }).selectOption({ label: "Project creator" }));
   await expect(page.getByText(creatorEmail)).toBeVisible();
   await expect(page.getByText(memberEmail)).toHaveCount(0);
 
-  await page.getByRole("combobox", { name: "Organisation role" }).selectOption({ label: "Member" });
+  await withFilters(page, () => page.getByRole("combobox", { name: "Organisation role" }).selectOption({ label: "Member" }));
   await expect(page.getByText(memberEmail)).toBeVisible();
   await expect(page.getByText(creatorEmail)).toHaveCount(0);
 });

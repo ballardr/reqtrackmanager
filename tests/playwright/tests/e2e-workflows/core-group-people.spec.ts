@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { API_BASE_URL, setUpOrg } from "../modules/stakeholders/helpers";
-import { installCleanupHook, loginAs, logout, openOrgGroupPanel, PASSWORD, selectOrgAdminGroup } from "./helpers";
+import { installCleanupHook, loginAs, logout, openOrgGroupPage, PASSWORD, selectOrgAdminGroup, chooseDeleteOrgGroup } from "./helpers";
 
 // Deletes this file's disposable orgs after each test (see deleteOrgOnCleanup).
 installCleanupHook();
@@ -90,8 +90,8 @@ test.describe("Core records: groups as owners, reviewers, assignees and watchers
     await loginAs(page, `e2e-coregroups-admin-${suffix}@example.com`, PASSWORD);
     await page.goto(`/orgs/${org.id}/admin`);
     await selectOrgAdminGroup(page, "Groups");
-    const panel = await openOrgGroupPanel(page, boardName);
-    await panel.getByRole("button", { name: "Delete group" }).click();
+    const panel = await openOrgGroupPage(page, boardName);
+    await chooseDeleteOrgGroup(page, panel);
     await page.getByRole("dialog", { name: `Delete "${boardName}"?` }).getByRole("button", { name: "Delete group" }).click();
 
     const inUse = page.getByRole("dialog", { name: `Delete “${boardName}”?` });

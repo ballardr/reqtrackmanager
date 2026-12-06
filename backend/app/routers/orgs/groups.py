@@ -24,13 +24,15 @@ from app.schemas.group_manager import (
     GroupManagerOut,
     GroupManagersOut,
     GroupManagerUpdate,
+    ManagedGroupMemberOut,
+    ManagedGroupMemberOut,
     ManagedGroupOut,
 )
 from app.schemas.org import DuplicateGroupNameOut, OrgGroupCreate, OrgGroupMemberAdd, OrgGroupOut, OrgGroupUpdate
 from app.schemas.principal import PrincipalRef, PrincipalUsageOut
 from app.services import group_audit, group_managers, group_membership, org_group_names
 from app.services.group_audit import GroupRef, GroupSource
-from app.services.group_manager_views import managed_groups_out, managers_out
+from app.services.group_manager_views import managed_groups_out, managers_out, members_out
 from app.services.group_membership import Member
 from app.services.lookups import present
 from app.services.managed_grants import requirements_naming_org_group
@@ -420,6 +422,22 @@ def remove_org_group_member(
         source=GroupSource.MANUAL,
     )
     db.commit()
+
+
+@router.get("/{organization_id}/groups/{group_id}/members", response_model=list[ManagedGroupMemberOut])
+def list_org_group_members(
+    organization_id: UUID,
+    group_id: UUID,
+    current_user: User = Depends(require_org_role(OrgRole.ORG_ADMIN, OrgRole.PROJECT_CREATOR, OrgRole.MEMBER)),
+    db: Session = Depends(get_db),
+):
+    """A group's direct members (users and nested groups) with their names, for an administrator or a manager of
+    the group. Members are resolved by id, so a group page names every member however many people the organisation has.
+
+    Raises:
+        HTTPException: 404 if the group isn't in this organisation; 403 for a caller who may not change its members.
+    """
+    return members_out(db, group_managers.load_org_group(db, organization_id, group_id), current_user)
 
 
 @router.get("/{organization_id}/groups/{group_id}/managers", response_model=GroupManagersOut)

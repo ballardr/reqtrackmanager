@@ -2,7 +2,7 @@
  * Module: pages/ManagedGroupsPage.stories
  *
  * Stories for Groups I manage: nobody's groups, an organisation group and a project group listed and sorted, a group
- * opened to add and remove members, a directory group with locked users, a failed load and long names. The calls are
+ * page opened to add and remove members, a directory group with locked users, a failed load and long names. The calls are
  * an in-memory fake, so the stories stay off the network.
  */
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -75,6 +75,7 @@ function fakeApi(groups: ManagedGroup[]): GroupManagersApi {
     add: fn(async () => SELF_MANAGER),
     setMayAppoint: fn(async () => SELF_MANAGER),
     remove: fn(async () => undefined),
+    members: fn(async (scope) => groups.find((g) => g.id === scope.groupId)?.members ?? []),
     addMember: fn(async () => undefined),
     removeMember: fn(async () => undefined),
     managedGroups: fn(async () => ({ organizations: [ORG], groups })),
@@ -104,7 +105,7 @@ function buildOrgUserFor(id: string, name: string) {
 const meta: Meta<typeof ManagedGroupsPage> = {
   title: "Pages/ManagedGroupsPage",
   component: ManagedGroupsPage,
-  decorators: [withToast(), withAuth(ME), withRouter("/my-groups")],
+  decorators: [withToast(), withAuth(ME), withRouter("/my-groups", "/my-groups/:kind?/:groupId?")],
   beforeEach: () => {
     mockDirectory();
   },
@@ -136,13 +137,13 @@ export const OrganisationAndProjectGroups: Story = {
   },
 };
 
-/** Opening a group shows its members and managers; a member is added and another removed. */
+/** Opening a group shows its page with its members and managers; a member is added and another removed. */
 export const OpenGroupAddsAndRemovesMembers: Story = {
   args: { api: fakeApi([ENGINEERING]) },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByText("Engineering"));
-    const panel = await screen.findByRole("dialog", { name: "Engineering details" });
+    const panel = await canvas.findByRole("region", { name: "Engineering details" });
     const inPanel = within(panel);
     await expect(inPanel.getByText("Alex Morgan")).toBeInTheDocument();
     await expect(inPanel.getByText("Contractors (nested group)")).toBeInTheDocument();
@@ -170,12 +171,24 @@ export const OpenGroupAddsAndRemovesMembers: Story = {
   },
 };
 
+/** A group's page names the list it came from and returns to it. */
+export const GroupPageReturnsToTheList: Story = {
+  args: { api: fakeApi([ENGINEERING]) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("link", { name: /Engineering/ }));
+    await expect(await canvas.findByRole("heading", { name: "Engineering" })).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("link", { name: /Groups I manage$/ }));
+    await expect(await canvas.findByRole("table", { name: "Groups I manage" })).toBeInTheDocument();
+  },
+};
+
 /** A project group: another project's members are listed read-only. */
 export const ProjectGroupShowsOtherProjectMembersReadOnly: Story = {
   args: { api: fakeApi([RELEASE_BOARD]) },
   play: async ({ canvasElement }) => {
     await userEvent.click(await within(canvasElement).findByText("Release board"));
-    const panel = within(await screen.findByRole("dialog", { name: "Release board details" }));
+    const panel = within(await within(canvasElement).findByRole("region", { name: "Release board details" }));
     await expect(panel.getByText("Payments's members")).toBeInTheDocument();
     await expect(panel.queryByRole("button", { name: /Remove Payments/ })).not.toBeInTheDocument();
   },
@@ -186,7 +199,7 @@ export const DirectoryGroupLocksUsers: Story = {
   args: { api: fakeApi([DIRECTORY]) },
   play: async ({ canvasElement }) => {
     await userEvent.click(await within(canvasElement).findByText("Directory staff"));
-    const panel = within(await screen.findByRole("dialog", { name: "Directory staff details" }));
+    const panel = within(await within(canvasElement).findByRole("region", { name: "Directory staff details" }));
     await expect(panel.getByText(/come from the organisation's directory/)).toBeInTheDocument();
     await expect(panel.queryByRole("button", { name: "Remove Alex Morgan" })).not.toBeInTheDocument();
     await expect(panel.getByRole("button", { name: "Remove Contractors (nested group)" })).toBeInTheDocument();

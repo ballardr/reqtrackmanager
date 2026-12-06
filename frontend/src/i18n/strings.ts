@@ -813,9 +813,12 @@ const en = {
     // holds the editable users and groups, the effective members and the pending invites.
     membersNav: "Members",
     // "Groups" keeps `groups`/`newGroup`/`searchGroups`/`groupCreated`
-    // above for its own heading/create-modal copy — these are its
-    // SidePanel-specific additions.
+    // above for its own heading/create-modal copy — these are the
+    // group page's additions.
     groupDetails: (name: string) => `${name} details`,
+    groupRecordLabel: "Group",
+    groupNotFound: "This group does not exist or has been deleted.",
+    memberSourceNotOpenable: "This is another project whose members are included in this project. It has no page of its own here; use Remove to stop including its members.",
     groupRoleAtTop: "Group role",
     requiredGroupSource: (names: string) =>
       `Required by ${names}. It cannot be deleted, and the roles it was given cannot be changed, in the {project}.`,
@@ -913,6 +916,8 @@ const en = {
     roleFilterLabel: "Role",
     allRoles: "All roles",
     showInvited: "Show invited",
+    // The chip shown while "Show invited" is off.
+    invitedHidden: "Invited members hidden",
     // Invited-row treatment: a status badge and a Resend button replace the MultiSelectDropdown a member row's Role cell shows.
     invitedSentOn: (date: string) => `Sent ${date}`,
     // Per-row Actions column: `ActionMenu` trigger name and its conditionally offered items (`ProjectMembersTable.tsx` holds
@@ -1328,6 +1333,8 @@ const en = {
     // `DirectoryTable`'s row-detail panel — same "{name} details" shape `admin.groupDetails` already
     // established for Project Groups.
     groupDetails: (name: string) => `${name} details`,
+    groupRecordLabel: "Group",
+    groupNotFound: "This group does not exist or has been deleted.",
     // Column header text for the row-count column both Org and Project
     // Groups tables share — distinct from `admin.memberCount(n)`, which
     // renders the actual "N member(s)" cell content, not the header.
@@ -1349,8 +1356,7 @@ const en = {
     saveIdpSync: "Save sync settings",
     groupSyncUpdated: "Sync settings updated",
     // Users table Actions column (docs/decisions.md): one `ActionMenu` (View access, lock/unlock display name, "Remove from
-    // {org}"). "Add to group" is the separate `AddToGroupControl` beside the menu, because it needs an anchored `Popover`
-    // of its own, not a single `onSelect`.
+    // {org}").
     usersActionsFor: (name: string) => `${name}'s actions`,
     removeFromOrg: (org: string) => `Remove from ${org}`,
     removeFromOrgConfirmTitle: (name: string) => `Remove ${name} from this organisation?`,
@@ -1358,9 +1364,6 @@ const en = {
       `This revokes ${name}'s role(s) and access to every project in this ${org}. They can be re-invited later.`,
     removeFromOrgConfirmButton: "Remove",
     removedFromOrgToast: (name: string) => `Removed ${name} from this organisation.`,
-    addToGroupFor: (name: string) => `Add ${name} to a group`,
-    addToGroupSelectLabel: "Group",
-    addToGroupSelectPlaceholder: "Choose a group…",
     lockDisplayName: "Lock display name",
     unlockDisplayName: "Unlock display name",
     displayNameLockSaved: (name: string, locked: boolean) => `${name}'s display name ${locked ? "locked" : "unlocked"}.`,
@@ -1427,6 +1430,8 @@ const en = {
     // "Show invited": pending, not-yet-accepted invites are a row kind merged into this table; the checkbox hides them and
     // is on by default because they are otherwise invisible.
     filterShowInvited: "Show invited",
+    // The chip shown while "Show invited" is off.
+    filterInvitedHidden: "Invited users hidden",
     lastLogin: "Last login",
     never: "Never",
     twoFactor: "2FA",
@@ -5363,6 +5368,8 @@ const en = {
     scopeOrganisation: (org: string) => `${org} (organisation group)`,
     scopeProject: (project: string) => `${project} ({project} group)`,
     details: (name: string) => `${name} details`,
+    recordLabel: "Group",
+    notAvailable: "You do not manage this group, or it no longer exists.",
   },
   memberRoleVisibility: {
     heading: "Who can see members' roles",
@@ -5640,6 +5647,18 @@ const en = {
     // Title of a `FilterPanel` with a search box but no filter fields.
     searchTitle: "Search",
     hideFilters: "Collapse filters",
+    // `FilteredList`'s Filters button and its active filter chips, shown when the list has no room for a side panel.
+    filtersButton: (active: number) => (active === 0 ? "Filters" : `Filters (${active})`),
+    filtersPopoverTitle: "Filters",
+    activeFiltersLabel: "Active filters",
+    removeActiveFilter: (label: string) => `Remove the filter ${label}`,
+    clearActiveFilters: "Clear all filters",
+    // Chips for the filters most record lists share (`useRecordFilterChips`).
+    chipTags: (names: string[]) => `Tags: ${names.join(", ")}`,
+    chipComponents: (count: number) => `{Components}: ${count}`,
+    chipCategories: (count: number) => `{Categories}: ${count}`,
+    chipReferences: (systems: string[], key: string) => `External references: ${[...systems, key && `"${key}"`].filter(Boolean).join(", ")}`,
+    chipRecordFilters: (count: number) => `Record filters: ${count}`,
     showMore: "More",
     showLess: "Less",
     // `ModuleSettingsList`'s collapsed sub-component disclosure.

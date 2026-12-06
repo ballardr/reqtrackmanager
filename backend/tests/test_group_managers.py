@@ -467,3 +467,25 @@ def test_a_personal_access_token_cannot_change_members_or_managers(client, admin
     assert _members(client, pat, base, user_id).status_code == 403
     assert _add_manager(client, pat, base, "user", user_id).status_code == 403
     assert _entries(group_id) == []
+
+
+def test_a_group_lists_its_members_by_name_for_whoever_may_change_them(client, admin_token):
+    org_id, token = _org(client, admin_token, "Member List Org Co")
+    project = create_project(client, token, org_id, "Member List Project")
+    org_group = create_org_group(client, token, org_id, "Org Team")
+    member_id, _ = _user(client, token, org_id, "listedmember")
+    outsider_id, outsider = _user(client, token, org_id, "listedoutsider")
+    manager_id, manager = _user(client, token, org_id, "listedmanager")
+    project_group = create_project_group(client, token, project["id"], "Project Team", users=[member_id])
+    org_base = f"/api/v1/orgs/{org_id}/groups/{org_group}"
+    project_base = f"/api/v1/projects/{project['id']}/groups/{project_group}"
+    assert _members(client, token, org_base, member_id).status_code == 204
+
+    for base in (org_base, project_base):
+        rows = client.get(f"{base}/members", headers=auth_headers(token)).json()
+        assert [(r["type"], r["id"]) for r in rows] == [("user", member_id)]
+        assert rows[0]["label"]
+        assert client.get(f"{base}/members", headers=auth_headers(outsider)).status_code == 403
+        assert _add_manager(client, token, base, "user", manager_id).status_code == 201
+        assert [r["id"] for r in client.get(f"{base}/members", headers=auth_headers(manager)).json()] == [member_id]
+    assert outsider_id

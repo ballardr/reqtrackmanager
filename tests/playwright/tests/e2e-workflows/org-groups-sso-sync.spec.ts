@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { deleteOrgOnCleanup, installCleanupHook, openOrgGroupPanel, selectOrgAdminGroup } from "./helpers";
+import { deleteOrgOnCleanup, installCleanupHook, openOrgGroupPage, selectOrgAdminGroup } from "./helpers";
 
 // Deletes this file's disposable orgs after each test (see deleteOrgOnCleanup).
 installCleanupHook();
@@ -68,17 +68,17 @@ test.describe("org groups: SSO-sync sub-section gating and toggle", () => {
       await dialog.getByPlaceholder("e.g. Engineering").fill(groupName);
       await dialog.getByRole("button", { name: "Create" }).click();
       await expect(dialog).not.toBeVisible();
-      await expect(page.getByRole("button", { name: groupName })).toBeVisible();
+      await expect(page.getByRole("link", { name: groupName, exact: true })).toBeVisible();
     });
 
     await test.step("without SSO configured, the whole sync sub-section is absent — only the hint renders", async () => {
-      const panel = await openOrgGroupPanel(page, groupName);
+      const panel = await openOrgGroupPage(page, groupName);
       await expect(panel.getByRole("checkbox", { name: "Sync membership and role from an SSO/IdP group" })).toHaveCount(0);
       await expect(panel.getByPlaceholder("e.g. eng-team")).toHaveCount(0);
       await expect(panel.getByLabel("Grants role on sync")).toHaveCount(0);
       await expect(panel.getByRole("button", { name: "Save sync settings" })).toHaveCount(0);
       await expect(panel.getByText(/Set up SSO\/OIDC/)).toBeVisible();
-      await panel.getByRole("button", { name: "Close" }).click();
+      await panel.getByRole("link", { name: /Groups$/ }).click();
     });
 
     await test.step("configure SSO for the org (setup, not what's being tested)", async () => {
@@ -95,7 +95,7 @@ test.describe("org groups: SSO-sync sub-section gating and toggle", () => {
     });
 
     await test.step("the toggle starts unchecked (group isn't synced yet) and reveals the fields once checked", async () => {
-      const panel = await openOrgGroupPanel(page, groupName);
+      const panel = await openOrgGroupPage(page, groupName);
       const toggle = panel.getByRole("checkbox", { name: "Sync membership and role from an SSO/IdP group" });
       await expect(toggle).toBeVisible();
       await expect(toggle).not.toBeChecked();
@@ -109,11 +109,11 @@ test.describe("org groups: SSO-sync sub-section gating and toggle", () => {
       await expect(page.getByText("Sync settings updated")).toBeVisible();
       // Close before the next step reopens it: `SidePanel`'s backdrop (`role="presentation"`) covers the underlying
       // `DirectoryTable` row while open and would intercept the next click on that row.
-      await panel.getByRole("button", { name: "Close" }).click();
+      await panel.getByRole("link", { name: /Groups$/ }).click();
     });
 
     await test.step("re-opening the panel shows the toggle checked by default and the saved values populated", async () => {
-      const panel = await openOrgGroupPanel(page, groupName);
+      const panel = await openOrgGroupPage(page, groupName);
       await expect(panel.getByRole("checkbox", { name: "Sync membership and role from an SSO/IdP group" })).toBeChecked();
       await expect(panel.getByPlaceholder("e.g. eng-team")).toHaveValue("eng-team-sync");
       await expect(panel.getByLabel("Grants role on sync")).toHaveValue("member");

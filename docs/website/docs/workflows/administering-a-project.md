@@ -69,11 +69,11 @@ Under **Project Admin → Settings**, below Terminology, **Navigation names** re
 
 Groups are created under **Project Admin → Groups**. From **Project Admin → Members**, the actions menu has **Manage groups**, which opens that tab, and a search in **Add member** that matches no person or group links to it.
 
-**Project Admin → Groups** lists the project's groups with their roles, source and member counts; **New group** creates one. Opening a group shows its roles, its **Members** (users, organisation groups and other projects' members, each with a remove control and a picker to add) and its **Managers**. Rather than assigning roles one person at a time, add someone (or a whole organisation-level group) to a group holding the access they need.
+**Project Admin → Groups** lists the project's groups with their roles, source and member counts; **New group** creates one. Opening a group shows its page with its roles, its **Members** (users, organisation groups and other projects' members, each with a remove control and a picker to add) and its **Managers**. Rather than assigning roles one person at a time, add someone (or a whole organisation-level group) to a group holding the access they need.
 
 The **Source** column, here and on **Members**, says why a group or person has access: **Direct** (added to the project), **Group** (through a group, a project reference, organisation-wide visibility or a parent project), **By policy** (a [governance profile](../modules/traceability-governance-module/required-groups.md) requires it), or a combination such as **Direct and by policy**. Hover over anything other than **Direct**, or select it, to see the groups and policies behind it. Columns of the **Groups** list can be hidden with **Choose columns**.
 
-A group with managers is marked with their number beside its roles, because whoever a manager adds receives those roles. Choose **Add manager** in the group's panel to name a user, an organisation group or another group of the project; see [Group managers](../concepts/roles-groups-and-access-control.md#group-managers).
+A group with managers is marked with their number beside its roles, because whoever a manager adds receives those roles. Choose **Add manager** on the group's page to name a user, an organisation group or another group of the project; see [Group managers](../concepts/roles-groups-and-access-control.md#group-managers).
 
 ## Who can see members' roles
 

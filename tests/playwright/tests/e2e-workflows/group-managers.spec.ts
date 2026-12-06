@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { API_BASE_URL, setUpOrg } from "../modules/stakeholders/helpers";
-import { installCleanupHook, loginAs, logout, openOrgGroupPanel, PASSWORD, selectOrgAdminGroup } from "./helpers";
+import { installCleanupHook, loginAs, logout, openOrgGroupPage, PASSWORD, selectOrgAdminGroup } from "./helpers";
 
 // Deletes this file's disposable orgs after each test (see deleteOrgOnCleanup).
 installCleanupHook();
@@ -52,14 +52,14 @@ test.describe("Group managers", () => {
     await test.step("the administrator names the manager from the group's panel", async () => {
       await page.goto(`/orgs/${org.id}/admin`);
       await selectOrgAdminGroup(page, "Groups");
-      const panel = await openOrgGroupPanel(page, teamName);
+      const panel = await openOrgGroupPage(page, teamName);
       await expect(panel.getByText("This group has no managers. Administrators change its members.")).toBeVisible();
       await panel.getByRole("button", { name: "Add manager" }).click();
       await page.getByRole("combobox", { name: "Manager to add" }).fill(managerName);
       await page.getByRole("option", { name: new RegExp(managerName) }).click();
       await expect(page.getByText("Manager added.")).toBeVisible();
       await expect(panel.getByRole("checkbox", { name: `${managerName} may appoint managers` })).not.toBeChecked();
-      await panel.getByRole("button", { name: "Close" }).click();
+      await panel.getByRole("link", { name: /Groups$/ }).click();
     });
 
     await logout(page);
@@ -69,13 +69,14 @@ test.describe("Group managers", () => {
       await page.goto("/projects");
       await page.getByRole("navigation").getByRole("link", { name: "Groups I manage" }).click();
       await expect(page.getByRole("heading", { name: "Groups I manage" })).toBeVisible();
-      await expect(page.getByRole("button", { name: teamName, exact: true })).toBeVisible();
-      await expect(page.getByRole("button", { name: directoryName, exact: true })).toBeVisible();
+      const groupsTable = page.getByRole("table", { name: "Groups I manage" });
+      await expect(groupsTable.getByRole("link", { name: new RegExp(`^${teamName}`) }).first()).toBeVisible();
+      await expect(groupsTable.getByRole("link", { name: new RegExp(`^${directoryName}`) }).first()).toBeVisible();
     });
 
     await test.step("the manager adds a member and removes them again", async () => {
-      await page.getByRole("button", { name: teamName, exact: true }).click();
-      const panel = page.getByRole("dialog", { name: `${teamName} details` });
+      await page.getByRole("table", { name: "Groups I manage" }).getByRole("link", { name: new RegExp(`^${teamName}`) }).first().click();
+      const panel = page.getByRole("region", { name: `${teamName} details` });
       await panel.getByPlaceholder("Type a name or email to add…").fill(joinerName);
       await page.getByRole("option", { name: new RegExp(joinerName) }).click();
       await expect(page.getByText("Member added.")).toBeVisible();
@@ -86,17 +87,17 @@ test.describe("Group managers", () => {
       await remove.click();
       await expect(page.getByText("Member removed.")).toBeVisible();
       await expect(remove).toHaveCount(0);
-      await panel.getByRole("button", { name: "Close" }).click();
+      await panel.getByRole("link", { name: /Groups I manage$/ }).click();
     });
 
     await test.step("a directory group shows its users locked, with the reason", async () => {
-      await page.getByRole("button", { name: directoryName, exact: true }).click();
-      const panel = page.getByRole("dialog", { name: `${directoryName} details` });
+      await page.getByRole("table", { name: "Groups I manage" }).getByRole("link", { name: new RegExp(`^${directoryName}`) }).first().click();
+      const panel = page.getByRole("region", { name: `${directoryName} details` });
       await expect(panel.getByText(/come from the organisation's directory/)).toBeVisible();
       await expect(panel.getByText(residentName)).toBeVisible();
       await expect(panel.getByRole("button", { name: `Remove ${residentName}` })).toHaveCount(0);
       await expect(panel.getByPlaceholder("Type a name or email to add…")).toHaveCount(0);
-      await panel.getByRole("button", { name: "Close" }).click();
+      await panel.getByRole("link", { name: /Groups I manage$/ }).click();
     });
   });
 });

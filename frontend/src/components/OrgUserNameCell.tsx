@@ -2,11 +2,12 @@
  * Module: components/OrgUserNameCell
  *
  * The Name cell of the organisation Users list: the display name, and for a service user the Service label and its
- * access-review flags. A service user's name is a button that opens its dialog (tokens, lifecycle); a person's name
+ * access-review flags on a wrapping row under the name. A service user's name is a button that opens its dialog (tokens, lifecycle); a person's name
  * opens a person's hover card.
  *
  * Design decisions:
- * - The name is `CellText`, so a long name gives way to the label and flags beside it instead of widening the column.
+ * - The name is `CellText` on a line of its own, so a long name never shares a line with a badge and the badges wrap
+ *   under it instead of squeezing it.
  * - The button uses the table's shared row-trigger style, so it reads like every other row that opens something.
  */
 import type { OrgUser } from "../api/types";
@@ -28,12 +29,11 @@ export function OrgUserNameCell({ user, onOpenServiceUser }: { user: OrgUser; on
     );
   }
   return (
-    <span className="row" style={{ gap: "var(--space-2)", alignItems: "center", flexWrap: "nowrap" }}>
+    <div className="stack" style={{ gap: "var(--space-1)", minWidth: 0 }}>
       <button type="button" className="directory-table-row-trigger" style={{ minWidth: 0 }} onClick={() => onOpenServiceUser(user.user_id)}>
         <CellText lines={2}>{user.display_name}</CellText>
       </button>
-      <span style={{ flex: "none" }}><ServiceBadge /></span>
-      <ServiceUserFlags flags={user.service_flags ?? []} />
-    </span>
+      <ServiceUserFlags flags={user.service_flags ?? []} leading={<ServiceBadge />} />
+    </div>
   );
 }

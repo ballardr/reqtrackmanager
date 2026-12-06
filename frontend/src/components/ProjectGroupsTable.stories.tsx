@@ -36,6 +36,8 @@ const meta: Meta<typeof ProjectGroupsTable> = {
   component: ProjectGroupsTable,
   decorators: [withStatefulAuth(buildUser())],
   args: {
+    filtered: { sectionKey: "story", search: "", onSearchChange: fn(), searchPlaceholder: "Search by name" },
+    narrowed: false, addButton: <button type="button" className="btn btn-primary">New group</button>,
     groups: GROUPS, memberSources: SOURCES, total: 4, sort: null, managerSourceCount: 2,
     onSort: fn(), onLoadMore: fn(), onOpenGroup: fn(), onToggleRole: fn(), onRemoveMemberSource: fn(),
   },
@@ -107,6 +109,32 @@ export const NarrowPanelKeepsNamesReadable: Story = {
     words.selectNodeContents(trigger.lastChild!);
     // The first line of the phrase is level with the icon, not under it.
     await expect(words.getClientRects()[0].top).toBeLessThan(icon.bottom);
+  },
+};
+
+/** The icon beside a Source phrase keeps one size in every row, whether the phrase fits on one line or wraps. */
+export const SourceIconKeepsItsSize: Story = {
+  decorators: [(Story) => <div style={{ width: 620 }}><Story /></div>],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const widths = ["By policy", "Direct and by policy"].map(
+      (text) => canvas.getByText(text).closest<HTMLElement>(".source-trigger")!.querySelector("svg")!.getBoundingClientRect().width,
+    );
+    await expect(widths[0]).toBeCloseTo(widths[1], 1);
+    await expect(widths[0]).toBeCloseTo(14, 0);
+  },
+};
+
+/** A member-source row cannot be opened: its name is plain text that says why on hover, and a group's name still opens. */
+export const MemberSourceNameIsNotALink: Story = {
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("button", { name: "Authentication" })).toBeNull();
+    await userEvent.hover(canvas.getByText("Authentication"));
+    await waitFor(async () => expect(body().getByRole("tooltip")).toHaveTextContent("It has no page of its own here"));
+    await userEvent.unhover(canvas.getByText("Authentication"));
+    await userEvent.click(canvas.getByRole("button", { name: "Own team" }));
+    await expect(args.onOpenGroup).toHaveBeenCalledWith("g-own");
   },
 };
 

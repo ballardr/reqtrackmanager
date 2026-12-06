@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { installCleanupHook, loginAs, onCleanup, openProject, openProjectGroupPanel, PERSONAS, PROJECT_NAMES, selectProjectAdminGroup } from "./helpers";
+import { installCleanupHook, loginAs, onCleanup, openProject, openProjectGroupPage, backToProjectGroups, PERSONAS, PROJECT_NAMES, selectProjectAdminGroup } from "./helpers";
 
 /**
  * Logs in as the Alpha/Beta org admin, opens Beta-2's Project Admin, and resets shared Beta-2 state that an earlier
@@ -151,7 +151,7 @@ test.describe("project admin: custom fields, groups, and terminology", () => {
       const token = await page.evaluate(() => localStorage.getItem("reqtrack_token"));
       const groupName = `E2E Beta-2 Group ${Date.now()}`;
       // `ProjectGroupCreate` takes no role: the group is created bare, which suits the steps below (member add/remove,
-      // the `?openGroup=` deep link, org-group nesting) since none exercise its role.
+      // the group page address, org-group nesting) since none exercise its role.
       await page.request.post(`http://localhost:8000/api/v1/projects/${projectId}/groups`, {
         headers: { Authorization: `Bearer ${token}` }, data: { name: groupName },
       });
@@ -166,22 +166,22 @@ test.describe("project admin: custom fields, groups, and terminology", () => {
       await selectProjectAdminGroup(page, "Groups");
       // Beta-2 is a shared, persistent project (see this file's docstring) that accumulates a group per run with no reseed
       // in between. The Groups tab paginates (`GROUPS_PAGE_SIZE`, `ProjectAdminPage.tsx`), so without narrowing to this
-      // run's group by name, enough prior runs push the new row off the first page and `openProjectGroupPanel` finds no row.
+      // run's group by name, enough prior runs push the new row off the first page and `openProjectGroupPage` finds no row.
       await page.getByPlaceholder("Search by name").fill(memberGroupName);
       await page.waitForLoadState("networkidle");
-      // Each group row opens a `SidePanel` (docs/decisions.md); its accessible name ("<group> details") scopes every
+      // Each group row opens the group's page (docs/decisions.md); its accessible name ("<group> details") scopes every
       // interaction below to it.
-      const panel = await openProjectGroupPanel(page, memberGroupName);
+      const panel = await openProjectGroupPage(page, memberGroupName);
       await panel.getByPlaceholder("Type a name to add, or an email to invite…").fill(PERSONAS.memberAlphaBeta.name);
       await page.getByText(PERSONAS.memberAlphaBeta.email).click();
-      // The member's name also appears in the panel's history, so the member list's own row is the one asserted.
-      const memberItem = panel.locator("li", { hasText: PERSONAS.memberAlphaBeta.email });
+      // The member's name also appears in the page's history, so the member list's own row is the one asserted.
+      const memberItem = panel.getByRole("list", { name: "Members" }).locator("li", { hasText: PERSONAS.memberAlphaBeta.name });
       await expect(memberItem).toBeVisible();
 
       const removeButton = memberItem.getByRole("button");
       await removeButton.click();
-      await expect(panel.getByText(PERSONAS.memberAlphaBeta.email)).toHaveCount(0);
-      await page.getByRole("button", { name: "Close" }).click();
+      await expect(memberItem).toHaveCount(0);
+      await backToProjectGroups(panel);
       // Reset the filter this step introduced — the search box's own state
       // isn't scoped to this step (no reload/navigation follows), and a
       // later step's own `reload()` call closes over whatever it's
@@ -192,15 +192,8 @@ test.describe("project admin: custom fields, groups, and terminology", () => {
       await page.waitForLoadState("networkidle");
     });
 
-    await test.step("?openGroup= deep link opens that group's SidePanel directly", async () => {
-      // A real, directly-navigable URL contract (`DirectoryTable`'s
-      // `rowHref`, `ProjectAdminPage.tsx`'s own `useSearchParams` effect) —
-      // no in-app link currently produces this exact query param (the
-      // Members table stopped linking into Groups once it dropped group
-      // rows entirely), but the
-      // deep link itself is still live, bookmarkable behavior worth
-      // pinning directly rather than only indirectly via whatever produces
-      // it at any given time.
+    await test.step("a group's page address opens that group's page directly", async () => {
+      // The page is a real, bookmarkable address (`.../admin/groups/<group id>`), not client-only state.
       const token = await page.evaluate(() => localStorage.getItem("reqtrack_token"));
       const projectGroups: { id: string; name: string }[] = await page
         .request.get(`http://localhost:8000/api/v1/projects/${projectId}/groups`, {
@@ -209,14 +202,10 @@ test.describe("project admin: custom fields, groups, and terminology", () => {
         .then((r) => r.json());
       const group = projectGroups.find((g) => g.name === memberGroupName)!;
 
-      await page.goto(`/projects/${projectId}/admin/groups?openGroup=${group.id}`);
-      const panel = page.getByRole("dialog", { name: `${memberGroupName} details` });
+      await page.goto(`/projects/${projectId}/admin/groups/${group.id}`);
+      const panel = page.getByRole("region", { name: `${memberGroupName} details` });
       await expect(panel).toBeVisible();
-      // The param is cleared once consumed (`ProjectAdminPage.tsx`'s own
-      // `useSearchParams` effect), so browser-back doesn't reopen it
-      // unexpectedly — a real URL, not client-only state.
-      await expect(page).not.toHaveURL(/openGroup=/);
-      await page.getByRole("button", { name: "Close" }).click();
+      await backToProjectGroups(panel);
     });
 
     await test.step("nest an org group into a project group directly from Project Admin", async () => {
@@ -243,7 +232,7 @@ test.describe("project admin: custom fields, groups, and terminology", () => {
       // own narrowing again, not just once per test.
       await page.getByPlaceholder("Search by name").fill(memberGroupName);
       await page.waitForLoadState("networkidle");
-      const panel = await openProjectGroupPanel(page, memberGroupName);
+      const panel = await openProjectGroupPage(page, memberGroupName);
       const nestSelect = panel.getByRole("combobox", { name: /Nest an? .*group…/ });
       await nestSelect.selectOption({ label: groupName });
       await panel.getByRole("button", { name: "Add the chosen group" }).click();
@@ -252,7 +241,7 @@ test.describe("project admin: custom fields, groups, and terminology", () => {
       const orgGroupRow = panel.locator("li", { hasText: groupName });
       await orgGroupRow.getByRole("button").click();
       await expect(panel.getByText(new RegExp(`^${groupName} \\(`))).toHaveCount(0);
-      await page.getByRole("button", { name: "Close" }).click();
+      await backToProjectGroups(panel);
       // Reset the filter this step introduced — see the "add and remove a
       // project group member" step's own identical comment for why leaving
       // this non-empty would corrupt a later step's own `reload()` race.

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { expectReasonTooltip, loginAs, ORG_NAMES, PERSONAS, selectProjectAdminGroup, memberNameCell } from "./helpers";
+import { expectFilterLayout, expectReasonTooltip, withFilters, loginAs, ORG_NAMES, PERSONAS, selectProjectAdminGroup, memberNameCell } from "./helpers";
 
 /**
  * Job to be done (docs/decisions.md): the unified "Members" section (`ProjectMembersTable`, built on
@@ -32,17 +32,8 @@ test.describe("project admin: Members section", () => {
     await page.goto(`/projects/${project.id}/admin`);
     await selectProjectAdminGroup(page, "Members");
 
-    await test.step("the filter panel renders as a full-width bar above the table, not a cramped sidebar (follow-up UX fix — ProjectMembersTable's Role/Source columns crowded the old 240px side sidebar)", async () => {
-      const filterPanel = page.locator(".filter-panel-top");
-      const table = page.getByRole("table");
-      await expect(filterPanel).toBeVisible();
-      await expect(table).toBeVisible();
-      const panelBox = await filterPanel.boundingBox();
-      const tableBox = await table.boundingBox();
-      expect(panelBox).not.toBeNull();
-      expect(tableBox).not.toBeNull();
-      expect(panelBox!.y + panelBox!.height).toBeLessThanOrEqual(tableBox!.y + 1);
-      expect(panelBox!.width).toBeGreaterThanOrEqual(tableBox!.width - 1);
+    await test.step("the filters are a toolbar above the table in a narrow box and a side card beside it in a wide one", async () => {
+      await expectFilterLayout(page);
     });
 
     await test.step("add a direct member with a role via the Members page's own add control ('Add member' opens the control in a Modal on the shared `AddMembersModal` staged multi-add)", async () => {
@@ -151,15 +142,15 @@ test.describe("project admin: Members section", () => {
       // `getByRole`'s `name` uses the computed accessible name, which excludes the option text, as every other
       // `FilterField` `<select>` locator in this suite does.
       const roleFilter = page.getByRole("combobox", { name: "Role", exact: true });
-      await roleFilter.selectOption("stakeholder");
+      await withFilters(page, () => roleFilter.selectOption("stakeholder"));
       await expect(memberNameCell(page, PERSONAS.memberAlphaBeta.name)).toBeVisible();
       await expect(memberNameCell(page, PERSONAS.orgAdminAlphaBeta.name)).toHaveCount(0);
 
-      await roleFilter.selectOption("project_manager");
+      await withFilters(page, () => roleFilter.selectOption("project_manager"));
       await expect(memberNameCell(page, PERSONAS.orgAdminAlphaBeta.name)).toBeVisible();
       await expect(memberNameCell(page, PERSONAS.memberAlphaBeta.name)).toHaveCount(0);
 
-      await roleFilter.selectOption("");
+      await withFilters(page, () => roleFilter.selectOption(""));
     });
   });
 });

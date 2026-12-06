@@ -15,7 +15,8 @@ import type { DirectoryColumn } from "../components/DirectoryTable";
 import { DirectoryTable } from "../components/DirectoryTable";
 import { ForceCredentialResetModal } from "../components/ForceCredentialResetModal";
 import { FieldHelp } from "../components/FieldHelp";
-import { FilterCheckbox, FilterPanel } from "../components/FilterPanel";
+import { FilterCheckbox } from "../components/FilterPanel";
+import { FilteredList, type ActiveFilter } from "../components/FilteredList";
 import { FilterSelect } from "../components/FilterSelect";
 import { Modal } from "../components/Modal";
 import { PersonalDataPolicyPanel } from "../components/PersonalDataPolicyPanel";
@@ -399,6 +400,17 @@ function AccessReviewTab() {
   ];
 
   const shown = useOptionalColumns("server_users", usersColumns);
+  const viewOptions: { value: ReviewView; label: string }[] = [
+    { value: "orphaned", label: strings.system.viewOrphaned },
+    { value: "server_admins", label: strings.system.viewServerAdmins },
+    { value: "all", label: strings.system.viewAll },
+  ];
+  const filterChips: ActiveFilter[] = [
+    ...(view !== "orphaned"
+      ? [{ key: "view", label: `${strings.system.view}: ${viewOptions.find((o) => o.value === view)?.label}`, onRemove: () => setView("orphaned") }]
+      : []),
+    ...(includeDeactivated ? [{ key: "deactivated", label: strings.system.includeDeactivated, onRemove: () => setIncludeDeactivated(false) }] : []),
+  ];
 
   const viewGroupsUser = users?.find((u) => u.user_id === viewGroupsUserId) ?? null;
   const assignRolesUser = users?.find((u) => u.user_id === assignRolesUserId) ?? null;
@@ -408,38 +420,40 @@ function AccessReviewTab() {
       <CollapsibleSection
         sectionKey="serverManagement.users" title={strings.system.users} help={strings.system.usersHint(orgLabel)} collapsible={false}
       >
-        <div className="row" style={{ justifyContent: "flex-end", flexWrap: "wrap", gap: "var(--space-3)" }}>
-          {shown.chooser}
-          <button className="btn" onClick={() => setForceResetOpen(true)}>{strings.passwordReset.forceOpen}</button>
-          <AddUserMenu onInvite={() => setAddUserMode("invite")} onNewUser={() => setAddUserMode("password")} />
-        </div>
-
-        {!users ? (
-          <Spinner />
-        ) : (
-          // The `FilterPanel` is a full-width bar above the table
-          // (`layout="top"`): the wide table is crowded by a 240px side panel
-          // (docs/ux-style-guide.md "Pattern: filter panel placement").
-          <div className="stack">
-            <FilterPanel
-              layout="top"
-              sectionKey="serverAccessReviewFilters"
-              search={search}
-              onSearchChange={setSearch}
-              searchPlaceholder={strings.system.searchUsers}
-            >
+        {/* `FilteredList`: the filters are a side card when the list has room and a toolbar with a Filters popover when it has not. */}
+        <FilteredList
+          sectionKey="serverAccessReviewFilters"
+          search={search}
+          onSearchChange={setSearch}
+          searchPlaceholder={strings.system.searchUsers}
+          activeFilters={filterChips}
+          onClearFilters={() => { setView("orphaned"); setIncludeDeactivated(false); }}
+          toolbar={(
+            <>
+              {shown.chooser}
+              <button className="btn" onClick={() => setForceResetOpen(true)}>{strings.passwordReset.forceOpen}</button>
+              <AddUserMenu onInvite={() => setAddUserMode("invite")} onNewUser={() => setAddUserMode("password")} />
+            </>
+          )}
+          filters={(
+            <>
               <FilterSelect
                 label={strings.system.view}
                 value={view}
                 onChange={setView}
-                options={[{ value: "orphaned", label: strings.system.viewOrphaned }, { value: "server_admins", label: strings.system.viewServerAdmins }, { value: "all", label: strings.system.viewAll }]}
+                options={viewOptions}
               />
               <FilterCheckbox
                 label={strings.system.includeDeactivated}
                 checked={includeDeactivated}
                 onChange={setIncludeDeactivated}
               />
-            </FilterPanel>
+            </>
+          )}
+        >
+          {!users ? (
+            <Spinner />
+          ) : (
             <DirectoryTable
               ariaLabel={strings.system.users}
               columns={shown.columns}
@@ -451,8 +465,8 @@ function AccessReviewTab() {
               onLoadMore={() => loadUsers(users.length, true)}
               emptyState={<p className="text-muted">{strings.system.noUsersFound}</p>}
             />
-          </div>
-        )}
+          )}
+        </FilteredList>
       </CollapsibleSection>
 
       <CollapsibleSection

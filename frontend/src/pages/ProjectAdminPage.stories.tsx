@@ -16,6 +16,7 @@ import type {
   PendingInvite,
   GroupRoleOptions,
   GroupManagers,
+  ManagedGroupMember,
   ProjectGroup,
   ProjectLinkType,
   ProjectMemberSource,
@@ -41,6 +42,7 @@ import {
 } from "../testing/storybook-helpers";
 import { buildMemberRoles, buildProjectVisibility } from "../testing/memberRoleVisibilityFixtures";
 import { chooseListAction } from "../testing/listActionsMenu";
+import { chooseRecordAction } from "../testing/recordActions";
 import { requiredCaptions } from "../testing/requiredMarkers";
 import { buildLayoutSummary } from "../testing/reportLayoutFixtures";
 import { buildUsage, buildVocabulary } from "../testing/tagsFixtures";
@@ -101,6 +103,8 @@ function mockProjectAdminApis(
     memberRoles?: MemberRole[];
     // A project group's managers and the caller's rights (`GET .../groups/{id}/managers`); defaults to none.
     groupManagers?: GroupManagers;
+    // A project group's members with their names (`GET .../groups/{id}/members`); defaults to none.
+    groupMembers?: ManagedGroupMember[];
   } = {}
 ) {
   const groupsForThisStory = overrides.groups ?? groups;
@@ -152,8 +156,9 @@ function mockProjectAdminApis(
     // OrgGroup[] (project groups vs. org groups).
     if (path.endsWith("/group-role-options")) return overrides.groupRoleOptions ?? { options: [], may_grant_custom_roles: false };
     if (path.endsWith("/managers")) return overrides.groupManagers ?? NO_GROUP_MANAGERS;
+    if (/\/groups\/[^/]+\/members$/.test(path)) return overrides.groupMembers ?? [];
     if (path.includes("/orgs/") && path.includes("/groups")) return orgGroups;
-    // Both the Groups section's paginated list and the Members section's `?openGroup=` lookup hit "/groups";
+    // Both the Groups section's paginated list and the open group's lookup hit "/groups";
     // the fixed `groupsForThisStory` answers both, as an unpaginated `GET .../groups` would.
     if (path.includes("/groups")) return groupsForThisStory;
     if (path.includes("/custom-fields")) return customFields;
@@ -202,7 +207,7 @@ const meta: Meta<typeof ProjectAdminPage> = {
   component: ProjectAdminPage,
   decorators: [
     withStatefulAuth(buildUser()),
-    withRouter(`/projects/${PROJECT_ID}/admin`, "/projects/:projectId/admin/:group?"),
+    withRouter(`/projects/${PROJECT_ID}/admin`, "/projects/:projectId/admin/:group?/:section?"),
     withToast(),
   ],
 };
@@ -824,12 +829,12 @@ export const GroupsTabCreateGroupViaModal: Story = {
   },
 };
 
-// --- Groups tab: DirectoryTable + per-group SidePanel --------------------
-// A group row opens its `SidePanel` (3-way composition editor, role select, delete action) through a real `<button>`
+// --- Groups tab: DirectoryTable + per-group page --------------------
+// A group row opens its page (3-way composition editor, role select, delete action) through a real `<button>`
 // (`DirectoryTable`'s `onRowClick`, not `rowHref`): any two same-named `role="link"` elements on one page are
 // ambiguous, e.g. a group named "Members" beside the `ResourceMenu` "Members" link.
 
-export const GroupsTabOpensSidePanelWithRoleSelectAndDelete: Story = {
+export const GroupsTabOpensGroupPageWithRoleSelectAndDelete: Story = {
   beforeEach: () => mockProjectAdminApis(),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -842,13 +847,14 @@ export const GroupsTabOpensSidePanelWithRoleSelectAndDelete: Story = {
     await expect(canvas.getByRole("cell", { name: "0 member(s)" })).toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "Stakeholders" }));
 
-    const panel = within(document.body).getByRole("dialog", { name: "Stakeholders details" });
+    const panel = await canvas.findByRole("region", { name: "Stakeholders details" });
     // The SidePanel's own role editor is the same MultiSelectDropdown, kept
     // in sync with the Groups tab's row.
     await expect(within(panel).getByRole("button", { name: "Stakeholders's roles" })).toHaveTextContent("Stakeholder");
     // No group is specially protected from deletion; the only guard, C-U-08 (a project keeps at least one manager),
     // does not apply to this stakeholder-role group.
-    await expect(within(panel).getByRole("button", { name: "Delete group" })).toBeEnabled();
+    await userEvent.click(within(panel).getByRole("button", { name: "Group actions" }));
+    await expect(within(document.body).getByRole("menuitem", { name: "Delete group" })).toBeEnabled();
   },
 };
 
@@ -870,7 +876,7 @@ export const GroupsTabShowsManagersAndTheirNotice: Story = {
     await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
     await waitFor(() => expect(canvas.getByText("2 managers")).toBeInTheDocument());
     await userEvent.click(canvas.getByRole("button", { name: "Stakeholders" }));
-    const panel = within(within(document.body).getByRole("dialog", { name: "Stakeholders details" }));
+    const panel = within(await canvas.findByRole("region", { name: "Stakeholders details" }));
     await expect(panel.getByText("This group has 2 managers who can change its members.")).toBeInTheDocument();
     await expect(await panel.findByRole("checkbox", { name: "Engineering may appoint managers" })).not.toBeChecked();
     await expect(panel.getByRole("button", { name: "Remove Engineering as a manager" })).toBeInTheDocument();
@@ -910,7 +916,24 @@ export const GroupsTabGrantAndRevokeGroupRole: Story = {
   },
 };
 
-export const GroupsTabAddMemberViaSidePanel: Story = {
+/** The group page names every member from the group's own list, however many people the organisation has. */
+export const GroupPageNamesMembersFromTheGroupsOwnList: Story = {
+  beforeEach: () =>
+    mockProjectAdminApis({
+      groups: [{ ...groups[0], member_user_ids: ["u-far"] }],
+      groupMembers: [{ type: "user", id: "u-far", label: "Alex Morgan", handle: "amorgan" }],
+    }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Stakeholders" }));
+    const page = await canvas.findByRole("region", { name: "Stakeholders details" });
+    await expect(await within(page).findByText("Alex Morgan")).toBeInTheDocument();
+    await expect(within(page).getByRole("link", { name: /Groups$/ })).toBeInTheDocument();
+  },
+};
+
+export const GroupsTabAddMemberOnGroupPage: Story = {
   beforeEach: () => {
     mockProjectAdminApis();
     spyOn(api, "post").mockResolvedValue(undefined);
@@ -920,22 +943,22 @@ export const GroupsTabAddMemberViaSidePanel: Story = {
     await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
     await waitFor(() => expect(canvas.getByRole("button", { name: "Stakeholders" })).toBeInTheDocument());
     await userEvent.click(canvas.getByRole("button", { name: "Stakeholders" }));
-    const panel = within(document.body).getByRole("dialog", { name: "Stakeholders details" });
+    const panel = await canvas.findByRole("region", { name: "Stakeholders details" });
 
     const userInput = within(panel).getByPlaceholderText("Type a name to add, or an email to invite…");
     await userEvent.type(userInput, "amy");
     // The panel's `UserAutocomplete` has no server search wired here, so this only confirms it renders inside the panel
     // (which also has a role `MultiSelectDropdown` and an org-group `<select>`, hence the specific input query); the add
-    // flow is covered by `GroupsTabAddOrgGroupViaSidePanel` and `MembersTabAddDirectMember`.
+    // flow is covered by `GroupsTabAddOrgGroupOnGroupPage` and `MembersTabAddDirectMember`.
     await expect(userInput).toHaveValue("amy");
-    // With `organizationId` set the autocomplete arms a 250ms debounced search (`UserAutocomplete.tsx`). Closing the panel
-    // unmounts it and runs the debounce cleanup (`cancelled = true; clearTimeout(timer)`) before the story ends, so no
+    // With `organizationId` set the autocomplete arms a 250ms debounced search (`UserAutocomplete.tsx`). Leaving the group
+    // page unmounts it and runs the debounce cleanup (`cancelled = true; clearTimeout(timer)`) before the story ends, so no
     // live timer leaks into the next story.
-    await userEvent.click(within(panel).getByRole("button", { name: "Close" }));
+    await userEvent.click(canvas.getAllByRole("link", { name: "Groups" })[0]);
   },
 };
 
-export const GroupsTabAddOrgGroupViaSidePanel: Story = {
+export const GroupsTabAddOrgGroupOnGroupPage: Story = {
   beforeEach: () => {
     mockProjectAdminApis();
     spyOn(api, "post").mockResolvedValue(undefined);
@@ -945,7 +968,7 @@ export const GroupsTabAddOrgGroupViaSidePanel: Story = {
     await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
     await waitFor(() => expect(canvas.getByRole("button", { name: "Stakeholders" })).toBeInTheDocument());
     await userEvent.click(canvas.getByRole("button", { name: "Stakeholders" }));
-    const panel = within(document.body).getByRole("dialog", { name: "Stakeholders details" });
+    const panel = await canvas.findByRole("region", { name: "Stakeholders details" });
 
     const select = within(panel).getByRole("combobox", { name: "Nest an organisation group…" });
     await userEvent.selectOptions(select, "og1");
@@ -975,10 +998,8 @@ export const GroupsTabDeleteGroupRequiresConfirmation: Story = {
     await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
     await waitFor(() => expect(canvas.getByRole("button", { name: "Reviewers" })).toBeInTheDocument());
     await userEvent.click(canvas.getByRole("button", { name: "Reviewers" }));
-    const panel = within(document.body).getByRole("dialog", { name: "Reviewers details" });
-    const deleteButton = within(panel).getByRole("button", { name: "Delete group" });
-    await expect(deleteButton).toBeEnabled();
-    await userEvent.click(deleteButton);
+    const panel = await canvas.findByRole("region", { name: "Reviewers details" });
+    await chooseRecordAction(within(panel), "Group", "Delete group");
 
     const confirmDialog = within(document.body).getByRole("dialog", { name: 'Delete "Reviewers"?' });
     await expect(api.delete).not.toHaveBeenCalled();
@@ -987,10 +1008,6 @@ export const GroupsTabDeleteGroupRequiresConfirmation: Story = {
     await expect(within(document.body).getByText("Group deleted")).toBeInTheDocument();
   },
 };
-
-// The `?openGroup=` deep link from Members to a group's members has no story: the `meta` `withRouter` decorator fixes one
-// initial path and react-router refuses a nested second `<Router>`. The Playwright suite (`project-admin-members.spec.ts`,
-// "?openGroup= deep link") covers the round trip.
 
 // --- Members tab --------------
 // `ProjectMembersTable` is fed by `GET /effective-members` (with provenance) and `GET /pending-invites`, merged client-side.
@@ -1237,7 +1254,7 @@ export const MembersTabAddMemberAutocompleteMatchesProjectGroup: Story = {
       within(secondStepDialog).getByPlaceholderText("Type a name to add, or an email to invite…"), "amy"
     );
     // No server search is wired here: this confirms the second step's control renders, as
-    // `GroupsTabAddMemberViaSidePanel` does for the SidePanel.
+    // `GroupsTabAddMemberOnGroupPage` does for the SidePanel.
     await expect(
       within(secondStepDialog).getByPlaceholderText("Type a name to add, or an email to invite…")
     ).toHaveValue("amy");
@@ -1621,7 +1638,7 @@ export const ProjectGroupCanReferenceAnotherProjectsMembers: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
     await userEvent.click(canvas.getByRole("button", { name: "Stakeholders" }));
-    const panel = within(document.body).getByRole("dialog", { name: "Stakeholders details" });
+    const panel = await canvas.findByRole("region", { name: "Stakeholders details" });
     await waitFor(() => expect(within(panel).getByText("Authentication's members")).toBeInTheDocument());
     // The link to that project's own Members page, plus the
     // "this is live, not a fixed list" clarifying hint.
@@ -2061,7 +2078,7 @@ export const FieldsAndActionsShowsLinkTypes: Story = {
 };
 
 /** A group something requires reads "By policy" in its Source, cannot be deleted and has fixed roles; its members stay
- * the project's. A project group's module and custom roles are granted from its panel. */
+ * the project's. A project group's module and custom roles are granted from its page. */
 export const RequiredProjectGroup: Story = {
   beforeEach: () => {
     mockProjectAdminApis({
@@ -2084,9 +2101,9 @@ export const RequiredProjectGroup: Story = {
     await expect(await body.findByRole("tooltip")).toHaveTextContent("Required by Safety critical. It cannot be deleted");
     await userEvent.unhover(within(row).getByText("By policy"));
     await userEvent.click(within(row).getByText("Safety team"));
-    const panel = within(await body.findByRole("dialog", { name: /Safety team/ }));
+    const panel = within(await canvas.findByRole("region", { name: /Safety team/ }));
     await expect(panel.getByText("By policy")).toBeInTheDocument();
-    await expect(panel.queryByRole("button", { name: /Delete group/ })).toBeNull();
+    await expect(panel.queryByRole("button", { name: "Group actions" })).toBeNull();
     await userEvent.click(panel.getByRole("button", { name: "Module and custom roles of Safety team" }));
     await expect(await body.findByRole("checkbox", { name: "Grant Link editor to Safety team" })).toBeDisabled();
   },

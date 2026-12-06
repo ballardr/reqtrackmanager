@@ -23,7 +23,7 @@ import { rowProjectId } from "../../api/projectScope";
 import { Badge } from "../../components/Badge";
 import { CellText } from "../../components/CellText";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
-import { FilterPanel } from "../../components/FilterPanel";
+import { FilteredList, type ActiveFilter } from "../../components/FilteredList";
 import { FilterSelect } from "../../components/FilterSelect";
 import { ProjectScopeFilter } from "../../components/ProjectScopeFilter";
 import { ProjectScopeLabel } from "../../components/ProjectScopeLabel";
@@ -36,6 +36,7 @@ import { useListPosition, useRestoredRowCount } from "../../hooks/useListPositio
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
 import { useProjectScope } from "../../hooks/useProjectScope";
+import { useRecordFilterChips } from "../../hooks/useRecordFilterChips";
 import { useUrlChoice, useUrlSort } from "../../hooks/useUrlFilter";
 import { labelOptions } from "../../utils/labelOptions";
 import { getArtefactPath } from "../artefactPaths";
@@ -122,17 +123,31 @@ export function RecordStatusView({ projectId, artefactType, label }: { projectId
   ];
   const shown = useOptionalColumns("traceability_record_status", columns);
 
+  const scopeChips = useRecordFilterChips(undefined, scope);
+  const filterChips: ActiveFilter[] = [
+    ...(statusFilter ? [{ key: "status", label: `Traceability status: ${RECORD_STATUS_LABEL[statusFilter]}`, onRemove: () => setStatusFilter("") }] : []),
+    ...scopeChips,
+  ];
+  function clearFilters() {
+    setStatusFilter("");
+    scope.setScope("this");
+  }
+
   return (
     <section className="card stack" aria-label={`${label} status`}>
       <h2 style={{ margin: 0 }}>{`${label} status`}</h2>
-      <FilterPanel sectionKey="traceability.recordStatus" layout="top">
-        <FilterSelect
-          label="Traceability status" help={RECORD_STATUS_HELP} value={statusFilter} onChange={setStatusFilter}
-          allLabel="All statuses" options={labelOptions(RECORD_STATUS_LABEL)}
-        />
-        <ProjectScopeFilter scope={scope} />
-        {shown.chooser}
-      </FilterPanel>
+      <FilteredList
+        sectionKey="traceability.recordStatus" activeFilters={filterChips} onClearFilters={clearFilters} toolbar={shown.chooser}
+        filters={(
+          <>
+            <FilterSelect
+              label="Traceability status" help={RECORD_STATUS_HELP} value={statusFilter} onChange={setStatusFilter}
+              allLabel="All statuses" options={labelOptions(RECORD_STATUS_LABEL)}
+            />
+            <ProjectScopeFilter scope={scope} />
+          </>
+        )}
+      >
       {failure && <p role="alert">{failure}</p>}
       {reading && !failure && <Spinner label="Reading the record statuses…" />}
       {found && (
@@ -149,6 +164,7 @@ export function RecordStatusView({ projectId, artefactType, label }: { projectId
           <LoadMoreButton loaded={found.records.length} total={found.total} onClick={() => void read(found.records.length)} />
         </div>
       )}
+      </FilteredList>
     </section>
   );
 }

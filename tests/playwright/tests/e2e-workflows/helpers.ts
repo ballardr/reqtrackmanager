@@ -190,30 +190,57 @@ export async function ensureRowExpanded(page: Page, rowTitle: string): Promise<v
 }
 
 /**
- * Opens one org group's `SidePanel` on Org Admin's Groups section (a `DirectoryTable` row). A panel has no
- * expand/collapse state, so clicking the row of an open panel is a harmless re-render.
+ * Opens one org group's own page from Org Admin's Groups list (the Name cell is a link).
  *
- * @returns The panel's `dialog` locator (accessible name `"<group name> details"`), to scope later interactions.
+ * When another group's page is open the list is not drawn, so the Groups entry of the administration menu is used first.
+ *
+ * @returns The page's `region` locator (accessible name `"<group name> details"`), to scope later interactions.
  */
-export async function openOrgGroupPanel(page: Page, groupName: string) {
-  await page.getByRole("button", { name: new RegExp(`^${groupName}`) }).click();
-  return page.getByRole("dialog", { name: `${groupName} details` });
+export async function openOrgGroupPage(page: Page, groupName: string) {
+  const escaped = groupName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (await page.getByRole("region", { name: /details$/ }).first().isVisible()) {
+    await page.getByRole("link", { name: "Groups", exact: true }).first().click();
+  }
+  await page.getByRole("table", { name: /groups$/i }).getByRole("link", { name: new RegExp(`^${escaped}`) }).first().click();
+  const region = page.getByRole("region", { name: `${groupName} details` });
+  await expect(region).toBeVisible();
+  return region;
 }
 
 /**
- * Opens one project group's `SidePanel` on `ProjectAdminPage`'s Groups section (a `DirectoryTable` row, through
+ * Deletes the open organisation group from its page: the record header's "Group actions" menu, then its "Delete group" row.
+ * The confirmation dialog is left to the caller.
+ *
+ * @param page The page.
+ * @param panel The group page's region (`openOrgGroupPage`).
+ */
+export async function chooseDeleteOrgGroup(page: Page, panel: Locator): Promise<void> {
+  await panel.getByRole("button", { name: "Group actions" }).click();
+  await page.getByRole("menuitem", { name: "Delete group" }).click();
+}
+
+
+/**
+ * Opens one project group's page from `ProjectAdminPage`'s Groups section (a `DirectoryTable` row, through
  * `onRowClick`, a real `<button>`). It is not a `rowHref` link: a link named like the group would share its accessible
- * name with the page's own `ResourceMenu` "Members" link when a group is named "Members". The `?openGroup=` deep
- * link reaches the same state. Clicking the row of an open panel is a harmless re-render.
+ * name with the page's own `ResourceMenu` "Members" link when a group is named "Members". The page's address
+ * (`.../admin/groups/<group id>`) reaches the same state.
  *
  * The match is exact, not a `^groupName` prefix: the row also holds a role dropdown whose trigger is named
  * `"<group name>'s roles"`, which a prefix match would also select (a strict-mode violation).
  *
- * @returns The panel's `dialog` locator (accessible name `"<group name> details"`), to scope later interactions.
+ * @returns The page's `region` locator (accessible name `"<group name> details"`), to scope later interactions.
  */
-export async function openProjectGroupPanel(page: Page, groupName: string) {
+export async function openProjectGroupPage(page: Page, groupName: string) {
   await page.getByRole("button", { name: groupName, exact: true }).click();
-  return page.getByRole("dialog", { name: `${groupName} details` });
+  const region = page.getByRole("region", { name: `${groupName} details` });
+  await expect(region).toBeVisible();
+  return region;
+}
+
+/** Returns from a project group's page to the Groups list through its back link. */
+export async function backToProjectGroups(panel: Locator): Promise<void> {
+  await panel.getByRole("link", { name: /Groups$/ }).click();
 }
 
 /**
@@ -258,6 +285,56 @@ export async function selectResourceMenuGroup(page: Page, groupLabel: string, pa
     // The new group's content fetches its data on mount; without waiting, a caller's immediate `.count()` on a
     // conditional button (which does not retry like `expect(...)`) can read "not present yet" as "not present".
     await page.waitForLoadState("networkidle");
+  }
+}
+
+/**
+ * Asserts the arrangement of a list drawn by `FilteredList`: its toolbar sits above the table in a narrow box, and its side
+ * card sits to the right of the table in a wide one.
+ *
+ * @param scope The page, or the dialog that holds the list.
+ * @param mode The arrangement expected, when the test fixes the window's width; any of the two otherwise.
+ */
+export async function expectFilterLayout(scope: Page | Locator, mode?: "side" | "bar"): Promise<void> {
+  const list = scope.locator("[data-mode]").first();
+  await expect(list).toBeVisible();
+  const found = (await list.getAttribute("data-mode")) as "side" | "bar";
+  if (mode) expect(found).toBe(mode);
+  const table = list.getByRole("table").first();
+  await expect(table).toBeVisible();
+  const tableBox = await table.locator("xpath=..").boundingBox();
+  expect(tableBox).not.toBeNull();
+  if (found === "bar") {
+    const barBox = await list.locator(".filtered-list__bar").boundingBox();
+    expect(barBox).not.toBeNull();
+    expect(barBox!.y + barBox!.height).toBeLessThanOrEqual(tableBox!.y + 1);
+    expect(barBox!.width).toBeGreaterThanOrEqual(tableBox!.width - 1);
+  } else {
+    const panelBox = await list.locator(".filter-panel").boundingBox();
+    expect(panelBox).not.toBeNull();
+    expect(panelBox!.x).toBeGreaterThanOrEqual(tableBox!.x + tableBox!.width - 1);
+  }
+}
+
+/**
+ * Changes a filter of a list drawn by `FilteredList`, whichever way the list shows its filters: in a side card the fields are
+ * already on the page, and in a narrow box they are in the Filters popover, which this opens first and closes afterwards so it
+ * never covers the list.
+ *
+ * @param page The page.
+ * @param change Finds and changes the filter field.
+ */
+export async function withFilters(page: Page, change: () => Promise<void>): Promise<void> {
+  const button = page.locator('[data-mode="bar"]').first().getByRole("button", { name: /^Filters/ });
+  const inPopover = (await button.count()) > 0;
+  if (inPopover) {
+    if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
+    await expect(page.getByRole("dialog", { name: "Filters" })).toBeVisible();
+  }
+  await change();
+  if (inPopover) {
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Filters" })).toHaveCount(0);
   }
 }
 

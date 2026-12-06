@@ -6,7 +6,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 
 ## Status / Resume Here
 
-33 / 39 phases complete.
+34 / 39 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
@@ -43,7 +43,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 | R5 | Review: adding a connection on a diagram is slow | Connecting two elements takes most of a second to appear | [x] |
 | R6 | Review: diagram comments in the Selection card | A Comments tab beside Properties, with the count | [x] |
 | R7 | Review: project Members page tidy-up and finding Groups | Convert-to-direct in an actions menu; role visibility in Settings; a way from Members to Groups | [x] |
-| R8 | Review: filters, badges and rows on admin lists (org Users, Groups) | Side panel when there is room, above the table with a Filters popover when narrow; badges wrap; Users in two-tier rows (after R2) | [ ] |
+| R8 | Review: filters, badges and rows on admin lists (org Users, Groups) | Side panel when there is room, above the table with a Filters popover when narrow; badges wrap; Users in two-tier rows (after R2) | [x] |
 | R9 | Review: "server could not be reached" notices stay and stack | One notice, removed when the server answers again; background polls raise none | [ ] |
 | R10 | Review: calendar view on the Project status page | A third view beside Table and Timeline; design questions first | [ ] |
 | 21 | Website content | After the review | [ ] |
@@ -649,6 +649,9 @@ Possible causes, none yet verified:
 - **Badges wrap:** in the Users table a name cell holding several badges (`Service`, `No responsible party`, and any later ones) lets them wrap onto further lines under the name instead of squeezing the name (the service user shown as `R` / `e`). One shared wrapping badge row (`BadgeList`: `flex-wrap`, a fixed gap, each badge `flex: none`, the name given its own line and `CellText`) replaces the hand-laid badge spans next to names in the Users, Groups and Members tables; its story has a `LongText` variant with five badges.
 - **Two-tier rows for Users:** the Users table has more columns than the window holds (Email, Name, Handle, Roles, and more behind the column chooser), which is why Roles is cut off. This phase applies the two-tier row built in R2 (outer cells for the identity, then two lines of fields) to the Users table so every column is visible at once without a sideways scroll, with its two-line sortable header. R2 builds the shared variant, so R8 follows R2; if R2 is declined for the By component table, this item is decided again. A column that stays hideable remains so through the chooser, and the choice between the two-tier row and the plain row is made by the width of the list, not by the list.
 - **Decided by:** User (side panel when there is room, above the table with a popover when narrow; badges wrap; the two-tier idea for Users); the container-width switch is the implementing session's.
+
+- **Settled in the phase** (**Decided by: Agent**): a list with only a search always uses the toolbar; the switch is at 1040px of the list's own box; the plain-row choice is the stacking the two-line table already has, with `compactLines` (36rem) for the Users table.
+- **Built:** `FilteredList` (side card or toolbar with a Filters popover and chips, `useContainerWidth`), `FilterPanel` without `layout`, `BadgeList`, `useUnfilteredTotal`, `useRecordFilterChips`, `periodFilterChips`; the 13 `layout="top"` lists moved onto it; Users in two-line rows; organisation groups, project groups and Groups I manage open as pages whose members come from `GET .../groups/{id}/members` with the server-side add search. See `docs/decisions.md`, "Platform review December 2026, Phase R8".
 
 ### R9. Review: "server could not be reached" notices stay and stack
 

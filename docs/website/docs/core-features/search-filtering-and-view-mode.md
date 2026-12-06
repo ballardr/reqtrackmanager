@@ -55,6 +55,20 @@ A list with five or more columns has a **Choose columns** button beside its acti
 
 Every list page with a filter panel has a round collapse button in the panel's **Filters** header. Collapsing it gives the list the full width; a **Filters** button beside the **List actions** menu on the title row brings it back. Collapsing never clears a filter, and the panel opens again on your next visit.
 
+## Filters on administration lists
+
+The lists in the administration pages and dialogs (organisation **Users** and **Groups**, project **Members** and **Groups**, the history lists and **Access review**) choose how to show their filters by the room the list has, not by the window:
+
+```mermaid
+flowchart TD
+    A["List with filter fields"] --> B{"Room for a side panel?"}
+    B -->|"Yes"| C["Filter panel beside the list: count, search, labelled fields"]
+    B -->|"No"| D["One toolbar: search and count, Filters button, list controls"]
+    D --> E["Each filter in use is a chip that removes it"]
+```
+
+With room, the filters are a panel beside the list. Without room, the search and result count sit above the list with a **Filters** button that opens the fields; the button shows how many filters are in use, and each one appears below as a chip. Select a chip to remove its filter, or **Clear all filters**. A list whose only filter is the search always uses the toolbar. The organisation **Users** table shows each person in two lines (roles above the handle, status above the last sign-in), with a service user's badges wrapping under the name.
+
 ## Listing records from parent and child projects
 
 In a project that has a parent or child project you can open, every record list (requirements, change requests, actions, files, and each module's lists such as risks, decisions, engagements and people) and the project **Overview** has a **Show records from** filter: *This project*, *This + parent projects*, *This + child projects*, or *This + parent and child projects*. It is not shown when the project has no relatives you can open. On the project **Overview** it is a compact select in the title row beside **New requirement**; hover or focus it to read what it covers (it is outlined while widened).

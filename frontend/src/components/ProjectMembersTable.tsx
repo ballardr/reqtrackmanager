@@ -29,7 +29,7 @@
  *   which a required group does not have.
  *
  * - `viewer`: a member in the read-only list (`readOnlyMembers`, `GET /{project_id}/member-roles`) a viewer who does not
- *   manage the project sees when the project's setting allows it: name, handle and roles as text, with no email, source,
+ *   manage the project sees when the project's setting allows it: name and roles as text, with no email, source,
  *   invites or controls. Passing `readOnlyMembers` switches the whole table to that mode (the same search, role filter,
  *   sort and paging), so the manager and viewer lists are one component.
  *
@@ -59,7 +59,8 @@ import { CellText } from "./CellText";
 import { ConfirmDialog } from "./ConfirmDialog";
 import type { DirectoryColumn } from "./DirectoryTable";
 import { DirectoryTable } from "./DirectoryTable";
-import { FilterCheckbox, FilterPanel } from "./FilterPanel";
+import { FilterCheckbox } from "./FilterPanel";
+import { FilteredList, type ActiveFilter } from "./FilteredList";
 import { FilterSelect } from "./FilterSelect";
 import { MultiSelectDropdown } from "./MultiSelectDropdown";
 import { cycleSort, type SortState } from "./sortState";
@@ -330,6 +331,12 @@ export function ProjectMembersTable({
     ...sortRows(filteredMembers.map((member): Row => ({ kind: "member", member })), sort, sortValues),
   ];
   const visible = rows.slice(0, visibleCount);
+  const visibleTotal = rows.length;
+  const totalRows = readOnlyMembers ? readOnlyMembers.length : members.length + groupRoles.length + invites.length;
+  const filterChips: ActiveFilter[] = [
+    ...(roleFilter ? [{ key: "role", label: `${strings.membersTable.roleFilterLabel}: ${PROJECT_ROLE_LABEL[roleFilter]}`, onRemove: () => setRoleFilter("") }] : []),
+    ...(!readOnlyMembers && !showInvited ? [{ key: "invited", label: strings.membersTable.invitedHidden, onRemove: () => setShowInvited(true) }] : []),
+  ];
 
   // Client-side "last manager" hint (see module docstring) — counts only
   // members whose project_manager role has a direct_role-kind source, not
@@ -351,7 +358,7 @@ export function ProjectMembersTable({
         if (row.kind === "viewer") {
           return (
             <MemberNameCell
-              userId={row.member.user_id} displayName={row.member.display_name} handle={row.member.handle}
+              userId={row.member.user_id} displayName={row.member.display_name}
               isServiceAccount={row.member.is_service_account}
             />
           );
@@ -359,7 +366,7 @@ export function ProjectMembersTable({
         if (row.kind === "member") {
           return (
             <MemberNameCell
-              userId={row.member.user_id} displayName={row.member.display_name} handle={row.member.handle}
+              userId={row.member.user_id} displayName={row.member.display_name}
               isServiceAccount={row.member.is_service_account}
             />
           );
@@ -593,7 +600,6 @@ export function ProjectMembersTable({
 
   return (
     <div className="stack">
-      {addControl}
       {confirmRemoveMember && onRemoveAllAccess && (
         <ConfirmDialog
           title={strings.membersTable.removeAllAccessConfirmTitle(confirmRemoveMember.display_name)}
@@ -618,25 +624,28 @@ export function ProjectMembersTable({
           onCancel={() => setConfirmRemoveGroupId(null)}
         />
       )}
-      {/* `FilterPanel` renders as a full-width bar above the table (`layout="top"`), not the side layout: the
-          four columns (Name, Email, Role, Source), a multi-select role dropdown and per-source text are too wide
-          for a 240px side panel (docs/ux-style-guide.md, "Pattern: filter panel placement — side vs. top"). */}
-      <FilterPanel
-        layout="top"
+      <FilteredList
         sectionKey="projectMembersTableFilters"
+        total={totalRows} matching={visibleTotal}
         search={search}
         onSearchChange={setSearch}
         searchPlaceholder={readOnlyMembers ? strings.memberRoleVisibility.viewer.search : strings.membersTable.search}
+        activeFilters={filterChips}
+        onClearFilters={() => { setRoleFilter(""); setShowInvited(true); }}
+        toolbar={addControl}
+        filters={(
+          <>
+            <FilterSelect
+              label={strings.membersTable.roleFilterLabel}
+              value={roleFilter}
+              onChange={setRoleFilter}
+              allLabel={strings.membersTable.allRoles}
+              options={PROJECT_ROLE_ORDER.map((role) => ({ value: role, label: PROJECT_ROLE_LABEL[role] }))}
+            />
+            {!readOnlyMembers && <FilterCheckbox label={strings.membersTable.showInvited} checked={showInvited} onChange={setShowInvited} />}
+          </>
+        )}
       >
-        <FilterSelect
-          label={strings.membersTable.roleFilterLabel}
-          value={roleFilter}
-          onChange={setRoleFilter}
-          allLabel={strings.membersTable.allRoles}
-          options={PROJECT_ROLE_ORDER.map((role) => ({ value: role, label: PROJECT_ROLE_LABEL[role] }))}
-        />
-        {!readOnlyMembers && <FilterCheckbox label={strings.membersTable.showInvited} checked={showInvited} onChange={setShowInvited} />}
-      </FilterPanel>
       <DirectoryTable
         ariaLabel={ariaLabel}
         columns={shownColumns}
@@ -656,6 +665,7 @@ export function ProjectMembersTable({
           <p className="text-muted">{filtersActive ? strings.membersTable.noResults : strings.membersTable.empty}</p>
         }
       />
+      </FilteredList>
     </div>
   );
 }

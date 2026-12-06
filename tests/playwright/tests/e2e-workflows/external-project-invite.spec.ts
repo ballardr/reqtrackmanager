@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { deleteOrgOnCleanup, installCleanupHook, selectProjectAdminGroup } from "./helpers";
+import { deleteOrgOnCleanup, installCleanupHook, selectProjectAdminGroup, withFilters } from "./helpers";
 
 // Deletes this file's disposable orgs after each test (see deleteOrgOnCleanup).
 installCleanupHook();
@@ -231,9 +231,9 @@ test("project admin sees a pending invite listed and can resend it, retriggering
     await expect(row.getByText("Pending")).toBeVisible();
 
     await test.step("Show invited toggle hides and reveals the pending-invite row", async () => {
-      await page.getByLabel("Show invited").uncheck();
+      await withFilters(page, () => page.getByLabel("Show invited").uncheck());
       await expect(page.getByText(inviteeEmail)).toHaveCount(0);
-      await page.getByLabel("Show invited").check();
+      await withFilters(page, () => page.getByLabel("Show invited").check());
       await expect(row).toBeVisible();
     });
 

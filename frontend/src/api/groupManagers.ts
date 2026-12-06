@@ -3,13 +3,13 @@
  *
  * Calls for group managers and for the groups a person manages: a group's managers and the caller's rights
  * (`.../groups/{id}/managers`), appointing, changing and removing a manager, the member changes a manager may make
- * (`.../groups/{id}/members`), and every group of the person's organisations they manage (`/orgs/{id}/managed-groups`).
+ * (`.../groups/{id}/members`, read and written), and every group of the person's organisations they manage (`/orgs/{id}/managed-groups`).
  *
  * Design decisions: one {@link GroupScope} addresses an organisation group and a project group alike, so the screens
  * that edit either kind share one component. {@link GroupManagersApi} is injectable so stories stay off the network.
  */
 import { api } from "./client";
-import type { GroupManager, GroupManagers, ManagedGroup, Organization, PrincipalRef } from "./types";
+import type { GroupManager, GroupManagers, ManagedGroup, ManagedGroupMember, Organization, PrincipalRef } from "./types";
 
 /** Which group a call addresses: an organisation group, or a group of one project. */
 export type GroupScope =
@@ -35,6 +35,8 @@ export interface GroupManagersApi {
   add(scope: GroupScope, principal: PrincipalRef, mayAppoint: boolean): Promise<GroupManager>;
   setMayAppoint(scope: GroupScope, managerId: string, mayAppoint: boolean): Promise<GroupManager>;
   remove(scope: GroupScope, managerId: string): Promise<void>;
+  /** The group's direct members with their names, for whoever may change them. */
+  members(scope: GroupScope): Promise<ManagedGroupMember[]>;
   addMember(scope: GroupScope, member: GroupMemberRef): Promise<void>;
   /** Removes a user or nested group; `memberId` is the user's or group's id. */
   removeMember(scope: GroupScope, memberId: string): Promise<void>;
@@ -73,6 +75,7 @@ export const groupManagersApi: GroupManagersApi = {
   remove: async (scope, managerId) => {
     await api.delete(`${groupPath(scope)}/managers/${managerId}`);
   },
+  members: (scope) => api.get<ManagedGroupMember[]>(`${groupPath(scope)}/members`),
   addMember: async (scope, member) => {
     await api.post(`${groupPath(scope)}/members`, memberBody(scope, member));
   },

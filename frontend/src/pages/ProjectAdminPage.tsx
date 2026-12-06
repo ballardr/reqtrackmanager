@@ -1,9 +1,10 @@
+import { useGroupMembers } from "../hooks/useGroupMembers";
 import { useMutation } from "../hooks/useMutation";
 import { useProjectSettingsAccess } from "../hooks/useProjectSettingsAccess";
 import { usePhaseMove } from "../hooks/usePhaseMove";
 import { Download, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 
 import { ApiError, api } from "../api/client";
 import type {
@@ -67,7 +68,6 @@ import { ProjectTagsPanel } from "../components/ProjectTagsPanel";
 import { DeleteInUseDialog } from "../components/DeleteInUseDialog";
 import { EntitySwitcher } from "../components/EntitySwitcher";
 import { PageTitle } from "../components/PageTitle";
-import { FilterPanel } from "../components/FilterPanel";
 import { CustomFieldCreateModal, type CustomFieldDraft } from "../components/CustomFieldCreateModal";
 import { Modal } from "../components/Modal";
 import { ActionMenu, type ActionMenuItem } from "../components/ActionMenu";
@@ -76,10 +76,11 @@ import { MultiSelectDropdown } from "../components/MultiSelectDropdown";
 import { ProjectGroupRolesField } from "../components/ProjectGroupRolesField";
 import { ProjectMembersTable } from "../components/ProjectMembersTable";
 import { GroupAccessSource } from "../components/AccessSource";
+import { BackLink } from "../components/BackLink";
+import { RecordHeader } from "../components/RecordHeader";
 import { ProjectGroupsTable, type ProjectGroupSortKey } from "../components/ProjectGroupsTable";
 import type { ResourceMenuGroupDef } from "../components/ResourceMenu";
 import { ResourceMenu } from "../components/ResourceMenu";
-import { SidePanel } from "../components/SidePanel";
 import { GroupHistorySection } from "../components/GroupHistorySection";
 import { GroupManagersSection } from "../components/GroupManagersSection";
 import { GroupMembersEditor } from "../components/GroupMembersEditor";
@@ -124,7 +125,7 @@ const GROUP_SERVER_SORT_KEY: Partial<Record<ProjectGroupSortKey, string>> = {
  * like the other admin-tier pages (`docs/ux-style-guide.md` Principle 1).
  *
  * "members" is one `ProjectMembersTable` (`components/ProjectMembersTable.tsx`) over `GET /effective-members` provenance, with
- * pending invites as a per-row status; "groups" lists the project groups, each opening a `SidePanel` (docs/decisions.md).
+ * pending invites as a per-row status; "groups" lists the project groups, each opening its own page (docs/decisions.md).
  */
 type CoreProjectAdminGroupKey =
   | "overview" | "structure" | "stagesPhases" | "lifecycles" | "fieldsActions" | "members" | "groups" | "reportSetup" | "tags" | "modules";
@@ -277,7 +278,7 @@ function ProjectAdminSettings() {
   // --- Members section --------
   // `ProjectMembersTable`'s two sources, effective members (with provenance) and pending invites, are fetched unpaginated:
   // small enough to load whole and let the shared table search, filter and paginate client-side. `memberTableGroups` is only the
-  // Groups section's lookup for a deep-linked `?openGroup=` id that is not on the loaded page (see `openGroupId`).
+  // Groups section's lookup for an open group that is not on the loaded page (see `openGroupId`).
   const [memberTableGroups, setMemberTableGroups] = useState<ProjectGroup[]>([]);
   const [pendingInvites, setPendingInvites] = useState<PendingInvite[]>([]);
   const [resendingInviteId, setResendingInviteId] = useState<string | null>(null);
@@ -290,12 +291,10 @@ function ProjectAdminSettings() {
   // (`POST /{project_id}/groups/{group_id}/members`). `null` means the first step (user or organisation-group search).
   const [addMemberTargetGroup, setAddMemberTargetGroup] = useState<ProjectGroup | null>(null);
 
-  // --- Groups section: per-group SidePanel ---------------------
+  // --- Groups section: the group page's state ---------------------
   // An id, not a boolean, so at most one group's panel is open at a time.
-  const [openGroupId, setOpenGroupId] = useState<string | null>(null);
   const [deletingGroupId, setDeletingGroupId] = useState<string | null>(null);
   const [inUseGroup, setInUseGroup] = useState<{ id: string; usage: PrincipalUsage } | null>(null);
-  const [searchParams, setSearchParams] = useSearchParams();
   // Guards the two field groups above against `reload()`, which runs after every unrelated mutation (33 call sites) and is not
   // awaited: a still-running `reload()` could overwrite the user's edit with the last-saved value before Save (the race
   // OrgAdminPage.tsx's advancedDirtyRef guards; docs/decisions.md). Separate refs because `saveSettings()` and
@@ -391,7 +390,7 @@ function ProjectAdminSettings() {
       // set (`list_projects`); this is the organisation-wide accessible list ProjectListPage's "New project" modal uses.
       api.get<ProjectListItem[]>(`/api/v1/projects?archived=false&organization_id=${p.organization_id}`),
       api.get<ProjectMemberSource[]>(`/api/v1/projects/${projectId}/member-sources`),
-      // The Groups section's `?openGroup=` deep-link lookup (unpaginated, no `limit`) and the source of its "last manager" hint
+      // The Groups section's lookup of an open group (unpaginated, no `limit`) and the source of its "last manager" hint
       // (`directRoleManagerSourceCount`), which needs `effectiveMembers` loaded whichever tab is open, so effective members and
       // pending invites are fetched eagerly.
       api.get<ProjectGroup[]>(`/api/v1/projects/${projectId}/groups`),
@@ -774,7 +773,7 @@ function ProjectAdminSettings() {
     }
   }
 
-  /** Grants or revokes one role on a project group; the row's `MultiSelectDropdown` and the group's `SidePanel` role editor
+  /** Grants or revokes one role on a project group; the row's `MultiSelectDropdown` and the group page's role editor
    * both call it, because a group can hold zero, one or several independently revocable roles. Re-fetches both group lists
    * on success, as `addGroupMember`/`removeGroupMember` do through `reload()`. */
   async function toggleProjectGroupRole(groupId: string, role: ProjectRole, checked: boolean) {
@@ -817,7 +816,7 @@ function ProjectAdminSettings() {
 
   /** Adds someone found by `UserAutocomplete`'s external search (not yet a member of the organisation, possibly with no account)
    * directly to the project with `role`: the by-email counterpart to `addGroupMember`. It grants a direct project role, not group
-   * membership; from a group's `SidePanel` one of its held roles approximates the access (inexact for a multi-role group),
+   * membership; from a group's page one of its held roles approximates the access (inexact for a multi-role group),
    * since `routers/projects.py::assign_project_role_by_email` grants a single role per call. */
   async function addExternalMember(email: string, role: string, options?: { rethrow?: boolean }) {
     setExternalAddResult(null);
@@ -919,7 +918,7 @@ function ProjectAdminSettings() {
 
   /** The Members section's group branch: `UserAutocomplete` calls this instead of `addProjectMember` when the match is an
    * organisation group, granting `role` directly (`OrgGroupProjectRole`), as `addProjectMember` grants a `UserProjectRole`. No
-   * `ProjectGroup` wrapper is created; nesting stays on the per-group `SidePanel`. Reloading is left to
+   * `ProjectGroup` wrapper is created; nesting stays on the group's page. Reloading is left to
    * `handleAddMembersCommitted`. */
   async function addProjectGroupRole(orgGroupId: string, role: ProjectRole) {
     await api.post(`/api/v1/projects/${projectId}/group-roles`, { org_group_id: orgGroupId, role });
@@ -1010,7 +1009,7 @@ function ProjectAdminSettings() {
   }
 
   // The "last manager" hint `ProjectMembersTable` computes from its `members` prop, recomputed here because the per-group
-  // `SidePanel` role `<select>` needs the count for its disabled state: every project-manager-role group plus every
+  // The group page's role control needs the count for its disabled state: every project-manager-role group plus every
   // direct-role project-manager grant.
   const groupManagerSourceCount =
     memberTableGroups.filter((g) => g.roles.includes("project_manager")).length +
@@ -1025,26 +1024,21 @@ function ProjectAdminSettings() {
       ? (groupParam as ProjectAdminGroupKey)
       : "overview";
 
-  // --- Groups section: per-group SidePanel + ?openGroup= deep link -------
-  // (docs/decisions.md) "click a group in Members, see its members" is a URL, not client state. `memberTableGroups`
-  // (unpaginated) is searched first so a deep-linked group not on the loaded page is still found.
-  const openGroupParam = activeGroup === "groups" ? searchParams.get("openGroup") : null;
-  // The deep link is consumed once: opening the panel is derived state (set while rendering, guarded by the
-  // last param seen, per React's "adjusting state when a prop changes"), and the effect below only strips the
-  // param from the URL so closing the panel does not reopen it.
-  const [seenOpenGroupParam, setSeenOpenGroupParam] = useState<string | null>(null);
-  if (openGroupParam !== seenOpenGroupParam && (openGroupParam || seenOpenGroupParam)) {
-    setSeenOpenGroupParam(openGroupParam);
-    if (openGroupParam) setOpenGroupId(openGroupParam);
-  }
-  useEffect(() => {
-    if (!openGroupParam) return;
-    setSearchParams((current) => {
-      const next = new URLSearchParams(current);
-      next.delete("openGroup");
-      return next;
-    }, { replace: true });
-  }, [openGroupParam, setSearchParams]);
+  // --- Groups section: one group's page, addressed as `.../admin/groups/<group id>` ---------------------------------------
+  // `memberTableGroups` (unpaginated) is searched first so a group not on the loaded page is still found.
+  const openGroupId = activeGroup === "groups" ? sectionParam ?? null : null;
+  const openProjectGroup = openGroupId
+    ? (memberTableGroups.find((x) => x.id === openGroupId) ?? groups.find((x) => x.id === openGroupId))
+    : undefined;
+  // The page names the group's members from the group's own endpoint: the organisation people list never holds everyone.
+  const openGroupMembers = useGroupMembers(
+    openProjectGroup && project
+      ? { kind: "project_group", organizationId: project.organization_id, projectId: project.id, groupId: openProjectGroup.id }
+      : null,
+    openProjectGroup
+      ? `${openProjectGroup.member_user_ids.join(",")}|${openProjectGroup.member_org_group_ids.join(",")}|${openProjectGroup.member_source_project_ids.join(",")}`
+      : "",
+  );
 
   async function deleteGroup(groupId: string, replacement?: PrincipalRef, clearOptional = false) {
     const query = new URLSearchParams();
@@ -1058,7 +1052,7 @@ function ProjectAdminSettings() {
       await api.delete(`/api/v1/projects/${projectId}/groups/${groupId}${suffix}`);
       setDeletingGroupId(null);
       setInUseGroup(null);
-      if (openGroupId === groupId) setOpenGroupId(null);
+      if (openGroupId === groupId) navigate(`${adminBasePath}/groups`);
       showToast(strings.admin.groupDeleted);
       reload();
     } catch (err) {
@@ -1688,15 +1682,10 @@ function ProjectAdminSettings() {
 
       {activeGroup === "groups" && (
       <div className="stack">
+      {!openGroupId && (
+      <>
       <div className="card stack">
         <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{strings.admin.groups}</h2>
-        <button
-          className="btn btn-primary"
-          style={{ alignSelf: "flex-start" }}
-          onClick={() => setNewGroupModalOpen(true)}
-        >
-          <Plus /> {strings.admin.newGroup}
-        </button>
         {newGroupModalOpen && (
           // Style guide "Pattern: modal dialog for entity create/rename": a new entity opens in a Modal, not a Popover (reserved for a
           // quick action on something that exists). `ProjectGroupCreate` takes no role, so a new group starts with zero roles,
@@ -1720,29 +1709,30 @@ function ProjectAdminSettings() {
           </Modal>
         )}
 
-        {/* The search sits above the table (`FilterPanel layout="top"`, as on Members): the six columns need the panel's
-            whole width. The table opens a group with `onRowClick`, not `rowHref`: a group named "Members" and this page's
-            `ResourceMenu` "Members" link would both be `role="link"` with one accessible name, ambiguous for screen readers too,
-            while `role="button"` cannot collide with a nav `<Link>`. The `openGroupId`/`useSearchParams` handling below covers
-            the `?openGroup=` deep link; a row click calls the same `setOpenGroupId`. */}
-        <FilterPanel
-          layout="top"
-          sectionKey="projectAdminGroupsFilters"
-          search={groupSearch}
-          onSearchChange={handleGroupSearchChange}
-          searchPlaceholder={strings.admin.searchGroups}
-        >
-          {/* Groups have no filter fields beyond search; `FilterPanel` is still the shell, as for Org Groups. */}
-          {null}
-        </FilterPanel>
+        {/* The search is the list's only filter, so `FilteredList` draws a toolbar at every width. The table opens a group with
+            `onRowClick`, not `rowHref`: a group named "Members" and this page's `ResourceMenu` "Members" link would both be
+            `role="link"` with one accessible name, ambiguous for screen readers too, while `role="button"` cannot collide with a nav
+            `<Link>`. A row click opens the group's page. */}
         <ProjectGroupsTable
+          filtered={{
+            sectionKey: "projectAdminGroupsFilters",
+            search: groupSearch,
+            onSearchChange: handleGroupSearchChange,
+            searchPlaceholder: strings.admin.searchGroups,
+          }}
+          narrowed={groupSearch !== ""}
+          addButton={(
+            <button className="btn btn-primary" onClick={() => setNewGroupModalOpen(true)}>
+              <Plus /> {strings.admin.newGroup}
+            </button>
+          )}
           groups={groups}
           memberSources={memberSources}
           total={groupsTotal + memberSources.length}
           sort={groupSort}
           onSort={applyGroupSort}
           onLoadMore={() => loadGroups(groupSearch, groups.length, true)}
-          onOpenGroup={setOpenGroupId}
+          onOpenGroup={(groupId) => navigate(`${adminBasePath}/groups/${groupId}`)}
           onToggleRole={toggleProjectGroupRole}
           managerSourceCount={groupManagerSourceCount}
           onRemoveMemberSource={removeMemberSource}
@@ -1789,10 +1779,18 @@ function ProjectAdminSettings() {
         )}
       </div>
 
+      </>
+      )}
         {openGroupId && (() => {
           const g = memberTableGroups.find((x) => x.id === openGroupId) ?? groups.find((x) => x.id === openGroupId);
-          if (!g) return null;
-          const availableUsers = orgUsers.filter((u) => !g.member_user_ids.includes(u.user_id));
+          if (!g) {
+            return (
+              <div className="stack">
+                <BackLink to={`${adminBasePath}/groups`} label={strings.admin.groups} />
+                <p className="text-muted">{strings.admin.groupNotFound}</p>
+              </div>
+            );
+          }
           const nestedOrgGroups = orgGroups.filter((og) => g.member_org_group_ids.includes(og.id));
           const nestableOrgGroups = orgGroups.filter((og) => !g.member_org_group_ids.includes(og.id));
           const referencedProjects = orgProjects.filter((p) => g.member_source_project_ids.includes(p.id));
@@ -1800,8 +1798,17 @@ function ProjectAdminSettings() {
             (p) => p.id !== projectId && !g.member_source_project_ids.includes(p.id),
           );
           return (
-            <SidePanel title={strings.admin.groupDetails(g.name)} onClose={() => setOpenGroupId(null)}>
-              <div className="stack">
+            <section className="stack" aria-label={strings.admin.groupDetails(g.name)}>
+              <RecordHeader
+                recordLabel={strings.admin.groupRecordLabel}
+                title={g.name}
+                headingLevel="h2"
+                back={{ to: `${adminBasePath}/groups`, label: strings.admin.groups }}
+                actions={(g.required_by?.length ?? 0) === 0
+                  ? [{ label: strings.admin.deleteGroup, icon: <Trash2 size={14} />, onSelect: () => setDeletingGroupId(g.id) }]
+                  : []}
+              />
+              <div className="card stack">
                 <RecordFieldGroup helpNotNeeded label={strings.membersTable.source}>
                   <GroupAccessSource name={g.name} group={g} />
                 </RecordFieldGroup>
@@ -1841,25 +1848,14 @@ function ProjectAdminSettings() {
                     onToggle={(role, grant) => void toggleProjectGroupExtraRole(g.id, role, grant)}
                   />
                 )}
-                {(g.required_by?.length ?? 0) === 0 && (
-                  <button
-                    className="btn btn-danger"
-                    style={{ alignSelf: "flex-start" }}
-                    title={strings.admin.deleteGroup}
-                    onClick={() => setDeletingGroupId(g.id)}
-                  >
-                    <Trash2 /> {strings.admin.deleteGroup}
-                  </button>
-                )}
 
                 <GroupMembersEditor
-                  users={g.member_user_ids.map((userId) => {
-                    const u = orgUsers.find((ou) => ou.user_id === userId);
-                    return { id: userId, label: u ? u.display_name : userId, detail: u?.email };
-                  })}
+                  users={openGroupMembers
+                    .filter((m) => m.type === "user")
+                    .map((m) => ({ id: m.id, label: m.label, detail: m.handle ? `@${m.handle}` : null }))}
                   nestedGroups={nestedOrgGroups.map((og) => ({ id: og.id, label: strings.admin.viaOrgGroup(og.name, orgLabel) }))}
                   userSearch={{
-                    candidates: availableUsers,
+                    candidates: [],
                     organizationId: project?.organization_id,
                     projectId: project?.id,
                     placeholder: strings.admin.addOrInviteMemberPlaceholder,
@@ -1950,7 +1946,7 @@ function ProjectAdminSettings() {
                   />
                 )}
               </div>
-            </SidePanel>
+            </section>
           );
         })()}
 

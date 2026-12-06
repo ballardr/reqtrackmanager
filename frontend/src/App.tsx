@@ -163,7 +163,7 @@ function ProtectedRoutes() {
         <Route path="/server/organisations" element={<ServerOrganisationsPage />} />
         <Route path="/server/management/:group?" element={<ServerManagementPage />} />
         <Route path="/my-reviews" element={<MyReviewsDuePage />} />
-        <Route path="/my-groups" element={<ManagedGroupsPage />} />
+        <Route path="/my-groups/:kind?/:groupId?" element={<ManagedGroupsPage />} />
         <Route path="/projects/:projectId" element={<ProjectOverviewPage />} />
         <Route path="/projects/:projectId/requirements" element={<RequirementsPage />} />
         <Route path="/projects/:projectId/requirements/:requirementId" element={<RequirementDetailPage />} />

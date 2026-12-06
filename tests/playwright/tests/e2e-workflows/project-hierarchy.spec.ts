@@ -6,7 +6,8 @@ import {
   installCleanupHook,
   loginAs,
   onCleanup,
-  openProjectGroupPanel,
+  openProjectGroupPage,
+  backToProjectGroups,
   ORG_NAMES,
   PERSONAS,
   PROJECT_NAMES,
@@ -323,7 +324,7 @@ test.describe("hierarchical (parent/child) projects", () => {
 
     await test.step("Gamma-1's own dedicated source-ref group can also define a member as 'Gamma-2's members' directly (get-or-created above, not a per-run throwaway one — `DELETE .../groups/{id}` exists, but this test doesn't need it, and a fixed name lets a defensive re-run's own cleanup() find it)", async () => {
       await selectProjectAdminGroup(page, "Groups");
-      const panel = await openProjectGroupPanel(page, sourceRefGroup.name);
+      const panel = await openProjectGroupPage(page, sourceRefGroup.name);
       await panel.getByRole("combobox", { name: "Referenced project" }).selectOption({ label: PROJECT_NAMES.gamma2 });
       await panel.getByRole("button", { name: "Reference another project's members…" }).click();
       await expect(panel.getByText(`${PROJECT_NAMES.gamma2}'s members`)).toBeVisible();
@@ -335,7 +336,7 @@ test.describe("hierarchical (parent/child) projects", () => {
       // "Gamma E2E Live {timestamp}", never cleaned up by design), which also render as `<option>`s in the "Referenced
       // project" combobox, so a bare substring match can resolve to one of those and violate strict mode.
       await expect(panel.locator("p", { hasText: "Live" })).toBeVisible();
-      await page.getByRole("button", { name: "Close" }).click();
+      await backToProjectGroups(panel);
     });
   });
 
