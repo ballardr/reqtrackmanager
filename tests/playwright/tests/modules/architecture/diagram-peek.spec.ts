@@ -114,4 +114,70 @@ test.describe("System Architecture: peek inside a block", () => {
       await expect(page.getByRole("dialog", { name: `Inside Plant ${s.suffix}` })).toBeVisible();
     });
   });
+  test("the preview fills the panel's height, can be resized by drag and keys, and keeps its width", async ({ page }) => {
+    const s = await setUp(page, "PeekSize");
+    await page.goto(s.blockPath);
+    await page.getByLabel(`Plant ${s.suffix}, node`, { exact: true }).focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("group", { name: "Actions" }).getByRole("button", { name: "Preview inside" }).click();
+    await page.getByRole("dialog", { name: `Inside Plant ${s.suffix}` }).getByRole("button", { name: new RegExp(`Plant inside ${s.suffix}`) }).click();
+    const panel = page.getByRole("dialog", { name: new RegExp(`^Preview of .*Plant inside ${s.suffix}`) });
+    const frame = panel.getByTestId("peek-frame");
+    await expect(frame).toBeVisible();
+
+    /** How far the drawing's bottom is above the foot of the panel body's content area (the body's own padding is excluded). */
+    const gapBelow = () => panel.evaluate((dialog) => {
+      const body = dialog.querySelector(".dialog-body") as HTMLElement;
+      const drawing = dialog.querySelector('[data-testid="peek-frame"]') as HTMLElement;
+      const padding = parseFloat(getComputedStyle(body).paddingBottom);
+      return Math.round(body.getBoundingClientRect().bottom - padding - drawing.getBoundingClientRect().bottom);
+    });
+
+    await test.step("a tall window: the drawing meets the foot of the panel", async () => {
+      await page.setViewportSize({ width: 1280, height: 1000 });
+      await expect.poll(gapBelow).toBeLessThanOrEqual(1);
+      expect((await frame.boundingBox())!.height).toBeGreaterThan(500);
+    });
+
+    await test.step("a short window: the drawing keeps its minimum height and the body scrolls", async () => {
+      await page.setViewportSize({ width: 1280, height: 400 });
+      await expect.poll(async () => Math.round((await frame.boundingBox())!.height)).toBe(320);
+      const scrolls = await panel.locator(".dialog-body").evaluate((body) => body.scrollHeight > body.clientHeight);
+      expect(scrolls).toBe(true);
+      await page.setViewportSize({ width: 1280, height: 1000 });
+    });
+
+    const handle = panel.getByRole("separator", { name: "Resize panel" });
+    const widthOf = async () => Math.round((await panel.boundingBox())!.width);
+
+    await test.step("dragging the left edge to the left widens the panel", async () => {
+      const before = await widthOf();
+      const box = (await handle.boundingBox())!;
+      const y = box.y + box.height / 2;
+      await page.mouse.move(box.x + 2, y);
+      await page.mouse.down();
+      await page.mouse.move(box.x - 58, y, { steps: 5 });
+      await page.mouse.up();
+      await expect.poll(widthOf).toBe(Math.min(before + 60, 1280));
+      await expect(handle).toHaveAttribute("aria-valuenow", String(await widthOf()));
+    });
+
+    await test.step("the arrow keys on the handle change the width, within the window", async () => {
+      await handle.focus();
+      const before = await widthOf();
+      await page.keyboard.press("ArrowRight");
+      await expect.poll(widthOf).toBe(before - 24);
+      await page.keyboard.press("End");
+      await expect.poll(widthOf).toBe(1280);
+      await page.keyboard.press("Home");
+      await expect.poll(widthOf).toBe(320);
+    });
+
+    await test.step("the width chosen is used when the preview is opened again", async () => {
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await page.getByRole("group", { name: "Actions" }).getByRole("button", { name: "Preview inside" }).click();
+      await expect.poll(async () => Math.round((await page.getByRole("dialog").boundingBox())!.width)).toBe(320);
+    });
+  });
 });

@@ -8,11 +8,12 @@
  *
  * - A block of the previewed diagram that has something inside carries the preview badge, so a person drills deeper from the
  *   drawing itself (`onPeek`).
+ * - The drawing fills the height under the title row (`PeekFrame`), with a minimum.
  * - Nothing here stores anything or navigates; a diagram that cannot be read shows a not-found message, never a spinner.
  *
  * Dependencies: `GraphCanvas`, the editors' pure models (`diagramEditorModel`, `diagramLines`, `stateMachineModel`).
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { GraphCanvas } from "../../components/GraphCanvas";
 import { Spinner } from "../../components/Spinner";
@@ -31,8 +32,8 @@ import type { DiagramModel, DiagramView, StateMachineModel } from "./types";
 import { useStateLabel } from "./useStateLabel";
 import { useSymbolSvgs } from "./useSymbolSvgs";
 
-/** The height of the preview canvas (pixels). */
-const PEEK_HEIGHT = 440;
+/** The least height of the preview canvas (pixels); the panel body scrolls when the window leaves less room than this. */
+export const PEEK_MIN_HEIGHT = 320;
 
 const NOT_READABLE = "This diagram could not be found, or you do not have access to it.";
 
@@ -47,6 +48,20 @@ function useLoaded<T>(load: () => Promise<T>): { data: T | null; failed: string 
     return () => { live = false; };
   }, [load]);
   return state;
+}
+
+/**
+ * The preview canvas's frame: it takes all the height its container has left (at least `PEEK_MIN_HEIGHT`), and the drawing fills it.
+ * The container is a column that is as tall as the space under the title row.
+ *
+ * @param children The drawing; it is given a definite height through an absolutely placed layer.
+ */
+export function PeekFrame({ children }: { children: ReactNode }) {
+  return (
+    <div data-testid="peek-frame" style={{ flex: `1 0 ${PEEK_MIN_HEIGHT}px`, position: "relative", minWidth: 0 }}>
+      <div style={{ position: "absolute", inset: 0 }}>{children}</div>
+    </div>
+  );
 }
 
 /** The message and spinner states shared by both drawings. */
@@ -94,10 +109,12 @@ function LoadedBlockPeek({ projectId, view, model, onPeek }: {
 
   if (nodes.length === 0) return <p className="text-muted" role="status">Nothing is drawn on this diagram yet.</p>;
   return (
-    <GraphCanvas
-      nodes={nodes} edges={edges} leaders={leaders} ariaLabel={`Preview of diagram ${diagram.name}`} height={PEEK_HEIGHT}
-      readOnly fitMaxZoom={1} showViewToggle={false} lineHops={diagram.line_hops}
-    />
+    <PeekFrame>
+      <GraphCanvas
+        nodes={nodes} edges={edges} leaders={leaders} ariaLabel={`Preview of diagram ${diagram.name}`} height="100%"
+        readOnly fitMaxZoom={1} showViewToggle={false} lineHops={diagram.line_hops}
+      />
+    </PeekFrame>
   );
 }
 
@@ -127,10 +144,12 @@ function LoadedMachinePeek({ model }: { model: StateMachineModel }) {
   const leaders = useMemo(() => stateLeaders(layout, model), [model, layout]);
   if (nodes.length === 0) return <p className="text-muted" role="status">Nothing is drawn on this diagram yet.</p>;
   return (
-    <GraphCanvas
-      nodes={nodes} edges={edges} leaders={leaders} ariaLabel={`Preview of state machine diagram ${model.diagram.name}`} height={PEEK_HEIGHT}
-      readOnly fitMaxZoom={1} showViewToggle={false} lineHops={model.diagram.line_hops}
-    />
+    <PeekFrame>
+      <GraphCanvas
+        nodes={nodes} edges={edges} leaders={leaders} ariaLabel={`Preview of state machine diagram ${model.diagram.name}`} height="100%"
+        readOnly fitMaxZoom={1} showViewToggle={false} lineHops={model.diagram.line_hops}
+      />
+    </PeekFrame>
   );
 }
 

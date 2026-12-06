@@ -22662,3 +22662,18 @@ flowchart TD
 - **Tests:** `test_deleted_during_request.py`, `test_worker_health.py`.
 
 - **Timing test flake (Decided by: Agent).** The full backend run failed `test_a_large_diagram_is_placed_in_a_fraction_of_a_second` once: 3.0 s of wall clock under four parallel workers against 0.22 s alone, so the assertion measured scheduler contention, not the algorithm. The five backend tests that assert a duration (line anchors, line hops, Mermaid import, report layout text, stakeholder router lookup) now measure `time.process_time()` (CPU time of the process) with their budgets unchanged; none of the budgets was raised.
+
+## Platform review December 2026, Phase R4: the peek panel fills the height and can be resized
+
+```mermaid
+flowchart LR
+    H["SidePanel resizable key"] --> W["usePanelWidth: 320 px to window width, kept in sessionStorage"]
+    H --> S["SidePanelResizeHandle: drag, arrows, Home, End"]
+    P["DiagramPeekPanel"] --> F["PeekFrame: fills the height under the title row, minimum 320 px"]
+```
+
+- **Scope** (**Decided by: User**): the preview canvas takes all the vertical space under the title row, with a minimum, and the panel's width is adjustable. Both are generic: `SidePanel` gains `resizable`, and the frame is the only peek-specific part.
+- **Width** (**Decided by: Agent**): the key passed as `resizable` names the panel, so the width a person chose is used when the same panel opens again in that browser session (`sessionStorage`, guarded; without it the width lasts until the panel closes). Limits are 320 px (or the window, if narrower) and the window's width; the stored value is clamped on every read, so a smaller window never leaves the panel wider than itself. The handle sits last in the panel's DOM, so initial focus stays on Close and the focus trap is unchanged. The step is 24 px, 96 px with Shift.
+- **Height** (**Decided by: Agent**): the drawing sits in a flex item of `1 0 320px` with an absolutely placed layer holding a `100%` canvas, so the height is definite for React Flow whatever the window height; the panel body scrolls only when the window leaves less room than the minimum. The fixed 440 px was removed.
+- **Tests:** `SidePanel` stories (handle announced, keys within limits, drag, width kept, no handle when not resizable); peek stories (frame fills a tall column, keeps its minimum in a short one, the panel's drawing meets the foot of the body); the Playwright spec checks a tall and a short window, a drag, the keys and a reopened panel.
+- **Security:** frontend only; no permission, data or API change. **Records:** none. **Time shape:** none. **Users and groups:** not involved.

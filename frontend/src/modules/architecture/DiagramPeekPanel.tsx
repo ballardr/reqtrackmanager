@@ -9,6 +9,7 @@
  *   first preview of a block with several choices, returns to their list.
  * - Open leaves for the diagram's own page. The panel does not navigate: `onOpen` belongs to the editor page, which asks before
  *   discarding unsaved changes.
+ * - The panel is resizable (its width is kept for the session) and the drawing takes all the height under the title row.
  * - The panel reads only; the keyboard route is every control being a real button (the badge, the Selection card action, the
  *   Outline button, the list rows and Back and Open here).
  */
@@ -64,9 +65,9 @@ export function DiagramPeekPanel({
   const drill = (target: PeekTarget) => setState((s) => drillInto(s, target));
 
   return (
-    <SidePanel title={current ? `Preview of ${label(current)}` : `Inside ${state.title}`} onClose={onClose} wide>
+    <SidePanel title={current ? `Preview of ${label(current)}` : `Inside ${state.title}`} onClose={onClose} wide resizable="architecture-peek">
       {current ? (
-        <div className="stack">
+        <div className="stack" style={{ flex: "1 0 auto" }}>
           {canGoBack(state) && <BackLink onClick={() => setState((s) => goBack(s))} label={backLabelOf(state, label)} />}
           <div className="row" style={{ alignItems: "flex-start", justifyContent: "space-between", gap: "var(--space-2)", flexWrap: "nowrap" }}>
             <div className="stack" style={{ gap: "var(--space-1)", flex: "1 1 0", minWidth: 0 }}>

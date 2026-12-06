@@ -11,6 +11,7 @@ import {
 } from "./architectureFixtures";
 import { DiagramEditorPage } from "./DiagramEditorPage";
 import { PeekChoiceList } from "./DiagramPeekPanel";
+import { PEEK_MIN_HEIGHT, PeekFrame } from "./DiagramPeekViews";
 import { canGoBack, currentOf, drillInto, goBack, openPeek, peekChoicesOf, peekPath, type PeekTarget } from "./diagramPeek";
 import type { DiagramModel, DiagramView } from "./types";
 
@@ -315,4 +316,52 @@ export const LongText: Story = {
     )} width={420} />
   ),
   play: async ({ canvasElement }) => { await expectStressStable(canvasElement); },
+};
+
+/** The frame in a column of a given height, as the panel body gives it: a title row, then the frame. */
+function FrameIn({ height }: { height: number }) {
+  return (
+    <div data-testid="column" style={{ height, overflowY: "auto", display: "flex", flexDirection: "column", width: 300 }}>
+      <div className="stack" style={{ flex: "1 0 auto" }}>
+        <p style={{ margin: 0, height: 40 }}>Title row</p>
+        <PeekFrame><div data-testid="drawing" style={{ height: "100%" }} /></PeekFrame>
+      </div>
+    </div>
+  );
+}
+
+export const TheDrawingTakesAllTheHeightUnderTheTitleRow: Story = {
+  render: () => <FrameIn height={900} />,
+  play: async ({ canvasElement }) => {
+    const column = within(canvasElement).getByTestId("column");
+    const frame = within(canvasElement).getByTestId("peek-frame");
+    expect(Math.round(frame.getBoundingClientRect().bottom)).toBe(Math.round(column.getBoundingClientRect().bottom));
+    expect(frame.getBoundingClientRect().height).toBeGreaterThan(PEEK_MIN_HEIGHT);
+    expect(within(canvasElement).getByTestId("drawing").getBoundingClientRect().height).toBe(frame.getBoundingClientRect().height);
+    expect(column.scrollHeight).toBe(column.clientHeight);
+  },
+};
+
+export const AShortWindowKeepsTheMinimumHeightAndScrolls: Story = {
+  render: () => <FrameIn height={240} />,
+  play: async ({ canvasElement }) => {
+    const column = within(canvasElement).getByTestId("column");
+    const frame = within(canvasElement).getByTestId("peek-frame");
+    expect(frame.getBoundingClientRect().height).toBe(PEEK_MIN_HEIGHT);
+    expect(column.scrollHeight).toBeGreaterThan(column.clientHeight);
+  },
+};
+
+export const ThePreviewPanelIsResizableAndItsDrawingMeetsTheBodysFoot: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await previewBadge(canvas, "Gateway"));
+    const dialog = await panel("Preview of DGM-002 Gateway internals");
+    expect(await within(dialog).findByLabelText("Auth, node")).toBeInTheDocument();
+    expect(within(dialog).getByRole("separator", { name: "Resize panel" })).toBeInTheDocument();
+    const frame = within(dialog).getByTestId("peek-frame").getBoundingClientRect();
+    const bodyElement = dialog.querySelector(".dialog-body") as HTMLElement;
+    const bottomPadding = parseFloat(getComputedStyle(bodyElement).paddingBottom);
+    expect(Math.abs(bodyElement.getBoundingClientRect().bottom - bottomPadding - frame.bottom)).toBeLessThanOrEqual(1);
+  },
 };

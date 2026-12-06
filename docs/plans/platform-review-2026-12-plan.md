@@ -6,7 +6,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 
 ## Status / Resume Here
 
-29 / 39 phases complete.
+30 / 39 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
@@ -39,7 +39,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 | R1a | Review: creating records through the API is slow | Measure decision writes, optimise, apply to every record type, and make future modules follow | [x] |
 | R2 | Review: By component rows in two tiers | Component and Stage on the outer row; two lines of fields beside them; two-line sortable header | [x] |
 | R3 | Review: Add to diagram menu | "Add existing elements" first and bold; groups open on hover | [x] |
-| R4 | Review: peek panel fills the height and can be resized | The preview uses all vertical space under the title; its width is dragged | [ ] |
+| R4 | Review: peek panel fills the height and can be resized | The preview uses all vertical space under the title; its width is dragged | [x] |
 | R5 | Review: adding a connection on a diagram is slow | Connecting two elements takes most of a second to appear | [ ] |
 | R6 | Review: diagram comments in the Selection card | A Comments tab when nothing is selected | [ ] |
 | R7 | Review: project Members page tidy-up and finding Groups | Convert-to-direct in an actions menu; role visibility in Settings; a way from Members to Groups | [ ] |
@@ -613,6 +613,7 @@ Possible causes, none yet verified:
 - **Risk addressed:** wasted space on tall windows and a cramped drawing; the canvas must still have a usable minimum on a short window.
 - **Outcome:** the preview canvas takes all the vertical space under the title row, with a minimum height; the panel body scrolls only when the window is shorter than the minimum. The Open button is on the title's line (done in review). The panel's left edge is a drag handle that makes it wider or narrower, also by keyboard (arrow keys on the focused handle, with `role="separator"` and its value announced), within a minimum and the window's width, and the chosen width is kept for the session. It is a generic `SidePanel` option (`resizable`), not a peek-only copy, and the style guide's side panel pattern is updated. Stories at a tall and a short window, a story for the drag and the keys, and a Playwright check that the canvas bottom meets the panel bottom and that dragging changes the width.
 - **Decided by:** User.
+- **Built:** `SidePanel resizable="<key>"` with `SidePanelResizeHandle` (a focusable vertical `separator`: drag, arrow keys, Home and End) and `usePanelWidth` (minimum 320 px, at most the window's width, kept in `sessionStorage` under the key); `PeekFrame` in `DiagramPeekViews` gives the drawing the height under the title row (minimum `PEEK_MIN_HEIGHT`, 320 px). See `docs/decisions.md`, "Platform review December 2026, Phase R4".
 
 ### R5. Review: adding a connection on a diagram is slow
 
