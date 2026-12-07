@@ -79,6 +79,7 @@ def _file_of(organization_id: str, artefact_type: str) -> list[tuple[str, bool, 
             .join(link, link.file_id == FileAsset.id)
             .join(model, model.id == column)
             .filter(model.organization_id == uuid.UUID(organization_id))
+            .order_by(FileAsset.filename, FileAsset.id)
         )
         return [(f.filename, f.is_org_resource, str(f.organization_id)) for f in rows]
     finally:

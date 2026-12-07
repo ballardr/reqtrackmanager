@@ -7,6 +7,7 @@
 import { useEffect, useRef } from "react";
 
 import { Badge } from "../../components/Badge";
+import { BadgeList } from "../../components/BadgeList";
 import { CellText } from "../../components/CellText";
 import { DetailCard } from "../../components/DetailCard";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
@@ -48,7 +49,7 @@ export function WorkflowOutline({ diagram, highlightStepId }: { diagram: Diagram
       render: (s) => (
         <span ref={s.id === highlightStepId ? marked : undefined} className="stack" style={{ gap: "var(--space-1)" }}>
           <CellText lines={2}>{s.name}</CellText>
-          {s.id === highlightStepId && <Badge tone="accent">Selected step</Badge>}
+          <BadgeList>{s.id === highlightStepId && <Badge tone="accent">Selected step</Badge>}</BadgeList>
         </span>
       ),
     },

@@ -73,7 +73,7 @@ Migrations run automatically on startup. To run them manually, or to create a ne
 **Storage canary.** If the file storage the stack uses is full or unreachable (the Docker VM disk filling with build cache is the usual cause, and shows up as unrelated upload specs failing with a 500), the backend test `tests/test_storage_health.py::test_real_configured_storage_accepts_writes` and the Playwright `globalSetup` (`tests/playwright/global-setup.ts`, via `GET /api/v1/system/storage-health`) fail up front naming the cause. Free space with `docker builder prune -af`.
 
 ```bash
-cd tests/container && docker compose up -d db   # provides both reqtrack_test and (auto-created) reqtrack_pytest_test
+cd tests/container && docker compose up -d db mailhog   # db: reqtrack_test and reqtrack_pytest_test; mailhog: test mail on localhost:1025
 cd ../../backend && source .venv/bin/activate
 DATABASE_URL=postgresql://reqtrack:reqtrack@localhost:5432/reqtrack_test pytest -n 4 -q   # actually runs against reqtrack_pytest_test_gw0..gw3
 ```

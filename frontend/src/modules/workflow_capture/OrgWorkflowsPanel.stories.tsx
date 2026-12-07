@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
+import { filterFields } from "../../testing/filterFields";
 import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { expectStressStable, STRESS_TEXT } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
@@ -42,6 +43,20 @@ export const HeaderSortOrdersByTitle: Story = {
     await userEvent.click(within(table).getByRole("button", { name: "Title" }));
     await userEvent.click(within(table).getByRole("button", { name: /Title/ }));
     await waitFor(() => expect(within(table).getAllByRole("row")[1]).toHaveTextContent("Inspect with automatic upload"));
+  },
+};
+
+/** The filters are reached the same way in either arrangement, and one in use asks the server for archived workflows. */
+export const ShowArchivedAsksForArchivedWorkflows: Story = {
+  args: { client: fakeWorkflowApi({ list: fn(async () => ORG_WORKFLOWS) }) },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("table", { name: "Organisation workflows" });
+    const fields = await filterFields(canvas);
+    await userEvent.click(fields.getByRole("checkbox", { name: "Show archived" }));
+    await waitFor(() => expect(args.client!.list).toHaveBeenLastCalledWith(
+      { kind: "org", organizationId: ORG_ID }, { include_archived: true, search: undefined },
+    ));
   },
 };
 

@@ -109,7 +109,7 @@ def detail(client, token, base: str, workflow_id: str) -> dict:
 def audit_events(entity_id: str) -> list[AuditEvent]:
     db = SessionLocal()
     try:
-        return db.query(AuditEvent).filter(AuditEvent.entity_id == str(entity_id)).order_by(AuditEvent.created_at).all()
+        return db.query(AuditEvent).filter(AuditEvent.entity_id == str(entity_id)).order_by(AuditEvent.created_at, AuditEvent.id).all()
     finally:
         db.close()
 

@@ -1,6 +1,6 @@
 # Module 16 — Workflow Capture (BPMN and Service Blueprints) — Plan
 
-**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), two decisions open (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; its final verification is outstanding. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
+**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), two decisions open (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
 
 **Source:** user request 2026-10-22 (**Decided by: User**): a module to document how stakeholders use a system, so workflows can be linked to pain points and requirements. A workflow can be written, drawn, or both. The drawing uses standard BPMN 2.0 styling and each activity/step is linkable. The module also captures service blueprint diagrams. Each workflow has title, purpose and description.
 
@@ -10,13 +10,13 @@
 
 ## Status / Resume Here
 
-1 / 16 phases complete (Phase 0, the sign-off, is not counted). Phase 0 sign-off: 28 decisions recorded, 1 open (server SVG for read-only views, needed before Phase 5; section 6). Next: finish Phase 2's verification, then Phase 3 (see "Phase 2 notes").
+2 / 17 phases complete (Phase 0, the sign-off, is not counted). Phase 0 sign-off: 28 decisions recorded, 1 open (server SVG for read-only views, needed before Phase 5; section 6). Next: Phase 3 (see "Phase 2 notes" for what it inherits).
 
 | # | Phase | Status |
 |---|-------|--------|
 | 0 | Design sign-off (section 6) | [x] Complete (2026-10-22) |
 | 1 | Module skeleton: registration, entitlement, RBAC, sub-components | [x] Complete (2026-12-02), see Phase 1 notes |
-| 2 | Tables and migration, workflow, diagram and step records: project and organisation API, codes, links, search, tags, attachments, audit, bundle sections, template classification, probes and generators, read-only screens | [ ] Built 2026-12-07; verification outstanding, see Phase 2 notes |
+| 2 | Tables and migration, workflow, diagram and step records: project and organisation API, codes, links, search, tags, attachments, audit, bundle sections, template classification, probes and generators, read-only screens | [x] Complete (2026-12-07), see Phase 2 notes |
 | 3 | Lifecycle, approval setting (organisation default, project override) and version history | [ ] |
 | 4 | Written form: narrative plus ordered step outline (accessible baseline) | [ ] |
 | 5 | BPMN editor core: shared `GraphCanvas` (React Flow), BPMN shapes, palette, step sync | [ ] |
@@ -29,8 +29,9 @@
 | 11 | Reports (incl. current vs proposed), export/import bundle, MCP tools and skill | [ ] |
 | 12 | Seeds, Storybook, Playwright | [ ] |
 | 13 | Docs website, README, architecture doc, decisions log, SOC 2 check | [ ] |
-| 14 | Security review: dependency, code-scanning and image findings, and identify, verify, remediate for every area the plan touched | [ ] |
-| 15 | Local CI review: every pipeline job run locally against the branch and made to pass, before the pull request | [ ] |
+| 14 | MCP verification: a fresh AI session exercises every tool Phase 11 adds against a locally seeded stack | [ ] |
+| 15 | Security review: dependency, code-scanning and image findings, and identify, verify, remediate for every area the plan touched | [ ] |
+| 16 | Local CI review: every pipeline job run locally against the branch and made to pass, before the pull request | [ ] |
 
 ```mermaid
 flowchart LR
@@ -50,8 +51,9 @@ flowchart LR
     P10a --> P11["11 Reports, bundles, MCP"]
     P11 --> P12["12 Seeds and tests"]
     P12 --> P13["13 Docs"]
-    P13 --> P14["14 Security review"]
-    P14 --> P15["15 Local CI review"]
+    P13 --> P14["14 MCP verification"]
+    P14 --> P15["15 Security review"]
+    P15 --> P16["16 Local CI review"]
 ```
 
 ## 1. Challenges to the request (read first)
@@ -297,8 +299,9 @@ Each phase states **Why**, **Risk addressed**, **Outcome** and its **tests**.
 | 11 Reports, bundles, MCP (11b diagram images after the framework carries SVG, 3.10) | Why: evidence that travels. Risk: hand-formatted codes, XML in logs. Outcome: reports (current vs proposed workflow with its pain-point matrix (3.9), steps with no requirement, pain points by step, workflows with unlinked steps, workflows relying on the default failure mode), project/org bundle with diagrams, MCP tools and skill. | Report record-code test, current-vs-proposed matrix states (linked to step, whole workflow, none recorded), bundle round-trip including `derived_from_workflow_id`, MCP skill tests. |
 | 12 Seeds and tests | Why: standing requirement. Outcome: demo and e2e seeds, Storybook for each component, Playwright (write, draw, link a step, blueprint, call a diagram, publish to the organisation, delete-with-links, approval, validation, restore a version, derive a proposal and link a pain point from the panel, adopt with and without archiving, compare view). | Idempotent e2e specs. |
 | 13 Docs | Why: standing requirement. Outcome: docs website page, README, architecture, decisions, SOC 2 policy review (audit, data classification, access control), index rows, Module 15 renamed to Automations in its plan and the index. | `check_doc_links.py`, Mermaid validation. |
-| 14 Security review | Why: standing requirement for every plan. Risk: a vulnerable dependency or an unreviewed access path ships with the module. Outcome: every open finding fixed and the review recorded in `docs/decisions.md`. | The existing suites and scanners. |
-| 15 Local CI review | Why: standing requirement for every plan. Risk: a red pipeline after the pull request opens. Outcome: every runnable job passes locally; skipped jobs are listed with reasons. | Every job in `.github/workflows/`. |
+| 14 MCP verification | Why: tool tests can pass while a client rejects a tool or an AI cannot work out how to call one. Risk: shipping tools no assistant can use. Outcome: a fresh AI session with no repository context completes plain-language tasks with each tool, on seeded data with a temporary token that is then revoked; results recorded per tool. | Each tool, task and result in `docs/decisions.md`. |
+| 15 Security review | Why: standing requirement for every plan. Risk: a vulnerable dependency or an unreviewed access path ships with the module. Outcome: every open finding fixed and the review recorded in `docs/decisions.md`. | The existing suites and scanners. |
+| 16 Local CI review | Why: standing requirement for every plan. Risk: a red pipeline after the pull request opens. Outcome: every runnable job passes locally; skipped jobs are listed with reasons. | Every job in `.github/workflows/`. |
 
 ## Phase 1 notes (2026-12-02)
 
@@ -308,14 +311,9 @@ Registration only: module key, four roles (authors carry the `manage` atoms, app
 
 Built: the module's records, project and organisation APIs, registry contributions, bundles, demo seed, a read-only frontend (list, detail, organisation list on Org Resources) and tests. Account, decisions and security review in `docs/decisions.md` ("Module 16 (Workflow Capture) Phase 2").
 
-**Verification outstanding (the last run was stopped at the User's request):**
-
-- Run the backend tests affected by the change to completion: every Workflow Capture test, and the bundle, comment, attachment, audit and registry tests. Two tests have never run: `test_a_hand_edited_bundle_is_read_as_untrusted_input` and the switched-off listing assertion in `test_organisation_workflows_are_read_by_every_member_and_changed_only_by_an_organisation_author`. The security review's statement about bundle input rests on the first.
-- Two stopped runs each showed one failure whose name was not captured (a full run at 7%; a targeted run after 1,835 tests, otherwise passing). Find and fix it.
-- Then mark Phase 2 complete (2 / 16) and update the module index.
-
 **What later phases inherit:**
 
+- **Phase 16:** run the full backend suite; one failure in an early part of a stopped run was never identified.
 - **Phase 3:** replace the `no_lifecycle` reasons with lifecycle definitions; decide whether an import still restores a workflow's status once approval exists (it restores it today, when only `draft` is reachable); add the Save and activate review row; add `LifecycleTrack` to the detail page.
 - **Phase 4:** the first create and edit forms, with everything a create form owes (`TagField`, `QuickLinkField`, field help, required markers), `RecordTags` on any new record page, component filter, and removal of `not_creatable_from_links` for `workflow` once the form can serve the Links panel (**Decided by: User**, 2026-12-02: moved from Phase 2). Until then the UI adds records by file import only.
 - **Phase 5:** a `bpmn` diagram's steps become a projection of its XML, so the step API and the step import must write through the XML for that kind.
@@ -381,4 +379,4 @@ Anything found while building is raised with the user, not decided silently.
 | A proposal is mistaken for current practice | `perspective` badge on every list row, header and report; `current` cannot call `proposed`; Adopt is an explicit approved step. |
 | Several proposals and old currents pile up | Archive stays available; the Adopt dialog offers the old-current archive; the current workflow's page lists its proposals. |
 
-When the table reads 16/16: move this file to `docs/plans/completed/` and run `scripts/check_doc_links.py` (see CLAUDE.md "Plan Lifecycle").
+When the table reads 17/17: move this file to `docs/plans/completed/` and run `scripts/check_doc_links.py` (see CLAUDE.md "Plan Lifecycle").

@@ -2,19 +2,21 @@
  * Module: modules/workflow_capture/OrgWorkflowsPanel
  *
  * The organisation's own workflows, on Org Resources: ways of working every project of the organisation may read. A
- * sortable table with Export and Import in its actions menu; a row opens the organisation's workflow page. Every member
- * reads the list; the server enforces the Organisation Workflow Author role on an import.
+ * sortable table in a `FilteredList`, with Export and Import in its actions menu; a row opens the organisation's workflow
+ * page. Every member reads the list; the server enforces the Organisation Workflow Author role on an import.
  */
 import { useCallback, useEffect, useState } from "react";
 
 import { DirectoryTable } from "../../components/DirectoryTable";
-import { FilterCheckbox, FilterPanel } from "../../components/FilterPanel";
+import { FilterCheckbox } from "../../components/FilterPanel";
+import { FilteredList } from "../../components/FilteredList";
 import { ListActions, ListActionsMenu } from "../../components/ListActions";
 import { SortField } from "../../components/SortField";
 import { Spinner } from "../../components/Spinner";
 import { toErrorMessage } from "../../context/ToastContext";
 import { addSortParams, useListSort } from "../../hooks/useListSort";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
+import { useUnfilteredTotal } from "../../hooks/useUnfilteredTotal";
 import { sortRows } from "../../utils/sortRows";
 import { workflowApi, type WorkflowApi } from "./api";
 import type { Workflow } from "./types";
@@ -48,6 +50,8 @@ export function OrgWorkflowsPanel({ orgId, client = workflowApi }: { orgId: stri
 
   const columns = workflowColumns();
   const chosen = useOptionalColumns("workflows_org_list", columns);
+  const matching = workflows?.length ?? 0;
+  const total = useUnfilteredTotal(matching, Boolean(search) || includeArchived);
   if (loadError) return <p role="alert" style={{ color: "var(--color-danger)" }}>{loadError}</p>;
   if (workflows === null) return <Spinner />;
 
@@ -57,36 +61,44 @@ export function OrgWorkflowsPanel({ orgId, client = workflowApi }: { orgId: stri
   addSortParams(exportFilters, listSort.sort);
 
   return (
-    <div className="stack">
-      <div className="row" style={{ gap: "var(--space-3)", alignSelf: "flex-start", alignItems: "center" }}>
-        <ListActionsMenu>
-          <ListActions organizationId={orgId} recordType="workflow" filters={exportFilters.toString()} onImported={reload} />
-        </ListActionsMenu>
-        {chosen.chooser}
-      </div>
-      <div className="side-grid">
-        <DirectoryTable
-          ariaLabel="Organisation workflows"
-          columns={chosen.columns}
-          rows={sortRows(workflows, listSort.sort, workflowSortValues)}
-          sort={listSort.sort}
-          onSort={listSort.onHeaderSort}
-          rowKey={(w) => w.id}
-          rowHref={(w) => `/orgs/${orgId}/modules/workflow_capture/workflows/${w.id}`}
-          emptyState={
-            <p className="text-muted">
-              {search ? "No workflows match the search." : "The organisation has no workflows of its own yet."}
-            </p>
-          }
-        />
-        <FilterPanel
-          sectionKey="workflows.org-list" total={workflows.length}
-          search={search} onSearchChange={setSearch} searchPlaceholder="Search workflows…" searchAriaLabel="Search workflows"
-        >
+    <FilteredList
+      sectionKey="workflows.org-list"
+      total={total}
+      matching={matching}
+      search={search}
+      onSearchChange={setSearch}
+      searchPlaceholder="Search workflows…"
+      searchAriaLabel="Search workflows"
+      activeFilters={includeArchived ? [{ key: "archived", label: "Show archived", onRemove: () => setIncludeArchived(false) }] : []}
+      filters={
+        <>
           <SortField list={listSort} columns={columns} codeKey="unique_code" />
           <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
-        </FilterPanel>
-      </div>
-    </div>
+        </>
+      }
+      toolbar={
+        <>
+          <ListActionsMenu>
+            <ListActions organizationId={orgId} recordType="workflow" filters={exportFilters.toString()} onImported={reload} />
+          </ListActionsMenu>
+          {chosen.chooser}
+        </>
+      }
+    >
+      <DirectoryTable
+        ariaLabel="Organisation workflows"
+        columns={chosen.columns}
+        rows={sortRows(workflows, listSort.sort, workflowSortValues)}
+        sort={listSort.sort}
+        onSort={listSort.onHeaderSort}
+        rowKey={(w) => w.id}
+        rowHref={(w) => `/orgs/${orgId}/modules/workflow_capture/workflows/${w.id}`}
+        emptyState={
+          <p className="text-muted">
+            {search ? "No workflows match the search." : "The organisation has no workflows of its own yet."}
+          </p>
+        }
+      />
+    </FilteredList>
   );
 }
