@@ -162,6 +162,8 @@ services:
       REPORT_FONTS_DIR: /app/report-fonts
     volumes:
       - ./report-fonts:/app/report-fonts:ro
+      # The MCP server's sources, read by the tests that compare the backend's tool declarations with the server's.
+      - ../../mcp-server:/mcp-server:ro
       # The demonstration command's state (a rotated password) and status (reset metrics): shared with the
       # demo-scheduler service, so a manual and a scheduled reset see the same files.
       - reqtrack_demo_state:/demo/state
@@ -312,6 +314,9 @@ services:
       # test coverage) are actually exercised — see docs/mcp-server.md's
       # "Write mode" section. The production stack below defaults this off.
       MCP_WRITES_ENABLED: ${MCP_WRITES_ENABLED:-true}
+    volumes:
+      # The backend's generated module tool reference, read by the skill test beside the server's own tools.
+      - ../../backend/mcp_skill_reference:/backend/mcp_skill_reference:ro
     depends_on:
       backend:
         condition: service_healthy

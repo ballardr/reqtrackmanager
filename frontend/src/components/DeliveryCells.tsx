@@ -48,7 +48,7 @@ export function StatusCell({
 }) {
   if (!canChange) return <span className="delivery-status-text"><CellText>{text}</CellText></span>;
   return (
-    <InlineSelect ariaLabel={ariaLabel} value={value} placeholder={null} fixedWidth="100%" disabled={disabled} onChange={onChange} options={options} />
+    <InlineSelect ariaLabel={ariaLabel} value={value} placeholder={null} fixedWidth="100%" className="delivery-status-picker" disabled={disabled} onChange={onChange} options={options} />
   );
 }
 

@@ -48,7 +48,6 @@ _SHAPES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("(((", (")))",)), ("((", ("))",)), ("([", ("])",)), ("(", (")",)), ("[[", ("]]",)), ("[(", (")]",)),
     ("[/", ("/]", "\\]")), ("[\\", ("\\]", "/]")), ("[", ("]",)), ("{{", ("}}",)), ("{", ("}",)), (">", ("]",)),
 )
-_NORMAL = re.compile(r"[xo<]?--+[-xo>]")
 _THICK = re.compile(r"[xo<]?==+[=xo>]")
 _DOTTED = re.compile(r"[xo<]?-?\.+-[xo>]?")
 _INVISIBLE = re.compile(r"~~~+")
@@ -254,7 +253,13 @@ def _read_arrow(scan: _Scan, report: Report, line: int, source: str) -> _Arrow:
         scan.pos = invisible.end()
         arrow.invisible = True
         return arrow
-    for pattern in (_NORMAL, _THICK, _DOTTED):
+    normal_end = _normal_link_end(scan.text, scan.pos)
+    if normal_end is not None:
+        _classify(scan.text[scan.pos:normal_end], arrow)
+        scan.pos = normal_end
+        _read_edge_label(scan, arrow, report, line)
+        return arrow
+    for pattern in (_THICK, _DOTTED):
         found = pattern.match(scan.text, scan.pos)
         if found is not None:
             scan.pos = found.end()
@@ -271,6 +276,30 @@ def _read_arrow(scan: _Scan, report: Report, line: int, source: str) -> _Arrow:
         scan.pos = end.end()
         return arrow
     raise _Unreadable("An arrow (such as -->) was expected.")
+
+
+def _normal_link_end(text: str, pos: int) -> int | None:
+    """Returns the end of a plain link (an optional `x`, `o` or `<` end mark, two or more dashes, then a head) at `pos`.
+
+    It is a scan, not a pattern, so the dash run is read once and never backtracks over long input.
+
+    Args:
+        text: The statement text.
+        pos: Where the link starts.
+
+    Returns:
+        The index after the link, or `None` when no plain link starts at `pos`.
+    """
+    start = pos + 1 if text[pos:pos + 1] in ("x", "o", "<") else pos
+    end = start
+    while text[end:end + 1] == "-":
+        end += 1
+    dashes = end - start
+    if dashes < 2:
+        return None
+    if text[end:end + 1] in ("x", "o", ">"):
+        return end + 1
+    return end if dashes >= 3 else None
 
 
 def _read_chain(statement: Statement, report: Report) -> _Statement:

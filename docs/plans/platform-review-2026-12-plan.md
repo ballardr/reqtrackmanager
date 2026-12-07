@@ -701,6 +701,7 @@ Possible causes, none yet verified:
 
 - **Why / risk:** a red pipeline found after the pull request.
 - **Outcome:** every job in `.github/workflows/` run locally; failures fixed; skipped jobs listed with reasons.
+- **Status:** started 2026-12-07. The User stopped the long local runs (backend suite, Storybook, images, Playwright) and let the pull request's pipeline run them; the static checks, build, scans and the first pipeline failures are fixed (`docs/decisions.md`, "Platform review December 2026, Phase C"). Closes when the pipeline is green.
 
 ## Standing checklist per phase
 

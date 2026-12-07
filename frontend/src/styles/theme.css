@@ -2973,6 +2973,11 @@ td .principal-badge .cell-text {
     max-width: var(--column-width);
   }
 }
+/* The picker takes the height of the text box below, never the height its font gives a select, which differs by platform. */
+select.input.delivery-status-picker {
+  box-sizing: border-box;
+  height: 2.25rem;
+}
 /* A status held as text where the person may not change it: the box of a picker without its border, so the words line
    up with the pickers above and below and a row keeps its height. */
 .delivery-status-text {
