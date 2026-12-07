@@ -1,0 +1,459 @@
+"""
+Module: modules.workflow_capture.record_routes
+
+The record endpoints, registered on both routers: `add_record_routes` adds the ones whose behaviour is the same for a
+project's and the organisation's workflows, given how the router finds the owner; the two lists differ (a project list
+can be widened to related projects and filtered by tags and places) and are added separately.
+
+Responsibilities:
+- Declare the routes and translate `records.RuleError` to its HTTP status.
+- Apply the list filters (`filter_workflows`, `filter_steps`) the lists and the record-table export share, so a file
+  holds exactly what the page shows.
+
+RBAC: reading needs membership and the sub-component (`require_project_subcomponent_enabled` or
+`require_org_subcomponent_enabled`); every change also needs `_shared.require_author`. A project reads its
+organisation's workflows but every write finds its record through the owner in the URL, so they are read-only there.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import TypeVar
+
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.models.file import FileAsset
+from app.models.user import User
+from app.modules.workflow_capture import records
+from app.modules.workflow_capture._shared import (
+    RecordOwner,
+    may_author,
+    organization_owner,
+    project_owner,
+    require_author,
+)
+from app.modules.workflow_capture.attachments import WORKFLOW_ATTACHMENTS
+from app.modules.workflow_capture.constants import (
+    ORGANIZATION_WORKFLOWS_SUBCOMPONENT_KEY,
+    STEP_ARTEFACT_TYPE,
+    STEP_MANAGE_PERMISSION,
+    WORKFLOW_ARTEFACT_TYPE,
+    WORKFLOW_CAPTURE_MODULE_KEY,
+    WORKFLOW_MANAGE_PERMISSION,
+    WORKFLOW_SUBCOMPONENT_KEY,
+)
+from app.modules.workflow_capture.enums import Perspective, StepType, WorkflowStatus
+from app.modules.workflow_capture.models import Workflow, WorkflowStep
+from app.modules.workflow_capture.schemas import (
+    CapabilitiesOut,
+    DiagramCreate,
+    DiagramOut,
+    DiagramUpdate,
+    FlowCreate,
+    FlowOut,
+    FlowUpdate,
+    LaneCreate,
+    LaneOut,
+    LaneUpdate,
+    StepCreate,
+    StepOut,
+    StepUpdate,
+    WorkflowCreate,
+    WorkflowDetailOut,
+    WorkflowOut,
+    WorkflowUpdate,
+)
+from app.schemas.file import FileAssetOut
+from app.services import module_attachments
+from app.services.lookups import project_or_404
+from app.services.project_scope import ProjectScope
+from app.services.rbac import require_org_subcomponent_enabled, require_project_subcomponent_enabled
+from app.services.tags import TagFilter
+
+_T = TypeVar("_T")
+
+
+@dataclass(frozen=True)
+class Context:
+    """Who is asking, about whose records."""
+
+    owner: RecordOwner
+    user: User
+
+
+def project_context(
+    project_id: uuid.UUID,
+    current_user: User = Depends(require_project_subcomponent_enabled(WORKFLOW_CAPTURE_MODULE_KEY, WORKFLOW_SUBCOMPONENT_KEY)),
+    db: Session = Depends(get_db),
+) -> Context:
+    """The caller and the project in the URL, behind the project's gate."""
+    return Context(project_owner(db, project_id), current_user)
+
+
+def organization_context(
+    organization_id: uuid.UUID,
+    current_user: User = Depends(
+        require_org_subcomponent_enabled(WORKFLOW_CAPTURE_MODULE_KEY, ORGANIZATION_WORKFLOWS_SUBCOMPONENT_KEY)
+    ),
+    db: Session = Depends(get_db),
+) -> Context:
+    """The caller and the organisation in the URL, behind the organisation's gate."""
+    return Context(organization_owner(db, organization_id), current_user)
+
+
+def as_http(call: Callable[[], _T]) -> _T:
+    """Runs `call`, answering a `records.RuleError` with the HTTP status it carries."""
+    try:
+        return call()
+    except records.RuleError as exc:
+        raise HTTPException(exc.status_code, str(exc)) from exc
+
+
+def _matches(text: str | None, *haystack: str) -> bool:
+    """Whether `text` (ignoring case) occurs in any of `haystack`; a blank `text` matches everything."""
+    if not text or not text.strip():
+        return True
+    wanted = text.strip().lower()
+    return any(wanted in value.lower() for value in haystack)
+
+
+def filter_workflows(
+    rows: list[Workflow], *, status_: str | None = None, perspective: str | None = None, include_archived: bool = False,
+    search: str | None = None,
+) -> list[Workflow]:
+    """The workflows the list's filters keep. Archived ones are left out unless asked for, by `include_archived` or by
+    filtering on that status."""
+    archived = WorkflowStatus.ARCHIVED.value
+    return [
+        w for w in rows
+        if (status_ is None or w.status == status_)
+        and (perspective is None or w.perspective == perspective)
+        and (include_archived or status_ == archived or w.status != archived)
+        and _matches(search, w.unique_code, w.title, w.purpose, w.description)
+    ]
+
+
+def filter_steps(rows: list[WorkflowStep], *, step_type: str | None = None, search: str | None = None) -> list[WorkflowStep]:
+    """The steps the list's filters keep."""
+    return [
+        s for s in rows
+        if (step_type is None or s.step_type == step_type) and _matches(search, s.unique_code, s.name, s.description)
+    ]
+
+
+def add_record_routes(router: APIRouter, context: Callable[..., Context]) -> None:
+    """Adds the routes both scopes share, finding the owner through `context`."""
+
+    def workflow_author(db: Session, ctx: Context) -> None:
+        require_author(db, ctx.user, ctx.owner, WORKFLOW_MANAGE_PERMISSION)
+
+    def step_author(db: Session, ctx: Context) -> None:
+        require_author(db, ctx.user, ctx.owner, STEP_MANAGE_PERMISSION)
+
+    def detail(db: Session, ctx: Context, workflow_id: uuid.UUID) -> WorkflowDetailOut:
+        return records.workflow_detail(db, ctx.user, as_http(lambda: records.read_workflow(db, ctx.owner, workflow_id)))
+
+    def diagram_out(db: Session, ctx: Context, workflow_id: uuid.UUID, diagram_id: uuid.UUID) -> DiagramOut:
+        workflow = as_http(lambda: records.get_workflow(db, ctx.owner, workflow_id))
+        return next(d for d in records.diagram_outs(db, workflow) if d.id == diagram_id)
+
+    def step_out(db: Session, step: WorkflowStep) -> StepOut:
+        return records.step_outs(db, [step])[0]
+
+    @router.get("/capabilities", response_model=CapabilitiesOut)
+    def get_capabilities(ctx: Context = Depends(context), db: Session = Depends(get_db)):
+        """What the caller may change here, for screens that show an action only to someone it will work for."""
+        return CapabilitiesOut(manage_workflows=may_author(db, ctx.user, ctx.owner, WORKFLOW_MANAGE_PERMISSION))
+
+    # --- Workflows ---------------------------------------------------------
+
+    @router.post("/workflows", response_model=WorkflowDetailOut, status_code=status.HTTP_201_CREATED)
+    def create_workflow(payload: WorkflowCreate, ctx: Context = Depends(context), db: Session = Depends(get_db)):
+        """Creates a draft workflow."""
+        workflow_author(db, ctx)
+        workflow = as_http(lambda: records.create_workflow(db, ctx.owner, ctx.user, payload))
+        db.commit()
+        return records.workflow_detail(db, ctx.user, workflow)
+
+    @router.get("/workflows/{workflow_id}", response_model=WorkflowDetailOut)
+    def get_workflow(workflow_id: uuid.UUID, ctx: Context = Depends(context), db: Session = Depends(get_db)):
+        """One workflow with its diagrams, lanes, steps and flows."""
+        return detail(db, ctx, workflow_id)
+
+    @router.put("/workflows/{workflow_id}", response_model=WorkflowDetailOut)
+    def update_workflow(
+        workflow_id: uuid.UUID, payload: WorkflowUpdate, ctx: Context = Depends(context), db: Session = Depends(get_db),
+    ):
+        """Edits a workflow; the body quotes the `row_version` it was based on (409 if stale)."""
+        workflow_author(db, ctx)
+        as_http(lambda: records.update_workflow(db, ctx.owner, ctx.user, workflow_id, payload))
+        db.commit()
+        return detail(db, ctx, workflow_id)
+
+    @router.delete("/workflows/{workflow_id}", status_code=status.HTTP_204_NO_CONTENT)
+    def delete_workflow(
+        workflow_id: uuid.UUID, delete_links: bool = False, ctx: Context = Depends(context), db: Session = Depends(get_db),
+    ):
+        """Deletes a draft workflow. 409 while a step has links or comments, unless `delete_links` is set."""
+        workflow_author(db, ctx)
+        as_http(lambda: records.delete_workflow(db, ctx.owner, ctx.user, workflow_id, delete_links=delete_links))
+        db.commit()
+
+    # --- Diagrams ----------------------------------------------------------
+
+    @router.post("/workflows/{workflow_id}/diagrams", response_model=DiagramOut, status_code=status.HTTP_201_CREATED)
+    def add_diagram(
+        workflow_id: uuid.UUID, payload: DiagramCreate, ctx: Context = Depends(context), db: Session = Depends(get_db),
+    ):
+        """Adds a diagram to a workflow."""
+        workflow_author(db, ctx)
+        diagram = as_http(lambda: records.add_diagram(db, ctx.owner, ctx.user, workflow_id, payload))
+        db.commit()
+        return diagram_out(db, ctx, workflow_id, diagram.id)
+
+    @router.put("/workflows/{workflow_id}/diagrams/{diagram_id}", response_model=DiagramOut)
+    def update_diagram(
+        workflow_id: uuid.UUID, diagram_id: uuid.UUID, payload: DiagramUpdate, ctx: Context = Depends(context),
+        db: Session = Depends(get_db),
+    ):
+        """Renames, reorders or makes a diagram the primary one."""
+        workflow_author(db, ctx)
+        as_http(lambda: records.update_diagram(db, ctx.owner, ctx.user, workflow_id, diagram_id, payload))
+        db.commit()
+        return diagram_out(db, ctx, workflow_id, diagram_id)
+
+    @router.delete("/workflows/{workflow_id}/diagrams/{diagram_id}", status_code=status.HTTP_204_NO_CONTENT)
+    def delete_diagram(
+        workflow_id: uuid.UUID, diagram_id: uuid.UUID, delete_links: bool = False, ctx: Context = Depends(context),
+        db: Session = Depends(get_db),
+    ):
+        """Deletes a diagram with its steps. 409 while a step has links or comments, unless `delete_links` is set."""
+        workflow_author(db, ctx)
+        as_http(lambda: records.delete_diagram(
+            db, ctx.owner, ctx.user, workflow_id, diagram_id, delete_links=delete_links,
+        ))
+        db.commit()
+
+    # --- Lanes -------------------------------------------------------------
+
+    lanes = "/workflows/{workflow_id}/diagrams/{diagram_id}/lanes"
+
+    @router.post(lanes, response_model=LaneOut, status_code=status.HTTP_201_CREATED)
+    def add_lane(
+        workflow_id: uuid.UUID, diagram_id: uuid.UUID, payload: LaneCreate, ctx: Context = Depends(context),
+        db: Session = Depends(get_db),
+    ):
+        """Adds a pool or lane."""
+        workflow_author(db, ctx)
+        lane = as_http(lambda: records.add_lane(db, ctx.owner, ctx.user, workflow_id, diagram_id, payload))
+        db.commit()
+        return records.lane_out(lane)
+
+    @router.put(f"{lanes}/{{lane_id}}", response_model=LaneOut)
+    def update_lane(
+        workflow_id: uuid.UUID, diagram_id: uuid.UUID, lane_id: uuid.UUID, payload: LaneUpdate,
+        ctx: Context = Depends(context), db: Session = Depends(get_db),
+    ):
+        """Renames, retypes or reorders a lane."""
+        workflow_author(db, ctx)
+        lane = as_http(lambda: records.update_lane(db, ctx.owner, ctx.user, workflow_id, diagram_id, lane_id, payload))
+        db.commit()
+        return records.lane_out(lane)
+
+    @router.delete(f"{lanes}/{{lane_id}}", status_code=status.HTTP_204_NO_CONTENT)
+    def delete_lane(
+        workflow_id: uuid.UUID, diagram_id: uuid.UUID, lane_id: uuid.UUID, ctx: Context = Depends(context),
+        db: Session = Depends(get_db),
+    ):
+        """Deletes a lane; its steps stay."""
+        workflow_author(db, ctx)
+        as_http(lambda: records.delete_lane(db, ctx.owner, ctx.user, workflow_id, diagram_id, lane_id))
+        db.commit()
+
+    # --- Steps -------------------------------------------------------------
+
+    @router.post(
+        "/workflows/{workflow_id}/diagrams/{diagram_id}/steps", response_model=StepOut,
+        status_code=status.HTTP_201_CREATED,
+    )
+    def add_step(
+        workflow_id: uuid.UUID, diagram_id: uuid.UUID, payload: StepCreate, ctx: Context = Depends(context),
+        db: Session = Depends(get_db),
+    ):
+        """Adds a step to a diagram."""
+        step_author(db, ctx)
+        step = as_http(lambda: records.add_step(db, ctx.owner, ctx.user, workflow_id, diagram_id, payload))
+        db.commit()
+        return step_out(db, step)
+
+    @router.get("/steps/{step_id}", response_model=StepOut)
+    def get_step(step_id: uuid.UUID, ctx: Context = Depends(context), db: Session = Depends(get_db)):
+        """One step."""
+        return step_out(db, as_http(lambda: records.read_step(db, ctx.owner, step_id)))
+
+    @router.put("/steps/{step_id}", response_model=StepOut)
+    def update_step(step_id: uuid.UUID, payload: StepUpdate, ctx: Context = Depends(context), db: Session = Depends(get_db)):
+        """Edits a step; the body quotes the `row_version` it was based on (409 if stale)."""
+        step_author(db, ctx)
+        step = as_http(lambda: records.update_step(db, ctx.owner, ctx.user, step_id, payload))
+        db.commit()
+        return step_out(db, step)
+
+    @router.delete("/steps/{step_id}", status_code=status.HTTP_204_NO_CONTENT)
+    def delete_step(
+        step_id: uuid.UUID, delete_links: bool = False, ctx: Context = Depends(context), db: Session = Depends(get_db),
+    ):
+        """Deletes a step. 409 while it has links or comments, unless `delete_links` is set."""
+        step_author(db, ctx)
+        as_http(lambda: records.delete_step(db, ctx.owner, ctx.user, step_id, delete_links=delete_links))
+        db.commit()
+
+    # --- Flows -------------------------------------------------------------
+
+    flows = "/workflows/{workflow_id}/diagrams/{diagram_id}/flows"
+
+    @router.post(flows, response_model=FlowOut, status_code=status.HTTP_201_CREATED)
+    def add_flow(
+        workflow_id: uuid.UUID, diagram_id: uuid.UUID, payload: FlowCreate, ctx: Context = Depends(context),
+        db: Session = Depends(get_db),
+    ):
+        """Connects two steps."""
+        workflow_author(db, ctx)
+        flow = as_http(lambda: records.add_flow(db, ctx.owner, ctx.user, workflow_id, diagram_id, payload))
+        db.commit()
+        return records.flow_out(flow)
+
+    @router.put(f"{flows}/{{flow_id}}", response_model=FlowOut)
+    def update_flow(
+        workflow_id: uuid.UUID, diagram_id: uuid.UUID, flow_id: uuid.UUID, payload: FlowUpdate,
+        ctx: Context = Depends(context), db: Session = Depends(get_db),
+    ):
+        """Changes a flow's kind or label."""
+        workflow_author(db, ctx)
+        flow = as_http(lambda: records.update_flow(db, ctx.owner, ctx.user, workflow_id, diagram_id, flow_id, payload))
+        db.commit()
+        return records.flow_out(flow)
+
+    @router.delete(f"{flows}/{{flow_id}}", status_code=status.HTTP_204_NO_CONTENT)
+    def delete_flow(
+        workflow_id: uuid.UUID, diagram_id: uuid.UUID, flow_id: uuid.UUID, ctx: Context = Depends(context),
+        db: Session = Depends(get_db),
+    ):
+        """Removes a flow."""
+        workflow_author(db, ctx)
+        as_http(lambda: records.delete_flow(db, ctx.owner, ctx.user, workflow_id, diagram_id, flow_id))
+        db.commit()
+
+    # --- Attachments -------------------------------------------------------
+
+    @router.post(
+        "/workflows/{workflow_id}/files", response_model=FileAssetOut, status_code=status.HTTP_201_CREATED,
+    )
+    async def upload_workflow_file(
+        workflow_id: uuid.UUID, file: UploadFile = File(...), ctx: Context = Depends(context),
+        db: Session = Depends(get_db),
+    ) -> FileAsset:
+        """Attaches a file to a workflow."""
+        workflow = as_http(lambda: records.get_workflow(db, ctx.owner, workflow_id))
+        workflow_author(db, ctx)
+        # An organisation upload passes no scope: the shared helper records it against the organisation.
+        scope = {"project_id": ctx.owner.project_id} if ctx.owner.project_id else {}
+        return await module_attachments.attach_file(
+            db, WORKFLOW_ATTACHMENTS, workflow, ctx.user, file, organization_id=ctx.owner.organization_id, **scope,
+        )
+
+    @router.get("/workflows/{workflow_id}/files", response_model=list[FileAssetOut])
+    def list_workflow_files(workflow_id: uuid.UUID, ctx: Context = Depends(context), db: Session = Depends(get_db)):
+        """The files attached to a workflow."""
+        workflow = as_http(lambda: records.read_workflow(db, ctx.owner, workflow_id))
+        return module_attachments.list_files(db, WORKFLOW_ATTACHMENTS, workflow)
+
+    @router.delete("/workflows/{workflow_id}/files/{file_id}", status_code=status.HTTP_204_NO_CONTENT)
+    def unlink_workflow_file(
+        workflow_id: uuid.UUID, file_id: uuid.UUID, ctx: Context = Depends(context), db: Session = Depends(get_db),
+    ):
+        """Removes an attachment and deletes the file."""
+        workflow = as_http(lambda: records.get_workflow(db, ctx.owner, workflow_id))
+        workflow_author(db, ctx)
+        module_attachments.unlink_file(db, WORKFLOW_ATTACHMENTS, workflow, file_id, ctx.user, **ctx.owner.place)
+
+
+def add_project_list_routes(router: APIRouter) -> None:
+    """Adds the project's two lists."""
+    gate = require_project_subcomponent_enabled(WORKFLOW_CAPTURE_MODULE_KEY, WORKFLOW_SUBCOMPONENT_KEY)
+
+    @router.get("/workflows", response_model=list[WorkflowOut])
+    def list_workflows(
+        project_id: uuid.UUID, status_filter: WorkflowStatus | None = Query(None, alias="status"),
+        perspective: Perspective | None = None, include_archived: bool = False, search: str | None = None,
+        tag_filter: TagFilter = Depends(), current_user: User = Depends(gate), db: Session = Depends(get_db),
+        project_scope: ProjectScope = Depends(),
+    ):
+        """The project's workflows; archived ones only when asked for."""
+
+        def rows_for(pid: uuid.UUID) -> list[WorkflowOut]:
+            found = filter_workflows(
+                records.list_workflows(db, project_owner(db, pid)),
+                status_=status_filter.value if status_filter else None,
+                perspective=perspective.value if perspective else None, include_archived=include_archived, search=search,
+            )
+            return records.workflow_outs(db, current_user, tag_filter.keep(db, pid, WORKFLOW_ARTEFACT_TYPE, found))
+
+        return project_scope.collect(
+            db, project_or_404(db, project_id), current_user.id, WORKFLOW_ARTEFACT_TYPE, rows_for,
+            gate=(WORKFLOW_CAPTURE_MODULE_KEY, WORKFLOW_SUBCOMPONENT_KEY),
+        )
+
+    @router.get("/steps", response_model=list[StepOut])
+    def list_steps(
+        project_id: uuid.UUID, workflow_id: uuid.UUID | None = None, step_type: StepType | None = None,
+        include_archived: bool = False, search: str | None = None, tag_filter: TagFilter = Depends(),
+        current_user: User = Depends(gate), db: Session = Depends(get_db), project_scope: ProjectScope = Depends(),
+    ):
+        """The project's steps, optionally those of one workflow."""
+
+        def rows_for(pid: uuid.UUID) -> list[StepOut]:
+            found = filter_steps(
+                records.list_steps(
+                    db, project_owner(db, pid), workflow_id=workflow_id, include_archived=include_archived,
+                ),
+                step_type=step_type.value if step_type else None, search=search,
+            )
+            return records.step_outs(db, tag_filter.keep(db, pid, STEP_ARTEFACT_TYPE, found))
+
+        return project_scope.collect(
+            db, project_or_404(db, project_id), current_user.id, STEP_ARTEFACT_TYPE, rows_for,
+            gate=(WORKFLOW_CAPTURE_MODULE_KEY, WORKFLOW_SUBCOMPONENT_KEY),
+        )
+
+
+def add_organization_list_routes(router: APIRouter) -> None:
+    """Adds the organisation's two lists, readable by every member of the organisation."""
+
+    @router.get("/workflows", response_model=list[WorkflowOut])
+    def list_org_workflows(
+        status_filter: WorkflowStatus | None = Query(None, alias="status"), perspective: Perspective | None = None,
+        include_archived: bool = False, search: str | None = None, ctx: Context = Depends(organization_context),
+        db: Session = Depends(get_db),
+    ):
+        """The organisation's own workflows."""
+        found = filter_workflows(
+            records.list_workflows(db, ctx.owner), status_=status_filter.value if status_filter else None,
+            perspective=perspective.value if perspective else None, include_archived=include_archived, search=search,
+        )
+        return records.workflow_outs(db, ctx.user, found)
+
+    @router.get("/steps", response_model=list[StepOut])
+    def list_org_steps(
+        workflow_id: uuid.UUID | None = None, step_type: StepType | None = None, include_archived: bool = False,
+        search: str | None = None, ctx: Context = Depends(organization_context), db: Session = Depends(get_db),
+    ):
+        """The steps of the organisation's own workflows."""
+        return records.step_outs(db, filter_steps(
+            records.list_steps(db, ctx.owner, workflow_id=workflow_id, include_archived=include_archived),
+            step_type=step_type.value if step_type else None, search=search,
+        ))

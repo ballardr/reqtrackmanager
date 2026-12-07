@@ -1,0 +1,463 @@
+"""
+Module: modules.workflow_capture.export
+
+Contributes workflows to the project and organisation bundles through `ModuleProjectBundleHooks` and
+`ModuleOrgBundleHooks`.
+
+Responsibilities:
+- Export each workflow with its owner, diagrams, lanes, steps, flows, attachments, tags, places, external references and
+  comments; the project bundle also carries the links among these records and requirements.
+- Import them with new codes, and give a template's copy fresh drafts without comments.
+
+Design decisions:
+- Deleted steps do not travel.
+- Cross-references travel as bundle-local refs; codes are information only. A "derived from" source outside the bundle is
+  re-resolved to the organisation's workflow of the same title when exactly one exists, and otherwise left empty with a
+  warning. A source in another project travels with no title or code: the person exporting may not be able to open it.
+- A bundle is untrusted input: names are truncated to their column, an unknown enum value takes the default, and a lane,
+  step or flow end that does not resolve is dropped. Long text is checked by the Markdown write hook.
+- Organisation workflows travel in `export_files` and `import_records`, because their records carry attachments.
+
+Dependencies: this module's models; core `services.bundle_common`, `bundle_links`, `bundle_comments`, `tags`,
+`placements`, `external_references`, `principals`, `sequences`, `template_reset`.
+"""
+
+from __future__ import annotations
+
+import enum
+import uuid
+from collections.abc import Sequence
+from datetime import datetime
+from typing import Any, TypeVar
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models.file import FileAsset
+from app.models.organization import Organization
+from app.models.project import Project
+from app.models.user import User
+from app.modules.workflow_capture._shared import RecordOwner
+from app.modules.workflow_capture.constants import (
+    NAME_MAX,
+    STEP_ARTEFACT_TYPE,
+    STEP_CODE_PREFIX,
+    WORKFLOW_ARTEFACT_TYPE,
+    WORKFLOW_CODE_PREFIX,
+)
+from app.modules.workflow_capture.enums import DiagramKind, FlowKind, LaneKind, Perspective, StepType, WorkflowStatus
+from app.modules.workflow_capture.models import (
+    Workflow,
+    WorkflowDiagram,
+    WorkflowFile,
+    WorkflowFlow,
+    WorkflowLane,
+    WorkflowStep,
+)
+from app.services.bundle_comments import export_comments, import_comments, strip_comments
+from app.services.bundle_common import (
+    BundleImportWarnings,
+    UserResolver,
+    export_file_links,
+    import_file_links,
+    prime_file_links,
+)
+from app.services.bundle_links import export_artefact_links, import_artefact_links
+from app.services.external_references import prime_record_references, record_references, restore_record_references
+from app.services.placements import prime_record_placements, record_placements, restore_record_placements
+from app.services.principals import principal_columns_from_bundle, principal_to_bundle
+from app.services.sequences import generate_unique_code
+from app.services.tags import prime_record_tag_names, record_tag_names, restore_record_tags
+from app.services.template_reset import fresh_drafts
+
+PROJECT_KEY = "workflows"
+LINKS_KEY = "workflow_links"
+ORG_KEY = "org_workflows"
+
+_Child = TypeVar("_Child", WorkflowDiagram, WorkflowLane, WorkflowStep, WorkflowFlow)
+
+
+def _stamp(value: datetime | None) -> str | None:
+    """ISO 8601 text for an instant, or `None`."""
+    return value.isoformat() if value else None
+
+
+def _grouped(rows: Sequence[_Child], key: str) -> dict[uuid.UUID, list[_Child]]:
+    """Rows grouped by one of their id attributes, order kept."""
+    out: dict[uuid.UUID, list[_Child]] = {}
+    for row in rows:
+        out.setdefault(getattr(row, key), []).append(row)
+    return out
+
+
+def _export_workflows(
+    db: Session, workflows: Sequence[Workflow], assets: dict[uuid.UUID, FileAsset], *, project_owned: bool,
+) -> tuple[list[dict[str, Any]], dict[uuid.UUID, str], dict[uuid.UUID, str]]:
+    """The bundle entries of the workflows, in a fixed number of statements.
+
+    Returns:
+        `(entries, {workflow id: ref}, {step id: ref})`.
+    """
+    ids = [w.id for w in workflows]
+    refs = {w.id: w.unique_code for w in workflows}
+    if not ids:
+        return [], {}, {}
+    diagrams = list(db.scalars(
+        select(WorkflowDiagram).where(WorkflowDiagram.workflow_id.in_(ids))
+        .order_by(WorkflowDiagram.position, WorkflowDiagram.created_at, WorkflowDiagram.id)
+    ))
+    diagram_ids = [d.id for d in diagrams]
+    lanes = list(db.scalars(
+        select(WorkflowLane).where(WorkflowLane.diagram_id.in_(diagram_ids))
+        .order_by(WorkflowLane.position, WorkflowLane.created_at, WorkflowLane.id)
+    ))
+    steps = list(db.scalars(
+        select(WorkflowStep).where(WorkflowStep.diagram_id.in_(diagram_ids), WorkflowStep.removed_at.is_(None))
+        .order_by(WorkflowStep.position, WorkflowStep.created_at, WorkflowStep.id)
+    ))
+    flows = list(db.scalars(
+        select(WorkflowFlow).where(WorkflowFlow.diagram_id.in_(diagram_ids))
+        .order_by(WorkflowFlow.created_at, WorkflowFlow.id)
+    ))
+    step_refs = {s.id: s.unique_code for s in steps}
+    step_ids = list(step_refs)
+    lane_refs = {lane.id: f"lane{n}" for n, lane in enumerate(lanes, start=1)}
+
+    for artefact_type, record_ids in ((WORKFLOW_ARTEFACT_TYPE, ids), (STEP_ARTEFACT_TYPE, step_ids)):
+        prime_record_tag_names(db, artefact_type, record_ids)
+        prime_record_references(db, artefact_type, record_ids)
+        if project_owned:
+            prime_record_placements(db, artefact_type, record_ids)
+    prime_file_links(db, WorkflowFile, "workflow_id", ids)
+    comments = export_comments(db, WORKFLOW_ARTEFACT_TYPE, ids, lambda kind, key: None)
+    step_comments = export_comments(db, STEP_ARTEFACT_TYPE, step_ids, lambda kind, key: None)
+    creators = {w.creator_id for w in workflows} | {s.creator_id for s in steps}
+    emails = {u.id: u.email for u in db.scalars(select(User).where(User.id.in_(creators)))}
+    source_ids = {w.derived_from_workflow_id for w in workflows if w.derived_from_workflow_id} - set(refs)
+    # Only an organisation workflow is named: every member may read it. Another project's is marked, not described.
+    outside = {
+        w.id: {"title": w.title, "code": w.unique_code} if w.organization_id is not None else {"outside_project": True}
+        for w in db.scalars(select(Workflow).where(Workflow.id.in_(source_ids)))
+    } if source_ids else {}
+
+    def source(workflow: Workflow) -> dict[str, Any] | None:
+        source_id = workflow.derived_from_workflow_id
+        if source_id is None:
+            return None
+        return {"ref": refs[source_id]} if source_id in refs else outside.get(source_id)
+
+    def common(record: Workflow | WorkflowStep, artefact_type: str) -> dict[str, Any]:
+        return {
+            "created_by_email": emails.get(record.creator_id), "created_at": _stamp(record.created_at),
+            "tags": record_tag_names(db, artefact_type, record.id),
+            "placements": record_placements(db, artefact_type, record.id) if project_owned else [],
+            "external_references": record_references(db, artefact_type, record.id),
+        }
+
+    lanes_by = _grouped(lanes, "diagram_id")
+    steps_by = _grouped(steps, "diagram_id")
+    flows_by = _grouped(flows, "diagram_id")
+    diagrams_by = _grouped(diagrams, "workflow_id")
+
+    def step_entry(step: WorkflowStep) -> dict[str, Any]:
+        return {
+            "ref": step.unique_code, "name": step.name, "description": step.description, "step_type": step.step_type,
+            "position": step.position, "lane_ref": lane_refs.get(step.lane_id) if step.lane_id else None,
+            **common(step, STEP_ARTEFACT_TYPE), **step_comments.get(step.id, {}),
+        }
+
+    def diagram_entry(diagram: WorkflowDiagram) -> dict[str, Any]:
+        return {
+            "name": diagram.name, "kind": diagram.kind, "position": diagram.position, "is_primary": diagram.is_primary,
+            "lanes": [
+                {"ref": lane_refs[lane.id], "name": lane.name, "kind": lane.kind, "position": lane.position}
+                for lane in lanes_by.get(diagram.id, [])
+            ],
+            "steps": [step_entry(step) for step in steps_by.get(diagram.id, [])],
+            "flows": [
+                {
+                    "source": step_refs[f.source_step_id], "target": step_refs[f.target_step_id], "flow_kind": f.flow_kind,
+                    "label": f.label,
+                }
+                for f in flows_by.get(diagram.id, [])
+                if f.source_step_id in step_refs and f.target_step_id in step_refs
+            ],
+        }
+
+    entries = [
+        {
+            "ref": w.unique_code, "title": w.title, "purpose": w.purpose, "description": w.description,
+            "perspective": w.perspective, "status": w.status, "is_archived": w.status == WorkflowStatus.ARCHIVED.value,
+            "derived_from": source(w), "owner": principal_to_bundle(db, w.owner_type, w.owner_id),
+            **common(w, WORKFLOW_ARTEFACT_TYPE), **comments.get(w.id, {}),
+            "attachments": export_file_links(db, WorkflowFile, "workflow_id", w.id, assets),
+            "diagrams": [diagram_entry(d) for d in diagrams_by.get(w.id, [])],
+        }
+        for w in workflows
+    ]
+    return entries, refs, step_refs
+
+
+def _name(value: Any, default: str) -> str:
+    """A name from a bundle: trimmed and cut to the column, `default` when blank."""
+    return (str(value or "").strip() or default)[:NAME_MAX]
+
+
+def _value(enum_class: type[enum.Enum], value: Any, default: str) -> str:
+    """An enum value from a bundle, `default` when it is not one."""
+    return value if value in {member.value for member in enum_class} else default
+
+
+def _position(value: Any) -> int:
+    """A non-negative position from a bundle."""
+    return value if isinstance(value, int) and value >= 0 else 0
+
+
+class _Importer:
+    """One import of workflow entries into one owner."""
+
+    def __init__(
+        self, db: Session, owner: RecordOwner, users: UserResolver, warnings: BundleImportWarnings,
+        file_bytes_by_ref: dict[str, bytes], current_user: User,
+    ) -> None:
+        self.db = db
+        self.owner = owner
+        self.users = users
+        self.warnings = warnings
+        self.files = file_bytes_by_ref
+        self.current_user = current_user
+        self.workflow_ids: dict[str, uuid.UUID] = {}
+        self.step_ids: dict[str, uuid.UUID] = {}
+
+    def _creator(self, entry: dict[str, Any], context: str) -> uuid.UUID:
+        found = self.users.resolve(entry.get("created_by_email"), required=True, context=f"{context} creator")
+        assert found is not None
+        return found
+
+    def _extras(self, artefact_type: str, record_id: uuid.UUID, entry: dict[str, Any], actor_id: uuid.UUID, context: str) -> None:
+        """Tags, places, external references and comments of one new record."""
+        owner = self.owner
+        restore_record_tags(
+            self.db, organization_id=owner.organization_id, record_project_id=owner.project_id, actor_id=actor_id,
+            artefact_type=artefact_type, artefact_id=record_id, names=entry.get("tags"),
+        )
+        if owner.project is not None:
+            restore_record_placements(
+                self.db, project_id=owner.project.id, actor_id=actor_id, artefact_type=artefact_type,
+                artefact_id=record_id, entries=entry.get("placements"),
+            )
+        restore_record_references(
+            self.db, organization_id=owner.organization_id, record_project_id=owner.project_id, actor_id=actor_id,
+            artefact_type=artefact_type, artefact_id=record_id, entries=entry.get("external_references"),
+        )
+        import_comments(
+            self.db, project=owner.project, organization=owner.organization, artefact_type=artefact_type,
+            record_id=record_id, entry=entry, users=self.users, warnings=self.warnings, context=context,
+            resolve_anchor=lambda kind, code: None,
+        )
+
+    def workflow(self, entry: dict[str, Any]) -> None:
+        """Creates one workflow with everything its entry holds."""
+        context = f"Workflow {entry.get('ref')}"
+        owner = self.owner
+        creator_id = self._creator(entry, context)
+        workflow = Workflow(
+            **owner.columns,
+            unique_code=generate_unique_code(self.db, owner.code_owner, WORKFLOW_ARTEFACT_TYPE, WORKFLOW_CODE_PREFIX),
+            title=_name(entry.get("title"), "Imported workflow"), purpose=str(entry.get("purpose") or ""),
+            description=str(entry.get("description") or ""),
+            perspective=_value(Perspective, entry.get("perspective"), Perspective.CURRENT.value),
+            status=_value(WorkflowStatus, entry.get("status"), WorkflowStatus.DRAFT.value), creator_id=creator_id,
+            **principal_columns_from_bundle(
+                self.db, entry, "owner", organization_id=owner.organization_id, project_id=owner.project_id,
+                users=self.users, warnings=self.warnings, context=f"{context} owner", required=False,
+            ),
+        )
+        self.db.add(workflow)
+        self.db.flush()
+        self.workflow_ids[str(entry.get("ref"))] = workflow.id
+        import_file_links(
+            self.db, organization_id=owner.organization_id, file_model=WorkflowFile, fk="workflow_id",
+            record_id=workflow.id, entries=entry.get("attachments") or [], file_bytes_by_ref=self.files,
+            current_user=self.current_user, users=self.users, context=context,
+            is_org_resource=owner.project is None,
+        )
+        self._extras(WORKFLOW_ARTEFACT_TYPE, workflow.id, entry, creator_id, context)
+        names: set[str] = set()
+        primary_taken = False
+        for number, diagram_entry in enumerate(entry.get("diagrams") or [], start=1):
+            name = _name(diagram_entry.get("name"), f"Diagram {number}")
+            if name.casefold() in names:
+                name = f"{name[:NAME_MAX - 8]} ({number})"
+            names.add(name.casefold())
+            is_primary = bool(diagram_entry.get("is_primary")) and not primary_taken
+            primary_taken = primary_taken or is_primary
+            self._diagram(workflow, diagram_entry, name, is_primary, context)
+
+    def _diagram(
+        self, workflow: Workflow, entry: dict[str, Any], name: str, is_primary: bool, context: str,
+    ) -> None:
+        """Creates one diagram with its lanes, steps and flows."""
+        diagram = WorkflowDiagram(
+            workflow_id=workflow.id, name=name, kind=_value(DiagramKind, entry.get("kind"), DiagramKind.WRITTEN.value),
+            position=_position(entry.get("position")), is_primary=is_primary,
+        )
+        self.db.add(diagram)
+        self.db.flush()
+        lanes: dict[str, uuid.UUID] = {}
+        for lane_entry in entry.get("lanes") or []:
+            lane = WorkflowLane(
+                diagram_id=diagram.id, name=_name(lane_entry.get("name"), "Lane"),
+                kind=_value(LaneKind, lane_entry.get("kind"), LaneKind.LANE.value),
+                position=_position(lane_entry.get("position")),
+            )
+            self.db.add(lane)
+            self.db.flush()
+            lanes[str(lane_entry.get("ref"))] = lane.id
+        own_steps: dict[str, uuid.UUID] = {}
+        for step_entry in entry.get("steps") or []:
+            step_context = f"Step {step_entry.get('ref')}"
+            creator_id = self._creator(step_entry, step_context)
+            step = WorkflowStep(
+                diagram_id=diagram.id, **self.owner.columns,
+                unique_code=generate_unique_code(self.db, self.owner.code_owner, STEP_ARTEFACT_TYPE, STEP_CODE_PREFIX),
+                name=_name(step_entry.get("name"), "Step"), description=str(step_entry.get("description") or ""),
+                step_type=_value(StepType, step_entry.get("step_type"), StepType.TASK.value),
+                position=_position(step_entry.get("position")), lane_id=lanes.get(str(step_entry.get("lane_ref"))),
+                creator_id=creator_id,
+            )
+            self.db.add(step)
+            self.db.flush()
+            own_steps[str(step_entry.get("ref"))] = step.id
+            self._extras(STEP_ARTEFACT_TYPE, step.id, step_entry, creator_id, step_context)
+        self.step_ids.update(own_steps)
+        for flow_entry in entry.get("flows") or []:
+            source = own_steps.get(str(flow_entry.get("source")))
+            target = own_steps.get(str(flow_entry.get("target")))
+            if source is None or target is None:
+                self.warnings.add(f"{context}: a flow with an end that is not in its diagram was left out.")
+                continue
+            self.db.add(WorkflowFlow(
+                diagram_id=diagram.id, source_step_id=source, target_step_id=target,
+                flow_kind=_value(FlowKind, flow_entry.get("flow_kind"), FlowKind.SEQUENCE.value),
+                label=str(flow_entry.get("label") or "")[:NAME_MAX],
+            ))
+        self.db.flush()
+
+    def sources(self, entries: Sequence[dict[str, Any]]) -> None:
+        """Sets each imported workflow's "derived from", once every workflow of the bundle exists."""
+        for entry in entries:
+            source = entry.get("derived_from")
+            workflow_id = self.workflow_ids.get(str(entry.get("ref")))
+            if not source or workflow_id is None:
+                continue
+            source_id = self.workflow_ids.get(str(source.get("ref"))) if source.get("ref") else None
+            if source_id is None and source.get("title"):
+                found = list(self.db.scalars(
+                    select(Workflow.id)
+                    .where(Workflow.organization_id == self.owner.organization_id, Workflow.title == str(source["title"]))
+                    .order_by(Workflow.id)
+                ).all())
+                source_id = found[0] if len(found) == 1 else None
+            if source_id is None or source_id == workflow_id:
+                self.warnings.add(
+                    f"Workflow {entry.get('ref')}: the workflow it was derived from was not found, so none is recorded."
+                )
+                continue
+            workflow = self.db.get(Workflow, workflow_id)
+            assert workflow is not None
+            workflow.derived_from_workflow_id = source_id
+        self.db.flush()
+
+
+# --- Project ---------------------------------------------------------------
+
+
+def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], dict[uuid.UUID, FileAsset]]:
+    """`ModuleProjectBundleHooks.export`: the project's workflows (archived included — a bundle is a backup) and the links
+    among their records and requirements."""
+    assets: dict[uuid.UUID, FileAsset] = {}
+    workflows = list(db.scalars(
+        select(Workflow).where(Workflow.project_id == project.id).order_by(Workflow.unique_code, Workflow.id)
+    ))
+    entries, refs, step_refs = _export_workflows(db, workflows, assets, project_owned=True)
+    links = export_artefact_links(db, project, {WORKFLOW_ARTEFACT_TYPE: refs, STEP_ARTEFACT_TYPE: step_refs})
+    return {PROJECT_KEY: entries, LINKS_KEY: links}, assets
+
+
+def import_project_data(
+    db: Session, project: Project, data: dict[str, Any], file_bytes_by_ref: dict[str, bytes], current_user: User,
+    users: UserResolver, warnings: BundleImportWarnings,
+) -> None:
+    """`ModuleProjectBundleHooks.import_`: recreates the project's workflows, numbered afresh, and their links."""
+    entries = data.get(PROJECT_KEY) or []
+    if not entries:
+        return
+    importer = _Importer(db, RecordOwner.of_project(project), users, warnings, file_bytes_by_ref, current_user)
+    for entry in entries:
+        importer.workflow(entry)
+    importer.sources(entries)
+    import_artefact_links(
+        db, project, data.get(LINKS_KEY) or [],
+        {WORKFLOW_ARTEFACT_TYPE: importer.workflow_ids, STEP_ARTEFACT_TYPE: importer.step_ids}, current_user, users,
+        warnings, context="Workflows",
+    )
+    db.flush()
+
+
+def reset_for_template(data: dict[str, Any]) -> None:
+    """`ModuleProjectBundleHooks.template_reset`: starter workflows become fresh drafts without comments; archived ones
+    are left out."""
+    entries = data.get(PROJECT_KEY) or []
+    fresh_drafts(entries, status=WorkflowStatus.DRAFT.value)
+    strip_comments(entries)
+    steps = [step for entry in entries for diagram in entry.get("diagrams", []) for step in diagram.get("steps", [])]
+    strip_comments(steps)
+    for step in steps:
+        step.update(created_by_email=None, created_at=None)
+
+
+# --- Organisation ----------------------------------------------------------
+
+
+def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
+    """`ModuleOrgBundleHooks.export`: nothing here; the organisation's workflows carry files, so `export_org_files`
+    writes them."""
+    return {}
+
+
+def export_org_files(db: Session, org: Organization, assets: dict[uuid.UUID, FileAsset]) -> dict[str, Any]:
+    """`ModuleOrgBundleHooks.export_files`: the organisation's own workflows with their attachments."""
+    workflows = list(db.scalars(
+        select(Workflow).where(Workflow.organization_id == org.id).order_by(Workflow.unique_code, Workflow.id)
+    ))
+    entries, _, _ = _export_workflows(db, workflows, assets, project_owned=False)
+    return {ORG_KEY: entries}
+
+
+def import_org_data(
+    db: Session, org: Organization, data: dict[str, Any], users: UserResolver, warnings: BundleImportWarnings,
+    resolutions: dict[str, str] | None,
+) -> None:
+    """`ModuleOrgBundleHooks.import_`: nothing here; see `import_org_records`."""
+
+
+def import_org_records(
+    db: Session, org: Organization, data: dict[str, Any], file_bytes_by_ref: dict[str, bytes], current_user: User,
+    users: UserResolver, warnings: BundleImportWarnings, resolutions: dict[str, str] | None,
+) -> None:
+    """`ModuleOrgBundleHooks.import_records`: recreates the organisation's workflows, leaving out one whose title the
+    organisation already has."""
+    existing = set(db.scalars(select(Workflow.title).where(Workflow.organization_id == org.id)))
+    entries = []
+    for entry in data.get(ORG_KEY) or []:
+        if entry.get("title") in existing:
+            warnings.add(f"Workflow {entry.get('title')!r} already exists in the organisation and was not imported.")
+            continue
+        entries.append(entry)
+    if not entries:
+        return
+    importer = _Importer(db, RecordOwner.of_organization(org), users, warnings, file_bytes_by_ref, current_user)
+    for entry in entries:
+        importer.workflow(entry)
+    importer.sources(entries)

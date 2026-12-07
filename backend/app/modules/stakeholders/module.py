@@ -218,6 +218,17 @@ def _import_org(db, org, data, users, warnings, resolutions) -> None:
     stakeholder_export.import_org_data(db, org, data, users, warnings, resolutions)
 
 
+def _export_org_files(db: Session, org, assets) -> dict:
+    """Org bundle export of the records that carry files: personas and stakeholders (disjoint keys)."""
+    return {**persona_export.export_org_files(db, org, assets), **stakeholder_export.export_org_files(db, org, assets)}
+
+
+def _import_org_records(db, org, data, file_bytes_by_ref, current_user, users, warnings, resolutions) -> None:
+    """Org bundle import of the records that carry files: Personas first, since Stakeholders link to them."""
+    persona_export.import_org_records(db, org, data, file_bytes_by_ref, current_user, users, warnings)
+    stakeholder_export.import_org_records(db, org, data, file_bytes_by_ref, current_user, users, warnings)
+
+
 def _export_project(db: Session, project):
     """Project bundle export: the three parts' data and attachment assets merged."""
     persona_data, persona_assets = persona_export.export_project_data(db, project)
@@ -967,7 +978,9 @@ MODULE_DEFINITION = ModuleDefinition(
         STAKEHOLDER_ARTEFACT_TYPE: stakeholder_parties, PERSONA_ARTEFACT_TYPE: persona_parties,
         ENGAGEMENT_ARTEFACT_TYPE: engagement_parties,
     },
-    org_bundle_hooks=ModuleOrgBundleHooks(export=_export_org, import_=_import_org),
+    org_bundle_hooks=ModuleOrgBundleHooks(
+        export=_export_org, import_=_import_org, export_files=_export_org_files, import_records=_import_org_records,
+    ),
     project_bundle_hooks=ModuleProjectBundleHooks(
         export=_export_project, import_=_import_project,
         template_configuration_keys=frozenset({

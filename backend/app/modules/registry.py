@@ -602,6 +602,12 @@ class ModuleOrgBundleHooks:
             warnings) -> None`, called just before `import_` with the embedded
             bytes (keyed by `file_ref`). It treats every file it stores as
             untrusted input.
+        import_records: Optional `(db, org, data, file_bytes_by_ref, acting_user,
+            users, warnings, resolutions) -> None`, called just after `import_`,
+            for organisation records that carry files: it creates them with their
+            attachments (organisation shared resources), whose `export` entries
+            come from `export_files`. Pictures in their Markdown text are
+            rewritten once every module has run (`services.markdown_images`).
         export_with_projects: Optional `(db, org, project_ref_by_id) -> dict` for
             content that names the organisation's projects (a profile's targets
             and exemptions): `project_ref_by_id` maps each project id to the
@@ -624,6 +630,16 @@ class ModuleOrgBundleHooks:
     summarize_merge: Callable[[dict[str, Any], list[dict[str, Any]], dict[str, str]], dict[str, int]] | None = None
     export_files: Callable[[Session, Organization, dict[uuid.UUID, FileAsset]], dict[str, Any]] | None = None
     import_files: Callable[[Session, Organization, dict[str, Any], dict[str, bytes], User, BundleImportWarnings], None] | None = None
+    import_records: (
+        Callable[
+            [
+                Session, Organization, dict[str, Any], dict[str, bytes], User, UserResolver, BundleImportWarnings,
+                dict[str, str] | None,
+            ],
+            None,
+        ]
+        | None
+    ) = None
     export_with_projects: Callable[[Session, Organization, Mapping[uuid.UUID, str]], dict[str, Any]] | None = None
     import_with_projects: (
         Callable[

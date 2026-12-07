@@ -510,6 +510,21 @@ flowchart LR
 
 **System Architecture (Module 18 — diagrams, allocation, baselines, interchange and MCP).** On top of the records above the module adds six layers, each reached only through registration, never a core edit:
 
+**Workflow Capture (Module 16 — records).** A first-party module, `workflow_capture` (`backend/app/modules/workflow_capture/`), records how work is done. A workflow (`WFL-nnn`) is owned by a project or by the organisation and holds diagrams; a diagram holds lanes, steps (`STP-nnn`) and the connections between them. A step is a record of its own, so it can be linked, tagged, placed, commented on and searched. Both scopes are served by one set of routes parameterised by the owner. A project reads its organisation's workflows and never changes them.
+
+```mermaid
+flowchart LR
+    Owner["Project or organisation"] --> WF["Workflow\nWFL-nnn"]
+    WF --> Files["Attachments"]
+    WF --> DG["Diagram\nwritten, BPMN, blueprint"]
+    DG --> Lane["Lane"]
+    DG --> Step["Step\nSTP-nnn"]
+    DG --> Flow["Connection"]
+    Step -. "generic links" .-> Other["Pain points, requirements, personas"]
+```
+
+Read left to right: the owner holds workflows, a workflow holds diagrams and files, and a diagram holds the rest. The dotted edge is the core link system. The only core extensions the module needed are generic: `ModuleOrgBundleHooks.import_records` (organisation records that carry files) and attachment kits without module comment tables.
+
 ```mermaid
 flowchart TB
     REC["Records: elements, ports, connections<br/>(visibility.py is the only path to another owner's element)"]

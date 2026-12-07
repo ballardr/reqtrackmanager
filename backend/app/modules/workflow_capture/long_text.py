@@ -1,0 +1,26 @@
+"""
+Module: modules.workflow_capture.long_text
+
+Which long free-text columns of this module's tables hold Markdown. Wired into `ModuleDefinition.markdown_fields`;
+`tests/test_long_text_inventory.py` fails for a long-text column of these tables that is declared nowhere.
+
+Design decisions:
+- A workflow's purpose and description may show pictures from the workflow's own attachments; a step has no attachments.
+
+Dependencies: this module's models and `modules.registry` (the declaration shapes).
+"""
+
+from __future__ import annotations
+
+from app.modules.registry import MarkdownField, MarkdownImages, markdown_columns
+from app.modules.workflow_capture.constants import TEXT_MAX, WORKFLOW_ARTEFACT_TYPE
+from app.modules.workflow_capture.models import Workflow, WorkflowStep
+
+_PICTURES = MarkdownImages(WORKFLOW_ARTEFACT_TYPE, Workflow.id)
+
+MARKDOWN_FIELDS: tuple[MarkdownField, ...] = (
+    *markdown_columns(Workflow, "purpose", "description", limit=TEXT_MAX, images=_PICTURES),
+    *markdown_columns(WorkflowStep, "description", limit=TEXT_MAX),
+)
+
+PLAIN_TEXT_FIELDS: dict[str, str] = {}

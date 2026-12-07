@@ -1,0 +1,215 @@
+"""
+Module: modules.workflow_capture.models
+
+The module's tables:
+
+- `Workflow` — a documented way of working (`WFL-nnn`), owned by a project or by the organisation.
+- `WorkflowDiagram` — one of a workflow's views of itself: a written outline, a BPMN diagram or a service blueprint.
+- `WorkflowStep` — an activity, event, gateway or note of a diagram (`STP-nnn`): a record in its own right, so it can be
+  linked, tagged, placed, commented on and searched.
+- `WorkflowLane` — a pool or lane of a diagram.
+- `WorkflowFlow` — a directed connection between two steps of one diagram.
+- `WorkflowFile` — a file attached to a workflow.
+
+Design decisions:
+- A workflow and each of its steps is owned by exactly one of a project or an organisation (a CHECK). A step repeats its
+  workflow's owner so its code is unique per owner and it can be found without a join.
+- A step is soft-deleted (`removed_at`), so its code is never given to another step.
+- `row_version` is an optimistic counter a save quotes; changing what a diagram holds advances the diagram's.
+
+Dependencies: core `projects`, `organizations`, `users` and `file_assets`.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.database import Base
+from app.models.base import TimestampMixin, UUIDPKMixin
+from app.models.principal import principal_check_constraint, principal_id_column, principal_type_column
+from app.modules.workflow_capture.constants import NAME_MAX
+
+_ONE_OWNER = "(project_id IS NULL) <> (organization_id IS NULL)"
+
+
+class Workflow(UUIDPKMixin, TimestampMixin, Base):
+    """A documented way of working.
+
+    Attributes:
+        project_id / organization_id: The owner; exactly one is set.
+        unique_code: Identifier unique within the owner (`WFL-001`).
+        title / purpose / description: What it is called, why it exists and how it runs.
+        perspective: A `Perspective` value.
+        derived_from_workflow_id: The workflow this one was drawn up from, or `None`.
+        status: A `WorkflowStatus` value.
+        owner_type / owner_id: Optional principal (a user or a group) accountable for the workflow.
+        row_version: Optimistic counter, starting at 1.
+        creator_id: Who created the record.
+    """
+
+    __tablename__ = "workflows"
+    __table_args__ = (
+        UniqueConstraint("project_id", "unique_code", name="uq_workflows_project_unique_code"),
+        UniqueConstraint("organization_id", "unique_code", name="uq_workflows_org_unique_code"),
+        CheckConstraint(_ONE_OWNER, name="ck_workflows_one_owner"),
+        CheckConstraint(
+            "derived_from_workflow_id IS NULL OR derived_from_workflow_id <> id", name="ck_workflows_not_derived_from_self"
+        ),
+        principal_check_constraint("owner", nullable=True),
+    )
+
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    organization_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    unique_code: Mapped[str] = mapped_column(String(64))
+    title: Mapped[str] = mapped_column(String(NAME_MAX))
+    purpose: Mapped[str] = mapped_column(Text, default="", server_default="")
+    description: Mapped[str] = mapped_column(Text, default="", server_default="")
+    perspective: Mapped[str] = mapped_column(String(16), default="current", server_default="current")
+    derived_from_workflow_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workflows.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    status: Mapped[str] = mapped_column(String(16), default="draft", server_default="draft")
+    owner_type: Mapped[str | None] = principal_type_column(nullable=True)
+    owner_id: Mapped[uuid.UUID | None] = principal_id_column(nullable=True)
+    row_version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    creator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
+
+
+class WorkflowDiagram(UUIDPKMixin, TimestampMixin, Base):
+    """One view of a workflow, holding steps, lanes and flows.
+
+    Attributes:
+        workflow_id: The workflow.
+        name: Unique within the workflow, so a file import can name it.
+        kind: A `DiagramKind` value.
+        position: Order among the workflow's diagrams.
+        is_primary: Whether it is the diagram shown first; at most one per workflow.
+        row_version: Optimistic counter, advanced by every change to the diagram or what it holds.
+    """
+
+    __tablename__ = "workflow_diagrams"
+    __table_args__ = (UniqueConstraint("workflow_id", "name", name="uq_workflow_diagrams_workflow_name"),)
+
+    workflow_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workflows.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(NAME_MAX))
+    kind: Mapped[str] = mapped_column(String(24), default="written", server_default="written")
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    is_primary: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    row_version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+
+
+class WorkflowLane(UUIDPKMixin, TimestampMixin, Base):
+    """A pool or lane of a diagram.
+
+    Attributes:
+        diagram_id: The diagram.
+        name: Display name.
+        kind: A `LaneKind` value.
+        position: Order among the diagram's lanes.
+    """
+
+    __tablename__ = "workflow_lanes"
+
+    diagram_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workflow_diagrams.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(NAME_MAX))
+    kind: Mapped[str] = mapped_column(String(16), default="lane", server_default="lane")
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
+
+class WorkflowStep(UUIDPKMixin, TimestampMixin, Base):
+    """A step of a diagram.
+
+    Attributes:
+        diagram_id: The diagram.
+        project_id / organization_id: The workflow's owner, repeated.
+        unique_code: Identifier unique within the owner (`STP-001`).
+        name / description: Display name and free text.
+        step_type: A `StepType` value.
+        position: Order in the diagram's outline.
+        lane_id: The lane it sits in, or `None`.
+        removed_at: When it was deleted (UTC), or `None` while it is part of the diagram.
+        row_version: Optimistic counter, starting at 1.
+        creator_id: Who created the record.
+    """
+
+    __tablename__ = "workflow_steps"
+    __table_args__ = (
+        UniqueConstraint("project_id", "unique_code", name="uq_workflow_steps_project_unique_code"),
+        UniqueConstraint("organization_id", "unique_code", name="uq_workflow_steps_org_unique_code"),
+        CheckConstraint(_ONE_OWNER, name="ck_workflow_steps_one_owner"),
+    )
+
+    diagram_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workflow_diagrams.id", ondelete="CASCADE"), index=True
+    )
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    organization_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    unique_code: Mapped[str] = mapped_column(String(64))
+    name: Mapped[str] = mapped_column(String(NAME_MAX))
+    description: Mapped[str] = mapped_column(Text, default="", server_default="")
+    step_type: Mapped[str] = mapped_column(String(32), default="task", server_default="task")
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    lane_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workflow_lanes.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    row_version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    creator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
+
+
+class WorkflowFlow(UUIDPKMixin, TimestampMixin, Base):
+    """A directed connection between two steps of one diagram.
+
+    Attributes:
+        diagram_id: The diagram.
+        source_step_id / target_step_id: The ends.
+        flow_kind: A `FlowKind` value.
+        label: Words on the connection, such as a gateway's condition.
+    """
+
+    __tablename__ = "workflow_flows"
+
+    diagram_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workflow_diagrams.id", ondelete="CASCADE"), index=True
+    )
+    source_step_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workflow_steps.id", ondelete="CASCADE"), index=True
+    )
+    target_step_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workflow_steps.id", ondelete="CASCADE"), index=True
+    )
+    flow_kind: Mapped[str] = mapped_column(String(16), default="sequence", server_default="sequence")
+    label: Mapped[str] = mapped_column(String(NAME_MAX), default="", server_default="")
+
+
+class WorkflowFile(UUIDPKMixin, Base):
+    """A file attached to a workflow."""
+
+    __tablename__ = "workflow_files"
+    __table_args__ = (UniqueConstraint("workflow_id", "file_id", name="uq_workflow_files_workflow_file"),)
+
+    workflow_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workflows.id", ondelete="CASCADE"), index=True
+    )
+    file_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("file_assets.id", ondelete="CASCADE"), index=True
+    )
+    linked_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

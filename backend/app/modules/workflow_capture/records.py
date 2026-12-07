@@ -1,0 +1,1043 @@
+"""
+Module: modules.workflow_capture.records
+
+The rules for workflows, their diagrams, steps, lanes and flows, and the bulk reads behind their API shapes.
+
+Responsibilities:
+- Create, edit and delete each of them. Each change validates its references, advances `row_version` where there is one
+  and writes one audit event holding ids and field names, never free text.
+- Read lists in bulk (`workflow_outs`, `step_outs`, `workflow_detail`): one query per kind of related row.
+
+Design decisions:
+- A save of a workflow, diagram or step quotes the `row_version` it was based on (`VersionConflict` otherwise) and the
+  row is locked while checked. A change to what a diagram holds locks the diagram and advances its `row_version`.
+- Every write finds its record through its owner (`RecordOwner`), so another owner's record looks absent. A project also
+  reads its organisation's workflows, but never changes them.
+- A step is soft-deleted (`removed_at`) so its code is never reused. Deleting a step that has links or comments, alone or
+  with its diagram or workflow, is refused (`StepsInUse`) unless the caller asks for the links to be removed with it
+  (integrity: a recorded link is evidence that must not disappear as a side effect of tidying).
+- A workflow is deleted only while it is a draft.
+- A workflow may be derived from one in the same owner, in an ancestor or descendant project the caller can open, or (for
+  a project's workflow) from the organisation's; the organisation's own only from the organisation's. A source the
+  caller cannot open is shown as a locked reference.
+- Events on a workflow's diagrams, lanes and flows are logged against the workflow, so its history shows them.
+
+Dependencies: `_shared`, core `services.sequences`, `principals`, `relationships`, `tags`, `placements`, `record_comments`,
+`external_references`, `files`, `project_hierarchy`, `link_nesting`, `audit`.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Iterable, Sequence
+from datetime import UTC, datetime
+from typing import Any, TypeVar
+
+from fastapi import HTTPException
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.models.file import FileAsset
+from app.models.record_comment import RecordComment
+from app.models.user import User
+from app.modules.registry import is_module_subcomponent_enabled
+from app.modules.workflow_capture._shared import RecordOwner, organization_workflows_enabled, visible_to
+from app.modules.workflow_capture.constants import (
+    STEP_ARTEFACT_TYPE,
+    STEP_CODE_PREFIX,
+    WORKFLOW_ARTEFACT_TYPE,
+    WORKFLOW_CAPTURE_MODULE_KEY,
+    WORKFLOW_CODE_PREFIX,
+    WORKFLOW_SUBCOMPONENT_KEY,
+)
+from app.modules.workflow_capture.enums import WorkflowStatus
+from app.modules.workflow_capture.models import (
+    Workflow,
+    WorkflowDiagram,
+    WorkflowFile,
+    WorkflowFlow,
+    WorkflowLane,
+    WorkflowStep,
+)
+from app.modules.workflow_capture.schemas import (
+    DiagramCreate,
+    DiagramOut,
+    DiagramUpdate,
+    FlowCreate,
+    FlowOut,
+    FlowUpdate,
+    LaneCreate,
+    LaneOut,
+    LaneUpdate,
+    StepCreate,
+    StepOut,
+    StepUpdate,
+    WorkflowCreate,
+    WorkflowDetailOut,
+    WorkflowOut,
+    WorkflowRef,
+    WorkflowUpdate,
+)
+from app.schemas.principal import PrincipalRef
+from app.services import placements as placement_service
+from app.services import record_comments as comment_service
+from app.services import tags as tag_service
+from app.services.audit import log_event
+from app.services.external_references import forget_record_references
+from app.services.files import delete_file
+from app.services.link_nesting import can_open_project
+from app.services.principals import label_of, principal_columns, principal_labels, principal_ref, validate_principal
+from app.services.project_hierarchy import get_descendant_project_ids, get_project_chain_ids
+from app.services.relationships import delete_link, get_all_links, get_links_touching_many
+from app.services.sequences import generate_unique_code
+
+#: The answer for a source workflow that does not exist and for one that may not be used, which must read the same.
+SOURCE_REFUSED = "The source workflow does not exist or cannot be used here."
+#: The longest chain of "derived from" followed when looking for a cycle.
+_MAX_DERIVATION_DEPTH = 100
+
+_Positioned = TypeVar("_Positioned", WorkflowDiagram, WorkflowLane, WorkflowStep)
+
+
+class RuleError(Exception):
+    """A change the rules refuse.
+
+    Attributes:
+        status_code: The HTTP status the router answers with (400 for a bad reference, 404 for a missing record, 409 for a
+            conflict with the record's state or version).
+    """
+
+    def __init__(self, message: str, status_code: int = 400) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
+
+class VersionConflict(RuleError):
+    """The record changed since the version the caller based the save on."""
+
+    def __init__(self) -> None:
+        super().__init__("This record was changed by someone else. Reload it and apply your change again.", 409)
+
+
+class StepsInUse(RuleError):
+    """A delete would remove steps that have links or comments, and the caller did not ask for that.
+
+    Attributes:
+        steps: `(step id, code)` of each affected step.
+    """
+
+    def __init__(self, steps: Sequence[tuple[uuid.UUID, str]]) -> None:
+        codes = ", ".join(code for _, code in steps)
+        super().__init__(
+            f"These steps have links or comments: {codes}. Delete again, choosing to remove their links, to continue.", 409,
+        )
+        self.steps = list(steps)
+
+
+# --- Lookups ---------------------------------------------------------------
+
+
+def get_workflow(db: Session, owner: RecordOwner, workflow_id: uuid.UUID, *, lock: bool = False) -> Workflow:
+    """The workflow the owner owns; `lock` takes a row lock for a write.
+
+    Raises:
+        RuleError: 404 if it does not exist or another owner owns it.
+    """
+    query = select(Workflow).where(Workflow.id == workflow_id, owner.holds(Workflow))
+    workflow = db.scalar(query.with_for_update() if lock else query)
+    if workflow is None:
+        raise RuleError("Workflow not found.", 404)
+    return workflow
+
+
+def read_workflow(db: Session, owner: RecordOwner, workflow_id: uuid.UUID) -> Workflow:
+    """A workflow the owner may read: its own, or for a project its organisation's.
+
+    Raises:
+        RuleError: 404 if it does not exist or is not readable here (the two look the same).
+    """
+    if owner.project is None:
+        return get_workflow(db, owner, workflow_id)
+    workflow = db.scalar(select(Workflow).where(
+        Workflow.id == workflow_id, visible_to(db, Workflow, owner.project.id, owner.organization_id),
+    ))
+    if workflow is None:
+        raise RuleError("Workflow not found.", 404)
+    return workflow
+
+
+def get_diagram(db: Session, workflow: Workflow, diagram_id: uuid.UUID, *, lock: bool = False) -> WorkflowDiagram:
+    """A diagram of `workflow`.
+
+    Raises:
+        RuleError: 404 if the workflow has no such diagram.
+    """
+    query = select(WorkflowDiagram).where(WorkflowDiagram.id == diagram_id, WorkflowDiagram.workflow_id == workflow.id)
+    diagram = db.scalar(query.with_for_update() if lock else query)
+    if diagram is None:
+        raise RuleError("Diagram not found.", 404)
+    return diagram
+
+
+def get_step(db: Session, owner: RecordOwner, step_id: uuid.UUID, *, lock: bool = False) -> WorkflowStep:
+    """A step the owner owns that has not been deleted.
+
+    Raises:
+        RuleError: 404 otherwise.
+    """
+    query = select(WorkflowStep).where(
+        WorkflowStep.id == step_id, owner.holds(WorkflowStep), WorkflowStep.removed_at.is_(None),
+    )
+    step = db.scalar(query.with_for_update() if lock else query)
+    if step is None:
+        raise RuleError("Step not found.", 404)
+    return step
+
+
+def read_step(db: Session, owner: RecordOwner, step_id: uuid.UUID) -> WorkflowStep:
+    """A step the owner may read: its own, or for a project its organisation's.
+
+    Raises:
+        RuleError: 404 if it does not exist, was deleted or is not readable here.
+    """
+    if owner.project is None:
+        return get_step(db, owner, step_id)
+    step = db.scalar(select(WorkflowStep).where(
+        WorkflowStep.id == step_id, WorkflowStep.removed_at.is_(None),
+        visible_to(db, WorkflowStep, owner.project.id, owner.organization_id),
+    ))
+    if step is None:
+        raise RuleError("Step not found.", 404)
+    return step
+
+
+def list_workflows(db: Session, owner: RecordOwner) -> list[Workflow]:
+    """The owner's workflows ordered by code."""
+    return list(db.scalars(select(Workflow).where(owner.holds(Workflow)).order_by(Workflow.unique_code, Workflow.id)))
+
+
+def list_steps(
+    db: Session, owner: RecordOwner, *, workflow_id: uuid.UUID | None = None, include_archived: bool = False,
+) -> list[WorkflowStep]:
+    """The owner's steps that have not been deleted, ordered by code, optionally those of one workflow. The steps of
+    archived workflows are left out unless asked for, by `include_archived` or by naming the workflow."""
+    query = (
+        select(WorkflowStep)
+        .join(WorkflowDiagram, WorkflowDiagram.id == WorkflowStep.diagram_id)
+        .join(Workflow, Workflow.id == WorkflowDiagram.workflow_id)
+        .where(owner.holds(WorkflowStep), WorkflowStep.removed_at.is_(None))
+    )
+    if workflow_id is not None:
+        query = query.where(Workflow.id == workflow_id)
+    elif not include_archived:
+        query = query.where(Workflow.status != WorkflowStatus.ARCHIVED.value)
+    return list(db.scalars(query.order_by(WorkflowStep.unique_code, WorkflowStep.id)))
+
+
+def diagrams_of(db: Session, workflow_id: uuid.UUID) -> list[WorkflowDiagram]:
+    """A workflow's diagrams in order."""
+    return list(db.scalars(
+        select(WorkflowDiagram).where(WorkflowDiagram.workflow_id == workflow_id)
+        .order_by(WorkflowDiagram.position, WorkflowDiagram.created_at, WorkflowDiagram.id)
+    ))
+
+
+def _steps_of_diagram(db: Session, diagram_id: uuid.UUID) -> list[WorkflowStep]:
+    """A diagram's live steps in outline order."""
+    return list(db.scalars(
+        select(WorkflowStep).where(WorkflowStep.diagram_id == diagram_id, WorkflowStep.removed_at.is_(None))
+        .order_by(WorkflowStep.position, WorkflowStep.created_at, WorkflowStep.id)
+    ))
+
+
+def _lanes_of_diagram(db: Session, diagram_id: uuid.UUID) -> list[WorkflowLane]:
+    """A diagram's lanes in order."""
+    return list(db.scalars(
+        select(WorkflowLane).where(WorkflowLane.diagram_id == diagram_id)
+        .order_by(WorkflowLane.position, WorkflowLane.created_at, WorkflowLane.id)
+    ))
+
+
+# --- Shared checks ---------------------------------------------------------
+
+
+def _check_version(record: Workflow | WorkflowDiagram | WorkflowStep, row_version: int) -> None:
+    """Raises `VersionConflict` unless `row_version` is the record's current one."""
+    if record.row_version != row_version:
+        raise VersionConflict()
+
+
+def _validate_owner(db: Session, owner: RecordOwner, principal: PrincipalRef | None) -> None:
+    """Rejects an accountable owner who is not valid for the record's owner."""
+    try:
+        validate_principal(db, principal, organization_id=owner.organization_id, project_id=owner.project_id, field="owner")
+    except HTTPException as exc:
+        raise RuleError(str(exc.detail), 400) from exc
+
+
+def _audit(
+    db: Session, *, entity_type: str, record_id: uuid.UUID, action: str, actor: User, owner: RecordOwner, **detail: Any,
+) -> None:
+    """Writes one audit event: ids, counts and field names only."""
+    log_event(
+        db, entity_type=entity_type, entity_id=record_id, action=action, actor_id=actor.id,
+        detail={k: v for k, v in detail.items() if v not in (None, [], "")} or None, **owner.place,
+    )
+
+
+def _audit_workflow(db: Session, workflow: Workflow, action: str, actor: User, owner: RecordOwner, **detail: Any) -> None:
+    """An audit event on a workflow."""
+    _audit(db, entity_type=WORKFLOW_ARTEFACT_TYPE, record_id=workflow.id, action=action, actor=actor, owner=owner, **detail)
+
+
+def _audit_step(db: Session, step: WorkflowStep, action: str, actor: User, owner: RecordOwner, **detail: Any) -> None:
+    """An audit event on a step."""
+    _audit(db, entity_type=STEP_ARTEFACT_TYPE, record_id=step.id, action=action, actor=actor, owner=owner, **detail)
+
+
+def _changed(record: Any, changes: dict[str, Any]) -> list[str]:
+    """Applies `changes` to `record` and returns the names of those that differed."""
+    names = [name for name, value in changes.items() if getattr(record, name) != value]
+    for name in names:
+        setattr(record, name, changes[name])
+    return names
+
+
+def _touch_diagram(workflow: Workflow, diagram: WorkflowDiagram) -> None:
+    """Marks a change to what a diagram holds."""
+    diagram.row_version += 1
+    workflow.updated_at = datetime.now(UTC)
+
+
+def _place(items: Sequence[_Positioned], item: _Positioned, index: int) -> None:
+    """Moves `item` to `index` among `items` and numbers them all from 0."""
+    others = [other for other in items if other.id != item.id]
+    others.insert(min(index, len(others)), item)
+    for position, other in enumerate(others):
+        if other.position != position:
+            other.position = position
+
+
+# --- Derivation ------------------------------------------------------------
+
+
+def _may_derive_from(db: Session, owner: RecordOwner, actor: User, source: Workflow) -> bool:
+    """Whether a workflow of `owner` may be drawn up from `source` by `actor`."""
+    if source.organization_id is not None:
+        if source.organization_id != owner.organization_id:
+            return False
+        return owner.project is None or organization_workflows_enabled(db, owner.organization_id)
+    if owner.project is None or source.project_id is None:
+        return False
+    if source.project_id == owner.project.id:
+        return True
+    related = set(get_project_chain_ids(db, owner.project.id)) | get_descendant_project_ids(db, owner.project.id)
+    return (
+        source.project_id in related
+        and can_open_project(db, actor.id, source.project_id)
+        and is_module_subcomponent_enabled(db, source.project_id, WORKFLOW_CAPTURE_MODULE_KEY, WORKFLOW_SUBCOMPONENT_KEY)
+    )
+
+
+def _check_source(
+    db: Session, owner: RecordOwner, actor: User, source_id: uuid.UUID, workflow_id: uuid.UUID | None,
+) -> None:
+    """Rejects a "derived from" the owner may not use, or one that would make a cycle.
+
+    Raises:
+        RuleError: 400. A source that does not exist and one that may not be used read the same.
+    """
+    source = db.get(Workflow, source_id)
+    if source is None or not _may_derive_from(db, owner, actor, source):
+        raise RuleError(SOURCE_REFUSED, 400)
+    current: uuid.UUID | None = source_id
+    for _ in range(_MAX_DERIVATION_DEPTH):
+        if current is None:
+            return
+        if current == workflow_id:
+            raise RuleError("A workflow cannot be derived from itself or from a workflow derived from it.", 400)
+        current = db.scalar(select(Workflow.derived_from_workflow_id).where(Workflow.id == current))
+    raise RuleError("The chain of source workflows is too long.", 400)
+
+
+# --- Workflows -------------------------------------------------------------
+
+
+def create_workflow(db: Session, owner: RecordOwner, actor: User, payload: WorkflowCreate) -> Workflow:
+    """Creates a draft workflow. The caller commits.
+
+    Raises:
+        RuleError: 400 for a blank title, an invalid owner or source.
+    """
+    title = payload.title.strip()
+    if not title:
+        raise RuleError("A title is required.", 400)
+    _validate_owner(db, owner, payload.owner)
+    if payload.derived_from_workflow_id is not None:
+        _check_source(db, owner, actor, payload.derived_from_workflow_id, None)
+    workflow = Workflow(
+        **owner.columns,
+        unique_code=generate_unique_code(db, owner.code_owner, WORKFLOW_ARTEFACT_TYPE, WORKFLOW_CODE_PREFIX),
+        title=title, purpose=payload.purpose, description=payload.description, perspective=payload.perspective.value,
+        derived_from_workflow_id=payload.derived_from_workflow_id, status=WorkflowStatus.DRAFT.value,
+        creator_id=actor.id, **principal_columns("owner", payload.owner),
+    )
+    db.add(workflow)
+    db.flush()
+    _audit_workflow(db, workflow, "created", actor, owner)
+    return workflow
+
+
+def update_workflow(
+    db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, payload: WorkflowUpdate,
+) -> Workflow:
+    """Applies the fields the payload names. The caller commits.
+
+    Raises:
+        RuleError: 404 if absent; 409 for a stale `row_version`; 400 for an invalid value.
+    """
+    workflow = get_workflow(db, owner, workflow_id, lock=True)
+    _check_version(workflow, payload.row_version)
+    given = payload.model_fields_set
+    changes: dict[str, Any] = {}
+    if payload.title is not None:
+        if not payload.title.strip():
+            raise RuleError("A title is required.", 400)
+        changes["title"] = payload.title.strip()
+    for name in ("purpose", "description"):
+        if getattr(payload, name) is not None:
+            changes[name] = getattr(payload, name)
+    if payload.perspective is not None:
+        changes["perspective"] = payload.perspective.value
+    if "derived_from_workflow_id" in given and payload.derived_from_workflow_id != workflow.derived_from_workflow_id:
+        # An unchanged source is not checked again: the editor need not be able to open it.
+        if payload.derived_from_workflow_id is not None:
+            _check_source(db, owner, actor, payload.derived_from_workflow_id, workflow.id)
+        changes["derived_from_workflow_id"] = payload.derived_from_workflow_id
+    if "owner" in given:
+        columns = principal_columns("owner", payload.owner)
+        if (columns["owner_type"], columns["owner_id"]) != (workflow.owner_type, workflow.owner_id):
+            _validate_owner(db, owner, payload.owner)
+            changes.update(columns)
+    changed = _changed(workflow, changes)
+    if changed:
+        workflow.row_version += 1
+        _audit_workflow(db, workflow, "updated", actor, owner, fields=sorted(changed))
+    db.flush()
+    return workflow
+
+
+def _steps_in_use(db: Session, steps: Sequence[WorkflowStep]) -> list[tuple[uuid.UUID, str]]:
+    """The live steps among `steps` that have a link or a comment."""
+    live = {step.id: step.unique_code for step in steps if step.removed_at is None}
+    if not live:
+        return []
+    ids = list(live)
+    used: set[uuid.UUID] = set()
+    for link in get_links_touching_many(db, {STEP_ARTEFACT_TYPE: ids}):
+        if link.source_type == STEP_ARTEFACT_TYPE:
+            used.add(link.source_id)
+        if link.target_type == STEP_ARTEFACT_TYPE:
+            used.add(link.target_id)
+    used.update(db.scalars(select(RecordComment.record_id).where(
+        RecordComment.artefact_type == STEP_ARTEFACT_TYPE, RecordComment.record_id.in_(ids),
+    )))
+    return sorted(((i, live[i]) for i in used if i in live), key=lambda pair: pair[1])
+
+
+def _forget(db: Session, artefact_type: str, record_id: uuid.UUID) -> None:
+    """Removes the links, tags, places, external references and comments that refer to a record being deleted."""
+    for link in get_all_links(db, artefact_type, record_id, include_cross_project=True):
+        delete_link(db, link)
+    tag_service.forget_record_tags(db, artefact_type, record_id)
+    placement_service.forget_record_placements(db, artefact_type, record_id)
+    forget_record_references(db, artefact_type, record_id)
+    comment_service.forget_record_comments(db, artefact_type, record_id)
+
+
+def _forget_steps(db: Session, diagram_ids: Sequence[uuid.UUID], *, delete_links: bool) -> int:
+    """Prepares the deletion of every step of the diagrams, deleted ones included.
+
+    Returns:
+        How many steps will go.
+
+    Raises:
+        StepsInUse: A live step has links or comments and `delete_links` is false.
+    """
+    if not diagram_ids:
+        return 0
+    steps = list(db.scalars(
+        select(WorkflowStep).where(WorkflowStep.diagram_id.in_(diagram_ids)).order_by(WorkflowStep.id)
+    ))
+    if not delete_links:
+        used = _steps_in_use(db, steps)
+        if used:
+            raise StepsInUse(used)
+    for step in steps:
+        _forget(db, STEP_ARTEFACT_TYPE, step.id)
+    return len(steps)
+
+
+def delete_workflow(
+    db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, *, delete_links: bool = False,
+) -> None:
+    """Deletes a draft workflow with its diagrams, steps, lanes, flows and attachments. The caller commits.
+
+    Raises:
+        RuleError: 404 if absent; 409 if it is not a draft.
+        StepsInUse: A step has links or comments and `delete_links` is false.
+    """
+    workflow = get_workflow(db, owner, workflow_id, lock=True)
+    if workflow.status != WorkflowStatus.DRAFT.value:
+        raise RuleError("Only a draft workflow can be deleted.", 409)
+    step_count = _forget_steps(db, [d.id for d in diagrams_of(db, workflow.id)], delete_links=delete_links)
+    _forget(db, WORKFLOW_ARTEFACT_TYPE, workflow.id)
+    links = list(db.scalars(
+        select(WorkflowFile).where(WorkflowFile.workflow_id == workflow.id).order_by(WorkflowFile.id)
+    ))
+    for link in links:
+        asset = db.get(FileAsset, link.file_id)
+        db.delete(link)
+        db.flush()
+        if asset is not None:
+            delete_file(db, asset)
+    _audit_workflow(db, workflow, "deleted", actor, owner, steps=step_count, files=len(links))
+    db.delete(workflow)
+    db.flush()
+
+
+# --- Diagrams --------------------------------------------------------------
+
+
+def _clean_diagram_name(db: Session, workflow_id: uuid.UUID, name: str, diagram_id: uuid.UUID | None) -> str:
+    """A diagram name that is not blank and not used by another diagram of the workflow."""
+    name = name.strip()
+    if not name:
+        raise RuleError("A name is required.", 400)
+    query = select(WorkflowDiagram.id).where(
+        WorkflowDiagram.workflow_id == workflow_id, func.lower(WorkflowDiagram.name) == name.lower(),
+    )
+    if diagram_id is not None:
+        query = query.where(WorkflowDiagram.id != diagram_id)
+    if db.scalar(query) is not None:
+        raise RuleError("This workflow already has a diagram with that name.", 400)
+    return name
+
+
+def _make_primary(db: Session, diagram: WorkflowDiagram) -> None:
+    """Makes `diagram` the workflow's only primary diagram."""
+    for other in diagrams_of(db, diagram.workflow_id):
+        other.is_primary = other.id == diagram.id
+
+
+def add_diagram(
+    db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, payload: DiagramCreate,
+) -> WorkflowDiagram:
+    """Adds a diagram after the existing ones; the first one is the primary. The caller commits.
+
+    Raises:
+        RuleError: 404 if the workflow is absent; 400 for a blank or repeated name.
+    """
+    workflow = get_workflow(db, owner, workflow_id, lock=True)
+    existing = diagrams_of(db, workflow.id)
+    diagram = WorkflowDiagram(
+        workflow_id=workflow.id, name=_clean_diagram_name(db, workflow.id, payload.name, None), kind=payload.kind.value,
+        position=len(existing),
+    )
+    db.add(diagram)
+    db.flush()
+    if payload.is_primary or not existing:
+        _make_primary(db, diagram)
+    workflow.updated_at = datetime.now(UTC)
+    _audit_workflow(db, workflow, "diagram_added", actor, owner, diagram_id=str(diagram.id), kind=diagram.kind)
+    db.flush()
+    return diagram
+
+
+def update_diagram(
+    db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, diagram_id: uuid.UUID, payload: DiagramUpdate,
+) -> WorkflowDiagram:
+    """Renames, reorders or makes primary. The caller commits.
+
+    Raises:
+        RuleError: 404 if absent; 409 for a stale `row_version`; 400 for an invalid name.
+    """
+    workflow = get_workflow(db, owner, workflow_id, lock=True)
+    diagram = get_diagram(db, workflow, diagram_id, lock=True)
+    _check_version(diagram, payload.row_version)
+    changed: list[str] = []
+    if payload.name is not None:
+        changed += _changed(diagram, {"name": _clean_diagram_name(db, workflow.id, payload.name, diagram.id)})
+    if payload.position is not None and payload.position != diagram.position:
+        _place(diagrams_of(db, workflow.id), diagram, payload.position)
+        changed.append("position")
+    if payload.is_primary is not None and payload.is_primary != diagram.is_primary:
+        if payload.is_primary:
+            _make_primary(db, diagram)
+        else:
+            diagram.is_primary = False
+        changed.append("is_primary")
+    if changed:
+        _touch_diagram(workflow, diagram)
+        _audit_workflow(db, workflow, "diagram_updated", actor, owner, diagram_id=str(diagram.id), fields=sorted(changed))
+    db.flush()
+    return diagram
+
+
+def delete_diagram(
+    db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, diagram_id: uuid.UUID, *,
+    delete_links: bool = False,
+) -> None:
+    """Deletes a diagram with what it holds; the next one becomes primary if it was. The caller commits.
+
+    Raises:
+        RuleError: 404 if absent.
+        StepsInUse: A step has links or comments and `delete_links` is false.
+    """
+    workflow = get_workflow(db, owner, workflow_id, lock=True)
+    diagram = get_diagram(db, workflow, diagram_id, lock=True)
+    step_count = _forget_steps(db, [diagram.id], delete_links=delete_links)
+    was_primary = diagram.is_primary
+    _audit_workflow(db, workflow, "diagram_deleted", actor, owner, diagram_id=str(diagram.id), steps=step_count)
+    db.delete(diagram)
+    db.flush()
+    remaining = diagrams_of(db, workflow.id)
+    for position, other in enumerate(remaining):
+        other.position = position
+    if was_primary and remaining:
+        remaining[0].is_primary = True
+    workflow.updated_at = datetime.now(UTC)
+    db.flush()
+
+
+def _open_diagram(
+    db: Session, owner: RecordOwner, workflow_id: uuid.UUID, diagram_id: uuid.UUID,
+) -> tuple[Workflow, WorkflowDiagram]:
+    """The owner's workflow and one of its diagrams, the diagram locked for a change to what it holds."""
+    workflow = get_workflow(db, owner, workflow_id)
+    return workflow, get_diagram(db, workflow, diagram_id, lock=True)
+
+
+# --- Lanes -----------------------------------------------------------------
+
+
+def _get_lane(db: Session, diagram: WorkflowDiagram, lane_id: uuid.UUID) -> WorkflowLane:
+    """A lane of `diagram`.
+
+    Raises:
+        RuleError: 404 if the diagram has no such lane.
+    """
+    lane = db.scalar(select(WorkflowLane).where(WorkflowLane.id == lane_id, WorkflowLane.diagram_id == diagram.id))
+    if lane is None:
+        raise RuleError("Lane not found.", 404)
+    return lane
+
+
+def add_lane(
+    db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, diagram_id: uuid.UUID, payload: LaneCreate,
+) -> WorkflowLane:
+    """Adds a lane after the existing ones. The caller commits.
+
+    Raises:
+        RuleError: 404 if absent; 400 for a blank name.
+    """
+    workflow, diagram = _open_diagram(db, owner, workflow_id, diagram_id)
+    name = payload.name.strip()
+    if not name:
+        raise RuleError("A name is required.", 400)
+    lane = WorkflowLane(
+        diagram_id=diagram.id, name=name, kind=payload.kind.value, position=len(_lanes_of_diagram(db, diagram.id)),
+    )
+    db.add(lane)
+    db.flush()
+    _touch_diagram(workflow, diagram)
+    _audit_workflow(db, workflow, "lane_added", actor, owner, diagram_id=str(diagram.id), lane_id=str(lane.id))
+    db.flush()
+    return lane
+
+
+def update_lane(
+    db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, diagram_id: uuid.UUID, lane_id: uuid.UUID,
+    payload: LaneUpdate,
+) -> WorkflowLane:
+    """Renames, retypes or reorders a lane. The caller commits.
+
+    Raises:
+        RuleError: 404 if absent; 400 for a blank name.
+    """
+    workflow, diagram = _open_diagram(db, owner, workflow_id, diagram_id)
+    lane = _get_lane(db, diagram, lane_id)
+    changes: dict[str, Any] = {}
+    if payload.name is not None:
+        if not payload.name.strip():
+            raise RuleError("A name is required.", 400)
+        changes["name"] = payload.name.strip()
+    if payload.kind is not None:
+        changes["kind"] = payload.kind.value
+    changed = _changed(lane, changes)
+    if payload.position is not None and payload.position != lane.position:
+        _place(_lanes_of_diagram(db, diagram.id), lane, payload.position)
+        changed.append("position")
+    if changed:
+        _touch_diagram(workflow, diagram)
+        _audit_workflow(db, workflow, "lane_updated", actor, owner, lane_id=str(lane.id), fields=sorted(changed))
+    db.flush()
+    return lane
+
+
+def delete_lane(
+    db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, diagram_id: uuid.UUID, lane_id: uuid.UUID,
+) -> None:
+    """Deletes a lane; its steps stay, in no lane. The caller commits.
+
+    Raises:
+        RuleError: 404 if absent.
+    """
+    workflow, diagram = _open_diagram(db, owner, workflow_id, diagram_id)
+    lane = _get_lane(db, diagram, lane_id)
+    _audit_workflow(db, workflow, "lane_deleted", actor, owner, diagram_id=str(diagram.id), lane_id=str(lane.id))
+    db.delete(lane)
+    db.flush()
+    for position, other in enumerate(_lanes_of_diagram(db, diagram.id)):
+        other.position = position
+    _touch_diagram(workflow, diagram)
+    db.flush()
+
+
+# --- Steps -----------------------------------------------------------------
+
+
+def add_step(
+    db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, diagram_id: uuid.UUID, payload: StepCreate,
+) -> WorkflowStep:
+    """Adds a step. The caller commits.
+
+    Raises:
+        RuleError: 404 if the workflow, diagram or lane is absent; 400 for a blank name.
+    """
+    workflow, diagram = _open_diagram(db, owner, workflow_id, diagram_id)
+    name = payload.name.strip()
+    if not name:
+        raise RuleError("A name is required.", 400)
+    if payload.lane_id is not None:
+        _get_lane(db, diagram, payload.lane_id)
+    existing = _steps_of_diagram(db, diagram.id)
+    step = WorkflowStep(
+        diagram_id=diagram.id, **owner.columns,
+        unique_code=generate_unique_code(db, owner.code_owner, STEP_ARTEFACT_TYPE, STEP_CODE_PREFIX),
+        name=name, description=payload.description, step_type=payload.step_type.value, position=len(existing),
+        lane_id=payload.lane_id, creator_id=actor.id,
+    )
+    db.add(step)
+    db.flush()
+    if payload.position is not None and payload.position < len(existing):
+        _place([*existing, step], step, payload.position)
+    _touch_diagram(workflow, diagram)
+    _audit_step(db, step, "created", actor, owner, workflow_id=str(workflow.id), diagram_id=str(diagram.id))
+    db.flush()
+    return step
+
+
+def _workflow_of_step(db: Session, step: WorkflowStep) -> tuple[Workflow, WorkflowDiagram]:
+    """The step's workflow and its diagram, the diagram locked."""
+    diagram = db.scalar(select(WorkflowDiagram).where(WorkflowDiagram.id == step.diagram_id).with_for_update())
+    assert diagram is not None
+    workflow = db.get(Workflow, diagram.workflow_id)
+    assert workflow is not None
+    return workflow, diagram
+
+
+def update_step(
+    db: Session, owner: RecordOwner, actor: User, step_id: uuid.UUID, payload: StepUpdate,
+) -> WorkflowStep:
+    """Applies the fields the payload names. The caller commits.
+
+    Raises:
+        RuleError: 404 if absent; 409 for a stale `row_version`; 400 for an invalid value.
+    """
+    step = get_step(db, owner, step_id, lock=True)
+    _check_version(step, payload.row_version)
+    workflow, diagram = _workflow_of_step(db, step)
+    changes: dict[str, Any] = {}
+    if payload.name is not None:
+        if not payload.name.strip():
+            raise RuleError("A name is required.", 400)
+        changes["name"] = payload.name.strip()
+    if payload.description is not None:
+        changes["description"] = payload.description
+    if payload.step_type is not None:
+        changes["step_type"] = payload.step_type.value
+    if "lane_id" in payload.model_fields_set:
+        if payload.lane_id is not None:
+            _get_lane(db, diagram, payload.lane_id)
+        changes["lane_id"] = payload.lane_id
+    changed = _changed(step, changes)
+    if payload.position is not None and payload.position != step.position:
+        _place(_steps_of_diagram(db, diagram.id), step, payload.position)
+        changed.append("position")
+    if changed:
+        step.row_version += 1
+        _touch_diagram(workflow, diagram)
+        _audit_step(db, step, "updated", actor, owner, fields=sorted(changed))
+    db.flush()
+    return step
+
+
+def delete_step(
+    db: Session, owner: RecordOwner, actor: User, step_id: uuid.UUID, *, delete_links: bool = False,
+) -> None:
+    """Soft-deletes a step and removes its flows; its comments and tags stay with the deleted row. The caller commits.
+
+    Raises:
+        RuleError: 404 if absent.
+        StepsInUse: It has links or comments and `delete_links` is false.
+    """
+    step = get_step(db, owner, step_id, lock=True)
+    workflow, diagram = _workflow_of_step(db, step)
+    if not delete_links:
+        used = _steps_in_use(db, [step])
+        if used:
+            raise StepsInUse(used)
+    links = get_all_links(db, STEP_ARTEFACT_TYPE, step.id, include_cross_project=True)
+    for link in links:
+        delete_link(db, link)
+    flows = list(db.scalars(
+        select(WorkflowFlow)
+        .where((WorkflowFlow.source_step_id == step.id) | (WorkflowFlow.target_step_id == step.id))
+        .order_by(WorkflowFlow.id)
+    ))
+    for flow in flows:
+        db.delete(flow)
+    step.removed_at = datetime.now(UTC)
+    step.row_version += 1
+    db.flush()
+    for position, other in enumerate(_steps_of_diagram(db, diagram.id)):
+        other.position = position
+    _touch_diagram(workflow, diagram)
+    _audit_step(db, step, "deleted", actor, owner, links=len(links), flows=len(flows))
+    db.flush()
+
+
+# --- Flows -----------------------------------------------------------------
+
+
+def _get_flow(db: Session, diagram: WorkflowDiagram, flow_id: uuid.UUID) -> WorkflowFlow:
+    """A flow of `diagram`.
+
+    Raises:
+        RuleError: 404 if the diagram has no such flow.
+    """
+    flow = db.scalar(select(WorkflowFlow).where(WorkflowFlow.id == flow_id, WorkflowFlow.diagram_id == diagram.id))
+    if flow is None:
+        raise RuleError("Flow not found.", 404)
+    return flow
+
+
+def add_flow(
+    db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, diagram_id: uuid.UUID, payload: FlowCreate,
+) -> WorkflowFlow:
+    """Connects two steps of a diagram. The caller commits.
+
+    Raises:
+        RuleError: 404 if the workflow or diagram is absent; 400 if an end is not a step of the diagram.
+    """
+    workflow, diagram = _open_diagram(db, owner, workflow_id, diagram_id)
+    ends = {payload.source_step_id, payload.target_step_id}
+    found = set(db.scalars(select(WorkflowStep.id).where(
+        WorkflowStep.id.in_(ends), WorkflowStep.diagram_id == diagram.id, WorkflowStep.removed_at.is_(None),
+    )))
+    if found != ends:
+        raise RuleError("Both ends of a flow must be steps of the same diagram.", 400)
+    flow = WorkflowFlow(
+        diagram_id=diagram.id, source_step_id=payload.source_step_id, target_step_id=payload.target_step_id,
+        flow_kind=payload.flow_kind.value, label=payload.label.strip(),
+    )
+    db.add(flow)
+    db.flush()
+    _touch_diagram(workflow, diagram)
+    _audit_workflow(db, workflow, "flow_added", actor, owner, diagram_id=str(diagram.id), flow_id=str(flow.id))
+    db.flush()
+    return flow
+
+
+def update_flow(
+    db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, diagram_id: uuid.UUID, flow_id: uuid.UUID,
+    payload: FlowUpdate,
+) -> WorkflowFlow:
+    """Changes a flow's kind or label. The caller commits.
+
+    Raises:
+        RuleError: 404 if absent.
+    """
+    workflow, diagram = _open_diagram(db, owner, workflow_id, diagram_id)
+    flow = _get_flow(db, diagram, flow_id)
+    changes: dict[str, Any] = {}
+    if payload.flow_kind is not None:
+        changes["flow_kind"] = payload.flow_kind.value
+    if payload.label is not None:
+        changes["label"] = payload.label.strip()
+    changed = _changed(flow, changes)
+    if changed:
+        _touch_diagram(workflow, diagram)
+        _audit_workflow(db, workflow, "flow_updated", actor, owner, flow_id=str(flow.id), fields=sorted(changed))
+    db.flush()
+    return flow
+
+
+def delete_flow(
+    db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, diagram_id: uuid.UUID, flow_id: uuid.UUID,
+) -> None:
+    """Removes a flow. The caller commits.
+
+    Raises:
+        RuleError: 404 if absent.
+    """
+    workflow, diagram = _open_diagram(db, owner, workflow_id, diagram_id)
+    flow = _get_flow(db, diagram, flow_id)
+    _audit_workflow(db, workflow, "flow_deleted", actor, owner, diagram_id=str(diagram.id), flow_id=str(flow.id))
+    db.delete(flow)
+    _touch_diagram(workflow, diagram)
+    db.flush()
+
+
+# --- API shapes ------------------------------------------------------------
+
+
+def _source_refs(db: Session, user: User, workflows: Sequence[Workflow]) -> dict[uuid.UUID, WorkflowRef]:
+    """`{source id: reference}` for the workflows' sources, locked where the caller cannot open the owner."""
+    ids = {w.derived_from_workflow_id for w in workflows if w.derived_from_workflow_id}
+    if not ids:
+        return {}
+    sources = list(db.scalars(select(Workflow).where(Workflow.id.in_(ids))))
+    openable = {
+        project_id: can_open_project(db, user.id, project_id)
+        for project_id in {s.project_id for s in sources if s.project_id}
+    }
+    return {
+        s.id: WorkflowRef(id=s.id, locked=True) if s.project_id is not None and not openable[s.project_id] else WorkflowRef(
+            id=s.id, unique_code=s.unique_code, title=s.title, project_id=s.project_id, organization_id=s.organization_id,
+        )
+        for s in sources
+    }
+
+
+def counts(db: Session, workflow_ids: Iterable[uuid.UUID]) -> tuple[dict[uuid.UUID, int], dict[uuid.UUID, int]]:
+    """Diagrams and live steps per workflow."""
+    ids = list(workflow_ids)
+    # query-order-ok: fills a dict keyed by workflow id
+    diagrams = {
+        workflow_id: count for workflow_id, count in db.execute(
+            select(WorkflowDiagram.workflow_id, func.count()).where(WorkflowDiagram.workflow_id.in_(ids))
+            .group_by(WorkflowDiagram.workflow_id)
+        ).all()
+    }
+    # query-order-ok: fills a dict keyed by workflow id
+    steps = {
+        workflow_id: count for workflow_id, count in db.execute(
+            select(WorkflowDiagram.workflow_id, func.count())
+            .join(WorkflowStep, WorkflowStep.diagram_id == WorkflowDiagram.id)
+            .where(WorkflowDiagram.workflow_id.in_(ids), WorkflowStep.removed_at.is_(None))
+            .group_by(WorkflowDiagram.workflow_id)
+        ).all()
+    }
+    return diagrams, steps
+
+
+def workflow_outs(db: Session, user: User, workflows: Sequence[Workflow]) -> list[WorkflowOut]:
+    """The API shapes of several workflows in a fixed number of statements."""
+    if not workflows:
+        return []
+    owners = principal_labels(db, [principal_ref(w.owner_type, w.owner_id) for w in workflows])
+    diagrams, steps = counts(db, (w.id for w in workflows))
+    sources = _source_refs(db, user, workflows)
+    return [
+        WorkflowOut(
+            id=w.id, project_id=w.project_id, organization_id=w.organization_id, unique_code=w.unique_code, title=w.title,
+            purpose=w.purpose, description=w.description, perspective=w.perspective,
+            derived_from=sources.get(w.derived_from_workflow_id) if w.derived_from_workflow_id else None,
+            status=w.status, owner=label_of(owners, w.owner_type, w.owner_id), diagram_count=diagrams.get(w.id, 0),
+            step_count=steps.get(w.id, 0), row_version=w.row_version, created_at=w.created_at, updated_at=w.updated_at,
+        )
+        for w in workflows
+    ]
+
+
+def step_outs(db: Session, steps: Sequence[WorkflowStep]) -> list[StepOut]:
+    """The API shapes of several steps, each with its lane, diagram and workflow, in a fixed number of statements."""
+    if not steps:
+        return []
+    diagrams = {
+        d.id: d for d in db.scalars(select(WorkflowDiagram).where(WorkflowDiagram.id.in_({s.diagram_id for s in steps})))
+    }
+    workflows = {
+        w.id: w for w in db.scalars(select(Workflow).where(Workflow.id.in_({d.workflow_id for d in diagrams.values()})))
+    }
+    lane_ids = {s.lane_id for s in steps if s.lane_id}
+    lanes = {
+        lane.id: lane.name for lane in db.scalars(select(WorkflowLane).where(WorkflowLane.id.in_(lane_ids)))
+    } if lane_ids else {}
+    out = []
+    for step in steps:
+        diagram = diagrams[step.diagram_id]
+        workflow = workflows[diagram.workflow_id]
+        out.append(StepOut(
+            id=step.id, project_id=step.project_id, organization_id=step.organization_id, unique_code=step.unique_code,
+            name=step.name, description=step.description, step_type=step.step_type, position=step.position,
+            lane_id=step.lane_id, lane_name=lanes.get(step.lane_id) if step.lane_id else None, diagram_id=diagram.id,
+            diagram_name=diagram.name, workflow_id=workflow.id, workflow_code=workflow.unique_code,
+            workflow_title=workflow.title, row_version=step.row_version, created_at=step.created_at,
+            updated_at=step.updated_at,
+        ))
+    return out
+
+
+def lane_out(lane: WorkflowLane) -> LaneOut:
+    """The API shape of a lane."""
+    return LaneOut(id=lane.id, name=lane.name, kind=lane.kind, position=lane.position)
+
+
+def flow_out(flow: WorkflowFlow) -> FlowOut:
+    """The API shape of a flow."""
+    return FlowOut(
+        id=flow.id, source_step_id=flow.source_step_id, target_step_id=flow.target_step_id, flow_kind=flow.flow_kind,
+        label=flow.label,
+    )
+
+
+def diagram_outs(db: Session, workflow: Workflow) -> list[DiagramOut]:
+    """A workflow's diagrams with their lanes, live steps and flows, in a fixed number of statements."""
+    diagrams = diagrams_of(db, workflow.id)
+    if not diagrams:
+        return []
+    ids = [d.id for d in diagrams]
+    lanes: dict[uuid.UUID, list[LaneOut]] = {i: [] for i in ids}
+    for lane in db.scalars(
+        select(WorkflowLane).where(WorkflowLane.diagram_id.in_(ids))
+        .order_by(WorkflowLane.position, WorkflowLane.created_at, WorkflowLane.id)
+    ):
+        lanes[lane.diagram_id].append(lane_out(lane))
+    steps: dict[uuid.UUID, list[StepOut]] = {i: [] for i in ids}
+    rows = list(db.scalars(
+        select(WorkflowStep).where(WorkflowStep.diagram_id.in_(ids), WorkflowStep.removed_at.is_(None))
+        .order_by(WorkflowStep.position, WorkflowStep.created_at, WorkflowStep.id)
+    ))
+    for step in step_outs(db, rows):
+        steps[step.diagram_id].append(step)
+    flows: dict[uuid.UUID, list[FlowOut]] = {i: [] for i in ids}
+    for flow in db.scalars(
+        select(WorkflowFlow).where(WorkflowFlow.diagram_id.in_(ids)).order_by(WorkflowFlow.created_at, WorkflowFlow.id)
+    ):
+        flows[flow.diagram_id].append(flow_out(flow))
+    return [
+        DiagramOut(
+            id=d.id, workflow_id=d.workflow_id, name=d.name, kind=d.kind, position=d.position, is_primary=d.is_primary,
+            row_version=d.row_version, lanes=lanes[d.id], steps=steps[d.id], flows=flows[d.id],
+        )
+        for d in diagrams
+    ]
+
+
+def workflow_detail(db: Session, user: User, workflow: Workflow) -> WorkflowDetailOut:
+    """A workflow with everything it holds."""
+    base = workflow_outs(db, user, [workflow])[0]
+    return WorkflowDetailOut(**base.model_dump(), diagrams=diagram_outs(db, workflow))

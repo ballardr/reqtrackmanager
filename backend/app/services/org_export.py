@@ -92,6 +92,7 @@ from app.services.group_membership import Member
 from app.services.imported_people import people_section
 from app.services.invites import create_pending_invite
 from app.services.lookups import present
+from app.services.markdown_images import importing_images
 from app.services.org_membership import external_account_refusal, holds_org_role
 from app.services.project_export import (
     PROJECT_BUNDLE_FORMAT_VERSION,
@@ -905,10 +906,7 @@ def import_org_bundle(
     code_prefixes.import_overrides(db, org, data.get("code_prefixes"), acting_user.id, warnings.add)
     import_org_list(db, org, EXTERNAL_SYSTEMS, data.get("external_systems") or [])
     import_org_list(db, org, REQUIREMENT_TYPES, data.get("requirement_types") or [])
-    for _module_key, hooks in get_all_module_org_bundle_hooks():
-        if hooks.import_files is not None:
-            hooks.import_files(db, org, data, file_bytes_by_ref, acting_user, warnings)
-        hooks.import_(db, org, data, users, warnings, None)
+    _import_module_content(db, org, data, file_bytes_by_ref, acting_user, users, warnings, None)
     project_id_by_ref = _import_projects(db, org, project_data_by_ref, file_bytes_by_ref, acting_user, users, warnings, resolutions=None)
     lifecycles.import_org(db, org, data, project_id_by_ref, acting_user.id, warnings.add)
     approval_separation.import_org(db, org, data, project_id_by_ref, acting_user.id, warnings.add)
@@ -928,6 +926,22 @@ def import_org_bundle(
     db.commit()
     db.refresh(org)
     return org, warnings.messages
+
+
+def _import_module_content(
+    db: Session, org: Organization, data: dict[str, Any], file_bytes_by_ref: dict[str, bytes], acting_user: User,
+    users: UserResolver, warnings: BundleImportWarnings, resolutions: dict[str, str] | None,
+) -> None:
+    """Runs every module's organisation import: its files, its content, then its records that carry files, with the
+    pictures in their Markdown text rewritten to the new files once all of them exist."""
+    with importing_images(file_bytes_by_ref) as pictures:
+        for _module_key, hooks in get_all_module_org_bundle_hooks():
+            if hooks.import_files is not None:
+                hooks.import_files(db, org, data, file_bytes_by_ref, acting_user, warnings)
+            hooks.import_(db, org, data, users, warnings, resolutions)
+            if hooks.import_records is not None:
+                hooks.import_records(db, org, data, file_bytes_by_ref, acting_user, users, warnings, resolutions)
+        pictures.finish(db)
 
 
 def _compute_merge_conflicts(
@@ -1073,10 +1087,7 @@ def merge_org_bundle(
     _import_custom_roles(db, target_org, data.get("custom_roles") or [], current_user.id, replace=False)
     import_org_list(db, target_org, EXTERNAL_SYSTEMS, data.get("external_systems") or [])
     import_org_list(db, target_org, REQUIREMENT_TYPES, data.get("requirement_types") or [])
-    for _module_key, hooks in get_all_module_org_bundle_hooks():
-        if hooks.import_files is not None:
-            hooks.import_files(db, target_org, data, file_bytes_by_ref, acting_user, warnings)
-        hooks.import_(db, target_org, data, users, warnings, resolutions)
+    _import_module_content(db, target_org, data, file_bytes_by_ref, acting_user, users, warnings, resolutions)
     project_id_by_ref = _import_projects(
         db, target_org, project_data_by_ref, file_bytes_by_ref, acting_user, users, warnings, resolutions=resolutions,
     )

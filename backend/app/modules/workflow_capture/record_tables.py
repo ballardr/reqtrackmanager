@@ -1,0 +1,514 @@
+"""
+Module: modules.workflow_capture.record_tables
+
+The `RecordTableProvider`s of workflows and steps: what their lists export as CSV, PDF and Word, and what the same file
+imports, for a project and for the organisation.
+
+Responsibilities:
+- Declare each type's columns, read a page's related rows in bulk, apply the list's own filters and import a row through
+  the rules the API uses (`records`).
+
+Design decisions:
+- A workflow's status is exported and never imported: moving a workflow is a lifecycle action, not a file's cell.
+- A step is placed by its workflow's code and its diagram's name; an import creates it there. A blank diagram means the
+  workflow's primary one, created as a written diagram named "Outline" when the workflow has none. An update never moves
+  a step to another workflow or diagram.
+- A source workflow of another owner is written qualified by that owner's code.
+
+Dependencies: this module's `records`, `record_routes` filters and models; core `services.record_tables`,
+`record_tables_core`, `tags`, `principals`.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from typing import Any
+
+from pydantic import BaseModel, ValidationError
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.models.organization import Organization
+from app.models.project import Project
+from app.models.user import User
+from app.modules.registry import (
+    OrganizationRecordTable,
+    RecordCellError,
+    RecordColumn,
+    RecordFilters,
+    RecordImportContext,
+    RecordTableProvider,
+)
+from app.modules.workflow_capture import records
+from app.modules.workflow_capture._shared import RecordOwner, may_author
+from app.modules.workflow_capture.constants import (
+    ORGANIZATION_WORKFLOWS_SUBCOMPONENT_KEY,
+    STEP_ARTEFACT_TYPE,
+    STEP_MANAGE_PERMISSION,
+    WORKFLOW_ARTEFACT_TYPE,
+    WORKFLOW_CAPTURE_MODULE_KEY,
+    WORKFLOW_MANAGE_PERMISSION,
+    WORKFLOW_SUBCOMPONENT_KEY,
+)
+from app.modules.workflow_capture.enums import (
+    PERSPECTIVE_LABEL,
+    STEP_TYPE_LABEL,
+    WORKFLOW_STATUS_LABEL,
+    DiagramKind,
+    Perspective,
+    StepType,
+    WorkflowStatus,
+)
+from app.modules.workflow_capture.models import Workflow, WorkflowDiagram, WorkflowLane, WorkflowStep
+from app.modules.workflow_capture.record_routes import filter_steps, filter_workflows
+from app.modules.workflow_capture.schemas import DiagramCreate, StepCreate, StepUpdate, WorkflowCreate, WorkflowUpdate
+from app.services import tags as tag_service
+from app.services.lookups import project_or_404
+from app.services.principals import principal_ref
+from app.services.record_tables import PrincipalCells, find_many_by_code
+from app.services.record_tables_core import (
+    cached_lookup,
+    enum_filter,
+    enum_parser,
+    int_parser,
+    list_cell,
+    person_parser,
+    text_parser,
+    uuid_filter,
+)
+
+WORKFLOW_FILTERS = frozenset({"include_archived", "status", "perspective", "search"})
+STEP_FILTERS = frozenset({"include_archived", "workflow_id", "step_type", "search"})
+
+_STATUS_TONES = {"Draft": "info", "In review": "info", "Active": "accent", "Archived": "muted"}
+_DEFAULT_DIAGRAM_NAME = "Outline"
+
+Scope = Project | Organization
+
+
+def _owner(scope: Scope) -> RecordOwner:
+    """The record owner a table's scope stands for."""
+    return RecordOwner.of_project(scope) if isinstance(scope, Project) else RecordOwner.of_organization(scope)
+
+
+def _owner_of(ctx: RecordImportContext) -> RecordOwner:
+    """The owner an import writes as: the project, or the organisation at the organisation tier."""
+    return _owner(ctx.project if ctx.project is not None else ctx.organization)
+
+
+def _payload(model: type[BaseModel], values: Mapping[str, Any]) -> Any:
+    """Builds the endpoint's request payload from parsed cells.
+
+    Raises:
+        RecordCellError: The model refuses a value; the message names the field.
+    """
+    try:
+        return model(**values)
+    except ValidationError as exc:
+        first = exc.errors()[0]
+        raise RecordCellError(f"{'.'.join(str(p) for p in first['loc']) or 'value'}: {first['msg']}") from None
+
+
+def _rule(call: Callable[[], Any]) -> Any:
+    """Runs a rule from `records`, turning a refusal into the row error the engine reports."""
+    try:
+        return call()
+    except records.RuleError as exc:
+        raise RecordCellError(str(exc)) from None
+
+
+def _tags_column() -> RecordColumn:
+    return RecordColumn("tags", "Tags", lambda t, r: list_cell(t.tags.get(r.id, [])), kind="list")
+
+
+def _qualified_codes(db: Session, scope: Scope, workflow_ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
+    """`{workflow id: code}`, qualified by the owner's code for a workflow of another owner."""
+    if not workflow_ids:
+        return {}
+    # query-order-ok: fills a dict keyed by workflow id
+    rows = db.execute(
+        select(Workflow.id, Workflow.unique_code, Workflow.project_id, Project.code, Organization.code)
+        .outerjoin(Project, Project.id == Workflow.project_id)
+        .outerjoin(Organization, Organization.id == Workflow.organization_id)
+        .where(Workflow.id.in_(workflow_ids))
+    ).all()
+    out = {}
+    for workflow_id, code, project_id, project_code, org_code in rows:
+        own = project_id == scope.id if isinstance(scope, Project) else project_id is None
+        out[workflow_id] = code if own else f"{project_code or org_code}-{code}"
+    return out
+
+
+def _workflow_by_code(ctx: RecordImportContext, text: str) -> Workflow:
+    """The workflow a cell names: a code of the importing owner, or one qualified by a project's or the organisation's
+    code. Whether it may be used is for the rule that receives it.
+
+    Raises:
+        RecordCellError: No such workflow. The message is the one the rules give for a workflow that may not be used, so
+            an import cannot be used to learn which codes another project holds.
+    """
+    owner = _owner_of(ctx)
+    parts = text.strip().rsplit("-", 2)
+    condition = owner.holds(Workflow)
+    code = text.strip()
+    if len(parts) == 3:
+        qualifier, code = parts[0].upper(), f"{parts[1]}-{parts[2]}"
+        project_id = ctx.db.scalar(select(Project.id).where(
+            Project.organization_id == owner.organization_id, func.upper(Project.code) == qualifier,
+        ))
+        if project_id is not None:
+            condition = Workflow.project_id == project_id
+        else:
+            organization = ctx.db.get(Organization, owner.organization_id)
+            if organization is None or (organization.code or "").upper() != qualifier:
+                raise RecordCellError(records.SOURCE_REFUSED)
+            condition = Workflow.organization_id == owner.organization_id
+    found = ctx.db.scalar(select(Workflow).where(condition, Workflow.unique_code == code.upper()))
+    if found is None:
+        raise RecordCellError(records.SOURCE_REFUSED)
+    return found
+
+
+def _source_parser(ctx: RecordImportContext, text: str) -> uuid.UUID | None:
+    return None if not text else _workflow_by_code(ctx, text).id
+
+
+# --- Workflows -------------------------------------------------------------
+
+
+@dataclass
+class _WorkflowPrepared:
+    """Lookups handed to every workflow column's `get`."""
+
+    tags: dict[uuid.UUID, list[str]]
+    people: PrincipalCells
+    sources: dict[uuid.UUID, str]
+    diagrams: dict[uuid.UUID, int]
+    steps: dict[uuid.UUID, int]
+
+
+def _prepare_workflows(db: Session, scope: Scope, rows: list[Workflow]) -> _WorkflowPrepared:
+    ids = [r.id for r in rows]
+    diagrams, steps = records.counts(db, ids)
+    return _WorkflowPrepared(
+        tags=tag_service.tag_names_for_records(db, WORKFLOW_ARTEFACT_TYPE, ids) if ids else {},
+        people=PrincipalCells.load(db, [principal_ref(r.owner_type, r.owner_id) for r in rows]),
+        sources=_qualified_codes(db, scope, {r.derived_from_workflow_id for r in rows if r.derived_from_workflow_id}),
+        diagrams=diagrams, steps=steps,
+    )
+
+
+def _filtered_workflows(rows: list[Workflow], filters: RecordFilters) -> list[Workflow]:
+    status = enum_filter(filters, "status", WorkflowStatus)
+    perspective = enum_filter(filters, "perspective", Perspective)
+    return filter_workflows(
+        rows, status_=status.value if status else None, perspective=perspective.value if perspective else None,
+        include_archived=bool(filters.flag("include_archived")), search=filters.one("search"),
+    )
+
+
+def _list_workflows(db: Session, user: User, project_id: uuid.UUID, filters: RecordFilters) -> list[Workflow]:
+    owner = RecordOwner.of_project(project_or_404(db, project_id))
+    return _filtered_workflows(records.list_workflows(db, owner), filters)
+
+
+def _list_org_workflows(db: Session, user: User, organization: Organization, filters: RecordFilters) -> list[Workflow]:
+    return _filtered_workflows(records.list_workflows(db, RecordOwner.of_organization(organization)), filters)
+
+
+def _workflow_columns(db: Session, scope: Scope) -> list[RecordColumn]:
+    return [
+        RecordColumn("title", "Title", lambda t, r: r.title, text_parser, required=True),
+        RecordColumn("purpose", "Purpose", lambda t, r: r.purpose, text_parser, markdown=True),
+        RecordColumn("description", "Description", lambda t, r: r.description, text_parser, markdown=True),
+        RecordColumn(
+            "perspective", "Perspective", lambda t, r: PERSPECTIVE_LABEL[r.perspective],
+            enum_parser(Perspective, "Perspective"), kind="enum", editable=True, choices=tuple(PERSPECTIVE_LABEL.values()),
+        ),
+        RecordColumn(
+            "derived_from", "Derived from",
+            lambda t, r: t.sources.get(r.derived_from_workflow_id, "") if r.derived_from_workflow_id else "", _source_parser,
+        ),
+        RecordColumn(
+            "owner", "Owner", lambda t, r: t.people.text(r.owner_type, r.owner_id), person_parser("owner"), kind="principal",
+        ),
+        RecordColumn(
+            "status", "Status", lambda t, r: WORKFLOW_STATUS_LABEL[r.status], kind="enum", tones=_STATUS_TONES,
+        ),
+        RecordColumn("diagrams", "Diagrams", lambda t, r: str(t.diagrams.get(r.id, 0)), kind="number"),
+        RecordColumn("steps", "Steps", lambda t, r: str(t.steps.get(r.id, 0)), kind="number"),
+        _tags_column(),
+    ]
+
+
+def _create_workflow(ctx: RecordImportContext, values: Mapping[str, Any]) -> Workflow:
+    payload = _payload(WorkflowCreate, {
+        "title": values.get("title", ""), "purpose": values.get("purpose", ""),
+        "description": values.get("description", ""), "perspective": values.get("perspective") or Perspective.CURRENT,
+        "derived_from_workflow_id": values.get("derived_from"), "owner": values.get("owner"),
+    })
+    return _rule(lambda: records.create_workflow(ctx.db, _owner_of(ctx), ctx.user, payload))
+
+
+def _update_workflow(ctx: RecordImportContext, workflow: Workflow, values: Mapping[str, Any]) -> None:
+    fields: dict[str, Any] = {}
+    for key, name in (
+        ("title", "title"), ("purpose", "purpose"), ("description", "description"), ("perspective", "perspective"),
+        ("derived_from", "derived_from_workflow_id"), ("owner", "owner"),
+    ):
+        if key in values:
+            fields[name] = values[key]
+    if not fields:
+        return
+    payload = _payload(WorkflowUpdate, {"row_version": workflow.row_version, **fields})
+    _rule(lambda: records.update_workflow(ctx.db, _owner_of(ctx), ctx.user, workflow.id, payload))
+
+
+def _finder(model: type[Workflow] | type[WorkflowStep], *, organization: bool) -> Callable[[Session, Any, str], Any | None]:
+    """The provider's `find`: the record of the project (or organisation) with a code; a deleted step is not found."""
+
+    def find(db: Session, scope: Any, code: str) -> Any | None:
+        owner_column = model.organization_id if organization else model.project_id
+        conditions = [owner_column == scope.id, model.unique_code == code.upper()]
+        if model is WorkflowStep:
+            conditions.append(WorkflowStep.removed_at.is_(None))
+        return db.scalar(select(model).where(*conditions))
+
+    return find
+
+
+def _count_workflows(db: Session, user: User, project_id: uuid.UUID) -> int:
+    return int(db.scalar(select(func.count()).select_from(Workflow).where(
+        Workflow.project_id == project_id, Workflow.status != WorkflowStatus.ARCHIVED.value,
+    )) or 0)
+
+
+def _may(permission: str) -> Callable[[Session, User, uuid.UUID], bool]:
+    """Whether the person passes the endpoints' own authoring check in a project."""
+
+    def check(db: Session, user: User, project_id: uuid.UUID) -> bool:
+        return may_author(db, user, RecordOwner.of_project(project_or_404(db, project_id)), permission)
+
+    return check
+
+
+def _may_in_organization(permission: str) -> Callable[[Session, User, uuid.UUID], bool]:
+    """Whether the person passes the endpoints' own authoring check in an organisation."""
+
+    def check(db: Session, user: User, organization_id: uuid.UUID) -> bool:
+        organization = db.get(Organization, organization_id)
+        return organization is not None and may_author(db, user, RecordOwner.of_organization(organization), permission)
+
+    return check
+
+
+WORKFLOW_TABLE = RecordTableProvider(
+    title_column="title",
+    label="Workflows",
+    columns=_workflow_columns,
+    list_records=_list_workflows,
+    find=_finder(Workflow, organization=False),
+    find_many=find_many_by_code(Workflow, "project_id"),
+    prepare=_prepare_workflows,
+    create=_create_workflow,
+    update=_update_workflow,
+    filter_params=WORKFLOW_FILTERS,
+    gate=(WORKFLOW_CAPTURE_MODULE_KEY, WORKFLOW_SUBCOMPONENT_KEY),
+    can_create=_may(WORKFLOW_MANAGE_PERMISSION),
+    can_update=_may(WORKFLOW_MANAGE_PERMISSION),
+    count=_count_workflows,
+    organization=OrganizationRecordTable(
+        subcomponent=ORGANIZATION_WORKFLOWS_SUBCOMPONENT_KEY,
+        columns=_workflow_columns,
+        list_records=_list_org_workflows,
+        find=_finder(Workflow, organization=True),
+        find_many=find_many_by_code(Workflow, "organization_id"),
+        prepare=_prepare_workflows,
+        create=_create_workflow,
+        update=_update_workflow,
+        filter_params=WORKFLOW_FILTERS,
+        can_create=_may_in_organization(WORKFLOW_MANAGE_PERMISSION),
+        can_update=_may_in_organization(WORKFLOW_MANAGE_PERMISSION),
+    ),
+)
+
+
+# --- Steps -----------------------------------------------------------------
+
+
+@dataclass
+class _StepPrepared:
+    """Lookups handed to every step column's `get`."""
+
+    tags: dict[uuid.UUID, list[str]]
+    diagrams: dict[uuid.UUID, tuple[str, str]]
+    lanes: dict[uuid.UUID, str]
+
+
+def _prepare_steps(db: Session, scope: Scope, rows: list[WorkflowStep]) -> _StepPrepared:
+    ids = [r.id for r in rows]
+    diagram_ids = {r.diagram_id for r in rows}
+    lane_ids = {r.lane_id for r in rows if r.lane_id}
+    # query-order-ok: fills a dict keyed by diagram id
+    diagrams = {
+        diagram_id: (code, name) for diagram_id, code, name in db.execute(
+            select(WorkflowDiagram.id, Workflow.unique_code, WorkflowDiagram.name)
+            .join(Workflow, Workflow.id == WorkflowDiagram.workflow_id)
+            .where(WorkflowDiagram.id.in_(diagram_ids))
+        ).all()
+    } if diagram_ids else {}
+    lanes = {
+        lane.id: lane.name for lane in db.scalars(select(WorkflowLane).where(WorkflowLane.id.in_(lane_ids)))
+    } if lane_ids else {}
+    return _StepPrepared(
+        tags=tag_service.tag_names_for_records(db, STEP_ARTEFACT_TYPE, ids) if ids else {}, diagrams=diagrams, lanes=lanes,
+    )
+
+
+def _filtered_steps(db: Session, owner: RecordOwner, filters: RecordFilters) -> list[WorkflowStep]:
+    step_type = enum_filter(filters, "step_type", StepType)
+    found = records.list_steps(
+        db, owner, workflow_id=uuid_filter(filters, "workflow_id"),
+        include_archived=bool(filters.flag("include_archived")),
+    )
+    return filter_steps(found, step_type=step_type.value if step_type else None, search=filters.one("search"))
+
+
+def _list_steps(db: Session, user: User, project_id: uuid.UUID, filters: RecordFilters) -> list[WorkflowStep]:
+    return _filtered_steps(db, RecordOwner.of_project(project_or_404(db, project_id)), filters)
+
+
+def _list_org_steps(db: Session, user: User, organization: Organization, filters: RecordFilters) -> list[WorkflowStep]:
+    return _filtered_steps(db, RecordOwner.of_organization(organization), filters)
+
+
+def _step_columns(db: Session, scope: Scope) -> list[RecordColumn]:
+    return [
+        RecordColumn("name", "Name", lambda t, r: r.name, text_parser, required=True),
+        RecordColumn("description", "Description", lambda t, r: r.description, text_parser, markdown=True),
+        RecordColumn(
+            "step_type", "Type", lambda t, r: STEP_TYPE_LABEL[r.step_type], enum_parser(StepType, "Type"), kind="enum",
+            editable=True, choices=tuple(STEP_TYPE_LABEL.values()),
+        ),
+        RecordColumn("workflow", "Workflow", lambda t, r: t.diagrams[r.diagram_id][0], text_parser, required=True),
+        RecordColumn("diagram", "Diagram", lambda t, r: t.diagrams[r.diagram_id][1], text_parser),
+        RecordColumn("lane", "Lane", lambda t, r: t.lanes.get(r.lane_id, "") if r.lane_id else "", text_parser),
+        RecordColumn("position", "Position", lambda t, r: str(r.position + 1), int_parser("Position"), kind="number"),
+        _tags_column(),
+    ]
+
+
+def _named_diagram(ctx: RecordImportContext, workflow: Workflow, name: str) -> uuid.UUID:
+    """The diagram of `workflow` a new step goes in: the named one, else the primary or first one, else a new written one.
+
+    Raises:
+        RecordCellError: The named diagram does not exist.
+    """
+    diagrams = records.diagrams_of(ctx.db, workflow.id)
+    if name:
+        found = next((d for d in diagrams if d.name.casefold() == name.casefold()), None)
+        if found is None:
+            raise RecordCellError(f"The workflow has no diagram named '{name}'.")
+        return found.id
+    if diagrams:
+        return next((d for d in diagrams if d.is_primary), diagrams[0]).id
+    payload = DiagramCreate(name=_DEFAULT_DIAGRAM_NAME, kind=DiagramKind.WRITTEN)
+    return _rule(lambda: records.add_diagram(ctx.db, _owner_of(ctx), ctx.user, workflow.id, payload)).id
+
+
+def _lane_id(ctx: RecordImportContext, diagram_id: uuid.UUID, name: str) -> uuid.UUID | None:
+    """The lane of the diagram with this name; blank means no lane.
+
+    Raises:
+        RecordCellError: The diagram has no such lane.
+    """
+    if not name:
+        return None
+    lanes = cached_lookup(ctx, f"lanes:{diagram_id}", lambda: {
+        lane.name.casefold(): lane.id
+        for lane in ctx.db.scalars(select(WorkflowLane).where(WorkflowLane.diagram_id == diagram_id))
+    })
+    if name.casefold() not in lanes:
+        raise RecordCellError(f"The diagram has no lane named '{name}'.")
+    return lanes[name.casefold()]
+
+
+def _create_step(ctx: RecordImportContext, values: Mapping[str, Any]) -> WorkflowStep:
+    if not values.get("workflow"):
+        raise RecordCellError("A workflow code is required.")
+    workflow = _workflow_by_code(ctx, values["workflow"])
+    _rule(lambda: records.get_workflow(ctx.db, _owner_of(ctx), workflow.id))
+    diagram_id = _named_diagram(ctx, workflow, values.get("diagram", ""))
+    position = values.get("position")
+    payload = _payload(StepCreate, {
+        "name": values.get("name", ""), "description": values.get("description", ""),
+        "step_type": values.get("step_type") or StepType.TASK, "lane_id": _lane_id(ctx, diagram_id, values.get("lane", "")),
+        "position": max(position - 1, 0) if position is not None else None,
+    })
+    return _rule(lambda: records.add_step(ctx.db, _owner_of(ctx), ctx.user, workflow.id, diagram_id, payload))
+
+
+def _update_step(ctx: RecordImportContext, step: WorkflowStep, values: Mapping[str, Any]) -> None:
+    code, diagram_name = _prepare_steps(ctx.db, ctx.project or ctx.organization, [step]).diagrams[step.diagram_id]
+    if values.get("workflow") and _workflow_by_code(ctx, values["workflow"]).unique_code != code:
+        raise RecordCellError("A step cannot be moved to another workflow.")
+    if values.get("diagram") and values["diagram"].casefold() != diagram_name.casefold():
+        raise RecordCellError("A step cannot be moved to another diagram.")
+    fields: dict[str, Any] = {key: values[key] for key in ("name", "description", "step_type") if key in values}
+    if "lane" in values:
+        fields["lane_id"] = _lane_id(ctx, step.diagram_id, values["lane"])
+    if values.get("position") is not None:
+        fields["position"] = max(values["position"] - 1, 0)
+    if not fields:
+        return
+    payload = _payload(StepUpdate, {"row_version": step.row_version, **fields})
+    _rule(lambda: records.update_step(ctx.db, _owner_of(ctx), ctx.user, step.id, payload))
+
+
+def _count_steps(db: Session, user: User, project_id: uuid.UUID) -> int:
+    return int(db.scalar(
+        select(func.count()).select_from(WorkflowStep)
+        .join(WorkflowDiagram, WorkflowDiagram.id == WorkflowStep.diagram_id)
+        .join(Workflow, Workflow.id == WorkflowDiagram.workflow_id)
+        .where(
+            WorkflowStep.project_id == project_id, WorkflowStep.removed_at.is_(None),
+            Workflow.status != WorkflowStatus.ARCHIVED.value,
+        )
+    ) or 0)
+
+
+STEP_TABLE = RecordTableProvider(
+    title_column="name",
+    label="Steps",
+    columns=_step_columns,
+    list_records=_list_steps,
+    find=_finder(WorkflowStep, organization=False),
+    find_many=find_many_by_code(WorkflowStep, "project_id", WorkflowStep.removed_at.is_(None)),
+    prepare=_prepare_steps,
+    create=_create_step,
+    update=_update_step,
+    filter_params=STEP_FILTERS,
+    gate=(WORKFLOW_CAPTURE_MODULE_KEY, WORKFLOW_SUBCOMPONENT_KEY),
+    can_create=_may(STEP_MANAGE_PERMISSION),
+    can_update=_may(STEP_MANAGE_PERMISSION),
+    count=_count_steps,
+    organization=OrganizationRecordTable(
+        subcomponent=ORGANIZATION_WORKFLOWS_SUBCOMPONENT_KEY,
+        columns=_step_columns,
+        list_records=_list_org_steps,
+        find=_finder(WorkflowStep, organization=True),
+        find_many=find_many_by_code(WorkflowStep, "organization_id", WorkflowStep.removed_at.is_(None)),
+        prepare=_prepare_steps,
+        create=_create_step,
+        update=_update_step,
+        filter_params=STEP_FILTERS,
+        can_create=_may_in_organization(STEP_MANAGE_PERMISSION),
+        can_update=_may_in_organization(STEP_MANAGE_PERMISSION),
+    ),
+)
+
+RECORD_TABLES: dict[str, RecordTableProvider] = {WORKFLOW_ARTEFACT_TYPE: WORKFLOW_TABLE, STEP_ARTEFACT_TYPE: STEP_TABLE}
+
+NOT_IMPORTABLE: dict[str, str] = {}

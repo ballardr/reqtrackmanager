@@ -1,0 +1,26 @@
+"""
+Module: modules.workflow_capture.project_router
+
+Project-scoped API of Workflow Capture, mounted at `/api/v1/projects/{project_id}/modules/workflow_capture`: the
+project's workflows with their diagrams, steps, lanes, flows, attachments and comments, and read access to the
+organisation's workflows.
+
+RBAC: project membership and the `workflow` sub-component to read; every change needs `_shared.require_author` (the
+`workflow_author` role).
+"""
+
+from __future__ import annotations
+
+from fastapi import APIRouter
+
+from app.modules.workflow_capture.comments import add_comment_routes
+from app.modules.workflow_capture.constants import WORKFLOW_CAPTURE_MODULE_KEY
+from app.modules.workflow_capture.record_routes import add_project_list_routes, add_record_routes, project_context
+
+router = APIRouter(
+    prefix=f"/api/v1/projects/{{project_id}}/modules/{WORKFLOW_CAPTURE_MODULE_KEY}", tags=["workflow-capture-project"],
+)
+
+add_project_list_routes(router)
+add_record_routes(router, project_context)
+add_comment_routes(router)

@@ -1,8 +1,8 @@
 """
 Module: modules.workflow_capture.constants
 
-The identifiers shared by the Workflow Capture module's files: the module key, its sub-component keys, its role keys
-and the Fine-Grained Access Control permission atoms the roles carry. Kept free of imports from the rest of the
+The identifiers shared by the Workflow Capture module's files: the module key, its artefact types and code prefixes,
+its sub-component keys, its role keys and the Fine-Grained Access Control permission atoms the roles carry. Kept free of imports from the rest of the
 module so any file can use it without an import cycle.
 """
 
@@ -15,6 +15,13 @@ WORKFLOW_CAPTURE_MODULE_KEY = "workflow_capture"
 
 WORKFLOW_ARTEFACT_TYPE = "workflow"
 STEP_ARTEFACT_TYPE = "workflow_step"
+
+WORKFLOW_CODE_PREFIX = "WFL"
+STEP_CODE_PREFIX = "STP"
+
+#: Longest name or title, and longest long-text value, a request accepts.
+NAME_MAX = 200
+TEXT_MAX = 20000
 
 #: The project's workflows (diagrams, steps and the written outline).
 WORKFLOW_SUBCOMPONENT_KEY = "workflow"

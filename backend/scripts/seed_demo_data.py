@@ -3301,6 +3301,90 @@ def seed_architecture(headers: dict, org_id: str, project_id: str) -> dict[str, 
     return {"elements": 8, "connections": 6, "diagrams": 1, "state_machine_diagrams": 1}
 
 
+def seed_workflows(headers: dict, org_id: str, project_id: str, pain_point_id: str, requirement_id: str) -> dict[str, int]:
+    """Seeds Workflow Capture: a current Falcon-3 inspection workflow written as a lane and step outline, a proposed
+    workflow derived from it, an organisation workflow, and links from a step to a Pain Point and a requirement, with an
+    attachment and a comment. Returns the number of project workflows, organisation workflows and project steps."""
+    enable_module(headers, org_id, "workflow_capture")
+    base = f"{BASE}/projects/{project_id}/modules/workflow_capture"
+    org_base = f"{BASE}/orgs/{org_id}/modules/workflow_capture"
+
+    def post(url: str, body: dict) -> dict:
+        response = web.post(url, json=body, headers=headers, timeout=30)
+        response.raise_for_status()
+        return response.json()
+
+    def outline(root: str, workflow_id: str, lanes: tuple[str, ...], steps: tuple[tuple[str, str, int], ...]) -> list[dict]:
+        diagram = post(f"{root}/workflows/{workflow_id}/diagrams", {"name": "Outline", "kind": "written"})
+        diagram_url = f"{root}/workflows/{workflow_id}/diagrams/{diagram['id']}"
+        lane_ids = [post(f"{diagram_url}/lanes", {"name": name})["id"] for name in lanes]
+        made = [
+            post(f"{diagram_url}/steps", {"name": name, "step_type": step_type, "lane_id": lane_ids[lane]})
+            for name, step_type, lane in steps
+        ]
+        for source, target in zip(made, made[1:], strict=False):
+            post(f"{diagram_url}/flows", {"source_step_id": source["id"], "target_step_id": target["id"]})
+        return made
+
+    current = post(f"{base}/workflows", {
+        "title": "Inspect a wind turbine",
+        "purpose": "Record the condition of a turbine's blades without climbing it.",
+        "description": "The **pilot** flies a fixed pattern and the *analyst* reviews the pictures the next day.",
+    })
+    steps = outline(
+        base, current["id"], ("Pilot", "Analyst"),
+        (
+            ("Request the inspection", "start_event", 0), ("Plan the flight", "user_task", 0),
+            ("Fly the pattern", "manual_task", 0), ("Transfer the pictures from the memory card", "manual_task", 0),
+            ("Review the pictures", "user_task", 1), ("Report sent", "end_event", 1),
+        ),
+    )
+    proposed = post(f"{base}/workflows", {
+        "title": "Inspect a wind turbine with automatic upload",
+        "purpose": "Give the analyst the pictures during the flight.", "perspective": "proposed",
+        "derived_from_workflow_id": current["id"],
+    })
+    outline(
+        base, proposed["id"], ("Pilot", "Analyst"),
+        (
+            ("Request the inspection", "start_event", 0), ("Fly the pattern", "manual_task", 0),
+            ("Upload the pictures during the flight", "service_task", 0), ("Review the pictures", "user_task", 1),
+            ("Report sent", "end_event", 1),
+        ),
+    )
+    shared = post(f"{org_base}/workflows", {
+        "title": "Report an airworthiness occurrence",
+        "purpose": "Tell the authority about an occurrence within the required time.",
+    })
+    outline(
+        org_base, shared["id"], ("Reporter",),
+        (("Occurrence noticed", "start_event", 0), ("Record the occurrence", "user_task", 0), ("Notified", "end_event", 0)),
+    )
+
+    link_types = {
+        row["forward_name"]: row["id"]
+        for row in web.get(f"{BASE}/orgs/{org_id}/link-types", headers=headers, timeout=30).json()
+    }
+    copy_step = steps[3]
+    create_artefact_link(
+        headers, project_id, "pain_point", pain_point_id, link_type_id=link_types["Occurs at"],
+        other_type="workflow_step", other_id=copy_step["id"],
+    )
+    create_artefact_link(
+        headers, project_id, "requirement", requirement_id, link_type_id=link_types["Changes"],
+        other_type="workflow_step", other_id=copy_step["id"],
+    )
+    tag_record(headers, project_id, "workflow_step", copy_step["id"], ["Fail point"])
+    post(f"{base}/steps/{copy_step['id']}/comments", {"body": "Cards are the usual cause of a late report."})
+    uploaded = web.post(
+        f"{base}/workflows/{current['id']}/files",
+        files={"file": ("workshop-notes.txt", b"Notes from the field team workshop.", "text/plain")}, headers=headers,
+        timeout=30,
+    )
+    uploaded.raise_for_status()
+    return {"workflows": 2, "organization_workflows": 1, "steps": 11}
+
+
 def seed_optional_examples(
     headers: dict, org: dict, *, drone_id: str, admin_user_id: str, engineer_user_id: str, stakeholder_user_id: str,
 ) -> tuple[dict | None, list[str]]:
@@ -5264,6 +5348,12 @@ def main(*, for_testing: bool = False) -> None:
           " SPI, UART and REST connections...")
     architecture_counts = seed_architecture(h_pm, org["id"], drone["id"])
 
+    print("Seeding Workflow Capture — enabling the module, then a current and a proposed Falcon-3 inspection workflow and"
+          " one organisation workflow...")
+    workflow_counts = seed_workflows(
+        h_pm, org["id"], drone["id"], pp_accepted["id"], next(iter(drone_reqs.values()))["id"],
+    )
+
     repo_counts = template_specs = None
     if not for_testing:
         repo_counts, template_specs = seed_optional_examples(
@@ -5349,6 +5439,9 @@ def main(*, for_testing: bool = False) -> None:
           f" {architecture_counts['connections']} typed connections between them, and {architecture_counts['diagrams']}"
           f" diagram of the airframe with a toggle that hides its sensors, and a state machine diagram of the flight controller's"
           f" modes ({architecture_counts['state_machine_diagrams']})")
+    print(f"  Workflow Capture (enabled org-wide): {workflow_counts['workflows']} workflows on Falcon-3 (a current turbine"
+          f" inspection and a proposed one derived from it) with {workflow_counts['steps']} steps in lanes, and"
+          f" {workflow_counts['organization_workflows']} organisation workflow; one step links to a Pain Point and a requirement")
     if repo_counts:
         print("  This product's own records: " + ", ".join(f"{count} {name}" for name, count in repo_counts.items())
               + " — loaded from this repository's documents (docs/decisions.md, docs/requirements.md, docs/soc2/)")

@@ -1,0 +1,37 @@
+/**
+ * Module: modules/workflow_capture/workflowColumns
+ *
+ * The columns of a workflow list, shared by the project list and the organisation list so the two cannot differ.
+ */
+import { Badge } from "../../components/Badge";
+import { CellText } from "../../components/CellText";
+import type { DirectoryColumn } from "../../components/DirectoryTable";
+import { PrincipalBadge } from "../../components/PrincipalBadge";
+import { ProjectScopeLabel } from "../../components/ProjectScopeLabel";
+import { ScopedRecordCode } from "../../components/ScopedRecordCode";
+import {
+  PERSPECTIVE_LABEL, WORKFLOW_STATUS_LABEL, WORKFLOW_STATUS_TONE, codeRecord, type Workflow,
+} from "./types";
+import { sourceText } from "./workflowSort";
+
+export function workflowColumns(): DirectoryColumn<Workflow>[] {
+  return [
+    { key: "unique_code", label: "Code", sortable: true, render: (w) => <ScopedRecordCode record={codeRecord(w)} /> },
+    {
+      key: "title", label: "Title", sortable: true,
+      render: (w) => <><CellText lines={2}>{w.title}</CellText><ProjectScopeLabel row={w} /></>,
+    },
+    { key: "perspective", label: "Perspective", sortable: true, optional: true, render: (w) => PERSPECTIVE_LABEL[w.perspective] },
+    {
+      key: "status", label: "Status", sortable: true,
+      render: (w) => <Badge tone={WORKFLOW_STATUS_TONE[w.status]}>{WORKFLOW_STATUS_LABEL[w.status]}</Badge>,
+    },
+    { key: "owner", label: "Owner", sortable: true, optional: true, render: (w) => <PrincipalBadge principal={w.owner} lines={2} /> },
+    { key: "steps", label: "Steps", sortable: true, optional: true, render: (w) => w.step_count },
+    { key: "diagrams", label: "Diagrams", sortable: true, optional: true, defaultHidden: true, render: (w) => w.diagram_count },
+    {
+      key: "derived_from", label: "Derived from", sortable: true, optional: true, defaultHidden: true,
+      render: (w) => <CellText lines={2}>{sourceText(w) ?? "—"}</CellText>,
+    },
+  ];
+}

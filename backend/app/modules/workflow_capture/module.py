@@ -1,36 +1,127 @@
 """
 Module: modules.workflow_capture.module
 
-Registers Workflow Capture through `MODULE_DEFINITION`: entitlement and enablement (three levels, like every module),
-the author and approver roles for projects and for the organisation, and the sub-components `workflow` and
-`organization_workflows`.
+Registers Workflow Capture through `MODULE_DEFINITION`: documented workflows, with their diagrams, steps, lanes and
+flows, owned by a project or by the organisation.
 
-`implemented=False` and `default_enabled=False`: the module registers no records, endpoints, navigation entry or
-bundle data yet, so the organisation administration screen lists it as unavailable. A fresh install is switched on
-through the server default table, never through `default_enabled`.
+Registered contributions:
+- Roles: `workflow_author` and `workflow_approver` (project) and their organisation counterparts. Authors carry the
+  `manage` atoms of both record types and approvers the `approve_baseline` atom of a workflow only, so no role holds both.
+- Sub-components `workflow` (project) and `organization_workflows` (organisation only).
+- `artefact_types` `workflow` (`WFL-nnn`) and `workflow_step` (`STP-nnn`) with summary providers, search, report fields,
+  record tables, comments, scaling probes, dataset generators and link type seeds. Neither has a state path yet.
+- `org_bundle_hooks` / `project_bundle_hooks` (`export.py`): the records are template records.
+- `principal_references` (a workflow's owner) and the file-ownership hook for workflow attachments.
+- `frontend_manifest`: one "Workflows" navigation entry; pages are served by
+  `frontend/src/modules/workflow_capture/module.ts`.
+
+`default_enabled=False`: an organisation opts in; a fresh install is switched on through the server default table.
 """
 
 from __future__ import annotations
 
+import uuid
+
+from fastapi import APIRouter
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+
+from app.models.enums import LinkFlow
+from app.models.project import Project
 from app.modules.registry import (
+    LinkTypeSeed,
     ModuleDefinition,
+    ModuleFrontendManifest,
+    ModuleOrgBundleHooks,
+    ModuleProjectBundleHooks,
     ModuleRoleDefinition,
     ModuleSubComponentDefinition,
+    PerfDatasetGenerator,
+    PrincipalReference,
 )
+from app.modules.workflow_capture import export as workflow_export
+from app.modules.workflow_capture.attachments import (
+    NO_RECORD_ATTACHMENTS,
+    RECORD_ATTACHMENTS,
+    resolve_file_owner_project_id,
+)
+from app.modules.workflow_capture.comments import RECORD_COMMENTS
 from app.modules.workflow_capture.constants import (
     ORG_WORKFLOW_APPROVER_ROLE,
     ORG_WORKFLOW_AUTHOR_ROLE,
     ORGANIZATION_WORKFLOWS_SUBCOMPONENT_KEY,
+    STEP_ARTEFACT_TYPE,
+    STEP_CODE_PREFIX,
     STEP_MANAGE_PERMISSION,
     WORKFLOW_APPROVE_PERMISSION,
     WORKFLOW_APPROVER_ROLE,
+    WORKFLOW_ARTEFACT_TYPE,
     WORKFLOW_AUTHOR_ROLE,
     WORKFLOW_CAPTURE_MODULE_KEY,
+    WORKFLOW_CODE_PREFIX,
     WORKFLOW_MANAGE_PERMISSION,
     WORKFLOW_SUBCOMPONENT_KEY,
 )
+from app.modules.workflow_capture.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
+from app.modules.workflow_capture.models import Workflow, WorkflowStep
+from app.modules.workflow_capture.perf_dataset import generate_steps, generate_workflows
+from app.modules.workflow_capture.record_tables import NOT_IMPORTABLE, RECORD_TABLES
+from app.modules.workflow_capture.report_fields import REPORT_FIELDS
+from app.modules.workflow_capture.scaling_probes import SCALING_PROBES
+from app.modules.workflow_capture.search import SEARCH_PROVIDERS
+from app.modules.workflow_capture.summaries import STEP_SUMMARY_PROVIDER, WORKFLOW_SUMMARY_PROVIDER
 
-_NO_DATA = "The module stores no records yet, so there is nothing to export."
+_BOTH = (WORKFLOW_ARTEFACT_TYPE, STEP_ARTEFACT_TYPE)
+
+# Seeds name types of other modules; while a module is off its types are simply not offered. "Addresses" and
+# "Implements" merge with the link types of the same names.
+LINK_TYPE_SEEDS: tuple[LinkTypeSeed, ...] = (
+    LinkTypeSeed(
+        "Addresses", "Is addressed by", LinkFlow.NONE, allowed_source_types=_BOTH,
+        allowed_target_types=("pain_point", "requirement", "risk", "stakeholder_need"),
+    ),
+    LinkTypeSeed(
+        "Occurs at", "Is the location of", LinkFlow.NONE, allowed_source_types=("pain_point",), allowed_target_types=_BOTH,
+    ),
+    LinkTypeSeed(
+        "Implements", "Is implemented by", LinkFlow.FORWARD_IS_UPSTREAM, allowed_source_types=("requirement",),
+        allowed_target_types=_BOTH,
+    ),
+    LinkTypeSeed(
+        "Changes", "Is changed by", LinkFlow.NONE, allowed_source_types=("requirement",), allowed_target_types=_BOTH,
+    ),
+    LinkTypeSeed(
+        "Performed by", "Performs", LinkFlow.NONE, allowed_source_types=(STEP_ARTEFACT_TYPE,),
+        allowed_target_types=("persona", "stakeholder", "stakeholder_group"),
+    ),
+)
+
+
+def get_router() -> APIRouter | None:
+    """The organisation router; imported lazily to avoid an import cycle with this module's own registration."""
+    from app.modules.workflow_capture.router import router
+
+    return router
+
+
+def get_project_router() -> APIRouter | None:
+    """The project router; imported lazily like `get_router`."""
+    from app.modules.workflow_capture.project_router import router
+
+    return router
+
+
+def _artefact_ids_in_organization(db: Session, organization_id: uuid.UUID) -> set[uuid.UUID]:
+    """`ModuleDefinition.artefact_ids_in_organization`: every workflow and step of the organisation and its projects, for
+    organisation deletion's polymorphic cleanup."""
+    project_ids = select(Project.id).where(Project.organization_id == organization_id)
+    found: set[uuid.UUID] = set()
+    for model in (Workflow, WorkflowStep):
+        found |= set(db.scalars(select(model.id).where(
+            or_(model.project_id.in_(project_ids), model.organization_id == organization_id)
+        )))
+    return found
+
 
 MODULE_DEFINITION = ModuleDefinition(
     key=WORKFLOW_CAPTURE_MODULE_KEY,
@@ -41,12 +132,66 @@ MODULE_DEFINITION = ModuleDefinition(
     ),
     version="0.1.0",
     default_enabled=False,
-    implemented=False,
-    get_router=lambda: None,
-    no_org_bundle=_NO_DATA,
-    no_project_bundle=_NO_DATA,
+    implemented=True,
+    get_router=get_router,
+    get_project_router=get_project_router,
+    resolve_file_owner_project_id=resolve_file_owner_project_id,
+    models_import_path="app.modules.workflow_capture.models",
+    migrations_dir="app/modules/workflow_capture/migrations",
+    artefact_types=_BOTH,
+    default_code_prefixes={WORKFLOW_ARTEFACT_TYPE: WORKFLOW_CODE_PREFIX, STEP_ARTEFACT_TYPE: STEP_CODE_PREFIX},
+    artefact_type_labels={WORKFLOW_ARTEFACT_TYPE: "Workflow", STEP_ARTEFACT_TYPE: "Step"},
+    artefact_ids_in_organization=_artefact_ids_in_organization,
+    artefact_summary_providers={
+        WORKFLOW_ARTEFACT_TYPE: WORKFLOW_SUMMARY_PROVIDER, STEP_ARTEFACT_TYPE: STEP_SUMMARY_PROVIDER,
+    },
+    search_providers=SEARCH_PROVIDERS,
+    markdown_fields=MARKDOWN_FIELDS,
+    plain_text_fields=PLAIN_TEXT_FIELDS,
+    report_fields=REPORT_FIELDS,
+    record_attachments=RECORD_ATTACHMENTS,
+    no_record_attachments=NO_RECORD_ATTACHMENTS,
+    record_tables=RECORD_TABLES,
+    not_importable=NOT_IMPORTABLE,
+    record_comments=RECORD_COMMENTS,
+    scaling_probes=SCALING_PROBES,
+    perf_generators={
+        WORKFLOW_ARTEFACT_TYPE: PerfDatasetGenerator(generate=generate_workflows, order=200),
+        STEP_ARTEFACT_TYPE: PerfDatasetGenerator(generate=generate_steps, order=201),
+    },
+    link_type_seeds=LINK_TYPE_SEEDS,
+    principal_references=(
+        PrincipalReference(model=Workflow, field="owner", label="workflow owners", audit_entity_type=WORKFLOW_ARTEFACT_TYPE),
+    ),
+    not_creatable_from_links={
+        WORKFLOW_ARTEFACT_TYPE: "A workflow is created from the Workflows screens.",
+        STEP_ARTEFACT_TYPE: "A step exists only inside a diagram, so it is created in its workflow.",
+    },
+    no_lifecycle={
+        WORKFLOW_ARTEFACT_TYPE: "A workflow is a draft; no status moves are offered for it.",
+        STEP_ARTEFACT_TYPE: "A step has no status of its own; it follows its workflow.",
+    },
+    no_configuration="Workflow Capture has no settings.",
+    org_bundle_hooks=ModuleOrgBundleHooks(
+        export=workflow_export.export_org_data, import_=workflow_export.import_org_data,
+        export_files=workflow_export.export_org_files, import_records=workflow_export.import_org_records,
+    ),
+    project_bundle_hooks=ModuleProjectBundleHooks(
+        export=workflow_export.export_project_data, import_=workflow_export.import_project_data,
+        template_record_keys=frozenset({workflow_export.PROJECT_KEY, workflow_export.LINKS_KEY}),
+        template_reset=workflow_export.reset_for_template,
+    ),
+    frontend_manifest=ModuleFrontendManifest(
+        tier="installed",
+        nav_label="Workflows",
+        nav_path=f"/projects/{{project_id}}/modules/{WORKFLOW_CAPTURE_MODULE_KEY}",
+        nav_icon="network",
+        nav_sub_component=WORKFLOW_SUBCOMPONENT_KEY,
+    ),
     sub_components=(
-        ModuleSubComponentDefinition(key=WORKFLOW_SUBCOMPONENT_KEY, name="Workflows", default_enabled=True),
+        ModuleSubComponentDefinition(
+            key=WORKFLOW_SUBCOMPONENT_KEY, name="Workflows", default_enabled=True, artefact_types=_BOTH,
+        ),
         ModuleSubComponentDefinition(
             key=ORGANIZATION_WORKFLOWS_SUBCOMPONENT_KEY, name="Organisation-level workflows", default_enabled=True,
             organization_only=True,

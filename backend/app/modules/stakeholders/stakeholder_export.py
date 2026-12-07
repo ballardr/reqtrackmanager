@@ -13,8 +13,8 @@ half; `module.py` composes them).
 
 Design decisions:
 - Current content and status only, no version history, comments or comment attachments; cross-references
-  use portable keys, never ids; org-level files cannot travel; merging into an existing org skips a
-  same-named stakeholder or type.
+  use portable keys, never ids; org stakeholders travel with their attachments; merging into an existing org
+  skips a same-named stakeholder or type.
 - A bundle holds Confidential personal data (contact info, names); it is an operator-initiated backup under
   the data classification policy's handling rules, and nothing here widens who can read it.
 - "Represents" links are exported by persona name and resolved after the Persona half imports, so
@@ -60,7 +60,14 @@ from app.modules.stakeholders.service import (
     get_current_stakeholder_version,
     list_represented_personas,
 )
-from app.services.bundle_common import BundleImportWarnings, UserResolver, export_file_links, import_bundled_file, prime_file_links
+from app.services.bundle_common import (
+    BundleImportWarnings,
+    UserResolver,
+    export_file_links,
+    import_bundled_file,
+    import_file_links,
+    prime_file_links,
+)
 from app.services.current_versions import prime_current_versions
 from app.services.external_references import prime_record_references, record_references, restore_record_references
 from app.services.lookups import get_or_404
@@ -240,22 +247,31 @@ def _import_groups(
 
 
 def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
-    """The org's Stakeholder types and org-scoped stakeholders (archived
-    included — a bundle is a backup, readers filter)."""
+    """The org's Stakeholder types and groups. Org stakeholders carry files, so `export_org_files` writes them."""
     types = db.scalars(
         select(StakeholderTypeDefinition).where(StakeholderTypeDefinition.organization_id == org.id)
         .order_by(StakeholderTypeDefinition.sort_order)
     ).all()
+    return {
+        "stakeholder_types": [{"name": t.name, "sort_order": t.sort_order, "is_active": t.is_active} for t in types],
+        "stakeholder_groups": _export_groups(db, org.id, None, StakeholderScope.ORGANIZATION),
+    }
+
+
+def export_org_files(db: Session, org: Organization, assets: dict[UUID, FileAsset]) -> dict[str, Any]:
+    """The org-scoped stakeholders with their attachments (archived included — a bundle is a backup, readers filter)."""
     stakeholders = list(db.scalars(
         select(Stakeholder).where(Stakeholder.organization_id == org.id, Stakeholder.scope == StakeholderScope.ORGANIZATION)
         .order_by(Stakeholder.created_at)
     ).all())
     emails = _stakeholder_emails(db, stakeholders)
-    return {
-        "stakeholder_types": [{"name": t.name, "sort_order": t.sort_order, "is_active": t.is_active} for t in types],
-        "stakeholders": [_stakeholder_json(db, s, org.id, emails) for s in stakeholders],
-        "stakeholder_groups": _export_groups(db, org.id, None, StakeholderScope.ORGANIZATION),
-    }
+    prime_file_links(db, StakeholderFile, "stakeholder_id", [s.id for s in stakeholders])
+    entries = []
+    for stakeholder in stakeholders:
+        entry = _stakeholder_json(db, stakeholder, org.id, emails)
+        entry["attachments"] = export_file_links(db, StakeholderFile, "stakeholder_id", stakeholder.id, assets)
+        entries.append(entry)
+    return {"stakeholders": entries}
 
 
 def _persona_ids_by_name(db: Session, organization_id: UUID, project_id: UUID | None) -> dict[tuple[str, str], UUID]:
@@ -330,8 +346,7 @@ def import_org_data(
     db: Session, org: Organization, data: dict[str, Any], users: UserResolver, warnings: BundleImportWarnings,
     resolutions: dict[str, str] | None,
 ) -> None:
-    """Recreates Stakeholder types (skipping names the org already has) and
-    org stakeholders (skipping same-named ones). Runs after the Persona half."""
+    """Recreates Stakeholder types, skipping names the org already has."""
     existing_types = {
         t.name: t for t in db.scalars(select(StakeholderTypeDefinition).where(StakeholderTypeDefinition.organization_id == org.id))
     }
@@ -346,6 +361,16 @@ def import_org_data(
         existing_types[t["name"]] = row
     db.flush()
 
+
+def import_org_records(
+    db: Session, org: Organization, data: dict[str, Any], file_bytes_by_ref: dict[str, bytes], current_user: User,
+    users: UserResolver, warnings: BundleImportWarnings,
+) -> None:
+    """Recreates org stakeholders with their attachments (skipping same-named ones) and then the org groups. Runs after
+    the Persona records."""
+    existing_types = {
+        t.name: t for t in db.scalars(select(StakeholderTypeDefinition).where(StakeholderTypeDefinition.organization_id == org.id))
+    }
     existing_names = {
         get_current_stakeholder_version(db, s.id).name
         for s in db.scalars(select(Stakeholder).where(Stakeholder.organization_id == org.id, Stakeholder.scope == StakeholderScope.ORGANIZATION))
@@ -358,10 +383,15 @@ def import_org_data(
         type_row = existing_types.get(s.get("type_name") or "")
         if s.get("type_name") and type_row is None:
             warnings.add(f"Stakeholder {s['name']!r}: type {s['type_name']!r} not found — left untyped.")
-        _create_stakeholder_from_json(
+        stakeholder = _create_stakeholder_from_json(
             db, s, scope=StakeholderScope.ORGANIZATION, organization_id=org.id, project_id=None,
             org_type_id=type_row.id if type_row else None, project_type_id=None, users=users, warnings=warnings,
             personas=personas, current_user=None,
+        )
+        import_file_links(
+            db, organization_id=org.id, file_model=StakeholderFile, fk="stakeholder_id", record_id=stakeholder.id,
+            entries=s.get("attachments", []), file_bytes_by_ref=file_bytes_by_ref, current_user=current_user,
+            users=users, context=f"Stakeholder {s['name']!r}", is_org_resource=True,
         )
     db.flush()
     org_stakeholders = {

@@ -1,6 +1,6 @@
 # Module 16 — Workflow Capture (BPMN and Service Blueprints) — Plan
 
-**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), two decisions open (section 6). Phase 1 (registration skeleton) built 2026-12-02; no records, tables or screens yet. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
+**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), two decisions open (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; its final verification is outstanding. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
 
 **Source:** user request 2026-10-22 (**Decided by: User**): a module to document how stakeholders use a system, so workflows can be linked to pain points and requirements. A workflow can be written, drawn, or both. The drawing uses standard BPMN 2.0 styling and each activity/step is linkable. The module also captures service blueprint diagrams. Each workflow has title, purpose and description.
 
@@ -10,13 +10,13 @@
 
 ## Status / Resume Here
 
-1 / 14 phases complete (Phase 0, the sign-off, is not counted). Phase 0 sign-off: 28 decisions recorded, 1 open (server SVG for read-only views, needed before Phase 5; section 6). Next: Phase 2 (now also carries the tables, the migration and their bundle, template, probe and generator registrations; see Phase 1 notes). Phase 2 is scoped but not started; its decisions and starting points are in "Phase 2 notes".
+1 / 16 phases complete (Phase 0, the sign-off, is not counted). Phase 0 sign-off: 28 decisions recorded, 1 open (server SVG for read-only views, needed before Phase 5; section 6). Next: finish Phase 2's verification, then Phase 3 (see "Phase 2 notes").
 
 | # | Phase | Status |
 |---|-------|--------|
 | 0 | Design sign-off (section 6) | [x] Complete (2026-10-22) |
 | 1 | Module skeleton: registration, entitlement, RBAC, sub-components | [x] Complete (2026-12-02), see Phase 1 notes |
-| 2 | Tables and migration, workflow, diagram and step records: project and organisation API, codes, links, search, tags, audit, bundle sections, template classification, probes and generators | [ ] |
+| 2 | Tables and migration, workflow, diagram and step records: project and organisation API, codes, links, search, tags, attachments, audit, bundle sections, template classification, probes and generators, read-only screens | [ ] Built 2026-12-07; verification outstanding, see Phase 2 notes |
 | 3 | Lifecycle, approval setting (organisation default, project override) and version history | [ ] |
 | 4 | Written form: narrative plus ordered step outline (accessible baseline) | [ ] |
 | 5 | BPMN editor core: shared `GraphCanvas` (React Flow), BPMN shapes, palette, step sync | [ ] |
@@ -29,6 +29,8 @@
 | 11 | Reports (incl. current vs proposed), export/import bundle, MCP tools and skill | [ ] |
 | 12 | Seeds, Storybook, Playwright | [ ] |
 | 13 | Docs website, README, architecture doc, decisions log, SOC 2 check | [ ] |
+| 14 | Security review: dependency, code-scanning and image findings, and identify, verify, remediate for every area the plan touched | [ ] |
+| 15 | Local CI review: every pipeline job run locally against the branch and made to pass, before the pull request | [ ] |
 
 ```mermaid
 flowchart LR
@@ -48,6 +50,8 @@ flowchart LR
     P10a --> P11["11 Reports, bundles, MCP"]
     P11 --> P12["12 Seeds and tests"]
     P12 --> P13["13 Docs"]
+    P13 --> P14["14 Security review"]
+    P14 --> P15["15 Local CI review"]
 ```
 
 ## 1. Challenges to the request (read first)
@@ -93,14 +97,27 @@ Soft dependencies only: every link target is offered when its module is enabled.
 
 | Table | Purpose |
 |-------|---------|
-| `workflow` | Registered type `workflow`. `title`, `purpose`, `description` (markdown), `perspective` (`current`, `proposed`; default `current`), `derived_from_workflow_id` (optional, same scope), `published_from_workflow_id` (optional; set on an org copy made by 3.11, may point at a project workflow, `NULL` if the source is deleted), `active_version_id` (optional `workflow_version`; set only while a revision of an active workflow is pending, 3.4), `adopted_at` (UTC, set when a proposal is adopted), `status` (`draft`, `in_review`, `active`, `archived`; `in_review` used only when the project requires approval; named to avoid clashing with the `proposed` perspective), owner (principal reference: user or group), `default_failure_description` (text) and `default_failure_step_id` (optional step in one of its diagrams), `unique_code` (`WFL-nnn`, org-qualified when org-owned), `row_version`. Scope: exactly one of `organization_id` / `project_id` (the `Persona` pattern). |
+| `workflow` | Registered type `workflow`. `title`, `purpose`, `description` (markdown), `perspective` (`current`, `proposed`; default `current`), `derived_from_workflow_id` (optional; the sources 3.9 allows), `published_from_workflow_id` (optional; set on an org copy made by 3.11, may point at a project workflow, `NULL` if the source is deleted), `active_version_id` (optional `workflow_version`; set only while a revision of an active workflow is pending, 3.4), `adopted_at` (UTC, set when a proposal is adopted), `status` (`draft`, `in_review`, `active`, `archived`; `in_review` used only when the project requires approval; named to avoid clashing with the `proposed` perspective), owner (principal reference: user or group), `default_failure_description` (text) and `default_failure_step_id` (optional step in one of its diagrams), `unique_code` (`WFL-nnn`, org-qualified when org-owned), `row_version`. Scope: exactly one of `organization_id` / `project_id` (the `Persona` pattern). |
 | `workflow_diagram` | Child of a workflow (not an artefact type; links go to the workflow or its steps, recorded in `docs/decisions.md`). `name`, `kind` (`written`, `bpmn`, `service_blueprint`), `position`, `is_primary`, `diagram_xml` (BPMN only), `row_version`. |
 | `workflow_step` | Registered type `workflow_step`. Child of a diagram. `unique_code` (`STP-nnn`), `name`, `description`, `step_type` (task, user task, service task, manual, event, gateway, call activity, sub-process, data object, annotation, or a blueprint cell type), `position` (outline order), `lane_id`, `diagram_element_id` (BPMN id) or `grid_row`/`grid_col` (blueprint), `called_diagram_id` (call activity only), `removed_at`. |
 | `workflow_lane` | Pool/lane or blueprint row. `name`, `kind`, `position`, optional `actor_type`/`actor_id` (a registered link target), `diagram_element_id`. Not an artefact type (reason recorded in `docs/decisions.md`, as for the compliance 1:1 children exemption). |
 | `workflow_flow` | Directed edge between two steps: `source_step_id`, `target_step_id`, `flow_kind` (sequence, message, association, **failure**), `label` (e.g. a gateway condition in words). A `failure` flow is the exception route out of an activity; in BPMN XML it is an error boundary event attached to the activity plus its outgoing sequence flow. |
+| `workflow_file` | A file attached to a workflow (**Decided by: User**, 2026-12-07). |
 | `workflow_version` | Immutable snapshot of the whole workflow (fields, every diagram's XML or rows, lanes, flows) taken on each lifecycle transition, before a republish (3.11) and on an explicit "Save version" with a comment; `version_no`, `created_by`, `created_at` (UTC); optional `source_workflow_id` and `source_version_no` when the version came from a publish. `workflow_diagram`, `workflow_lane` and `workflow_step` each also carry an opaque `publish_key` (copied by a publish, used only to match on republish). Restore creates a new draft from a snapshot (3.4). |
 
 Time shape: all timestamps are past instants in UTC. No scheduled or calendar-date fields.
+
+**Each table and column arrives with the phase that writes it (**Decided by: User**, 2026-12-07).** Phase 2 created `workflow`, `workflow_diagram`, `workflow_lane`, `workflow_step`, `workflow_flow` and `workflow_file`; a step also has `row_version`. A later phase adds the rest to the same unreleased migration (0220), with its export, import and tests:
+
+| Phase | Adds |
+|-------|------|
+| 3 | `workflow_version`, `active_version_id` |
+| 5, 6 | `diagram_xml`, `diagram_element_id` (step and lane) |
+| 7 | `default_failure_description`, `default_failure_step_id` |
+| 8 | `grid_row`, `grid_col` (and where stage names are stored) |
+| 9 | `called_diagram_id`, `publish_key`, `published_from_workflow_id` |
+| 10 | Lane `actor_type`, `actor_id` |
+| 10a | `adopted_at` |
 
 ### 3.2 One model, three editors
 
@@ -267,7 +284,7 @@ Each phase states **Why**, **Risk addressed**, **Outcome** and its **tests**.
 | Phase | Why / risk / outcome | Tests |
 |-------|----------------------|-------|
 | 1 Skeleton | Why: nothing can be gated without registration. Risk: a module enabled for the wrong org, or switched on by upgrade. Outcome: `ModuleDefinition` (`implemented=False`, no tables), roles (Workflow Author and Approver at project and organisation scope), sub-components; the fresh-install default comes from the existing server default seeding. Tables, migration and their bundle hooks move to Phase 2 (**Decided by: User**, 2026-12-02: a new table ships with its bundle, template, probe and generator registrations in the same change). | Registration facts; role grants and revocation through the shared endpoints; organisation module list shows the module unavailable. |
-| 2 Records and API | Why: steps must be real records to be linkable. Risk: orphan or duplicate codes, cross-project or cross-org leaks, a table with no export. Outcome: the six tables in one migration (next number 0210), registration of both artefact types, `implemented=True`, the frontend module file and navigation entry, bundle hooks and template classification, scaling probes and dataset generators, and CRUD for workflow, diagram, step, lane, flow at project and organisation scope; codes, links, tags, search, audit, row locks; `perspective` and `derived_from_workflow_id` on the workflow with same-scope validation; the seeded *addresses* link type. | Per-endpoint behaviour, code race, org/project isolation, audit rows. |
+| 2 Records and API | Why: steps must be real records to be linkable. Risk: orphan or duplicate codes, cross-project or cross-org leaks, a table with no export. Outcome: the tables of 3.1 that have a writer, in one migration (0220), registration of both artefact types, `implemented=True`, the frontend module file and navigation entry, bundle hooks and template classification, scaling probes and dataset generators, and CRUD for workflow, diagram, step, lane, flow at project and organisation scope; codes, links, tags, search, audit, row locks; `perspective` and `derived_from_workflow_id` on the workflow with same-scope validation; the seeded *addresses* link type. | Per-endpoint behaviour, code race, org/project isolation, audit rows. |
 | 3 Lifecycle, approval, versions | Why: some projects need a gate, others do not, and people need to recover earlier diagrams. Risk: segregation bypass, silent default flips, restore resurrecting invalid state. Outcome: org default plus project override, lifecycle, Save and activate only when off, snapshots and restore-as-draft, and a pending revision that keeps serving the last active version (`active_version_id`, discard revision). | Author cannot approve; setting inheritance; activate when approval is on is rejected; restore revives soft-deleted steps with their codes and lands as draft; editing an active workflow leaves callers and reports on the old version until the revision is activated; discard returns to the active content; archive clears the pointer. |
 | 4 Written form | Why: accessibility and the "written" half. Risk: outline and diagram diverging. Outcome: markdown narrative plus a full step/lane/flow outline editor. | Reorder, link, delete; axe check. |
 | 5 BPMN core | Why: the standard-styling half. Risk: step loss on delete, version overwrites. Outcome: canvas, BPMN shape set, palette, selection, connect, undo/redo, keyboard operation, server-side sync per 3.3. | Sync add/rename/delete-with-links; version conflict. |
@@ -280,38 +297,29 @@ Each phase states **Why**, **Risk addressed**, **Outcome** and its **tests**.
 | 11 Reports, bundles, MCP (11b diagram images after the framework carries SVG, 3.10) | Why: evidence that travels. Risk: hand-formatted codes, XML in logs. Outcome: reports (current vs proposed workflow with its pain-point matrix (3.9), steps with no requirement, pain points by step, workflows with unlinked steps, workflows relying on the default failure mode), project/org bundle with diagrams, MCP tools and skill. | Report record-code test, current-vs-proposed matrix states (linked to step, whole workflow, none recorded), bundle round-trip including `derived_from_workflow_id`, MCP skill tests. |
 | 12 Seeds and tests | Why: standing requirement. Outcome: demo and e2e seeds, Storybook for each component, Playwright (write, draw, link a step, blueprint, call a diagram, publish to the organisation, delete-with-links, approval, validation, restore a version, derive a proposal and link a pain point from the panel, adopt with and without archiving, compare view). | Idempotent e2e specs. |
 | 13 Docs | Why: standing requirement. Outcome: docs website page, README, architecture, decisions, SOC 2 policy review (audit, data classification, access control), index rows, Module 15 renamed to Automations in its plan and the index. | `check_doc_links.py`, Mermaid validation. |
+| 14 Security review | Why: standing requirement for every plan. Risk: a vulnerable dependency or an unreviewed access path ships with the module. Outcome: every open finding fixed and the review recorded in `docs/decisions.md`. | The existing suites and scanners. |
+| 15 Local CI review | Why: standing requirement for every plan. Risk: a red pipeline after the pull request opens. Outcome: every runnable job passes locally; skipped jobs are listed with reasons. | Every job in `.github/workflows/`. |
 
 ## Phase 1 notes (2026-12-02)
 
-Built: `backend/app/modules/workflow_capture/` with `constants.py` and `module.py`, appended to `INSTALLED_MODULES` in `app/modules/__init__.py`; tests in `app/modules/workflow_capture/tests/`. Account and review in `docs/decisions.md` ("Module 16 (Workflow Capture) Phase 1").
+Registration only: module key, four roles (authors carry the `manage` atoms, approvers `approve_baseline` only; no viewer role, since reading follows membership) and the sub-components `workflow` and `organization_workflows`. Account in `docs/decisions.md` ("Module 16 (Workflow Capture) Phase 1").
 
-- **Scope change (Decided by: User).** Phase 1 is registration only. The six tables, the migration, `models_import_path`, `migrations_dir`, bundle hooks, template classification, probes and generators arrive in Phase 2, because the registry tests require each of them with a table. Until then the module carries `no_project_bundle` and `no_org_bundle` reasons that Phase 2 deletes.
-- **Roles.** `workflow_author` and `workflow_approver` (project), `org_workflow_author` and `org_workflow_approver` (organisation). Author carries `workflow:manage:` and `workflow_step:manage:`, approver carries `workflow:approve_baseline:` only, so no role holds both. The atoms name types that register in Phase 2 and are inert until then. **No Workflow Viewer role (Decided by: Agent):** reading follows project and organisation membership like every other module, so a viewer role would grant nothing; the independent `view` atom stays available to custom roles.
-- **Sub-components.** `workflow` and the organisation-only `organization_workflows`.
-- **`implemented=False`, `default_enabled=False`.** The organisation administration screen lists the module as unavailable. The server does not refuse enabling it through the API (no endpoint exists to reach), and a fresh install still seeds it through the server default table.
-- **Phase 2 must:** set `implemented=True`; add `artefact_types`, `default_code_prefixes` (`WFL`, `STP`), summary and search providers, `record_tables`, `scaling_probes`, `perf_generators`, `report_fields`, `markdown_fields`/`plain_text_fields`, `record_comments`/attachments, `principal_references` (owner), `not_placeable` where needed, `artefact_ids_in_organization`; replace the two `no_*_bundle` reasons with hooks and template classification; add the frontend module file (`artefactPaths`, `orgArtefactPaths`, label maps, accent colour) and the navigation manifest; give both permission-gated routers the module-enablement 404 gate; set `artefact_types` on the `workflow` sub-component.
-- **Environment:** the host `.venv` had no `passlib` (stale); `pip install -r backend/requirements.txt` fixed it. Database: `cd tests/container && docker compose up -d db`.
+## Phase 2 notes (2026-12-07)
 
-## Phase 2 notes (2026-12-02, not started)
+Built: the module's records, project and organisation APIs, registry contributions, bundles, demo seed, a read-only frontend (list, detail, organisation list on Org Resources) and tests. Account, decisions and security review in `docs/decisions.md` ("Module 16 (Workflow Capture) Phase 2").
 
-Phase 2 was scoped and researched, then paused before any code was written (the working tree is unchanged). Resume at the top of the Phase 2 row.
+**Verification outstanding (the last run was stopped at the User's request):**
 
-**Decisions made this session:**
+- Run the backend tests affected by the change to completion: every Workflow Capture test, and the bundle, comment, attachment, audit and registry tests. Two tests have never run: `test_a_hand_edited_bundle_is_read_as_untrusted_input` and the switched-off listing assertion in `test_organisation_workflows_are_read_by_every_member_and_changed_only_by_an_organisation_author`. The security review's statement about bundle input rests on the first.
+- Two stopped runs each showed one failure whose name was not captured (a full run at 7%; a targeted run after 1,835 tests, otherwise passing). Find and fix it.
+- Then mark Phase 2 complete (2 / 16) and update the module index.
 
-- **Frontend depth: navigation shell only (Decided by: User).** Phase 2 ships `frontend/src/modules/workflow_capture/module.ts` with the nav entry, `artefactPaths`, `artefactListPaths`, `orgArtefactPaths`, status, perspective, kind and step-type label maps, the accent colour, and a minimal workflow list and detail page that those paths resolve to. No create form and no organisation panel yet. Consequence to carry forward: the create-form obligations (`TagField`, `QuickLinkField`, `RecordTags`, field `help`, required markers, Save and activate review row) and the Playwright and Storybook coverage for a create flow move to Phase 4, where the first editing UI lands. Record this in `docs/decisions.md` when Phase 2 closes.
-- **Organisation reads: any organisation member (Decided by: User).** An organisation-owned workflow is readable by every member who can open the module, so projects can call and derive from it later (3.6, 3.9). Writes need `org_workflow_author`. No collection or sharing mechanism.
+**What later phases inherit:**
 
-**Findings to start from (Decided by: Agent, unless stated):**
-
-- **Reference module:** `backend/app/modules/architecture/` is the closest existing shape (an element is owned by a project or the organisation through `project_id`/`organization_id` with a CHECK, numbered from the owner's counter). Copy its patterns, one file per concern: `models.py` (`ArchitectureElement`), `records.py` (an `ElementOwner` dataclass carrying `columns`, `place`, `code_owner` and the owner filter; `RuleError` carrying an HTTP status; optimistic `version` check; `_forget` on delete), `record_routes.py` (`add_record_routes` and `add_org_record_routes`; `ProjectScope.collect` for nested-project lists, `TagFilter`), `_shared.py` (gates), `search.py`, `summaries.py`, `comments.py` (`RECORD_COMMENTS` and `add_comment_routes`), `report_fields.py`, `record_tables.py`, `record_attachments.py` (`NO_RECORD_ATTACHMENTS` with reasons), `long_text.py`, `scaling_probes.py`, `perf_dataset.py`, `export.py`. Decisions is the reference for `module.py` hooks and the template bundle keys.
-- **Registry-enforced items to expect** (the registry tests fail until each exists): `models_import_path`, `migrations_dir` (`app/modules/workflow_capture/migrations/`, revision 0210, taking the highest number across core and module directories), `artefact_types`, `default_code_prefixes` (`WFL`, `STP`), `artefact_type_labels`, `artefact_summary_providers`, `search_providers`, `markdown_fields`/`plain_text_fields`, `report_fields`, `record_attachments`/`no_record_attachments`, `record_tables` (plus `organization=OrganizationRecordTable(...)` for the organisation-owned workflow, and `not_importable` reasons), `record_comments`, `scaling_probes`, `perf_generators` with a ratio in `perf/datasets/profiles.yaml` (bump `version`), `principal_references` for the owner, `org_bundle_hooks` and `project_bundle_hooks` with template key classification, `lifecycles` if the lifecycle test asks for it, `artefact_ids_in_organization`, `not_creatable_from_links` for a step (it exists only inside a diagram), `not_placeable` if a step is not placed in the component tree, and `set artefact_types` on the `workflow` sub-component. Remove the two `no_*_bundle` reasons and set `implemented=True`. Run `test_module_registry.py`, `test_search.py`, `test_record_tables.py`, `test_org_record_tables.py`, `test_scaling_shapes.py`, `test_perf_dataset.py`, `test_template_content.py`, `test_module_bundle_hooks.py`, `test_long_text_inventory.py`, `test_report_record_codes.py`, `test_placements.py` and `test_code_prefixes.py` early to list what is missing.
-- **Step ownership columns:** `workflow_step` carries denormalised `project_id`/`organization_id` (copied from its workflow) so its code is unique per owner, its summary and search provider need no join, and the CHECK matches the workflow's. `workflow_diagram`, `workflow_lane` and `workflow_flow` reach their owner through the workflow.
-- **`status` and archive:** one `status` column on the workflow (`draft`, `in_review`, `active`, `archived`); no separate `is_archived`. Phase 2 creates every workflow as `draft` and offers no transition (Phase 3 adds them). Search and summary providers derive `is_archived` from `status = 'archived'`.
-- **Delete rules:** a workflow is deleted only while `draft` (its links, tags, places, comments and external references forgotten, as `records._forget` does); a step is soft-deleted through `removed_at` and its code is never reused; deleting a step that has links or comments answers 409 with the affected ids unless the caller passes the explicit choice (3.3). The BPMN-element form of that choice arrives in Phase 5.
-- **Row lock:** `row_version` on the workflow and on each diagram; a save quotes it and the row is locked while checked (Architecture's `VersionConflict`).
-- **Audit:** every mutation logs ids, counts and field names only; never free text or diagram XML.
-- **Seeded link types:** *addresses* (workflow or step to Pain Point and other records), *Pain Point occurs at Step*, *Requirement implements/changes Step*, *Step performed by Persona/Stakeholder* through `link_type_seeds`; direction convention to be confirmed against `LinkTypeSeed` in `architecture/module.py`.
-- **Environment:** `docker ps` showed `container-db-1` already running; pytest from `backend/` with `.venv/bin` on `PATH` and `DATABASE_URL=postgresql://reqtrack:reqtrack@localhost:5432/reqtrack_test`. Run backend `pytest` invocations one at a time.
+- **Phase 3:** replace the `no_lifecycle` reasons with lifecycle definitions; decide whether an import still restores a workflow's status once approval exists (it restores it today, when only `draft` is reachable); add the Save and activate review row; add `LifecycleTrack` to the detail page.
+- **Phase 4:** the first create and edit forms, with everything a create form owes (`TagField`, `QuickLinkField`, field help, required markers), `RecordTags` on any new record page, component filter, and removal of `not_creatable_from_links` for `workflow` once the form can serve the Links panel (**Decided by: User**, 2026-12-02: moved from Phase 2). Until then the UI adds records by file import only.
+- **Phase 5:** a `bpmn` diagram's steps become a projection of its XML, so the step API and the step import must write through the XML for that kind.
+- **Phase 9:** links between a workflow step and another module's record do not travel in a bundle (a platform-wide limit); decide whether that is acceptable for publishing and moving workflows.
 
 ## 6. Phase 0 sign-off
 
@@ -373,4 +381,4 @@ Anything found while building is raised with the user, not decided silently.
 | A proposal is mistaken for current practice | `perspective` badge on every list row, header and report; `current` cannot call `proposed`; Adopt is an explicit approved step. |
 | Several proposals and old currents pile up | Archive stays available; the Adopt dialog offers the old-current archive; the current workflow's page lists its proposals. |
 
-When the table reads 14/14: move this file to `docs/plans/completed/` and run `scripts/check_doc_links.py` (see CLAUDE.md "Plan Lifecycle").
+When the table reads 16/16: move this file to `docs/plans/completed/` and run `scripts/check_doc_links.py` (see CLAUDE.md "Plan Lifecycle").

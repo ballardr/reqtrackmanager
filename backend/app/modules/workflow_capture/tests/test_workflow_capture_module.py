@@ -1,6 +1,5 @@
 """Tests for Workflow Capture's registration: its definition, the author and approver roles at both scopes (granted
-and revoked through the shared module-role endpoints), the sub-components and the organisation module list, which
-shows the module as unavailable while it stores no records."""
+and revoked through the shared module-role endpoints), the sub-components and the organisation module list."""
 
 from __future__ import annotations
 
@@ -28,22 +27,18 @@ def _definition():
     return get_module_registry()[WORKFLOW_CAPTURE_MODULE_KEY]
 
 
-def test_the_module_is_registered_off_by_default_and_not_yet_implemented():
+def test_the_module_is_registered_off_by_default():
     definition = _definition()
     assert definition.key == "workflow_capture"
     assert definition.name == "Workflow Capture"
     assert definition.default_enabled is False
-    assert definition.implemented is False
+    assert definition.implemented is True
 
 
-def test_the_module_registers_no_artefact_type_data_or_navigation_yet():
+def test_the_module_registers_both_record_types_with_their_code_prefixes():
     definition = _definition()
-    assert definition.artefact_types == ()
-    assert definition.frontend_manifest is None
-    assert definition.models_import_path is None
-    assert definition.migrations_dir is None
-    assert definition.project_bundle_hooks is None and definition.no_project_bundle
-    assert definition.org_bundle_hooks is None and definition.no_org_bundle
+    assert definition.artefact_types == ("workflow", "workflow_step")
+    assert definition.default_code_prefixes == {"workflow": "WFL", "workflow_step": "STP"}
 
 
 def test_each_role_has_a_scope_and_the_approver_roles_carry_only_the_approve_atom():
@@ -73,15 +68,15 @@ def test_the_sub_components_separate_the_project_and_organisation_surfaces():
     assert all(sub.default_enabled for sub in by_key.values())
 
 
-def test_an_organisation_administrator_sees_the_module_listed_as_not_implemented(client, admin_token):
+def test_an_organisation_administrator_sees_the_module_listed_with_its_navigation(client, admin_token):
     org, token = create_org_admin_in(client, admin_token, "Workflow Capture Listing Co")
     resp = client.get(f"/api/v1/orgs/{org['id']}/modules", headers=auth_headers(token))
     assert resp.status_code == 200, resp.text
     entry = next(item for item in resp.json() if item["module_key"] == WORKFLOW_CAPTURE_MODULE_KEY)
     assert entry["name"] == "Workflow Capture"
-    assert entry["implemented"] is False
+    assert entry["implemented"] is True
     assert entry["default_enabled"] is False
-    assert entry["frontend_manifest"] is None
+    assert entry["frontend_manifest"]["nav_label"] == "Workflows"
 
 
 def test_project_and_organisation_roles_are_granted_and_revoked(client, admin_token):

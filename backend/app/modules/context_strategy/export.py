@@ -27,9 +27,9 @@ Design decisions (**Decided by: Agent**):
   bundled; a level the target lacks leaves that axis unscored with a warning rather than silently re-rating.
 - Links travel only between this module's project records and Requirements (`services.bundle_links`); links to
   organisation-level records, other modules' records or other projects are dropped.
-- Organisation-level files cannot travel (the organisation hook receives no bytes), so organisation-scoped records import
-  without attachments. A merge skips a type, Strategy, Future State or Guiding Principle whose name the organisation
-  already has, so a re-import is idempotent.
+- Organisation-scoped records travel with their attachments (`export_org_files`, `import_org_records`). A merge skips a
+  type, Strategy, Future State or Guiding Principle whose name the organisation already has, so a re-import is
+  idempotent.
 
 Dependencies: `app.services.bundle_common`, `bundle_links`, `principals`, `tags`, this module's models and service.
 """
@@ -308,9 +308,8 @@ def _create_versioned(
 
 
 def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
-    """`ModuleOrgBundleHooks.export`: the organisation's Pain Point types and its
-    organisation-scoped Strategies, Future States and Guiding Principles (archived
-    included — a bundle is a backup, readers filter)."""
+    """`ModuleOrgBundleHooks.export`: the organisation's Pain Point types, scoring definitions and submission default.
+    Its records carry files, so `export_org_files` writes them."""
     types = db.scalars(
         select(PainPointTypeDefinition).where(PainPointTypeDefinition.organization_id == org.id)
         .order_by(PainPointTypeDefinition.sort_order)
@@ -324,6 +323,13 @@ def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
     default_policy = get_org_submission_policy(db, org.id)
     if default_policy is not None:
         out["pain_point_submission_policy"] = default_policy.value
+    return out
+
+
+def export_org_files(db: Session, org: Organization, assets: dict[uuid.UUID, FileAsset]) -> dict[str, Any]:
+    """`ModuleOrgBundleHooks.export_files`: the organisation-scoped Strategies, Future States and Guiding Principles with
+    their attachments (archived included — a bundle is a backup, readers filter)."""
+    out: dict[str, Any] = {}
     for spec in _SPECS:
         records = list(db.scalars(
             select(spec.identity).where(spec.identity.organization_id == org.id, spec.identity.scope == spec.scope_enum.ORGANIZATION)
@@ -335,7 +341,7 @@ def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
         prime_record_references(db, spec.artefact_type, [r.id for r in records])
         prime_file_links(db, spec.file_model, spec.file_fk, [r.id for r in records])
         out[spec.key] = [
-            _versioned_json(db, spec, r, _current_version(db, spec, r.id), emails, None) for r in records
+            _versioned_json(db, spec, r, _current_version(db, spec, r.id), emails, assets) for r in records
         ]
     return out
 
@@ -344,9 +350,8 @@ def import_org_data(
     db: Session, org: Organization, data: dict[str, Any], users: UserResolver, warnings: BundleImportWarnings,
     resolutions: dict[str, str] | None,
 ) -> None:
-    """`ModuleOrgBundleHooks.import_`: recreates Pain Point types and the
-    organisation-scoped Strategies, Future States and Guiding Principles, skipping a
-    type or record whose name the organisation already has."""
+    """`ModuleOrgBundleHooks.import_`: recreates Pain Point types (skipping a name the organisation already has), scoring
+    definitions and the submission default."""
     _import_scoring_definitions(db, org.id, None, data, warnings)
     existing = {t.name for t in db.scalars(select(PainPointTypeDefinition).where(PainPointTypeDefinition.organization_id == org.id))}
     for t in data.get("pain_point_types", []):
@@ -363,7 +368,15 @@ def import_org_data(
     imported_policy = _policy_from_bundle(data.get("pain_point_submission_policy"), warnings, "Organisation")
     if imported_policy is not None and get_org_submission_policy(db, org.id) is None:
         set_org_submission_policy(db, org.id, imported_policy)
+    db.flush()
 
+
+def import_org_records(
+    db: Session, org: Organization, data: dict[str, Any], file_bytes_by_ref: dict[str, bytes], current_user: User,
+    users: UserResolver, warnings: BundleImportWarnings, resolutions: dict[str, str] | None,
+) -> None:
+    """`ModuleOrgBundleHooks.import_records`: recreates the organisation-scoped Strategies, Future States and Guiding
+    Principles with their attachments, skipping a record whose name the organisation already has."""
     for spec in _SPECS:
         entries = data.get(spec.key, [])
         if not entries:
@@ -379,13 +392,17 @@ def import_org_data(
             if name in have:
                 warnings.add(f"Organisation {spec.key.replace('_', ' ')} {name!r} skipped — the organisation already has one with that name.")
                 continue
-            _create_versioned(
+            context = f"{spec.key.replace('_', ' ').title()} {name!r}"
+            record = _create_versioned(
                 db, spec, entry, owner_row=org, scope=spec.scope_enum.ORGANIZATION, organization_id=org.id, project_id=None,
-                users=users, warnings=warnings, context=f"{spec.key.replace('_', ' ').title()} {name!r}",
+                users=users, warnings=warnings, context=context,
             )
             have.add(name)
-            if entry.get("attachments"):
-                warnings.add(f"Attachments of organisation record {name!r} were not imported — organisation-level files cannot travel.")
+            import_file_links(
+                db, organization_id=org.id, file_model=spec.file_model, fk=spec.file_fk, record_id=record.id,
+                entries=entry.get("attachments", []), file_bytes_by_ref=file_bytes_by_ref, current_user=current_user,
+                users=users, context=context, is_org_resource=True,
+            )
     db.flush()
 
 

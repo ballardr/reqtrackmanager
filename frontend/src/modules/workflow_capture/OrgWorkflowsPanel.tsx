@@ -1,0 +1,92 @@
+/**
+ * Module: modules/workflow_capture/OrgWorkflowsPanel
+ *
+ * The organisation's own workflows, on Org Resources: ways of working every project of the organisation may read. A
+ * sortable table with Export and Import in its actions menu; a row opens the organisation's workflow page. Every member
+ * reads the list; the server enforces the Organisation Workflow Author role on an import.
+ */
+import { useCallback, useEffect, useState } from "react";
+
+import { DirectoryTable } from "../../components/DirectoryTable";
+import { FilterCheckbox, FilterPanel } from "../../components/FilterPanel";
+import { ListActions, ListActionsMenu } from "../../components/ListActions";
+import { SortField } from "../../components/SortField";
+import { Spinner } from "../../components/Spinner";
+import { toErrorMessage } from "../../context/ToastContext";
+import { addSortParams, useListSort } from "../../hooks/useListSort";
+import { useOptionalColumns } from "../../hooks/useOptionalColumns";
+import { sortRows } from "../../utils/sortRows";
+import { workflowApi, type WorkflowApi } from "./api";
+import type { Workflow } from "./types";
+import { workflowColumns } from "./workflowColumns";
+import { WORKFLOW_SORT_KEYS, workflowSortValues } from "./workflowSort";
+
+/**
+ * @param orgId The organisation whose own workflows are listed.
+ * @param client The API to use; defaults to the live one (a story injects its own).
+ */
+export function OrgWorkflowsPanel({ orgId, client = workflowApi }: { orgId: string; client?: WorkflowApi }) {
+  const [workflows, setWorkflows] = useState<Workflow[] | null>(null);
+  const [includeArchived, setIncludeArchived] = useState(false);
+  const [search, setSearch] = useState("");
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [refresh, setRefresh] = useState(0);
+  const reload = useCallback(() => setRefresh((n) => n + 1), []);
+  const listSort = useListSort("org_workflows", WORKFLOW_SORT_KEYS, "unique_code", true);
+
+  useEffect(() => {
+    let live = true;
+    client.list({ kind: "org", organizationId: orgId }, { include_archived: includeArchived, search: search || undefined })
+      .then((rows) => {
+        if (!live) return;
+        setWorkflows(rows);
+        setLoadError(null);
+      })
+      .catch((err) => { if (live) setLoadError(toErrorMessage(err, "Could not load the organisation's workflows.")); });
+    return () => { live = false; };
+  }, [client, orgId, includeArchived, search, refresh]);
+
+  const columns = workflowColumns();
+  const chosen = useOptionalColumns("workflows_org_list", columns);
+  if (loadError) return <p role="alert" style={{ color: "var(--color-danger)" }}>{loadError}</p>;
+  if (workflows === null) return <Spinner />;
+
+  const exportFilters = new URLSearchParams();
+  if (search) exportFilters.set("search", search);
+  if (includeArchived) exportFilters.set("include_archived", "true");
+  addSortParams(exportFilters, listSort.sort);
+
+  return (
+    <div className="stack">
+      <div className="row" style={{ gap: "var(--space-3)", alignSelf: "flex-start", alignItems: "center" }}>
+        <ListActionsMenu>
+          <ListActions organizationId={orgId} recordType="workflow" filters={exportFilters.toString()} onImported={reload} />
+        </ListActionsMenu>
+        {chosen.chooser}
+      </div>
+      <div className="side-grid">
+        <DirectoryTable
+          ariaLabel="Organisation workflows"
+          columns={chosen.columns}
+          rows={sortRows(workflows, listSort.sort, workflowSortValues)}
+          sort={listSort.sort}
+          onSort={listSort.onHeaderSort}
+          rowKey={(w) => w.id}
+          rowHref={(w) => `/orgs/${orgId}/modules/workflow_capture/workflows/${w.id}`}
+          emptyState={
+            <p className="text-muted">
+              {search ? "No workflows match the search." : "The organisation has no workflows of its own yet."}
+            </p>
+          }
+        />
+        <FilterPanel
+          sectionKey="workflows.org-list" total={workflows.length}
+          search={search} onSearchChange={setSearch} searchPlaceholder="Search workflows…" searchAriaLabel="Search workflows"
+        >
+          <SortField list={listSort} columns={columns} codeKey="unique_code" />
+          <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
+        </FilterPanel>
+      </div>
+    </div>
+  );
+}
