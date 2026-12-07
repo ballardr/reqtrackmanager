@@ -358,6 +358,7 @@ def used_by(db: Session, organization_id: uuid.UUID, file_ids: list[uuid.UUID]) 
         .join(ReportLayoutVersion, (ReportLayoutVersion.layout_id == ReportLayout.id)
               & (ReportLayoutVersion.version == ReportLayout.current_version))
         .where(ReportLayout.organization_id == organization_id)
+        .order_by(ReportLayout.name, ReportLayout.id)
     ).all()
     found: dict[uuid.UUID, list[str]] = {}
     for name, tree_text in rows:
@@ -367,6 +368,7 @@ def used_by(db: Session, organization_id: uuid.UUID, file_ids: list[uuid.UUID]) 
     snippets = db.execute(
         select(SavedReportSnippet.name, cast(SavedReportSnippet.blocks, Text), cast(SavedReportSnippet.root, Text))
         .where(SavedReportSnippet.organization_id == organization_id)
+        .order_by(SavedReportSnippet.name, SavedReportSnippet.id)
     ).all()
     for name, blocks_text, root_text in snippets:
         for file_id in file_ids:

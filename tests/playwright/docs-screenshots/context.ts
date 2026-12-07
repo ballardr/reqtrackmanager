@@ -18,6 +18,9 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { selectOrgAdminGroup, selectProjectAdminGroup } from "../tests/e2e-workflows/helpers";
 
 const API = process.env.DOCS_SHOTS_API_URL ?? "http://localhost:8000";
+/** A line a page shows while it is still reading its data: it starts with Loading or Reading and ends with an ellipsis,
+ * so a heading that only starts with one of those words is not one. */
+const LOADING_LINE = /^(Loading|Reading)\b.*…$/;
 export const PERSONA = { email: "demo.admin@example.com", password: "DemoDemo123!" };
 export const OUT_DIR = path.resolve(process.env.DOCS_SHOTS_OUT ?? path.join(path.dirname(fileURLToPath(import.meta.url)), "../../../docs/website/static/img/screenshots"));
 
@@ -105,7 +108,7 @@ export function makeContext(page: Page, token: string, outDir: string = OUT_DIR)
     // first goes quiet: the page is settled once the line has been absent on three checks in a row.
     for (let clear = 0, tries = 0; clear < 3 && tries < 60; tries++) {
       await page.waitForTimeout(400);
-      clear = (await page.getByText(/^(Loading|Reading)/).count()) === 0 ? clear + 1 : 0;
+      clear = (await page.getByText(LOADING_LINE).count()) === 0 ? clear + 1 : 0;
     }
   };
 
@@ -173,7 +176,7 @@ export function makeContext(page: Page, token: string, outDir: string = OUT_DIR)
       await page.mouse.move(1438, 898);
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
       await settle();
-      await expect(page.getByText(/^(Loading|Reading)/), "the page is still loading").toHaveCount(0);
+      await expect(page.getByText(LOADING_LINE), "the page is still loading").toHaveCount(0);
       fs.mkdirSync(outDir, { recursive: true });
       const target = path.join(outDir, `${file}.png`);
       if (locator) await locator.screenshot({ path: target });

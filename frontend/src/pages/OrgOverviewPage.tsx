@@ -7,6 +7,7 @@ import type { Organization, OrgDashboard, OrgOverviewStats } from "../api/types"
 import { useOrgLabelCapitalized } from "../context/BrandingContext";
 import { useStrings } from "../context/TerminologyContext";
 import { EntitySwitcher } from "../components/EntitySwitcher";
+import { PageTitle } from "../components/PageTitle";
 import { LoadFailed } from "../components/LoadFailed";
 import { PageActionsProvider, PageActionsSlot } from "../components/PageActions";
 import { ReportsButton } from "../components/ReportsButton";
@@ -97,38 +98,36 @@ export function OrgOverviewPage() {
   return (
     <PageActionsProvider>
     <div className="stack">
-      <div className="row" style={{ alignItems: "center", gap: "var(--space-1)" }}>
-        <h1 style={{ margin: 0 }}>{org.name}</h1>
-        <EntitySwitcher
-          label="Switch organisation"
-          currentId={orgId}
-          loadOptions={() => loadOrgSwitcherOptions("overview")}
-        />
-        <div className="row" style={{ marginLeft: "auto", alignItems: "center", gap: "var(--space-1)" }}>
-          <PageActionsSlot />
-          {hasReports && <ReportsButton scope={{ kind: "organization", id: orgId }} organizationId={orgId} />}
-          {canManageDashboards && (
-            <button
-              type="button" className="btn btn-icon" onClick={() => setManaging(true)}
-              aria-label={strings.orgDashboards.manage} title={strings.orgDashboards.manage}
+      <PageTitle
+        title={org.name}
+        switcher={<EntitySwitcher label="Switch organisation" currentId={orgId} loadOptions={() => loadOrgSwitcherOptions("overview")} />}
+        actions={(
+          <>
+            <PageActionsSlot />
+            {hasReports && <ReportsButton scope={{ kind: "organization", id: orgId }} organizationId={orgId} />}
+            {canManageDashboards && (
+              <button
+                type="button" className="btn btn-icon" onClick={() => setManaging(true)}
+                aria-label={strings.orgDashboards.manage} title={strings.orgDashboards.manage}
+              >
+                <LayoutDashboard />
+              </button>
+            )}
+            <Link
+              to={`/orgs/${orgId}/files`} className="btn btn-icon"
+              aria-label={strings.files.orgLink(orgLabelCap)} title={strings.files.orgLink(orgLabelCap)}
             >
-              <LayoutDashboard />
-            </button>
-          )}
-          <Link
-            to={`/orgs/${orgId}/files`} className="btn btn-icon"
-            aria-label={strings.files.orgLink(orgLabelCap)} title={strings.files.orgLink(orgLabelCap)}
-          >
-            <Files />
-          </Link>
-          <Link
-            to={`/orgs/${orgId}/admin`} className="btn btn-icon"
-            aria-label={strings.nav.orgSettings(orgLabelCap)} title={strings.nav.orgSettings(orgLabelCap)}
-          >
-            <Settings />
-          </Link>
-        </div>
-      </div>
+              <Files />
+            </Link>
+            <Link
+              to={`/orgs/${orgId}/admin`} className="btn btn-icon"
+              aria-label={strings.nav.orgSettings(orgLabelCap)} title={strings.nav.orgSettings(orgLabelCap)}
+            >
+              <Settings />
+            </Link>
+          </>
+        )}
+      />
 
       <ResourceMenu ariaLabel={strings.orgDashboards.menuAria} groups={groups} active={active}>
         <OrgDashboardView

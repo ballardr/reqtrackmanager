@@ -56,7 +56,7 @@ def list_standard_members(
             UserModuleRole.module_key == "compliance",
             UserModuleRole.role_key.in_(["standards_manager", "standards_contributor"]),
             UserModuleRole.scope_entity_id == standard.id,
-        )
+        ).order_by(UserModuleRole.created_at, UserModuleRole.id)
     ).all()
     role_keys_by_user: dict[UUID, list[str]] = {}
     for grant in grants:
@@ -76,7 +76,7 @@ def list_standard_members(
             GroupModuleRole.module_key == "compliance",
             GroupModuleRole.role_key.in_(["standards_manager", "standards_contributor"]),
             GroupModuleRole.scope_entity_id == standard.id,
-        )
+        ).order_by(GroupModuleRole.created_at, GroupModuleRole.id)
     ).all()
     role_keys_by_group: dict[UUID, list[str]] = {}
     for group_grant in group_grants:

@@ -1,4 +1,4 @@
-import { BarChart3, Building2, CalendarClock, CheckSquare, Clock, Files, History, HelpCircle, Layers, Library, LayoutDashboard, ListChecks, Settings, LogOut, GitPullRequest, FolderKanban, PanelLeftClose, PanelLeftOpen, Star, UserRound, Wrench } from "lucide-react";
+import { BarChart3, Building2, CalendarClock, CheckSquare, Clock, Files, History, HelpCircle, Layers, Library, LayoutDashboard, ListChecks, Settings, LogOut, GitPullRequest, FolderKanban, PanelLeftClose, PanelLeftOpen, Star, UserCog, UserRound, Wrench } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 
@@ -12,10 +12,13 @@ import { useNavLabeler } from "../context/NavLabelValue";
 import { PolicyAcceptanceProvider } from "../context/PolicyAcceptanceContext";
 import { TerminologyProvider, useStrings } from "../context/TerminologyContext";
 import { useClientConfig } from "../hooks/useClientConfig";
+import { useHasManagedGroups } from "../hooks/useHasManagedGroups";
 import { useHasReviewsDue } from "../hooks/useHasReviewsDue";
 import { useNarrowViewport } from "../hooks/useNarrowViewport";
 import { useServerAccess } from "../hooks/useServerAccess";
+import { ProjectTrail } from "./ProjectTrail";
 import { useProjectEnabledModules } from "../hooks/useProjectEnabledModules";
+import { useProjectSettingsAccess } from "../hooks/useProjectSettingsAccess";
 import { useProjectStageUsage } from "../hooks/useProjectStageUsage";
 import { useUiPreference } from "../hooks/useUiPreference";
 import { resolveNavIcon } from "../modules/navIcons";
@@ -57,9 +60,11 @@ export function Layout({ children }: { children: ReactNode }) {
   const location = useLocation();
   const projectMatch = location.pathname.match(/^\/projects\/([^/]+)/);
   const projectId = projectMatch ? projectMatch[1] : null;
+  const organizationMatch = location.pathname.match(/^\/orgs\/([^/]+)/);
+  const organizationId = organizationMatch ? organizationMatch[1] : null;
 
   return (
-    <TerminologyProvider projectId={projectId}>
+    <TerminologyProvider projectId={projectId} organizationId={organizationId}>
       <BrandingProvider projectId={projectId}>
         <NavLabelProvider projectId={projectId}>
           <FavouritesProvider>
@@ -91,13 +96,19 @@ function LayoutShell({ children }: { children: ReactNode }) {
   // arrival at /projects or /favourites — see `FavouritesContext`.
   const { hasFavourites } = useFavourites();
   const hasReviewsDue = useHasReviewsDue(!!user);
+  const hasManagedGroups = useHasManagedGroups(!!user);
   const serverAccess = useServerAccess(!!user);
   const showServerManagement = !!serverAccess && (serverAccess.can_administer_server || serverAccess.can_manage_entitlements);
   const clientConfig = useClientConfig(!!user);
 
   const projectMatch = location.pathname.match(/^\/projects\/([^/]+)/);
   const projectId = projectMatch ? projectMatch[1] : null;
+  // The nested-project trail, drawn once above every project page.
+  const trail = user && projectId ? <ProjectTrail projectId={projectId} /> : null;
   const { modules: enabledModules } = useProjectEnabledModules(projectId);
+  // The settings entry is for someone who manages the project or may read its members' roles; an unread setting keeps it.
+  const settingsAccess = useProjectSettingsAccess(projectId ?? undefined).settings;
+  const showProjectSettings = !settingsAccess || settingsAccess.can_manage || settingsAccess.can_see_roles;
   // Project status has content once the project uses its stages, or when a module adds a tab to it. Both are offered
   // only to a person the server answers about the project's stages, which takes a role in the project.
   const stageUsage = useProjectStageUsage(projectId);
@@ -168,7 +179,9 @@ function LayoutShell({ children }: { children: ReactNode }) {
           ? [{ key: "stage-phases", to: `/projects/${projectId}/stage-phases`, label: navLabel(`/projects/${projectId}/stage-phases`, strings.stagePhases.title), icon: <Layers size={16} />, help: statusHelp }]
           : []),
         { key: "history", to: `/projects/${projectId}/history`, label: navLabel(`/projects/${projectId}/history`, strings.history.title), icon: <History size={16} /> },
-        { key: "admin", to: `/projects/${projectId}/admin`, label: navLabel(`/projects/${projectId}/admin`, strings.nav.admin), icon: <Settings size={16} /> },
+        ...(showProjectSettings
+          ? [{ key: "admin", to: `/projects/${projectId}/admin`, label: navLabel(`/projects/${projectId}/admin`, strings.nav.admin), icon: <Settings size={16} /> }]
+          : []),
       ]
     : [];
 
@@ -256,6 +269,10 @@ function LayoutShell({ children }: { children: ReactNode }) {
               {hasReviewsDue && (
                 <NavRailLink to="/my-reviews" label={strings.nav.myReviews} icon={<CalendarClock size={16} />} railCollapsed={railIconOnly} />
               )}
+              {/* Shown only to someone who manages a group (`useHasManagedGroups`); the page stays reachable by address. */}
+              {hasManagedGroups && (
+                <NavRailLink to="/my-groups" exact label={strings.nav.myGroups} icon={<UserCog size={16} />} railCollapsed={railIconOnly} />
+              )}
               {/* "Organisation Overview": a core, always-visible nav-rail link carrying general org stats every
                   organisation has, shown unconditionally like the Projects link above (docs/decisions.md,
                   "Compliance module, human review follow-ups"). `/org-overview` reuses `OrgListPage`'s
@@ -302,7 +319,7 @@ function LayoutShell({ children }: { children: ReactNode }) {
       )}
       <main className={`app-content${contentBoxed ? " boxed" : ""}`}>
         <div className="app-content-body">
-          {contentBoxed ? <div className="content-inner">{children}</div> : children}
+          {contentBoxed ? <div className="content-inner">{trail}{children}</div> : <>{trail}{children}</>}
         </div>
         <AppFooter />
       </main>

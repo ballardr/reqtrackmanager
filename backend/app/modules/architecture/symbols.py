@@ -165,6 +165,7 @@ def visible_symbol_ids(db: Session, viewer: Viewer, symbol_ids: Iterable[uuid.UU
     wanted = set(symbol_ids)
     if not wanted:
         return set()
+    # query-order-ok: fills a set and a dict keyed by symbol id
     rows = db.execute(
         select(ArchitectureSymbol.id, ArchitectureSymbol.project_id, ArchitectureSymbol.organization_id, Project.organization_id)
         .outerjoin(Project, Project.id == ArchitectureSymbol.project_id).where(ArchitectureSymbol.id.in_(wanted))
@@ -197,6 +198,7 @@ def visible_symbol_ids(db: Session, viewer: Viewer, symbol_ids: Iterable[uuid.UU
     pending = set(project_symbols) - found
     if pending:
         typed = select(ArchitectureElementType.id).where(ArchitectureElementType.symbol_id.in_(pending))
+        # query-order-ok: the rows are read as a set of drawn symbol ids
         users = db.execute(
             select(ArchitectureElement.id, ArchitectureElement.symbol_id, ArchitectureElementType.symbol_id)
             .join(ArchitectureElementType, ArchitectureElementType.id == ArchitectureElement.element_type_id)

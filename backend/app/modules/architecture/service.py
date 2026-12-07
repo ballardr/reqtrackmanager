@@ -560,6 +560,7 @@ class DomainVocabulary(ArchitectureVocabulary):
             for row in vocabulary.project_rows(db, project_id):
                 if any(d not in valid for d in row.domain_ids):
                     self.set_links(row, fixed(row.domain_ids))
+        # query-order-ok: rewrites every toggle of the project
         for toggle in db.scalars(
             select(ArchitectureDiagramToggle).join(ArchitectureDiagram, ArchitectureDiagram.id == ArchitectureDiagramToggle.diagram_id)
             .where(ArchitectureDiagram.project_id == project_id)

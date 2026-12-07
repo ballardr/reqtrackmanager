@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { apiHeaders, installCleanupHook, loginAs, onCleanup, ORG_NAMES, PASSWORD, PERSONAS } from "./helpers";
+import { apiHeaders, expectFilterLayout, installCleanupHook, loginAs, onCleanup, ORG_NAMES, PASSWORD, PERSONAS, withFilters } from "./helpers";
 
 const API = "http://localhost:8000/api/v1";
 
@@ -43,23 +43,8 @@ test.describe("server-admin user directory: orphaned accounts, deactivation, ban
       await expect(page.getByText(orphan.email)).toBeVisible();
     });
 
-    await test.step("the filter panel renders as a full-width bar above the table, not a cramped sidebar (follow-up UX fix)", async () => {
-      const filterPanel = page.locator(".filter-panel-top");
-      const table = page.getByRole("table");
-      await expect(filterPanel).toBeVisible();
-      await expect(table).toBeVisible();
-      const panelBox = await filterPanel.boundingBox();
-      // `DirectoryTable.tsx` wraps the wide Users table in an `overflow-x: auto` `<div>` and `<table>`'s
-      // `boundingBox()` reports its full content width, so the scroll wrapper (the parent) is measured.
-      const tableBox = await table.locator("xpath=..").boundingBox();
-      expect(panelBox).not.toBeNull();
-      expect(tableBox).not.toBeNull();
-      // Top layout: the panel sits above the table, not beside it — its
-      // bottom edge is at or above the table's top edge.
-      expect(panelBox!.y + panelBox!.height).toBeLessThanOrEqual(tableBox!.y + 1);
-      // Full width, not squeezed into a 240px `.side-grid` sidebar — the
-      // panel spans at least as wide as the table it sits above.
-      expect(panelBox!.width).toBeGreaterThanOrEqual(tableBox!.width - 1);
+    await test.step("the filters are a toolbar above the table in a narrow box and a side card beside it in a wide one", async () => {
+      await expectFilterLayout(page);
     });
 
     await test.step("search narrows the list by name or email", async () => {
@@ -92,11 +77,11 @@ test.describe("server-admin user directory: orphaned accounts, deactivation, ban
 
     await test.step("the migrated 'Show' (view) and 'Include deactivated' filters still narrow results as before", async () => {
       await searchBox.fill("");
-      await page.getByLabel("Show").selectOption("server_admins");
+      await withFilters(page, () => page.getByLabel("Show", { exact: true }).selectOption("server_admins"));
       await expect(page.getByText(PERSONAS.serverAdmin.email)).toBeVisible();
       await expect(page.getByText(orphan.email)).toHaveCount(0);
       // Back to the default "orphaned" view for the rest of this spec.
-      await page.getByLabel("Show").selectOption("orphaned");
+      await withFilters(page, () => page.getByLabel("Show", { exact: true }).selectOption("orphaned"));
       await searchBox.fill(orphan.name);
       await expect(page.getByText(orphan.email)).toBeVisible();
     });
@@ -132,7 +117,7 @@ test.describe("server-admin user directory: orphaned accounts, deactivation, ban
         page.getByRole("dialog", { name: "Deactivate this account?" }).getByRole("button", { name: "Deactivate" }).click(),
       ]);
       // The default listing excludes deactivated accounts entirely.
-      await page.getByLabel("Include deactivated accounts").check();
+      await withFilters(page, () => page.getByLabel("Include deactivated accounts").check());
       await expect(row.getByText("Deactivated", { exact: true })).toBeVisible();
       menu = await openOrphanActionsMenu();
       await Promise.all([

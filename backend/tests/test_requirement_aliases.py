@@ -271,6 +271,7 @@ def test_make_independent_asks_for_a_link_type_when_the_organisation_has_no_rela
     from app.models.requirement_link_type import RequirementLinkTypeDefinition
 
     with SessionLocal() as db:
+        # query-order-ok: every row is updated
         for row in db.scalars(select(RequirementLinkTypeDefinition).where(
             RequirementLinkTypeDefinition.organization_id == uuid.UUID(world.org["id"]),
         )):

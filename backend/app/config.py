@@ -237,6 +237,10 @@ class Settings(BaseSettings):
             (`db_pool_size + db_max_overflow`), the largest number that cannot exhaust the pool; raise it only
             together with the pool.
         request_queue_timeout_seconds: How long a request waits for a slot before it is refused with 503.
+        lookup_cache_max_entries: Most lookup results one write request keeps for reuse (`lookup_cache`); 0 switches
+            reuse off.
+        lookup_cache_max_rows: Most rows those results hold together. With `max_concurrent_requests`, it bounds the
+            memory reuse can take in a worker.
         profile_mode: Developer profiling (`app.profiling`): counts database statements per request by route and
             writes the totals to `profile_output_dir`. Off by default and never set by the production Compose
             file; it adds no endpoint.
@@ -343,6 +347,8 @@ class Settings(BaseSettings):
     db_max_overflow: int = Field(default=10, ge=0)
     max_concurrent_requests: int = Field(default=0, ge=0)
     request_queue_timeout_seconds: int = Field(default=30, ge=1)
+    lookup_cache_max_entries: int = Field(default=128, ge=0)
+    lookup_cache_max_rows: int = Field(default=500, ge=0)
 
     profile_mode: bool = False
     profile_output_dir: str = "/tmp/profile"

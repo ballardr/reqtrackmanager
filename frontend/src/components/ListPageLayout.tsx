@@ -15,8 +15,8 @@
  *
  * The filter panel collapses with its round header toggle (`FilterCollapseContext`): the list takes the full
  * width and a "Filters" button on the title row expands it. The state belongs to the page and survives a view
- * change; collapsing never clears a filter. Narrow viewports use one column: title, filter, list. Pages whose
- * table is too wide for a side panel keep `FilterPanel layout="top"` and do not use this component.
+ * change; collapsing never clears a filter. Narrow viewports use one column: title, filter, list. A list inside an
+ * administration panel or a dialog (no page title of its own) uses `FilteredList` instead.
  */
 import { PanelTopOpen } from "lucide-react";
 import { useMemo, useState, type HTMLAttributes, type ReactNode } from "react";

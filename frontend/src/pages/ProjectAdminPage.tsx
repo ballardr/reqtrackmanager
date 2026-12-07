@@ -1,8 +1,10 @@
+import { useGroupMembers } from "../hooks/useGroupMembers";
 import { useMutation } from "../hooks/useMutation";
+import { useProjectSettingsAccess } from "../hooks/useProjectSettingsAccess";
 import { usePhaseMove } from "../hooks/usePhaseMove";
 import { Download, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 
 import { ApiError, api } from "../api/client";
 import type {
@@ -34,13 +36,15 @@ import type {
   StageWorkflow,
   ProjectStatusDefinition,
 } from "../api/types";
-import { CUSTOM_FIELD_TYPE_LABEL, MAX_PROJECT_REPORT_NAME_LENGTH, PROJECT_ROLE_INHERITANCE_MODE_LABEL, PROJECT_ROLE_LABEL } from "../api/types";
+import { CUSTOM_FIELD_TYPE_LABEL, MAX_PROJECT_REPORT_NAME_LENGTH, PROJECT_ROLE_INHERITANCE_MODE_LABEL, PROJECT_ROLE_LABEL, PROJECT_ROLE_ORDER } from "../api/types";
 import { stagePhaseLabel } from "../utils/stageBadge";
 import type { StagedMember } from "../components/AddMembersModal";
 import { AddMembersModal } from "../components/AddMembersModal";
 import { CollapsibleSection } from "../components/CollapsibleSection";
 import { LinkTypesPanel } from "../components/LinkTypesPanel";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { HeadedSection } from "../components/HeadedSection";
+import { ListMenuItems } from "../components/ListActions";
 import { Tooltip } from "../components/Tooltip";
 import { StageWorkflowEditor, type StageWorkflowValues } from "../components/StageWorkflowEditor";
 import { StageWorkflowsPanel } from "../components/StageWorkflowsPanel";
@@ -52,6 +56,8 @@ import { ProjectRequirementTypesPanel } from "../components/RequirementTypesPane
 import { RecordCodePrefixPanel } from "../components/RecordCodePrefixPanel";
 import { StructurePanel } from "../components/StructurePanel";
 import { ProjectLifecyclesPanel } from "../components/ProjectLifecyclesPanel";
+import { MemberRoleVisibilitySettingsPanel } from "../components/MemberRoleVisibilitySettingsPanel";
+import { ProjectSettingsViewer } from "../components/ProjectSettingsViewer";
 import { RequirementAliasSettingsPanel } from "../components/RequirementAliasSettingsPanel";
 import { PhaseSchedulePanel } from "../components/PhaseSchedulePanel";
 import { GroupInUseDialog } from "../components/GroupInUseDialog";
@@ -60,24 +66,27 @@ import { ToggleSwitch } from "../components/ToggleSwitch";
 import { DefinitionList } from "../components/DefinitionList";
 import { ProjectTagsPanel } from "../components/ProjectTagsPanel";
 import { DeleteInUseDialog } from "../components/DeleteInUseDialog";
-import { CellText } from "../components/CellText";
-import type { DirectoryColumn } from "../components/DirectoryTable";
-import { DirectoryTable } from "../components/DirectoryTable";
 import { EntitySwitcher } from "../components/EntitySwitcher";
-import { FilterPanel } from "../components/FilterPanel";
+import { PageTitle } from "../components/PageTitle";
 import { CustomFieldCreateModal, type CustomFieldDraft } from "../components/CustomFieldCreateModal";
 import { Modal } from "../components/Modal";
+import { ActionMenu, type ActionMenuItem } from "../components/ActionMenu";
 import { StageCreateModal } from "../components/StageCreateModal";
 import { MultiSelectDropdown } from "../components/MultiSelectDropdown";
 import { ProjectGroupRolesField } from "../components/ProjectGroupRolesField";
 import { ProjectMembersTable } from "../components/ProjectMembersTable";
-import { RequiredByBadge } from "../components/RequiredByBadge";
+import { GroupAccessSource } from "../components/AccessSource";
+import { BackLink } from "../components/BackLink";
+import { RecordHeader } from "../components/RecordHeader";
+import { ProjectGroupsTable, type ProjectGroupSortKey } from "../components/ProjectGroupsTable";
 import type { ResourceMenuGroupDef } from "../components/ResourceMenu";
 import { ResourceMenu } from "../components/ResourceMenu";
-import { SidePanel } from "../components/SidePanel";
+import { GroupHistorySection } from "../components/GroupHistorySection";
+import { GroupManagersSection } from "../components/GroupManagersSection";
+import { GroupMembersEditor } from "../components/GroupMembersEditor";
+import { ManagedGroupNotice } from "../components/ManagedGroupNotice";
 import { cycleSort, type SortState } from "../components/sortState";
 import { Spinner } from "../components/Spinner";
-import { UserAutocomplete } from "../components/UserAutocomplete";
 import { useOrgLabel } from "../context/BrandingContext";
 import { useStrings } from "../context/TerminologyContext";
 import { toErrorMessage, useToast } from "../context/ToastContext";
@@ -88,7 +97,6 @@ import { installedModules } from "../modules/registry";
 import { loadProjectSwitcherOptions } from "../utils/entitySwitcherLoaders";
 import { describeCodePolicy, normaliseProjectCode } from "../utils/codePolicy";
 import { downloadBlob } from "../utils/download";
-import { sortRows } from "../utils/sortRows";
 import { phaseOptions } from "../utils/phaseOptions";
 import { reportLayoutApi } from "../api/reportLayouts";
 import { reportPackApi } from "../api/reportPacks";
@@ -106,15 +114,10 @@ import { MODES_NEEDING_CONFIRMATION } from "../utils/projectInheritance";
 
 const TERMINOLOGY_KEYS = ["project", "stage", "component", "category", "requirement", "change_request"] as const;
 
-// The four project roles a group's per-row `MultiSelectDropdown` (Groups tab and the group's `SidePanel`) offers; the same
-// list `ProjectMembersTable.tsx`'s Role column iterates for a user.
-const PROJECT_GROUP_ROLES: ProjectRole[] = ["project_manager", "project_administrator", "stakeholder", "member"];
-
-/** The Groups tab's sortable columns. */
-type ProjectGroupSortKey = "name" | "type" | "role" | "members";
-
-/** The `sort` value `list_project_groups` takes for each column it orders; Type has none. */
-const GROUP_SERVER_SORT_KEY: Partial<Record<ProjectGroupSortKey, string>> = { name: "name", role: "roles", members: "members" };
+/** The `sort` value `list_project_groups` takes for each column of the Groups table it orders; Type has none. */
+const GROUP_SERVER_SORT_KEY: Partial<Record<ProjectGroupSortKey, string>> = {
+  name: "name", role: "roles", source: "source", members: "members",
+};
 
 /**
  * The `ResourceMenu` groups. Each key is the route segment under `/projects/:projectId/admin/:group?` (App.tsx), so a
@@ -122,7 +125,7 @@ const GROUP_SERVER_SORT_KEY: Partial<Record<ProjectGroupSortKey, string>> = { na
  * like the other admin-tier pages (`docs/ux-style-guide.md` Principle 1).
  *
  * "members" is one `ProjectMembersTable` (`components/ProjectMembersTable.tsx`) over `GET /effective-members` provenance, with
- * pending invites as a per-row status; "groups" lists the project groups, each opening a `SidePanel` (docs/decisions.md).
+ * pending invites as a per-row status; "groups" lists the project groups, each opening its own page (docs/decisions.md).
  */
 type CoreProjectAdminGroupKey =
   | "overview" | "structure" | "stagesPhases" | "lifecycles" | "fieldsActions" | "members" | "groups" | "reportSetup" | "tags" | "modules";
@@ -148,7 +151,7 @@ const PROJECT_ADMIN_GROUP_KEYS: CoreProjectAdminGroupKey[] = [
  * stages/approval (C-G-08, C-G-10), components and categories with ordering (C-G-07, C-E-01/C-E-02), project-scoped action
  * types (project-scoped like custom fields, `docs/decisions.md`) and project groups (C-U-11).
  */
-export function ProjectAdminPage() {
+function ProjectAdminSettings() {
   const run = useMutation();
   const strings = useStrings();
   const { projectId, group: groupParam, section: sectionParam } = useParams<{ projectId: string; group?: string; section?: string }>();
@@ -200,7 +203,6 @@ export function ProjectAdminPage() {
   const [orgUsers, setOrgUsers] = useState<OrgUser[]>([]);
   const [orgGroups, setOrgGroups] = useState<OrgGroup[]>([]);
   const [groupRoleOptions, setGroupRoleOptions] = useState<GroupRoleOptions | null>(null);
-  const [orgGroupSelections, setOrgGroupSelections] = useState<Record<string, string>>({});
   const [sourceProjectSelections, setSourceProjectSelections] = useState<Record<string, string>>({});
   // "New group" create `Modal` (style guide "Pattern: modal dialog for entity create/rename") against the project-scoped
   // endpoint. `ProjectGroupCreate` takes no role: a group is created bare and roles are granted afterwards from the row's
@@ -260,6 +262,15 @@ export function ProjectAdminPage() {
   // Organisation groups with a direct `OrgGroupProjectRole` grant on this project, shown as `ProjectMembersTable`'s `kind: "group"` rows.
   const [groupRoles, setGroupRoles] = useState<OrgGroupProjectRoleSummary[]>([]);
   const [materializing, setMaterializing] = useState(false);
+  const [confirmingMaterialize, setConfirmingMaterialize] = useState(false);
+  // The Members tab's one actions menu: the whole-list conversion and the way to the Groups tab, where groups are created.
+  const memberMenuItems = useMemo<ActionMenuItem[]>(
+    () => [
+      { label: strings.admin.manageGroups, onSelect: () => navigate(`/projects/${projectId}/admin/groups`) },
+      { label: strings.admin.materializeAll, disabled: materializing, onSelect: () => setConfirmingMaterialize(true) },
+    ],
+    [strings, navigate, projectId, materializing],
+  );
   // Module-contributed role definitions available to grant on this project, offered in `ProjectMembersTable`'s Role column
   // beside the four core roles; `[]` until `reload()` resolves or when no module registers roles.
   const [availableModuleRoles, setAvailableModuleRoles] = useState<ModuleRoleDefinition[]>([]);
@@ -267,7 +278,7 @@ export function ProjectAdminPage() {
   // --- Members section --------
   // `ProjectMembersTable`'s two sources, effective members (with provenance) and pending invites, are fetched unpaginated:
   // small enough to load whole and let the shared table search, filter and paginate client-side. `memberTableGroups` is only the
-  // Groups section's lookup for a deep-linked `?openGroup=` id that is not on the loaded page (see `openGroupId`).
+  // Groups section's lookup for an open group that is not on the loaded page (see `openGroupId`).
   const [memberTableGroups, setMemberTableGroups] = useState<ProjectGroup[]>([]);
   const [pendingInvites, setPendingInvites] = useState<PendingInvite[]>([]);
   const [resendingInviteId, setResendingInviteId] = useState<string | null>(null);
@@ -280,12 +291,10 @@ export function ProjectAdminPage() {
   // (`POST /{project_id}/groups/{group_id}/members`). `null` means the first step (user or organisation-group search).
   const [addMemberTargetGroup, setAddMemberTargetGroup] = useState<ProjectGroup | null>(null);
 
-  // --- Groups section: per-group SidePanel ---------------------
+  // --- Groups section: the group page's state ---------------------
   // An id, not a boolean, so at most one group's panel is open at a time.
-  const [openGroupId, setOpenGroupId] = useState<string | null>(null);
   const [deletingGroupId, setDeletingGroupId] = useState<string | null>(null);
   const [inUseGroup, setInUseGroup] = useState<{ id: string; usage: PrincipalUsage } | null>(null);
-  const [searchParams, setSearchParams] = useSearchParams();
   // Guards the two field groups above against `reload()`, which runs after every unrelated mutation (33 call sites) and is not
   // awaited: a still-running `reload()` could overwrite the user's edit with the last-saved value before Save (the race
   // OrgAdminPage.tsx's advancedDirtyRef guards; docs/decisions.md). Separate refs because `saveSettings()` and
@@ -381,7 +390,7 @@ export function ProjectAdminPage() {
       // set (`list_projects`); this is the organisation-wide accessible list ProjectListPage's "New project" modal uses.
       api.get<ProjectListItem[]>(`/api/v1/projects?archived=false&organization_id=${p.organization_id}`),
       api.get<ProjectMemberSource[]>(`/api/v1/projects/${projectId}/member-sources`),
-      // The Groups section's `?openGroup=` deep-link lookup (unpaginated, no `limit`) and the source of its "last manager" hint
+      // The Groups section's lookup of an open group (unpaginated, no `limit`) and the source of its "last manager" hint
       // (`directRoleManagerSourceCount`), which needs `effectiveMembers` loaded whichever tab is open, so effective members and
       // pending invites are fetched eagerly.
       api.get<ProjectGroup[]>(`/api/v1/projects/${projectId}/groups`),
@@ -660,6 +669,11 @@ export function ProjectAdminPage() {
     return true;
   }
 
+  /** Moves a stage one place earlier or later in the project's stage order (failure is toasted by `run`). */
+  async function moveStageOrder(stageId: string, direction: "up" | "down") {
+    if (await run(() => api.post(`/api/v1/projects/${projectId}/stages/${stageId}/move`, { direction }), "move", "{stage}")) reload();
+  }
+
   /** Moves a stage to a phase of its workflow; a closed phase first asks whether to complete its requirements. */
   function requestStageMove(stage: ProjectStage, phaseId: string) {
     const phase = stageWorkflows.find((w) => w.id === stage.workflow_id)?.phases.find((p) => p.id === phaseId);
@@ -759,7 +773,7 @@ export function ProjectAdminPage() {
     }
   }
 
-  /** Grants or revokes one role on a project group; the row's `MultiSelectDropdown` and the group's `SidePanel` role editor
+  /** Grants or revokes one role on a project group; the row's `MultiSelectDropdown` and the group page's role editor
    * both call it, because a group can hold zero, one or several independently revocable roles. Re-fetches both group lists
    * on success, as `addGroupMember`/`removeGroupMember` do through `reload()`. */
   async function toggleProjectGroupRole(groupId: string, role: ProjectRole, checked: boolean) {
@@ -802,7 +816,7 @@ export function ProjectAdminPage() {
 
   /** Adds someone found by `UserAutocomplete`'s external search (not yet a member of the organisation, possibly with no account)
    * directly to the project with `role`: the by-email counterpart to `addGroupMember`. It grants a direct project role, not group
-   * membership; from a group's `SidePanel` one of its held roles approximates the access (inexact for a multi-role group),
+   * membership; from a group's page one of its held roles approximates the access (inexact for a multi-role group),
    * since `routers/projects.py::assign_project_role_by_email` grants a single role per call. */
   async function addExternalMember(email: string, role: string, options?: { rethrow?: boolean }) {
     setExternalAddResult(null);
@@ -839,7 +853,6 @@ export function ProjectAdminPage() {
 
   async function addOrgGroupMember(groupId: string, orgGroupId: string) {
     await api.post(`/api/v1/projects/${projectId}/groups/${groupId}/members`, { org_group_id: orgGroupId });
-    setOrgGroupSelections((prev) => ({ ...prev, [groupId]: "" }));
     reload();
   }
 
@@ -905,7 +918,7 @@ export function ProjectAdminPage() {
 
   /** The Members section's group branch: `UserAutocomplete` calls this instead of `addProjectMember` when the match is an
    * organisation group, granting `role` directly (`OrgGroupProjectRole`), as `addProjectMember` grants a `UserProjectRole`. No
-   * `ProjectGroup` wrapper is created; nesting stays on the per-group `SidePanel`. Reloading is left to
+   * `ProjectGroup` wrapper is created; nesting stays on the group's page. Reloading is left to
    * `handleAddMembersCommitted`. */
   async function addProjectGroupRole(orgGroupId: string, role: ProjectRole) {
     await api.post(`/api/v1/projects/${projectId}/group-roles`, { org_group_id: orgGroupId, role });
@@ -996,7 +1009,7 @@ export function ProjectAdminPage() {
   }
 
   // The "last manager" hint `ProjectMembersTable` computes from its `members` prop, recomputed here because the per-group
-  // `SidePanel` role `<select>` needs the count for its disabled state: every project-manager-role group plus every
+  // The group page's role control needs the count for its disabled state: every project-manager-role group plus every
   // direct-role project-manager grant.
   const groupManagerSourceCount =
     memberTableGroups.filter((g) => g.roles.includes("project_manager")).length +
@@ -1011,26 +1024,21 @@ export function ProjectAdminPage() {
       ? (groupParam as ProjectAdminGroupKey)
       : "overview";
 
-  // --- Groups section: per-group SidePanel + ?openGroup= deep link -------
-  // (docs/decisions.md) "click a group in Members, see its members" is a URL, not client state. `memberTableGroups`
-  // (unpaginated) is searched first so a deep-linked group not on the loaded page is still found.
-  const openGroupParam = activeGroup === "groups" ? searchParams.get("openGroup") : null;
-  // The deep link is consumed once: opening the panel is derived state (set while rendering, guarded by the
-  // last param seen, per React's "adjusting state when a prop changes"), and the effect below only strips the
-  // param from the URL so closing the panel does not reopen it.
-  const [seenOpenGroupParam, setSeenOpenGroupParam] = useState<string | null>(null);
-  if (openGroupParam !== seenOpenGroupParam && (openGroupParam || seenOpenGroupParam)) {
-    setSeenOpenGroupParam(openGroupParam);
-    if (openGroupParam) setOpenGroupId(openGroupParam);
-  }
-  useEffect(() => {
-    if (!openGroupParam) return;
-    setSearchParams((current) => {
-      const next = new URLSearchParams(current);
-      next.delete("openGroup");
-      return next;
-    }, { replace: true });
-  }, [openGroupParam, setSearchParams]);
+  // --- Groups section: one group's page, addressed as `.../admin/groups/<group id>` ---------------------------------------
+  // `memberTableGroups` (unpaginated) is searched first so a group not on the loaded page is still found.
+  const openGroupId = activeGroup === "groups" ? sectionParam ?? null : null;
+  const openProjectGroup = openGroupId
+    ? (memberTableGroups.find((x) => x.id === openGroupId) ?? groups.find((x) => x.id === openGroupId))
+    : undefined;
+  // The page names the group's members from the group's own endpoint: the organisation people list never holds everyone.
+  const openGroupMembers = useGroupMembers(
+    openProjectGroup && project
+      ? { kind: "project_group", organizationId: project.organization_id, projectId: project.id, groupId: openProjectGroup.id }
+      : null,
+    openProjectGroup
+      ? `${openProjectGroup.member_user_ids.join(",")}|${openProjectGroup.member_org_group_ids.join(",")}|${openProjectGroup.member_source_project_ids.join(",")}`
+      : "",
+  );
 
   async function deleteGroup(groupId: string, replacement?: PrincipalRef, clearOptional = false) {
     const query = new URLSearchParams();
@@ -1044,7 +1052,7 @@ export function ProjectAdminPage() {
       await api.delete(`/api/v1/projects/${projectId}/groups/${groupId}${suffix}`);
       setDeletingGroupId(null);
       setInUseGroup(null);
-      if (openGroupId === groupId) setOpenGroupId(null);
+      if (openGroupId === groupId) navigate(`${adminBasePath}/groups`);
       showToast(strings.admin.groupDeleted);
       reload();
     } catch (err) {
@@ -1068,98 +1076,6 @@ export function ProjectAdminPage() {
   }
 
   if (!stages || !project) return <Spinner />;
-
-  // Project Groups `DirectoryTable`: `groups` is already sorted server-side (`applyGroupSort`/`loadGroups`' `order`), so no
-  // client re-sort. Rows are a frontend `kind`-discriminated union, as in `ProjectMembersTable.tsx`: a `ProjectGroup` beside a
-  // `ProjectMemberSource`, a different mechanism that is shown here as a type-badged mixed row (docs/ux-style-guide.md
-  // "Pattern: type-badged mixed rows in a single directory"). Member-source rows are a fixed, fully loaded set and render first,
-  // so "Load more" only appends groups. A member-source row is read-only detail (mirror mode/filter role, a Remove action) and
-  // has no "click to open" affordance.
-  type GroupsTabRow = { kind: "group"; group: ProjectGroup } | { kind: "member_source"; source: ProjectMemberSource };
-  const memberSourceLabel = (source: ProjectMemberSource) =>
-    source.mirror_mode === "mirror_role" && source.mirror_filter_role
-      ? strings.admin.memberSourceModeRole(PROJECT_ROLE_LABEL[source.mirror_filter_role])
-      : PROJECT_ROLE_INHERITANCE_MODE_LABEL[source.mirror_mode];
-  // The member-source rows are fully loaded, so the page orders them by the active column, by the text each cell shows; the groups
-  // arrive in the server's order. They precede the groups, except that a descending Type sort places them after the loaded groups
-  // ("{Project} group" follows "{Project}" in ascending order).
-  const memberSourceRows = sortRows(
-    memberSources.map((source): GroupsTabRow => ({ kind: "member_source", source })),
-    groupSort,
-    {
-      name: (row) => (row.kind === "member_source" ? row.source.source_project_name : null),
-      type: (row) => (row.kind === "member_source" ? strings.admin.groupTypeBadgeMemberSource : null),
-      role: (row) => (row.kind === "member_source" ? memberSourceLabel(row.source) : null),
-      members: () => null,
-    },
-  );
-  const groupRows = groups.map((group): GroupsTabRow => ({ kind: "group", group }));
-  const sourcesAfterGroups = groupSort?.key === "type" && groupSort.direction === "desc";
-  const groupsTabRows: GroupsTabRow[] = sourcesAfterGroups ? [...groupRows, ...memberSourceRows] : [...memberSourceRows, ...groupRows];
-  const groupsTabColumns: DirectoryColumn<GroupsTabRow>[] = [
-    {
-      key: "name", label: strings.admin.name, sortable: true,
-      render: (row) => (row.kind === "group" ? row.group.name : row.source.source_project_name),
-    },
-    {
-      key: "type", label: strings.admin.groupTypeColumn, sortable: true,
-      render: (row) => (
-        <Badge>
-          {row.kind === "group" ? strings.admin.groupTypeBadgeGroup : strings.admin.groupTypeBadgeMemberSource}
-        </Badge>
-      ),
-    },
-    {
-      key: "role", label: strings.admin.groupRole, sortable: true,
-      render: (row) =>
-        row.kind === "group" && (row.group.required_by?.length ?? 0) > 0 ? (
-          // What requires the group sets its roles, so they are read here, marked with what does.
-          <div className="stack" style={{ gap: "var(--space-1)", alignItems: "flex-start", minWidth: 0 }}>
-            <CellText lines={2}>{row.group.roles.map((role) => PROJECT_ROLE_LABEL[role]).join(", ") || strings.admin.noRolesAssigned}</CellText>
-            <RequiredByBadge sources={row.group.required_by} />
-          </div>
-        ) : row.kind === "group" ? (
-          // A group's role is a MultiSelectDropdown over zero to several independently revocable grants, like `ProjectMembersTable`'s Role column.
-          <MultiSelectDropdown
-            triggerLabel={strings.admin.groupRolesFor(row.group.name)}
-            emptyLabel={strings.admin.noRolesAssigned}
-            options={PROJECT_GROUP_ROLES.map((role) => {
-              const checked = row.group.roles.includes(role);
-              const isLastManager = checked && role === "project_manager" && groupManagerSourceCount <= 1;
-              return {
-                value: role,
-                label: PROJECT_ROLE_LABEL[role],
-                checked,
-                disabled: isLastManager,
-                title: isLastManager ? strings.membersTable.cannotRemoveLastManager : undefined,
-                optionLabel: checked
-                  ? strings.membersTable.revokeRole(PROJECT_ROLE_LABEL[role], row.group.name)
-                  : strings.membersTable.grantRole(PROJECT_ROLE_LABEL[role], row.group.name),
-                onToggle: () => toggleProjectGroupRole(row.group.id, role, !checked),
-              };
-            })}
-          />
-        ) : (
-          <Badge>
-            {memberSourceLabel(row.source)}
-          </Badge>
-        ),
-    },
-    {
-      key: "members", label: strings.admin.groupMembersColumn, sortable: true,
-      render: (row) =>
-        row.kind === "group" ? strings.admin.memberCount(row.group.member_user_ids.length) : <span className="text-muted">—</span>,
-    },
-    {
-      key: "actions", label: "",
-      render: (row) =>
-        row.kind === "member_source" ? (
-          <button className="btn" onClick={() => removeMemberSource(row.source.source_project_id)}>
-            {strings.admin.removeMemberSource}
-          </button>
-        ) : null,
-    },
-  ];
 
   // The title is rendered by the header row below, not `ResourceMenu`'s `title` prop: this page has other chrome beside the h1
   // (the "Add sub-project" button), so passing `project.name` to `ResourceMenu` too would duplicate it.
@@ -1193,23 +1109,15 @@ export function ProjectAdminPage() {
 
   return (
     <div className="stack">
-      <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
-        <div className="stack" style={{ gap: "0.15rem" }}>
-          <div className="row" style={{ alignItems: "center", gap: "var(--space-1)" }}>
-            <h1 style={{ margin: 0 }}>{project.name}</h1>
-            <EntitySwitcher
-              label="Switch project"
-              currentId={project.id}
-              loadOptions={() => loadProjectSwitcherOptions("admin")}
-            />
-          </div>
-          <p className="text-muted" style={{ margin: 0 }}>{strings.nav.admin}</p>
-        </div>
-        {/* "Add sub-project" (docs/decisions.md): the create flow is on ProjectListPage, so this navigates there with the parent
-            pre-filled and locked. Disabled until the project has opted in to being a parent (can_be_parent): the saved server
-            value, not the unsaved checkbox edit, since a click leads straight to a create flow the backend would reject. */}
-        {project.can_be_parent ? addSubProjectButton : <Tooltip label={strings.help.canBeParent} wrap>{addSubProjectButton}</Tooltip>}
-      </div>
+      {/* "Add sub-project" (docs/decisions.md): the create flow is on ProjectListPage, so this navigates there with the parent
+          pre-filled and locked. Disabled until the project has opted in to being a parent (can_be_parent): the saved server
+          value, not the unsaved checkbox edit, since a click leads straight to a create flow the backend would reject. */}
+      <PageTitle
+        title={project.name}
+        switcher={<EntitySwitcher label="Switch project" currentId={project.id} loadOptions={() => loadProjectSwitcherOptions("admin")} />}
+        subtitle={strings.nav.admin}
+        actions={project.can_be_parent ? addSubProjectButton : <Tooltip label={strings.help.canBeParent} wrap>{addSubProjectButton}</Tooltip>}
+      />
 
       <ResourceMenu ariaLabel={strings.admin.sectionsNav} groups={projectAdminGroups} active={activeGroup}>
 
@@ -1432,6 +1340,12 @@ export function ProjectAdminPage() {
           </button>
         </div>
 
+        {/* Saves as soon as it changes, with its own confirmation, so it sits outside the Save settings row above. */}
+        <FormDivider />
+        <HeadedSection title={strings.memberRoleVisibility.heading}>
+          {projectId && <MemberRoleVisibilitySettingsPanel scope={{ kind: "project", projectId }} />}
+        </HeadedSection>
+
         {/* Terminology settings, shown in Overview. */}
         <FormDivider />
         <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{strings.admin.terminology}</h2>
@@ -1471,7 +1385,7 @@ export function ProjectAdminPage() {
 
         <CollapsibleSection sectionKey="projectAdmin.stagesPhases.stages" title={strings.admin.stages} defaultCollapsed={false}>
         {stageMove.progress}
-        {stages.map((s) => {
+        {stages.map((s, index) => {
           const nameEdit = stageNameEdits[s.id] ?? s.name;
           const otherStages = stages.filter((other) => other.id !== s.id);
           return (
@@ -1495,15 +1409,18 @@ export function ProjectAdminPage() {
                 <Badge>{stagePhaseLabel(s.phase_name, s.phase_kind)}</Badge>
                 {s.review_deadline && <Badge>{strings.admin.reviewDeadline}: {new Date(s.review_deadline).toLocaleString()}</Badge>}
                 {s.completed_at && <Badge>{strings.admin.stageCompletedAt}: {new Date(s.completed_at).toLocaleDateString()}</Badge>}
-                <button
-                  className="btn btn-danger"
-                  disabled={otherStages.length === 0}
-                  title={otherStages.length === 0 ? strings.admin.deleteLastOneHint : strings.admin.deleteStage}
-                  aria-label={otherStages.length === 0 ? strings.admin.deleteLastOneHint : strings.admin.deleteStage}
-                  onClick={() => setDeletingStageId(s.id)}
-                >
-                  <Trash2 />
-                </button>
+                <ActionMenu
+                  triggerLabel={strings.admin.stageActionsFor(s.name)}
+                  items={[
+                    { label: strings.admin.moveStageUp, disabled: index === 0, onSelect: () => void moveStageOrder(s.id, "up") },
+                    { label: strings.admin.moveStageDown, disabled: index === stages.length - 1, onSelect: () => void moveStageOrder(s.id, "down") },
+                    {
+                      label: strings.admin.deleteStage, danger: true, disabled: otherStages.length === 0,
+                      title: otherStages.length === 0 ? strings.admin.deleteLastOneHint : undefined,
+                      onSelect: () => setDeletingStageId(s.id),
+                    },
+                  ]}
+                />
               </div>
               <div className="row">
                 {stageWorkflows.length > 1 && (
@@ -1673,18 +1590,28 @@ export function ProjectAdminPage() {
               <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{strings.admin.effectiveMembers}</h2>
               <p className="text-muted" style={{ margin: 0 }}>{strings.admin.effectiveMembersHint}</p>
             </div>
-            {/* Convert-inherited-to-direct (docs/decisions.md): a safety net before disabling inheritance elsewhere drops someone's
-                access. It acts on the whole member set, so it is not a `ProjectMembersTable` row action. */}
-            <button className="btn" onClick={materializeInheritedAccess} disabled={materializing}>
-              {strings.admin.materializeAll}
-            </button>
+            {/* One primary action and one actions menu (docs/ux-style-guide.md, "Pattern: page actions menu"). The conversion acts
+                on the whole member set, so it is a row of the menu rather than a `ProjectMembersTable` row action. */}
+            <div className="row" style={{ alignItems: "center" }}>
+              <button className="btn btn-primary" onClick={() => setAddMemberModalOpen(true)}>
+                <Plus /> {strings.admin.addMember}
+              </button>
+              <ListMenuItems items={memberMenuItems} />
+            </div>
           </div>
-          <div className="row" style={{ gap: "var(--space-3)", flexWrap: "wrap" }}>
-            <button className="btn btn-primary" onClick={() => setAddMemberModalOpen(true)}>
-              <Plus /> {strings.admin.addMember}
-            </button>
-            {/* No sibling "Add group" button: the autocomplete below also matches organisation groups (see UserAutocomplete's module docstring). */}
-          </div>
+          {confirmingMaterialize && (
+            <ConfirmDialog
+              title={strings.admin.materializeConfirmTitle}
+              message={strings.admin.materializeConfirmMessage}
+              confirmLabel={strings.admin.materializeConfirmButton}
+              confirmTone="primary"
+              onCancel={() => setConfirmingMaterialize(false)}
+              onConfirm={() => {
+                setConfirmingMaterialize(false);
+                void materializeInheritedAccess();
+              }}
+            />
+          )}
           {/* The shared staged multi-add component (`AddMembersModal`) in two configurations; see its module docstring for the
               project-group hand-off design. */}
           {addMemberModalOpen && addMemberTargetGroup && (
@@ -1715,6 +1642,7 @@ export function ProjectAdminPage() {
               users={orgUsers}
               groups={orgGroups}
               projectGroups={memberTableGroups}
+              groupsHref={`/projects/${projectId}/admin/groups`}
               organizationId={project?.organization_id}
               projectId={project?.id}
               onSelectProjectGroup={(groupId) =>
@@ -1754,15 +1682,10 @@ export function ProjectAdminPage() {
 
       {activeGroup === "groups" && (
       <div className="stack">
+      {!openGroupId && (
+      <>
       <div className="card stack">
         <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{strings.admin.groups}</h2>
-        <button
-          className="btn btn-primary"
-          style={{ alignSelf: "flex-start" }}
-          onClick={() => setNewGroupModalOpen(true)}
-        >
-          <Plus /> {strings.admin.newGroup}
-        </button>
         {newGroupModalOpen && (
           // Style guide "Pattern: modal dialog for entity create/rename": a new entity opens in a Modal, not a Popover (reserved for a
           // quick action on something that exists). `ProjectGroupCreate` takes no role, so a new group starts with zero roles,
@@ -1786,38 +1709,34 @@ export function ProjectAdminPage() {
           </Modal>
         )}
 
-        {/* Shared `DirectoryTable` in the `.side-grid` + `FilterPanel` layout (docs/decisions.md). `onRowClick`, not `rowHref`: a
-            group named "Members" and this page's `ResourceMenu` "Members" link would both be `role="link"` with one accessible name,
-            ambiguous for screen readers too, while `onRowClick`'s `role="button"` cannot collide with a nav `<Link>`. The
-            `openGroupId`/`useSearchParams` handling below covers the `?openGroup=` deep link; `onRowClick` calls the same
-            `setOpenGroupId`. */}
-        <div className="side-grid">
-          <div className="stack">
-            <DirectoryTable
-              ariaLabel={strings.admin.groups}
-              columns={groupsTabColumns}
-              rows={groupsTabRows}
-              rowKey={(row) => (row.kind === "group" ? `group-${row.group.id}` : `member_source-${row.source.source_project_id}`)}
-              sort={groupSort}
-              onSort={(key) => applyGroupSort(key as ProjectGroupSortKey)}
-              total={groupsTotal + memberSources.length}
-              onLoadMore={() => loadGroups(groupSearch, groups.length, true)}
-              onRowClick={(row) => {
-                if (row.kind === "group") setOpenGroupId(row.group.id);
-              }}
-              emptyState={<p className="text-muted">{strings.admin.noGroupsFound}</p>}
-            />
-          </div>
-          <FilterPanel
-            sectionKey="projectAdminGroupsFilters"
-            search={groupSearch}
-            onSearchChange={handleGroupSearchChange}
-            searchPlaceholder={strings.admin.searchGroups}
-          >
-            {/* Groups have no filter fields beyond search; `FilterPanel` is still the shell, as for Org Groups. */}
-            {null}
-          </FilterPanel>
-        </div>
+        {/* The search is the list's only filter, so `FilteredList` draws a toolbar at every width. The table opens a group with
+            `onRowClick`, not `rowHref`: a group named "Members" and this page's `ResourceMenu` "Members" link would both be
+            `role="link"` with one accessible name, ambiguous for screen readers too, while `role="button"` cannot collide with a nav
+            `<Link>`. A row click opens the group's page. */}
+        <ProjectGroupsTable
+          filtered={{
+            sectionKey: "projectAdminGroupsFilters",
+            search: groupSearch,
+            onSearchChange: handleGroupSearchChange,
+            searchPlaceholder: strings.admin.searchGroups,
+          }}
+          narrowed={groupSearch !== ""}
+          addButton={(
+            <button className="btn btn-primary" onClick={() => setNewGroupModalOpen(true)}>
+              <Plus /> {strings.admin.newGroup}
+            </button>
+          )}
+          groups={groups}
+          memberSources={memberSources}
+          total={groupsTotal + memberSources.length}
+          sort={groupSort}
+          onSort={applyGroupSort}
+          onLoadMore={() => loadGroups(groupSearch, groups.length, true)}
+          onOpenGroup={(groupId) => navigate(`${adminBasePath}/groups/${groupId}`)}
+          onToggleRole={toggleProjectGroupRole}
+          managerSourceCount={groupManagerSourceCount}
+          onRemoveMemberSource={removeMemberSource}
+        />
       </div>
 
       {/* Member sources (docs/decisions.md): the reverse (source to receiving) RBAC mechanism, not a field on the source's form;
@@ -1860,10 +1779,18 @@ export function ProjectAdminPage() {
         )}
       </div>
 
+      </>
+      )}
         {openGroupId && (() => {
           const g = memberTableGroups.find((x) => x.id === openGroupId) ?? groups.find((x) => x.id === openGroupId);
-          if (!g) return null;
-          const availableUsers = orgUsers.filter((u) => !g.member_user_ids.includes(u.user_id));
+          if (!g) {
+            return (
+              <div className="stack">
+                <BackLink to={`${adminBasePath}/groups`} label={strings.admin.groups} />
+                <p className="text-muted">{strings.admin.groupNotFound}</p>
+              </div>
+            );
+          }
           const nestedOrgGroups = orgGroups.filter((og) => g.member_org_group_ids.includes(og.id));
           const nestableOrgGroups = orgGroups.filter((og) => !g.member_org_group_ids.includes(og.id));
           const referencedProjects = orgProjects.filter((p) => g.member_source_project_ids.includes(p.id));
@@ -1871,16 +1798,28 @@ export function ProjectAdminPage() {
             (p) => p.id !== projectId && !g.member_source_project_ids.includes(p.id),
           );
           return (
-            <SidePanel title={strings.admin.groupDetails(g.name)} onClose={() => setOpenGroupId(null)}>
-              <div className="stack">
-                <RequiredByBadge sources={g.required_by} />
+            <section className="stack" aria-label={strings.admin.groupDetails(g.name)}>
+              <RecordHeader
+                recordLabel={strings.admin.groupRecordLabel}
+                title={g.name}
+                headingLevel="h2"
+                back={{ to: `${adminBasePath}/groups`, label: strings.admin.groups }}
+                actions={(g.required_by?.length ?? 0) === 0
+                  ? [{ label: strings.admin.deleteGroup, icon: <Trash2 size={14} />, onSelect: () => setDeletingGroupId(g.id) }]
+                  : []}
+              />
+              <div className="card stack">
+                <RecordFieldGroup helpNotNeeded label={strings.membersTable.source}>
+                  <GroupAccessSource name={g.name} group={g} />
+                </RecordFieldGroup>
+                <ManagedGroupNotice count={g.manager_count} />
                 <RecordFieldGroup helpNotNeeded label={strings.admin.groupRoleAtTop}>
                   {/* The same per-row MultiSelectDropdown as the Groups tab's "role" column (`groupsTabColumns`): both read
                       `memberTableGroups`/`groups` and call `toggleProjectGroupRole`. */}
                   <MultiSelectDropdown
                     triggerLabel={strings.admin.groupRolesFor(g.name)}
                     emptyLabel={strings.admin.noRolesAssigned}
-                    options={PROJECT_GROUP_ROLES.map((role) => {
+                    options={PROJECT_ROLE_ORDER.map((role) => {
                       const checked = g.roles.includes(role);
                       const isLastManager = checked && role === "project_manager" && groupManagerSourceCount <= 1;
                       const required = (g.required_by?.length ?? 0) > 0;
@@ -1906,154 +1845,108 @@ export function ProjectAdminPage() {
                 {groupRoleOptions && (groupRoleOptions.options.length > 0 || (g.module_roles?.length ?? 0) + (g.custom_roles?.length ?? 0) > 0) && (
                   <ProjectGroupRolesField
                     group={g} offered={groupRoleOptions}
-                    // False positive (react-hooks/refs): runs only on click, not during render (see the onToggle comment above).
-                    // eslint-disable-next-line react-hooks/refs
                     onToggle={(role, grant) => void toggleProjectGroupExtraRole(g.id, role, grant)}
                   />
                 )}
-                {(g.required_by?.length ?? 0) === 0 && (
-                  <button
-                    className="btn btn-danger"
-                    style={{ alignSelf: "flex-start" }}
-                    title={strings.admin.deleteGroup}
-                    onClick={() => setDeletingGroupId(g.id)}
-                  >
-                    <Trash2 /> {strings.admin.deleteGroup}
-                  </button>
-                )}
 
-                {g.member_user_ids.length > 0 && (
-                  <ul style={{ margin: 0, paddingLeft: "1.2rem" }}>
-                    {g.member_user_ids.map((userId) => {
-                      const u = orgUsers.find((ou) => ou.user_id === userId);
-                      return (
-                        <li key={userId} className="row" style={{ justifyContent: "space-between", listStyle: "disc" }}>
-                          <span>{u ? `${u.display_name} (${u.email})` : userId}</span>
-                          <button
-                            className="btn btn-danger"
-                            title={strings.admin.removeMember(u ? u.display_name : userId)}
-                            aria-label={strings.admin.removeMember(u ? u.display_name : userId)}
-                            // False positive (react-hooks/refs): runs only on click, not during render (see the onToggle comment above).
-                            // eslint-disable-next-line react-hooks/refs
-                            onClick={() => removeGroupMember(g.id, userId)}
-                          >
-                            <Trash2 />
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-                <UserAutocomplete
-                  users={availableUsers}
-                  placeholder={strings.admin.addOrInviteMemberPlaceholder}
-                  // False positive (react-hooks/refs): runs only when a result is selected; `UserAutocomplete` is a custom component, so
-                  // facebook/react#35062 would not cover it (see the onToggle comment above).
+                <GroupMembersEditor
+                  users={openGroupMembers
+                    .filter((m) => m.type === "user")
+                    .map((m) => ({ id: m.id, label: m.label, detail: m.handle ? `@${m.handle}` : null }))}
+                  nestedGroups={nestedOrgGroups.map((og) => ({ id: og.id, label: strings.admin.viaOrgGroup(og.name, orgLabel) }))}
+                  userSearch={{
+                    candidates: [],
+                    organizationId: project?.organization_id,
+                    projectId: project?.id,
+                    placeholder: strings.admin.addOrInviteMemberPlaceholder,
+                    // A group may hold zero, one or several roles, and the by-email endpoint grants one role at a time (see
+                    // `addExternalMember`), so this uses the group's first held role; with none, the invite affordance is withheld.
+                    // False positive (react-hooks/refs): runs only when chosen, never during render (see the onToggle comment above).
+                    // eslint-disable-next-line react-hooks/refs
+                    onSelectExternal: g.roles.length > 0 ? (email) => void addExternalMember(email, g.roles[0]) : undefined,
+                  }}
+                  // False positive (react-hooks/refs): runs only when chosen, never during render (see the onToggle comment above).
                   // eslint-disable-next-line react-hooks/refs
-                  onSelect={(userId) => run(() => addGroupMember(g.id, userId), "add", "group member")}
-                  organizationId={project?.organization_id}
-                  projectId={project?.id}
-                  // A group may hold zero, one or several roles, and the by-email endpoint grants one role at a time (see
-                  // `addExternalMember`), so this uses the group's first held role; with none, the invite affordance is withheld.
-                  onSelectExternal={g.roles.length > 0 ? (email) => addExternalMember(email, g.roles[0]) : undefined}
-                />
-                {/* `externalAddResult` is shared with the Members section's add control (`addExternalMember`); this panel's invite-by-email
-                    path sets the same state, so the outcome is rendered here too (Principle 7). */}
-                {externalAddResult && (
-                  <div style={{ color: externalAddResult.isError ? "var(--color-danger)" : "var(--color-accent)" }}>
-                    {externalAddResult.message}
-                  </div>
+                  onAddUser={(userId) => void run(() => addGroupMember(g.id, userId), "add", "group member")}
+                  onRemoveUser={(userId) => void removeGroupMember(g.id, userId)}
+                  groupCandidates={nestableOrgGroups.map((og) => ({ id: og.id, label: og.name }))}
+                  addGroupLabel={strings.admin.addOrgGroupToProjectGroup(orgLabel)}
+                  // False positive (react-hooks/refs): runs only when chosen, never during render (see the onToggle comment above).
+                  // eslint-disable-next-line react-hooks/refs
+                  onAddGroup={(orgGroupId) => run(() => addOrgGroupMember(g.id, orgGroupId), "add", "nested group")}
+                  onRemoveGroup={(orgGroupId) => void removeOrgGroupMember(g.id, orgGroupId)}
+                >
+                  {/* `externalAddResult` is shared with the Members section's add control (`addExternalMember`); this panel's invite-by-email
+                      path sets the same state, so the outcome is rendered here too (Principle 7). */}
+                  {externalAddResult && (
+                    <div style={{ color: externalAddResult.isError ? "var(--color-danger)" : "var(--color-accent)" }}>
+                      {externalAddResult.message}
+                    </div>
+                  )}
+                  {referencedProjects.length > 0 && (
+                    <>
+                      <ul style={{ margin: 0, paddingLeft: "1.2rem" }}>
+                        {referencedProjects.map((p) => (
+                          <li key={p.id} className="row" style={{ justifyContent: "space-between", listStyle: "circle" }}>
+                            <span className="row" style={{ gap: "var(--space-2)" }}>
+                              {strings.admin.viaProjectMembers(p.name)}
+                              <Link to={`/projects/${p.id}/admin/members`}>{strings.admin.viaProjectMembersLinkLabel}</Link>
+                            </span>
+                            <button
+                              className="btn btn-danger"
+                              title={strings.admin.removeNestedGroup(strings.admin.viaProjectMembers(p.name))}
+                              aria-label={strings.admin.removeNestedGroup(strings.admin.viaProjectMembers(p.name))}
+                              // False positive (react-hooks/refs): see the onToggle comment above.
+                              // eslint-disable-next-line react-hooks/refs
+                              onClick={() => removeProjectRefMember(g.id, p.id)}
+                            >
+                              <Trash2 />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                      <p className="text-muted" style={{ fontSize: "0.8rem", margin: 0 }}>{strings.admin.viaProjectMembersHint}</p>
+                    </>
+                  )}
+                  {referenceableProjects.length > 0 && (
+                    <div className="row">
+                      <InlineSelect
+                        value={sourceProjectSelections[g.id] ?? ""}
+                        ariaLabel={strings.admin.projectReferenceSelect}
+                        placeholder={strings.admin.addProjectReferenceToProjectGroup}
+                        options={referenceableProjects.map((p) => ({ value: p.id, label: p.name }))}
+                        onChange={(next) => setSourceProjectSelections((prev) => ({ ...prev, [g.id]: next }))}
+                      />
+                      <button
+                        className="btn"
+                        disabled={!sourceProjectSelections[g.id]}
+                        title={strings.admin.addProjectReferenceToProjectGroup}
+                        aria-label={strings.admin.addProjectReferenceToProjectGroup}
+                        // False positive (react-hooks/refs): see the onToggle comment above.
+                        // eslint-disable-next-line react-hooks/refs
+                        onClick={() => addProjectRefMember(g.id, sourceProjectSelections[g.id])}
+                      >
+                        <Plus />
+                      </button>
+                    </div>
+                  )}
+                </GroupMembersEditor>
+                {project && (
+                  <GroupManagersSection
+                    scope={{ kind: "project_group", organizationId: project.organization_id, projectId: project.id, groupId: g.id }}
+                    groupName={g.name}
+                    orgUsers={orgUsers}
+                    onChanged={() => void reload()}
+                  />
                 )}
-                {nestedOrgGroups.length > 0 && (
-                  <ul style={{ margin: 0, paddingLeft: "1.2rem" }}>
-                    {nestedOrgGroups.map((og) => (
-                      <li key={og.id} className="row" style={{ justifyContent: "space-between", listStyle: "circle" }}>
-                        <span>{strings.admin.viaOrgGroup(og.name, orgLabel)}</span>
-                        <button
-                          className="btn btn-danger"
-                          title={strings.admin.removeNestedGroup(strings.admin.viaOrgGroup(og.name, orgLabel))}
-                          aria-label={strings.admin.removeNestedGroup(strings.admin.viaOrgGroup(og.name, orgLabel))}
-                          // False positive (react-hooks/refs): see the onToggle comment above.
-                          // eslint-disable-next-line react-hooks/refs
-                          onClick={() => removeOrgGroupMember(g.id, og.id)}
-                        >
-                          <Trash2 />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {nestableOrgGroups.length > 0 && (
-                  <div className="row">
-                    <InlineSelect
-                      ariaLabel={strings.admin.addOrgGroupToProjectGroup(orgLabel)}
-                      placeholder={strings.admin.addOrgGroupToProjectGroup(orgLabel)}
-                      value={orgGroupSelections[g.id] ?? ""}
-                      options={nestableOrgGroups.map((og) => ({ value: og.id, label: og.name }))}
-                      onChange={(next) => setOrgGroupSelections((prev) => ({ ...prev, [g.id]: next }))}
-                    />
-                    <button
-                      className="btn"
-                      disabled={!orgGroupSelections[g.id]}
-                      title={strings.admin.addOrgGroupToProjectGroup(orgLabel)}
-                      aria-label={strings.admin.addOrgGroupToProjectGroup(orgLabel)}
-                      // False positive (react-hooks/refs): see the onToggle comment above.
-                      // eslint-disable-next-line react-hooks/refs
-                      onClick={() => addOrgGroupMember(g.id, orgGroupSelections[g.id])}
-                    >
-                      <Plus />
-                    </button>
-                  </div>
-                )}
-                {referencedProjects.length > 0 && (
-                  <>
-                    <ul style={{ margin: 0, paddingLeft: "1.2rem" }}>
-                      {referencedProjects.map((p) => (
-                        <li key={p.id} className="row" style={{ justifyContent: "space-between", listStyle: "circle" }}>
-                          <span className="row" style={{ gap: "var(--space-2)" }}>
-                            {strings.admin.viaProjectMembers(p.name)}
-                            <Link to={`/projects/${p.id}/admin/members`}>{strings.admin.viaProjectMembersLinkLabel}</Link>
-                          </span>
-                          <button
-                            className="btn btn-danger"
-                            title={strings.admin.removeNestedGroup(strings.admin.viaProjectMembers(p.name))}
-                            aria-label={strings.admin.removeNestedGroup(strings.admin.viaProjectMembers(p.name))}
-                            // False positive (react-hooks/refs): see the onToggle comment above.
-                            // eslint-disable-next-line react-hooks/refs
-                            onClick={() => removeProjectRefMember(g.id, p.id)}
-                          >
-                            <Trash2 />
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                    <p className="text-muted" style={{ fontSize: "0.8rem", margin: 0 }}>{strings.admin.viaProjectMembersHint}</p>
-                  </>
-                )}
-                {referenceableProjects.length > 0 && (
-                  <div className="row">
-                    <InlineSelect
-                      value={sourceProjectSelections[g.id] ?? ""}
-                      ariaLabel={strings.admin.projectReferenceSelect}
-                      placeholder={strings.admin.addProjectReferenceToProjectGroup}
-                      options={referenceableProjects.map((p) => ({ value: p.id, label: p.name }))}
-                      onChange={(next) => setSourceProjectSelections((prev) => ({ ...prev, [g.id]: next }))}
-                    />
-                    <button
-                      className="btn"
-                      disabled={!sourceProjectSelections[g.id]}
-                      title={strings.admin.addProjectReferenceToProjectGroup}
-                      aria-label={strings.admin.addProjectReferenceToProjectGroup}
-                      // False positive (react-hooks/refs): see the onToggle comment above.
-                      // eslint-disable-next-line react-hooks/refs
-                      onClick={() => addProjectRefMember(g.id, sourceProjectSelections[g.id])}
-                    >
-                      <Plus />
-                    </button>
-                  </div>
+                {project && (
+                  <GroupHistorySection
+                    scope={{ kind: "project_group", organizationId: project.organization_id, projectId: project.id, groupId: g.id }}
+                    refreshKey={`${g.member_user_ids.length}:${g.member_org_group_ids.length}:${g.roles.length}`}
+                  />
                 )}
               </div>
-            </SidePanel>
+            </section>
           );
         })()}
 
@@ -2200,4 +2093,19 @@ export function ProjectAdminPage() {
       </ResourceMenu>
     </div>
   );
+}
+
+/**
+ * The project's settings page. A person who manages the project gets the full administration (`ProjectAdminSettings`);
+ * anyone else who can view it gets `ProjectSettingsViewer`, which holds only the members' roles the project's setting
+ * discloses. A setting that cannot be read leaves the full page, which the server still limits to what the caller may do.
+ */
+export function ProjectAdminPage() {
+  const { projectId } = useParams<{ projectId: string }>();
+  const access = useProjectSettingsAccess(projectId);
+  if (!access.loaded) return <Spinner />;
+  if (projectId && access.settings && !access.settings.can_manage) {
+    return <ProjectSettingsViewer projectId={projectId} canSeeRoles={access.settings.can_see_roles} />;
+  }
+  return <ProjectAdminSettings />;
 }

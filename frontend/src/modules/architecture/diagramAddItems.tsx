@@ -1,11 +1,11 @@
 /**
  * Module: modules/architecture/diagramAddItems
  *
- * The entries of the editor's "Add to diagram" menu: one per element type, listed under each domain the type is in (in
- * the domains' order) and a type in no domain under "New element"; then, on a diagram of an element's inside, the outer
- * connections that can still be drawn as boundary boxes, "Add existing elements", "Add note" and, for a person who may
- * manage the types, a gear entry to the Element Types settings. Pure over the vocabulary rows, so the grouping is tested
- * without a screen; `DiagramAddMenu` draws them.
+ * The entries of the editor's "Add to diagram" menu: "Add existing elements" (first, in bold, the usual first move) and
+ * "Add note"; then one per element type, listed under each domain the type is in (in the domains' order) and a type in no
+ * domain under "New element"; then, on a diagram of an element's inside, the outer connections that can still be drawn as
+ * boundary boxes; and, for a person who may manage the types, a gear entry to the Element Types settings. Pure over the
+ * vocabulary rows, so the order and grouping are tested without a screen; `DiagramAddMenu` draws them.
  */
 import { Settings } from "lucide-react";
 
@@ -21,8 +21,8 @@ export interface OuterConnectionChoice {
 }
 
 /**
- * Builds the menu's entries: the element types in domain groups (a type once under each of its domains, a type in none
- * under "New element" after them), then the non-type entries.
+ * Builds the menu's entries: the two entries that create no record, the element types in domain groups (a type once
+ * under each of its domains, a type in none under "New element" after them), then the outer connections and setup.
  *
  * @param elementTypes The types that may be created.
  * @param domains The project's domains, in the order their groups are listed.
@@ -57,10 +57,10 @@ export function addMenuItems(
     label: c.label, key: `outer:${c.id}`, group: "Outside this element", onSelect: () => handlers.onAddOuter(c.id),
   }));
   return [
+    { label: "Add existing elements", key: "existing", emphasised: true, onSelect: handlers.onAddExisting },
+    { label: "Add note", key: "note", onSelect: handlers.onAddNote },
     ...typeItems,
     ...outerItems,
-    { label: "Add existing elements", key: "existing", group: "Other", onSelect: handlers.onAddExisting },
-    { label: "Add note", key: "note", group: "Other", onSelect: handlers.onAddNote },
     ...(handlers.onSetup
       ? [{ label: "Set up element types", key: "setup", group: "Settings", icon: <Settings size={14} aria-hidden="true" />, onSelect: handlers.onSetup }]
       : []),

@@ -115,6 +115,7 @@ def _ids_of(model: Any):
     def ids(db: Session, project: Project, context: BaselineSnapshotContext) -> list[UUID]:
         if context.component_id is not None:
             return []
+        # query-order-ok: the checks' failures are sorted by check, type and code
         return list(db.scalars(select(model.id).where(model.project_id == project.id, model.is_archived.is_(False))))
 
     return ids

@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+import { useId, type CSSProperties, type ReactNode } from "react";
 
 import type { SortState } from "./sortState";
 
@@ -23,6 +23,9 @@ export function SortableHeader<K extends string>({
   style,
   className,
   action,
+  id,
+  rowSpan,
+  namedByLabel = false,
 }: {
   label: ReactNode;
   sortKey: K;
@@ -32,18 +35,25 @@ export function SortableHeader<K extends string>({
   /** A class on the `<th>` (a column that drops at narrow widths or holds a floor width). */
   className?: string;
   action?: ReactNode;
+  /** The `<th>`'s id, for a table whose cells name their header. */
+  id?: string;
+  /** How many header lines the cell covers, in a table with two. */
+  rowSpan?: number;
+  /** Names the column by its label alone, where `action` holds a control with a name of its own (a `(?)`). */
+  namedByLabel?: boolean;
 }) {
+  const labelId = useId();
   const direction = sort?.key === sortKey ? sort.direction : null;
   const ariaSort = direction === "asc" ? "ascending" : direction === "desc" ? "descending" : "none";
   const sortButton = (
     <button type="button" className="th-sort" onClick={() => onSort(sortKey)}>
-      <span>{label}</span>
+      <span id={namedByLabel ? labelId : undefined}>{label}</span>
       {direction === "asc" && <ArrowUp size={14} aria-hidden="true" />}
       {direction === "desc" && <ArrowDown size={14} aria-hidden="true" />}
     </button>
   );
   return (
-    <th style={style} className={className} aria-sort={ariaSort}>
+    <th id={id} rowSpan={rowSpan} style={style} className={className} aria-sort={ariaSort} aria-labelledby={namedByLabel ? labelId : undefined}>
       {/* No `aria-label` here: the WAI-ARIA APG "sortable table" pattern puts the sort state on the `<th>`'s `aria-sort`
           and leaves the button's accessible name as the plain column text. An `aria-label` on the button would replace
           that text in the `<th>`'s computed name and rename the columnheader (e.g. "ID" to "Sort by ID"). */}

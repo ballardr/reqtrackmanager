@@ -69,7 +69,7 @@ def keep_by_scoring(
     else:
         wanted = needed | ({missing_axis} if missing_axis else set())
     present: dict[uuid.UUID, set[str]] = defaultdict(set)
-    for request_id, axis_key in db.execute(
+    for request_id, axis_key in db.execute(  # query-order-ok: fills a set per request
         select(EnhancementRequestVersion.request_id, EnhancementRequestVersionScore.axis_key)
         .join(EnhancementRequestVersionScore, EnhancementRequestVersionScore.version_id == EnhancementRequestVersion.id)
         .where(

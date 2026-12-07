@@ -11,7 +11,7 @@
  * `/policies/licences/:section` are read from the location so the signed-out page, outside a route, resolves them too.
  */
 import { useEffect, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 
 import { api } from "../api/client";
 import type { MemberPolicy, MemberPolicySummary, PendingPolicy, PublicPolicy } from "../api/types";
@@ -20,6 +20,7 @@ import { PolicyBodyView } from "../components/PolicyBodyView";
 import { ResourceMenu, type ResourceMenuGroupDef } from "../components/ResourceMenu";
 import { Spinner } from "../components/Spinner";
 import { useStrings } from "../context/TerminologyContext";
+import { BackLink } from "../components/BackLink";
 import { useAcceptPolicy, usePolicyAcceptance } from "../hooks/usePolicyAcceptance";
 import { useMemberPolicies, usePublishedPolicies } from "../hooks/usePublishedPolicies";
 import { formatPlainDate } from "../utils/localDate";
@@ -137,7 +138,7 @@ export function PublicPoliciesPage() {
   const strings = useStrings();
   return (
     <div className="container stack" style={{ paddingTop: "2rem" }}>
-      <div><Link to="/login">{strings.passwordReset.backToLogin}</Link></div>
+      <div><BackLink to="/login" label={strings.passwordReset.signIn} /></div>
       <PoliciesPage />
     </div>
   );

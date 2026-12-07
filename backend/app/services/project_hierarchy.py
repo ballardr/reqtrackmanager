@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 
 from app.models.action_type import ActionTypeDefinition
 from app.models.project import Project
-from app.modules.registry import scoped_memo
+from app.modules.registry import lookup_memo
 
 # Circuit-breaker for the iterative walks below: bounds query cost on a pathological tree.
 # It is far above any realistic tree and does not limit modelled depth.
@@ -105,7 +105,7 @@ def get_project_chain_ids(db: Session, project_id: UUID) -> list[UUID]:
     return list(_project_chain(db, project_id))
 
 
-@scoped_memo
+@lookup_memo
 def _project_chain(db: Session, project_id: UUID) -> tuple[UUID, ...]:
     """The walk behind `get_project_chain_ids`."""
     chain: list[UUID] = []
@@ -172,6 +172,7 @@ def build_project_tree(db: Session, organization_id: UUID, accessible_ids: set[U
     """
     projects = db.scalars(
         select(Project).where(Project.organization_id == organization_id, Project.id.in_(accessible_ids))
+        .order_by(Project.name, Project.id)
     ).all()
     by_id = {p.id: p for p in projects}
 

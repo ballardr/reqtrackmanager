@@ -19,6 +19,17 @@ function Harness() {
       <button className="btn" onClick={() => showToast("Inserted Cover", "success", { action: { label: "Undo insertion", onClick: onUndo } })}>
         Trigger undo
       </button>
+      <button className="btn" onClick={() => showToast("Server unreachable", "error", { key: "unreachable", details: ["Part of this page may not have loaded."] })}>
+        Trigger keyed
+      </button>
+      <button
+        className="btn"
+        onClick={() => {
+          for (let n = 1; n <= 40; n += 1) showToast(`Notice ${n}`, "error", { details: ["Part of this page may not have loaded."] });
+        }}
+      >
+        Trigger forty
+      </button>
       <button
         className="btn"
         onClick={() => showToast("Inserted Logo", "success", { details: ['Added page style "Cover".', "The layout already had 1 problem."] })}
@@ -102,6 +113,34 @@ export const DetailsAreListedAndStayUntilDismissed: Story = {
     await expect(body.getByText("Inserted Logo")).toBeInTheDocument();
     await userEvent.click(body.getByRole("button", { name: "Dismiss notification" }));
     await waitFor(() => expect(body.queryByText("Inserted Logo")).not.toBeInTheDocument());
+  },
+};
+
+/** A toast with a key is shown once while it is on screen, and its dismissal callback runs when it goes. */
+export const AKeyedToastIsShownOnce: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    for (let n = 0; n < 3; n += 1) await userEvent.click(canvas.getByRole("button", { name: "Trigger keyed" }));
+    await expect(body.getAllByText("Server unreachable")).toHaveLength(1);
+    await userEvent.click(body.getByRole("button", { name: "Dismiss notification" }));
+    await waitFor(() => expect(body.queryByText("Server unreachable")).not.toBeInTheDocument());
+    await userEvent.click(canvas.getByRole("button", { name: "Trigger keyed" }));
+    await expect(await body.findByText("Server unreachable")).toBeInTheDocument();
+  },
+};
+
+/** Forty notices stay inside the window: the stack scrolls instead of running off the top. */
+export const ManyToastsStayInsideTheWindow: Story = {
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Trigger forty" }));
+    const stack = document.body.querySelector<HTMLElement>(".toast-stack");
+    if (!stack) throw new Error("The toast stack is missing.");
+    await waitFor(() => expect(stack.querySelectorAll(".toast")).toHaveLength(40));
+    const box = stack.getBoundingClientRect();
+    await expect(box.top).toBeGreaterThanOrEqual(0);
+    await expect(box.bottom).toBeLessThanOrEqual(window.innerHeight);
+    await expect(stack.scrollHeight).toBeGreaterThan(stack.clientHeight);
   },
 };
 

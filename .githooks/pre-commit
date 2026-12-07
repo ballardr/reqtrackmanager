@@ -51,10 +51,35 @@ if staged_matches '\.(py|ts|tsx|js|mjs|css|sh|ya?ml|toml|ini|caddy)$|(^|/)(Docke
   }
 fi
 
+# A query that can return several rows needs an ORDER BY; see scripts/check_query_order.py. `--staged` scans only the staged backend files.
+if staged_matches '^backend/.*\.py$|^scripts/check_query_order\.py$'; then
+  python3 "$(git rev-parse --show-toplevel)/scripts/check_query_order.py" --staged || {
+    echo "pre-commit: add an .order_by(...) (or a 'query-order-ok: <reason>' comment) to the query/queries above, re-stage, and retry." >&2
+    exit 1
+  }
+fi
+
+# A workflow position is called a status, never a phase, in text a person reads; see scripts/check_status_wording.py.
+if staged_matches '^(frontend/src|backend/app|mcp-server|docs/website/docs)/|^(README\.md|docs/user-guide\.md|docs/mcp-server\.md)$|^scripts/check_status_wording\.py$'; then
+  python3 "$(git rev-parse --show-toplevel)/scripts/check_status_wording.py" || {
+    echo "pre-commit: write 'status' for a workflow position (or add 'phase-wording-ok: <reason>' for another sense), re-stage, and retry." >&2
+    exit 1
+  }
+fi
+
 # A registered record type needs a lifecycle or a stated reason; see backend/scripts/check_governed_records.py. `--staged` checks only
 # the modules that own a staged file (every type when the registry or a core registration file is staged). It needs the backend
 # dependencies, so it uses the repository virtualenv when there is one and skips with a note otherwise; CI runs the full check.
-if staged_matches '^backend/(app/modules/|app/services/lifecycles_core\.py|scripts/check_governed_records\.py)'; then
+# Booting the backend registry takes several seconds, so a commit under backend/app/modules/ runs it only when a changed line
+# can alter what is registered (a lifecycle, a reason, an artefact type or a module definition); a core registration file always runs it.
+GOVERNED_CORE='^backend/(app/services/lifecycles_core\.py|app/modules/registry\.py|scripts/check_governed_records\.py)$'
+GOVERNED_TERMS='LIFECYCLES|LifecycleDefinition|lifecycles|no_lifecycle|ModuleDefinition|artefact_types|ARTEFACT_TYPE|models_import_path'
+governed_registration_changed() {
+  # --no-renames: a rename shows as a delete and an add, so a moved registration file still matches.
+  git diff --cached --no-renames -U0 -- 'backend/app/modules/' |
+    grep -E '^[+-]' | grep -vE '^(\+\+\+|---)' | grep -qE "$GOVERNED_TERMS"
+}
+if staged_matches "$GOVERNED_CORE" || { staged_matches '^backend/app/modules/' && governed_registration_changed; }; then
   GOVERNED_PYTHON="$(git rev-parse --show-toplevel)/.venv/bin/python"
   [[ -x "$GOVERNED_PYTHON" ]] || GOVERNED_PYTHON=python3
   "$GOVERNED_PYTHON" "$(git rev-parse --show-toplevel)/backend/scripts/check_governed_records.py" --staged || {

@@ -28,15 +28,19 @@ from collections.abc import Sequence
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
-from app.models.enums import ExternalUserPolicy
-from app.models.organization import Organization, OrgGroup, OrgGroupMember, UserOrgRole
-from app.models.project import Project, ProjectGroup, ProjectGroupMember, UserProjectRole
+from app.models.enums import ExternalUserPolicy, PrincipalType
+from app.models.group_manager import GroupManager
+from app.models.organization import Organization, OrgGroup, UserOrgRole
+from app.models.project import Project, ProjectGroup, UserProjectRole
 from app.models.user import User
+from app.schemas.principal import PrincipalRef
 from app.services import engagement
 from app.services.audit import log_event
+from app.services.group_audit import GroupRef, GroupSource, record_manager
+from app.services.group_membership import remove_user_from_organization_groups, remove_user_from_project_groups
 from app.services.rbac import (
     get_effective_org_roles,
     get_effective_project_managers,
@@ -156,14 +160,55 @@ def sole_managed_projects(db: Session, user_id: UUID, projects: Sequence[Project
     ]
 
 
+def remove_manager_entries_for_user(
+    db: Session, user_id: UUID, organization_id: UUID, *, actor_id: UUID | None = None,
+) -> int:
+    """Deletes the group manager entries that name a person in one organisation (its organisation groups and the
+    project groups of its projects), when they leave or are removed from it, recording each against its group. An
+    entry never blocks the removal.
+
+    Args:
+        db: Active session; the caller commits.
+        user_id: The person.
+        organization_id: The organisation they leave.
+        actor_id: The person acting, or `None` for a provisioning channel.
+
+    Returns:
+        The number of entries removed.
+    """
+    org_groups = select(OrgGroup.id).where(OrgGroup.organization_id == organization_id)
+    project_groups = (
+        select(ProjectGroup.id).join(Project, Project.id == ProjectGroup.project_id)
+        .where(Project.organization_id == organization_id)
+    )
+    entries = db.scalars(
+        select(GroupManager).where(
+            GroupManager.manager_user_id == user_id,
+            or_(GroupManager.org_group_id.in_(org_groups), GroupManager.project_group_id.in_(project_groups)),
+        ).order_by(GroupManager.created_at, GroupManager.id)
+    ).all()
+    for entry in entries:
+        group = (
+            db.get(OrgGroup, entry.org_group_id) if entry.org_group_id is not None
+            else db.get(ProjectGroup, entry.project_group_id) if entry.project_group_id is not None else None
+        )
+        if group is not None:
+            record_manager(
+                db, GroupRef.of(db, group), "manager_removed", PrincipalRef(type=PrincipalType.USER, id=user_id),
+                may_appoint=entry.may_appoint, actor_id=actor_id, source=GroupSource.ORGANISATION_MEMBERSHIP,
+            )
+        db.delete(entry)
+    return len(entries)
+
+
 def remove_member_from_organization(
     db: Session, organization_id: UUID, user_id: UUID, *, actor_id: UUID | None, action: str = "removed_from_organization",
 ) -> None:
     """Removes a user's membership of one organisation and commits; the account itself is untouched.
 
     Deletes every direct project role and project-group membership across the organisation's projects, every
-    membership of its org groups, the user's subscriptions and favourites on its projects, and finally their
-    organisation roles. Locks the organisation, then its projects before the sole-manager check, so two
+    membership of its org groups, every group manager entry naming the user, the user's subscriptions and favourites on
+    its projects, and finally their organisation roles. Locks the organisation, then its projects before the sole-manager check, so two
     concurrent removals cannot each count the other as the remaining manager.
 
     Args:
@@ -181,7 +226,7 @@ def remove_member_from_organization(
     if not get_effective_org_roles(db, user_id, organization_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "User not found in this organisation.")
 
-    projects = db.scalars(select(Project).where(Project.organization_id == organization_id)).all()
+    projects = db.scalars(select(Project).where(Project.organization_id == organization_id).order_by(Project.name, Project.id)).all()
     blocking_projects = sole_managed_projects(db, user_id, projects)
     if blocking_projects:
         raise HTTPException(
@@ -196,18 +241,13 @@ def remove_member_from_organization(
                 UserProjectRole.user_id == user_id, UserProjectRole.project_id.in_(project_ids)
             )
         )
-        db.execute(
-            delete(ProjectGroupMember).where(
-                ProjectGroupMember.user_id == user_id,
-                ProjectGroupMember.project_group_id.in_(select(ProjectGroup.id).where(ProjectGroup.project_id.in_(project_ids))),
-            )
+        remove_user_from_project_groups(
+            db, user_id, project_ids, actor_id=actor_id, source=GroupSource.ORGANISATION_MEMBERSHIP,
         )
-    db.execute(
-        delete(OrgGroupMember).where(
-            OrgGroupMember.user_id == user_id,
-            OrgGroupMember.org_group_id.in_(select(OrgGroup.id).where(OrgGroup.organization_id == organization_id)),
-        )
+    remove_user_from_organization_groups(
+        db, user_id, organization_id, actor_id=actor_id, source=GroupSource.ORGANISATION_MEMBERSHIP,
     )
+    remove_manager_entries_for_user(db, user_id, organization_id, actor_id=actor_id)
     engagement.remove_subscriptions_and_favorites_for_projects(db, user_id, project_ids)
     db.execute(
         delete(UserOrgRole).where(UserOrgRole.user_id == user_id, UserOrgRole.organization_id == organization_id)

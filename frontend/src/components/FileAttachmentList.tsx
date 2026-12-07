@@ -80,7 +80,7 @@ export function FileAttachmentList({
             )}
             {onRemove && !disabled && (
               <button
-                className="btn btn-danger"
+                className="btn btn-sm btn-icon btn-danger"
                 title={`Remove ${f.filename}`}
                 aria-label={`Remove ${f.filename}`}
                 onClick={() => onRemove(f.id)}

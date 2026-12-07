@@ -842,7 +842,7 @@ export const ShowsAndFiltersByGoverningPhase: Story = {
   beforeEach: () => mockRequirementsListApis("manager"),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const select = await canvas.findByRole("combobox", { name: "Phase" });
+    const select = await canvas.findByRole("combobox", { name: "Stage status" });
     await expect(within(select).getByRole("option", { name: "Review" })).toBeInTheDocument();
     await userEvent.selectOptions(select, "Review");
     await waitFor(() => expect(api.getPage).toHaveBeenCalledWith(expect.stringContaining("phase=Review")));

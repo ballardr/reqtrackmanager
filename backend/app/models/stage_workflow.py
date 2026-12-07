@@ -35,6 +35,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.lookup_cache import RequestCached
 from app.models.base import TimestampMixin, UUIDPKMixin, str_enum
 from app.models.enums import StagePhaseKind
 from app.models.principal import principal_check_constraint, principal_id_column, principal_type_column
@@ -43,7 +44,7 @@ from app.models.principal import principal_check_constraint, principal_id_column
 MAX_WORKFLOW_NAME_LENGTH = 100
 
 
-class StageWorkflow(UUIDPKMixin, TimestampMixin, Base):
+class StageWorkflow(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A named workflow; organisation tier when `project_id` is NULL.
 
     Attributes:
@@ -65,7 +66,7 @@ class StageWorkflow(UUIDPKMixin, TimestampMixin, Base):
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
 
 
-class StageWorkflowPhase(UUIDPKMixin, Base):
+class StageWorkflowPhase(UUIDPKMixin, RequestCached, Base):
     """One phase of a workflow; the lowest `sort_order` is the starting phase."""
 
     __tablename__ = "stage_workflow_phases"

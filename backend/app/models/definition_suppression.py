@@ -26,9 +26,10 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.lookup_cache import RequestCached
 
 
-class ProjectDefinitionSuppression(Base):
+class ProjectDefinitionSuppression(RequestCached, Base):
     """One organisation default hidden in one project.
 
     Attributes:

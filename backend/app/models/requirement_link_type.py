@@ -16,11 +16,12 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+from app.lookup_cache import RequestCached
 from app.models.base import TimestampMixin, UUIDPKMixin, str_enum
 from app.models.enums import LinkFlow, LinkNestingScope
 
 
-class RequirementLinkTypeDefinition(UUIDPKMixin, TimestampMixin, Base):
+class RequirementLinkTypeDefinition(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """Org-definable, bidirectional relationship type between requirements.
 
     Stores both directional display names so a link renders correctly from
@@ -100,7 +101,7 @@ class RequirementLinkTypeDefinition(UUIDPKMixin, TimestampMixin, Base):
     )
 
 
-class ArtefactTypeLinkRule(UUIDPKMixin, TimestampMixin, Base):
+class ArtefactTypeLinkRule(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """The closed list of link types an artefact type may use ("a Requirement
     may only be linked with *Derives from* and *Implements*"), the other half
     of the restriction a link type states about the artefact types it joins.
@@ -147,7 +148,7 @@ class ArtefactTypeLinkRule(UUIDPKMixin, TimestampMixin, Base):
     )
 
 
-class ArtefactTypeLinkRuleEntry(Base):
+class ArtefactTypeLinkRuleEntry(RequestCached, Base):
     """One permitted link type within an `ArtefactTypeLinkRule`."""
 
     __tablename__ = "artefact_type_link_rule_entries"
@@ -161,7 +162,7 @@ class ArtefactTypeLinkRuleEntry(Base):
     )
 
 
-class ProjectLinkTypeVisibility(Base):
+class ProjectLinkTypeVisibility(RequestCached, Base):
     """A project's decision to hide (or re-show) a link type it can reach.
 
     One row per `(project, link type)`. The nearest row up the project chain

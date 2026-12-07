@@ -13,11 +13,15 @@
  * and be chosen by the person (`optional`, `defaultHidden`: see `useOptionalColumns`, which filters the columns
  * before they reach this table). Below 720px the rows stack as cards and each cell after the first is captioned with its
  * column's text label (`data-label`), since the header row is hidden. `rowAccent` draws the record type's accent stripe on each row. `alignTop` starts
- * every cell at the top of its row, for a table whose cells hold several lines each. Excluded: a search box (`FilterPanel`'s own), `.side-grid` wrapping, an add slot and
+ * every cell at the top of its row, for a table whose cells hold several lines each. `fixedWidth` gives a column of controls
+ * one width on every row. A column with a `tier` makes the rows two lines high (`directoryLines`): outer cells span both
+ * lines, tiered ones sit in pairs, a column drawn `under` another shares that column's cell and has no heading, the header
+ * mirrors the rest, and each record is one `<tbody>`; such a table also stacks as cards when its own room is under 49rem (36rem with `compactLines`). `stackedSort` offers Sort by and Order fields above the table while its rows are
+ * stacked and the header is hidden. Excluded: a search box (`FilterPanel`'s own), `.side-grid` wrapping, an add slot and
  * any fetch or mutate logic.
  */
-import { useEffect, useRef } from "react";
-import type { JSX, ReactNode } from "react";
+import { Fragment, useEffect, useId, useRef } from "react";
+import type { CSSProperties, JSX, ReactNode } from "react";
 import { Link } from "react-router-dom";
 
 import type { RecordReferencesApi } from "../api/externalReferences";
@@ -26,11 +30,15 @@ import { useStrings } from "../context/TerminologyContext";
 import { usePagePlacementsByType } from "../hooks/usePagePlacements";
 import { usePageReferencesByType } from "../hooks/usePageReferences";
 
+import { directoryLines, type LineCell } from "./directoryLines";
+import { FieldHelp } from "./FieldHelp";
 import { InlineCheckbox } from "./FormFields";
 import { LoadMoreButton } from "./LoadMoreButton";
 import { ReferencesCell } from "./ReferencesCell";
 import { SortableHeader } from "./SortableHeader";
 import type { SortState } from "./sortState";
+import { StackedSort } from "./StackedSort";
+import { Tooltip } from "./Tooltip";
 
 /** Row selection for a bulk action: a leading column of checkboxes, with a box in the header that selects every row that can be. */
 export interface DirectoryTableSelection<Row> {
@@ -56,16 +64,30 @@ export interface DirectoryColumn<Row> {
    * beside the header text. It is a sibling of the sort button, not inside it,
    * so pressing it never changes the sort. */
   headerAction?: ReactNode;
+  /** What a column that names a term, or whose scope is not evident from its heading, shows: a `(?)` beside the heading,
+   * and beside the column's name above the table while the rows are stacked (`stackedSort`). Needs a text `label`. */
+  help?: string;
   /** A CSS width (`"40%"`) for a column that should take a set share of the table; a column of long text
    * (a record's title) gets the room a short one (a badge) does not need. Applied to a plain header cell, so
    * it has no effect on a `sortable` column. */
   width?: string;
   render: (row: Row) => ReactNode;
+  /** A width the column always has (a CSS length such as `"14rem"`), whatever its cells hold, from 721px up (the
+   * stacked cards below take the width they are given): a column of controls (an actions column) or of selects
+   * repeated down the rows, so each row's control is in the same place and the same size. */
+  fixedWidth?: string;
   /** A floor width (a CSS length such as `"12rem"`) the column never shrinks below: the Name column's. The cell stays
    * at the left edge when the table scrolls sideways, so it needs a first column. */
   minWidth?: string;
+  /** Places the column on one line of a two-line row. Columns with the same `slot` share a table column, one `upper` and
+   * one `lower`; slots are ordered by number. A column without a `tier` spans both lines. */
+  tier?: { slot: number; line: "upper" | "lower" };
+  /** The key of an outer column in whose cell this column's values are drawn, on the lower line, with no heading and so
+   * no header sort or help of its own. For a few short marks that belong beside a name and explain themselves (a badge with
+   * a tooltip). A `render` of `null` draws nothing. */
+  under?: string;
   /** Drops the column while the table has less than 40rem of room (stacked cards below 720px keep every column), so
-   * the columns that matter keep theirs. */
+   * the columns that matter keep theirs. Ignored on a column with a `tier`. */
   hideBelow?: boolean;
   /** The person can show or hide this column (`useOptionalColumns`); a column that is not optional is always drawn. */
   optional?: boolean;
@@ -75,10 +97,18 @@ export interface DirectoryColumn<Row> {
   chooserLabel?: string;
 }
 
-/** The class and inline style a column's header and body cells share (floor width, narrow-width drop). */
-function cellProps<Row>(column: DirectoryColumn<Row>): { className?: string; style?: { minWidth: string } } {
-  const classes = [column.minWidth ? "directory-table-floor" : "", column.hideBelow ? "directory-table-wide" : ""].filter(Boolean).join(" ");
-  return { className: classes || undefined, style: column.minWidth ? { minWidth: column.minWidth } : undefined };
+/** The class and inline style a column's header and body cells share (floor width, fixed width, narrow-width drop and,
+ * in a two-line table, whether the column stands outside the two lines). */
+function cellProps<Row>(column: DirectoryColumn<Row>, outer = false): { className?: string; style?: CSSProperties } {
+  const classes = [
+    outer ? "directory-table-outer" : "",
+    column.minWidth ? "directory-table-floor" : "", column.hideBelow && !column.tier ? "directory-table-wide" : "",
+    column.fixedWidth ? "directory-table-fixed" : "",
+  ].filter(Boolean).join(" ");
+  const style: Record<string, string> = {};
+  if (column.minWidth) style.minWidth = column.minWidth;
+  if (column.fixedWidth) style["--column-width"] = column.fixedWidth;
+  return { className: classes || undefined, style: Object.keys(style).length > 0 ? (style as CSSProperties) : undefined };
 }
 
 /** The row ids on the page grouped by record type, for the Components column's read (one type unless the list mixes several). */
@@ -110,11 +140,14 @@ export function DirectoryTable<Row>({
   onLoadMore,
   onRowClick,
   rowHref,
+  rowNotOpenableReason,
   emptyState,
   placements,
   selection,
   rowAccent,
   alignTop = false,
+  compactLines = false,
+  stackedSort,
 }: {
   /** Accessible name for the `<table>` itself. */
   ariaLabel: string;
@@ -141,6 +174,9 @@ export function DirectoryTable<Row>({
   /** Makes the first column's cell a `<Link>` to this href, for a bookmarkable, deep-linkable row. Takes priority
    * over `onRowClick`. */
   rowHref?: (row: Row) => string;
+  /** For a row that cannot be opened although others can: the reason, shown as a tooltip on its name, which is drawn as
+   * plain text instead of a link or button. Return `undefined` for a row that opens. */
+  rowNotOpenableReason?: (row: Row) => string | undefined;
   /** Shown instead of the table when `rows` is empty. The caller decides
    * "nothing here yet" vs. "no results match this search/filter" copy —
    * only it knows whether a filter is currently active. */
@@ -165,6 +201,21 @@ export function DirectoryTable<Row>({
   rowAccent?: string;
   /** Starts every cell at the top of its row (default: centred), where cells of a row differ in height by design. */
   alignTop?: boolean;
+  /** For a two-line table whose fields are short (a role picker, a status, a date): its lines stack as cards under 36rem of
+   * its own room instead of 49rem, so a table in a panel beside a navigation menu keeps its columns. */
+  compactLines?: boolean;
+  /** For a table whose list has no Sort by field of its own: Sort by and Order fields shown only while the rows are
+   * stacked as cards, over the same `sort`. */
+  stackedSort?: {
+    /** Called with the chosen sort, `null` for the list's own order. */
+    onChange: (next: SortState | null) => void;
+    /** What the list's own order is called ("Project order"). */
+    defaultLabel: string;
+    /** The help line describing that order. */
+    defaultHelp: string;
+    /** Every column the list can draw, so a column hidden by the chooser can still be sorted by; default `columns`. */
+    columns?: DirectoryColumn<Row>[];
+  };
 }): JSX.Element {
   const strings = useStrings();
   const placed = usePagePlacementsByType(placements?.projectId, placementIdsByType(rows, placements), placements?.api);
@@ -172,6 +223,7 @@ export function DirectoryTable<Row>({
   const referenced = usePageReferencesByType(placements?.projectId, placementIdsByType(rows, placements), placements?.referencesApi);
   const showReferences = placements !== undefined && rows.some((r) => (referenced[placements.rowId(r)] ?? []).length > 0);
   const selectAll = useRef<HTMLInputElement>(null);
+  const idPrefix = useId();
   const choosable = selection ? rows.filter((r) => selection.selectable?.(r) ?? true) : [];
   const chosen = selection ? choosable.filter((r) => selection.selected.has(rowKey(r))).length : 0;
   // `indeterminate` is a DOM property only, so it is set after render: some, but not all, of the choosable rows are selected.
@@ -182,14 +234,105 @@ export function DirectoryTable<Row>({
     return <>{emptyState}</>;
   }
 
+  const { upper, lower, headerLower } = directoryLines(columns);
+  const tiered = columns.some((c) => c.tier || c.under);
+  const headSpan = headerLower.length > 0 ? 2 : undefined;
+  const span = lower.length > 0 ? 2 : undefined;
+  const headerId = (column: DirectoryColumn<Row>) => (tiered ? `${idPrefix}-${column.key}` : undefined);
+
+  // The identifying columns, those ahead of the two lines, stand level with the middle of their record; a column that
+  // follows them (row controls) stays on the upper line, beside the other controls.
+  const firstTier = columns.findIndex((c) => c.tier);
+  const isOuter = (column: DirectoryColumn<Row>) => tiered && !column.tier && (firstTier < 0 || columns.indexOf(column) < firstTier);
+
+  const headerCell = (column: DirectoryColumn<Row>, spans: boolean) => {
+    const rowSpan = spans ? headSpan : undefined;
+    const shared = cellProps(column, isOuter(column));
+    const help = column.help && typeof column.label === "string" ? <FieldHelp label={column.label} help={column.help} /> : null;
+    const action = help ? <>{column.headerAction}{help}</> : column.headerAction;
+    if (column.sortable && onSort) {
+      return (
+        <SortableHeader
+          key={column.key} id={headerId(column)} rowSpan={rowSpan} label={column.label} sortKey={column.key} sort={sort}
+          onSort={onSort} action={action} namedByLabel={help !== null} {...shared}
+        />
+      );
+    }
+    const nameId = help ? `${idPrefix}-${column.key}-name` : undefined;
+    return (
+      <th
+        key={column.key} id={headerId(column)} rowSpan={rowSpan} aria-labelledby={nameId} {...shared}
+        style={{ ...shared.style, ...(column.width ? { width: column.width } : {}) }}
+      >
+        {action ? <span className="th-with-action"><span id={nameId}>{column.label}</span>{action}</span> : column.label}
+      </th>
+    );
+  };
+
+  const bodyCell = (row: Row, { column, spans, index, under }: LineCell<Row>) => {
+    const content = index === 0 ? renderFirstCell({ row, content: column.render(row), onRowClick, rowHref, notOpenableReason: rowNotOpenableReason?.(row) }) : column.render(row);
+    const below = under?.render(row);
+    return (
+      <td
+        key={column.key} {...cellProps(column, isOuter(column))} rowSpan={spans ? span : undefined}
+        headers={headerId(column)}
+        data-label={index > 0 && typeof column.label === "string" ? column.label : undefined}
+      >
+        {tiered ? <div className="directory-line-field">{content}</div> : content}
+        {below ? <div className="directory-line-field">{below}</div> : null}
+      </td>
+    );
+  };
+
+  const rowProps = {
+    className: rowAccent ? "entity-accent-row" : undefined,
+    style: rowAccent ? ({ ["--entity-accent-color" as string]: rowAccent } as CSSProperties) : undefined,
+  };
+
+  const bodyRows = (row: Row) => (
+    <>
+      <tr {...rowProps}>
+        {selection && (
+          <td rowSpan={span}>
+            {(selection.selectable?.(row) ?? true) && (
+              <InlineCheckbox
+                ariaLabel={selection.label(row)} checked={selection.selected.has(rowKey(row))}
+                onChange={(checked) => {
+                  const next = new Set(selection.selected);
+                  if (checked) next.add(rowKey(row));
+                  else next.delete(rowKey(row));
+                  selection.onChange(next);
+                }}
+              />
+            )}
+          </td>
+        )}
+        {upper.map((cell) => bodyCell(row, cell))}
+        {showPlacements && placements && (
+          <td rowSpan={span}>{placementsText(placed[placements.rowId(row)])}</td>
+        )}
+        {showReferences && placements && (
+          <td rowSpan={span}><ReferencesCell references={referenced[placements.rowId(row)]} /></td>
+        )}
+      </tr>
+      {lower.length > 0 && <tr {...rowProps}>{lower.map((cell) => bodyCell(row, cell))}</tr>}
+    </>
+  );
+
   return (
-    <div className="stack">
-      <div className={columns.some((c) => c.hideBelow) ? "directory-table-scroll--responsive" : undefined} style={{ overflowX: "auto" }}>
-        <table aria-label={ariaLabel} className={alignTop ? "directory-table--top" : undefined}>
+    <div className={tiered ? `stack directory-lines-room${compactLines ? " directory-lines-room--compact" : ""}` : "stack"}>
+      {stackedSort && onSort && (
+        <StackedSort
+          columns={stackedSort.columns ?? columns} explained={columns.filter((c) => !c.under)} sort={sort} onChange={stackedSort.onChange}
+          defaultLabel={stackedSort.defaultLabel} defaultHelp={stackedSort.defaultHelp}
+        />
+      )}
+      <div className={columns.some((c) => c.hideBelow && !c.tier) ? "directory-table-scroll--responsive" : undefined} style={{ overflowX: "auto" }}>
+        <table aria-label={ariaLabel} className={[alignTop || tiered ? "directory-table--top" : "", tiered ? "directory-table--lines" : "", tiered && compactLines ? "directory-table--compact" : ""].filter(Boolean).join(" ") || undefined}>
           <thead>
             <tr>
               {selection && (
-                <th style={{ width: "2rem" }}>
+                <th style={{ width: "2rem" }} rowSpan={headSpan}>
                   <input
                     ref={selectAll} type="checkbox" aria-label={selection.allLabel ?? "Select all rows"}
                     checked={choosable.length > 0 && chosen === choosable.length} disabled={choosable.length === 0}
@@ -201,61 +344,21 @@ export function DirectoryTable<Row>({
                   />
                 </th>
               )}
-              {columns.map((column) =>
-                column.sortable && onSort ? (
-                  <SortableHeader key={column.key} label={column.label} sortKey={column.key} sort={sort} onSort={onSort} action={column.headerAction} {...cellProps(column)} />
-                ) : (
-                  <th key={column.key} {...cellProps(column)} style={{ ...cellProps(column).style, ...(column.width ? { width: column.width } : {}) }}>
-                    {column.headerAction ? <span className="th-with-action">{column.label}{column.headerAction}</span> : column.label}
-                  </th>
-                )
-              )}
+              {upper.map((cell) => headerCell(cell.column, cell.spans))}
               {showPlacements && (placements?.sortKeys?.places && onSort
-                ? <SortableHeader label={strings.placements.label} sortKey={placements.sortKeys.places} sort={sort} onSort={onSort} />
-                : <th>{strings.placements.label}</th>)}
+                ? <SortableHeader rowSpan={headSpan} label={strings.placements.label} sortKey={placements.sortKeys.places} sort={sort} onSort={onSort} />
+                : <th rowSpan={headSpan}>{strings.placements.label}</th>)}
               {showReferences && (placements?.sortKeys?.references && onSort
-                ? <SortableHeader label={strings.references.column} sortKey={placements.sortKeys.references} sort={sort} onSort={onSort} />
-                : <th>{strings.references.column}</th>)}
+                ? <SortableHeader rowSpan={headSpan} label={strings.references.column} sortKey={placements.sortKeys.references} sort={sort} onSort={onSort} />
+                : <th rowSpan={headSpan}>{strings.references.column}</th>)}
             </tr>
+            {headerLower.length > 0 && <tr>{headerLower.map((column) => headerCell(column, false))}</tr>}
           </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr
-                key={rowKey(row)}
-                className={rowAccent ? "entity-accent-row" : undefined}
-                style={rowAccent ? { ["--entity-accent-color" as string]: rowAccent } : undefined}
-              >
-                {selection && (
-                  <td>
-                    {(selection.selectable?.(row) ?? true) && (
-                      <InlineCheckbox
-                        ariaLabel={selection.label(row)} checked={selection.selected.has(rowKey(row))}
-                        onChange={(checked) => {
-                          const next = new Set(selection.selected);
-                          if (checked) next.add(rowKey(row));
-                          else next.delete(rowKey(row));
-                          selection.onChange(next);
-                        }}
-                      />
-                    )}
-                  </td>
-                )}
-                {columns.map((column, index) => (
-                  <td key={column.key} {...cellProps(column)} data-label={index > 0 && typeof column.label === "string" ? column.label : undefined}>
-                    {index === 0
-                      ? renderFirstCell({ row, content: column.render(row), onRowClick, rowHref })
-                      : column.render(row)}
-                  </td>
-                ))}
-                {showPlacements && placements && (
-                  <td>{placementsText(placed[placements.rowId(row)])}</td>
-                )}
-                {showReferences && placements && (
-                  <td><ReferencesCell references={referenced[placements.rowId(row)]} /></td>
-                )}
-              </tr>
-            ))}
-          </tbody>
+          {tiered ? (
+            rows.map((row) => <tbody key={rowKey(row)}>{bodyRows(row)}</tbody>)
+          ) : (
+            <tbody>{rows.map((row) => <Fragment key={rowKey(row)}>{bodyRows(row)}</Fragment>)}</tbody>
+          )}
         </table>
       </div>
       {total !== undefined && onLoadMore && <LoadMoreButton loaded={rows.length} total={total} onClick={onLoadMore} />}
@@ -264,18 +367,28 @@ export function DirectoryTable<Row>({
 }
 
 /** The first column's cell content, optionally wrapped in a `<Link>` or `<button>` (`rowHref` wins). Both use the
- * same `.directory-table-row-trigger` styling, so a navigating row and a panel-opening row look identical. */
+ * same `.directory-table-row-trigger` styling, so a navigating row and a panel-opening row look identical; a row with a
+ * not-openable reason is plain text with the reason as a tooltip. */
 function renderFirstCell<Row>({
   row,
   content,
   onRowClick,
   rowHref,
+  notOpenableReason,
 }: {
   row: Row;
   content: ReactNode;
   onRowClick: ((row: Row) => void) | undefined;
   rowHref: ((row: Row) => string) | undefined;
+  notOpenableReason: string | undefined;
 }): ReactNode {
+  if (notOpenableReason && (rowHref || onRowClick)) {
+    return (
+      <Tooltip label={notOpenableReason} wrap style={{ display: "block", minWidth: 0 }}>
+        <span className="directory-table-row-static" tabIndex={0}>{content}</span>
+      </Tooltip>
+    );
+  }
   if (rowHref) {
     return (
       <Link to={rowHref(row)} className="directory-table-row-trigger">

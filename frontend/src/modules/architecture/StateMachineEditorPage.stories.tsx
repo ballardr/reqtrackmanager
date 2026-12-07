@@ -7,14 +7,16 @@ import { currentLifecycleStep } from "../../testing/lifecycleTrack";
 import { chooseRecordAction, recordActionNames } from "../../testing/recordActions";
 import { buttonHeightViolations } from "../../testing/buttonHeights";
 import { expectContainerFits } from "../../testing/containerFits";
+import { centreOf, drawFrom, handleOf, settled } from "../../testing/graphDrawing";
 import { expectLabelInName } from "../../testing/labelInName";
 import { buildComment, buildPin } from "../../testing/recordCommentsFake";
 import { buildUser, withAuth, withRouter, withThemeProvider, withToast } from "../../testing/storybook-helpers";
 import {
-  buildElement, buildLeader, buildNote, buildState, buildStateMachine, buildStateMachineModel, buildTransition, captureDownloads, nextDownload, mockArchitectureReads, PROJECT_ID,
+  buildDiagramText, buildDiagramTextPreview, buildElement, buildLeader, buildNote, buildState, buildStateMachine, buildStateMachineModel, buildTransition, captureDownloads, nextDownload, mockArchitectureReads, PROJECT_ID,
 } from "./architectureFixtures";
 import { StateMachineEditorPage } from "./StateMachineEditorPage";
 import { chooseMenuRow } from "../../testing/menuTree";
+import { expectTextRows } from "../../testing/menuRows";
 
 const BASE = `/api/v1/projects/${PROJECT_ID}/modules/architecture`;
 const MACHINE = `${BASE}/state-machine-diagrams/smd-1`;
@@ -48,8 +50,13 @@ async function select(canvas: ReturnType<typeof within>, name: string) {
 }
 
 /** Chooses an editor tab (the Drawing tab is the default). */
-async function openTab(canvas: ReturnType<typeof within>, name: "Drawing" | "Outline" | "Comments" | "Configuration") {
+async function openTab(canvas: ReturnType<typeof within>, name: "Drawing" | "Outline" | "Text" | "Configuration") {
   await userEvent.click(await canvas.findByRole("tab", { name }));
+}
+
+/** Chooses the Selection card's Comments tab (its name carries the count of comments). */
+async function openCommentsTab(canvas: ReturnType<typeof within>) {
+  await userEvent.click(await canvas.findByRole("tab", { name: /^Comments/ }));
 }
 
 /** Opens the "Add to diagram" menu and chooses an entry (the menu is a popover outside the story's canvas). */
@@ -904,10 +911,33 @@ export const CommentsAreAnchoredToAStateAndNameIt: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await openTab(canvas, "Comments");
+    await openCommentsTab(canvas);
     await expect(await canvas.findByText("Why idle first?")).toBeInTheDocument();
     await expect(canvas.getByText("On STE-001 Idle")).toBeInTheDocument();
     await expect(canvas.getByText("On STE-001 → STE-002")).toBeInTheDocument();
+  },
+};
+
+/** The comments are a tab of the Selection card, with their count, and selecting a state returns the card to its properties. */
+export const CommentsAreATabOfTheSelectionCard: Story = {
+  beforeEach: () => {
+    mockArchitectureReads({
+      comments: {
+        pins: [buildPin({ id: "p-1", anchor_kind: "node", anchor_key: "ste-1" })],
+        comments: [buildComment({ id: "c-1", pin_id: "p-1", body: "Why idle first?" })],
+      },
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText("Idle, node");
+    await expect(canvas.queryByRole("tab", { name: "Comments" })).toBeNull();
+    const card = within(await canvas.findByRole("region", { name: "Selection" }));
+    await userEvent.click(await card.findByRole("tab", { name: "Comments (1)" }));
+    await expect(await card.findByText("Why idle first?")).toBeInTheDocument();
+    await select(canvas, "Idle");
+    await expect(card.getByRole("tab", { name: /^Properties/ })).toHaveAttribute("aria-selected", "true");
+    await expect(card.queryByText("Why idle first?")).toBeNull();
   },
 };
 
@@ -1373,5 +1403,200 @@ export const TheSelectionCardFitsAtEveryWidthAndNeverOutgrowsTheDrawing: Story =
       const drawing = canvasElement.querySelector<HTMLElement>(".react-flow");
       await expect(transitionCard.getBoundingClientRect().height).toBeLessThanOrEqual(drawing!.getBoundingClientRect().height + 1);
     }
+  },
+};
+
+/** The transitions of the last drawing save, or undefined when none was sent. */
+const savedTransitions = () => {
+  const call = (api.put as unknown as { mock: { calls: [string, { transitions?: { id: string }[] }][] } }).mock.calls.find(([path]) => path.endsWith("/layout"));
+  return call?.[1].transitions;
+};
+
+/** A transition drawn from one attach point to another keeps both ends: it is added and its drawing stored at once, leaving nothing unsaved. */
+export const ATransitionDrawnBetweenAttachPointsKeepsBothEnds: Story = {
+  beforeEach: () => { mockAddingTransitions(); spyOn(api, "put").mockResolvedValue(buildStateMachine({ version: 6 }) as never); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const idle = await canvas.findByLabelText("Idle, node");
+    const running = await canvas.findByLabelText("Running, node");
+    await settled(canvasElement);
+    const end = handleOf(running, "left");
+    await drawFrom(canvasElement, idle, "bottom", centreOf(end), end);
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${MACHINE}/transitions`, expect.objectContaining({ source_state_id: "ste-1", target_state_id: "ste-2" })));
+    await waitFor(() => expect(savedTransitions()).toEqual(expect.arrayContaining([expect.objectContaining({ id: "trn-9", source_point: "bottom", target_point: "left" })])));
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Save diagram" })).toBeDisabled());
+  },
+};
+
+/** A transition released on another state's body keeps the end it was drawn from; the end on the body stays automatic. */
+export const ATransitionReleasedOnAStateBodyLeavesThatEndAutomatic: Story = {
+  beforeEach: () => { mockAddingTransitions(); spyOn(api, "put").mockResolvedValue(buildStateMachine({ version: 6 }) as never); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const idle = await canvas.findByLabelText("Idle, node");
+    const running = await canvas.findByLabelText("Running, node");
+    await settled(canvasElement);
+    await drawFrom(canvasElement, idle, "bottom", centreOf(running), running);
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${MACHINE}/transitions`, expect.objectContaining({ source_state_id: "ste-1", target_state_id: "ste-2" })));
+    await waitFor(() => expect(savedTransitions()).toEqual(expect.arrayContaining([expect.objectContaining({ id: "trn-9", source_point: "bottom", target_point: null })])));
+  },
+};
+
+/** A loop drawn on a state stores no ends: the loop's slot rule places it. */
+export const ALoopDrawnOnAStateStoresNoEnds: Story = {
+  beforeEach: () => { mockAddingTransitions(); spyOn(api, "put").mockResolvedValue(buildStateMachine({ version: 6 }) as never); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const running = await canvas.findByLabelText("Running, node");
+    await settled(canvasElement);
+    const end = handleOf(running, "bottom");
+    await drawFrom(canvasElement, running, "top", centreOf(end), end);
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${MACHINE}/transitions`, expect.objectContaining({ source_state_id: "ste-2", target_state_id: "ste-2" })));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await expect(savedTransitions()).toBeUndefined();
+  },
+};
+
+
+/** The box's top-left corner on the screen. */
+const cornerOf = (el: Element) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top }; };
+
+/** Auto arrange, top to bottom, stacks Idle above Running as one undo step; Undo returns to the saved layout. */
+export const AutoArrangeIsOneUndoStep: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const idle = await canvas.findByLabelText("Idle, node");
+    const running = await canvas.findByLabelText("Running, node");
+    await settled(canvasElement);
+    await expect(Math.abs(cornerOf(running).y - cornerOf(idle).y)).toBeLessThan(2);
+    await userEvent.click(canvas.getByRole("button", { name: "Auto arrange" }));
+    const menu = await within(document.body).findByRole("menu", { name: "Auto arrange direction" });
+    await expectTextRows(menu, 2);
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Top to bottom" }));
+    await expect(within(document.body).queryByRole("dialog")).not.toBeInTheDocument();
+    await waitFor(() => expect(cornerOf(running).y).toBeGreaterThan(cornerOf(idle).y + 40));
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Save diagram" })).toBeEnabled());
+    await userEvent.click(canvas.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(Math.abs(cornerOf(running).y - cornerOf(idle).y)).toBeLessThan(2));
+    await expect(canvas.getByRole("button", { name: "Save diagram" })).toBeDisabled();
+  },
+};
+
+/** A transition with a chosen attach point asks before Auto arrange returns it to Automatic, and the save sends it cleared. */
+export const AutoArrangeAsksBeforeDiscardingARoute: Story = {
+  beforeEach: () => {
+    const base = buildStateMachineModel();
+    mockArchitectureReads({
+      elements: [buildElement()],
+      stateMachineModel: { ...base, transitions: base.transitions.map((t) => (t.id === "trn-1" ? { ...t, source_point: "bottom" as const } : t)) },
+    });
+    spyOn(api, "put").mockResolvedValue(buildStateMachine({ version: 6 }) as never);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText("Idle, node");
+    await userEvent.click(canvas.getByRole("button", { name: "Auto arrange" }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Left to right" }));
+    const dialog = await within(document.body).findByRole("dialog", { name: "Arrange automatically?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Arrange" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save diagram" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(
+      `${MACHINE}/layout`,
+      expect.objectContaining({ transitions: expect.arrayContaining([expect.objectContaining({ id: "trn-1", source_point: null, target_point: null, points: [] })]) }),
+    ));
+  },
+};
+
+
+/** The Text tab holds the stored text instead of the drawing, and shows no drawing toolbar. */
+export const TheTextTabShowsTheStoredTextInsteadOfTheDrawing: Story = {
+  beforeEach: () => { mockArchitectureReads({ elements: [buildElement()], diagramText: buildDiagramText({ kind: "state", text: '@diagram state\n+start [initial]\nSTE-001 "Idle"\n' }) }); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText("Idle, node");
+    await openTab(canvas, "Text");
+    await expect(await canvas.findByRole("textbox", { name: "Diagram text" })).toHaveValue('@diagram state\n+start [initial]\nSTE-001 "Idle"\n');
+    await expect(canvas.queryByRole("button", { name: "Save diagram" })).toBeNull();
+  },
+};
+
+/** Opening the Text tab with unsaved drawing changes asks first; Cancel stays on the drawing and keeps the changes. */
+export const OpeningTheTextTabWithUnsavedChangesAsksFirst: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await select(canvas, "Idle");
+    await userEvent.keyboard("{ArrowRight}");
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Save diagram" })).toBeEnabled());
+    await openTab(canvas, "Text");
+    const dialog = await within(document.body).findByRole("dialog", { name: "Unsaved drawing changes" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+    await expect(canvas.queryByRole("textbox", { name: "Diagram text" })).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Save diagram" })).toBeEnabled();
+  },
+};
+
+/** Save drawing stores the layout and then opens the Text tab. */
+export const SavingTheDrawingOpensTheTextTab: Story = {
+  beforeEach: () => { spyOn(api, "put").mockResolvedValue(buildStateMachine({ version: 9 }) as never); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await select(canvas, "Idle");
+    await userEvent.keyboard("{ArrowRight}");
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Save diagram" })).toBeEnabled());
+    await openTab(canvas, "Text");
+    await userEvent.click(await within(document.body).findByRole("button", { name: "Save drawing" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(expect.stringContaining("/layout"), expect.anything()));
+    await expect(await canvas.findByRole("textbox", { name: "Diagram text" })).toBeInTheDocument();
+  },
+};
+
+/** Discard changes drops the unsaved drawing and opens the Text tab without storing anything. */
+export const DiscardingTheDrawingOpensTheTextTab: Story = {
+  beforeEach: () => { spyOn(api, "put").mockResolvedValue(buildStateMachine({ version: 9 }) as never); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await select(canvas, "Idle");
+    await userEvent.keyboard("{ArrowRight}");
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Save diagram" })).toBeEnabled());
+    await openTab(canvas, "Text");
+    await userEvent.click(await within(document.body).findByRole("button", { name: "Discard changes" }));
+    await expect(await canvas.findByRole("textbox", { name: "Diagram text" })).toBeInTheDocument();
+    await expect(api.put).not.toHaveBeenCalled();
+    await openTab(canvas, "Drawing");
+    await expect(await canvas.findByRole("button", { name: "Save diagram" })).toBeDisabled();
+  },
+};
+
+/** Text typed in the tab is kept when the person looks at another tab and comes back. */
+export const TheTypedTextSurvivesAChangeOfTab: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText("Idle, node");
+    await openTab(canvas, "Text");
+    await userEvent.type(await canvas.findByRole("textbox", { name: "Diagram text" }), "# note");
+    await openTab(canvas, "Outline");
+    await openTab(canvas, "Text");
+    await expect((await canvas.findByRole("textbox", { name: "Diagram text" }) as HTMLTextAreaElement).value).toContain("# note");
+  },
+};
+
+/** Applying a text reads the diagram again, so the drawing shows what was stored. */
+export const ApplyingATextReadsTheDiagramAgain: Story = {
+  beforeEach: () => {
+    spyOn(api, "post").mockImplementation(async (path: string) => {
+      if (path.endsWith("/text/preview")) return buildDiagramTextPreview({ kind: "state" }) as never;
+      return { version: 9, kind: "state", changes: [], counts: { "create:element": 1 }, text: '@diagram state\n+start [initial]\nSTE-001 "Idle"\n' } as never;
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText("Idle, node");
+    await openTab(canvas, "Text");
+    await userEvent.click(await canvas.findByRole("button", { name: "Preview changes" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Apply" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(expect.stringContaining("/text/apply"), expect.objectContaining({ confirm_removals: false })));
+    const reads = (api.get as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter(([path]) => String(path).endsWith("/state-machine-diagrams/smd-1/model"));
+    await expect(reads.length).toBeGreaterThan(1);
   },
 };

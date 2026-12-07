@@ -61,14 +61,14 @@ export function PortList({
         <span key="port-extra" className="row" style={{ gap: "var(--space-2)" }}>
           <Tooltip label={ARCHITECTURE_HELP.portDirection} wrap>
             <InlineSelect<PortDirection>
-              ariaLabel={`Direction of ${port.name}`} value={port.direction} placeholder={null} autoWidth
+              ariaLabel={`Direction of ${port.name}`} value={port.direction} placeholder={null} fixedWidth="7rem"
               options={labelOptions(PORT_DIRECTION_LABEL)}
               onChange={(next) => void onChange(port.id, { direction: next })}
             />
           </Tooltip>
           <Tooltip label={ARCHITECTURE_HELP.portConnectionType} wrap>
             <InlineSelect
-              ariaLabel={`Connection type of ${port.name}`} value={port.connection_type_id ?? ""} placeholder="Any type" autoWidth
+              ariaLabel={`Connection type of ${port.name}`} value={port.connection_type_id ?? ""} placeholder="Any type" fixedWidth="11rem"
               options={pathOptions(connectionTypes)}
               onChange={(next) => void onChange(port.id, { connection_type_id: next || null })}
             />

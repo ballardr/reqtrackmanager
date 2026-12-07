@@ -23,10 +23,11 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.lookup_cache import RequestCached
 from app.models.base import TimestampMixin
 
 
-class ServerRecordSensitivityDefault(TimestampMixin, Base):
+class ServerRecordSensitivityDefault(TimestampMixin, RequestCached, Base):
     """The deployment-wide decision for one sensitivity tag.
 
     Attributes:
@@ -42,7 +43,7 @@ class ServerRecordSensitivityDefault(TimestampMixin, Base):
     updated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
 
 
-class OrganizationRecordSensitivityOverride(TimestampMixin, Base):
+class OrganizationRecordSensitivityOverride(TimestampMixin, RequestCached, Base):
     """One organisation's decision for one sensitivity tag, overriding the server default.
 
     Attributes:

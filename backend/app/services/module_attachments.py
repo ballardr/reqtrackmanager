@@ -89,7 +89,7 @@ def comments_out(db: Session, comments: Sequence[Any], *, out: Any, fk: str, fil
     attachments: dict[uuid.UUID, list[FileAsset]] = {}
     for comment_id, asset in db.execute(
         select(file_model.comment_id, FileAsset).join(FileAsset, file_model.file_id == FileAsset.id)
-        .where(file_model.comment_id.in_(ids))
+        .where(file_model.comment_id.in_(ids)).order_by(FileAsset.created_at, FileAsset.id)
     ).all():
         attachments.setdefault(comment_id, []).append(asset)
     return [
@@ -224,7 +224,7 @@ def list_files(db: Session, kit: AttachmentKit, artefact: Any) -> list[FileAsset
     """Files directly attached to an artefact."""
     return list(db.scalars(
         select(FileAsset).join(kit.file_model, kit.file_model.file_id == FileAsset.id)
-        .where(getattr(kit.file_model, kit.fk) == artefact.id)
+        .where(getattr(kit.file_model, kit.fk) == artefact.id).order_by(FileAsset.created_at, FileAsset.id)
     ).all())
 
 

@@ -218,7 +218,11 @@ def test_reviews_are_audited_and_tenant_isolated(client, admin_token):
 
     db = SessionLocal()
     try:
-        events = db.scalars(select(AuditEvent).where(AuditEvent.entity_id == str(risk["id"]), AuditEvent.action == "reviewed")).all()
+        events = db.scalars(
+            select(AuditEvent)
+            .where(AuditEvent.entity_id == str(risk["id"]), AuditEvent.action == "reviewed")
+            .order_by(AuditEvent.created_at, AuditEvent.id)
+        ).all()
     finally:
         db.close()
     assert len(events) == 1 and audit_detail(events[0])["review_id"] == review["id"]
@@ -418,8 +422,11 @@ def test_change_detection_leaves_closed_risks_alone_and_audits_the_flag(client, 
     assert _treatment_status(client, token, project["id"], closed["id"], closed_link)["status"] == "effective"
     db = SessionLocal()
     try:
-        events = db.scalars(select(AuditEvent).where(
-            AuditEvent.entity_id == live["id"], AuditEvent.action == "treatment_needs_reassessment")).all()
+        events = db.scalars(
+            select(AuditEvent)
+            .where(AuditEvent.entity_id == live["id"], AuditEvent.action == "treatment_needs_reassessment")
+            .order_by(AuditEvent.created_at, AuditEvent.id)
+        ).all()
     finally:
         db.close()
     assert len(events) == 1 and audit_detail(events[0])["change"] == "content_changed"

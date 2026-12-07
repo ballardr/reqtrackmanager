@@ -27,6 +27,7 @@ import { toErrorMessage } from "../context/ToastContext";
 import { useRequestSequence } from "../hooks/useRequestSequence";
 import type { ColourContext } from "../utils/reportColours";
 import type { Tree } from "../utils/reportLayoutTree";
+import { TextProblemList } from "./TextProblemList";
 import { AutoGrowTextarea } from "./AutoGrowTextarea";
 import { FormActions } from "./FormActions";
 import { LabeledSelect } from "./LabeledSelect";
@@ -270,13 +271,7 @@ export function ReportSnippetEditorDialog({
                   className="input layout-editor" value={draft} onChange={setDraft} rows={12} maxVisibleLines={EDITOR_MAX_LINES}
                   aria-label={text.textLabel} spellCheck={false}
                 />
-                {textProblems.length > 0 && (
-                  <ul className="layout-problems" aria-label={strings.reportLayouts.problemsTitle(textProblems.length)}>
-                    {textProblems.map((problem, index) => (
-                      <li key={index} style={{ color: "var(--color-danger)" }}>{strings.reportLayouts.problemLine(problem.line, problem.column)}: {problem.message}</li>
-                    ))}
-                  </ul>
-                )}
+                <TextProblemList problems={textProblems} />
               </div>
             )}
             {count === 0 ? <span className="text-muted">{text.needsBlock}</span> : <ReportSnippetCheckSummary check={check} error={checkError} />}

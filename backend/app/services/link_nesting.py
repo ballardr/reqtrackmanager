@@ -309,7 +309,7 @@ def count_cross_links_violating(
     )
     chain_cache: dict[uuid.UUID, list[uuid.UUID]] = {}
     count = 0
-    for link in db.scalars(
+    for link in db.scalars(  # query-order-ok: counts the matching links
         select(ArtefactLink).where(
             ArtefactLink.link_type_id == link_type.id, ArtefactLink.source_project_id.is_not(None)
         )

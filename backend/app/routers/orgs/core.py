@@ -406,7 +406,7 @@ def list_organizations(
             everything = everything.where(Organization.id.in_(allowed_orgs))
         return db.scalars(everything).all()
     org_ids = db.scalars(
-        select(UserOrgRole.organization_id).where(UserOrgRole.user_id == current_user.id)
+        select(UserOrgRole.organization_id).where(UserOrgRole.user_id == current_user.id)  # query-order-ok: only filters the list below
     ).all()
     if allowed_orgs is not None:
         org_ids = [o for o in org_ids if o in allowed_orgs]
@@ -503,5 +503,5 @@ def list_org_projects(
     granting general content access as a side effect of just being able to
     see that the project exists.
     """
-    return db.scalars(select(Project).where(Project.organization_id == organization_id)).all()
+    return db.scalars(select(Project).where(Project.organization_id == organization_id).order_by(Project.name, Project.id)).all()
 

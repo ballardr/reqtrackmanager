@@ -91,7 +91,7 @@ def _assert_name_free(
         ReportPack.organization_id == organization_id,
         ReportPack.project_id.is_(None) if project_id is None else ReportPack.project_id == project_id,
     ]
-    for existing_id, existing_name in db.execute(select(ReportPack.id, ReportPack.name).where(*owner)):
+    for existing_id, existing_name in db.execute(select(ReportPack.id, ReportPack.name).where(*owner)):  # query-order-ok: existence check by name
         if existing_name.casefold() == name.casefold() and existing_id != except_id:
             raise PackNameTakenError(f'A pack called "{name}" already exists here.')
 

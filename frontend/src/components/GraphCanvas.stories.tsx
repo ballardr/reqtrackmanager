@@ -3,6 +3,7 @@ import { Profiler, useRef, useState } from "react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import type { LineShape } from "./graphLinePath";
+import { centreOf, drawFrom, handleOf, settled } from "../testing/graphDrawing";
 import { GRAPH_DROP_MIME, GraphCanvas, type GraphCanvasEdge, type GraphCanvasNode, type GraphCanvasProps, type GraphCanvasSelection } from "./GraphCanvas";
 
 const SYMBOL =
@@ -21,17 +22,6 @@ const EDGES: GraphCanvasEdge[] = [
   { id: "e3", source: "sensor", target: "cloud", label: "Bridged", dashed: true, color: "#b7791f" },
 ];
 
-/** Waits until the opening fit has finished moving the view, so a box's measured place is where it stays. */
-const settled = async (root: HTMLElement) => {
-  const transform = () => (root.querySelector(".react-flow__viewport") as HTMLElement | null)?.style.transform ?? "";
-  let last = "";
-  for (let tries = 0; tries < 40; tries += 1) {
-    const now = transform();
-    if (now !== "" && now === last) return;
-    last = now;
-    await new Promise((resolve) => setTimeout(resolve, 120));
-  }
-};
 /** Hosts the canvas with real state, as a consumer would, and prints what was selected and moved. */
 function Host(props: Partial<GraphCanvasProps>) {
   const [nodes, setNodes] = useState(NODES);
@@ -992,7 +982,10 @@ export const CommentModeReportsWhatAClickLandedOn: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     const report = args.onCanvasPoint as ReturnType<typeof fn>;
-    await userEvent.click(await canvas.findByLabelText("Gateway, node"));
+    const gateway = await canvas.findByLabelText("Gateway, node");
+    // A click before the canvas has initialised and fitted its view is dropped.
+    await settled(canvasElement);
+    await userEvent.click(gateway);
     await waitFor(() => expect(report).toHaveBeenCalledTimes(1));
     expect(report.mock.calls[0][1]).toEqual({ kind: "node", id: "gateway" });
     await userEvent.click(canvasElement.querySelector(".react-flow__pane") as HTMLElement);
@@ -1350,8 +1343,6 @@ const APPROACH_NODES: GraphCanvasNode[] = [
   { id: "b", label: "Bravo", x: 400, y: 0 },
 ];
 
-/** A box's handle by attach point. */
-const handleOf = (node: HTMLElement, point: string) => node.querySelector(`.react-flow__handle[data-handleid="${point}"]`) as HTMLElement;
 /** Whether a handle is drawn: hidden ones keep their size and stay in the page, so only the opacity tells. */
 const drawn = (node: HTMLElement) => getComputedStyle(handleOf(node, "top")).opacity === "1";
 /** Where a pointer a few screen pixels outside the box's left edge, level with its middle, is. */
@@ -1764,25 +1755,6 @@ const DRAW_NODES: GraphCanvasNode[] = [
   { id: "b", label: "Bravo", x: 400, y: 0 },
 ];
 
-/** The centre of an element on the screen. */
-const centreOf = (el: Element) => {
-  const r = el.getBoundingClientRect();
-  return { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
-};
-
-/** Presses a handle of `node`, moves to `to` and releases there. */
-async function drawFrom(root: HTMLElement, node: HTMLElement, point: string, to: { clientX: number; clientY: number }, target?: Element) {
-  const handle = handleOf(node, point);
-  const origin = centreOf(handle);
-  const pane = root.querySelector(".react-flow__pane") as HTMLElement;
-  await userEvent.pointer([
-    { keys: "[MouseLeft>]", target: handle, coords: origin },
-    { target: pane, coords: { clientX: (origin.clientX + to.clientX) / 2, clientY: (origin.clientY + to.clientY) / 2 } },
-    { target: target ?? pane, coords: to },
-    { keys: "[/MouseLeft]", target: target ?? pane, coords: to },
-  ]);
-}
-
 /** A leader line is selectable and reports itself as a leader, under the id the consumer gave it, not as a connection. */
 export const ALeaderIsSelectableAndReportsItselfAsALeader: Story = {
   args: { onSelect: fn() },
@@ -1934,7 +1906,7 @@ export const DrawingFromAnAttachPointOntoEmptyCanvasReportsAPosition: Story = {
   },
 };
 
-/** A line released on another box's attach point is a connect, with the point it started from. */
+/** A line released on another box's attach point is a connect, with the point it started from and the one it ended on. */
 export const DrawingFromAnAttachPointOntoABoxHandleReportsAConnectWithTheStartPoint: Story = {
   args: { onConnectEmpty: fn(), onConnect: fn() },
   render: (args) => (
@@ -1949,8 +1921,27 @@ export const DrawingFromAnAttachPointOntoABoxHandleReportsAConnectWithTheStartPo
     await settled(canvasElement);
     const end = handleOf(bravo, "bottom");
     await drawFrom(canvasElement, note, "top", centreOf(end), end);
-    await waitFor(() => expect(args.onConnect).toHaveBeenCalledWith("note", "b", { sourcePoint: "top" }));
+    await waitFor(() => expect(args.onConnect).toHaveBeenCalledWith("note", "b", { sourcePoint: "top", targetPoint: "bottom" }));
     expect(args.onConnectEmpty).not.toHaveBeenCalled();
+  },
+};
+
+/** A line released on another box's body (away from its attach points) is reported as ending on that box, with the point it started from. */
+export const DrawingFromAnAttachPointOntoABoxBodyReportsThatBox: Story = {
+  args: { onConnectEmpty: fn(), onConnect: fn() },
+  render: (args) => (
+    <GraphCanvas
+      nodes={DRAW_NODES} edges={[]} ariaLabel="Draw to body" showViewToggle={false} attachPointVisibility="always"
+      onConnect={args.onConnect} onConnectEmpty={args.onConnectEmpty}
+    />
+  ),
+  play: async ({ canvasElement, args }) => {
+    const note = await within(canvasElement).findByLabelText("Check with ops, node");
+    const bravo = await within(canvasElement).findByLabelText("Bravo, node");
+    await settled(canvasElement);
+    await drawFrom(canvasElement, note, "top", centreOf(bravo), bravo);
+    await waitFor(() => expect(args.onConnectEmpty).toHaveBeenCalledWith("note", { kind: "node", id: "b" }, { sourcePoint: "top" }));
+    expect(args.onConnect).not.toHaveBeenCalled();
   },
 };
 
@@ -2173,5 +2164,52 @@ export const SeveralLoopsOnOneBoxTakeDifferentCorners: Story = {
     expect(pathOf(canvasElement, "l1")).not.toEqual(pathOf(canvasElement, "l2"));
     expect(within(canvasElement).getByText("first")).toBeTruthy();
     expect(within(canvasElement).getByText("second")).toBeTruthy();
+  },
+};
+
+/** A canvas whose consumer adds a box and widens one, as an editor redraws after a change. */
+function RedrawingHost() {
+  const [nodes, setNodes] = useState(NODES.slice(0, 2));
+  const [selection, setSelection] = useState<GraphCanvasSelection | null>(null);
+  return (
+    <div className="stack">
+      <button type="button" onClick={() => setNodes((current) => [...current, NODES[2]])}>Add box</button>
+      <button type="button" onClick={() => setNodes((current) => current.map((n) => (n.id === "sensor" ? { ...n, width: 220 } : n)))}>Widen Sensor</button>
+      <GraphCanvas nodes={nodes} edges={[EDGES[0]]} ariaLabel="Telemetry system" selected={selection} onSelect={setSelection} showViewToggle={false} />
+    </div>
+  );
+}
+
+/** Redrawing measured boxes (a selection, a box added) hands each back with its size, so nothing is observed again from
+ * inside the measuring and the browser reports no resize loop. */
+export const RedrawingTheCanvasRaisesNoResizeLoop: Story = {
+  render: () => <RedrawingHost />,
+  play: async ({ canvasElement }) => {
+    const refused: string[] = [];
+    const listen = (e: ErrorEvent) => refused.push(e.message);
+    window.addEventListener("error", listen);
+    const canvas = within(canvasElement);
+    const node = await canvas.findByLabelText("Sensor, node");
+    await settled(canvasElement);
+    node.focus();
+    await userEvent.keyboard("{Enter}");
+    await userEvent.click(canvas.getByRole("button", { name: "Add box" }));
+    await canvas.findByLabelText("Cloud service, node");
+    await settled(canvasElement);
+    window.removeEventListener("error", listen);
+    await expect(refused).toEqual([]);
+  },
+};
+
+/** A box that changes size is measured again, so its attach points, and the lines that end at them, follow it. */
+export const AResizedBoxIsMeasuredAgain: Story = {
+  render: () => <RedrawingHost />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText("Sensor, node");
+    await waitFor(() => expect(lineEnds(canvasElement, "e1").length).toBeGreaterThanOrEqual(4));
+    const before = lineEnds(canvasElement, "e1")[0];
+    await userEvent.click(canvas.getByRole("button", { name: "Widen Sensor" }));
+    await waitFor(() => expect(lineEnds(canvasElement, "e1")[0]).toBeCloseTo(before + 60, 0));
   },
 };

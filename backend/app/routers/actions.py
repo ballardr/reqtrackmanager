@@ -396,6 +396,7 @@ def list_action_files(
         select(FileAsset)
         .join(RequirementActionFile, RequirementActionFile.file_id == FileAsset.id)
         .where(RequirementActionFile.action_id == action_id)
+        .order_by(RequirementActionFile.created_at, RequirementActionFile.id)
     ).all()
 
 

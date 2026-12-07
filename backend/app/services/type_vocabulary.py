@@ -193,6 +193,7 @@ class TypeVocabulary:
                 self.project_model.project_id == project_id, self.project_model.org_type_id.is_not(None),
             ))
         }
+        # query-order-ok: each row is copied independently
         for row in db.scalars(select(self.project_model).where(self.project_model.project_id == source_id)):
             copy = passthroughs.get(row.org_type_id) if row.org_type_id is not None else None
             if copy is None:
@@ -243,8 +244,12 @@ class TypeVocabulary:
         project_id = self.configuration_source(db, project_id)
         org_types = db.scalars(
             select(self.org_model).where(self.org_model.organization_id == organization_id, self.org_model.is_active.is_(True))
+            .order_by(self.org_model.sort_order, self.org_model.name, self.org_model.id)
         ).all()
-        rows = db.scalars(select(self.project_model).where(self.project_model.project_id == project_id)).all()
+        rows = db.scalars(
+            select(self.project_model).where(self.project_model.project_id == project_id)
+            .order_by(self.project_model.display_order_override, self.project_model.name_override, self.project_model.id)
+        ).all()
         overrides = {r.org_type_id: r for r in rows if r.org_type_id is not None}
         hidden = definition_suppression.get_suppressed_ids(db, project_id, self.kind)
         effective: list[EffectiveType] = []
@@ -508,6 +513,7 @@ class TypeVocabulary:
             memo[("type_display_name", self.project_model.__name__, org_type_id, project_type_id)] = name
         project_ids = {p for _o, p in refs if p is not None}
         if project_ids:
+            # query-order-ok: fills a memo keyed by id
             for row in db.scalars(select(self.project_model).where(self.project_model.id.in_(project_ids))):
                 memo[("type_is_local", self.project_model.__name__, row.id)] = row.org_type_id is None
 

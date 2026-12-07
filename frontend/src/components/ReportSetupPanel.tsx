@@ -44,7 +44,7 @@ import { ActionMenu, type ActionMenuItem } from "./ActionMenu";
 import { Badge } from "./Badge";
 import { ColumnChooser } from "./ColumnChooser";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { FilterPanel } from "./FilterPanel";
+import { FilteredList, type ActiveFilter } from "./FilteredList";
 import { FilterSelect } from "./FilterSelect";
 import { FolderTreeList, type FolderTreeChecks, type FolderTreeColumn } from "./FolderTreeList";
 import { realFolderIcon } from "./folderTreeIcons";
@@ -391,6 +391,12 @@ export function ReportSetupPanel({
   ];
 
   const set = (patch: Partial<ReportSetupFilter>) => setFilter({ ...filter, ...patch });
+  const typeLabels = { report: text.typeReport, sheet: text.typeSheet, pack: text.typePack };
+  const filterChips: ActiveFilter[] = [
+    ...(filter.type ? [{ key: "type", label: `${text.typeFilter}: ${typeLabels[filter.type]}`, onRemove: () => set({ type: "" }) }] : []),
+    ...(filter.status ? [{ key: "status", label: `${text.statusFilter}: ${filter.status === "moved" ? text.statusMoved : text.statusHidden}`, onRemove: () => set({ status: "" }) }] : []),
+    ...(inProject && filter.source ? [{ key: "source", label: `${text.sourceFilter}: ${filter.source === "own" ? text.sourceOwn : text.sourceShared}`, onRemove: () => set({ source: "" }) }] : []),
+  ];
   const folderLabel = (path: string) => folderLevels(path).slice(-1)[0] ?? path;
 
   return (
@@ -440,34 +446,38 @@ export function ReportSetupPanel({
           <button type="button" className="btn" onClick={() => { setPicking(null); setPicked(new Set()); }}>{copyText.cancelPick}</button>
         </div>
       )}
-      <FilterPanel
-        sectionKey={`reportSetup.${scope.kind}`} layout="top" matching={shown.length} total={rows.length}
+      <FilteredList
+        sectionKey={`reportSetup.${scope.kind}`} matching={shown.length} total={rows.length}
         search={filter.search} onSearchChange={(search) => set({ search })} searchPlaceholder={text.searchPlaceholder} searchAriaLabel={text.searchLabel}
-      >
-        <FilterSelect
-          label={text.typeFilter}
-          value={filter.type}
-          onChange={(v) => set({ type: v })}
-          allLabel={text.any}
-          options={[{ value: "report", label: text.typeReport }, { value: "sheet", label: text.typeSheet }, { value: "pack", label: text.typePack }]}
-        />
-        <FilterSelect
-          label={text.statusFilter}
-          value={filter.status}
-          onChange={(v) => set({ status: v })}
-          allLabel={text.any}
-          options={[{ value: "moved", label: text.statusMoved }, { value: "hidden", label: text.statusHidden }]}
-        />
-        {inProject && (
-          <FilterSelect
-            label={text.sourceFilter}
-            value={filter.source}
-            onChange={(v) => set({ source: v })}
-            allLabel={text.any}
-            options={[{ value: "own", label: text.sourceOwn }, { value: "shared", label: text.sourceShared }]}
-          />
+        activeFilters={filterChips} onClearFilters={() => setFilter({ ...EMPTY_SETUP_FILTER, search: filter.search })}
+        filters={(
+          <>
+            <FilterSelect
+              label={text.typeFilter}
+              value={filter.type}
+              onChange={(v) => set({ type: v })}
+              allLabel={text.any}
+              options={[{ value: "report", label: text.typeReport }, { value: "sheet", label: text.typeSheet }, { value: "pack", label: text.typePack }]}
+            />
+            <FilterSelect
+              label={text.statusFilter}
+              value={filter.status}
+              onChange={(v) => set({ status: v })}
+              allLabel={text.any}
+              options={[{ value: "moved", label: text.statusMoved }, { value: "hidden", label: text.statusHidden }]}
+            />
+            {inProject && (
+              <FilterSelect
+                label={text.sourceFilter}
+                value={filter.source}
+                onChange={(v) => set({ source: v })}
+                allLabel={text.any}
+                options={[{ value: "own", label: text.sourceOwn }, { value: "shared", label: text.sourceShared }]}
+              />
+            )}
+          </>
         )}
-      </FilterPanel>
+      >
       <FolderTreeList
         nodes={tree}
         label={text.listLabel}
@@ -488,6 +498,7 @@ export function ReportSetupPanel({
         }}
         emptyText={rows.length > 0 ? text.noMatch : text.empty}
       />
+      </FilteredList>
 
       {dialog?.kind === "copy-to-project" && (
         <ReportCopyDialog

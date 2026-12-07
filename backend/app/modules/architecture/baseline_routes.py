@@ -60,6 +60,7 @@ def _baseline_or_404(db: Session, project_id: uuid.UUID, baseline_id: uuid.UUID)
 def _contents(db: Session, baseline: Baseline, types: Sequence[str]) -> dict[str, list[Mapping[str, Any]]]:
     """`{type: [snapshot content]}` of a baseline's records of the given types."""
     contents: dict[str, list[Mapping[str, Any]]] = {t: [] for t in types}
+    # query-order-ok: `baseline_compare.compare` keys each record by its code and orders by code
     rows = db.scalars(select(BaselineItem).where(BaselineItem.baseline_id == baseline.id, BaselineItem.item_type.in_(list(types))))
     for item in rows:
         if item.snapshot is not None:

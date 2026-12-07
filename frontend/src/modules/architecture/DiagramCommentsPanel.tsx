@@ -1,8 +1,8 @@
 /**
  * Module: modules/architecture/DiagramCommentsPanel
  *
- * The Comments tab of the diagram editor: every comment on the diagram in one list, the way the record's own page lists
- * comments, with the pinned threads marked.
+ * The diagram's comments, shown on the Comments tab of the editors' Selection card: every comment on the diagram in one
+ * list, the way the record's own page lists comments, with the pinned threads marked.
  *
  * Responsibilities:
  * - List the diagram's comments with the shared `ArtefactCommentsSection` (write, and edit one's own), filtered by a
@@ -33,7 +33,7 @@ type StateFilter = "open" | "resolved" | "all";
  * @param describe How the drawing names what a thread is anchored to (a block diagram's boxes and connections, a state machine
  *   diagram's states and transitions), so this list serves both editors.
  * @param currentUserId The viewer, so only their comments offer Edit.
- * @param onShow Called after "Show on drawing" selects the thread, so the page can switch to the Drawing tab.
+ * @param onShow Called after "Show on drawing" selects the thread or "Pin to diagram" starts pinning, so the page can switch to the Drawing tab when the card is beside the Outline.
  */
 export function DiagramCommentsPanel({
   layer, describe, currentUserId, onShow,
@@ -75,7 +75,7 @@ export function DiagramCommentsPanel({
       />
       {layer.comments.error && <p role="alert" style={{ color: "var(--color-danger)" }}>{layer.comments.error}</p>}
       <ArtefactCommentsSection
-        comments={shown} currentUserId={currentUserId}
+        bare comments={shown} currentUserId={currentUserId}
         onPost={async (body) => { await layer.comments.add({ body }); }}
         onEdit={async (commentId, body) => { await layer.comments.edit(commentId, body); }}
         renderMeta={(c) => {

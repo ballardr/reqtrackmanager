@@ -30,6 +30,7 @@ from app.models.action_type import ActionTypeDefinition
 from app.models.custom_field import CustomFieldDefinition
 from app.models.custom_role import ProjectGroupCustomRoleGrant
 from app.models.enums import ArtefactType, PrincipalType, RequirementStatus
+from app.models.group_manager import GroupManager
 from app.models.module_role import ProjectGroupModuleRole
 from app.models.project import (
     Project,
@@ -47,11 +48,13 @@ from app.models.requirement_alias import RequirementAlias
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.models.stage_workflow import ComponentStageState, StageWorkflow
 from app.models.user import User
-from app.services import approval_separation, code_prefixes, lifecycles, managed_grants, project_definitions
+from app.services import approval_separation, code_prefixes, group_membership, lifecycles, managed_grants, project_definitions
 from app.services.bundle_common import BundleImportWarnings
 from app.services.codes import generate_project_code
 from app.services.definitions import get_default_project_status_id
 from app.services.external_references import copy_project_systems
+from app.services.group_audit import GroupRef, GroupSource, entry_principal, record, record_manager, record_role
+from app.services.group_membership import Member
 from app.services.link_type_scope import resolve_link_type_scope
 from app.services.relationships import create_link as create_artefact_link
 from app.services.requirement_aliases import aliases_for_requirements
@@ -78,6 +81,7 @@ def copy_component_tracks(
         return
     usable = {w.name.casefold(): w for w in effective_workflows(db, new_project)}
     source_workflows = {w.id: w for w in db.scalars(select(StageWorkflow).where(StageWorkflow.organization_id == source.organization_id)).all()}
+    # query-order-ok: each row is copied independently
     for state in db.scalars(select(ComponentStageState).where(ComponentStageState.stage_id == template_stage.id)).all():
         workflow = usable.get(source_workflows[state.workflow_id].name.casefold()) if state.workflow_id in source_workflows else None
         component_id = component_id_map.get(state.component_id)
@@ -127,6 +131,7 @@ def clone_project(
         exempt_from_org_link_lock=source.exempt_from_org_link_lock,
         terminology=dict(source.terminology),
         requirement_aliases=source.requirement_aliases,
+        member_role_visibility=source.member_role_visibility,
         nav_label_overrides=dict(source.nav_label_overrides or {}),
         overview_widgets=copy.deepcopy(source.overview_widgets),
         status_id=get_default_project_status_id(db, source.organization_id),
@@ -145,7 +150,9 @@ def clone_project(
     new_scoping_stage = new_stage(db, new_project, "Scoping", 0, is_current=True)
 
     component_id_map = {}
-    for component in db.scalars(select(ProjectComponent).where(ProjectComponent.project_id == source.id)).all():
+    for component in db.scalars(select(ProjectComponent).where(ProjectComponent.project_id == source.id)
+        .order_by(ProjectComponent.sort_order, ProjectComponent.created_at, ProjectComponent.id)
+    ).all():
         new_component = ProjectComponent(
             project_id=new_project.id, name=component.name, prefix=component.prefix, sort_order=component.sort_order
         )
@@ -156,7 +163,9 @@ def clone_project(
     copy_component_tracks(db, source, new_project, new_scoping_stage, component_id_map)
 
     category_id_map = {}
-    for category in db.scalars(select(ProjectCategory).where(ProjectCategory.project_id == source.id)).all():
+    for category in db.scalars(select(ProjectCategory).where(ProjectCategory.project_id == source.id)
+        .order_by(ProjectCategory.sort_order, ProjectCategory.created_at, ProjectCategory.id)
+    ).all():
         new_category = ProjectCategory(
             project_id=new_project.id, component_id=component_id_map[category.component_id],
             name=category.name, prefix=category.prefix, sort_order=category.sort_order,
@@ -166,7 +175,9 @@ def clone_project(
         category_id_map[category.id] = new_category.id
 
     field_id_map = {}
-    for definition in db.scalars(select(CustomFieldDefinition).where(CustomFieldDefinition.project_id == source.id)).all():
+    for definition in db.scalars(select(CustomFieldDefinition).where(CustomFieldDefinition.project_id == source.id)
+        .order_by(CustomFieldDefinition.sort_order, CustomFieldDefinition.created_at, CustomFieldDefinition.id)
+    ).all():
         new_definition = CustomFieldDefinition(
             project_id=new_project.id, entity_kind=definition.entity_kind, name=definition.name,
             field_type=definition.field_type, options=definition.options, required=definition.required,
@@ -176,7 +187,9 @@ def clone_project(
         db.flush()
         field_id_map[str(definition.id)] = str(new_definition.id)
 
-    for action_type in db.scalars(select(ActionTypeDefinition).where(ActionTypeDefinition.project_id == source.id)).all():
+    for action_type in db.scalars(select(ActionTypeDefinition).where(ActionTypeDefinition.project_id == source.id)
+        .order_by(ActionTypeDefinition.sort_order, ActionTypeDefinition.created_at, ActionTypeDefinition.id)
+    ).all():
         db.add(
             ActionTypeDefinition(
                 project_id=new_project.id, name=action_type.name, sort_order=action_type.sort_order
@@ -193,20 +206,33 @@ def clone_project(
     # Old project group id -> its copy in the new project, so a requirement owned by (or assigned for review
     # to) one of the template's project groups is owned by the copy, not by a group of another project.
     group_id_map: dict[UUID, UUID] = {}
+    group_refs: dict[UUID, GroupRef] = {}
     # A role a requirement granted the template is not copied: the copy receives its own requirements' roles.
     managed_rows = managed_grants.managed_role_rows(db, source.id)
-    for group in db.scalars(select(ProjectGroup).where(ProjectGroup.project_id == source.id)).all():
+    for group in db.scalars(select(ProjectGroup).where(ProjectGroup.project_id == source.id)
+        .order_by(ProjectGroup.created_at, ProjectGroup.id)
+    ).all():
         new_group = ProjectGroup(project_id=new_project.id, name=group.name)
         db.add(new_group)
         db.flush()
         group_id_map[group.id] = new_group.id
+        new_ref = GroupRef.of(db, new_group)
+        group_refs[new_group.id] = new_ref
+        record(
+            db, new_ref, "created", actor_id=creator.id, source=GroupSource.TEMPLATE, after={"name": new_group.name},
+            name=new_group.name,
+        )
         # A group's roles live in `ProjectGroupRole`; every role the template's group holds is copied.
-        for group_role in db.scalars(
+        for group_role in db.scalars(  # query-order-ok: each row is copied independently
             select(ProjectGroupRole).where(ProjectGroupRole.project_group_id == group.id)
         ).all():
             if (group.id, "project", group_role.role.value) not in managed_rows:
                 db.add(ProjectGroupRole(project_group_id=new_group.id, role=group_role.role))
-        for module_role in db.scalars(
+                record_role(
+                    db, new_ref, "project", granted=True, actor_id=creator.id, source=GroupSource.TEMPLATE,
+                    role=group_role.role.value,
+                )
+        for module_role in db.scalars(  # query-order-ok: each row is copied independently
             select(ProjectGroupModuleRole).where(ProjectGroupModuleRole.project_group_id == group.id)
         ).all():
             if (group.id, "module", f"{module_role.module_key}:{module_role.role_key}") not in managed_rows:
@@ -214,34 +240,62 @@ def clone_project(
                     project_group_id=new_group.id, module_key=module_role.module_key, role_key=module_role.role_key,
                     granted_by=creator.id,
                 ))
-        for custom in db.scalars(
+                record_role(
+                    db, new_ref, "module", granted=True, actor_id=creator.id, source=GroupSource.TEMPLATE,
+                    module_key=module_role.module_key, role_key=module_role.role_key,
+                )
+        for custom in db.scalars(  # query-order-ok: each row is copied independently
             select(ProjectGroupCustomRoleGrant).where(ProjectGroupCustomRoleGrant.project_group_id == group.id)
         ).all():
             if (group.id, "custom", str(custom.custom_role_id)) not in managed_rows:
                 db.add(ProjectGroupCustomRoleGrant(
                     project_group_id=new_group.id, custom_role_id=custom.custom_role_id, granted_by=creator.id,
                 ))
+                record_role(
+                    db, new_ref, "custom", granted=True, actor_id=creator.id, source=GroupSource.TEMPLATE,
+                    custom_role_id=str(custom.custom_role_id),
+                )
+        # query-order-ok: each row is copied independently
         for member in db.scalars(select(ProjectGroupMember).where(ProjectGroupMember.project_group_id == group.id)).all():
             # All three member-target kinds are copied (`user_id`, `org_group_id` and `source_project_id`, "this
             # group's members = that project's direct members"). `source_project_id` keeps pointing at the original
             # project even when it is the template being cloned: the clone still means "the template's roster".
-            db.add(
-                ProjectGroupMember(
-                    project_group_id=new_group.id, user_id=member.user_id, org_group_id=member.org_group_id,
-                    source_project_id=member.source_project_id,
-                )
+            copied = (
+                Member("user", member.user_id) if member.user_id is not None
+                else Member("org_group", member.org_group_id) if member.org_group_id is not None
+                else Member("source_project", member.source_project_id) if member.source_project_id is not None
+                else None
             )
+            if copied is not None:
+                group_membership.add_member(db, new_group, copied, actor_id=creator.id, source=GroupSource.TEMPLATE)
 
+    db.flush()
+    # query-order-ok: each row is copied independently
+    for manager in db.scalars(select(GroupManager).where(GroupManager.project_group_id.in_(list(group_id_map)))).all():
+        new_manager = GroupManager(
+            project_group_id=group_id_map[manager.project_group_id] if manager.project_group_id else None,
+            manager_user_id=manager.manager_user_id, manager_org_group_id=manager.manager_org_group_id,
+            manager_project_group_id=group_id_map.get(manager.manager_project_group_id) if manager.manager_project_group_id else None,
+            may_appoint=manager.may_appoint, appointed_by_id=creator.id,
+        )
+        db.add(new_manager)
+        if new_manager.project_group_id is not None:
+            record_manager(
+                db, group_refs[new_manager.project_group_id], "manager_added", entry_principal(new_manager),
+                may_appoint=new_manager.may_appoint, actor_id=creator.id, source=GroupSource.TEMPLATE,
+            )
     db.flush()
     managed_grants.copy_group_records(db, source.id, new_project.id, group_id_map)
 
     # Direct role grants are copied verbatim, including any `PROJECT_MANAGER` grant;
     # `_ensure_project_has_a_manager` (`routers.projects.create_project`) adds a fallback only when none remain.
+    # query-order-ok: each row is copied independently
     for role_grant in db.scalars(select(UserProjectRole).where(UserProjectRole.project_id == source.id)).all():
         db.add(UserProjectRole(project_id=new_project.id, user_id=role_grant.user_id, role=role_grant.role))
 
     requirements = db.scalars(
         select(Requirement).where(Requirement.project_id == source.id, Requirement.is_archived.is_(False))
+        .order_by(Requirement.created_at, Requirement.id)
     ).all()
     for requirement in requirements:
         current_version = get_current_version(db, requirement.id)
@@ -328,7 +382,7 @@ def copy_requirement_links(
         ArtefactLink.source_type == ArtefactType.REQUIREMENT, ArtefactLink.source_id.in_(list(copied_codes)),
         ArtefactLink.target_type == ArtefactType.REQUIREMENT, ArtefactLink.target_id.in_(list(copied_codes)),
         ArtefactLink.source_project_id.is_(None),
-    )).all()
+    ).order_by(ArtefactLink.created_at, ArtefactLink.id)).all()
     type_ids = {link.link_type_id for link in links if link.link_type_id}
     type_names = {
         t.id: t.forward_name

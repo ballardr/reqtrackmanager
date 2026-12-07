@@ -25,10 +25,8 @@ const MOBILE_BREAKPOINT_PX = 860;
  *  - Body (`children`): expanded on wide viewports; below `MOBILE_BREAKPOINT_PX` collapsed by default behind the
  *    `CollapsibleSection` accordion (style guide Principle 1). `children={null}` omits the body entirely.
  *
- * `layout` is the placement of the style guide's "Pattern: filter panel placement - side vs. top": `"side"`
- * (default) is a narrow (`minWidth: 220`) sidebar beside a `.side-grid` column with stacked fields; `"top"` is a
- * full-width horizontal bar above the content with no `minWidth`/`alignSelf` and no "Filters" heading, for wide,
- * many-column directories.
+ * It is always the side card (`minWidth: 220`, stacked fields). A list in an administration panel or a dialog uses
+ * `FilteredList`, which draws this card when its own box has room and a toolbar with a Filters popover when it has not.
  *
  * In a `ListPageLayout` (`FilterCollapseContext`) the side layout's title row holds a collapse toggle (round, icon
  * only, tooltip); the layout then hides the panel and shows a "Filters" button beside the list actions.
@@ -42,7 +40,6 @@ export function FilterPanel({
   onSearchChange,
   searchPlaceholder,
   searchAriaLabel,
-  layout = "side",
   children,
 }: {
   sectionKey: string;
@@ -52,46 +49,30 @@ export function FilterPanel({
   onSearchChange?: (value: string) => void;
   searchPlaceholder?: string;
   searchAriaLabel?: string;
-  layout?: "side" | "top";
   children: ReactNode;
 }) {
   const isNarrow = useNarrowViewport(MOBILE_BREAKPOINT_PX);
-  const isTop = layout === "top";
   const collapse = useContext(FilterCollapseContext);
   // With no filter fields beyond the search box (`children` is `null`) the title says "Search": a "Filters"
   // heading over an empty body reads as broken.
   const hasFilterFields = children != null;
-  const body = isTop ? (
-    <div className="row" style={{ gap: "var(--space-4)", rowGap: "var(--space-3)", flexWrap: "wrap", alignItems: "flex-end" }}>
-      {children}
-    </div>
-  ) : (
-    <div className="stack">{children}</div>
-  );
+  const body = <div className="stack">{children}</div>;
   return (
-    <div
-      className={isTop ? "card stack filter-panel filter-panel-top" : "card stack filter-panel"}
-      style={isTop ? undefined : { alignSelf: "flex-start", minWidth: 220 }}
-    >
-      {!isTop && (
-        <div className="row" style={{ alignItems: "center", flexWrap: "nowrap", gap: "var(--space-4)" }}>
-          <h2 style={{ margin: 0, fontSize: "1rem" }}>{hasFilterFields ? strings.common.filters : strings.common.searchTitle}</h2>
-          {collapse && (
-            <Tooltip label={strings.common.hideFilters} style={{ marginLeft: "auto" }}>
-              <button
-                type="button" className="btn btn-icon btn-sm btn-round" aria-expanded
-                aria-label={strings.common.hideFilters} onClick={collapse.toggle}
-              >
-                <PanelTopClose />
-              </button>
-            </Tooltip>
-          )}
-        </div>
-      )}
-      {<div
-        className={isTop ? "row" : "stack"}
-        style={isTop ? { gap: "var(--space-4)", rowGap: "var(--space-3)", flexWrap: "wrap", alignItems: "center" } : { gap: "var(--space-3)" }}
-      >
+    <div className="card stack filter-panel" style={{ alignSelf: "flex-start", minWidth: 220 }}>
+      <div className="row" style={{ alignItems: "center", flexWrap: "nowrap", gap: "var(--space-4)" }}>
+        <h2 style={{ margin: 0, fontSize: "1rem" }}>{hasFilterFields ? strings.common.filters : strings.common.searchTitle}</h2>
+        {collapse && (
+          <Tooltip label={strings.common.hideFilters} style={{ marginLeft: "auto" }}>
+            <button
+              type="button" className="btn btn-icon btn-sm btn-round" aria-expanded
+              aria-label={strings.common.hideFilters} onClick={collapse.toggle}
+            >
+              <PanelTopClose />
+            </button>
+          </Tooltip>
+        )}
+      </div>
+      <div className="stack" style={{ gap: "var(--space-3)" }}>
         {total !== undefined && <ResultCount matching={matching ?? total} total={total} />}
         {onSearchChange && (
           <input
@@ -100,18 +81,15 @@ export function FilterPanel({
             aria-label={searchAriaLabel ?? searchPlaceholder}
             value={search ?? ""}
             onChange={(e) => onSearchChange(e.target.value)}
-            style={isTop ? { maxWidth: 280 } : undefined}
           />
         )}
-      </div>}
+      </div>
       {!hasFilterFields ? null : isNarrow ? (
         <CollapsibleSection sectionKey={sectionKey} title={strings.common.filters} defaultCollapsed>
           {body}
         </CollapsibleSection>
-      ) : isTop ? (
-        body
       ) : (
-        <div className="stack">{children}</div>
+        body
       )}
     </div>
   );

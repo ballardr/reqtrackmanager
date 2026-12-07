@@ -617,7 +617,7 @@ class DiagramCreate(BaseModel):
     connection_detail: bool = False
     line_hops: bool = False
     show_connection_names: bool = False
-    line_shape: LineShape = LineShape.STRAIGHT
+    line_shape: LineShape = LineShape.CURVED
     folder_id: UUID | None = None
     activate: bool = False
     populate: bool = False
@@ -1016,12 +1016,21 @@ class ModelStateMachine(BaseModel):
     name: str
 
 
+class ModelInnerDiagram(BaseModel):
+    """A block diagram of an element's inside (a diagram whose scope is the element), as a block links to it for a preview."""
+
+    id: UUID
+    unique_code: str
+    name: str
+
+
 class ModelElement(BaseModel):
     """An element as the editor needs it to draw a box and to resolve lines in the browser.
 
     A `locked` element is one the viewer cannot read: only its code is given, and its type, name and symbol are blank.
     `state_machines` lists the open state machine diagrams describing a readable element (empty when the caller may not
-    read state machine diagrams)."""
+    read state machine diagrams); `inner_diagrams` lists the open block diagrams of its inside.
+    """
 
     id: UUID
     unique_code: str
@@ -1036,6 +1045,7 @@ class ModelElement(BaseModel):
     color_dark: str | None
     symbol_id: UUID | None
     state_machines: list[ModelStateMachine] = Field(default_factory=list)
+    inner_diagrams: list[ModelInnerDiagram] = Field(default_factory=list)
 
 
 class ModelConnectionType(BaseModel):
@@ -1086,6 +1096,7 @@ class StateMachineDiagramCreate(BaseModel):
 
     Attributes:
         element_id: The element whose behaviour is drawn (one the person may read).
+        line_shape: How a transition with no shape of its own is drawn (curved when left out).
         activate: Create it `active` instead of `draft` (Save and activate); refused, and nothing stored, while the
             checks find an error (a new diagram has no initial state, so it is refused).
     """
@@ -1093,6 +1104,7 @@ class StateMachineDiagramCreate(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     description: str = Field(default="", max_length=20000)
     element_id: UUID
+    line_shape: LineShape = LineShape.CURVED
     activate: bool = False
 
 

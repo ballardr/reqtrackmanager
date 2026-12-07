@@ -121,6 +121,7 @@ def collect_interface_list(db: Session, req: ReportContext) -> ReportResult:
         by_connection: dict[uuid.UUID, list[uuid.UUID]] = {}
         if connections:
             ids = {c.id for c in connections}
+            # query-order-ok: the linked requirement codes are sorted before they are printed
             for link in db.scalars(select(ArtefactLink).where(
                 ((ArtefactLink.source_type == CONNECTION_ARTEFACT_TYPE) & ArtefactLink.source_id.in_(ids)
                  & (ArtefactLink.target_type == REQUIREMENT_TYPE))

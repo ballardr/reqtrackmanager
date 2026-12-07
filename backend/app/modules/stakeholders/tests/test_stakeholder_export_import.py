@@ -129,6 +129,7 @@ def test_org_export_import_round_trips_types_and_org_stakeholders(client, admin_
             .order_by(StakeholderTypeDefinition.sort_order)
         )]
         assert names[-1] == "Edge case" and len(names) == len(set(names)) == 12  # no duplicates from seeding + import
+        # query-order-ok: exactly one row is asserted
         stakeholders = db.scalars(select(Stakeholder).where(Stakeholder.organization_id == new_org_id)).all()
         assert len(stakeholders) == 1
         version = get_current_stakeholder_version(db, stakeholders[0].id)

@@ -140,9 +140,11 @@ def groups_out(db: Session, ctx: GroupContext, groups: list[StakeholderGroup]) -
     if ids:
         from sqlalchemy import select
 
-        for gid, sid in db.execute(select(StakeholderGroupMember.group_id, StakeholderGroupMember.stakeholder_id).where(
-            StakeholderGroupMember.group_id.in_(ids)
-        )).all():
+        for gid, sid in db.execute(  # query-order-ok: counted per group
+            select(StakeholderGroupMember.group_id, StakeholderGroupMember.stakeholder_id).where(
+                StakeholderGroupMember.group_id.in_(ids)
+            )
+        ).all():
             if sid not in hidden:
                 members[gid] = members.get(gid, 0) + 1
     # Child counts come from the groups this viewer can see, so an organisation group does not reveal how many
@@ -312,7 +314,7 @@ def _text_stakeholders(db: Session, ctx: GroupContext) -> list[Stakeholder]:
     return list(db.scalars(select(Stakeholder).where(
         Stakeholder.organization_id == ctx.organization_id, Stakeholder.scope == StakeholderScope.ORGANIZATION,
         Stakeholder.is_archived.is_(False),
-    )))
+    ).order_by(Stakeholder.created_at, Stakeholder.id)))
 
 
 def text_proposals(db: Session, ctx: GroupContext) -> list[GroupTextProposalOut]:

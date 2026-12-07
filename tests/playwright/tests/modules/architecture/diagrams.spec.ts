@@ -402,7 +402,7 @@ test.describe("System Architecture: diagram editor", () => {
       data: { connection_type_id: connectionTypes[0].id, source_element_id: gatewayId, target_element_id: ordersId, activate: true },
     });
     expect(connection.ok(), await connection.text()).toBeTruthy();
-    const created = await page.request.post(`${base}/diagrams`, { headers: adminHeaders, data: { name: `Anchors ${suffix}`, activate: true } });
+    const created = await page.request.post(`${base}/diagrams`, { headers: adminHeaders, data: { name: `Anchors ${suffix}`, activate: true, line_shape: "straight" } });
     const diagram = await created.json();
     const layout = await page.request.put(`${base}/diagrams/${diagram.id}/layout`, {
       headers: adminHeaders,

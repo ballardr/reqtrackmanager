@@ -17,12 +17,13 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.lookup_cache import RequestCached
 from app.models.base import TimestampMixin, UUIDPKMixin
 
 DEFINITION_KIND_MAX_LENGTH = 40
 
 
-class ProjectDefinitionWithheld(UUIDPKMixin, TimestampMixin, Base):
+class ProjectDefinitionWithheld(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """One kind of policy a project does not share with its child projects.
 
     Attributes:

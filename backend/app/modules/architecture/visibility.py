@@ -219,6 +219,7 @@ def visible_element_ids(db: Session, viewer: Viewer, element_ids: Iterable[uuid.
     wanted = set(element_ids)
     if not wanted:
         return set()
+    # query-order-ok: fills a set and a dict keyed by element id
     rows = db.execute(
         select(
             ArchitectureElement.id, ArchitectureElement.project_id, ArchitectureElement.organization_id,

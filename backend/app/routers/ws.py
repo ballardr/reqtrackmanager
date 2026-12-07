@@ -48,7 +48,7 @@ def _user_session_still_valid(user_id: UUID, token_version: int, organization_id
     """
     db = SessionLocal()
     try:
-        row = db.execute(select(User.is_active, User.token_version).where(User.id == user_id)).first()
+        row = db.execute(select(User.is_active, User.token_version).where(User.id == user_id)).first()  # query-order-ok: unique key
         if row is None or not row.is_active or row.token_version != token_version:
             return False
         return organization_id is None or is_org_active(db, organization_id)

@@ -39,8 +39,8 @@ export const ChangedWorkflowIsSent: Story = {
 
 /** The server's refusal is shown in the dialog. */
 export const ShowsTheServerError: Story = {
-  args: { error: "A track can change workflow or applicability only while it is in an open phase and has no baseline." },
+  args: { error: "A track can change workflow or applicability only while it is in an open status and has no baseline." },
   play: async () => {
-    await expect(await within(document.body).findByText(/only while it is in an open phase/)).toBeInTheDocument();
+    await expect(await within(document.body).findByText(/only while it is in an open status/)).toBeInTheDocument();
   },
 };

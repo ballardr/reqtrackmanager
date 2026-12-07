@@ -71,7 +71,7 @@ def test_changing_the_policy_is_audited(client, admin_token):
     with SessionLocal() as db:
         events = list(db.scalars(select(AuditEvent).where(
             AuditEvent.entity_type == "project_feedback_settings", AuditEvent.project_id == project["id"],
-        )))
+        ).order_by(AuditEvent.created_at, AuditEvent.id)))
     assert len(events) == 1 and events[0].action == "updated"
     assert events[0].detail is not None
     assert events[0].detail["submission_policy"] == {"from": "members", "to": "triagers"}

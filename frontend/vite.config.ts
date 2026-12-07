@@ -1,4 +1,5 @@
 /// <reference types="vitest/config" />
+import { availableParallelism } from "node:os";
 import path from "node:path";
 
 import { storybookTest } from "@storybook/addon-vitest/vitest-plugin";
@@ -94,6 +95,11 @@ export default defineConfig({
         plugins: [storybookTest({ configDir: path.join(dirname, ".storybook") })],
         test: {
           name: "storybook",
+          // Each file runs in its own browser page and every page shares one rendering pipeline. With a page per core
+          // (12 on a 12-core Mac) pages were starved of frames for one to twenty seconds, so a state that arrives with the next
+          // frame (a ResizeObserver notification, a canvas drawing its lines) came late and a story timed out; six pages left
+          // one or two stalls of under three seconds and finished sooner. A host with four or fewer cores keeps one per core.
+          maxWorkers: Math.min(6, availableParallelism()),
           browser: {
             enabled: true,
             headless: true,

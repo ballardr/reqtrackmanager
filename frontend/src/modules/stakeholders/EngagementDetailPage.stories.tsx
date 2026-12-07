@@ -27,7 +27,7 @@ const ORG_USERS: OrgUser[] = [
   },
 ];
 const ORG_GROUPS: OrgGroup[] = [
-  { id: "group-1", name: "Platform Architecture", member_user_ids: ["user-2"], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
+  { manager_count: 0, id: "group-1", name: "Platform Architecture", member_user_ids: ["user-2"], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
 ];
 const PROJECT_GROUPS: ProjectGroup[] = [];
 const TEAM: Principal = { type: "org_group", id: "group-1", label: "Platform Architecture", member_count: 3, exists: true };

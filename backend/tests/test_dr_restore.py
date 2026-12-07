@@ -655,7 +655,9 @@ def test_secrets_the_key_cannot_read_fail_the_restore_unless_clearing_is_asked_f
     try:
         with engine.connect() as conn:
             row = conn.execute(text("SELECT totp_secret, is_2fa_enabled FROM users WHERE email = :e"), {"e": email}).one()
-            audit = conn.execute(text("SELECT detail FROM audit_events WHERE entity_type = 'restore' AND action = 'secrets_cleared'")).scalars().all()
+            audit = conn.execute(
+                text("SELECT detail FROM audit_events WHERE entity_type = 'restore' AND action = 'secrets_cleared' ORDER BY created_at, id")
+            ).scalars().all()
     finally:
         engine.dispose()
     assert row.totp_secret is None and row.is_2fa_enabled is False
@@ -710,7 +712,9 @@ def test_force_reset_marks_every_local_account_on_the_restored_copy_and_audits_i
             row = conn.execute(
                 text("SELECT must_reset_credentials, token_version, is_2fa_enabled FROM users WHERE email = :e"), {"e": email}
             ).one()
-            audit = conn.execute(text("SELECT detail FROM audit_events WHERE action = 'credentials_force_reset'")).scalars().all()
+            audit = conn.execute(
+                text("SELECT detail FROM audit_events WHERE action = 'credentials_force_reset' ORDER BY created_at, id")
+            ).scalars().all()
     finally:
         engine.dispose()
     assert row.must_reset_credentials is True and row.token_version == 1 and row.is_2fa_enabled is False

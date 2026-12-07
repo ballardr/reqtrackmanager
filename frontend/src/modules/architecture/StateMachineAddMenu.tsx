@@ -33,5 +33,5 @@ export function StateMachineAddMenu({ disabled, onAdd, onAddNote }: { disabled: 
     },
   }));
   items.push({ label: "Add note", key: "note", onSelect: onAddNote });
-  return <MenuButton label="Add to diagram" menuLabel="Add to diagram" size="sm" help={ARCHITECTURE_HELP.stateAdd} disabled={disabled} items={items} />;
+  return <MenuButton label="Add to diagram" menuLabel="Add to diagram" size="sm" help={ARCHITECTURE_HELP.stateAdd} disabled={disabled} items={items} openGroupsOnHover />;
 }

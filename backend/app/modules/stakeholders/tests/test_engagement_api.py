@@ -253,7 +253,11 @@ def test_migration_0088_moves_the_single_facilitator_into_the_list_and_back(clie
     finally:
         command.upgrade(build_alembic_config(), "head")
     with SessionLocal() as db:
-        rows = db.scalars(select(EngagementFacilitator).where(EngagementFacilitator.engagement_id == uuid.UUID(two["id"]))).all()
+        rows = db.scalars(
+            select(EngagementFacilitator)
+            .where(EngagementFacilitator.engagement_id == uuid.UUID(two["id"]))
+            .order_by(EngagementFacilitator.facilitator_type, EngagementFacilitator.facilitator_id)
+        ).all()
         assert [(r.facilitator_type, str(r.facilitator_id)) for r in rows] == [("user", user_id)]
         assert _count(db, EngagementFacilitator, engagement_id=uuid.UUID(none["id"])) == 0
 
@@ -823,9 +827,11 @@ def test_erase_leaves_no_rows_files_links_or_personal_data(client, admin_token):
         assert _count(db, EngagementCommentFile, comment_id=uuid.UUID(comment["id"])) == 0
         for f in (comment_file, direct_file):
             assert _count(db, FileAsset, id=uuid.UUID(f["id"])) == 0
+        # query-order-ok: asserted empty
         assert db.scalars(select(ArtefactLink).where(
             ArtefactLink.source_id.in_(touched) | ArtefactLink.target_id.in_(touched)
         )).all() == []
+        # query-order-ok: the events are read as a set of actions and a joined text
         events = db.scalars(select(AuditEvent).where(AuditEvent.entity_id.in_([eid, finding["id"]]))).all()
         assert "erased" in {ev.action for ev in events}
         blob = " ".join(f"{ev.action} {ev.detail}" for ev in events).lower()
@@ -872,6 +878,7 @@ def test_audit_events_carry_ids_only(client, admin_token):
     client.post(url + "/files", files={"file": ("audited-person.txt", b"x", "text/plain")}, headers=h)
     client.delete(f"{url}/participants/{person['id']}", headers=h)
     with SessionLocal() as db:
+        # query-order-ok: the events are read as a set of actions and a joined text
         events = db.scalars(select(AuditEvent).where(AuditEvent.entity_id == engagement["id"])).all()
         assert {"created", "updated", "participant_added", "participant_removed"} <= {e.action for e in events}
         assert all(e.project_id == uuid.UUID(project["id"]) for e in events)
@@ -949,11 +956,13 @@ def test_organisation_deletion_removes_engagements_findings_and_their_links(clie
     attached = client.post(url + "/files", files={"file": ("x.txt", b"x", "text/plain")}, headers=h).json()
     ids = {uuid.UUID(engagement["id"]), uuid.UUID(finding["id"])}
     with SessionLocal() as db:
+        # query-order-ok: truth test
         assert db.scalars(select(ArtefactLink).where(ArtefactLink.source_id.in_(ids))).all()
 
     resp = client.request("DELETE", f"/api/v1/orgs/{org['id']}", json={"confirm_name": org["name"]}, headers=auth_headers(admin_token))
     assert resp.status_code == 204, resp.text
     with SessionLocal() as db:
+        # query-order-ok: asserted empty
         assert db.scalars(select(ArtefactLink).where(ArtefactLink.source_id.in_(ids) | ArtefactLink.target_id.in_(ids))).all() == []
         assert _count(db, Engagement, id=uuid.UUID(engagement["id"])) == 0
         assert _count(db, ResearchFinding, id=uuid.UUID(finding["id"])) == 0

@@ -3,6 +3,8 @@
 #
 # Runs uvicorn with BACKEND_WORKERS worker processes (default 4); workers coordinate through
 # app/services/process_coordination.py (startup lock, leader election) and app/services/pubsub.py (LISTEN/NOTIFY).
+# The parent replaces a worker that does not answer its health check within BACKEND_WORKER_HEALTH_TIMEOUT seconds
+# (default 30), dropping the requests that worker holds.
 #
 # Prometheus multi-process mode: each worker writes metrics to PROMETHEUS_MULTIPROC_DIR and /metrics aggregates them.
 # The directory is emptied on every start, before any worker imports prometheus_client, so stale counts are not summed.
@@ -29,12 +31,17 @@ esac
 # An empty value must mean "not set" (compose passes an empty string when an override is blank).
 [ -n "${MALLOC_ARENA_MAX:-}" ] || unset MALLOC_ARENA_MAX
 [ -n "${UVICORN_LIMIT_MAX_REQUESTS:-}" ] || unset UVICORN_LIMIT_MAX_REQUESTS
+# A worker that crashes writes the stack of each of its threads (no values) to the log.
+export PYTHONFAULTHANDLER=1
 # `::` is dual-stack on Linux (accepts IPv4 and IPv6); 0.0.0.0 would be IPv4 only.
 # One worker is served in-process, where uvicorn's `--host ::` ends up IPv6 only (asyncio sets IPV6_V6ONLY), so that
 # case binds its own dual-stack socket (app/serve.py). Extra uvicorn arguments apply to the multi-worker path only.
 # An idle connection is kept for 75 s (uvicorn's default is 5 s): a server that closes first resets requests that a
 # client or reverse proxy is sending on a connection it still holds open.
+# The health check allows 30 s (uvicorn's default is 5 s): a busy or memory-starved host can stall a working process
+# for longer than 5 s, and replacing it fails requests that would have completed.
 if [ "${BACKEND_WORKERS:-4}" -le 1 ]; then
     exec python -m app.serve
 fi
-exec uvicorn app.main:app --host :: --port 8000 --workers "${BACKEND_WORKERS:-4}" --timeout-keep-alive 75 "$@"
+exec uvicorn app.main:app --host :: --port 8000 --workers "${BACKEND_WORKERS:-4}" --timeout-keep-alive 75 \
+    --timeout-worker-healthcheck "${BACKEND_WORKER_HEALTH_TIMEOUT:-30}" "$@"

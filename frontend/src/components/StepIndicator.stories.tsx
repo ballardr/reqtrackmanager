@@ -35,13 +35,13 @@ export const SecondStep: Story = {
 /** Vertical, with a detail under each step and none marked current: a list that only describes an order. */
 export const VerticalWithDetails: Story = {
   args: {
-    steps: ["Scoping", "Approved", "Completed"], current: undefined, vertical: true, label: "Phases of Standard",
-    details: ["Starting phase", "Locked", undefined],
+    steps: ["Scoping", "Approved", "Completed"], current: undefined, vertical: true, label: "Statuses of Standard",
+    details: ["Starting status", "Locked", undefined],
   },
   play: async ({ canvasElement }) => {
-    const items = within(within(canvasElement).getByRole("list", { name: "Phases of Standard" })).getAllByRole("listitem");
+    const items = within(within(canvasElement).getByRole("list", { name: "Statuses of Standard" })).getAllByRole("listitem");
     await expect(items).toHaveLength(3);
-    await expect(within(items[0]).getByText("Starting phase")).toBeInTheDocument();
+    await expect(within(items[0]).getByText("Starting status")).toBeInTheDocument();
     await expect(within(items[1]).getByText("Locked")).toBeInTheDocument();
     for (const item of items) await expect(item).not.toHaveAttribute("aria-current");
   },

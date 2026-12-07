@@ -52,7 +52,7 @@ test.describe("System Architecture: lines never overlap", () => {
       });
       expect(made.ok(), await made.text()).toBeTruthy();
     }
-    const created = await page.request.post(`${arch}/diagrams`, { headers: adminHeaders, data: { name: `Both ways ${suffix}`, activate: true, connection_detail: true } });
+    const created = await page.request.post(`${arch}/diagrams`, { headers: adminHeaders, data: { name: `Both ways ${suffix}`, activate: true, connection_detail: true, line_shape: "straight" } });
     expect(created.ok(), await created.text()).toBeTruthy();
     const diagram = await created.json();
     const laid = await page.request.put(`${arch}/diagrams/${diagram.id}/layout`, {
@@ -89,7 +89,7 @@ test.describe("System Architecture: lines never overlap", () => {
     const { suffix, project, adminHeaders } = await setUpOrg(page, "ArchAnchorsSm", true, "System Architecture");
     const arch = `${API}/api/v1/projects/${project.id}/modules/architecture`;
     const element = await createElement(page.request, arch, adminHeaders, `Printer ${suffix}`);
-    const made = await page.request.post(`${arch}/state-machine-diagrams`, { headers: adminHeaders, data: { name: `Modes ${suffix}`, element_id: element } });
+    const made = await page.request.post(`${arch}/state-machine-diagrams`, { headers: adminHeaders, data: { name: `Modes ${suffix}`, element_id: element, line_shape: "straight" } });
     expect(made.ok(), await made.text()).toBeTruthy();
     const machine = await made.json();
     const version = async () => (await (await page.request.get(`${arch}/state-machine-diagrams/${machine.id}`, { headers: adminHeaders })).json()).version;

@@ -21,10 +21,11 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.lookup_cache import RequestCached
 from app.models.base import TimestampMixin, UUIDPKMixin
 
 
-class ModuleRoleDefinitionRow(UUIDPKMixin, TimestampMixin, Base):
+class ModuleRoleDefinitionRow(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """Database mirror of every module-contributed role the in-process registry declares or has declared
     (`app.modules.registry.ModuleRoleDefinition`), synchronised at every process start by
     `app.modules.registry.sync_module_role_definitions`.
@@ -56,7 +57,7 @@ class ModuleRoleDefinitionRow(UUIDPKMixin, TimestampMixin, Base):
     scope: Mapped[str] = mapped_column(String(20))
 
 
-class UserModuleRole(UUIDPKMixin, TimestampMixin, Base):
+class UserModuleRole(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """Grants a user a module-contributed role; direct grants only (no group or hierarchy inheritance, unlike
     `UserOrgRole`/`UserProjectRole`; see the module docstring).
 
@@ -109,7 +110,7 @@ class UserModuleRole(UUIDPKMixin, TimestampMixin, Base):
     scope_entity_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True, index=True)
 
 
-class GroupModuleRole(UUIDPKMixin, TimestampMixin, Base):
+class GroupModuleRole(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """Grants a module-contributed role to every transitive member of an organisation group; the group-level
     counterpart to `UserModuleRole` (see the module docstring).
 
@@ -158,7 +159,7 @@ class GroupModuleRole(UUIDPKMixin, TimestampMixin, Base):
     scope_entity_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True, index=True)
 
 
-class ProjectGroupModuleRole(UUIDPKMixin, TimestampMixin, Base):
+class ProjectGroupModuleRole(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """Grants a project-scoped module role to every effective member of a project group; the project-group
     counterpart to `GroupModuleRole`.
 

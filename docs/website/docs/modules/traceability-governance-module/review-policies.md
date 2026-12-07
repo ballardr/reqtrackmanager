@@ -11,7 +11,7 @@ A **review policy** sets how often records of a type are reviewed, how early a r
 | Requirement | The requirement's review date |
 | Risk | The risk's next review date |
 | Compliance review | A project's compliance review |
-| Stage phase | A phase's expected start (upcoming) and expected end (overdue) |
+| Stage status | A status's expected start (upcoming) and expected end (overdue) |
 | Stage review | A stage's review deadline |
 | Traceability exception | An exception's review date |
 
@@ -38,7 +38,7 @@ flowchart TD
     O -->|"None: the project managers"| N
 ```
 
-One reminder is sent for each due date, so a rescheduled review sends again. A Risk, a stage phase and a traceability exception send a second, *overdue* notice once the date has passed. A traceability exception's own reviewer is its requester. A project in which the owning module is off is not reminded.
+One reminder is sent for each due date, so a rescheduled review sends again. A Risk, a stage status and a traceability exception send a second, *overdue* notice once the date has passed. A traceability exception's own reviewer is its requester. A project in which the owning module is off is not reminded.
 
 ## How policies combine
 

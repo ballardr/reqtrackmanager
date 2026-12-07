@@ -270,7 +270,7 @@ def recipients(db: Session, organization_id: uuid.UUID | None) -> list[User]:
     if organization_id is not None:
         member_ids = select(UserOrgRole.user_id).where(UserOrgRole.organization_id == organization_id)
         query = query.where(User.id.in_(member_ids))
-    return list(db.scalars(query).all())
+    return list(db.scalars(query).all())  # query-order-ok: each recipient is notified independently
 
 
 def send_notification(db: Session, announcement_id: uuid.UUID, organization_id: uuid.UUID | None, actor: User) -> Announcement:

@@ -135,7 +135,7 @@ def _project_chain_overrides(db: Session, project_id: uuid.UUID) -> list[tuple[u
     """Each project of the chain (the project, its parent, ... the root) with its own overrides, nearest first."""
     chain = get_project_chain_ids(db, project_id)
     by_project: dict[uuid.UUID, dict[str, str]] = {pid: {} for pid in chain}
-    rows = db.execute(
+    rows = db.execute(  # query-order-ok: fills dicts keyed by project
         select(ProjectCodePrefix.project_id, ProjectCodePrefix.artefact_type, ProjectCodePrefix.prefix).where(
             ProjectCodePrefix.project_id.in_(chain)
         )
@@ -270,7 +270,7 @@ def _snapshot(db: Session, organization: Organization) -> _Snapshot:
         select(Project.id, Project.parent_project_id, Project.code).where(Project.organization_id == organization.id)
     ).all()
     project_overrides: dict[uuid.UUID, dict[str, str]] = {}
-    for pid, artefact_type, prefix in db.execute(
+    for pid, artefact_type, prefix in db.execute(  # query-order-ok: fills dicts keyed by project
         select(ProjectCodePrefix.project_id, ProjectCodePrefix.artefact_type, ProjectCodePrefix.prefix)
         .join(Project, Project.id == ProjectCodePrefix.project_id).where(Project.organization_id == organization.id)
     ).all():

@@ -20,6 +20,19 @@ flowchart TB
 
 A single user account can belong to more than one organisation at once — an organisation switcher appears wherever an organisation context is needed, regardless of whether the account signed in natively or via one organisation's SSO.
 
+## Finding your way
+
+Four controls each do one job, and look the same on every page.
+
+| Control | Job | Where |
+| --- | --- | --- |
+| **Project trail** | Shows where a nested project sits: its parent projects, outermost first, then its own name. Choose a parent to open it | Above every page of a project that has a parent project you can open; nothing for a project with none |
+| **Back link** | Returns to the list a record was opened from, named for that list (**← Pain Points**). The list keeps its filters, sort and scroll position | The top of every record page, and the sign-in and diagram panels |
+| **Return link** | Returns to the record you came from, named by its code and name (**Return to DGM-001 Main system**), when you followed a link between records | Beside the back link on a record opened that way |
+| **Title switcher** | Moves to a sibling of the page you are on (another project, standard or diagram) without going back to the list | The chevron beside a page's title |
+
+The trail is only a reading aid: the back link still means "back to the list". A parent you may not open is left out of the trail.
+
 ## Roles live at two levels
 
 Access control is split into two independent levels: **organisation roles** (`org_admin`, `project_creator`, `member`) govern organisation-wide administration, and **project roles** (`project_manager`, `project_administrator`, `stakeholder`, `member`) govern what someone can actually do inside one specific project. The full detail of how these combine — including the deliberate gap between "organisation admin" and "can read this project's requirements" — is covered in [Roles, groups, and access control](./roles-groups-and-access-control.md).

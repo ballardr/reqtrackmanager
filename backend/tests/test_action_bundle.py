@@ -220,6 +220,7 @@ def test_deleting_the_source_leaves_the_copy_complete(client, admin_token):
     with SessionLocal() as db:
         db.delete(db.get(Project, uuid.UUID(source["id"])))
         db.commit()
+        # query-order-ok: counted and used in an IN list
         copied_ids = list(db.scalars(select(RequirementAction.id).where(RequirementAction.project_id == uuid.UUID(copy["id"]))))
         assert len(copied_ids) == 4
         assert db.scalar(select(func.count()).select_from(RequirementActionFile).where(RequirementActionFile.action_id.in_(copied_ids))) == 1

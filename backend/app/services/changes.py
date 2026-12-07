@@ -59,6 +59,7 @@ from app.services.activity_kinds import (
 )
 from app.services.activity_link_ends import attach_link_ends
 from app.services.audit import project_detail
+from app.services.group_audit import member_ref
 from app.services.link_graph import ArtefactResolver
 from app.services.principals import UNKNOWN_USER_LABEL, principal_labels, principal_member_ids
 from app.services.rbac import get_effective_org_roles
@@ -505,12 +506,39 @@ def _annotate(db: Session, project: Project | None, entries: list[ChangeEntryOut
     """Fills the titles, actor names, kinds and (for a viewer) record labels of `entries` in place."""
     _title_versioned_entries(db, entries)
     attach_actor_names(db, entries)
+    _attach_group_members(db, entries)
     known = action_kinds()
     for entry in entries:
         entry.kind = kind_of(entry.action, known, entry.entity_type)
     if project is not None and viewer_id is not None:
         _attach_record_labels(db, project, viewer_id, entries)
         attach_link_ends(db, project, viewer_id, entries)
+
+
+def _attach_group_members(db: Session, entries: list[ChangeEntryOut]) -> None:
+    """Sets `detail["member_label"]` on a group's membership and manager events, naming the person or group the event
+    records by identifier, so the project History reads each change as the group's own history does.
+
+    Args:
+        db: Active session (read only).
+        entries: The entries to annotate in place.
+    """
+    named: dict[int, tuple[str, UUID]] = {}
+    for position, entry in enumerate(entries):
+        if entry.entity_type in ("project_group", "org_group") and entry.detail:
+            ref = member_ref(entry.detail)
+            if ref is not None and ref[0] in ("user", "org_group", "project_group", "source_project"):
+                named[position] = ref
+    if not named:
+        return
+    labels = principal_labels(db, [ref for ref in named.values() if ref[0] != "source_project"])
+    source_ids = {ref[1] for ref in named.values() if ref[0] == "source_project"}
+    project_names = dict(db.execute(select(Project.id, Project.name).where(Project.id.in_(source_ids))).tuples().all()) if source_ids else {}
+    for position, ref in named.items():
+        label = project_names.get(ref[1]) if ref[0] == "source_project" else getattr(labels.get(ref), "label", None)
+        detail = entries[position].detail
+        if label is not None and detail is not None:
+            entries[position].detail = {**detail, "member_label": label}
 
 
 def _attach_record_labels(db: Session, project: Project, viewer_id: UUID, entries: list[ChangeEntryOut]) -> None:
@@ -558,7 +586,7 @@ def _title_versioned_entries(db: Session, entries: list[ChangeEntryOut]) -> None
             db.execute(select(Requirement.id, Requirement.unique_code).where(Requirement.id.in_(req_ids))).tuples().all()
         )
         current_names: dict[UUID, tuple[str, int]] = {}
-        for req_id, name, version_number in db.execute(
+        for req_id, name, version_number in db.execute(  # query-order-ok: keeps the highest version per record
             select(RequirementVersion.requirement_id, RequirementVersion.name, RequirementVersion.version_number)
             .where(RequirementVersion.requirement_id.in_(req_ids))
         ).all():
@@ -577,7 +605,7 @@ def _title_versioned_entries(db: Session, entries: list[ChangeEntryOut]) -> None
     if cr_entries:
         cr_ids = {UUID(e.entity_id) for e in cr_entries}
         current_titles: dict[UUID, tuple[str | None, int]] = {}
-        for cr_id, proposed_name, version_number in db.execute(
+        for cr_id, proposed_name, version_number in db.execute(  # query-order-ok: keeps the highest version per record
             select(ChangeRequestVersion.change_request_id, ChangeRequestVersion.proposed_name, ChangeRequestVersion.version_number)
             .where(ChangeRequestVersion.change_request_id.in_(cr_ids))
         ).all():
@@ -597,7 +625,7 @@ def _title_versioned_entries(db: Session, entries: list[ChangeEntryOut]) -> None
             fallback_requirement_ids = {rid for rid in cr_to_requirement.values() if rid is not None}
             requirement_current_names: dict[UUID, tuple[str, int]] = {}
             if fallback_requirement_ids:
-                for req_id, name, version_number in db.execute(
+                for req_id, name, version_number in db.execute(  # query-order-ok: keeps the highest version per record
                     select(RequirementVersion.requirement_id, RequirementVersion.name, RequirementVersion.version_number)
                     .where(RequirementVersion.requirement_id.in_(fallback_requirement_ids))
                 ).all():

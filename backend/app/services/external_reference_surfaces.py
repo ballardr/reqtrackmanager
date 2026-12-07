@@ -83,11 +83,11 @@ def _system_ids(db: Session, organization_id: uuid.UUID, names: Sequence[str]) -
     wanted = {n.strip().lower() for n in names if n and n.strip()}
     if not wanted:
         return [], []
-    org_ids = list(db.scalars(select(ExternalSystemDefinition.id).where(
+    org_ids = list(db.scalars(select(ExternalSystemDefinition.id).where(  # query-order-ok: the ids feed an IN filter
         ExternalSystemDefinition.organization_id == organization_id, func.lower(ExternalSystemDefinition.name).in_(wanted),
     )))
     in_organisation = select(Project.id).where(Project.organization_id == organization_id)
-    project_ids = list(db.scalars(select(ProjectExternalSystem.id).where(
+    project_ids = list(db.scalars(select(ProjectExternalSystem.id).where(  # query-order-ok: the ids feed an IN filter
         ProjectExternalSystem.project_id.in_(in_organisation),
         or_(
             func.lower(ProjectExternalSystem.name_override).in_(wanted),

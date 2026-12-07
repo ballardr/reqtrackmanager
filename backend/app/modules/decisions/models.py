@@ -18,12 +18,13 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.lookup_cache import RequestCached
 from app.models.base import TimestampMixin, UUIDPKMixin, str_enum
 from app.models.principal import principal_check_constraint, principal_id_column, principal_type_column
 from app.modules.decisions.enums import DecisionStatus
 
 
-class DecisionTypeDefinition(UUIDPKMixin, TimestampMixin, Base):
+class DecisionTypeDefinition(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A project-defined decision type (e.g. "Architecture", "Strategy").
     Exact shape of `ActionTypeDefinition` — see module docstring.
 
@@ -41,7 +42,7 @@ class DecisionTypeDefinition(UUIDPKMixin, TimestampMixin, Base):
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
 
 
-class DecisionTemplateDefinition(UUIDPKMixin, TimestampMixin, Base):
+class DecisionTemplateDefinition(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """An org-managed Decision Template: per-field guidance text applied to a
     new Decision's free-text fields at creation time (not referenced afterwards).
 

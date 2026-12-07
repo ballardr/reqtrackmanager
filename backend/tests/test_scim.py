@@ -174,6 +174,7 @@ def test_scim_membership_sync_never_touches_nested_group_edges(client, admin_tok
 
     db = SessionLocal()
     try:
+        # query-order-ok: tested for membership
         nested_edges = db.scalars(
             select(OrgGroupMember.member_org_group_id).where(OrgGroupMember.org_group_id == group["id"])
         ).all()

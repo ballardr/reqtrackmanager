@@ -340,7 +340,9 @@ def test_mcp_acceptance_needs_the_ai_approval_flags_but_other_moves_do_not(clien
 
     with SessionLocal() as db:
         events = db.scalars(
-            select(AuditEvent).where(AuditEvent.entity_id == risk["id"], AuditEvent.action == "status_changed")
+            select(AuditEvent)
+            .where(AuditEvent.entity_id == risk["id"], AuditEvent.action == "status_changed")
+            .order_by(AuditEvent.created_at, AuditEvent.id)
         ).all()
     accepted = [e for e in events if audit_detail(e)["to"] == "accepted"]
     assert len(accepted) == 1 and audit_detail(accepted[0])["via"] == "mcp" and audit_detail(accepted[0])["comment"] == "AI-assisted"
@@ -424,6 +426,7 @@ def test_a_failed_move_writes_no_audit_event(client, admin_token):
     risk = create_risk(client, token, project["id"])
     assert _move(client, token, project["id"], risk["id"], "assessed").status_code == 409
     with SessionLocal() as db:
+        # query-order-ok: existence check
         assert db.scalars(select(AuditEvent).where(AuditEvent.entity_id == risk["id"], AuditEvent.action == "status_changed")).first() is None
 
 

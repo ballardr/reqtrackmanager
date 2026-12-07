@@ -268,6 +268,7 @@ def test_a_member_removed_from_the_organisation_no_longer_reads_a_policy(client,
     from app.models.organization import UserOrgRole
 
     with SessionLocal() as db:
+        # query-order-ok: every row is deleted
         for role in db.scalars(select(UserOrgRole).where(UserOrgRole.user_id == uuid.UUID(world["ids"]["third"]))):
             db.delete(role)
         db.commit()
@@ -344,6 +345,7 @@ def test_audit_events_carry_counts_and_keys_never_the_text(client, world):
     made = _create(client, world, title="Audited policy", body=_doc(secret), audience=[{"type": "user", "id": world["ids"]["first"]}])
     _publish(client, world, made["id"], notify_members=True, change_note="why")
     with SessionLocal() as db:
+        # query-order-ok: the events are read as a set and looked up by action
         events = list(db.scalars(select(AuditEvent).where(AuditEvent.entity_type == "policy", AuditEvent.entity_id == made["id"])))
         actions = {e.action for e in events}
         assert {"created", "audience_changed", "published", "notified"} <= actions

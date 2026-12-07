@@ -562,7 +562,7 @@ def list_org_strategy_files(
     return db.scalars(
         select(FileAsset).join(StrategyFile, StrategyFile.file_id == FileAsset.id).where(
             StrategyFile.strategy_id == strategy.id
-        )
+        ).order_by(FileAsset.created_at, FileAsset.id)
     ).all()
 
 
@@ -982,7 +982,7 @@ def list_org_future_state_files(
     return db.scalars(
         select(FileAsset).join(FutureStateFile, FutureStateFile.file_id == FileAsset.id).where(
             FutureStateFile.future_state_id == future_state.id
-        )
+        ).order_by(FileAsset.created_at, FileAsset.id)
     ).all()
 
 
@@ -1578,7 +1578,7 @@ def list_org_guiding_principle_files(
     return db.scalars(
         select(FileAsset).join(GuidingPrincipleFile, GuidingPrincipleFile.file_id == FileAsset.id).where(
             GuidingPrincipleFile.guiding_principle_id == guiding_principle.id
-        )
+        ).order_by(FileAsset.created_at, FileAsset.id)
     ).all()
 
 

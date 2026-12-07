@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { ApiError, api, fileUrl } from "../api/client";
 import { CollapsibleSection } from "../components/CollapsibleSection";
+import { MyHandles } from "../components/MyHandles";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { FileUploadTrigger } from "../components/FileUploadTrigger";
 import { Modal } from "../components/Modal";
@@ -86,6 +87,8 @@ export function PreferencesPage() {
   );
   const [myProjects, setMyProjects] = useState<ProjectListItem[]>([]);
   const [displayName, setDisplayName] = useState(user?.display_name ?? "");
+  const [givenName, setGivenName] = useState(user?.given_name ?? "");
+  const [familyName, setFamilyName] = useState(user?.family_name ?? "");
   const [pronouns, setPronouns] = useState(user?.pronouns ?? "");
   const [digestMode, setDigestMode] = useState<DigestMode>(user?.email_digest_mode ?? "instant");
   const [saved, setSaved] = useState(false);
@@ -322,6 +325,8 @@ export function PreferencesPage() {
         landing_preference: landingMode === "project" ? landingProjectId : landingMode,
         theme_preference: theme,
         display_name: displayName,
+        given_name: givenName,
+        family_name: familyName,
         pronouns,
         email_digest_mode: digestMode,
       });
@@ -443,6 +448,8 @@ export function PreferencesPage() {
             disabled={user?.display_name_locked}
             hint={user?.display_name_locked ? strings.preferences.displayNameLocked(orgLabel) : undefined}
           />
+          <TextField help={strings.help.givenName} label={strings.handles.givenName} value={givenName} onChange={setGivenName} disabled={user?.display_name_locked} />
+          <TextField help={strings.help.familyName} label={strings.handles.familyName} value={familyName} onChange={setFamilyName} disabled={user?.display_name_locked} />
           <TextField help={strings.help.pronouns} label={strings.preferences.pronouns} value={pronouns} onChange={setPronouns} />
           <LabeledSelect helpNotNeeded
             label={strings.preferences.theme}
@@ -505,6 +512,7 @@ export function PreferencesPage() {
             placeholder={null}
           />
         </FormGrid>
+        <MyHandles />
         {profileError && <div style={{ color: "var(--color-danger)" }}>{profileError}</div>}
         <button className="btn btn-primary" onClick={save} style={{ alignSelf: "flex-start" }}>
           {strings.preferences.save}

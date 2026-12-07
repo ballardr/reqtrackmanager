@@ -211,7 +211,9 @@ def test_an_organisation_bundle_carries_the_library_and_does_not_double_the_buil
 
     new_org_id, _warnings = _import_org(client, admin_token, content, "Arch symbol bundle org copy")
     with SessionLocal() as db:
+        # query-order-ok: the symbols are counted and looked up by name
         symbols = list(db.scalars(select(ArchitectureSymbol).where(ArchitectureSymbol.organization_id == uuid.UUID(new_org_id))))
+        # query-order-ok: the types are looked up by name
         types = list(db.scalars(select(ArchitectureElementType).where(ArchitectureElementType.organization_id == uuid.UUID(new_org_id))))
     names = [s.name for s in symbols]
     assert len(names) == len(set(names)) and "Org pump" in names and names.count("Server") == 1

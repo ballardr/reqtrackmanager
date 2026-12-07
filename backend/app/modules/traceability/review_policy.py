@@ -479,7 +479,9 @@ def audit_rows(db: Session, profile_id: uuid.UUID) -> list[dict[str, Any]]:
 
 def export_rows(db: Session, profile_id: uuid.UUID) -> list[dict[str, Any]]:
     """`ProfileContributor.export_rows`: one `review` entry per type the profile gives settings for, ordered by type."""
-    policies = list(db.scalars(select(GovernanceReviewPolicy).where(GovernanceReviewPolicy.profile_id == profile_id)))
+    policies = list(db.scalars(  # query-order-ok: `_export` sorts by type
+        select(GovernanceReviewPolicy).where(GovernanceReviewPolicy.profile_id == profile_id)
+    ))
     return [{"kind": KIND_REVIEW, **entry} for entry in _export(db, policies)]
 
 
@@ -538,7 +540,9 @@ def import_rows(db: Session, profile_id: uuid.UUID, rows: Sequence[dict[str, Any
 
 def export_project_rows(db: Session, project: Project) -> list[dict[str, Any]]:
     """The project's own policy rows as bundle entries, ordered by type (an entry with nothing set is a kept choice)."""
-    return _export(db, list(db.scalars(select(GovernanceReviewPolicy).where(GovernanceReviewPolicy.project_id == project.id))))
+    return _export(db, list(db.scalars(  # query-order-ok: `_export` sorts by type
+        select(GovernanceReviewPolicy).where(GovernanceReviewPolicy.project_id == project.id)
+    )))
 
 
 def import_project_rows(db: Session, project: Project, rows: Sequence[dict[str, Any]], warn: Callable[[str], None]) -> None:

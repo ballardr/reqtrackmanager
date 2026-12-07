@@ -33,7 +33,6 @@ from app.models.project import (
     FavoriteProject,
     Project,
     ProjectGroup,
-    ProjectGroupMember,
     ProjectGroupRole,
     ProjectStage,
     UserProjectRole,
@@ -71,7 +70,7 @@ from app.schemas.project import (
     TerminologyUpdate,
     UnjoinedProjectListItemOut,
 )
-from app.services import managed_grants, module_use
+from app.services import group_membership, managed_grants, module_use
 from app.services import tags as tag_service
 from app.services.activity_kinds import entity_groups
 from app.services.audit import log_event
@@ -81,6 +80,8 @@ from app.services.changes_export import MAX_DOCUMENT_ROWS, MAX_EXPORT_ROWS, audi
 from app.services.codes import assign_project_code, change_project_code, project_code_locked_for
 from app.services.definitions import get_default_project_status_id, seed_action_types
 from app.services.downloads import file_response, filename_safe
+from app.services.group_audit import GroupSource
+from app.services.group_membership import Member
 from app.services.imported_people import PeopleChoices
 from app.services.lookups import project_or_404
 from app.services.org_membership import assert_account_active
@@ -159,7 +160,9 @@ def _ensure_project_has_a_manager(db: Session, project: Project, fallback_user_i
         .where(ProjectGroup.project_id == project.id, ProjectGroupRole.role == ProjectRole.PROJECT_MANAGER)
     )
     if fallback_group is not None:
-        db.add(ProjectGroupMember(project_group_id=fallback_group.id, user_id=fallback_user_id))
+        group_membership.add_member(
+            db, fallback_group, Member("user", fallback_user_id), actor_id=fallback_user_id, source=GroupSource.SYSTEM,
+        )
     else:
         db.add(UserProjectRole(user_id=fallback_user_id, project_id=project.id, role=ProjectRole.PROJECT_MANAGER))
 
@@ -486,7 +489,7 @@ def list_projects(
 
     `favorite_only` powers `FavouritesPage` as a filter, since a favourites listing is otherwise this list.
     Optional filters: `role` (the caller holds that effective project role), `stage_phase_kind` (the current
-    stage is in a phase of that kind, U-E-05) and `organization_id`. Results sort favourited projects
+    stage is in a status of that kind, U-E-05) and `organization_id`. Results sort favourited projects
     (U-U-03) first, then by name. `limit`/`offset` (U-P-06) paginate, as `list_requirements`.
 
     `include_unjoined` adds the projects of every organisation the caller administers that the caller holds no
@@ -553,13 +556,16 @@ def list_projects(
             if organization_id is not None:
                 conditions.append(Project.organization_id == organization_id)
             projects = list(db.scalars(
-                select(Project).join(Organization, Organization.id == Project.organization_id).where(*conditions)
+                select(Project)
+                .join(Organization, Organization.id == Project.organization_id)
+                .where(*conditions)
+                .order_by(Project.name, Project.id)
             ).all())
 
         if include_unjoined and administered_ids:
             # One extra read of the administered organisations' projects the caller holds no role in. Which of them
             # count towards the unfiltered total follows the same mandatory scope as the member projects above.
-            unjoined_projects = list(db.scalars(select(Project).where(*unjoined_scope)).all())
+            unjoined_projects = list(db.scalars(select(Project).where(*unjoined_scope).order_by(Project.name, Project.id)).all())
             response.headers["X-Total-Unfiltered-Count"] = str(
                 int(response.headers["X-Total-Unfiltered-Count"]) + len(unjoined_projects)
             )
@@ -634,7 +640,7 @@ def list_projects(
                 select(Project.id, Project.parent_project_id, Project.name).where(
                     Project.parent_project_id.in_(project_ids),
                     or_(Project.id.in_(accessible_ids), Project.organization_id.in_(admin_org_ids)),
-                )
+                ).order_by(Project.name, Project.id)
             ).all():
                 children_by_parent.setdefault(child_parent_id, []).append(
                     ProjectAncestorOut(id=child_id, name=child_name)

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { expectReasonTooltip, loginAs, ORG_NAMES, PERSONAS, selectProjectAdminGroup } from "./helpers";
+import { expectFilterLayout, expectReasonTooltip, withFilters, loginAs, ORG_NAMES, PERSONAS, selectProjectAdminGroup, memberNameCell } from "./helpers";
 
 /**
  * Job to be done (docs/decisions.md): the unified "Members" section (`ProjectMembersTable`, built on
@@ -32,17 +32,8 @@ test.describe("project admin: Members section", () => {
     await page.goto(`/projects/${project.id}/admin`);
     await selectProjectAdminGroup(page, "Members");
 
-    await test.step("the filter panel renders as a full-width bar above the table, not a cramped sidebar (follow-up UX fix — ProjectMembersTable's Role/Source columns crowded the old 240px side sidebar)", async () => {
-      const filterPanel = page.locator(".filter-panel-top");
-      const table = page.getByRole("table");
-      await expect(filterPanel).toBeVisible();
-      await expect(table).toBeVisible();
-      const panelBox = await filterPanel.boundingBox();
-      const tableBox = await table.boundingBox();
-      expect(panelBox).not.toBeNull();
-      expect(tableBox).not.toBeNull();
-      expect(panelBox!.y + panelBox!.height).toBeLessThanOrEqual(tableBox!.y + 1);
-      expect(panelBox!.width).toBeGreaterThanOrEqual(tableBox!.width - 1);
+    await test.step("the filters are a toolbar above the table in a narrow box and a side card beside it in a wide one", async () => {
+      await expectFilterLayout(page);
     });
 
     await test.step("add a direct member with a role via the Members page's own add control ('Add member' opens the control in a Modal on the shared `AddMembersModal` staged multi-add)", async () => {
@@ -57,7 +48,7 @@ test.describe("project admin: Members section", () => {
         name: `Role for ${PERSONAS.memberAlphaBeta.name} (${PERSONAS.memberAlphaBeta.email})`,
       });
       await stagedRoleSelect.selectOption("stakeholder");
-      await expect(page.getByRole("cell", { name: PERSONAS.memberAlphaBeta.name, exact: true })).toHaveCount(0);
+      await expect(memberNameCell(page, PERSONAS.memberAlphaBeta.name)).toHaveCount(0);
 
       await modal.getByRole("button", { name: "Add 1 member" }).click();
       // Every staged entry succeeded — the modal closes itself.
@@ -66,7 +57,7 @@ test.describe("project admin: Members section", () => {
       // match the same row's Role cell, whose `MultiSelectDropdown`
       // trigger button's own accessible name ("<name>'s roles") contains
       // this name as a substring.
-      await expect(page.getByRole("cell", { name: PERSONAS.memberAlphaBeta.name, exact: true })).toBeVisible();
+      await expect(memberNameCell(page, PERSONAS.memberAlphaBeta.name)).toBeVisible();
       const rolesButton = page.getByRole("button", { name: `${PERSONAS.memberAlphaBeta.name}'s roles` });
       await expect(rolesButton).toBeVisible();
       await rolesButton.click();
@@ -89,14 +80,14 @@ test.describe("project admin: Members section", () => {
       await expect(checkbox).toBeEnabled();
       await checkbox.click();
       await expect(rolesGroup.getByRole("checkbox", { name: new RegExp(`Revoke Stakeholder from`) })).toHaveCount(0);
-      await expect(page.getByRole("cell", { name: PERSONAS.memberAlphaBeta.name, exact: true })).toBeVisible();
+      await expect(memberNameCell(page, PERSONAS.memberAlphaBeta.name)).toBeVisible();
       await page.keyboard.press("Escape");
 
       await page.getByRole("button", { name: `${PERSONAS.memberAlphaBeta.name}'s actions` }).click();
       await page.getByRole("menuitem", { name: "Remove all access" }).click();
       await page.getByRole("button", { name: "Remove access" }).click();
       // Re-fetches effective-members after the removal: the row drops out once its only role/source is gone.
-      await expect(page.getByRole("cell", { name: PERSONAS.memberAlphaBeta.name, exact: true })).toHaveCount(0);
+      await expect(memberNameCell(page, PERSONAS.memberAlphaBeta.name)).toHaveCount(0);
     });
 
     await test.step("C-U-08 last-manager guard: the fresh project's creator holds their only manager grant directly (no default group exists any more, 2026-08-31), so that role checkbox is disabled", async () => {
@@ -151,15 +142,15 @@ test.describe("project admin: Members section", () => {
       // `getByRole`'s `name` uses the computed accessible name, which excludes the option text, as every other
       // `FilterField` `<select>` locator in this suite does.
       const roleFilter = page.getByRole("combobox", { name: "Role", exact: true });
-      await roleFilter.selectOption("stakeholder");
-      await expect(page.getByRole("cell", { name: PERSONAS.memberAlphaBeta.name, exact: true })).toBeVisible();
-      await expect(page.getByRole("cell", { name: PERSONAS.orgAdminAlphaBeta.name, exact: true })).toHaveCount(0);
+      await withFilters(page, () => roleFilter.selectOption("stakeholder"));
+      await expect(memberNameCell(page, PERSONAS.memberAlphaBeta.name)).toBeVisible();
+      await expect(memberNameCell(page, PERSONAS.orgAdminAlphaBeta.name)).toHaveCount(0);
 
-      await roleFilter.selectOption("project_manager");
-      await expect(page.getByRole("cell", { name: PERSONAS.orgAdminAlphaBeta.name, exact: true })).toBeVisible();
-      await expect(page.getByRole("cell", { name: PERSONAS.memberAlphaBeta.name, exact: true })).toHaveCount(0);
+      await withFilters(page, () => roleFilter.selectOption("project_manager"));
+      await expect(memberNameCell(page, PERSONAS.orgAdminAlphaBeta.name)).toBeVisible();
+      await expect(memberNameCell(page, PERSONAS.memberAlphaBeta.name)).toHaveCount(0);
 
-      await roleFilter.selectOption("");
+      await withFilters(page, () => roleFilter.selectOption(""));
     });
   });
 });

@@ -97,7 +97,7 @@ def set_channels(
     row_id = resolve_channel(db, project, channel_id) if channel_id is not None else None
     duplicate_ids = active_merged_duplicates(db, [request.id]).get(request.id, [])
     existing: dict[PartyKey, list[EnhancementRequestRequesterChannel]] = {}
-    for r in db.scalars(select(EnhancementRequestRequesterChannel).where(
+    for r in db.scalars(select(EnhancementRequestRequesterChannel).where(  # query-order-ok: grouped by party, then deleted or updated
         EnhancementRequestRequesterChannel.request_id.in_([request.id, *duplicate_ids])
     )):
         existing.setdefault((r.party_type, r.party_id), []).append(r)

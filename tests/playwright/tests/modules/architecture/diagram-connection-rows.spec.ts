@@ -129,7 +129,7 @@ test.describe("System Architecture: the connections of a merged line", () => {
       await card.getByRole("button", { name: "Save connection" }).click();
       await stored;
       await expect(card.getByRole("group", { name: "Chosen connection" })).toBeVisible();
-      await card.getByRole("button", { name: /^Back to the 2 connections/ }).click();
+      await card.getByRole("button", { name: /^← 2 connections/ }).click();
       await expect(list.getByRole("listitem")).toHaveCount(2);
       await expect(card.getByRole("button", { name: /^\S*CON-002 / })).toBeFocused();
     });

@@ -73,7 +73,7 @@ def _pending_reminders(db: Session) -> Sequence[ReviewReminder]:
         select(ComplianceReview).where(
             ComplianceReview.status == ComplianceReviewStatus.SCHEDULED,
             or_(ComplianceReview.due_reminder_sent_at.is_(None), ComplianceReview.overdue_notified_at.is_(None)),
-        )
+        ).order_by(ComplianceReview.next_due_date, ComplianceReview.id)
     ).all()
     assignments = {
         a.id: a for a in db.scalars(select(ProjectCompliance).where(
@@ -102,7 +102,9 @@ def _pending_reminders(db: Session) -> Sequence[ReviewReminder]:
 def _mark_reminded(db: Session, marks: Sequence[ReminderMark], when: datetime) -> None:
     """`ReviewAdapter.mark_reminded`: stamps the "due" or "overdue" column of each review told."""
     by_id = {m.artefact_id: m for m in marks}
-    for review in db.scalars(select(ComplianceReview).where(ComplianceReview.id.in_(list(by_id)))):
+    for review in db.scalars(  # query-order-ok: stamps every matched row
+        select(ComplianceReview).where(ComplianceReview.id.in_(list(by_id)))
+    ):
         if by_id[review.id].overdue:
             review.overdue_notified_at = when
         else:

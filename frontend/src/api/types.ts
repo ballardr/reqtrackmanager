@@ -197,6 +197,9 @@ export const ENTITY_ACCENT_COLOR: Record<EntityAccentKind, string> = {
 // rendered directly into the UI should go through one of these maps
 // (or ENTITY_TYPE_LABEL/activityActionLabel below) rather than appearing
 // verbatim; `?? value` fallbacks exist only as a safety net, not a design.
+/** The project roles from the highest down: the order every role picker and role list shows them in. */
+export const PROJECT_ROLE_ORDER: ProjectRole[] = ["project_manager", "project_administrator", "stakeholder", "member"];
+
 export const PROJECT_ROLE_LABEL: Record<ProjectRole, string> = {
   project_manager: "Project manager",
   project_administrator: "Project administrator",
@@ -445,6 +448,9 @@ const ACTIVITY_ACTION_LABEL: Record<string, string> = {
   role_revoked: "revoked a role",
   role_assigned: "assigned a role",
   nested_group_added: "added a nested group",
+  manager_added: "appointed a manager",
+  manager_changed: "changed a manager entry",
+  manager_removed: "removed a manager",
   holder_added: "added a holder",
   holder_removed: "removed a holder",
   watcher_added: "added a watcher",
@@ -554,6 +560,9 @@ export interface User {
   id: string;
   email: string;
   display_name: string;
+  /** Optional name parts that feed the organisation's handle rule. */
+  given_name?: string | null;
+  family_name?: string | null;
   is_server_admin: boolean;
   is_active: boolean;
   landing_preference: string;
@@ -971,6 +980,8 @@ export interface OrgUser {
   user_id: string;
   email: string;
   display_name: string;
+  /** The person's handle in this organisation, without the `@`; null while the organisation hides handles. */
+  handle?: string | null;
   is_active: boolean;
   is_archived: boolean;
   roles: OrgRole[];
@@ -1079,6 +1090,8 @@ export interface OrgGroup {
    * groups/roles claim matches it is granted this `OrgRole` at SSO login
    *. */
   granted_org_role: OrgRole | null;
+  /** How many managers the group has (`GroupManager`), so a screen that grants it a role can say so. */
+  manager_count: number;
 }
 
 /** A read-only "what does this user have access to" summary (2026-08 UX
@@ -1236,17 +1249,23 @@ export interface MemberSourceProvenance {
   via_project_name: string | null;
   via_mode: ProjectRoleInheritanceMode | null;
   /** Populated for `"direct_group"`/`"direct_org_group"`/
-   * `"direct_org_group_role"` — the `ProjectGroup` (for `direct_group`) or
-   * `OrgGroup` (for `direct_org_group`/`direct_org_group_role`) that
+   * `"direct_org_group_role"`/`"direct_project_ref"` — the `ProjectGroup` (for `direct_group` and
+   * `direct_project_ref`) or `OrgGroup` (for `direct_org_group`/`direct_org_group_role`) that
    * actually granted the role, so the UI can name it instead of only
    * saying "Via group". `null` for every other kind. */
   via_group_id: string | null;
   via_group_name: string | null;
+  /** What requires the group's role (`services.managed_grants`). */
+  required_by?: string[];
+  /** False when the group holds the role only because of what requires it. */
+  added_directly?: boolean;
 }
 
 export interface EffectiveMember {
   user_id: string;
   display_name: string;
+  /** The person's handle in the project's organisation, without the `@`; null while handles are hidden. */
+  handle?: string | null;
   email: string;
   effective_role: ProjectRole;
   /** A service user: shown with the Service badge. */
@@ -1276,6 +1295,8 @@ export interface OrgGroupProjectRoleSummary {
   roles: ProjectRole[];
   /** What requires the group, the project roles it requires (which cannot be revoked) and the module and custom roles it gives. */
   required_by?: string[];
+  /** False when the group's access in the project comes only from what requires it. */
+  added_directly?: boolean;
   locked_roles?: ProjectRole[];
   module_roles?: ModuleRoleGrant[];
   custom_roles?: HeldCustomRole[];
@@ -1609,6 +1630,8 @@ export interface ProjectStage {
   can_lock?: boolean;
   /** Whether the caller manages the project; with `can_lock` alone only moves into or out of a locked phase are open. */
   can_manage?: boolean;
+  /** Whether the caller may respond to the stage's open review (a review status with a deadline, and the stakeholder role). */
+  can_respond_review?: boolean;
   /** The phases of the stage's workflow it cannot move to under the project's lifecycle. */
   unavailable_phases?: UnavailablePhase[];
 }
@@ -1783,6 +1806,10 @@ export interface ProjectGroup {
   custom_roles?: HeldCustomRole[];
   /** What requires the group (`services.managed_grants`); while non-empty it cannot be deleted and its roles are fixed. */
   required_by?: string[];
+  /** False when the group's access in the project comes only from what requires it. */
+  added_directly?: boolean;
+  /** How many managers the group has (`GroupManager`), so a screen that grants it a role can say so. */
+  manager_count: number;
 }
 
 export interface HeldCustomRole {
@@ -2193,6 +2220,48 @@ export interface OrgAuditEntry {
   detail: Record<string, unknown>;
 }
 
+/** The kind of a recorded change to a group (the History Kind filter's values). */
+export type GroupHistoryCategory = "membership" | "managers" | "roles" | "settings";
+
+/** How a change to a group came about. */
+export type GroupHistorySource =
+  | "manual" | "sso" | "directory" | "import" | "template" | "organisation_membership" | "system";
+
+/** One recorded change to a group (`GET .../groups/{id}/history`, `GET /orgs/{id}/group-history`). */
+export interface GroupHistoryEntry {
+  id: string;
+  /** ISO 8601 UTC instant. */
+  timestamp: string;
+  group_kind: "org_group" | "project_group";
+  group_id: string;
+  /** The group's name now, or the last name recorded once it has been deleted. */
+  group_name: string | null;
+  group_exists: boolean;
+  project_id: string | null;
+  project_name: string | null;
+  /** `created`, `renamed`, `deleted`, `settings_changed`, `member_added`, `member_removed`, `manager_added`, `manager_changed`, `manager_removed`, `role_granted` or `role_revoked`. */
+  change: string;
+  category: GroupHistoryCategory;
+  source: GroupHistorySource;
+  /** Who made the change; `null` for provisioning or the system. */
+  actor: Principal | null;
+  /** The person or group a membership or manager change names. */
+  member: Principal | null;
+  /** The project a membership change names when the member is a source project (every member of that project is in the group); `member` is then null. */
+  member_project_name: string | null;
+  role_kind: string | null;
+  role_key: string | null;
+  role_label: string | null;
+  before: unknown;
+  after: unknown;
+}
+
+/** One page of a group history. */
+export interface GroupHistoryPage {
+  entries: GroupHistoryEntry[];
+  total: number;
+}
+
 /** What the organisation audit log's filters offer. */
 export interface OrgAuditFacets {
   entity_types: string[];
@@ -2254,6 +2323,22 @@ export function describeActivityEntry(entry: ChangeEntry): string {
   return `${entry.actor_display_name ?? "Someone"} ${describeActivityAction(entry)}`;
 }
 
+/** A group's membership or manager event worded as the group's own History words it ("added Alex Morgan"), or `null`
+ * when the entry is another kind of event or the server named no person or group (`detail.member_label`). */
+function describeGroupMemberEvent(entry: ChangeEntry): string | null {
+  if (entry.entity_type !== "project_group" && entry.entity_type !== "org_group") return null;
+  const label = entry.detail?.member_label;
+  if (typeof label !== "string") return null;
+  switch (entry.action) {
+    case "member_added": return `added ${label}`;
+    case "member_removed": return `removed ${label}`;
+    case "manager_added": return `appointed ${label} as a manager`;
+    case "manager_changed": return `changed the manager entry of ${label}`;
+    case "manager_removed": return `removed ${label} as a manager`;
+    default: return null;
+  }
+}
+
 /** What an entry did, without who did it ("approved", `added the tag "Security"`): the Event column of the
  * project History table, and the second half of `describeActivityEntry`'s sentence, so a wording change
  * reaches the table and the record's Activity aside together. */
@@ -2274,6 +2359,8 @@ export function describeActivityAction(entry: ChangeEntry, projectId?: string): 
     const kind = typeof entry.detail.other_type_label === "string" ? ` (${entry.detail.other_type_label})` : "";
     return `${removed ? "removed a link" : "added a link"} ${preposition} ${entry.detail.other_label}${kind}`;
   }
+  const groupChange = describeGroupMemberEvent(entry);
+  if (groupChange !== null) return groupChange;
   if ((entry.action === "tagged" || entry.action === "untagged") && typeof entry.detail?.tag === "string") {
     return `${entry.action === "tagged" ? "added" : "removed"} the tag "${entry.detail.tag}"`;
   }
@@ -2833,6 +2920,11 @@ export interface MyProjectMembership {
 export interface MyOrgMembership {
   organization_id: string;
   organization_name: string;
+  /** The caller's handle here, without the `@`; null while the organisation hides handles. */
+  handle?: string | null;
+  handles_enabled?: boolean;
+  /** Whether the caller may change their own handle here (an administrator always may). */
+  handles_self_service?: boolean;
   org_roles: OrgRole[];
   groups: MyOrgGroup[];
   projects: MyProjectMembership[];
@@ -2921,6 +3013,67 @@ export function userPrincipal(userId: string | null | undefined): PrincipalRef |
 /** The `PrincipalRef` of a resolved principal, or null when the field is empty (seeds a form from a record). */
 export function principalRef(principal: Principal | null | undefined): PrincipalRef | null {
   return principal ? { type: principal.type, id: principal.id } : null;
+}
+
+// --- Group managers ------------------------------------------------------------------------------
+// A user or group named to maintain a group's members (`GET/POST .../groups/{id}/managers`, backend
+// `services/group_managers.py`); `may_appoint` is the right to add, change and remove managers.
+
+/** One manager entry of a group. `handle` is set for a user while the organisation shows handles. */
+export interface GroupManager {
+  id: string;
+  principal: Principal;
+  handle: string | null;
+  may_appoint: boolean;
+  appointed_by: Principal | null;
+  created_at: string;
+}
+
+/** One thing a group grants: a role, the project it applies in (null for an organisation role) and the parent group it comes through. */
+export interface AccessLine {
+  label: string;
+  project_id: string | null;
+  project_name: string | null;
+  via: string | null;
+}
+
+/** A group's managers and what the caller may do (`GET .../groups/{id}/managers`). */
+export interface GroupManagers {
+  managers: GroupManager[];
+  /** The group's users come from a directory and cannot be changed manually. */
+  synced: boolean;
+  can_change_members: boolean;
+  can_appoint: boolean;
+  /** What the group grants; null for a caller who neither administers nor manages the group. */
+  access: AccessLine[] | null;
+}
+
+/** The kind of a group a person manages. */
+export type ManagedGroupKind = "org_group" | "project_group";
+
+/** A member of a managed group: a user, a nested organisation group or (read-only for a manager) a project's members. */
+export interface ManagedGroupMember {
+  type: "user" | "org_group" | "project";
+  /** The user, group or project id; also the id the member removal route takes. */
+  id: string;
+  label: string;
+  handle: string | null;
+}
+
+/** A group the caller manages, for the Groups I manage page (`GET /orgs/{id}/managed-groups`). */
+export interface ManagedGroup {
+  kind: ManagedGroupKind;
+  id: string;
+  name: string;
+  organization_id: string;
+  project_id: string | null;
+  project_name: string | null;
+  synced: boolean;
+  can_appoint: boolean;
+  manager_count: number;
+  members: ManagedGroupMember[];
+  managers: GroupManager[];
+  access: AccessLine[];
 }
 
 /**
@@ -3281,4 +3434,30 @@ export interface ServerAccess {
   can_delete_organizations: boolean;
   can_manage_entitlements: boolean;
   can_administer_server: boolean;
+}
+
+/** An organisation's handle settings (`GET /orgs/{id}/handles/settings`). */
+export interface HandleSettings {
+  enabled: boolean;
+  /** Members may change their own handle; when false only administrators can. */
+  self_service: boolean;
+  rule: string;
+  presets: string[];
+  reserved: string[];
+}
+
+/** One line of a handle rule preview or a regeneration plan. */
+export interface HandlePreviewRow {
+  user_id: string | null;
+  display_name: string;
+  current: string | null;
+  proposed: string;
+  /** The current handle was set manually, so regeneration leaves it unless chosen. */
+  manual: boolean;
+}
+
+/** Organisation groups that share one name. */
+export interface DuplicateGroupName {
+  name: string;
+  group_ids: string[];
 }

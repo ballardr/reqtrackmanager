@@ -445,7 +445,7 @@ def build_link_graph(
         missing_types = {link.link_type_id for link, *_ in hops if link.link_type_id is not None} - link_types.keys()
         if missing_types:
             link_types.update(
-                (t.id, t) for t in db.scalars(
+                (t.id, t) for t in db.scalars(  # query-order-ok: fills a dict keyed by id
                     select(RequirementLinkTypeDefinition).where(
                         RequirementLinkTypeDefinition.organization_id == project.organization_id,
                         RequirementLinkTypeDefinition.id.in_(missing_types),

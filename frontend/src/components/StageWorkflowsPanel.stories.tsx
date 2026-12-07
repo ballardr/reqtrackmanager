@@ -35,9 +35,9 @@ export const OrganisationTierListsPhasesWithKinds: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText("Standard")).toBeInTheDocument();
     // One numbered step per phase, in order, with the kind and the starting phase beside the name.
-    const steps = within(canvas.getByRole("list", { name: "Phases of Standard" })).getAllByRole("listitem");
+    const steps = within(canvas.getByRole("list", { name: "Statuses of Standard" })).getAllByRole("listitem");
     await expect(steps.length).toBeGreaterThan(1);
-    await expect(within(steps[0]).getByText(/Starting phase/)).toBeInTheDocument();
+    await expect(within(steps[0]).getByText(/Starting status/)).toBeInTheDocument();
     await expect(within(steps[2]).getByText("Approved")).toBeInTheDocument();
     await expect(within(steps[2]).getByText("Locked")).toBeInTheDocument();
     await expect(canvas.queryByText("In use")).not.toBeInTheDocument();
@@ -91,7 +91,7 @@ export const NewWorkflowSavesThroughTheApi: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: "New workflow" }));
     const dialog = within(await within(document.body).findByRole("dialog", { name: "New workflow" }));
     await userEvent.type(dialog.getByRole("textbox", { name: /Workflow name/ }), "Fast track");
-    await userEvent.type(dialog.getByRole("textbox", { name: "Phase name 1" }), "Go");
+    await userEvent.type(dialog.getByRole("textbox", { name: "Status name 1" }), "Go");
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith("/api/v1/orgs/org-1/stage-workflows", { name: "Fast track", phases: [{ name: "Go", kind: "open" }] }),
@@ -146,17 +146,17 @@ export const SeveralWorkflowsStartClosedAndOpenOnDemand: Story = {
     await expect(standard).toHaveAttribute("aria-expanded", "false");
     await expect(within(outsourced).getByText("This project")).toBeInTheDocument();
     await expect(within(standard).getByText("Organisation")).toBeInTheDocument();
-    await expect(canvas.queryByRole("list", { name: "Phases of Standard" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("list", { name: "Statuses of Standard" })).not.toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: "Hide workflow Standard" })).toBeInTheDocument();
 
     await userEvent.click(standard);
     await expect(standard).toHaveAttribute("aria-expanded", "true");
-    await expect(canvas.getByRole("list", { name: "Phases of Standard" })).toBeInTheDocument();
+    await expect(canvas.getByRole("list", { name: "Statuses of Standard" })).toBeInTheDocument();
     await expect(canvas.getByText("Not used yet")).toBeInTheDocument();
-    await expect(canvas.queryByRole("list", { name: "Phases of Outsourced work" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("list", { name: "Statuses of Outsourced work" })).not.toBeInTheDocument();
 
     await userEvent.click(standard);
-    await expect(canvas.queryByRole("list", { name: "Phases of Standard" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("list", { name: "Statuses of Standard" })).not.toBeInTheDocument();
   },
 };
 
@@ -172,7 +172,7 @@ export const OneWorkflowStartsOpen: Story = {
     const canvas = within(canvasElement);
     const toggle = await canvas.findByRole("button", { name: /^Single 1 step/ });
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
-    await expect(canvas.getByRole("list", { name: "Phases of Single" })).toBeInTheDocument();
+    await expect(canvas.getByRole("list", { name: "Statuses of Single" })).toBeInTheDocument();
   },
 };
 

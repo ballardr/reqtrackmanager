@@ -115,7 +115,7 @@ def matching_type_row_ids(db: Session, project_id: uuid.UUID, names: Iterable[st
     if not wanted:
         return []
     chain = get_project_chain_ids(db, project_id)
-    rows = db.execute(
+    rows = db.execute(  # query-order-ok: the ids feed an IN filter
         select(ProjectRequirementType.id, ProjectRequirementType.name_override, RequirementTypeDefinition.name)
         .outerjoin(RequirementTypeDefinition, RequirementTypeDefinition.id == ProjectRequirementType.org_type_id)
         .where(ProjectRequirementType.project_id.in_(chain))
@@ -174,7 +174,7 @@ def requirement_subtypes(
     Returns:
         `{requirement id: type name}`; an untyped requirement is absent.
     """
-    rows = db.execute(
+    rows = db.execute(  # query-order-ok: fills a dict keyed by requirement id
         select(Requirement.id, RequirementVersion.project_type_id)
         .join(RequirementVersion, RequirementVersion.requirement_id == Requirement.id)
         .where(
@@ -199,7 +199,7 @@ def requirement_ranks(
     Returns:
         `{requirement id: rank}`; a requirement with no type, or whose type is unranked, is absent.
     """
-    rows = db.execute(
+    rows = db.execute(  # query-order-ok: fills a dict keyed by requirement id
         select(Requirement.id, RequirementVersion.project_type_id)
         .join(RequirementVersion, RequirementVersion.requirement_id == Requirement.id)
         .where(

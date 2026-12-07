@@ -30,11 +30,14 @@ from sqlalchemy import select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session
 
+from app import lookup_cache
 from app.config import get_settings
 from app.models.enums import LinkFlow, LinkNestingScope
+from app.modules.mcp_param_schema import MCP_PARAM_TYPES, apply_hints, derive_param_hints
 from app.modules.seams import (
     ApprovalGateDefinition,
     BaselineCheckProvider,
+    ConfigurationSection,
     GovernanceSeam,
     HealthProvider,
     ManagedGroupProvider,
@@ -80,6 +83,22 @@ def module_state_memo() -> dict | None:
     """The active `memoize_module_state()` block's cache, or `None` outside one. Read-only code that wants to keep a
     bulk-loaded answer for the rest of an export (the tags or attachments of every record of a type) stores it here."""
     return _module_state_memo.get()
+
+
+def lookup_memo(fn: Callable) -> Callable:
+    """`scoped_memo` for a question answered from lookup tables only (`lookup_cache.RequestCached`): a write request
+    also reuses the answer, until it changes one of those tables (`lookup_cache.memoized`).
+    """
+    scoped = scoped_memo(fn)
+
+    @functools.wraps(fn)
+    def wrapper(db, *args, **kwargs):
+        if _module_state_memo.get() is not None:
+            return scoped(db, *args, **kwargs)
+        key = ("module", fn.__module__, fn.__qualname__, args, tuple(sorted(kwargs.items())))
+        return lookup_cache.memoized(db, key, lambda: fn(db, *args, **kwargs))
+
+    return wrapper
 
 
 def scoped_memo(fn: Callable) -> Callable:
@@ -132,7 +151,9 @@ def prefetch_project_module_state(db: Session, project_ids: Collection[uuid.UUID
     from app.models.module import ProjectModuleEnablement, ProjectModuleSubComponentEnablement
     from app.models.project import Project
 
-    for project_id, organization_id in db.execute(select(Project.id, Project.organization_id).where(Project.id.in_(ids))).all():
+    for project_id, organization_id in db.execute(  # query-order-ok: fills a memo keyed by project
+        select(Project.id, Project.organization_id).where(Project.id.in_(ids))
+    ).all():
         memo[("_project_organization_id", (project_id,), ())] = organization_id
     module_rows = {
         (row.project_id, row.module_key): row
@@ -430,9 +451,25 @@ class McpToolDefinition:
             and `nullable` may be omitted). A body parameter declared
             `nullable` accepts an explicit JSON `null` (a value that clears a
             field or follows an ancestor); any other parameter given `null` is
-            treated as left out. `type` is a JSON-Schema display hint, not a security
-            boundary; the proxied endpoint validates. A malformed entry
-            excludes only that parameter (logged).
+            treated as left out. `type` is one of `MCP_PARAM_TYPES` (a tool with
+            another type is excluded, logged); it is a JSON-Schema display hint,
+            not a security boundary, and the proxied endpoint validates. The
+            `enum`, `items` and `nullable` details are read from the route's own
+            request models (`mcp_param_schema`), never declared here. A malformed
+            entry excludes only that parameter (logged).
+        merge: A `PUT` or `PATCH` tool whose route replaces every field of its request model (an omitted field is
+            reset to the model's default). The MCP server reads the record with `GET`, carries each request-model
+            field the record also holds, and applies the caller's arguments on top, so an omitted argument leaves the
+            field unchanged. The manifest requires the `GET` route, lists the carried fields as `merge_fields` and
+            makes each of those body parameters optional, except `version`.
+        replaces: A `PUT` or `PATCH` tool that sets the stored values from its arguments, so an argument left out
+            returns to its default. The manifest appends `REPLACE_DESCRIPTION` so a caller is told. A tool with neither
+            `merge` nor `replaces` must leave an omitted field unchanged in the route itself.
+        merge_path: The `GET` path that reads the record, when it is not the tool's own path; it may use only the
+            tool's path parameters.
+        toolset: The core toolset a core tool belongs to (a key of `mcp-server/toolsets.py`); a connection can ask for
+            the toolsets it needs. A module tool does not declare one: the manifest gives it its module's key, so a
+            module cannot place a tool in a core toolset or another module's.
     """
 
     name: str
@@ -440,6 +477,10 @@ class McpToolDefinition:
     method: Literal["GET", "POST", "PUT", "PATCH", "DELETE"]
     path_template: str
     params: list[dict] = field(default_factory=list)
+    merge: bool = False
+    merge_path: str | None = None
+    replaces: bool = False
+    toolset: str = ""
 
 
 @dataclass(frozen=True)
@@ -455,6 +496,13 @@ class ResolvedMcpTool:
     declaration (`mutates`; the very fact this entry exists at all implies
     its `path_template` fell inside its declaring module's own router and
     did not resolve to a route marked as an approval action).
+
+    `merge_path` and `merge_fields` are set only for a merging tool (`McpToolDefinition.merge`): the `GET` path of the
+    record and the request fields the record also holds, which the MCP server carries over from the record's current
+    state before applying the caller's arguments.
+
+    `toolset` is the group a connection can select the tool by: the declaring module's key, or the core toolset a core
+    tool declares.
     """
 
     name: str
@@ -463,6 +511,9 @@ class ResolvedMcpTool:
     path_template: str
     mutates: bool
     params: list[dict]
+    merge_path: str = ""
+    merge_fields: tuple[str, ...] = ()
+    toolset: str = ""
 
 
 @dataclass(frozen=True)
@@ -636,6 +687,216 @@ APPROVAL_ACTION_ROUTE_EXTRA: dict = {APPROVAL_ACTION_EXTRA_KEY: True}
 
 _VALID_MCP_TOOL_PARAM_LOCATIONS = {"path", "query", "body"}
 
+#: Appended to the description of a merging tool, so a caller knows an omitted argument is not a change.
+MERGE_DESCRIPTION = "An argument you leave out keeps its current value."
+#: Appended to the description of a tool that sets the stored values from its arguments.
+REPLACE_DESCRIPTION = "Replaces the stored values: an argument you leave out returns to its default."
+
+
+def _described(tool: McpToolDefinition) -> str:
+    """The tool's description with the sentence that says what an omitted argument does, for a merging or replacing tool.
+
+    Args:
+        tool: The declaration.
+
+    Returns:
+        The description to publish.
+    """
+    if tool.merge:
+        return f"{tool.description} {MERGE_DESCRIPTION}"
+    if tool.replaces:
+        return f"{tool.description} {REPLACE_DESCRIPTION}"
+    return tool.description
+
+
+def _response_field_names(route: object) -> set[str] | None:
+    """The field names of a route's pydantic response model, or `None` when the response is not a model with fields
+    (a list, a plain dict or no declared model).
+
+    Args:
+        route: A FastAPI route.
+
+    Returns:
+        The names of the response model's fields, or `None` when they cannot be read.
+    """
+    model = getattr(route, "response_model", None)
+    fields = getattr(model, "model_fields", None)
+    return set(fields) if isinstance(fields, dict) else None
+
+
+def resolve_mcp_tool(
+    tool: McpToolDefinition, full_name: str, owner: str, routes_by_path_and_method: dict[tuple[str, str], object],
+    toolset: str,
+) -> ResolvedMcpTool | None:
+    """Verifies one declared MCP tool against the routes it may target and resolves it.
+
+    Args:
+        tool: The declaration.
+        full_name: The name the tool is published under.
+        owner: The module key, or `"core"`, used in log lines.
+        routes_by_path_and_method: The routes the tool may target, keyed by full path and upper-case method.
+        toolset: The toolset the tool is published in: the module key, or a core tool's declared toolset.
+
+    Returns:
+        The resolved tool, or `None` (logged) when its route is missing, is an approval action, lacks the read a merge
+        needs, or declares an unknown parameter type.
+    """
+    declared_method = tool.method.upper()
+    route = routes_by_path_and_method.get((tool.path_template, declared_method))
+    if route is None:
+        logger.warning(
+            "Module %r's MCP tool %r declares path_template=%r method=%r with no "
+            "matching route on its own router; excluding",
+            owner, tool.name, tool.path_template, declared_method,
+        )
+        return None
+
+    if bool((getattr(route, "openapi_extra", None) or {}).get(APPROVAL_ACTION_EXTRA_KEY)):
+        logger.warning(
+            "Module %r's MCP tool %r resolves to a route marked as an approval "
+            "action; excluding regardless of the module's own declaration",
+            owner, tool.name,
+        )
+        return None
+
+    merge_path = ""
+    if tool.merge:
+        merge_path = tool.merge_path or tool.path_template
+        path_names = set(re.findall(r"{(\w+)}", tool.path_template))
+        if (
+            declared_method not in ("PUT", "PATCH")
+            or (merge_path, "GET") not in routes_by_path_and_method
+            or not set(re.findall(r"{(\w+)}", merge_path)) <= path_names
+        ):
+            logger.warning(
+                "Module %r's MCP tool %r declares merge without a PUT/PATCH and a GET route %r on its own "
+                "router that uses only the tool's path parameters; excluding",
+                owner, tool.name, merge_path,
+            )
+            return None
+
+    valid_params: list[dict] = []
+    unknown_type = False
+    hints = derive_param_hints(route)
+    merge_fields: tuple[str, ...] = ()
+    if tool.merge:
+        request_fields = {name for location, name in hints if location == "body"}
+        held = _response_field_names(routes_by_path_and_method[(merge_path, "GET")])
+        merge_fields = tuple(sorted(request_fields if held is None else request_fields & held))
+    for param in tool.params:
+        try:
+            param_name = str(param["name"])
+            location = str(param["in"])
+            required = bool(param["required"])
+            param_type = str(param["type"])
+        except (KeyError, TypeError):
+            logger.warning(
+                "Module %r's MCP tool %r declares a malformed param %r; excluding "
+                "just this param",
+                owner, tool.name, param,
+            )
+            continue
+        if param_type not in MCP_PARAM_TYPES:
+            logger.warning(
+                "Module %r's MCP tool %r declares param %r with the unknown type %r; excluding the tool",
+                owner, tool.name, param_name, param_type,
+            )
+            unknown_type = True
+            break
+        if location not in _VALID_MCP_TOOL_PARAM_LOCATIONS:
+            logger.warning(
+                "Module %r's MCP tool %r declares param %r with an unrecognised "
+                "'in' %r; excluding just this param",
+                owner, tool.name, param_name, location,
+            )
+            continue
+        if param_name in merge_fields and location == "body" and param_name != "version":
+            required = False  # the current record supplies it
+        valid_params.append(
+            apply_hints(
+                {
+                    "name": param_name, "type": param_type, "required": required,
+                    "in": location, "description": str(param.get("description", "")),
+                    "nullable": bool(param.get("nullable", False)),
+                },
+                hints.get((location, param_name)),
+            )
+        )
+    if unknown_type:
+        return None
+
+    return (
+        ResolvedMcpTool(
+            name=full_name,
+            description=_described(tool),
+            method=declared_method,
+            path_template=tool.path_template, mutates=declared_method != "GET",
+            params=valid_params, merge_path=merge_path, merge_fields=merge_fields, toolset=toolset,
+        )
+    )
+
+
+#: Identifiers that name the scope a tool is called in; every other required `*_id` parameter must name a tool that lists it.
+MCP_SCOPE_ID_PARAMS: frozenset[str] = frozenset({"organization_id", "project_id"})
+
+
+_ID_ROLE_PREFIXES = ("old_", "new_", "source_", "target_", "from_", "to_", "other_", "canonical_")
+
+
+def _derived_lister(param: str, local_names: set[str]) -> str | None:
+    """The local name of the tool that lists the records a `<record>_id` parameter names, when the module has one called
+    `list_<records>` (the record name pluralised by `s`, `es` or `ies`).
+
+    Args:
+        param: The parameter name, for example `strategy_id` or `old_strategy_id`.
+        local_names: The module's tool names without the module key.
+
+    Returns:
+        The tool's local name, or `None` when no tool follows the naming.
+    """
+    stem = param.removesuffix("_id")
+    for role in _ID_ROLE_PREFIXES:
+        stem = stem.removeprefix(role)
+    plural = stem[:-1] + "ies" if stem.endswith("y") else None
+    for candidate in (f"list_{stem}s", f"list_{stem}es", f"list_{plural}" if plural else "", f"list_{stem}"):
+        if candidate in local_names:
+            return candidate
+    return None
+
+
+def _apply_id_sources(definition: ModuleDefinition, tools: list[ResolvedMcpTool]) -> None:
+    """Adds "Find it with `<tool>`." to the description of each required identifier parameter that names no tool.
+
+    Args:
+        definition: The module whose `mcp_id_sources` name the listing tools.
+        tools: The module's resolved tools; their parameter descriptions are completed in place.
+    """
+    names = {tool.name for tool in tools}
+    prefix = f"{definition.key}_"
+    local_names = sorted((n.removeprefix(prefix) for n in names), key=len, reverse=True)
+    reads = [n for n in local_names if n.startswith(("list_", "get_"))]
+    named = re.compile(r"(?<!\w)`?(" + "|".join(map(re.escape, reads)) + r")(?![\w])`?") if reads else None
+    for tool in tools:
+        local = tool.name.removeprefix(prefix)
+        for param in tool.params:
+            name = param["name"]
+            if named is not None:
+                param["description"] = named.sub(lambda m: f"`{prefix}{m.group(1)}`", param["description"])
+            if not param["required"] or not name.endswith("_id") or name in MCP_SCOPE_ID_PARAMS:
+                continue
+            if any(f"`{other}`" in param["description"] for other in names):
+                continue
+            source = (
+                definition.mcp_id_sources.get(f"{local}.{name}") or definition.mcp_id_sources.get(name)
+                or _derived_lister(name, {n.removeprefix(prefix) for n in names})
+            )
+            if source is None:
+                continue
+            lister = f"{prefix}{source}" if f"{prefix}{source}" in names else source
+            if lister == tool.name:
+                continue
+            param["description"] = f"{param['description'].rstrip()} Find it with `{lister}`.".strip()
+
 
 def build_mcp_tool_manifest() -> list[ResolvedMcpTool]:
     """Builds the verified manifest of every module-contributed MCP tool across
@@ -701,10 +962,9 @@ def build_mcp_tool_manifest() -> list[ResolvedMcpTool]:
             f"/reports/{r.slug}" for r in definition.reports
         } - {f"/reports/{r.slug}" for r in get_module_reports(definition.key)}
 
+        first_of_module = len(resolved)
         for tool in definition.mcp_tools:
             full_name = f"{definition.key}_{tool.name}"
-            declared_method = tool.method.upper()
-
             if any(tool.path_template.endswith(path) for path in invalid_report_paths):
                 logger.warning(
                     "Module %r's MCP tool %r targets a report that failed validation; excluding",
@@ -720,59 +980,10 @@ def build_mcp_tool_manifest() -> list[ResolvedMcpTool]:
                 )
                 continue
 
-            route = routes_by_path_and_method.get((tool.path_template, declared_method))
-            if route is None:
-                logger.warning(
-                    "Module %r's MCP tool %r declares path_template=%r method=%r with no "
-                    "matching route on its own router; excluding",
-                    definition.key, tool.name, tool.path_template, declared_method,
-                )
-                continue
-
-            if bool((getattr(route, "openapi_extra", None) or {}).get(APPROVAL_ACTION_EXTRA_KEY)):
-                logger.warning(
-                    "Module %r's MCP tool %r resolves to a route marked as an approval "
-                    "action; excluding regardless of the module's own declaration",
-                    definition.key, tool.name,
-                )
-                continue
-
-            valid_params: list[dict] = []
-            for param in tool.params:
-                try:
-                    param_name = str(param["name"])
-                    location = str(param["in"])
-                    required = bool(param["required"])
-                    param_type = str(param["type"])
-                except (KeyError, TypeError):
-                    logger.warning(
-                        "Module %r's MCP tool %r declares a malformed param %r; excluding "
-                        "just this param",
-                        definition.key, tool.name, param,
-                    )
-                    continue
-                if location not in _VALID_MCP_TOOL_PARAM_LOCATIONS:
-                    logger.warning(
-                        "Module %r's MCP tool %r declares param %r with an unrecognised "
-                        "'in' %r; excluding just this param",
-                        definition.key, tool.name, param_name, location,
-                    )
-                    continue
-                valid_params.append(
-                    {
-                        "name": param_name, "type": param_type, "required": required,
-                        "in": location, "description": str(param.get("description", "")),
-                        "nullable": bool(param.get("nullable", False)),
-                    }
-                )
-
-            resolved.append(
-                ResolvedMcpTool(
-                    name=full_name, description=tool.description, method=declared_method,
-                    path_template=tool.path_template, mutates=declared_method != "GET",
-                    params=valid_params,
-                )
-            )
+            resolved_tool = resolve_mcp_tool(tool, full_name, definition.key, routes_by_path_and_method, definition.key)
+            if resolved_tool is not None:
+                resolved.append(resolved_tool)
+        _apply_id_sources(definition, resolved[first_of_module:])
     return resolved
 
 
@@ -1825,6 +2036,40 @@ class PerfDatasetGenerator:
 
 
 @dataclass(frozen=True)
+class WriteStep:
+    """One request that moves or changes a record of a type, with the most SQL statements it may run.
+
+    Attributes:
+        action: The path under the record (`<list_path>/{id}/<action>`), or `""` for the record itself.
+        ceiling: The most statements the request may run.
+        body: The request body, or `body(api, record_path)` returning it, for a body that quotes the record (its
+            version). `api` is a `ScalingProbeApi`.
+        method: The HTTP method.
+    """
+
+    action: str
+    ceiling: int
+    body: Mapping[str, Any] | Callable[[Any, str], Mapping[str, Any]] | None = None
+    method: str = "POST"
+
+
+@dataclass(frozen=True)
+class WriteCeilings:
+    """The most SQL statements each write request of one artefact type may run (`tests/test_write_ceilings.py`).
+
+    Attributes:
+        create: For the request that creates a record: the probe's `post` to `list_path`, otherwise its last `post`.
+        tags: For setting a record's tags.
+        steps: The type's other write requests, walked in order on one new record; a type with a state path lists the
+            moves along it.
+    """
+
+    create: int
+    tags: int
+    steps: tuple[WriteStep, ...] = ()
+
+
+@dataclass(frozen=True)
 class ScalingProbe:
     """How the scaling-shape guard fills and reads one artefact type through its public API, so a test can
     compare the cost of the type's list, detail, comments and link graph at two data sizes.
@@ -1839,12 +2084,14 @@ class ScalingProbe:
             a `ScalingProbeApi`.
         has_comments: Whether the type has a comment thread at `<detail>/comments`.
         has_detail: Whether the type has a detail endpoint at `<list_path>/{id}`.
+        writes: The statement ceilings of the type's write requests. Every probed type declares them.
     """
 
     list_path: str
     create: Callable[[Any, str, int, int], list[str]]
     has_comments: bool = True
     has_detail: bool = True
+    writes: WriteCeilings | None = None
 
 
 @dataclass(frozen=True)
@@ -2608,6 +2855,10 @@ class ModuleDefinition:
         mcp_guidance: Markdown guidance for AI agents on this module's MCP tools,
             embedded in the generated `module-tools.md`; required when the module
             declares MCP tools. Omit per-tool parameter lists.
+        mcp_id_sources: `{param: tool}` or `{"<tool>.<param>": tool}` naming the tool of this module (or a core tool)
+            that lists the values of a required `*_id` parameter whose own description names none; the manifest appends
+            "Find it with `<tool>`." so an AI can discover the identifier. `backend/tests/test_mcp_id_discovery.py` fails
+            for a required identifier with no listing tool.
         administrative_permissions: `ModuleAdministrativePermission`s: bare permission atoms the module adds to the
             vocabulary, held by the organisation and project roles each names (`get_module_administrative_permissions`).
             Core's `ADMINISTRATIVE_PERMISSIONS` never names a module's atom.
@@ -2630,6 +2881,9 @@ class ModuleDefinition:
             and imported by the profile mechanism without per-table code (`get_profile_contributors`).
         setup_file: `SetupFileDefinition`: the module's setup file (its configuration as named sections, exported and
             imported with a preview by `services.setup_files`, `get_setup_files`). `None` for a module with none.
+        configuration_sections / no_configuration: `ConfigurationSection`s: the module's settings as a project reads them
+            through `GET /projects/{id}/configuration` (`get_configuration_sections`), or the reason the module has none.
+            A test fails for a module with neither.
         health_providers: `HealthProvider`s: how each of the module's record types reports its progress to the
             governance health view (`get_health_providers`; core registers the Requirement's and the Change Request's).
         rule_condition_fields: `RuleConditionField`s: record properties a traceability rule's "applies when" condition may
@@ -2661,6 +2915,7 @@ class ModuleDefinition:
     frontend_manifest: ModuleFrontendManifest | None = None
     mcp_tools: tuple[McpToolDefinition, ...] = field(default=())
     mcp_guidance: str = ""
+    mcp_id_sources: Mapping[str, str] = field(default_factory=dict)
     models_import_path: str | None = None
     migrations_dir: str | None = None
     migrations_import_path: str | None = None
@@ -2750,6 +3005,8 @@ class ModuleDefinition:
     hold_provider: ModuleHoldProvider | None = None
     definition_kinds: tuple[ProjectDefinitionKind, ...] = field(default=())
     setup_file: SetupFileDefinition | None = None
+    configuration_sections: tuple[ConfigurationSection, ...] = field(default=())
+    no_configuration: str | None = None
 
     def __post_init__(self) -> None:
         """Rejects a sub-component `requires` list that names an unknown key, the sub-component itself or forms a cycle,
@@ -2995,7 +3252,7 @@ def get_module(module_key: str) -> ModuleDefinition | None:
     return get_module_registry().get(module_key)
 
 
-@scoped_memo
+@lookup_memo
 def is_module_entitled(db: Session, organization_id: uuid.UUID, module_key: str) -> bool:
     """Resolves whether `organization_id` is entitled to use `module_key` (the
     server-tier licensing lever): an explicit `OrganizationModuleEntitlement`
@@ -3032,7 +3289,7 @@ def is_module_entitled(db: Session, organization_id: uuid.UUID, module_key: str)
     return server_settings.default_module_entitlement_policy == ModuleEntitlementPolicy.OPEN
 
 
-@scoped_memo
+@lookup_memo
 def is_module_enabled(db: Session, organization_id: uuid.UUID, module_key: str) -> bool:
     """Resolves the *effective* enabled state of `module_key` for
     `organization_id`: entitled(org, key) AND (org row `enabled` if present,
@@ -3073,7 +3330,7 @@ def is_module_enabled(db: Session, organization_id: uuid.UUID, module_key: str) 
     return definition.default_enabled
 
 
-@scoped_memo
+@lookup_memo
 def _server_module_default(db: Session, module_key: str):
     """Returns the `ServerModuleDefault` row for `module_key`, or `None` when
     the server has no explicit default for it (the registry's own
@@ -3083,7 +3340,7 @@ def _server_module_default(db: Session, module_key: str):
     return db.scalar(select(ServerModuleDefault).where(ServerModuleDefault.module_key == module_key))
 
 
-@scoped_memo
+@lookup_memo
 def resolve_default_project_enabled(db: Session, organization_id: uuid.UUID, module_key: str) -> bool:
     """Resolves the organisation-tier "default for a project with no override"
     value for `module_key`: an explicit
@@ -3123,7 +3380,7 @@ def resolve_default_project_enabled(db: Session, organization_id: uuid.UUID, mod
     return definition.default_enabled
 
 
-@scoped_memo
+@lookup_memo
 def _project_module_override(db: Session, project_id: uuid.UUID, module_key: str):
     """The project's own `ProjectModuleEnablement` row for `module_key`, or `None`."""
     from app.models.module import ProjectModuleEnablement
@@ -3136,7 +3393,7 @@ def _project_module_override(db: Session, project_id: uuid.UUID, module_key: str
     )
 
 
-@scoped_memo
+@lookup_memo
 def _project_subcomponent_override(db: Session, project_id: uuid.UUID, module_key: str, subcomponent_key: str):
     """The project's own `ProjectModuleSubComponentEnablement` row for one sub-component, or `None`."""
     from app.models.module import ProjectModuleSubComponentEnablement
@@ -3150,7 +3407,7 @@ def _project_subcomponent_override(db: Session, project_id: uuid.UUID, module_ke
     )
 
 
-@scoped_memo
+@lookup_memo
 def is_module_enabled_for_project(db: Session, project_id: uuid.UUID, module_key: str) -> bool:
     """Resolves the *effective* enabled state of `module_key` for one project:
 
@@ -3212,7 +3469,7 @@ def is_module_enabled_for_project(db: Session, project_id: uuid.UUID, module_key
     return own or project_module_hold(db, project_id, module_key) is not None
 
 
-@scoped_memo
+@lookup_memo
 def project_module_hold(db: Session, project_id: uuid.UUID, module_key: str) -> ModuleHold | None:
     """What keeps `module_key` switched on in the project (`ModuleDefinition.hold_provider`), with the sub-components
     kept on and everything they require.
@@ -3262,7 +3519,7 @@ def _find_subcomponent_definition(module_key: str, subcomponent_key: str) -> Mod
     return next((s for s in definition.sub_components if s.key == subcomponent_key), None)
 
 
-@scoped_memo
+@lookup_memo
 def resolve_org_subcomponent_state(
     db: Session, organization_id: uuid.UUID, module_key: str, subcomponent_key: str,
 ) -> tuple[bool, bool] | None:
@@ -3300,7 +3557,7 @@ def resolve_org_subcomponent_state(
     return subcomponent.default_enabled, subcomponent.default_enabled
 
 
-@scoped_memo
+@lookup_memo
 def is_module_subcomponent_enabled(
     db: Session, project_id: uuid.UUID, module_key: str, subcomponent_key: str,
 ) -> bool:
@@ -3480,7 +3737,7 @@ def _project_ids_without_row(db: Session, organization_id: uuid.UUID, row_model,
 
     has_row = select(row_model.project_id).where(*(getattr(row_model, k) == v for k, v in row_filters.items()))
     return list(
-        db.scalars(
+        db.scalars(  # query-order-ok: callers insert one row per project, so order has no effect
             select(Project.id).where(Project.organization_id == organization_id, Project.id.not_in(has_row))
         )
     )
@@ -4707,6 +4964,7 @@ def artefact_type_enabled_for_project(db: Session, artefact_type: str, project_i
 
 _CORE_ARTEFACT_TYPE_LABELS = {
     "requirement": "Requirement", "requirement_action": "Action", "change_request": "Change request",
+    "stage_phase": "Stage status",
 }
 
 
@@ -5098,6 +5356,11 @@ def get_profile_contributors() -> list[tuple[str, ProfileContributor]]:
 def get_setup_files() -> list[tuple[str, SetupFileDefinition]]:
     """Every module's `setup_file` as `(module_key, definition)` in registry order."""
     return [(key, d.setup_file) for key, d in get_module_registry().items() if d.setup_file is not None]
+
+
+def get_configuration_sections() -> list[tuple[str, ConfigurationSection]]:
+    """Every module's `configuration_sections` as `(module_key, section)` in registry order."""
+    return [(key, s) for key, d in get_module_registry().items() for s in d.configuration_sections]
 
 
 def get_module_definition_kinds() -> list[tuple[str, ProjectDefinitionKind]]:

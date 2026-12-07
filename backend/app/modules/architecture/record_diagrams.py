@@ -64,6 +64,7 @@ def _placements(db: Session, project_id: uuid.UUID, element_ids: Iterable[uuid.U
     wanted = list(element_ids)
     if not wanted:
         return []
+    # query-order-ok: callers fold the rows into dicts keyed by diagram id and order the result by code
     rows = db.execute(
         select(ArchitectureDiagram, ArchitectureDiagramPlacement.element_id)
         .join(ArchitectureDiagramPlacement, ArchitectureDiagramPlacement.diagram_id == ArchitectureDiagram.id)
@@ -125,6 +126,7 @@ def element_diagrams(
             code, name = names.get(chain[depth], ("", ""))
             found.append(_out(diagram, BLOCK, INSIDE, (chain[depth], code, name)))
     if machines:
+        # query-order-ok: `_ordered` sorts the result by code
         for machine in db.scalars(select(ArchitectureStateMachineDiagram).where(
             ArchitectureStateMachineDiagram.project_id == project_id, ArchitectureStateMachineDiagram.element_id == element.id,
             ArchitectureStateMachineDiagram.is_archived.is_(False),

@@ -14,7 +14,7 @@ flowchart TD
     S <--> G
 ```
 
-A project uses its stages once it has more than the default stage, or that stage has moved on or has an owner, a review deadline or a schedule, or component phases are on. Both tabs are always available while Governance health is on. The tooltip on the navigation entry names them.
+A project uses its stages once it has more than the default stage, or that stage has moved on or has an owner, a review deadline or a schedule, or component statuses are on. Both tabs are always available while Governance health is on. The tooltip on the navigation entry names them.
 
 | Governance health |
 | --- |
@@ -25,7 +25,7 @@ A project uses its stages once it has more than the default stage, or that stage
 
 | Part | Content |
 | --- | --- |
-| **Categories** | One row per record type. A type that is completed shows the share at its settled outcome, rounded down so it never shows 100% before the last record (Requirements approved, Decisions approved, Stages in a Closed phase); a type that is outstanding shows a count still open (Change requests awaiting a decision, Open Questions). |
+| **Categories** | One row per record type. A type that is completed shows the share at its settled outcome, rounded down so it never shows 100% before the last record (Requirements approved, Decisions approved, Stages in a Closed status); a type that is outstanding shows a count still open (Change requests awaiting a decision, Open Questions). |
 | **Reviews due** | The number of records past their review date, for each type with a [review schedule](./review-policies.md). |
 | **Baseline checks** | For each enabled [baseline check](./baseline-policies.md) and record type, the records checked, how many fail and the share passing. |
 

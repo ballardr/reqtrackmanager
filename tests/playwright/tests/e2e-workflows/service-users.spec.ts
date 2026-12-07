@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { loginAs, PERSONAS } from "./helpers";
+import { loginAs, PERSONAS, withFilters } from "./helpers";
 
 /**
  * Job to be done: an organisation administrator gives an integration its own identity, created from the Add user
@@ -17,6 +17,8 @@ const apiBaseUrl = "http://localhost:8000";
 
 test("an administrator creates a service user, issues a token that works, revokes it and archives the account", async ({ page }) => {
   const name = `E2E service ${Date.now()}`;
+  // The page also holds the handle rule's preview table, which lists every person.
+  const usersTable = page.getByRole("table", { name: "Organisation users" });
   await loginAs(page, PERSONAS.orgAdminGamma.email);
   await page.goto("/orgs");
   await expect(page).toHaveURL(/\/orgs\/[^/]+\/admin$/);
@@ -31,7 +33,7 @@ test("an administrator creates a service user, issues a token that works, revoke
     await dialog.getByRole("button", { name: "Create" }).click();
     await expect(page.getByText("Service user created.")).toBeVisible();
     // The one Users list holds it, beside the people, marked Service.
-    const row = page.getByRole("row", { name: new RegExp(name) });
+    const row = usersTable.getByRole("row", { name: new RegExp(name) });
     await expect(row.getByText("Service", { exact: true })).toBeVisible();
     await expect(page.getByRole("table", { name: /^Service users$/ })).toHaveCount(0);
     // Nobody is named responsible, so the access review flags it.
@@ -86,12 +88,12 @@ test("an administrator creates a service user, issues a token that works, revoke
     await confirm.getByRole("textbox").fill(name);
     await confirm.getByRole("button", { name: "Archive" }).click();
     await expect(page.getByText("Service user archived.")).toBeVisible();
-    await expect(page.getByRole("row", { name: new RegExp(name) })).toHaveCount(0);
+    await expect(usersTable.getByRole("row", { name: new RegExp(name) })).toHaveCount(0);
   });
 
   await test.step("an administrator can still find the archived account with Include archived", async () => {
-    await page.getByRole("checkbox", { name: "Include archived" }).check();
-    await expect(page.getByRole("row", { name: new RegExp(name) })).toContainText("Archived");
-    await page.getByRole("checkbox", { name: "Include archived" }).uncheck();
+    await withFilters(page, () => page.getByRole("checkbox", { name: "Include archived" }).check());
+    await expect(usersTable.getByRole("row", { name: new RegExp(name) })).toContainText("Archived");
+    await withFilters(page, () => page.getByRole("checkbox", { name: "Include archived" }).uncheck());
   });
 });

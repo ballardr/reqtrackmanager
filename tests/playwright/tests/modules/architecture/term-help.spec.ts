@@ -101,6 +101,8 @@ test.describe("System Architecture: help for notation and domain terms", () => {
       await page.goto(`/projects/${project.id}/modules/architecture/elements/${elementId}`);
       const ports = page.getByRole("region", { name: "Ports" });
       await expect(ports).toBeVisible();
+      // The Diagrams card above Ports is read separately and moves Ports down when it arrives, from under a resting pointer.
+      await expect(page.getByRole("link", { name: `Main ${suffix}` })).toBeVisible();
       expect(await helpText(page, ports, "Ports")).toContain("named point where a connection meets the element");
     });
 

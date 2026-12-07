@@ -3,6 +3,7 @@ import { expect, screen, spyOn, userEvent, waitFor, within } from "storybook/tes
 
 import { ApiError, api } from "../api/client";
 import type { ServerAccess, ServerSettings, SignupConfig, SystemUser } from "../api/types";
+import { filterFields } from "../testing/filterFields";
 import { buildPolicySummary, buildUser, withAuth, withRouter, withStatefulAuth, withToast } from "../testing/storybook-helpers";
 import { ServerManagementPage } from "./ServerManagementPage";
 
@@ -408,9 +409,11 @@ export const AccessReviewFilterPanelSearchAndFilters: Story = {
 
     // "Show" (view) is now a `FilterField` <select> — same accessible name
     // and options as the old bare <select> it replaced.
-    await expect(canvas.getByLabelText("Show")).toBeInTheDocument();
+    const fields = await filterFields(canvas);
+    await expect(fields.getByLabelText("Show")).toBeInTheDocument();
     // "includeDeactivated" is now a `FilterCheckbox` — same accessible name.
-    await expect(canvas.getByLabelText("Include deactivated accounts")).toBeInTheDocument();
+    await expect(fields.getByLabelText("Include deactivated accounts")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
 
     const search = canvas.getByPlaceholderText("Search by name or email");
     await userEvent.type(search, "orphan");
@@ -418,10 +421,8 @@ export const AccessReviewFilterPanelSearchAndFilters: Story = {
       expect(api.getPage).toHaveBeenLastCalledWith(expect.stringContaining("search=orphan"))
     );
 
-    // The table's many columns need a full-width bar, so the `FilterPanel`
-    // renders `layout="top"` (docs/ux-style-guide.md "Pattern: filter panel
-    // placement").
-    await expect(canvasElement.querySelector(".filter-panel-top")).toBeInTheDocument();
+    // The list draws its filters through `FilteredList` (docs/ux-style-guide.md "Pattern: filter panel placement").
+    await expect(canvasElement.querySelector("[data-mode]")).toBeInTheDocument();
   },
 };
 

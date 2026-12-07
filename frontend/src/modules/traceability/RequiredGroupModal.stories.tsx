@@ -44,6 +44,22 @@ export const DefinesAProjectGroup: Story = {
   },
 };
 
+/** A chosen organisation group that has managers carries the warning that whoever its managers add receives the roles. */
+export const ManagedGroupIsFlagged: Story = {
+  beforeEach: () => {
+    spyOn(api, "get").mockResolvedValue([
+      { id: "g-1", name: "Safety", member_user_ids: [], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null, manager_count: 1 },
+    ]);
+  },
+  play: async () => {
+    const body = within(document.body);
+    const dialog = within(await body.findByRole("dialog", { name: "Add required group" }));
+    await userEvent.type(dialog.getByRole("combobox", { name: "Organisation group" }), "Saf");
+    await userEvent.click(await body.findByRole("option", { name: /Safety/ }));
+    await expect(await dialog.findByText("This group has 1 manager who can change its members.")).toBeInTheDocument();
+  },
+};
+
 /** An existing requirement keeps its organisation group and changes only its roles. */
 export const EditsAnOrganisationGroupsRoles: Story = {
   args: {

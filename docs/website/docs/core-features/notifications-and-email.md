@@ -35,13 +35,15 @@ Outgoing email is a branded, self-contained HTML template — light/dark theme a
 flowchart LR
     Event[Notifiable event occurs] --> Pref{Preference for this type?}
     Pref -->|In-app| Bell["Bell dropdown + Notifications page"]
-    Pref -->|"Email, instant"| Send[Send branded email now]
+    Pref -->|"Email, instant"| Send["Send branded email<br/>once the change is saved"]
     Pref -->|"Email, digest"| Queue[Queue for daily digest]
     Queue --> Digest[Daily digest email]
     Send --> Unsub["Unsubscribe link (no login required)"]
     Digest --> Unsub
     Unsub --> Audit["Preference updated + audit log entry"]
 ```
+
+An instant email is sent in the background after the change that caused it has been saved, so a slow or unreachable mail server never delays the person who made the change, and no email describes a change that was not saved. If the mail server refuses a message, the notification stays in the application and the failure is written to the server log.
 
 ## Where this fits
 

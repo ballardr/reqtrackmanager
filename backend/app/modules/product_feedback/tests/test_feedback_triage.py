@@ -93,6 +93,7 @@ def test_the_move_is_one_audit_event_carrying_the_old_code(client, admin_token):
     with SessionLocal() as db:
         events = list(db.scalars(
             select(AuditEvent).where(AuditEvent.entity_type == TYPE, AuditEvent.entity_id == inbox["id"], AuditEvent.action == "moved_to_project")
+            .order_by(AuditEvent.created_at, AuditEvent.id)
         ))
     assert len(events) == 1
     assert str(events[0].project_id) == project["id"] and str(events[0].organization_id) == org["id"]

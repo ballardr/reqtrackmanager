@@ -203,7 +203,9 @@ def test_deleting_the_diagram_deletes_its_notes_and_leaders(client, admin_token)
     resp = client.delete(f"{project_base(p)}/state-machine-diagrams/{machine['id']}", headers=auth_headers(token))
     assert resp.status_code in (200, 204), resp.text
     with SessionLocal() as db:
+        # query-order-ok: existence check
         assert db.scalars(select(ArchitectureDiagramNote).where(ArchitectureDiagramNote.state_machine_diagram_id == machine["id"])).first() is None
+        # query-order-ok: existence check
         assert db.scalars(select(ArchitectureNoteLeader)).first() is None
 
 
@@ -212,7 +214,9 @@ def test_the_database_requires_exactly_one_owner_and_a_target_that_matches_the_k
     block = make_diagram(client, token, p, "Block")
     _save(client, token, p, machine["id"], [{"text": "x", "leaders": [{"kind": "state", "state_id": states["Stop"]["id"]}]}])
     with SessionLocal() as db:
+        # query-order-ok: any note serves the constraint checks
         note = db.scalars(select(ArchitectureDiagramNote)).first()
+        # query-order-ok: any leader serves the constraint checks
         leader = db.scalars(select(ArchitectureNoteLeader)).first()
         assert note is not None and leader is not None
         refused: tuple[tuple[str, Any, str, dict[str, Any]], ...] = (

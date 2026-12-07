@@ -327,6 +327,7 @@ def test_org_group_delete_can_clear_optional_fields_and_rejects_bad_replacements
     assert ok.status_code == 204, ok.text
     db.expire_all()
     assert db.get(Thing, reviewed).reviewer_id is None and db.get(Thing, reviewed).reviewer_type is None
+    # query-order-ok: truth test
     assert db.scalars(select(AuditEvent).where(AuditEvent.action == "principal_cleared")).all()
 
 

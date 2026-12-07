@@ -653,6 +653,7 @@ def _prepare_pain_points(db: Session, project: Project, records: list[PainPoint]
     prepared = _Prepared(db, records, PAIN_POINT_ARTEFACT_TYPE)
     prepared.type_names = _pain_point_type_names(db, {r.pain_point_type_id for r in records})
     if records:
+        # query-order-ok: only the General row of each Pain Point is read from its scores
         for score in db.scalars(select(PainPointScore).where(PainPointScore.pain_point_id.in_([r.id for r in records]))):
             prepared.scores.setdefault(score.pain_point_id, []).append(score)
         prepared.level_names = {

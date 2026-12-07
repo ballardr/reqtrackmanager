@@ -198,6 +198,7 @@ export const DarkTheme: Story = { ...ShowsFieldsRatingsTreatmentsReviewsAndHisto
 export const ShowsItsTextFieldsFormatted: Story = {
   beforeEach: () => mockApis(buildRisk({
     statement: "The **supplier** may deliver late.", cause: "- no second source\n- long lead time", risk_event: "Delivery slips.",
+    // phase-wording-ok: table content typed into a Markdown field
     consequence: "| Phase | Slip |\n| --- | --- |\n| Test | 3 weeks |", acceptance_criteria: "Accepted when:\n\n1. dates agreed\n2. buffer held",
   })),
   play: async ({ canvasElement }) => {

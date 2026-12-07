@@ -81,6 +81,7 @@ def descendant_map(db: Session, type_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID
     for _ in range(MAX_TYPE_DEPTH):
         if not frontier:
             break
+        # query-order-ok: fills sets keyed by parent id
         found = db.execute(select(
             ArchitectureConnectionTypeParent.parent_id, ArchitectureConnectionTypeParent.child_id,
         ).where(ArchitectureConnectionTypeParent.parent_id.in_(frontier))).tuples().all()

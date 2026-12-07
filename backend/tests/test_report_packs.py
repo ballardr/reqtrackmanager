@@ -870,6 +870,7 @@ def test_deleting_a_set_or_its_pack_removes_the_overrides(world, scene, db):
         sets_url(project_url(scene), pack, f"/{chosen['id']}/override"), json={"values": {"categories": ["Billing"]}},
         headers=auth_headers(world.token),
     )
+    # query-order-ok: truth test
     assert db.scalars(select(ReportPackSetOverride).where(ReportPackSetOverride.set_id == uuid.UUID(chosen["id"]))).all()
     world.client.delete(org_url(world, f"/{pack['id']}"), headers=auth_headers(world.token))
     db.expire_all()
@@ -902,6 +903,7 @@ def test_set_changes_are_audited_without_values(world, scene, db):
         sets_url(project_url(scene), pack, f"/{chosen['id']}/override"), json={"values": {"categories": ["Billing"]}},
         headers=auth_headers(world.token),
     )
+    # query-order-ok: the events are read as a set
     events = db.scalars(select(AuditEvent).where(AuditEvent.entity_type == "report_pack_set", AuditEvent.entity_id == chosen["id"])).all()
     assert {e.action for e in events} == {"created", "override_saved"}
     assert "Secret-ish category" not in json.dumps([e.detail for e in events]) and "Billing" not in json.dumps([e.detail for e in events])

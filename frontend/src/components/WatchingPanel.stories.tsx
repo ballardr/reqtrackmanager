@@ -16,8 +16,8 @@ const SAM: OrgUser = {
   display_name_locked: false, last_login_at: null, is_2fa_enabled: false, module_roles: [], custom_roles: [],
 };
 const ORG_GROUPS: OrgGroup[] = [
-  { id: "group-1", name: "Platform Team", member_user_ids: [], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
-  { id: "group-2", name: "Safety Board", member_user_ids: [], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
+  { manager_count: 0, id: "group-1", name: "Platform Team", member_user_ids: [], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
+  { manager_count: 0, id: "group-2", name: "Safety Board", member_user_ids: [], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
 ];
 
 function mockApis(watching: Principal[]) {

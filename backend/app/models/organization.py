@@ -19,6 +19,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.code_rules import ABSOLUTE_MAX_CODE_LENGTH, DEFAULT_POLICY, default_code_for_name
 from app.database import Base
+from app.lookup_cache import RequestCached
 from app.models.base import TimestampMixin, UUIDPKMixin, str_enum
 from app.models.encrypted_type import EncryptedString
 from app.models.enums import ExternalUserPolicy, ModuleEntitlementPolicy, OrgRole, ProjectRole, SignupMode
@@ -27,7 +28,7 @@ if TYPE_CHECKING:  # the relationship target names the model; importing it at ru
     from app.models.user import User
 
 
-class Organization(UUIDPKMixin, TimestampMixin, Base):
+class Organization(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A tenant boundary that owns projects, groups, and members.
 
     Attributes:
@@ -43,6 +44,8 @@ class Organization(UUIDPKMixin, TimestampMixin, Base):
             use; it sends through the deployment-wide SMTP_HOST in `config.py` (docs/decisions.md).
             `smtp_password` is encrypted at rest (`EncryptedString`), as `oidc_client_secret`, because it
             is a credential.
+        handles_enabled / handles_self_service / handle_rule: Whether handles are shown, whether members may
+            change their own, and the rule new ones are generated from (`services.handles`).
         slug: URL-safe identifier used to resolve this organisation's
             branded login page at `/login/{slug}` (E-P-03).
         sso_enabled / sso_only: Whether this organisation's login page offers
@@ -147,6 +150,16 @@ class Organization(UUIDPKMixin, TimestampMixin, Base):
     requirement_aliases: Mapped[str] = mapped_column(String(10), default="allowed", server_default=text("'allowed'"))
     nav_label_overrides: Mapped[dict[str, str]] = mapped_column(JSONB, default=dict, server_default=text("'{}'::jsonb"))
     overview_widgets: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
+    #: Who may see members' effective roles in the organisation's projects unless a project sets its own: "managers" or "members".
+    member_role_visibility: Mapped[str] = mapped_column(String(10), default="managers", server_default=text("'managers'"))
+    #: Whether every project is limited to "managers", whatever the project or its ancestors set.
+    member_role_visibility_enforced: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    #: Whether people's handles are shown and searchable in this organisation. They are generated and kept either way.
+    handles_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    #: Whether members may change their own handle; off leaves that to organisation administrators.
+    handles_self_service: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    #: The template new handles are generated from (`handle_rules`). Existing handles are never rewritten by a change.
+    handle_rule: Mapped[str] = mapped_column(String(100), default="{family}{given:1}", server_default=text("'{family}{given:1}'"))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     require_2fa: Mapped[bool] = mapped_column(Boolean, default=False)
     allow_self_signup: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -265,7 +278,7 @@ class Organization(UUIDPKMixin, TimestampMixin, Base):
     storage_warned: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
 
 
-class ServerSettings(UUIDPKMixin, TimestampMixin, Base):
+class ServerSettings(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """Platform-wide defaults for UI branding, created on demand as a single row
     (`services/branding.py::get_server_settings`).
 
@@ -408,7 +421,7 @@ class PendingInvite(UUIDPKMixin, TimestampMixin, Base):
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
-class UserOrgRole(UUIDPKMixin, TimestampMixin, Base):
+class UserOrgRole(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """Grants a user a role within an organisation (C-U-01).
 
     Attributes:
@@ -429,7 +442,7 @@ class UserOrgRole(UUIDPKMixin, TimestampMixin, Base):
     user: Mapped[User] = relationship(back_populates="org_roles")
 
 
-class OrgGroup(UUIDPKMixin, TimestampMixin, Base):
+class OrgGroup(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A named grouping of organisation users (C-U-08 groups requirement).
 
     Organisation groups can be nested inside project groups (C-U-12) so that an
@@ -469,7 +482,7 @@ class OrgGroup(UUIDPKMixin, TimestampMixin, Base):
     granted_org_role: Mapped[OrgRole | None] = mapped_column(str_enum(OrgRole), nullable=True)
 
 
-class OrgGroupMember(UUIDPKMixin, TimestampMixin, Base):
+class OrgGroupMember(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A member of an organisation group: either a user, or another org
     group nested inside it (transitively resolved — see `OrgGroup`'s
     docstring).

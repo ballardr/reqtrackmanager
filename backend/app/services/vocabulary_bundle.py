@@ -79,7 +79,10 @@ def import_org_list(db: Session, org: Organization, vocabulary: TypeVocabulary, 
 
 def export_project_list(db: Session, project: Project, vocabulary: TypeVocabulary) -> dict[str, Any]:
     """The project's own rows and hidden organisation entries for `vocabulary`."""
-    own = list(db.scalars(select(vocabulary.project_model).where(vocabulary.project_model.project_id == project.id)))
+    own = list(db.scalars(
+        select(vocabulary.project_model).where(vocabulary.project_model.project_id == project.id)
+        .order_by(vocabulary.project_model.display_order_override, vocabulary.project_model.name_override, vocabulary.project_model.id)
+    ))
     org_ids = {r.org_type_id for r in own if r.org_type_id is not None}
     org_names = {
         t.id: t.name for t in db.scalars(select(vocabulary.org_model).where(vocabulary.org_model.id.in_(org_ids)))
@@ -122,6 +125,7 @@ class NameResolver:
         self._local: dict[str, uuid.UUID] = {}
         if project is not None:
             # Rows the project already holds by the name a bundle record uses (an earlier import step created them).
+            # query-order-ok: fills a dict keyed by name
             for row in db.scalars(select(vocabulary.project_model).where(vocabulary.project_model.project_id == project.id)):
                 if row.name_override is not None:
                     self._local[row.name_override] = row.id

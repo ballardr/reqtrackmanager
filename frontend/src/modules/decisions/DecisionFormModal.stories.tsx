@@ -35,10 +35,10 @@ function orgUser(id: string, name: string): OrgUser {
 const ORG_USERS = [orgUser("user-1", "Alex Morgan"), orgUser("user-2", "Jordan Lee")];
 
 const ORG_GROUPS: OrgGroup[] = [
-  { id: "group-1", name: "Platform Architecture", member_user_ids: ["user-1", "user-2"], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
+  { manager_count: 0, id: "group-1", name: "Platform Architecture", member_user_ids: ["user-1", "user-2"], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
 ];
 const PROJECT_GROUPS: ProjectGroup[] = [
-  { id: "pgroup-1", name: "Release board", roles: [], member_user_ids: ["user-2"], member_org_group_ids: [], member_source_project_ids: [] },
+  { manager_count: 0, id: "pgroup-1", name: "Release board", roles: [], member_user_ids: ["user-2"], member_org_group_ids: [], member_source_project_ids: [] },
 ];
 
 /** The pickers list the organisation's and project's groups and search users server-side. */

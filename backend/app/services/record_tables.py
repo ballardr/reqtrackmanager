@@ -61,7 +61,7 @@ from app.modules.registry import (
     is_org_module_subcomponent_enabled,
 )
 from app.schemas.principal import PrincipalRef
-from app.services import pubsub, record_extensions
+from app.services import handles, pubsub, record_extensions
 from app.services.audit import log_event
 from app.services.codes import display_code
 from app.services.csv_safety import csv_safe
@@ -373,7 +373,8 @@ class PrincipalCells:
 
 
 def parse_principal_cell(ctx: RecordImportContext, text: str, *, field_name: str) -> PrincipalRef | None:
-    """The person a cell names: an email (a user of the organisation) or a group (`Name (Organisation group)`).
+    """The person a cell names: an email or a handle (`@jsmith`) of a user of the organisation, or a group
+    (`Name (Organisation group)`).
 
     Args:
         ctx: The import context (organisation, project, per-import cache).
@@ -388,14 +389,22 @@ def parse_principal_cell(ctx: RecordImportContext, text: str, *, field_name: str
     """
     if not text:
         return None
-    if "@" in text:
+    if text.startswith("@") and "@" not in text[1:]:
+        key = f"handle:{text.lower()}"
+        if key not in ctx.cache:
+            found = handles.find_user_ids(ctx.db, ctx.organization_id, text) if ctx.organization_id is not None else []
+            ctx.cache[key] = found[0] if len(found) == 1 else None
+        if ctx.cache[key] is None:
+            raise RecordCellError(f"Unknown {field_name} '{text}'.")
+        ref: PrincipalRef | None = PrincipalRef(type=PrincipalType.USER, id=ctx.cache[key])
+    elif "@" in text:
         key = f"user:{text.lower()}"
         if key not in ctx.cache:
             ctx.cache[key] = ctx.db.scalar(select(User).where(User.email == text.lower()))
         user = ctx.cache[key]
         if user is None:
             raise RecordCellError(f"Unknown {field_name} '{text}'.")
-        ref: PrincipalRef | None = PrincipalRef(type=PrincipalType.USER, id=user.id)
+        ref = PrincipalRef(type=PrincipalType.USER, id=user.id)
     else:
         ref, problem = group_ref_from_text(
             ctx.db, text, organization_id=ctx.organization_id, project_id=ctx.project_id

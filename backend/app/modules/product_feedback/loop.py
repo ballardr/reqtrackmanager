@@ -42,7 +42,9 @@ def informed_by_request(db: Session, request_ids: Sequence[uuid.UUID]) -> dict[u
     out: dict[uuid.UUID, dict[PartyKey, EnhancementRequestInformed]] = defaultdict(dict)
     if not request_ids:
         return out
-    for row in db.scalars(select(EnhancementRequestInformed).where(EnhancementRequestInformed.request_id.in_(list(request_ids)))):
+    for row in db.scalars(  # query-order-ok: fills a dict keyed by party
+        select(EnhancementRequestInformed).where(EnhancementRequestInformed.request_id.in_(list(request_ids)))
+    ):
         out[row.request_id][(row.party_type, row.party_id)] = row
     return out
 

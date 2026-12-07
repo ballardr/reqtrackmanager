@@ -17,7 +17,10 @@ export interface AuthContextValue {
   loading: boolean;
   login: (email: string, password: string) => Promise<LoginResult>;
   /** Creates an account; resolves to `null` when the address must be confirmed first (no session is issued). */
-  signup: (email: string, password: string, displayName: string, inviteToken?: string) => Promise<User | null>;
+  signup: (
+    email: string, password: string, displayName: string, inviteToken?: string,
+    names?: { given_name: string; family_name: string },
+  ) => Promise<User | null>;
   verify2fa: (challengeToken: string, code: string) => Promise<User>;
   logout: () => void;
   refreshUser: () => Promise<void>;

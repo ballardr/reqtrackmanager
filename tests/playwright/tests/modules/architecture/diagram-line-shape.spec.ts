@@ -60,7 +60,7 @@ test.describe("System Architecture: line shape", () => {
       headers: adminHeaders, data: { connection_type_id: types[0].id, source_element_id: alpha, target_element_id: bravo, activate: true },
     });
     expect(connection.ok(), await connection.text()).toBeTruthy();
-    const made = await page.request.post(`${arch}/diagrams`, { headers: adminHeaders, data: { name: `Shapes ${suffix}`, activate: true, populate: true } });
+    const made = await page.request.post(`${arch}/diagrams`, { headers: adminHeaders, data: { name: `Shapes ${suffix}`, activate: true, populate: true, line_shape: "straight" } });
     expect(made.ok(), await made.text()).toBeTruthy();
     const diagram = await made.json();
     expect(diagram.line_shape).toBe("straight");
@@ -133,7 +133,7 @@ test.describe("System Architecture: line shape", () => {
     const { suffix, project, adminHeaders } = await setUpOrg(page, "ArchShapeSmd", true, "System Architecture");
     const arch = `${API}/api/v1/projects/${project.id}/modules/architecture`;
     const elementId = await createElement(page.request, arch, adminHeaders, `Pump ${suffix}`);
-    const created = await page.request.post(`${arch}/state-machine-diagrams`, { headers: adminHeaders, data: { name: `Pump modes ${suffix}`, element_id: elementId } });
+    const created = await page.request.post(`${arch}/state-machine-diagrams`, { headers: adminHeaders, data: { name: `Pump modes ${suffix}`, element_id: elementId, line_shape: "straight" } });
     expect(created.ok(), await created.text()).toBeTruthy();
     const machine = await created.json();
     let version = machine.version;

@@ -18,23 +18,30 @@
  *   and the backend guard on every mutating endpoint (`routers/projects.py::revoke_project_role`) is authoritative.
  *   Module-contributed roles (`availableModuleRoles`, already project-scoped) are extra options toggled through
  *   `onToggleModuleRole`; they are direct-grant-only, so never disabled, and labelled with the role's own `name`.
- *   The Source cell is one phrase ("Direct", "Group", "Direct and group") that opens a `Popover` with the
- *   per-source detail (`MemberSourceSummary`).
+ *   The Source cell is one phrase ("Direct", "Group", "By policy" or a combination, `AccessSource`) whose card
+ *   gives the per-source detail (`MemberSourceSummary`).
  * - `invited`: a pending invite from `GET /{project_id}/pending-invites`, with a status badge
  *   (`PENDING_INVITE_STATUS_LABEL`) and a Resend button (`onResendInvite`) in place of the dropdown.
  * - `group`: an organisation group with a direct `OrgGroupProjectRole` grant (`groupRoles`). Its Role cell is a
  *   `MultiSelectDropdown` over the core roles, always togglable (`onToggleGroupRole`) because the row is the
- *   grant; the Name cell carries a "Group" badge, the Source cell says "Direct" and Actions offers only "Remove
- *   group" (`onRemoveGroup`, behind a Tier 1 `ConfirmDialog`).
+ *   grant; the Name cell carries a "Group" badge, the Source cell says "Direct", "By policy" or both
+ *   (`GroupAccessSource`) and Actions offers only "Remove group" (`onRemoveGroup`, behind a Tier 1 `ConfirmDialog`),
+ *   which a required group does not have.
+ *
+ * - `viewer`: a member in the read-only list (`readOnlyMembers`, `GET /{project_id}/member-roles`) a viewer who does not
+ *   manage the project sees when the project's setting allows it: name and roles as text, with no email, source,
+ *   invites or controls. Passing `readOnlyMembers` switches the whole table to that mode (the same search, role filter,
+ *   sort and paging), so the manager and viewer lists are one component.
  *
  * Actions column, one `ActionMenu` per member row: "Remove all access" (`onRemoveAllAccess`, offered only when
  * every source is `direct_role`, behind a Tier 1 `ConfirmDialog`) and "Convert inherited access to direct roles"
  * (`onConvertToDirect`, additive so no confirm). Each callback is optional ("omit to hide"); the component fetches
  * and mutates nothing itself.
  */
-import { Info, Send, Trash2, Wand2 } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { Send, Trash2, Wand2 } from "lucide-react";
+import { useState, type ReactNode } from "react";
 
+import type { MemberRole } from "../api/memberRoleVisibility";
 import type {
   EffectiveMember,
   MemberSourceProvenance,
@@ -43,26 +50,26 @@ import type {
   PendingInvite,
   ProjectRole,
 } from "../api/types";
-import { PENDING_INVITE_STATUS_LABEL, PROJECT_ROLE_INHERITANCE_MODE_LABEL, PROJECT_ROLE_LABEL } from "../api/types";
+import { PENDING_INVITE_STATUS_LABEL, PROJECT_ROLE_INHERITANCE_MODE_LABEL, PROJECT_ROLE_LABEL, PROJECT_ROLE_ORDER } from "../api/types";
 import { useStrings } from "../context/TerminologyContext";
 import type { Strings } from "../i18n/strings";
+import { AccessSource, GroupAccessSource } from "./AccessSource";
 import { ActionMenu, type ActionMenuItem } from "./ActionMenu";
 import { CellText } from "./CellText";
 import { ConfirmDialog } from "./ConfirmDialog";
 import type { DirectoryColumn } from "./DirectoryTable";
 import { DirectoryTable } from "./DirectoryTable";
-import { FilterCheckbox, FilterPanel } from "./FilterPanel";
+import { FilterCheckbox } from "./FilterPanel";
+import { FilteredList, type ActiveFilter } from "./FilteredList";
 import { FilterSelect } from "./FilterSelect";
-import { RequiredByBadge } from "./RequiredByBadge";
 import { MultiSelectDropdown } from "./MultiSelectDropdown";
-import { Popover } from "./Popover";
 import { cycleSort, type SortState } from "./sortState";
 import { Badge } from "./Badge";
-import { ServiceBadge } from "./ServiceBadge";
+import { MemberNameCell } from "./MemberNameCell";
 import { useResetOnChange } from "../hooks/useResetOnChange";
+import { accessSourceLabel, groupAccessOrigin, type AccessOrigin } from "../utils/accessSource";
 import { instantOf, sortRows, type SortValue } from "../utils/sortRows";
 
-const PROJECT_ROLES: ProjectRole[] = ["project_manager", "project_administrator", "stakeholder", "member"];
 const PAGE_SIZE = 20;
 /** Longest joined role list the Role cell shows; beyond it the cell reads "N roles" so a row never widens the column. */
 const ROLES_SUMMARY_MAX_LENGTH = 28;
@@ -70,7 +77,8 @@ const ROLES_SUMMARY_MAX_LENGTH = 28;
 type Row =
   | { kind: "member"; member: EffectiveMember }
   | { kind: "invited"; invite: PendingInvite }
-  | { kind: "group"; group: OrgGroupProjectRoleSummary };
+  | { kind: "group"; group: OrgGroupProjectRoleSummary }
+  | { kind: "viewer"; member: MemberRole };
 type SortKey = "name" | "email" | "role" | "source";
 
 /** Per-role provenance text for the Source column: one line per source a user holds a given role through
@@ -92,7 +100,9 @@ function sourceLine(strings: Strings, s: MemberSourceProvenance): string {
         ? strings.membersTable.sourceDirectOrgGroupRole(s.via_group_name)
         : strings.membersTable.sourceDirectRole;
     case "direct_project_ref":
-      return strings.membersTable.sourceDirectProjectRef;
+      return s.via_group_name
+        ? strings.membersTable.sourceDirectProjectRefGroup(s.via_group_name)
+        : strings.membersTable.sourceDirectProjectRef;
     case "direct_org_wide":
       return strings.membersTable.sourceDirectOrgWide;
     case "forward_inherited":
@@ -109,69 +119,56 @@ function sourceLine(strings: Strings, s: MemberSourceProvenance): string {
 }
 
 /**
- * The Source column's one-phrase summary for a member, the text `MemberSourceSummary` shows and the Source sort value.
- *
- * @param strings The resolved UI strings.
  * @param member The effective member.
- * @returns "Direct", "Group" or "Direct and group", or `null` when the member has no source.
+ * @returns How the member holds access, over every source: a source that only a requirement gives is "by policy", not
+ *   "group".
  */
-function sourceSummaryLabel(strings: Strings, member: EffectiveMember): string | null {
-  if (member.sources.length === 0) return null;
-  const hasDirect = member.sources.some((s) => s.kind === "direct_role");
-  const hasIndirect = member.sources.some((s) => s.kind !== "direct_role");
-  if (!hasIndirect) return strings.membersTable.sourceDirectRole;
-  return hasDirect ? strings.membersTable.sourceSummaryDirectAndGroup : strings.membersTable.sourceSummaryGroup;
+function memberAccessOrigin(member: EffectiveMember): AccessOrigin {
+  const required = (s: MemberSourceProvenance) => (s.required_by?.length ?? 0) > 0;
+  return {
+    direct: member.sources.some((s) => s.kind === "direct_role"),
+    group: member.sources.some((s) => s.kind !== "direct_role" && (!required(s) || s.added_directly !== false)),
+    policy: member.sources.some(required),
+  };
 }
 
 /** The roles' displayed names joined in the order the Role dropdown lists them, for the Role sort value; `null` when none are held. */
 function joinedRoleNames(roles: ProjectRole[], moduleNames: string[]): string | null {
-  const names = [...PROJECT_ROLES.filter((role) => roles.includes(role)).map((role) => PROJECT_ROLE_LABEL[role]), ...moduleNames];
+  const names = [...PROJECT_ROLE_ORDER.filter((role) => roles.includes(role)).map((role) => PROJECT_ROLE_LABEL[role]), ...moduleNames];
   return names.length > 0 ? names.join(", ") : null;
 }
 
-/** The Source column's cell for a `kind: "member"` row: one plain word or phrase ("Direct" / "Group" / "Direct and
- * group"), because the Role column already names the roles held. The per-source detail (`sourceLine`) is behind a
- * click-to-open `Popover`. */
+/** The roles of a read-only row as one text: project roles highest first, then the names of the module roles held. */
+function viewerRolesText(member: MemberRole, moduleRoles: ModuleRoleDefinition[]): string {
+  const moduleNames = member.module_roles.map(
+    (grant) => moduleRoles.find((d) => d.module_key === grant.module_key && d.role_key === grant.role_key)?.name ?? grant.role_key,
+  );
+  return [...member.roles.map((role) => PROJECT_ROLE_LABEL[role]), ...moduleNames].join(", ");
+}
+
+/** One line of a member's source card: the source and the role it gives, with what requires that role of the group. A
+ * role the group holds only because it is required is not described as granted directly. */
+function sourceDetail(strings: Strings, s: MemberSourceProvenance): string {
+  const required = (s.required_by ?? []).join(", ");
+  const alsoDirect = s.added_directly !== false;
+  const source = required && !alsoDirect && s.kind === "direct_org_group_role" && s.via_group_name
+    ? strings.membersTable.sourceDirectGroup(s.via_group_name)
+    : sourceLine(strings, s);
+  const line = `${source} (${PROJECT_ROLE_LABEL[s.role]})`;
+  if (!required) return line;
+  return alsoDirect ? strings.membersTable.sourceAlsoRequiredBy(line, required) : strings.membersTable.sourceRequiredBy(line, required);
+}
+
+/** The Source column's cell for a `kind: "member"` row: one phrase, because the Role column already names the roles
+ * held; the per-source detail (`sourceDetail`) is in the phrase's card. */
 function MemberSourceSummary({ strings, member }: { strings: Strings; member: EffectiveMember }) {
-  const [open, setOpen] = useState(false);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-
   if (member.sources.length === 0) return <span className="text-muted">—</span>;
-
-  const label = sourceSummaryLabel(strings, member) ?? "";
-
-  // Every source is `direct_role`, so a popover would only repeat "Direct" per role; the disclosure is skipped.
-  if (member.sources.every((s) => s.kind === "direct_role")) return <span className="text-muted">{label}</span>;
-
   return (
-    <>
-      <button
-        ref={triggerRef}
-        type="button"
-        className="disclosure-toggle"
-        aria-haspopup="true"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-      >
-        <Info size={14} />
-        {label}
-      </button>
-      {open && (
-        <Popover
-          anchorRef={triggerRef}
-          title={strings.membersTable.sourceSummaryDetailTitle(member.display_name)}
-          onClose={() => setOpen(false)}
-        >
-          <div className="stack" style={{ gap: "0.15rem" }}>
-            {member.sources.map((s, i) => (
-              <span key={i} className="text-muted" style={{ fontSize: "0.85rem" }}>
-                {sourceLine(strings, s)} ({PROJECT_ROLE_LABEL[s.role]})
-              </span>
-            ))}
-          </div>
-        </Popover>
-      )}
-    </>
+    <AccessSource
+      origin={memberAccessOrigin(member)}
+      title={strings.membersTable.sourceSummaryDetailTitle(member.display_name)}
+      details={member.sources.map((s) => sourceDetail(strings, s))}
+    />
   );
 }
 
@@ -194,13 +191,15 @@ function requiredExtraRoleNames(group: OrgGroupProjectRoleSummary, moduleRoles: 
  * @param strings The resolved UI strings.
  * @param moduleRoles The module roles offered in the Role dropdown, whose names a member's checked module roles add to the Role value.
  * @returns Accessors keyed by column key: name and email (an invite has no name, a group no email), Role (the joined role
- *   names, or the invite's status label), Source (the summary phrase; an invite by its sent time).
+ *   names, or the invite's status label), Source (the phrase; an invite by its sent time).
  */
 function rowSortValues(strings: Strings, moduleRoles: ModuleRoleDefinition[]): Record<SortKey, (row: Row) => SortValue> {
   return {
-    name: (row) => (row.kind === "member" ? row.member.display_name : row.kind === "group" ? row.group.org_group_name : null),
+    name: (row) =>
+      row.kind === "member" || row.kind === "viewer" ? row.member.display_name : row.kind === "group" ? row.group.org_group_name : null,
     email: (row) => (row.kind === "member" ? row.member.email : row.kind === "invited" ? row.invite.email : null),
     role: (row) => {
+      if (row.kind === "viewer") return viewerRolesText(row.member, moduleRoles);
       if (row.kind === "invited") return PENDING_INVITE_STATUS_LABEL[row.invite.status];
       if (row.kind === "group") return joinedRoleNames(row.group.roles, requiredExtraRoleNames(row.group, moduleRoles));
       const { member } = row;
@@ -210,21 +209,24 @@ function rowSortValues(strings: Strings, moduleRoles: ModuleRoleDefinition[]): R
       return joinedRoleNames(member.sources.map((s) => s.role), moduleNames);
     },
     source: (row) =>
-      row.kind === "invited"
+      row.kind === "viewer"
+        ? null
+        : row.kind === "invited"
         ? instantOf(row.invite.created_at)
         : row.kind === "group"
-          ? strings.membersTable.sourceDirectRole
-          : sourceSummaryLabel(strings, row.member),
+          ? accessSourceLabel(strings, groupAccessOrigin(row.group))
+          : row.member.sources.length > 0 ? accessSourceLabel(strings, memberAccessOrigin(row.member)) : null,
   };
 }
 
 export function ProjectMembersTable({
-  members,
-  invites,
+  members = [],
+  invites = [],
   groupRoles = [],
-  onToggleRole,
+  onToggleRole = () => undefined,
   onToggleGroupRole,
-  onResendInvite,
+  onResendInvite = () => undefined,
+  readOnlyMembers,
   resendingInviteId,
   onRemoveAllAccess,
   onConvertToDirect,
@@ -234,19 +236,22 @@ export function ProjectMembersTable({
   availableModuleRoles = [],
   onToggleModuleRole,
 }: {
-  members: EffectiveMember[];
-  invites: PendingInvite[];
+  /** The managers' list (`GET /effective-members`); omit when `readOnlyMembers` is given. */
+  members?: EffectiveMember[];
+  invites?: PendingInvite[];
+  /** The viewer's list (`GET /member-roles`): switches the table to read-only mode, with no email, source or controls. */
+  readOnlyMembers?: MemberRole[];
   /** Organisation groups holding a direct `OrgGroupProjectRole` grant on this project, rendered as `kind: "group"`
    * rows beside the member and invited rows. Defaults to `[]`. */
   groupRoles?: OrgGroupProjectRoleSummary[];
   /** Grants `role` to the user when `checked` is true, revokes it otherwise. Only called for an option whose sole
    * source is `direct_role`; any other option is disabled. */
-  onToggleRole: (userId: string, role: ProjectRole, checked: boolean) => void;
+  onToggleRole?: (userId: string, role: ProjectRole, checked: boolean) => void;
   /** Grants or revokes one role on a group's `kind: "group"` row. Always callable, because the row's existence
    * means every listed role is the group's own direct grant. Typed optional so a caller with nothing to pass needs
    * no stub. */
   onToggleGroupRole?: (orgGroupId: string, role: ProjectRole, checked: boolean) => void;
-  onResendInvite: (invite: PendingInvite) => void;
+  onResendInvite?: (invite: PendingInvite) => void;
   /** The invite currently being resent, if any — disables that row's
    * Resend button while the request is in flight. */
   resendingInviteId?: string | null;
@@ -295,9 +300,16 @@ export function ProjectMembersTable({
     : [];
 
   const filteredMembers = members.filter((m) => {
-    if (needle && !m.display_name.toLowerCase().includes(needle) && !m.email.toLowerCase().includes(needle)) return false;
+    const handleNeedle = needle.replace(/^@/, "");
+    const byHandle = !!m.handle && handleNeedle.length > 0 && m.handle.includes(handleNeedle);
+    if (needle && !m.display_name.toLowerCase().includes(needle) && !m.email.toLowerCase().includes(needle) && !byHandle) return false;
     if (roleFilter && !m.sources.some((s) => s.role === roleFilter)) return false;
     return true;
+  });
+  const filteredViewers = (readOnlyMembers ?? []).filter((m) => {
+    const handleNeedle = needle.replace(/^@/, "");
+    if (needle && !m.display_name.toLowerCase().includes(needle) && !(m.handle ?? "").includes(handleNeedle)) return false;
+    return !roleFilter || m.roles.includes(roleFilter);
   });
   // Same search/role-filter treatment as `filteredMembers` above, applied
   // to group rows — a group has no email, so search only matches
@@ -311,12 +323,20 @@ export function ProjectMembersTable({
   // Invited and group rows render ahead of the member rows ("fixed kind first" in the style guide's type-badged mixed
   // rows pattern); each kind is ordered within itself by the sort, since the kinds hold different values.
   const sortValues = rowSortValues(strings, availableModuleRoles);
-  const rows: Row[] = [
+  const rows: Row[] = readOnlyMembers
+    ? sortRows(filteredViewers.map((member): Row => ({ kind: "viewer", member })), sort, sortValues)
+    : [
     ...sortRows(filteredInvites.map((invite): Row => ({ kind: "invited", invite })), sort, sortValues),
     ...sortRows(filteredGroupRoles.map((group): Row => ({ kind: "group", group })), sort, sortValues),
     ...sortRows(filteredMembers.map((member): Row => ({ kind: "member", member })), sort, sortValues),
   ];
   const visible = rows.slice(0, visibleCount);
+  const visibleTotal = rows.length;
+  const totalRows = readOnlyMembers ? readOnlyMembers.length : members.length + groupRoles.length + invites.length;
+  const filterChips: ActiveFilter[] = [
+    ...(roleFilter ? [{ key: "role", label: `${strings.membersTable.roleFilterLabel}: ${PROJECT_ROLE_LABEL[roleFilter]}`, onRemove: () => setRoleFilter("") }] : []),
+    ...(!readOnlyMembers && !showInvited ? [{ key: "invited", label: strings.membersTable.invitedHidden, onRemove: () => setShowInvited(true) }] : []),
+  ];
 
   // Client-side "last manager" hint (see module docstring) — counts only
   // members whose project_manager role has a direct_role-kind source, not
@@ -335,14 +355,20 @@ export function ProjectMembersTable({
       label: strings.membersTable.name,
       sortable: true,
       render: (row) => {
+        if (row.kind === "viewer") {
+          return (
+            <MemberNameCell
+              userId={row.member.user_id} displayName={row.member.display_name}
+              isServiceAccount={row.member.is_service_account}
+            />
+          );
+        }
         if (row.kind === "member") {
-          return row.member.is_service_account ? (
-            <span className="row" style={{ gap: "var(--space-2)", alignItems: "center" }}>
-              {row.member.display_name}
-              <ServiceBadge />
-            </span>
-          ) : (
-            row.member.display_name
+          return (
+            <MemberNameCell
+              userId={row.member.user_id} displayName={row.member.display_name}
+              isServiceAccount={row.member.is_service_account}
+            />
           );
         }
         if (row.kind === "invited") return <span className="text-muted">—</span>;
@@ -352,7 +378,6 @@ export function ProjectMembersTable({
           <span className="row" style={{ gap: "var(--space-2)", alignItems: "center" }}>
             <Badge>{strings.membersTable.groupRowBadge}</Badge>
             {row.group.org_group_name}
-            <RequiredByBadge sources={row.group.required_by} />
           </span>
         );
       },
@@ -362,6 +387,7 @@ export function ProjectMembersTable({
       label: strings.membersTable.email,
       sortable: true,
       render: (row) => {
+        if (row.kind === "viewer") return null;
         if (row.kind === "member") return row.member.email;
         if (row.kind === "invited") return row.invite.email;
         return <span className="text-muted">—</span>;
@@ -372,6 +398,7 @@ export function ProjectMembersTable({
       label: strings.membersTable.role,
       sortable: true,
       render: (row) => {
+        if (row.kind === "viewer") return <CellText lines={2}>{viewerRolesText(row.member, availableModuleRoles)}</CellText>;
         if (row.kind === "invited") {
           const invite = row.invite;
           return (
@@ -403,7 +430,7 @@ export function ProjectMembersTable({
                 emptyLabel={strings.membersTable.noRoles}
                 summaryMaxLength={ROLES_SUMMARY_MAX_LENGTH}
                 summaryCount={strings.membersTable.nRoles}
-                options={PROJECT_ROLES.map((role) => {
+                options={PROJECT_ROLE_ORDER.map((role) => {
                   const checked = group.roles.includes(role);
                   const required = checked && (group.locked_roles ?? []).includes(role);
                   // Same rule as a member row: the last role cannot be cleared, since the row would vanish.
@@ -433,7 +460,7 @@ export function ProjectMembersTable({
             summaryMaxLength={ROLES_SUMMARY_MAX_LENGTH}
             summaryCount={strings.membersTable.nRoles}
             options={[
-              ...PROJECT_ROLES.map((role) => {
+              ...PROJECT_ROLE_ORDER.map((role) => {
                 const sourcesForRole = member.sources.filter((s) => s.role === role);
                 const checked = sourcesForRole.length > 0;
                 const kinds = new Set(sourcesForRole.map((s) => s.kind));
@@ -499,6 +526,7 @@ export function ProjectMembersTable({
       label: strings.membersTable.source,
       sortable: true,
       render: (row) => {
+        if (row.kind === "viewer") return null;
         if (row.kind === "invited") {
           return (
             <span className="text-muted">
@@ -506,10 +534,8 @@ export function ProjectMembersTable({
             </span>
           );
         }
-        if (row.kind === "group") {
-          // A group's direct grant has no upstream provenance, so the cell states "Direct" once rather than per role.
-          return <span className="text-muted">{strings.membersTable.sourceDirectRole}</span>;
-        }
+        // A group's source is the same for all its roles, so the cell states it once.
+        if (row.kind === "group") return <GroupAccessSource name={row.group.org_group_name} group={row.group} />;
         return <MemberSourceSummary strings={strings} member={row.member} />;
       },
     },
@@ -520,7 +546,7 @@ export function ProjectMembersTable({
       key: "actions",
       label: "",
       render: (row) => {
-        if (row.kind === "invited") return null;
+        if (row.kind === "invited" || row.kind === "viewer") return null;
         if (row.kind === "group") {
           // A required group cannot be detached.
           if (!onRemoveGroup || (row.group.required_by?.length ?? 0) > 0) return null;
@@ -564,7 +590,9 @@ export function ProjectMembersTable({
     });
   }
 
-  const filtersActive = Boolean(needle) || Boolean(roleFilter) || !showInvited;
+  // The read-only list has only the name and the roles; the manager columns need data it never receives.
+  const shownColumns = readOnlyMembers ? columns.filter((column) => column.key === "name" || column.key === "role") : columns;
+  const filtersActive = Boolean(needle) || Boolean(roleFilter) || (!readOnlyMembers && !showInvited);
   const confirmRemoveMember = confirmRemoveUserId ? members.find((m) => m.user_id === confirmRemoveUserId) : undefined;
   const confirmRemoveGroup = confirmRemoveGroupId
     ? groupRoles.find((g) => g.org_group_id === confirmRemoveGroupId)
@@ -572,7 +600,6 @@ export function ProjectMembersTable({
 
   return (
     <div className="stack">
-      {addControl}
       {confirmRemoveMember && onRemoveAllAccess && (
         <ConfirmDialog
           title={strings.membersTable.removeAllAccessConfirmTitle(confirmRemoveMember.display_name)}
@@ -597,31 +624,34 @@ export function ProjectMembersTable({
           onCancel={() => setConfirmRemoveGroupId(null)}
         />
       )}
-      {/* `FilterPanel` renders as a full-width bar above the table (`layout="top"`), not the side layout: the
-          four columns (Name, Email, Role, Source), a multi-select role dropdown and per-source text are too wide
-          for a 240px side panel (docs/ux-style-guide.md, "Pattern: filter panel placement — side vs. top"). */}
-      <FilterPanel
-        layout="top"
+      <FilteredList
         sectionKey="projectMembersTableFilters"
+        total={totalRows} matching={visibleTotal}
         search={search}
         onSearchChange={setSearch}
-        searchPlaceholder={strings.membersTable.search}
+        searchPlaceholder={readOnlyMembers ? strings.memberRoleVisibility.viewer.search : strings.membersTable.search}
+        activeFilters={filterChips}
+        onClearFilters={() => { setRoleFilter(""); setShowInvited(true); }}
+        toolbar={addControl}
+        filters={(
+          <>
+            <FilterSelect
+              label={strings.membersTable.roleFilterLabel}
+              value={roleFilter}
+              onChange={setRoleFilter}
+              allLabel={strings.membersTable.allRoles}
+              options={PROJECT_ROLE_ORDER.map((role) => ({ value: role, label: PROJECT_ROLE_LABEL[role] }))}
+            />
+            {!readOnlyMembers && <FilterCheckbox label={strings.membersTable.showInvited} checked={showInvited} onChange={setShowInvited} />}
+          </>
+        )}
       >
-        <FilterSelect
-          label={strings.membersTable.roleFilterLabel}
-          value={roleFilter}
-          onChange={setRoleFilter}
-          allLabel={strings.membersTable.allRoles}
-          options={PROJECT_ROLES.map((role) => ({ value: role, label: PROJECT_ROLE_LABEL[role] }))}
-        />
-        <FilterCheckbox label={strings.membersTable.showInvited} checked={showInvited} onChange={setShowInvited} />
-      </FilterPanel>
       <DirectoryTable
         ariaLabel={ariaLabel}
-        columns={columns}
+        columns={shownColumns}
         rows={visible}
         rowKey={(row) =>
-          row.kind === "member"
+          row.kind === "member" || row.kind === "viewer"
             ? `member-${row.member.user_id}`
             : row.kind === "invited"
               ? `invited-${row.invite.id}`
@@ -635,6 +665,7 @@ export function ProjectMembersTable({
           <p className="text-muted">{filtersActive ? strings.membersTable.noResults : strings.membersTable.empty}</p>
         }
       />
+      </FilteredList>
     </div>
   );
 }

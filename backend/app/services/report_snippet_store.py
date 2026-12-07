@@ -190,7 +190,7 @@ def _assert_name_free(
     db: Session, organization_id: uuid.UUID, project_id: uuid.UUID | None, name: str, *, except_id: uuid.UUID | None = None,
 ) -> None:
     """Raises `SnippetNameTakenError` when the owner already has a saved snippet called `name` (case-insensitive)."""
-    for existing_id, existing_name in db.execute(
+    for existing_id, existing_name in db.execute(  # query-order-ok: existence check
         select(SavedReportSnippet.id, SavedReportSnippet.name).where(*_owner_clause(organization_id, project_id))
     ):
         if existing_name.casefold() == name.casefold() and existing_id != except_id:

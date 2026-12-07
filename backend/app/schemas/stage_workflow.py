@@ -11,7 +11,7 @@ from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.models.enums import StagePhaseKind
 from app.models.stage_workflow import MAX_WORKFLOW_NAME_LENGTH
@@ -19,7 +19,7 @@ from app.schemas.principal import PrincipalOut, PrincipalRef
 
 
 class PhaseWrite(BaseModel):
-    """A phase in a workflow being saved; `id` is set for an existing phase so it keeps its identity."""
+    """A status in a workflow being saved; `id` is set for an existing status so it keeps its identity."""
 
     id: UUID | None = None
     name: str = Field(max_length=MAX_WORKFLOW_NAME_LENGTH)
@@ -27,7 +27,7 @@ class PhaseWrite(BaseModel):
 
 
 class WorkflowWrite(BaseModel):
-    """Create or replace a workflow: its name and its phases in order (the first is the start)."""
+    """Create or replace a workflow: its name and its statuses in order (the first is the start)."""
 
     name: str = Field(max_length=MAX_WORKFLOW_NAME_LENGTH)
     phases: list[PhaseWrite]
@@ -82,7 +82,7 @@ class RestoreWorkflowsRequest(BaseModel):
 
 
 class StageTransitionRequest(BaseModel):
-    """Move a stage to a phase of its workflow. `cascade_to_requirements` applies only when the phase
+    """Move a stage to a status of its workflow. `cascade_to_requirements` applies only when the status
     is a closed one (it marks the stage's approved requirements completed)."""
 
     phase_id: UUID
@@ -90,7 +90,7 @@ class StageTransitionRequest(BaseModel):
 
 
 class ComponentPhasesSettingSet(BaseModel):
-    """Set the project's own component-phases switch; `null` follows the nearest ancestor."""
+    """Set the project's own component-statuses switch; `null` follows the nearest ancestor."""
 
     mode: Literal["on", "off"] | None = None
 
@@ -105,7 +105,7 @@ class ComponentTrackUpdate(BaseModel):
 
 
 class UnavailablePhaseOut(BaseModel):
-    """A phase of the workflow a stage or track cannot move to now, with the reason a picker shows. A phase of the
+    """A status of the workflow a stage or track cannot move to now, with the reason a picker shows. A status of the
     workflow that is neither the current one nor listed here is reachable."""
 
     phase_id: UUID
@@ -135,7 +135,7 @@ class ComponentTrackOut(BaseModel):
 
 
 class ComponentPhasesOut(BaseModel):
-    """The project's component-phases state: the effective mode, its own setting and, when on, every track."""
+    """The project's component-statuses state: the effective mode, its own setting and, when on, every track."""
 
     mode: Literal["on", "off"]
     own_mode: Literal["on", "off"] | None
@@ -144,7 +144,7 @@ class ComponentPhasesOut(BaseModel):
 
 
 class PhasePlanSet(BaseModel):
-    """Set or clear the expected range of one phase of a stage (`component_id` null) or of a component's track.
+    """Set or clear the expected range of one status of a stage (`component_id` null) or of a component's track.
     Both dates null clears the range."""
 
     phase_id: UUID
@@ -153,8 +153,31 @@ class PhasePlanSet(BaseModel):
     expected_to: date | None = None
 
 
+class PhaseRange(BaseModel):
+    """The expected range of one status; both dates null clears it."""
+
+    phase_id: UUID
+    expected_from: date | None = None
+    expected_to: date | None = None
+
+
+class PhaseRangesSet(BaseModel):
+    """Set or clear the expected ranges of several statuses of one stage (`component_id` null) or of one component's track."""
+
+    component_id: UUID | None = None
+    ranges: list[PhaseRange] = Field(min_length=1, max_length=100)
+
+    @field_validator("ranges")
+    @classmethod
+    def _one_range_per_status(cls, ranges: list[PhaseRange]) -> list[PhaseRange]:
+        """Raises `ValueError` when a status is named twice, since only one of its ranges could be kept."""
+        if len({r.phase_id for r in ranges}) != len(ranges):
+            raise ValueError("Each status may be listed once.")
+        return ranges
+
+
 class PhasePlanOut(BaseModel):
-    """A phase's expected range (calendar dates) and actual start and completion (UTC instants)."""
+    """A status's expected range (calendar dates) and actual start and completion (UTC instants)."""
 
     stage_id: UUID
     component_id: UUID | None
@@ -172,7 +195,7 @@ class PhaseReminderSettingSet(BaseModel):
 
 
 class PhasePlansOut(BaseModel):
-    """The project's phase schedule: every stored plan and the reminder lead time that applies."""
+    """The project's status schedule: every stored plan and the reminder lead time that applies."""
 
     lead_days: int
     own_lead_days: int | None
@@ -184,3 +207,22 @@ class StageUsageOut(BaseModel):
     """Whether the project uses its stages beyond the default one (a navigation hint)."""
 
     in_use: bool
+
+
+class StagePreviewOut(BaseModel):
+    """What one stage holds, for a preview before it is deleted or its workflow is changed.
+
+    `requirements` and `change_request_proposals` are the records that target the stage: a delete moves them to the stage
+    chosen with `reassign_to`. `component_tracks` and `status_schedule_rows` are removed with the stage. `baselines`
+    are immutable history: any one refuses a delete. `can_delete` and `delete_blocked_reason` say whether a delete would
+    be refused now for a reason of the stage itself (a baseline, or the project's only stage).
+    """
+
+    stage_id: UUID
+    requirements: int
+    change_request_proposals: int
+    component_tracks: int
+    status_schedule_rows: int
+    baselines: int
+    can_delete: bool
+    delete_blocked_reason: str | None = None

@@ -43,6 +43,7 @@ export const MatchingSmallRow: Story = {
 
 /** A small button beside a medium one is the defect the check exists to find, also when one sits in a wrapper. */
 export const CheckDetectsAMixedRow: Story = {
+  parameters: { buttonSizesMayDiffer: "the story shows the defect the check finds" },
   render: () => (
     <div className="row">
       <button className="btn btn-sm">Undo</button>

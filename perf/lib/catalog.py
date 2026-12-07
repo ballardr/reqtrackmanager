@@ -84,6 +84,7 @@ CATALOG: dict = {
         ScenarioSpec("search", "read", "global search within a project and across projects", users_quick=(2,), users_full=(1, 4, 8)),
         ScenarioSpec("links", "read", "link graph and links of a hub record, link candidates"),
         ScenarioSpec("edit", "write", "create, edit (new version + audit), comment and add an action", users_quick=(2,), users_full=(1, 4, 8)),
+        ScenarioSpec("write_steps", "write", "records through their write steps: a decision created, tagged, proposed, submitted and approved; a requirement created, edited, tagged, approved and completed; a change request created, submitted and decided", users_quick=(1,), users_full=(1, 4), measure_seconds=(30, 60)),
         ScenarioSpec("export_csv", "heavy", "the list as a CSV", users_quick=(1,), users_full=(1,), min_requests=3, heavy=True),
         ScenarioSpec("import_preview", "heavy", "preview of a CSV import of the project's own export", users_quick=(1,), users_full=(1,), min_requests=2, heavy=True, max_requirements=IMPORT_ROW_LIMIT),
         ScenarioSpec("report_pdf", "heavy", "a PDF report of the project (peak memory)", users_quick=(1,), users_full=(1,), min_requests=2, heavy=True),
@@ -121,7 +122,7 @@ CATALOG: dict = {
     )
 }
 
-QUICK_SCENARIOS = ("browse", "list_unpaged", "list_filtered", "search", "links", "edit", "lists_by_type", "links_mixed", "search_all_types")
+QUICK_SCENARIOS = ("browse", "list_unpaged", "list_filtered", "search", "links", "edit", "write_steps", "lists_by_type", "links_mixed", "search_all_types")
 FULL_SCENARIOS = tuple(name for name in CATALOG if name != "soak")
 
 

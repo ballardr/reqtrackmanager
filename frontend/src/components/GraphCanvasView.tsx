@@ -68,6 +68,7 @@ import { GraphNodeBadges } from "./GraphNodeBadges";
 import { DEFAULT_BOX_HEIGHT, DEFAULT_BOX_WIDTH, assignLineAnchors, canvasLines, type LineAnchor } from "./graphLineAnchors";
 import { selfLoop, selfLoopPath, type LoopPoint } from "./graphSelfLoop";
 import { invertKeyHeld, snapApplies, snapCoordinate, snapResize } from "./graphSnap";
+import { useMeasuredSizes } from "./useMeasuredSizes";
 
 /** A node with no badges (one shared array, so an unchanged node keeps its data identity). */
 const NO_BADGES: readonly GraphNodeBadge[] = [];
@@ -634,6 +635,7 @@ export function GraphCanvasView({
   const commenting = mode === "comment" && onCanvasPoint !== undefined;
   const [moved, setMoved] = useState<Moved>({});
   const [sized, setSized] = useState<Sized>({});
+  const { record: recordSizes, measuredAt } = useMeasuredSizes();
   /** A free leader end while it is dragged (and until the consumer's leader reaches it), keyed by leader id. */
   const [endMoved, setEndMoved] = useState<Record<string, { x: number; y: number; baseX: number; baseY: number }>>({});
   const flow = useRef<ReactFlowInstance<FlowNode, Edge> | null>(null);
@@ -870,6 +872,7 @@ export function GraphCanvasView({
         ...(n.container ? { zIndex: Math.min(depthOf(n.id), CONTAINER_DEPTH_CAP) - (CONTAINER_DEPTH_CAP + 1) } : {}),
         width: box.width,
         height: box.height,
+        ...measuredAt(n.id, box.width, box.height),
         selected: selection?.kind === "node" && selection.id === n.id,
         ariaLabel: text.nodeAria(nodeName(n)),
         data: {
@@ -880,7 +883,7 @@ export function GraphCanvasView({
         },
       };
     });
-  }, [nodes, boxes, parents, depthOf, selection, text, resizable, readOnly]);
+  }, [nodes, boxes, parents, depthOf, selection, text, resizable, readOnly, measuredAt]);
 
   // Where every line meets its boxes, looking at all of them together so none draws over another (`graphLineAnchors`).
   const anchors = useMemo<Map<string, LineAnchor>>(
@@ -987,7 +990,8 @@ export function GraphCanvasView({
       const free = l.to.kind === "point";
       const end: Node<{ free: boolean }, "leaderEnd"> = {
         id: LEADER_END_PREFIX + l.id, type: "leaderEnd", position: { x: at.x - LEADER_END_SIZE / 2, y: at.y - LEADER_END_SIZE / 2 },
-        width: LEADER_END_SIZE, height: LEADER_END_SIZE, data: { free }, selectable: false, focusable: false, connectable: false,
+        width: LEADER_END_SIZE, height: LEADER_END_SIZE, ...measuredAt(LEADER_END_PREFIX + l.id, LEADER_END_SIZE, LEADER_END_SIZE),
+        data: { free }, selectable: false, focusable: false, connectable: false,
         draggable: free && !readOnly && onLeaderTargetChange !== undefined,
       };
       const sourceHandle = l.fromPoint ?? nearestPoint(start, via[0] ?? at);
@@ -997,7 +1001,7 @@ export function GraphCanvasView({
       return [{ end, line: { ...common, data: { ...common.data, directions }, target: LEADER_END_PREFIX + l.id, sourceHandle, targetHandle: LEADER_END_HANDLE }, run }];
     });
     return { ends: built.flatMap((b) => (b.end ? [b.end] : [])), lines: built.map((b) => b.line), runs: built.map((b) => b.run) };
-  }, [leaders, boxes, edges, endMoved, selection, readOnly, commenting, labels, text, markerIds, onLeaderTargetChange, onLeaderPointsChangeProp, leaderPointsChanged, gridNow, anchors]);
+  }, [leaders, boxes, edges, endMoved, selection, readOnly, commenting, labels, text, markerIds, onLeaderTargetChange, onLeaderPointsChangeProp, leaderPointsChanged, gridNow, anchors, measuredAt]);
 
   /** Where each pin is drawn: on its node's top-right corner or its line's middle, else at its own place. */
   const pinPlaces = useMemo<PinPlace[]>(() => {
@@ -1066,6 +1070,7 @@ export function GraphCanvasView({
 
   const onNodesChange = useCallback(
     (allChanges: NodeChange<FlowNode>[]) => {
+      recordSizes(allChanges);
       const isLeaderEnd = (c: NodeChange<FlowNode>) => "id" in c && c.id.startsWith(LEADER_END_PREFIX);
       for (const c of allChanges.filter(isLeaderEnd)) {
         if (readOnly || c.type !== "position" || !c.position) continue;
@@ -1162,14 +1167,19 @@ export function GraphCanvasView({
       if (finished.length > 0) onNodesMove?.(finished);
       if (resized.length > 0) onNodesResize?.(resized);
     },
-    [applySelect, commenting, nodes, boxes, parents, depthOf, descendantsOf, leaders, readOnly, snapRef, onNodesMove, onNodesResize, onLeaderTargetChange],
+    [applySelect, commenting, nodes, boxes, parents, depthOf, descendantsOf, leaders, readOnly, snapRef, onNodesMove, onNodesResize, onLeaderTargetChange, recordSizes],
   );
 
   const onEdgesChange = useCallback((changes: EdgeChange[]) => { if (!commenting) applySelect("edge", changes); }, [applySelect, commenting]);
 
   const handleConnect = useCallback(
     (c: Connection) => {
-      if (c.source && c.target) onConnect?.(c.source, c.target, { sourcePoint: (c.sourceHandle as AttachPoint | null) ?? undefined });
+      if (c.source && c.target) {
+        onConnect?.(c.source, c.target, {
+          sourcePoint: (c.sourceHandle as AttachPoint | null) ?? undefined,
+          targetPoint: (c.targetHandle as AttachPoint | null) ?? undefined,
+        });
+      }
     },
     [onConnect],
   );
@@ -1182,18 +1192,22 @@ export function GraphCanvasView({
     (event: MouseEvent | TouchEvent, state: FinalConnectionState) => {
       if (state.isValid || !flow.current || !onConnectEmpty || !state.fromNode || !state.fromHandle) return;
       const via = { sourcePoint: (state.fromHandle.id as AttachPoint | null) ?? undefined };
-      const over = state.toNode?.id;
+      const point = "changedTouches" in event ? event.changedTouches[0] : event;
+      // What lies under the pointer, topmost first: a handle's node, else the first box body or drawn line (a leader is never a target).
+      const under = document.elementsFromPoint(point.clientX, point.clientY).flatMap((el): { kind: "node" | "edge"; id: string }[] => {
+        const node = el.closest(".react-flow__node");
+        if (node) return [{ kind: "node", id: node.getAttribute("data-id") ?? "" }];
+        const edge = el.closest(".react-flow__edge");
+        const edgeId = edge?.getAttribute("data-id") ?? "";
+        return edge && !edgeId.startsWith(LEADER_EDGE_PREFIX) ? [{ kind: "edge", id: edgeId }] : [];
+      }).find((hit) => hit.id !== "" && hit.id !== state.fromNode?.id && !hit.id.startsWith(LEADER_END_PREFIX));
+      const over = state.toNode?.id ?? (under?.kind === "node" ? under.id : undefined);
       if (over && over !== state.fromNode.id) {
         onConnectEmpty(state.fromNode.id, { kind: "node", id: over }, via);
         return;
       }
-      const point = "changedTouches" in event ? event.changedTouches[0] : event;
-      const line = document.elementsFromPoint(point.clientX, point.clientY)
-        .map((el) => el.closest(".react-flow__edge"))
-        .find((el): el is Element => el !== null && !(el.getAttribute("data-id") ?? "").startsWith(LEADER_EDGE_PREFIX));
-      const lineId = line?.getAttribute("data-id");
-      if (lineId) {
-        onConnectEmpty(state.fromNode.id, { kind: "edge", id: lineId }, via);
+      if (under?.kind === "edge") {
+        onConnectEmpty(state.fromNode.id, { kind: "edge", id: under.id }, via);
         return;
       }
       const at = flow.current.screenToFlowPosition({ x: point.clientX, y: point.clientY });

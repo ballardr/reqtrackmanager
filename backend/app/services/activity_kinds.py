@@ -86,7 +86,8 @@ CORE_ACTION_KINDS: dict[str, str] = {
     ),
     **dict.fromkeys(("granted", "revoked", "role_granted", "role_revoked", "role_assigned", "member_added",
                      "member_removed", "nested_group_added", "holder_added", "holder_removed", "watcher_added",
-                     "watcher_removed", "inherited_access_materialized"), ACCESS),
+                     "watcher_removed", "inherited_access_materialized", "manager_added", "manager_changed",
+                     "manager_removed"), ACCESS),
     **dict.fromkeys(("comment_added", "comment_edited", "comment_deleted", "comment_pinned", "comment_pin_moved",
                      "comment_thread_resolved", "comment_thread_reopened", "comment_thread_deleted"), COMMENTS),
     **dict.fromkeys(("deleted", "delete", "removed", "erased"), DELETED),
@@ -125,7 +126,7 @@ CORE_METADATA_TYPES: dict[str, str] = {
         "user_project_role", "user_module_role", "user_org_role", "user_server_role", "org_group_project_role",
         "group_module_role", "user_custom_role_grant", "group_custom_role_grant", "project_group", "org_group",
         "project_member_source", "pending_invite", "personal_access_token", "user", "credential_reset", "imported_person",
-        "service_user",
+        "service_user", "member_role_visibility_settings",
     ), "access"),
     **dict.fromkeys((
         "project", "project_stage", "project_component", "project_category", "stage_workflow", "stage_phase_plan",

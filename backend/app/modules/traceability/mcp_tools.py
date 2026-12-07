@@ -142,10 +142,10 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
         McpToolDefinition(
             name="set_governance_health_settings",
             description=(
-                "Sets the project's own health mode, snapshot interval and baseline check runner (every field is replaced, so send"
-                " each one to keep; null follows the organisation's default)."
+                "Sets the project's own health mode, snapshot interval and baseline check runner (null follows the organisation's"
+                " default)."
             ),
-            method="PUT", path_template=f"{_PROJECT}/health/settings",
+            method="PUT", replaces=True, path_template=f"{_PROJECT}/health/settings",
             params=[
                 _PROJECT_ID,
                 _body("mode", "string", f"{_MODE} null follows the organisation's default.", nullable=True),
@@ -337,7 +337,7 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
         McpToolDefinition(
             name="set_project_governance_profile_choice",
             description="Opts the project out of a Default profile or in to an Opt-in profile (an Enforced profile cannot be chosen away).",
-            method="PUT", path_template=f"{_PROJECT}/profiles/{{profile_id}}/choice",
+            method="PUT", replaces=True, path_template=f"{_PROJECT}/profiles/{{profile_id}}/choice",
             params=[_PROJECT_ID, _PROFILE_ID, _body("opted_in", "boolean", "true opts in, false opts out, null clears the choice.", nullable=True)],
         ),
         McpToolDefinition(
@@ -354,7 +354,7 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
                 "Sets who may approve one record type in the project: roles and groups beside the usual approvers, or only "
                 "these. Sends the whole policy, so read it first and repeat what must stay. Never performs an approval."
             ),
-            method="PUT", path_template=f"{_PROJECT}/approval-policies/{{artefact_type}}",
+            method="PUT", replaces=True, path_template=f"{_PROJECT}/approval-policies/{{artefact_type}}",
             params=[_PROJECT_ID, _TYPE, _PROJECT_POLICY_ROLES, *_APPROVAL_EXTRA],
         ),
         McpToolDefinition(
@@ -371,7 +371,7 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
                 "Sets the review settings the project gives one record type (`settings` null follows the nearest ancestor "
                 "project; an object with nothing set is a choice of none)."
             ),
-            method="PUT", path_template=f"{_PROJECT}/review-policies/{{artefact_type}}",
+            method="PUT", replaces=True, path_template=f"{_PROJECT}/review-policies/{{artefact_type}}",
             params=[
                 _PROJECT_ID, _TYPE,
                 _body("settings", "object", "`{interval_days, lead_days, default_owner}`, each optional; null follows the ancestor.", nullable=True),
@@ -391,7 +391,7 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
                 "Sets the project's own baseline policy (`settings` null follows the nearest ancestor project; settings with no"
                 " check is a choice of none)."
             ),
-            method="PUT", path_template=f"{_PROJECT}/baseline-policy",
+            method="PUT", replaces=True, path_template=f"{_PROJECT}/baseline-policy",
             params=[
                 _PROJECT_ID,
                 _body(
@@ -423,7 +423,7 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
         McpToolDefinition(
             name="set_governance_health_defaults",
             description="Sets the default health mode and snapshot interval of every project that sets none of its own.",
-            method="PUT", path_template=f"{_ORG}/health-defaults",
+            method="PUT", replaces=True, path_template=f"{_ORG}/health-defaults",
             params=[_ORG_ID, _body("mode", "string", _MODE, required=True), _body("interval_hours", "integer", _INTERVAL)],
         ),
         McpToolDefinition(
@@ -463,7 +463,7 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
         McpToolDefinition(
             name="set_governance_profile_targets",
             description="Replaces the projects a profile reaches.",
-            method="PUT", path_template=f"{_ORG}/profiles/{{profile_id}}/targets",
+            method="PUT", replaces=True, path_template=f"{_ORG}/profiles/{{profile_id}}/targets",
             params=[
                 _ORG_ID, _PROFILE_ID,
                 _body("target_kind", "string", "`all_projects` or `selected_projects`.", required=True),
@@ -501,7 +501,7 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
                 "Makes a profile require an organisation stage workflow: new stages of its projects start in it and a project "
                 "cannot hide it. In `restrict` mode a project may use only the workflows its profiles name."
             ),
-            method="PUT", path_template=f"{_ORG}/profiles/{{profile_id}}/stage-workflow",
+            method="PUT", replaces=True, path_template=f"{_ORG}/profiles/{{profile_id}}/stage-workflow",
             params=[
                 _ORG_ID, _PROFILE_ID,
                 _body("workflow_id", "uuid", "An organisation workflow, from the read's `options`.", required=True),
@@ -519,7 +519,7 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
                 "Sets who may approve one record type in every project the profile applies to: beside the usual approvers, "
                 "or only these. Sends the whole policy. Never performs an approval."
             ),
-            method="PUT", path_template=f"{_ORG}/profiles/{{profile_id}}/approval/{{artefact_type}}",
+            method="PUT", replaces=True, path_template=f"{_ORG}/profiles/{{profile_id}}/approval/{{artefact_type}}",
             params=[_ORG_ID, _PROFILE_ID, _TYPE, _POLICY_ROLES, *_APPROVAL_EXTRA],
         ),
         McpToolDefinition(
@@ -530,7 +530,7 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
         McpToolDefinition(
             name="set_profile_review_policy",
             description="Sets the review settings a profile gives one record type (nothing set removes them).",
-            method="PUT", path_template=f"{_ORG}/profiles/{{profile_id}}/review/{{artefact_type}}",
+            method="PUT", replaces=True, path_template=f"{_ORG}/profiles/{{profile_id}}/review/{{artefact_type}}",
             params=[_ORG_ID, _PROFILE_ID, _TYPE, *_REVIEW_SETTINGS],
         ),
         McpToolDefinition(
@@ -541,7 +541,7 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
         McpToolDefinition(
             name="set_profile_baseline_policy",
             description="Sets the baseline policy a profile gives its projects.",
-            method="PUT", path_template=f"{_ORG}/profiles/{{profile_id}}/baseline",
+            method="PUT", replaces=True, path_template=f"{_ORG}/profiles/{{profile_id}}/baseline",
             params=[_ORG_ID, _PROFILE_ID, *_BASELINE_SETTINGS],
         ),
         McpToolDefinition(

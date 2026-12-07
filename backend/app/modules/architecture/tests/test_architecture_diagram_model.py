@@ -334,3 +334,74 @@ def test_the_state_machine_lists_do_not_add_statements_per_element(client, admin
         data = model(client, token, pid, diagram["id"])
     assert sum(len(e["state_machines"]) for e in data["elements"]) == 13
     assert large.count == small.count
+
+
+def test_each_readable_element_lists_the_open_block_diagrams_of_its_inside(client, admin_token):
+    _org, project, token = setup(client, admin_token, "Arch model inside")
+    pid = project["id"]
+    outer = make_element(client, token, pid, "Platform")
+    plain = make_element(client, token, pid, "Tool")
+    first = make_diagram(client, token, pid, "Platform internals", scope_element_id=outer["id"])
+    second = make_diagram(client, token, pid, "Platform deployment", scope_element_id=outer["id"])
+    gone = make_diagram(client, token, pid, "Old internals", scope_element_id=outer["id"])
+    assert client.post(f"{project_base(pid)}/diagrams/{gone['id']}/archive", headers=auth_headers(token)).status_code == 200
+    context = place_all(client, token, pid, make_diagram(client, token, pid, "Context"), outer["id"], plain["id"])
+
+    elements = _by_id(model(client, token, pid, context["id"]))
+    assert elements[outer["id"]]["inner_diagrams"] == [
+        {"id": first["id"], "unique_code": first["unique_code"], "name": "Platform internals"},
+        {"id": second["id"], "unique_code": second["unique_code"], "name": "Platform deployment"},
+    ]
+    assert elements[plain["id"]]["inner_diagrams"] == []
+
+
+def test_an_unreadable_element_lists_no_inner_diagram_and_another_project_s_are_not_listed(client, admin_token):
+    org, owner, token = setup(client, admin_token, "Arch model inside hidden")
+    consumer = create_project(client, token, org["id"], "Arch model inside hidden consumer")
+    platform = make_element(client, token, owner["id"], "Platform", activate=True)
+    make_diagram(client, token, owner["id"], "Owner internals", scope_element_id=platform["id"])
+    local = make_element(client, token, consumer["id"], "Local")
+    owner_base = project_base(owner["id"])
+    collection = make_collection(client, token, owner_base, "Shared", members=[platform["id"]])
+    given = grant(client, token, owner_base, collection["id"], project_id=consumer["id"])
+    architect = make_architect(client, token, org["id"], consumer["id"], "arch.model.inside.hidden@example.com")
+    make_connection(client, architect, consumer["id"], local["id"], platform["id"])
+    context = place_all(
+        client, architect, consumer["id"], make_diagram(client, architect, consumer["id"], "Ctx"), local["id"], platform["id"],
+    )
+
+    # Shared: readable, but the owner project's diagram of its inside is not the consumer's to list.
+    entry = _by_id(model(client, architect, consumer["id"], context["id"]))[platform["id"]]
+    assert entry["locked"] is False and entry["inner_diagrams"] == []
+    make_diagram(client, architect, consumer["id"], "Consumer view inside", scope_element_id=platform["id"])
+    entry = _by_id(model(client, architect, consumer["id"], context["id"]))[platform["id"]]
+    assert [d["name"] for d in entry["inner_diagrams"]] == ["Consumer view inside"]
+
+    # Revoked: a locked entry that names no diagram.
+    client.delete(f"{owner_base}/collections/{collection['id']}/grants/{given['id']}", headers=auth_headers(token))
+    data = model(client, architect, consumer["id"], context["id"])
+    entry = _by_id(data)[platform["id"]]
+    assert entry["locked"] is True and entry["inner_diagrams"] == []
+    assert "Consumer view inside" not in str(data)
+
+
+def test_the_inner_diagram_lists_do_not_add_statements_per_element(client, admin_token):
+    _org, project, token = setup(client, admin_token, "Arch model inside flat")
+    pid = project["id"]
+    first = make_element(client, token, pid, "First")
+    context = place_all(client, token, pid, make_diagram(client, token, pid, "Context"), first["id"])
+    make_diagram(client, token, pid, "One inside", scope_element_id=first["id"])
+    model(client, token, pid, context["id"])
+    with _Counter() as small:
+        model(client, token, pid, context["id"])
+    ids = []
+    for index in range(6):
+        element = make_element(client, token, pid, f"Extra {index}")
+        make_diagram(client, token, pid, f"Inside {index} a", scope_element_id=element["id"])
+        make_diagram(client, token, pid, f"Inside {index} b", scope_element_id=element["id"])
+        ids.append(element["id"])
+    place_all(client, token, pid, context, *ids)
+    with _Counter() as large:
+        data = model(client, token, pid, context["id"])
+    assert sum(len(e["inner_diagrams"]) for e in data["elements"]) == 13
+    assert large.count == small.count

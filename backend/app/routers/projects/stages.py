@@ -18,7 +18,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.deps import get_current_user
+from app.deps import get_current_user, get_request_channel
 from app.models.change_request import ChangeRequestVersion
 from app.models.enums import ProjectRole, StagePhaseKind
 from app.models.notification import NotificationType
@@ -30,11 +30,12 @@ from app.schemas.project import (
     ProjectStageCreate,
     ProjectStageOut,
     ProjectStageUpdate,
+    StageMove,
     StageReviewDeadlineSet,
     StageReviewResponseCreate,
     StageReviewResponseOut,
 )
-from app.schemas.stage_workflow import StageTransitionRequest, StageUsageOut, UnavailablePhaseOut
+from app.schemas.stage_workflow import StagePreviewOut, StageTransitionRequest, StageUsageOut, UnavailablePhaseOut
 from app.services import approval_policy
 from app.services.audit import log_event
 from app.services.baseline import BaselineRefused, refusal_detail
@@ -44,23 +45,27 @@ from app.services.rbac import (
     can_manage_project_settings,
     get_effective_project_roles,
     get_project_member_user_ids,
+    require_ai_approvals_enabled,
     require_project_manage,
     require_project_manage_or,
     require_project_view,
 )
-from app.services.stage_usage import stages_in_use
+from app.services.stage_order import list_stages_in_order, move_stage_order, next_sort_order
+from app.services.stage_usage import stage_usage_preview, stages_in_use
 from app.services.stage_workflows import (
     PhaseMoves,
     WorkflowConflict,
     default_workflow,
     effective_workflows,
     may_lock_phases,
+    move_needs_ai_approval,
     move_stage,
     move_touches_locked_phase,
     new_stage,
     phase_index,
     phase_kind_of,
     phases_by_workflow,
+    stage_name_taken,
     start_phase,
 )
 
@@ -81,15 +86,14 @@ _manage_or_lock = require_project_manage_or(_holds_lock_policy_role)
 def _stages_out(db: Session, stages: list[ProjectStage], viewer: User | None = None) -> list[ProjectStageOut]:
     """Stage responses with each stage's workflow and phase names, read in a fixed number of queries.
 
-    With a `viewer`, each carries whether that person may enter or leave a locked phase (`can_lock`) and whether they
-    manage the project (`can_manage`). Each carries the
+    With a `viewer`, each carries whether that person may enter or leave a locked phase (`can_lock`), whether they
+    manage the project (`can_manage`) and whether they may respond to its open review (`can_respond_review`). Each carries the
     phases it cannot move to under the project's lifecycle (`unavailable_phases`).
     """
     project = db.get(Project, stages[0].project_id) if viewer is not None and stages else None
-    can_lock = bool(
-        viewer is not None and project is not None
-        and may_lock_phases(db, viewer, project, get_effective_project_roles(db, viewer.id, project.id))
-    )
+    viewer_roles = get_effective_project_roles(db, viewer.id, project.id) if viewer is not None and project is not None else set()
+    can_lock = bool(viewer is not None and project is not None and may_lock_phases(db, viewer, project, viewer_roles))
+    is_stakeholder = ProjectRole.STAKEHOLDER in viewer_roles
     can_manage = viewer is not None and project is not None and can_manage_project_settings(db, viewer, project)
     phases = phase_index(db, {s.phase_id for s in stages})
     workflow_ids = {s.workflow_id for s in stages}
@@ -109,6 +113,7 @@ def _stages_out(db: Session, stages: list[ProjectStage], viewer: User | None = N
             phase_kind=phase.kind, sort_order=stage.sort_order, is_current=stage.is_current,
             approved_at=stage.approved_at, completed_at=stage.completed_at, completed_by=stage.completed_by,
             review_deadline=stage.review_deadline, can_lock=can_lock, can_manage=can_manage,
+            can_respond_review=is_stakeholder and phase.kind == StagePhaseKind.REVIEW and stage.review_deadline is not None,
             owner=labels.get((owner_ref.type.value, owner_ref.id)) if owner_ref is not None else None,
             unavailable_phases=[
                 UnavailablePhaseOut(phase_id=u.phase_id, reason=u.reason, turned_off=u.turned_off)
@@ -144,17 +149,18 @@ def create_stage(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Adds a new project stage (C-G-08), at the starting phase of the chosen
+    """Adds a new project stage (C-G-08), at the starting status of the chosen
     workflow (default: the project's default workflow).
 
-    Notifies project members that a new stage has entered its starting phase (C-N-01)
+    Notifies project members that a new stage has entered its starting status (C-N-01)
     — this is never the "brand new project" case the requirement excludes,
     since a project's very first stage is created directly in
     `create_project`, not through this endpoint.
     """
-    count = len(db.scalars(select(ProjectStage.id).where(ProjectStage.project_id == project.id)).all())
+    if stage_name_taken(db, project.id, payload.name):
+        raise HTTPException(status.HTTP_409_CONFLICT, "A stage with this name already exists.")
     workflow = _usable_workflow(db, project, payload.workflow_id) if payload.workflow_id else default_workflow(db, project)
-    stage = new_stage(db, project, payload.name, count, workflow=workflow)
+    stage = new_stage(db, project, payload.name, next_sort_order(db, project.id), workflow=workflow)
     log_event(db, entity_type="project_stage", entity_id=stage.id, action="created",
               actor_id=current_user.id, project_id=project.id)
     _notify_stage_transition(db, project, stage, current_user.id)
@@ -165,9 +171,30 @@ def create_stage(
 
 @router.get("/{project_id}/stages", response_model=list[ProjectStageOut])
 def list_stages(project_id: UUID, current_user: User = Depends(require_project_view), db: Session = Depends(get_db)):
-    return _stages_out(db, list(db.scalars(
-        select(ProjectStage).where(ProjectStage.project_id == project_id).order_by(ProjectStage.sort_order)
-    ).all()), current_user)
+    return _stages_out(db, list_stages_in_order(db, project_id), current_user)
+
+
+@router.post("/{project_id}/stages/{stage_id}/move", response_model=list[ProjectStageOut])
+def move_stage_in_order(
+    project_id: UUID, stage_id: UUID, payload: StageMove,
+    project: Project = Depends(require_project_manage), current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Moves a stage earlier or later in the project's stage order, one place (`direction`) or to a 1-based `position`,
+    and returns every stage in its new order. Only the order changes; a stage in any status can be moved. A move that
+    leaves the order as it was records nothing.
+
+    Raises:
+        HTTPException: 404 if the stage is not in the project; 400 if `position` is beyond the last stage.
+    """
+    stages, moved = move_stage_order(db, project.id, stage_id, direction=payload.direction, position=payload.position)
+    if moved:
+        log_event(db, entity_type="project_stage", entity_id=stage_id, action="reordered", actor_id=current_user.id,
+                  project_id=project.id, organization_id=project.organization_id,
+                  detail={"direction": payload.direction, "position": payload.position,
+                          "new_position": next(i for i, s in enumerate(stages, 1) if s.id == stage_id)})
+    db.commit()
+    return _stages_out(db, stages, current_user)
 
 
 @router.get("/{project_id}/stage-usage", response_model=StageUsageOut)
@@ -179,32 +206,47 @@ def get_stage_usage(project_id: UUID, current_user: User = Depends(require_proje
     return StageUsageOut(in_use=stages_in_use(db, project))
 
 
+@router.get("/{project_id}/stages/{stage_id}/usage", response_model=StagePreviewOut)
+def get_stage_usage_preview(
+    project_id: UUID, stage_id: UUID, current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
+) -> StagePreviewOut:
+    """What a stage holds and what deleting it would do: the requirements and change request proposals that target it
+    (moved to `reassign_to` on delete), its component tracks and status schedule rows (removed with it) and its baselines
+    (any baseline refuses the delete). Read only."""
+    project = db.get(Project, project_id)
+    if project is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Project not found.")
+    return stage_usage_preview(db, project, _get_stage(db, project, stage_id))
+
+
 @router.patch("/{project_id}/stages/{stage_id}", response_model=ProjectStageOut)
 def rename_stage(
     project_id: UUID, stage_id: UUID, payload: ProjectStageUpdate,
     project: Project = Depends(require_project_manage), current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Renames a stage and, optionally, moves it to the start of another workflow or changes its owner.
+    """Renames a stage and, optionally, moves it to the start of another workflow or changes its owner. Only the fields
+    sent change: a `name` left out keeps the name.
 
-    A workflow change is refused unless the stage is still in an open phase with no baseline: moving a
+    A workflow change is refused unless the stage is still in an open status with no baseline: moving a
     locked or closed stage to another workflow's start would unlock it outside the change-request process.
     """
     stage = _get_stage(db, project, stage_id)
-    existing = db.scalar(
-        select(ProjectStage.id).where(
-            ProjectStage.project_id == project.id, ProjectStage.name == payload.name, ProjectStage.id != stage_id
+    if payload.name is not None:
+        existing = db.scalar(
+            select(ProjectStage.id).where(
+                ProjectStage.project_id == project.id, ProjectStage.name == payload.name, ProjectStage.id != stage_id
+            )
         )
-    )
-    if existing is not None:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "A stage with this name already exists.")
-    stage.name = payload.name
+        if existing is not None:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "A stage with this name already exists.")
+        stage.name = payload.name
     if payload.workflow_id is not None and payload.workflow_id != stage.workflow_id:
         workflow = _usable_workflow(db, project, payload.workflow_id)
         has_baseline = db.scalar(select(Baseline.id).where(Baseline.stage_id == stage.id)) is not None
         if has_baseline or phase_kind_of(db, stage) != StagePhaseKind.OPEN:
             raise HTTPException(
-                status.HTTP_409_CONFLICT, "A stage can change workflow only while it is in an open phase and has no baseline."
+                status.HTTP_409_CONFLICT, "A stage can change workflow only while it is in an open status and has no baseline."
             )
         stage.workflow_id = workflow.id
         stage.phase_id = start_phase(db, workflow.id).id
@@ -217,8 +259,9 @@ def rename_stage(
         log_event(db, entity_type="project_stage", entity_id=stage.id, action="owner_changed", actor_id=current_user.id,
                   project_id=project.id, detail={"owner_type": payload.owner.type.value if payload.owner else None,
                                                  "owner_id": str(payload.owner.id) if payload.owner else None})
-    log_event(db, entity_type="project_stage", entity_id=stage.id, action="renamed",
-              actor_id=current_user.id, project_id=project.id)
+    if payload.name is not None:
+        log_event(db, entity_type="project_stage", entity_id=stage.id, action="renamed",
+                  actor_id=current_user.id, project_id=project.id)
     db.commit()
     db.refresh(stage)
     return _stage_out(db, stage)
@@ -279,34 +322,42 @@ def transition_stage(
     project: Project = Depends(_manage_or_lock),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
+    channel: str = Depends(get_request_channel),
 ):
-    """Moves a stage to another phase of its own workflow.
+    """Moves a stage to another status of its own workflow.
 
-    Moves are free in either direction; the phase kind decides what happens
-    (`services.stage_workflows.move_stage`). Entering a locked phase writes an
+    Moves are free in either direction; the status type decides what happens
+    (`services.stage_workflows.move_stage`). Entering a locked status writes an
     immutable baseline (C-G-10), from which direct requirement edits are limited
-    to change requests (C-G-12); entering a closed phase completes the stage
+    to change requests (C-G-12); entering a closed status completes the stage
     (C-P-02) and, with `cascade_to_requirements`, its approved requirements
-    (C-P-03). Entering or leaving a locked phase requires the project manager
+    (C-P-03). Entering or leaving a locked status requires the project manager
     role (C-U-03 clarification), checked before the state so an unauthorised
     caller always gets a uniform 403 rather than a 409 that would leak the
-    stage's current phase. A holder of a role the project's approval policy names for requirements may make only the
-    moves into or out of a locked phase (`stage_workflows.may_lock_phases`); every other move needs the right to manage
+    stage's current status. A holder of a role the project's approval policy names for requirements may make only the
+    moves into or out of a locked status (`stage_workflows.may_lock_phases`); every other move needs the right to manage
     the project, and so does completing the stage's requirements (`cascade_to_requirements`).
+
+    Through the MCP server (`channel == "mcp"`) a move that approves or completes (it enters a locked or a closed status,
+    or leaves a locked one) also requires the project and its organisation to have enabled AI approval, and is audited
+    "via MCP"; every other move is unaffected, and so is a UI/API call. The check follows the permission check, so a
+    caller without the right still gets the uniform 403.
     """
     stage = _get_stage(db, project, stage_id)
     phase = db.get(StageWorkflowPhase, payload.phase_id)
     if phase is None or phase.workflow_id != stage.workflow_id:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "phase_id must be a phase of the stage's workflow.")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "phase_id must be a status of the stage's workflow.")
     if not can_manage_project_settings(db, current_user, project) and (
         payload.cascade_to_requirements or not move_touches_locked_phase(db, stage.phase_id, phase)
     ):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Insufficient project permissions.")
+    if channel == "mcp" and move_needs_ai_approval(db, stage.phase_id, phase):
+        require_ai_approvals_enabled(db, project)
     try:
         move_stage(
             db, project, stage, phase, current_user,
             actor_roles=get_effective_project_roles(db, current_user.id, project.id),
-            cascade_to_requirements=payload.cascade_to_requirements,
+            cascade_to_requirements=payload.cascade_to_requirements, via="mcp" if channel == "mcp" else None,
         )
     except PermissionError as exc:
         raise HTTPException(status.HTTP_403_FORBIDDEN, str(exc)) from exc
@@ -328,14 +379,14 @@ def set_stage_review_deadline(
 ):
     """Sets (or clears) a stage's review-response deadline (C-R-05).
 
-    Only meaningful while the stage is in a review phase; the daily scheduler sweep
+    Only meaningful while the stage is in a review status; the daily scheduler sweep
     (services/stages.py) auto-approves the stage once the deadline passes
     with no stakeholder rejection. Setting a new deadline clears any
     responses from a prior review cycle so they don't leak into this one.
     """
     stage = _get_stage(db, project, stage_id)
     if phase_kind_of(db, stage) != StagePhaseKind.REVIEW:
-        raise HTTPException(status.HTTP_409_CONFLICT, "A review deadline can only be set while the stage is in a review phase.")
+        raise HTTPException(status.HTTP_409_CONFLICT, "A review deadline can only be set while the stage is in a review status.")
     db.execute(delete(StageReviewResponse).where(StageReviewResponse.stage_id == stage.id))
     stage.review_deadline = payload.review_deadline
     stage.review_deadline_reminded_for = None

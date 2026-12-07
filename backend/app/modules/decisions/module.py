@@ -22,9 +22,11 @@ from sqlalchemy.orm import Session
 from app.models.project import Project
 from app.modules.decisions import activity_links as _activity_links
 from app.modules.decisions import export as bundle_export
+from app.modules.decisions.configuration import CONFIGURATION_SECTIONS
 from app.modules.decisions.health import HEALTH_PROVIDERS
 from app.modules.decisions.lifecycles import LIFECYCLES
 from app.modules.decisions.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
+from app.modules.decisions.mcp_tools import AUTHORING_TOOLS
 from app.modules.decisions.models import Decision
 from app.modules.decisions.perf_dataset import generate_decisions
 from app.modules.decisions.record_attachments import NO_RECORD_ATTACHMENTS, RECORD_ATTACHMENTS
@@ -186,6 +188,7 @@ def _get_many_decision_summaries_in_project(
 
     from app.modules.decisions.models import Decision
 
+    # query-order-ok: the caller keys the summaries by id
     rows = db.scalars(select(Decision).where(Decision.id.in_(decision_ids), Decision.project_id == project_id)).all()
     return _decision_summaries(db, rows)
 
@@ -299,6 +302,7 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
     ),
     mcp_guidance=_MCP_GUIDANCE,
+    configuration_sections=CONFIGURATION_SECTIONS,
     health_providers=HEALTH_PROVIDERS,
     reports=REPORT_DEFINITIONS,
     mcp_tools=(
@@ -423,5 +427,6 @@ MODULE_DEFINITION = ModuleDefinition(
             ],
         ),
     )
+    + AUTHORING_TOOLS
     + report_mcp_tools(REPORT_DEFINITIONS, project_router_prefix=_PROJECT_ROUTER_PREFIX),
 )

@@ -212,7 +212,7 @@ def test_the_preview_runs_the_same_checks_and_writes_nothing(client, admin_token
     stage_id = _stage_id(client, admin_token, project["id"])
     with SessionLocal() as db:
         db_project = db.get(Project, uuid.UUID(project["id"]))
-        user = db.scalars(select(User).where(User.email == "admin@example.com")).first()
+        user = db.scalars(select(User).where(User.email == "admin@example.com")).first()  # query-order-ok: unique key
         assert db_project is not None and user is not None
         checks, failures = baseline_service.preview_checks(db, db_project, user, "stage", stage_id=uuid.UUID(stage_id))
         assert [k for k, _ in checks] == [CHECK] and len(failures) == 3

@@ -144,7 +144,7 @@ def consume_pending_invites(db: Session, user: User) -> None:
             PendingInvite.email == user.email.lower(),
             PendingInvite.accepted_at.is_(None),
             PendingInvite.expires_at > datetime.now(UTC),
-        )
+        ).order_by(PendingInvite.created_at, PendingInvite.id)
     ).all()
     for invite in invites:
         _grant_invite(db, invite, user)

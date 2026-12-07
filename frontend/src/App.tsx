@@ -29,6 +29,7 @@ const ChangeRequestDetailPage = lazyComponent(() => import("./pages/ChangeReques
 const ChangeRequestsPage = lazyComponent(() => import("./pages/ChangeRequestsPage"), "ChangeRequestsPage");
 const FavouritesPage = lazyComponent(() => import("./pages/FavouritesPage"), "FavouritesPage");
 const MyReviewsDuePage = lazyComponent(() => import("./pages/MyReviewsDuePage"), "MyReviewsDuePage");
+const ManagedGroupsPage = lazyComponent(() => import("./pages/ManagedGroupsPage"), "ManagedGroupsPage");
 const NotificationOpenPage = lazyComponent(() => import("./pages/NotificationOpenPage"), "NotificationOpenPage");
 const NotificationsPage = lazyComponent(() => import("./pages/NotificationsPage"), "NotificationsPage");
 const OidcCompletePage = lazyComponent(() => import("./pages/OidcCompletePage"), "OidcCompletePage");
@@ -162,6 +163,7 @@ function ProtectedRoutes() {
         <Route path="/server/organisations" element={<ServerOrganisationsPage />} />
         <Route path="/server/management/:group?" element={<ServerManagementPage />} />
         <Route path="/my-reviews" element={<MyReviewsDuePage />} />
+        <Route path="/my-groups/:kind?/:groupId?" element={<ManagedGroupsPage />} />
         <Route path="/projects/:projectId" element={<ProjectOverviewPage />} />
         <Route path="/projects/:projectId/requirements" element={<RequirementsPage />} />
         <Route path="/projects/:projectId/requirements/:requirementId" element={<RequirementDetailPage />} />
@@ -202,7 +204,8 @@ function ProtectedRoutes() {
 }
 
 export function App() {
-  useUnhandledRequestFailures();
+  const { user } = useAuth();
+  useUnhandledRequestFailures({ sessionKey: user?.id ?? null });
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />

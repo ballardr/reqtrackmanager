@@ -150,10 +150,12 @@ def test_clone_copies_switches_settings_vocabulary_and_fresh_decision_drafts(cli
         enabled = {r.module_key: r.enabled for r in db.scalars(select(ProjectModuleEnablement).where(ProjectModuleEnablement.project_id == new_id))}
         assert enabled[DECISIONS] is True
         template_id = uuid.UUID(template["id"])
+        # query-order-ok: the names are compared sorted
         template_types = [t.name for t in db.scalars(select(DecisionTypeDefinition).where(DecisionTypeDefinition.project_id == template_id))]
+        # query-order-ok: the names are compared sorted
         new_types = [t.name for t in db.scalars(select(DecisionTypeDefinition).where(DecisionTypeDefinition.project_id == new_id))]
         assert "Regulatory" in new_types and sorted(new_types) == sorted(template_types)
-        decisions = list(db.scalars(select(Decision).where(Decision.project_id == new_id)))
+        decisions = list(db.scalars(select(Decision).where(Decision.project_id == new_id).order_by(Decision.unique_code, Decision.id)))
         assert [d.title for d in decisions] == ["Use Postgres"]  # the archived one is not a starting point
         copied = decisions[0]
         assert copied.status.value == "draft" and copied.decision_date is None and not copied.is_archived

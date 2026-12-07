@@ -104,7 +104,7 @@ def version_levels(db: Session, version_ids: Sequence[uuid.UUID]) -> dict[uuid.U
     out: dict[uuid.UUID, dict[str, uuid.UUID]] = {version_id: {} for version_id in version_ids}
     if not out:
         return out
-    for version_id, axis_key, level_id in db.execute(
+    for version_id, axis_key, level_id in db.execute(  # query-order-ok: fills a dict keyed by version and axis
         select(
             EnhancementRequestVersionScore.version_id, EnhancementRequestVersionScore.axis_key,
             EnhancementRequestVersionScore.level_id,

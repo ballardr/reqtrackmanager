@@ -32,6 +32,8 @@ class User(UUIDPKMixin, TimestampMixin, Base):
     Attributes:
         email: Unique login identifier and contact address (C-U-17).
         display_name: Human-readable name shown throughout the UI.
+        given_name / family_name: Optional name parts that feed an organisation's handle rule; never shown instead
+            of the display name.
         password_hash: Bcrypt hash of the user's password; null for users
             sourced entirely from an external auth backend.
         auth_backend: Identifies which AuthBackend authenticates this user
@@ -108,6 +110,10 @@ class User(UUIDPKMixin, TimestampMixin, Base):
 
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     display_name: Mapped[str] = mapped_column(String(255))
+    #: Optional name parts. They feed the organisation's handle rule (`handle_rules`) and are filled from sign-up, single
+    #: sign-on and directory provisioning; `display_name` stays the name shown. Personal data: cleared on erasure.
+    given_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    family_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     auth_backend: Mapped[str] = mapped_column(String(50), default="native")
     external_subject: Mapped[str | None] = mapped_column(String(255), nullable=True)

@@ -20,25 +20,20 @@
  *   and with no actions the menu is not drawn. The page owns each action's confirmation dialog
  *   (`useConfirmedAction`).
  *
- * External dependencies: `ActionMenu`, `ItemRow`, `LifecycleTrack`, `SelfApprovedBadge`, react-router `Link`.
+ * External dependencies: `ActionMenu`, `BackLink`, `ItemRow`, `LifecycleTrack`, `SelfApprovedBadge`.
  */
 import { RecordCode } from "./RecordCode";
 import { Pencil } from "lucide-react";
 import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
 
 import type { ApprovalStatus } from "../api/approvalSeparation";
 import { ActionMenu, type ActionMenuItem } from "./ActionMenu";
-import { useNavLabelOverride } from "../context/NavLabelValue";
-import { listBackTarget } from "../hooks/useListPosition";
+import { BackLink } from "./BackLink";
 import { ItemRow } from "./ItemRow";
 import { LifecycleTrack, type LifecycleTrackProps } from "./LifecycleTrack";
 import { SelfApprovedBadge } from "./SelfApprovedBadge";
 import { useStrings } from "../context/TerminologyContext";
 import { withDetailRank } from "./detailCardOrder";
-
-/** Leading arrow of the back link; drawn here so every page reads the same. */
-const BACK_ARROW = "← ";
 
 /**
  * @param recordLabel Singular record name; the menu is named "{recordLabel} actions".
@@ -94,7 +89,6 @@ export function RecordHeader({
   actions?: Array<ActionMenuItem | null | false | undefined>;
 }) {
   const strings = useStrings();
-  const backName = useNavLabelOverride(back && "to" in back ? back.to : undefined);
   const promoteTarget = lifecycle?.promote && [...lifecycle.steps, ...(lifecycle.offPath ? [lifecycle.offPath] : [])].find((st) => st.key === lifecycle.promote?.to);
   const promoteRow: ActionMenuItem | null = lifecycle?.promote?.onPromote && promoteTarget
     ? { label: strings.lifecycle.promoteTo(promoteTarget.label), onSelect: lifecycle.promote.onPromote }
@@ -106,11 +100,7 @@ export function RecordHeader({
     <header className="stack record-header" style={{ gap: "var(--space-3)" }}>
       {(back || returnTo) && (
         <div className={returnTo ? "row" : undefined} style={returnTo ? { gap: "var(--space-4)", alignItems: "center" } : undefined}>
-          {back && ("to" in back ? (
-            <Link {...listBackTarget(back.to)}>{BACK_ARROW}{backName ?? back.label}</Link>
-          ) : (
-            <button type="button" className="link-button" onClick={back.onClick}>{BACK_ARROW}{back.label}</button>
-          ))}
+          {back && ("to" in back ? <BackLink to={back.to} label={back.label} /> : <BackLink onClick={back.onClick} label={back.label} />)}
           {returnTo}
         </div>
       )}

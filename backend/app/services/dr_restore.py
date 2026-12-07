@@ -563,6 +563,7 @@ def clear_unreadable_secrets(engine: Engine, *, set_id: str, actor: str) -> dict
             if len(keys) != 1:
                 raise RestoreError("secrets", f"cannot clear {table_name}.{column_name}: no single-column primary key")
             column = table.c[column_name]
+            # query-order-ok: every unreadable row is cleared
             rows = db.execute(select(keys[0], cast(column, String)).where(column.is_not(None))).all()
             unreadable = [row_id for row_id, value in rows if not decrypts_with_current_key(value)]
             if not unreadable:

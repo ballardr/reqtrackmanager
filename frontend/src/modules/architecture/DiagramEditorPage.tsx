@@ -61,8 +61,13 @@ import { useRecordCode } from "../../hooks/useRecordCode";
 import { useUrlChoice, useUrlFlag, useUrlList } from "../../hooks/useUrlFilter";
 import { architectureTabPath } from "./architectureTabs";
 import { stateMachinePath } from "./stateMachineLinks";
+import { DiagramPeekPanel } from "./DiagramPeekPanel";
+import { openPeek, peekChoicesOf, peekPath, type PeekState, type PeekTarget } from "./diagramPeek";
+import { peekBadges } from "./peekBadge";
 import { DiagramSwitcher } from "./DiagramSwitcher";
 import { ARCHITECTURE_HELP } from "./help";
+import { DiagramTextPanel } from "./DiagramTextPanel";
+import { useDiagramTextTab } from "./useDiagramTextTab";
 import { capabilitiesApi, projectConnectionApi, projectDiagramApi, projectElementApi, projectSymbolUrl } from "./api";
 import {
   blankConnectionValues, defaultElementName, diffConnectionFields, diffDiagramFields, valuesFromConnection, valuesFromDiagram,
@@ -71,7 +76,7 @@ import { defaultConnectionType } from "./connectionGuidance";
 import { architectureLifecycle } from "./architectureLifecycle";
 import { AddElementsDialog } from "./AddElementsDialog";
 import { ConnectionFormModal } from "./ConnectionFormModal";
-import { addBoundaries, addBoxes, boundaryFromConnection, boxWithElement, boundaryNodeId, boundaryOutsideName, boxFromElement, canvasEdges, canvasLeaders, canvasNodes, clearConnectionRoute, moveItems, nextFreePosition, removeBoundary, removeBox, resizeItems, routedConnectionOf, routedConnections, sharesItsPair, setConnectionRoute, setLineAnchor, boxFrame, lockedBoxLabel, BOUNDARY_NODE_PREFIX } from "./diagramEditorModel";
+import { addBoundaries, addBoxes, boundaryFromConnection, boxWithElement, boundaryNodeId, boundaryOutsideName, boxFromElement, canvasEdges, canvasLeaders, canvasNodes, clearConnectionRoute, moveItems, nextFreePosition, removeBoundary, removeBox, resizeItems, routedConnectionOf, routedConnections, sharesItsPair, setConnectionRoute, setDrawnAnchor, setLineAnchor, type DrawnEnds, type EditorLayout, boxFrame, lockedBoxLabel, BOUNDARY_NODE_PREFIX } from "./diagramEditorModel";
 import {
   LEADER_REACH, MAX_NOTE_LEADERS, NOTE_HEIGHT, NOTE_NODE_PREFIX, NOTE_WIDTH, addLeader, addNote, newLeader, newLeaderKey, newNote, newNoteKey,
   noteFrame, patchLeader, removeLeader, removeNote, setLeaderTarget, updateNote, type EditorLeader, type NoteLeaderTarget,
@@ -84,6 +89,9 @@ import { DiagramCommentsPanel } from "./DiagramCommentsPanel";
 import { blockPinDescriber, pinAnchorOf, pinPlaceOf } from "./diagramComments";
 import { DiagramFormModal } from "./DiagramFormModal";
 import { DiagramAddMenu } from "./DiagramAddMenu";
+import { arrangeBlockDiagram, blockRoutesSet } from "./arrangeBlockDiagram";
+import { AutoArrangeMenu } from "./AutoArrangeMenu";
+import { centreOf, type ArrangeDirection } from "./diagramArrange";
 import { DiagramOutline } from "./DiagramOutline";
 import { lineEndsOf } from "../../components/graphLineAnchors";
 import { DiagramSelectionPanel, type ElementEditorReference } from "./DiagramSelectionPanel";
@@ -112,7 +120,7 @@ const CONNECTION_SETUP_PATH = (projectId: string) => `/projects/${projectId}/adm
 const EDITOR_TABS = [
   { key: "drawing", label: "Drawing" },
   { key: "outline", label: "Outline" },
-  { key: "comments", label: "Comments" },
+  { key: "text", label: "Text" },
   { key: "configuration", label: "Configuration" },
 ] as const;
 type EditorTab = (typeof EDITOR_TABS)[number]["key"];
@@ -138,10 +146,12 @@ export function DiagramEditorPage() {
   const [toggleOff, setToggleOff] = useUrlList("toggle_off");
   // The Drawing tab is the default and so leaves the address unmarked; the pending layout, selection and undo history live
   // in this page, so they survive a change of tab.
-  const [tabChoice, setTabChoice] = useUrlChoice("tab", ["outline", "comments", "configuration"] as const);
+  const [tabChoice, setTabChoice] = useUrlChoice("tab", ["outline", "text", "configuration"] as const);
   const tab: EditorTab = tabChoice || "drawing";
   const editor = useDiagramEditor(projectId, diagramId);
   const { diagram, view, model, layout, dirty } = editor;
+  const textTab = useDiagramTextTab(diagramId, dirty, editor.save, () => editor.reload(true));
+  const textApi = useMemo(() => diagramApi.textApi(diagramId), [diagramApi, diagramId]);
 
   const [elements, setElements] = useState<ArchitectureElement[]>([]);
   const [connections, setConnections] = useState<ArchitectureConnection[]>([]);
@@ -167,16 +177,25 @@ export function DiagramEditorPage() {
     // Selecting anything (or clearing the selection) ends the link's selection.
     if (selectParam) setSearchParams((current) => { const params = new URLSearchParams(current); params.delete("select"); return params; }, { replace: true });
   }, [selectParam, setSearchParams]);
-  const [connecting, setConnecting] = useState<{ source: string; target: string; realises?: string } | null>(null);
+  const [connecting, setConnecting] = useState<{ source: string; target: string; realises?: string; drawn?: DrawnEnds } | null>(null);
   const [toggleForm, setToggleForm] = useState<{ initial?: DiagramToggleValues } | null>(null);
   const [leaveFor, setLeaveFor] = useState<string | null>(null);
   /** The address of a state machine diagram waiting for the person to confirm leaving unsaved changes. */
-  const [leaveForMachine, setLeaveForMachine] = useState<string | null>(null);
+  const [leaveForPath, setLeaveForPath] = useState<string | null>(null);
   const formatCode = useRecordCode();
   const [canManageTypes, setCanManageTypes] = useState(false);
   const [leaveForSetup, setLeaveForSetup] = useState(false);
+  const [peek, setPeek] = useState<PeekState | null>(null);
+  /** Where the view centres after an automatic arrangement (a new `key` each time, so the same place is centred again). */
+  const [arrangeCenter, setArrangeCenter] = useState<{ x: number; y: number; key: number } | null>(null);
   const [editingConnection, setEditingConnection] = useState<ArchitectureConnection | null>(null);
   const [connectionFormError, setConnectionFormError] = useState<string | null>(null);
+
+  /** Reads the project's connections again; resolves once the list is set. */
+  const reloadConnections = useCallback(
+    (): Promise<void> => projectConnectionApi(projectId).list({ open_only: true }).then(setConnections).catch(() => setConnections([])),
+    [projectId],
+  );
 
   /** Reads the project's elements and connections again; resolves once both lists are set. */
   const reloadModelLists = useCallback((): Promise<unknown> => {
@@ -186,9 +205,9 @@ export function DiagramEditorPage() {
       Promise.all([elementApi.list({ open_only: true }), elementApi.listShared({ open_only: true })])
         .then(([own, shared]) => setElements([...own, ...shared]))
         .catch(() => setElements([])),
-      projectConnectionApi(projectId).list({ open_only: true }).then(setConnections).catch(() => setConnections([])),
+      reloadConnections(),
     ]);
-  }, [projectId]);
+  }, [projectId, reloadConnections]);
   useEffect(() => { reloadModelLists(); }, [reloadModelLists]);
   useEffect(() => {
     if (!projectId) return;
@@ -274,31 +293,51 @@ export function DiagramEditorPage() {
   }, [projectId, reloadModelLists]);
 
   /**
-   * After a connection exists: marks it as realising a boundary box's outer connection when it was drawn to one, reads the model
-   * again and, once its line is drawn, selects it with the cursor in its name.
+   * After a connection exists: draws its line at once from the stored record (added to the model the lines are resolved from,
+   * with the points it was drawn between kept in the layout), selects it with the cursor in its name, and reads the server's
+   * answer in the background. A connection drawn to a boundary box is then marked as realising its outer connection and the
+   * whole diagram is read, since the box's coverage changes; the stored layout carries the drawn points once that has settled.
+   *
+   * @param created The stored connection.
+   * @param outerId The outer connection a boundary box stands for, when the line was drawn to one.
+   * @param line The boxes the line was drawn between and its drawn ends, or undefined when nothing is to be kept.
    */
-  function connectionCreated(id: string, outerId?: string) {
-    void reloadModelLists();
+  function connectionCreated(created: ArchitectureConnection, outerId?: string, line?: { source: string; target: string; drawn: DrawnEnds }) {
+    const keepDrawnEnds = (l: EditorLayout) => (line ? setDrawnAnchor(l, line.source, line.target, line.drawn) : l);
+    editor.addConnection(created, reference.connectionTypes.find((t) => t.id === created.connection_type_id));
+    setConnections((list) => (list.some((c) => c.id === created.id) ? list : [...list, created]));
+    if (line) editor.edit(keepDrawnEnds);
+    setFocusNew(created.id);
+    setSelectConnection(created.id);
     void (async () => {
       if (outerId) {
         try {
-          const created = await projectConnectionApi(projectId).get(id);
-          await projectConnectionApi(projectId).setRealisations(id, created.version, [outerId]);
+          const stored = await projectConnectionApi(projectId).get(created.id);
+          await projectConnectionApi(projectId).setRealisations(created.id, stored.version, [outerId]);
           showToast("The connection realises the outer connection.");
         } catch (err) {
           showToast(toErrorMessage(err, "The connection was created but could not be marked as realising the outer connection."), "error");
         }
       }
-      await editor.reload(false);
-      setFocusNew(id);
-      setSelectConnection(id);
+      await Promise.all([reloadConnections(), outerId ? editor.reload(false) : editor.reloadModel()]);
+      if (line) editor.editAndSave(keepDrawnEnds);
     })();
   }
+
+  /** The ends a new line keeps from how it was drawn: none when a line already joins the two boxes (it keeps its own route). */
+  function drawnEndsOf(source: string, target: string, drawn: DrawnEnds | undefined): DrawnEnds | undefined {
+    const joined = resolved.edges.some((e) => (
+      (e.source_element_id === source && e.target_element_id === target) || (e.source_element_id === target && e.target_element_id === source)
+    ));
+    return joined ? undefined : drawn;
+  }
   // The dialog is reached only by a project with no connection type, which cannot save one; the hook keeps its refusal shown.
-  const createConnection = useCreateConnection(projectId, (id) => {
-    const outerId = connecting?.realises;
+  const createConnection = useCreateConnection(projectId, (_id, values, created) => {
+    const { realises: outerId, drawn, source, target } = connecting ?? { source: "", target: "" };
     setConnecting(null);
-    connectionCreated(id, outerId);
+    // The drawn points belong to the boxes drawn between: a form that changed an end keeps none of them.
+    const kept = values.source_element_id === source && values.target_element_id === target ? drawnEndsOf(source, target, drawn) : undefined;
+    connectionCreated(created, outerId, kept && { source, target, drawn: kept });
   });
 
   // A switch's state on this page: the address overrides the saved default (the choice is never stored).
@@ -355,19 +394,38 @@ export function DiagramEditorPage() {
   /** Opens a state machine diagram from this one; with unsaved changes it first asks, since leaving discards them. */
   const openMachine = useCallback((machine: ModelStateMachine) => {
     const to = stateMachinePath(projectId, machine.id, diagramId);
-    if (dirty) setLeaveForMachine(to);
+    if (dirty) setLeaveForPath(to);
+    else navigate(to);
+  }, [projectId, diagramId, dirty, navigate]);
+  /** What each readable element offers a preview of (its inner diagrams and state machine diagrams). */
+  const peekableById = useMemo(
+    () => new Map((model?.elements ?? []).flatMap((e) => { const choices = peekChoicesOf(e); return choices.length > 0 ? [[e.id, { title: e.name, choices }] as const] : []; })),
+    [model],
+  );
+  /** Opens the preview panel for a box: on `chosen` when given (and when it offers one thing), else on the list of what it offers. */
+  const peekInto = useCallback((elementId: string, chosen?: PeekTarget) => {
+    const found = peekableById.get(elementId);
+    if (found) setPeek(openPeek(found.title, found.choices, chosen));
+  }, [peekableById]);
+  /** Opens a previewed diagram's own page; with unsaved changes it first asks, since leaving discards them. */
+  const openPeeked = useCallback((target: PeekTarget) => {
+    const to = peekPath(projectId, target, diagramId);
+    setPeek(null);
+    if (dirty) setLeaveForPath(to);
     else navigate(to);
   }, [projectId, diagramId, dirty, navigate]);
   const badgesOf = useCallback((elementId: string): GraphNodeBadge[] => {
+    const preview = peekBadges(peekableById.get(elementId)?.choices ?? [], formatCode.code, (target) => peekInto(elementId, target));
     const machines = machinesOf.get(elementId);
-    if (!machines) return [];
+    if (!machines) return preview;
+    // The state machine badge stays first, so the keyboard reaches it right after the box as before.
     return [{
       id: "state-machines",
       label: machines.length === 1 ? "Open state machine diagram" : `Open a state machine diagram (${machines.length} available)`,
       icon: <Workflow />, count: machines.length > 1 ? machines.length : undefined,
       items: machines.map((m) => ({ id: m.id, label: `${formatCode.code(m.unique_code)} ${m.name}`, onSelect: () => openMachine(m) })),
-    }];
-  }, [machinesOf, openMachine, formatCode]);
+    }, ...preview];
+  }, [peekableById, peekInto, machinesOf, openMachine, formatCode]);
 
   const descriptions = useMemo(() => new Map(elements.filter((e) => e.description).map((e) => [e.id, e.description])), [elements]);
   const symbolSvg = useSymbolSvgs(projectId, layout.boxes.map((b) => b.symbol_id));
@@ -462,6 +520,7 @@ export function DiagramEditorPage() {
 
   const editable = !diagram.is_archived;
   const elementTypes = reference.elementTypes;
+  const mermaidTypes = { elements: elementTypes.map((t) => t.name), connections: reference.connectionTypes.map((t) => t.name) };
 
   /** Stores a pending layout before an action that writes to the model; false when it could not be stored. */
   async function ensureSaved(): Promise<boolean> {
@@ -472,7 +531,7 @@ export function DiagramEditorPage() {
     if (await editor.save()) showToast("Diagram saved.");
   }
 
-  async function startConnection(source: string, target: string) {
+  async function startConnection(source: string, target: string, drawn?: DrawnEnds) {
     const boundaryId = [source, target].find((id) => id.startsWith(BOUNDARY_NODE_PREFIX));
     if (boundaryId !== undefined) {
       const element = boundaryId === source ? target : source;
@@ -483,7 +542,7 @@ export function DiagramEditorPage() {
     const ends = layout.boxes.filter((b) => b.elementId === source || b.elementId === target);
     if (source.startsWith(NOTE_NODE_PREFIX) || target.startsWith(NOTE_NODE_PREFIX) || ends.some((b) => b.locked)) return;
     if (!(await ensureSaved())) return;
-    await addConnection(source, target);
+    await addConnection(source, target, undefined, drawn);
   }
 
   /**
@@ -492,18 +551,20 @@ export function DiagramEditorPage() {
    * with a link to where types are set up. A refusal is a toast and nothing is added.
    *
    * @param realises The outer connection a boundary box stands for, which the new connection is then marked as realising.
+   * @param drawn The attach points the line was drawn between; they are kept for the new line unless a line already joins the boxes.
    */
-  async function addConnection(source: string, target: string, realises?: string) {
+  async function addConnection(source: string, target: string, realises?: string, drawn?: DrawnEnds) {
     const endType = (id: string) => elementTypes.find((t) => t.id === elements.find((e) => e.id === id)?.element_type_id);
     const type = defaultConnectionType(reference.connectionTypes, [endType(source), endType(target)]);
     if (!type) {
-      setConnecting({ source, target, realises });
+      setConnecting({ source, target, realises, drawn });
       return;
     }
     try {
       const created = await projectConnectionApi(projectId).create({ ...blankConnectionValues(type.id, source, target, null, type.default_protocol), activate: false });
       showToast("Connection created.");
-      connectionCreated(created.id, realises);
+      const kept = drawnEndsOf(source, target, drawn);
+      connectionCreated(created, realises, kept && { source, target, drawn: kept });
     } catch (err) {
       showToast(toErrorMessage(err, "Could not create the connection."), "error");
     }
@@ -779,6 +840,16 @@ export function DiagramEditorPage() {
     else void openInside(box.elementId);
   };
 
+  /** Arranges the boxes automatically as one undo step and brings the arranged drawing into view. */
+  function arrangeDiagram(direction: ArrangeDirection) {
+    const next = arrangeBlockDiagram(layout, resolved.edges, resolved.hidden, direction);
+    editor.edit(() => next);
+    const centre = centreOf([
+      ...next.boxes.filter((b) => !resolved.hidden.has(b.elementId)).map((b) => ({ x: b.x, y: b.y, ...boxFrame(b) })), ...next.boundaries,
+    ]);
+    if (centre) setArrangeCenter({ ...centre, key: (arrangeCenter?.key ?? 0) + 1 });
+  }
+
   const toolbar = (
     <div className="row" role="toolbar" aria-label="Diagram editing" style={{ alignItems: "center", gap: "var(--space-2)" }}>
       <EditHistoryButtons editable={editable} canUndo={editor.canUndo} canRedo={editor.canRedo} undo={editor.undo} redo={editor.redo} />
@@ -796,6 +867,7 @@ export function DiagramEditorPage() {
         onAddOuter={addOuter}
         onSetup={canManageTypes ? () => (dirty ? setLeaveForSetup(true) : navigate(SETUP_PATH(projectId))) : undefined}
       />
+      <AutoArrangeMenu disabled={!editable || editor.saving} routesSet={blockRoutesSet(layout)} onArrange={arrangeDiagram} />
       <DiagramExportMenu disabled={exporting} onExport={(kind) => void exportDiagram(kind)} />
       {tab === "drawing" && <NoteModeToggle on={placingNote} onChange={chooseNoteMode} disabled={!editable} />}
       {tab === "drawing" && <CommentModeToggle on={commentLayer.commentMode} onChange={chooseCommentMode} />}
@@ -823,6 +895,15 @@ export function DiagramEditorPage() {
         onRemoveBoundary={(box) => { editor.edit((l) => removeBoundary(l, box.connectionId)); setSelection(null); }}
         onConnectBoundary={(box, elementId) => void startBoundaryConnection(box.connectionId, elementId)}
         onSetRealises={setRealises}
+        comments={{
+          count: commentLayer.comments.thread?.comments.length ?? 0,
+          panel: (
+            <DiagramCommentsPanel
+              layer={commentLayer} describe={blockPinDescriber(layout.boxes, drawnLines(resolved.edges, drawnEdgeIds))} currentUserId={currentUser?.id}
+              onShow={() => setTabChoice("")}
+            />
+          ),
+        }}
         onComment={(target) => {
           // A line has no position of its own here, so the comment starts at the middle of the boxes it joins.
           const line = target.kind === "edge" ? resolved.edges.find((e) => e.id === target.id) : undefined;
@@ -848,6 +929,7 @@ export function DiagramEditorPage() {
         onConnect={(box, targetId) => void startConnection(box.elementId, targetId)}
         onOpenInside={(box) => (dirty ? setLeaveFor(box.elementId) : void openInside(box.elementId))}
         stateMachinesOf={(elementId) => machinesOf.get(elementId) ?? []} onOpenMachine={openMachine}
+        canPeek={(elementId) => peekableById.has(elementId)} onPeek={(elementId) => peekInto(elementId)}
         onDeleteElement={(box) => void deleteElement(box.elementId)}
         onAnchorChange={routeLine} onJoinLine={joinLine}
         drawnEdgeIds={drawnEdgeIds}
@@ -904,9 +986,13 @@ export function DiagramEditorPage() {
       )}
       {editor.saveError && !editingDiagram && <p role="alert" style={{ color: "var(--color-danger)" }}>{editor.saveError}</p>}
 
-      <Tabs idPrefix="diagram-editor" tabs={[...EDITOR_TABS]} active={tab} onChange={(next) => setTabChoice(next === "drawing" ? "" : next)} />
+      <Tabs
+        idPrefix="diagram-editor" tabs={[...EDITOR_TABS]} active={tab}
+        onChange={(next) => textTab.choose(next, () => setTabChoice(next === "drawing" ? "" : next))}
+      />
+      {textTab.dialog}
 
-      {tab !== "configuration" && toolbar}
+      {tab !== "configuration" && tab !== "text" && toolbar}
 
       {tab === "drawing" && (
         <div className="row" style={{ alignItems: "flex-start", flexWrap: "wrap", gap: "var(--space-4)" }} {...tabPanelProps("diagram-editor", "drawing")}>
@@ -919,7 +1005,7 @@ export function DiagramEditorPage() {
             <div ref={setCanvasBox}>
             <GraphCanvas
               nodes={nodes} edges={edges} leaders={leaders} ariaLabel={`Diagram ${diagram.name}`} height={canvasHeight}
-              readOnly={!editable} resizable fitMaxZoom={1} showViewToggle={false} selected={selection} {...commentLayer.canvasProps} {...snap.canvasProps} {...attachPoints.canvasProps} lineHops={diagram.line_hops} centerOn={selectCenter ?? commentLayer.canvasProps.centerOn}
+              readOnly={!editable} resizable fitMaxZoom={1} showViewToggle={false} selected={selection} {...commentLayer.canvasProps} {...snap.canvasProps} {...attachPoints.canvasProps} lineHops={diagram.line_hops} centerOn={arrangeCenter ?? selectCenter ?? commentLayer.canvasProps.centerOn}
               // A note just placed from Note mode must not lose its selection when the same click clears it on the canvas.
               onSelect={(next) => { if (next !== null || !placingNote) { setSelection(next); setFocusNew(null); } }}
               onCanvasClick={(at) => {
@@ -929,7 +1015,11 @@ export function DiagramEditorPage() {
               onLeaderPointsChange={(leaderKey, points) => editor.edit((l) => patchLeader(l, leaderKey, { points }))}
               onConnectEmpty={(source, to, via) => {
                 // A line drawn from a note and released on a box, a line or empty canvas is a leader; a box starts no such line.
-                if (!source.startsWith(NOTE_NODE_PREFIX)) return;
+                if (!source.startsWith(NOTE_NODE_PREFIX)) {
+                  // A line from a box released on another box's body connects them; the end on the body is automatic.
+                  if (to.kind === "node") void startConnection(source, to.id, { sourcePoint: via.sourcePoint });
+                  return;
+                }
                 const target = leaderTargetOf(to);
                 if (target) addLeaderTo(source.slice(NOTE_NODE_PREFIX.length), target, via.sourcePoint ?? null);
               }}
@@ -950,7 +1040,7 @@ export function DiagramEditorPage() {
                   if (to) addLeaderTo(source.slice(NOTE_NODE_PREFIX.length), to, via?.sourcePoint ?? null);
                   return;
                 }
-                void startConnection(source, target);
+                void startConnection(source, target, { sourcePoint: via?.sourcePoint, targetPoint: via?.targetPoint });
               }}
               onDelete={removeSelected} deleteKeyScope="page" onNodeOpen={openBoxInside}
               onDropItem={(payload, at) => {
@@ -971,17 +1061,18 @@ export function DiagramEditorPage() {
               edges={resolved.edges} drawnEdgeIds={drawnEdgeIds} parents={model.parents} hidden={resolved.hidden} descriptions={descriptions}
               selection={selection} onSelect={setSelection}
               stateMachinesOf={(elementId) => machinesOf.get(elementId) ?? []} onOpenMachine={openMachine}
+        canPeek={(elementId) => peekableById.has(elementId)} onPeek={(elementId) => peekInto(elementId)}
             />
           </div>
           {selectionColumn}
         </div>
       )}
 
-      {tab === "comments" && (
-        <div className="stack" {...tabPanelProps("diagram-editor", "comments")}>
-          <DiagramCommentsPanel
-            layer={commentLayer} describe={blockPinDescriber(layout.boxes, drawnLines(resolved.edges, drawnEdgeIds))} currentUserId={currentUser?.id}
-            onShow={() => setTabChoice("")}
+      {tab === "text" && (
+        <div className="stack" {...tabPanelProps("diagram-editor", "text")}>
+          <DiagramTextPanel
+            api={textApi} kind="block" mermaidTypes={mermaidTypes} editable={editable} draft={textTab.draft} onDraftChange={textTab.setDraft}
+            onApplied={() => { void editor.reload(true); void reloadModelLists(); }}
           />
         </div>
       )}
@@ -1024,10 +1115,11 @@ export function DiagramEditorPage() {
           onConfirm={() => { setLeaveForSetup(false); navigate(SETUP_PATH(projectId)); }} onCancel={() => setLeaveForSetup(false)}
         />
       )}
-      {leaveForMachine && (
+      {peek && <DiagramPeekPanel projectId={projectId} initial={peek} onClose={() => setPeek(null)} onOpen={openPeeked} />}
+      {leaveForPath && (
         <ConfirmDialog
           title="Leave this diagram?" message="Your unsaved changes to this diagram will be lost." confirmLabel="Leave"
-          onConfirm={() => { const to = leaveForMachine; setLeaveForMachine(null); navigate(to); }} onCancel={() => setLeaveForMachine(null)}
+          onConfirm={() => { const to = leaveForPath; setLeaveForPath(null); navigate(to); }} onCancel={() => setLeaveForPath(null)}
         />
       )}
       {leaveFor && (

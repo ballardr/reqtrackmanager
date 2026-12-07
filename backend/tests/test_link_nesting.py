@@ -81,9 +81,9 @@ def _links_of(*artefact_ids: uuid.UUID) -> list[ArtefactLink]:
     try:
         return list(
             db.scalars(
-                select(ArtefactLink).where(
-                    ArtefactLink.source_id.in_(artefact_ids) | ArtefactLink.target_id.in_(artefact_ids)
-                )
+                select(ArtefactLink)
+                .where(ArtefactLink.source_id.in_(artefact_ids) | ArtefactLink.target_id.in_(artefact_ids))
+                .order_by(ArtefactLink.created_at, ArtefactLink.id)
             ).all()
         )
     finally:

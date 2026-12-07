@@ -78,7 +78,7 @@ The Approval policy page lists every record type with an approval step, the **ef
 ### Where a restriction applies
 
 - Every approval action of the record type, in the application, the API and the MCP server. A record page offers approval only to those who may use it, and otherwise states who may.
-- **Stages and component tracks** (Requirements): only the named approvers may move into or out of a locked phase. Managing the project or owning the track is not enough.
+- **Stages and component tracks** (Requirements): only the named approvers may move into or out of a locked status. Managing the project or owning the track is not enough.
 - **Review deadlines** (Requirements): a stage is not approved automatically. It stays in review and the project managers are told who may move it.
 - **Change requests** (Requirements): approving one also needs a named approver of requirements, unless the policy's **Change requests also need one of these approvers** is cleared. Rejecting is unaffected.
 - **Traceability exceptions** to an Enforced rule need both the organisation's authority and, where restricted, to be named.
@@ -97,7 +97,7 @@ Other properties:
 
 - **Separation still applies.** [Approval separation](../../core-features/lifecycles.md#who-may-approve-the-creator-or-another-person) (whether the creator may approve), the setting that allows AI approval, and the record lock apply after the policy.
 - **Requirements and Change requests honour the permission.** Where nothing restricts them, a role holding the `approve_baseline` permission for the type is admitted, in addition to project managers.
-- **Stage locking.** Someone named for Requirements may move a stage or a component track into or out of a locked phase, and make no other move; marking the requirements completed while moving still needs project management. The permission alone does not admit it.
+- **Stage locking.** Someone named for Requirements may move a stage or a component track into or out of a locked status, and make no other move; marking the requirements completed while moving still needs project management. The permission alone does not admit it.
 - **Compliance.** The Compliance requirement assessment uses the same policy.
 
 :::caution[Whoever edits the approval policy decides who approves]

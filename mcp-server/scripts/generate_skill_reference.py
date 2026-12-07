@@ -38,7 +38,8 @@ Tools every deployment has. **write** tools exist only when the server runs with
 `MCP_WRITES_ENABLED`; **approval** tools additionally need the project and the
 organisation to enable AI approval. Parameters marked `*` are required. Omit
 `organization_id` / `project_id` when the connection sets default-scope headers.
-Module-contributed tools are in `module-tools.md`.
+Module-contributed tools are in `module-tools.md`. A connection can ask for toolsets (see SKILL.md); each tool
+names its own.
 """
 
 
@@ -46,7 +47,7 @@ def _dump_tools() -> list[dict]:
     """Lists the tools registered by `server` in this process (child-process mode).
 
     Returns:
-        One dict per tool: name, description, params [{name, type, required}].
+        One dict per tool: name, description, toolset, params [{name, type, required}].
     """
     sys.path.insert(0, str(SERVER_DIR))
     import server
@@ -60,7 +61,10 @@ def _dump_tools() -> list[dict]:
             {"name": name, "type": _schema_type(spec), "required": name in required}
             for name, spec in schema.get("properties", {}).items()
         ]
-        out.append({"name": tool.name, "description": tool.description or "", "params": params})
+        out.append({
+            "name": tool.name, "description": tool.description or "", "params": params,
+            "toolset": server.HAND_WRITTEN_TOOLSETS[tool.name],
+        })
     return out
 
 
@@ -110,6 +114,7 @@ def render(tools: list[dict] | None = None) -> str:
     for tool in tools:
         lines.append(f"## `{tool['name']}` ({tool['kind']})\n")
         lines.append(" ".join(tool["description"].strip().split("\n\n")[0].split()) + "\n")
+        lines.append(f"Toolset: `{tool['toolset']}`\n")
         if tool["params"]:
             params = ", ".join(f"`{p['name']}{'*' if p['required'] else ''}` ({p['type']})" for p in tool["params"])
             lines.append(f"Parameters: {params}\n")

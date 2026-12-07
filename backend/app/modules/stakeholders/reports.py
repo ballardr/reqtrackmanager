@@ -217,7 +217,8 @@ def _links(
         query = query.where(ArtefactLink.target_type == target_type)
     if target_ids is not None:
         query = query.where(ArtefactLink.target_id.in_(list(target_ids)))
-    return [(s, t) for s, t in db.execute(query).all()]
+    # Every caller fills a set or sorts the names it collects.
+    return [(s, t) for s, t in db.execute(query).all()]  # query-order-ok: callers are order-insensitive
 
 
 # --- Stakeholder rows, shared by S1 and S4 -----------------------------------------
@@ -507,7 +508,7 @@ def _load_persona_rows(
             counted[persona_id].add(engagement_id)
         findings_by_engagement: Counter[uuid.UUID] = Counter()
         if project.id in research and dates:
-            for engagement_id, persona_id in db.execute(
+            for engagement_id, persona_id in db.execute(  # query-order-ok: fills sets and a count
                 select(EngagementAnonymousParticipant.engagement_id, EngagementAnonymousParticipant.persona_id).where(
                     EngagementAnonymousParticipant.engagement_id.in_(list(dates)),
                     EngagementAnonymousParticipant.persona_id.in_(list(by_id)),
@@ -600,7 +601,7 @@ def _links_to(
     target_ids = list(target_ids)
     if link_type_id is None or not target_ids:
         return []
-    return [(st, sid, tid) for st, sid, tid in db.execute(
+    return [(st, sid, tid) for st, sid, tid in db.execute(  # query-order-ok: callers fill sets or sort the names
         select(ArtefactLink.source_type, ArtefactLink.source_id, ArtefactLink.target_id).where(
             ArtefactLink.source_type.in_(source_types), ArtefactLink.target_type == target_type,
             ArtefactLink.target_id.in_(target_ids), ArtefactLink.link_type_id == link_type_id,
@@ -637,7 +638,7 @@ def collect_need_coverage(db: Session, req: ReportContext) -> ReportResult:
                 StakeholderNeedVersion.need_id.in_(need_ids), StakeholderNeedVersion.valid_to.is_(None),
             ))
         } if needs else {}
-        requirements = db.execute(
+        requirements = db.execute(  # query-order-ok: `req.order_records` orders the rows below
             select(Requirement.id, Requirement.unique_code, Requirement.project_id, RequirementVersion.name, RequirementVersion.status)
             .join(RequirementVersion, RequirementVersion.requirement_id == Requirement.id)
             .where(Requirement.project_id == project.id, Requirement.is_archived.is_(False), RequirementVersion.valid_to.is_(None))
@@ -876,7 +877,7 @@ def collect_engagement_yield(db: Session, req: ReportContext) -> ReportResult:
         type_id = kind_types[kind.key]
         if type_id is None or not holder_engagement:
             continue
-        for source_id, target_type, target_id in db.execute(
+        for source_id, target_type, target_id in db.execute(  # query-order-ok: fills sets
             select(ArtefactLink.source_id, ArtefactLink.target_type, ArtefactLink.target_id).where(
                 ArtefactLink.source_type.in_([ENGAGEMENT_ARTEFACT_TYPE, FINDING_ARTEFACT_TYPE]),
                 ArtefactLink.source_id.in_(list(holder_engagement)), ArtefactLink.link_type_id == type_id,

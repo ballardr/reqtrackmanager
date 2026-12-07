@@ -152,7 +152,7 @@ def narrow_change_requests(
     if needle:
         requirement_ids = {cr.requirement_id for cr in change_requests if cr.requirement_id}
         if requirement_ids:
-            for requirement_id, code, name in db.execute(
+            for requirement_id, code, name in db.execute(  # query-order-ok: fills a dict keyed by id
                 select(Requirement.id, Requirement.unique_code, RequirementVersion.name)
                 .join(RequirementVersion, RequirementVersion.requirement_id == Requirement.id)
                 .where(Requirement.id.in_(requirement_ids), RequirementVersion.valid_to.is_(None))

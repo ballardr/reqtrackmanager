@@ -783,6 +783,7 @@ def test_a_profiles_rows_travel_in_the_organisation_bundle(client, admin_token):
             GovernanceProfile.organization_id == uuid.UUID(new_org), GovernanceProfile.name == "Regulated",
         )).one()
         policy = db.scalars(select(GovernanceApprovalPolicy).where(GovernanceApprovalPolicy.profile_id == new_profile.id)).one()
+        # query-order-ok: the roles are compared sorted
         roles = db.scalars(select(GovernanceApprovalPolicyRole).where(GovernanceApprovalPolicyRole.policy_id == policy.id)).all()
         assert policy.artefact_type == "requirement"
         # The custom role travels with the organisation, so the policy names the new organisation's copy of it.

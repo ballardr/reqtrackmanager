@@ -157,7 +157,7 @@ def _tracks(db: Session, project_id: uuid.UUID) -> HealthMeasure | None:
     components = db.scalar(select(func.count()).select_from(ProjectComponent).where(ProjectComponent.project_id == project_id)) or 0
     counts: dict[str, int] = {}
     stored: dict[uuid.UUID, int] = {}
-    for stage_id, kind, not_applicable, count in db.execute(
+    for stage_id, kind, not_applicable, count in db.execute(  # query-order-ok: summed into counters
         select(ComponentStageState.stage_id, StageWorkflowPhase.kind, ComponentStageState.not_applicable, func.count())
         .join(StageWorkflowPhase, StageWorkflowPhase.id == ComponentStageState.phase_id)
         .where(ComponentStageState.project_id == project_id)
@@ -166,6 +166,7 @@ def _tracks(db: Session, project_id: uuid.UUID) -> HealthMeasure | None:
         stored[stage_id] = stored.get(stage_id, 0) + count
         if not not_applicable:
             counts[_value(kind)] = counts.get(_value(kind), 0) + count
+    # query-order-ok: summed into counters
     stages = db.execute(select(ProjectStage.id, ProjectStage.workflow_id).where(ProjectStage.project_id == project_id)).tuples().all()
     phases = phases_by_workflow(db, list({workflow_id for _, workflow_id in stages}))
     for stage_id, workflow_id in stages:
@@ -189,7 +190,7 @@ CORE_HEALTH_PROVIDERS: tuple[HealthProvider, ...] = (
         open_to_members=True,
     ),
     HealthProvider(
-        key="component_stage", label="Component phases", artefact_type=COMPONENT_STAGE_TYPE, kind="completion",
+        key="component_stage", label="Component statuses", artefact_type=COMPONENT_STAGE_TYPE, kind="completion",
         measure=_tracks, open_to_members=True,
     ),
 )

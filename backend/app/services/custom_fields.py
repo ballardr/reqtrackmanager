@@ -39,7 +39,7 @@ def validate_custom_field_values(
     definitions = db.scalars(
         select(CustomFieldDefinition).where(
             CustomFieldDefinition.project_id == project_id, CustomFieldDefinition.entity_kind == entity_kind
-        )
+        ).order_by(CustomFieldDefinition.sort_order, CustomFieldDefinition.name, CustomFieldDefinition.id)
     ).all()
 
     cleaned: dict[str, Any] = {}

@@ -22,6 +22,8 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from psycopg2.errors import DeadlockDetected
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm.exc import ObjectDeletedError, StaleDataError
 
 from app import profiling
@@ -29,7 +31,9 @@ from app.body_limit import BodySizeLimitMiddleware
 from app.concurrency_limit import ConcurrencyLimitMiddleware
 from app.config import get_settings
 from app.database import SessionLocal, engine
+from app.deleted_scope import DeletedScopeMiddleware
 from app.deps import INVALID_TOKEN_CODE, InvalidTokenError, capture_lifecycle_skip
+from app.lookup_cache import LookupReuseMiddleware
 from app.metrics import http_request_duration_seconds, http_requests_total, run_worker_gauge_loop
 from app.migrations import run_migrations
 from app.modules.registry import get_module_registry, sync_module_role_definitions
@@ -50,6 +54,7 @@ from app.routers import (
     files,
     health,
     lifecycles,
+    member_role_visibility,
     nav_labels,
     notifications,
     org_dashboards,
@@ -57,8 +62,11 @@ from app.routers import (
     orgs,
     overview_widgets,
     pats,
+    people_lookup,
+    person_card,
     placements,
     policies,
+    project_configuration,
     project_definitions,
     project_link_types,
     projects,
@@ -88,7 +96,7 @@ from app.routers import (
     tags,
     ws,
 )
-from app.services import markdown_fields, pubsub, reading_terms, report_font_catalogue, secret_keys
+from app.services import after_commit, markdown_fields, pubsub, reading_terms, report_font_catalogue, secret_keys
 from app.services.bootstrap import run_bootstrap
 from app.services.client_date import reset_client_date, set_client_date
 from app.services.disk_monitor import run_disk_monitor_loop
@@ -119,6 +127,10 @@ def _check_secrets() -> None:
     if settings.require_strong_secrets:
         raise RuntimeError("Refusing to start with weak secrets: " + "; ".join(problems) + ".")
     logger.warning("Weak or placeholder secrets in use (acceptable only for local development): %s.", "; ".join(problems))
+
+
+SHUTDOWN_DRAIN_SECONDS = 8
+"""How long a stopping worker waits for work deferred until after a commit (under Docker's 10 s stop timeout)."""
 
 
 @asynccontextmanager
@@ -192,6 +204,8 @@ async def lifespan(_: FastAPI):
     leadership_task.cancel()
     stop_singletons()
     pubsub.stop_listener()
+    # Emails queued by requests already answered get this long to leave before the process exits.
+    await asyncio.to_thread(after_commit.drain, SHUTDOWN_DRAIN_SECONDS)
 
 
 markdown_fields.install()
@@ -206,6 +220,12 @@ app = FastAPI(
     dependencies=[Depends(enforce_template_read_only)],
 )
 
+# Innermost: a write request reads each configuration, module and role lookup once (`lookup_cache`), and what it defers
+# until after its commit starts once the response has been sent (`services.after_commit`).
+app.add_middleware(LookupReuseMiddleware)
+app.add_middleware(after_commit.AfterResponseMiddleware)
+# A request that fails because its project or organisation was deleted while it ran answers 404 (`deleted_scope`).
+app.add_middleware(DeletedScopeMiddleware)
 # Added before CORS so it ends up inside it (middleware added last runs first): a 413 still carries the CORS
 # headers the browser needs to read it. The concurrency limit is innermost, so a refused (503) request still
 # carries them too and only requests that pass the body check wait for a slot.
@@ -290,6 +310,28 @@ async def record_changed_during_request(request: Request, exc: StaleDataError) -
     """
     logger.warning("Stale write: %s %s: %s", request.method, request.scope["route"].path, exc)
     detail = "The record was changed or removed by another request. Reload and try again."
+    return JSONResponse(status_code=status.HTTP_409_CONFLICT, content={"detail": detail})
+
+
+@app.exception_handler(OperationalError)
+async def transaction_lost_a_deadlock(request: Request, exc: OperationalError) -> JSONResponse:
+    """Answers a request the database stopped to break a deadlock, such as a save that overlaps the deletion of its
+    organisation: a write locks a record and then its project, a deletion the other way round.
+
+    Args:
+        request: The request whose transaction was chosen to lose.
+        exc: The failed statement.
+
+    Returns:
+        A 409 response; nothing of the request is stored. The log names the route only, never the statement's values.
+
+    Raises:
+        OperationalError: Every other database fault, unchanged, which answers 500.
+    """
+    if not isinstance(exc.orig, DeadlockDetected):
+        raise exc
+    logger.warning("Deadlock: %s %s: the request's transaction was rolled back", request.method, request.scope["route"].path)
+    detail = "The change conflicted with another change made at the same time and was not saved. Try again."
     return JSONResponse(status_code=status.HTTP_409_CONFLICT, content={"detail": detail})
 
 
@@ -446,6 +488,13 @@ app.include_router(lifecycles.project_router)
 app.include_router(project_definitions.router)
 app.include_router(approval_separation.org_router)
 app.include_router(approval_separation.project_router)
+app.include_router(member_role_visibility.org_router)
+app.include_router(member_role_visibility.project_router)
+app.include_router(project_configuration.router)
+app.include_router(person_card.org_router)
+app.include_router(person_card.project_router)
+app.include_router(people_lookup.org_router)
+app.include_router(people_lookup.project_router)
 app.include_router(requirement_aliases.org_router)
 app.include_router(requirement_aliases.project_router)
 app.include_router(code_prefixes.org_router)

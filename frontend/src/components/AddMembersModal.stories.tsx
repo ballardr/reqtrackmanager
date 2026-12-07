@@ -3,6 +3,7 @@ import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../api/client";
 import type { OrgGroup, OrgUser, OrgUserSearchResult, ProjectGroup } from "../api/types";
+import { withRouter } from "../testing/storybook-helpers";
 import { AddMembersModal } from "./AddMembersModal";
 
 const users: OrgUser[] = [
@@ -17,11 +18,11 @@ const users: OrgUser[] = [
 ];
 
 const groups: OrgGroup[] = [
-  { id: "g1", name: "Engineering", member_user_ids: [], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
+  { manager_count: 0, id: "g1", name: "Engineering", member_user_ids: [], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
 ];
 
 const projectGroups: ProjectGroup[] = [
-  { id: "pg1", name: "Reviewers", roles: ["stakeholder"], member_user_ids: [], member_org_group_ids: [], member_source_project_ids: [] },
+  { manager_count: 0, id: "pg1", name: "Reviewers", roles: ["stakeholder"], member_user_ids: [], member_org_group_ids: [], member_source_project_ids: [] },
 ];
 
 /** `organizationId` (as production always passes it) puts `UserAutocomplete` into its debounced server-side search
@@ -53,6 +54,26 @@ const meta: Meta<typeof AddMembersModal> = {
 export default meta;
 
 type Story = StoryObj<typeof AddMembersModal>;
+
+/** The option list is fixed over the dialog, so the dialog's scrolling body never cuts it off: every
+ * option sits within the window and the last one is the topmost element at its own centre. */
+export const OptionListIsNotClipped: Story = {
+  play: async () => {
+    const body = within(document.body);
+    await userEvent.type(body.getByPlaceholderText("Type a name to add, or an email to invite…"), "e");
+    const listbox = await body.findByRole("listbox");
+    await waitFor(() => expect(listbox.style.visibility).toBe("visible"));
+
+    await waitFor(() => expect(body.getAllByRole("option").length).toBeGreaterThan(1));
+    const options = body.getAllByRole("option");
+    const rect = listbox.getBoundingClientRect();
+    expect(rect.top).toBeGreaterThanOrEqual(0);
+    expect(rect.bottom).toBeLessThanOrEqual(window.innerHeight);
+    const last = options[options.length - 1].getBoundingClientRect();
+    const hit = document.elementFromPoint(last.left + last.width / 2, last.top + last.height / 2);
+    expect(options[options.length - 1].contains(hit)).toBe(true);
+  },
+};
 
 /** Picking two people stages both, with no network call yet — the commit
  * button stays disabled until at least one row is staged, and shows the
@@ -192,6 +213,50 @@ export const ProjectGroupMatchHandsOff: Story = {
     expect(args.onAddEntry).not.toHaveBeenCalled();
     // Nothing staged — this was a hand-off, not an add.
     await expect(body.getByRole("button", { name: "Add member(s)" })).toBeDisabled();
+  },
+};
+
+/** With `groupsHref`, a search that matches nothing says a group is created first, under Groups, and the link closes the dialog;
+ * the message is absent while the search is empty or has a match. */
+export const NoMatchPointsToWhereGroupsAreCreated: Story = {
+  decorators: [withRouter("/projects/proj-1/admin/members")],
+  args: { projectGroups, onSelectProjectGroup: fn(), groupsHref: "/projects/proj-1/admin/groups" },
+  play: async ({ args }) => {
+    const body = within(document.body);
+    const input = body.getByPlaceholderText("Type a name to add, or an email to invite…");
+    await expect(body.queryByText(/No person or group matches/)).not.toBeInTheDocument();
+
+    await userEvent.type(input, "Review");
+    await body.findByRole("option", { name: /Reviewers/ });
+    await expect(body.queryByText(/No person or group matches/)).not.toBeInTheDocument();
+
+    await userEvent.clear(input);
+    await userEvent.type(input, "Zzzz Nobody");
+    await expect(await body.findByText(/No person or group matches/)).toBeInTheDocument();
+    const link = body.getByRole("link", { name: "Project administration, Groups" });
+    await expect(link).toHaveAttribute("href", "/projects/proj-1/admin/groups");
+    await userEvent.click(link);
+    expect(args.onClose).toHaveBeenCalled();
+  },
+};
+
+/** Without `groupsHref` (a picker with no project groups) nothing is said about groups. */
+export const NoMatchSaysNothingWithoutGroupsLink: Story = {
+  play: async () => {
+    const body = within(document.body);
+    await userEvent.type(body.getByPlaceholderText("Type a name to add, or an email to invite…"), "Zzzz Nobody");
+    await expect(body.queryByText(/No person or group matches/)).not.toBeInTheDocument();
+  },
+};
+
+/** A staged group that has managers carries the warning that whoever its managers add receives the role. */
+export const StagedGroupWithManagersIsFlagged: Story = {
+  args: { groups: [{ ...groups[0], manager_count: 2 }] },
+  play: async () => {
+    const body = within(document.body);
+    await userEvent.type(body.getByPlaceholderText("Type a name to add, or an email to invite…"), "Engin");
+    await userEvent.click(await body.findByRole("option", { name: /Engineering/ }));
+    await expect(await body.findByText("This group has 2 managers who can change its members.")).toBeInTheDocument();
   },
 };
 

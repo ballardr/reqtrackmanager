@@ -6,11 +6,22 @@
  */
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
-/** The text of each body row's cell under the column header `header`, in the order the rows are shown (hidden accessible-only text left out). */
+/** Each column header's own label, top header line first: its text without the controls beside it, such as a `(?)`. */
+export function headerLabels(table: HTMLElement): string[] {
+  return within(table).getAllByRole("columnheader").map((th) => ((th.querySelector(".th-with-action > :first-child") ?? th).textContent ?? "").trim());
+}
+
+/**
+ * The text of each record's cell under the column header `header`, in the order the records are shown (hidden
+ * accessible-only text left out). Cells that name their header (`headers`, a two-line table) are found by it.
+ */
 export function columnTexts(table: HTMLElement, header: string): string[] {
   const headers = within(table).getAllByRole("columnheader");
-  const index = headers.findIndex((th) => (th.textContent ?? "").trim() === header);
+  const index = headerLabels(table).indexOf(header);
   if (index < 0) throw new Error(`No column header "${header}"`);
+  const id = headers[index].id;
+  const named = id ? Array.from(table.querySelectorAll(`td[headers="${CSS.escape(id)}"]`)) : [];
+  if (named.length > 0) return named.map(visibleText);
   return within(table).getAllByRole("row").slice(1).map((row) => visibleText(row.querySelectorAll("td")[index]));
 }
 

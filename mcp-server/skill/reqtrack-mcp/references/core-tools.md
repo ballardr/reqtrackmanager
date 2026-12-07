@@ -6,11 +6,14 @@ Tools every deployment has. **write** tools exist only when the server runs with
 `MCP_WRITES_ENABLED`; **approval** tools additionally need the project and the
 organisation to enable AI approval. Parameters marked `*` are required. Omit
 `organization_id` / `project_id` when the connection sets default-scope headers.
-Module-contributed tools are in `module-tools.md`.
+Module-contributed tools are in `module-tools.md`. A connection can ask for toolsets (see SKILL.md); each tool
+names its own.
 
 ## `add_artefact_external_reference` (write)
 
 Adds an external reference to a record: where it lives or came from in an outside system.
+
+Toolset: `requirements`
 
 Parameters: `project_id` (string), `artefact_type*` (string), `artefact_id*` (string), `system_id*` (string), `key` (string), `url` (string), `note` (string), `role` (string)
 
@@ -18,11 +21,15 @@ Parameters: `project_id` (string), `artefact_type*` (string), `artefact_id*` (st
 
 Adds one tag to a record, keeping its others (see `set_artefact_tags` for the rules).
 
+Toolset: `requirements`
+
 Parameters: `project_id` (string), `artefact_type*` (string), `artefact_id*` (string), `tag*` (string)
 
 ## `apply_report_snippet` (read)
 
 Inserts a snippet into a layout tree you hold and returns the new tree. Stores nothing: save the result with `save_report_layout_version` or `create_report_layout`. Needs the layout-management permission.
+
+Toolset: `reports`
 
 Parameters: `key*` (string), `tree*` (object), `parameters` (object), `container` (string), `index` (integer), `project_id` (string), `organization_id` (string)
 
@@ -30,11 +37,15 @@ Parameters: `key*` (string), `tree*` (object), `parameters` (object), `container
 
 Approves a draft or reviewed requirement (the same transition the UI's "Approve" button performs).
 
+Toolset: `requirements`
+
 Parameters: `project_id` (string), `requirement_id*` (string), `comment` (string)
 
 ## `check_report_snippet` (read)
 
 Checks what saving a run of blocks of a layout tree you hold as a snippet would store, or why it cannot be saved. Stores nothing. Needs the layout-management permission.
+
+Toolset: `reports`
 
 Parameters: `tree*` (object), `container` (string), `start` (integer), `count` (integer), `to_organization` (boolean), `project_id` (string), `organization_id` (string)
 
@@ -42,11 +53,15 @@ Parameters: `tree*` (object), `container` (string), `start` (integer), `count` (
 
 Marks an approved requirement completed (the same transition the UI's "Mark completed" action performs).
 
+Toolset: `requirements`
+
 Parameters: `project_id` (string), `requirement_id*` (string)
 
 ## `copy_reports` (write)
 
 Copies report layouts, packs, folders and module-report placements from one project to another project of the same organisation. Needs the layout-management permission in BOTH projects. Preview first (the default), then apply.
+
+Toolset: `reports`
 
 Parameters: `source_project_id*` (string), `target_project_id*` (string), `layout_ids` (list[string]), `pack_ids` (list[string]), `folders` (list[string]), `placement_keys` (list[string]), `on_conflict` (string), `favourites` (boolean), `dry_run` (boolean)
 
@@ -54,11 +69,15 @@ Parameters: `source_project_id*` (string), `target_project_id*` (string), `layou
 
 Copies a saved snippet to a snippet of its own: into the project (a copy of one it inherits, as an editable basis) or up to the organisation, or within the organisation. Needs the layout-management permission where the copy lands (and the organisation's for a copy up). A project picture cannot be copied up (the picture is named). The default name is "<name> (copy)".
 
+Toolset: `reports`
+
 Parameters: `snippet_id*` (string), `project_id` (string), `organization_id` (string), `to_organization` (boolean), `name` (string)
 
 ## `create_artefact_link` (write)
 
 Links an artefact to another record of the same project, or of a parent or child project.
+
+Toolset: `requirements`
 
 Parameters: `project_id` (string), `artefact_type*` (string), `artefact_id*` (string), `link_type_id*` (string), `direction*` (string), `other_type*` (string), `other_id*` (string), `other_project_id` (string)
 
@@ -66,11 +85,15 @@ Parameters: `project_id` (string), `artefact_type*` (string), `artefact_id*` (st
 
 Creates a category under one component, at the end of that component's list. Needs the project manager role. It can be moved to another component afterwards with `move_category_to_component`.
 
+Toolset: `requirements`
+
 Parameters: `project_id` (string), `component_id*` (string), `name*` (string), `prefix` (string)
 
 ## `create_component` (write)
 
 Creates a component (the top level of a project's structure) at the end of the list. Needs the project manager role.
+
+Toolset: `requirements`
 
 Parameters: `project_id` (string), `name*` (string), `prefix` (string)
 
@@ -78,11 +101,15 @@ Parameters: `project_id` (string), `name*` (string), `prefix` (string)
 
 Creates a custom report layout and its version 1. Needs the layout-management permission for the scope.
 
+Toolset: `reports`
+
 Parameters: `name*` (string), `family*` (string), `tree*` (object), `description` (string), `comment` (string), `folder` (string), `project_id` (string), `organization_id` (string)
 
 ## `create_requirement` (write)
 
 Creates a new requirement. Always starts in "draft" status — there is no way to create one pre-approved, and no tool here can approve it afterward either; use the ReqTrackManager UI for that.
+
+Toolset: `requirements`
 
 Parameters: `project_id` (string), `name*` (string), `component_id*` (string), `category_id*` (string), `reasoning` (string), `clarification` (string), `description` (string), `owner` (object), `target_stage_id` (string), `level` (string), `keywords` (list[string]), `custom_fields` (object), `review_date` (string), `review_lead_days` (integer), `reviewer` (object), `additional_places` (list[object]), `type_id` (string)
 
@@ -90,11 +117,15 @@ Parameters: `project_id` (string), `name*` (string), `component_id*` (string), `
 
 Approves or rejects a submitted (or in-review) change request.
 
+Toolset: `changes`
+
 Parameters: `project_id` (string), `change_request_id*` (string), `approve*` (boolean), `note` (string), `merge_link_ids` (list[string])
 
 ## `delete_artefact_link` (write)
 
 Removes a link touching an artefact. Irreversible: confirm with the user first.
+
+Toolset: `requirements`
 
 Parameters: `project_id` (string), `artefact_type*` (string), `artefact_id*` (string), `link_id*` (string)
 
@@ -102,11 +133,15 @@ Parameters: `project_id` (string), `artefact_type*` (string), `artefact_id*` (st
 
 Deletes an empty category. Refused (409, with the counts) while any requirement or placed record is in it: move those to another category first (`update_requirement` with a new `category_id`). The check is made by the server in the same step as the delete, so nothing can be lost. A project's only category can be deleted once it is empty. Needs the project manager role.
 
+Toolset: `requirements`
+
 Parameters: `project_id` (string), `category_id*` (string)
 
 ## `delete_component` (write)
 
 Deletes an empty component. Refused (409) while it still has categories or records placed in it: delete or move those first. Needs the project manager role.
+
+Toolset: `requirements`
 
 Parameters: `project_id` (string), `component_id*` (string)
 
@@ -114,11 +149,15 @@ Parameters: `project_id` (string), `component_id*` (string)
 
 Deletes a layout the scope owns, with every version and the introduction/chapters/appendices written for it. Irreversible: confirm with the user first. (A layout a project only inherits is not deleted here.)
 
+Toolset: `reports`
+
 Parameters: `layout_id*` (string), `project_id` (string), `organization_id` (string)
 
 ## `delete_saved_report_snippet` (write)
 
 Deletes a saved snippet the scope owns. Layouts already built from it are unchanged. Irreversible: confirm with the user first. (A snippet a project only inherits is hidden instead: `set_saved_report_snippet_visibility`.)
+
+Toolset: `reports`
 
 Parameters: `snippet_id*` (string), `project_id` (string), `organization_id` (string)
 
@@ -126,11 +165,15 @@ Parameters: `snippet_id*` (string), `project_id` (string), `organization_id` (st
 
 Duplicates one report layout or pack as an editable basis for a new one, or starts a layout from a built-in starter (Business Requirements Document and the like). Needs the layout-management permission where the copy lands (and, for a copy up to the organisation, the organisation's). Preview first (the default), then apply.
 
+Toolset: `reports`
+
 Parameters: `kind*` (string), `project_id` (string), `organization_id` (string), `source_id` (string), `starter_key` (string), `target` (string), `name` (string), `dry_run` (boolean)
 
 ## `export_report_file` (read)
 
 Exports report layouts and packs as one `.zip` report file (returned base64-encoded), to keep or to bring into another project, organisation or installation with `import_report_file`. Needs the layout-management permission for the scope (reading a layout's definition is a manage action).
+
+Toolset: `reports`
 
 Parameters: `layout_ids` (list[string]), `pack_ids` (list[string]), `project_id` (string), `organization_id` (string), `include_history` (boolean), `include_pack_layouts` (boolean)
 
@@ -138,11 +181,15 @@ Parameters: `layout_ids` (list[string]), `pack_ids` (list[string]), `project_id`
 
 Finds the records that carry a key from an outside system: "which record is PROJ-123?", from either side.
 
+Toolset: `requirements`
+
 Parameters: `project_id` (string), `key*` (string), `system` (string), `artefact_type` (string)
 
 ## `find_artefacts_by_tag` (read)
 
 Finds records of every type that carry some tags: "what is tagged `safety`?" without listing each type.
+
+Toolset: `requirements`
 
 Parameters: `project_id` (string), `tags*` (list[string]), `tag_mode` (string), `artefact_type` (string)
 
@@ -150,11 +197,15 @@ Parameters: `project_id` (string), `tags*` (list[string]), `tag_mode` (string), 
 
 Writes a valid layout tree as its text view. Stores nothing. Needs the layout-management permission.
 
+Toolset: `reports`
+
 Parameters: `tree*` (object), `project_id` (string), `organization_id` (string)
 
 ## `get_artefact_external_references` (read)
 
 Gets the external references on one record of any type: its keys and links in outside systems (Jira, DOORS, a customer's register).
+
+Toolset: `requirements`
 
 Parameters: `project_id` (string), `artefact_type*` (string), `artefact_id*` (string)
 
@@ -162,11 +213,15 @@ Parameters: `project_id` (string), `artefact_type*` (string), `artefact_id*` (st
 
 Gets what an artefact is linked to, out to a few hops: use it for impact analysis ("what depends on this?", "where does this come from?").
 
+Toolset: `requirements`
+
 Parameters: `project_id` (string), `artefact_type*` (string), `artefact_id*` (string), `depth` (integer), `direction` (string)
 
 ## `get_artefact_tags` (read)
 
 Gets the tags on one record of any type.
+
+Toolset: `requirements`
 
 Parameters: `project_id` (string), `artefact_type*` (string), `artefact_id*` (string)
 
@@ -174,11 +229,15 @@ Parameters: `project_id` (string), `artefact_type*` (string), `artefact_id*` (st
 
 Gets a single change request's full current detail.
 
+Toolset: `changes`
+
 Parameters: `project_id` (string), `change_request_id*` (string)
 
 ## `get_custom_role` (read)
 
 Gets a single custom role's own definition — same grant-roster exclusion as `list_custom_roles`.
+
+Toolset: `access`
 
 Parameters: `organization_id` (string), `role_id*` (string)
 
@@ -186,11 +245,15 @@ Parameters: `organization_id` (string), `role_id*` (string)
 
 Gets a single project's details by id.
 
+Toolset: `projects`
+
 Parameters: `project_id` (string)
 
 ## `get_record_by_code` (read)
 
 Finds the record a qualified code names, such as `ACME-REQ-001`.
+
+Toolset: `requirements`
 
 Parameters: `qualified_code*` (string), `organization_id` (string)
 
@@ -198,11 +261,15 @@ Parameters: `qualified_code*` (string), `organization_id` (string)
 
 Lists every record of one type in a project as a single table: the "Record list" report.
 
+Toolset: `reports`
+
 Parameters: `project_id` (string), `record_type*` (string), `project_scope` (string), `tags` (list[string]), `tag_mode` (string)
 
 ## `get_report_layout` (read)
 
 Reads a custom report layout with its tree (needs the layout-management permission for that scope).
+
+Toolset: `reports`
 
 Parameters: `layout_id*` (string), `project_id` (string), `organization_id` (string), `version` (integer)
 
@@ -210,11 +277,15 @@ Parameters: `layout_id*` (string), `project_id` (string), `organization_id` (str
 
 Lists the run-time variables of a custom report layout: what `run_custom_report` takes as `variables`.
 
+Toolset: `reports`
+
 Parameters: `layout_id*` (string), `project_id` (string), `organization_id` (string), `project_ids` (list[string])
 
 ## `get_report_pack_form` (read)
 
 Lists what a report pack takes to run: its variables and the saved sets of values on offer.
+
+Toolset: `reports`
 
 Parameters: `pack_id*` (string), `project_id` (string), `organization_id` (string)
 
@@ -222,11 +293,15 @@ Parameters: `pack_id*` (string), `project_id` (string), `organization_id` (strin
 
 Reads one of your own background report runs (a custom report or a report pack): its status and, once ready, its file name.
 
+Toolset: `reports`
+
 Parameters: `run_id*` (string)
 
 ## `get_requirement` (read)
 
 Gets a single requirement's full current detail.
+
+Toolset: `requirements`
 
 Parameters: `project_id` (string), `requirement_id*` (string)
 
@@ -234,11 +309,15 @@ Parameters: `project_id` (string), `requirement_id*` (string)
 
 Gets a requirement's full version history — every prior state it has been in.
 
+Toolset: `requirements`
+
 Parameters: `project_id` (string), `requirement_id*` (string)
 
 ## `get_saved_report_snippet` (read)
 
 Reads one saved report snippet with its blocks. Needs the layout-management permission.
+
+Toolset: `reports`
 
 Parameters: `snippet_id*` (string), `project_id` (string), `organization_id` (string)
 
@@ -246,11 +325,15 @@ Parameters: `snippet_id*` (string), `project_id` (string), `organization_id` (st
 
 Imports a report file (from `export_report_file`, in any organisation or installation) as the project's or the organisation's own layouts and packs. Needs the layout-management permission for that scope. Preview first (the default), then apply.
 
+Toolset: `reports`
+
 Parameters: `file_base64*` (string), `project_id` (string), `organization_id` (string), `on_conflict` (string), `folder` (string), `dry_run` (boolean)
 
 ## `list_artefact_link_browse` (read)
 
 Lists the next browse level of a record type, to narrow `search_artefact_link_candidates` step by step.
+
+Toolset: `requirements`
 
 Parameters: `project_id` (string), `artefact_type*` (string), `artefact_id*` (string), `other_type*` (string), `other_project_id` (string), `selected` (string), `q` (string)
 
@@ -258,11 +341,15 @@ Parameters: `project_id` (string), `artefact_type*` (string), `artefact_id*` (st
 
 Lists the link types usable from an artefact, and what can sit at the other end: use before `create_artefact_link`.
 
+Toolset: `requirements`
+
 Parameters: `project_id` (string), `artefact_type*` (string), `artefact_id*` (string), `other_type` (string), `other_project_id` (string)
 
 ## `list_categories` (read)
 
 Lists a project's categories, each nested under one component, in display order.
+
+Toolset: `requirements`
 
 Parameters: `project_id` (string), `component_id` (string)
 
@@ -270,11 +357,15 @@ Parameters: `project_id` (string), `component_id` (string)
 
 Lists the discussion thread on a change request.
 
+Toolset: `changes`
+
 Parameters: `project_id` (string), `change_request_id*` (string)
 
 ## `list_change_request_tasks` (read)
 
 Lists the follow-up tasks tracked against a change request (C-R-02, C-R-04).
+
+Toolset: `changes`
 
 Parameters: `project_id` (string), `change_request_id*` (string)
 
@@ -282,11 +373,15 @@ Parameters: `project_id` (string), `change_request_id*` (string)
 
 Gets a change request's advisory stakeholder vote tally and individual votes.
 
+Toolset: `changes`
+
 Parameters: `project_id` (string), `change_request_id*` (string)
 
 ## `list_change_requests` (read)
 
 Lists change requests in a project.
+
+Toolset: `changes`
 
 Parameters: `project_id` (string), `status` (string)
 
@@ -294,11 +389,15 @@ Parameters: `project_id` (string), `status` (string)
 
 Lists a project's components, in display order. A requirement belongs to one component and, within it, one category; `create_requirement` and `list_requirements` take these ids.
 
+Toolset: `requirements`
+
 Parameters: `project_id` (string)
 
 ## `list_custom_roles` (read)
 
 Lists an organisation's custom roles (Fine-Grained Access Control) — each role's own definition (name, description, scope, permission-atom set) only, never who currently holds it.
+
+Toolset: `access`
 
 Parameters: `organization_id` (string)
 
@@ -306,11 +405,15 @@ Parameters: `organization_id` (string)
 
 Lists the outside systems (Jira, ServiceNow, ...) a project's records can carry external references in.
 
+Toolset: `requirements`
+
 Parameters: `project_id` (string)
 
 ## `list_link_candidate_projects` (read)
 
 Lists the projects a link made from this project may reach: itself, its parent projects and its child projects that the caller can open.
+
+Toolset: `requirements`
 
 Parameters: `project_id` (string)
 
@@ -318,9 +421,13 @@ Parameters: `project_id` (string)
 
 Lists requirements assigned to the caller with a scheduled review date that has now passed, across every project they have access to.
 
+Toolset: `requirements`
+
 ## `list_notifications` (read)
 
 Lists the caller's own in-app notifications (project joins, stage transitions, change-request activity, permission grants, and more).
+
+Toolset: `requirements`
 
 Parameters: `unread_only` (boolean)
 
@@ -328,15 +435,21 @@ Parameters: `unread_only` (boolean)
 
 Lists an organisation's external systems (Jira, ServiceNow, ...), the list its projects start from.
 
+Toolset: `requirements`
+
 Parameters: `organization_id` (string)
 
 ## `list_organizations` (read)
 
 Lists the organisations the caller's ReqTrackManager account belongs to or administers.
 
+Toolset: `projects`
+
 ## `list_permissions` (read)
 
 Lists an organisation's full, currently-valid Fine-Grained Access Control permission-atom vocabulary — every registered artefact type crossed with View/Propose-Create/Manage/Link/Approve-Baseline (plus any registered sub-type for that artefact type), and the fixed administrative permissions (e.g. grant_roles). An "all record types" atom (artefact type `*`) exists for each level. Describes what permissions *exist* to grant, not who currently holds them — see `list_custom_roles`/`get_custom_role` for role definitions built from this vocabulary.
+
+Toolset: `access`
 
 Parameters: `organization_id` (string)
 
@@ -344,11 +457,15 @@ Parameters: `organization_id` (string)
 
 Lists every requirement in a project with a scheduled review date that has now passed, regardless of which reviewer it's assigned to.
 
+Toolset: `requirements`
+
 Parameters: `project_id` (string)
 
 ## `list_projects` (read)
 
 Lists projects the caller's ReqTrackManager account has a role on, across every organisation.
+
+Toolset: `projects`
 
 Parameters: `organization_id` (string), `search` (string), `include_archived` (boolean)
 
@@ -356,11 +473,15 @@ Parameters: `organization_id` (string), `search` (string), `include_archived` (b
 
 Lists the custom report layouts of a project (its own, its parents' and the organisation's) or of an organisation.
 
+Toolset: `reports`
+
 Parameters: `project_id` (string), `organization_id` (string)
 
 ## `list_report_packs` (read)
 
 Lists the report packs of a project (its own, its parents' and the organisation's) or of an organisation.
+
+Toolset: `reports`
 
 Parameters: `project_id` (string), `organization_id` (string)
 
@@ -368,11 +489,15 @@ Parameters: `project_id` (string), `organization_id` (string)
 
 Lists the report snippets a layout can insert: ready-made fragments such as a cover page, a logo at the top right, record images, document control, approvals or a landscape table section. Needs the layout-management permission.
 
+Toolset: `reports`
+
 Parameters: `project_id` (string), `organization_id` (string)
 
 ## `list_report_widgets` (read)
 
 Lists the report components a layout can embed as a widget line, `[[widget.<key> name=value]]`.
+
+Toolset: `reports`
 
 Parameters: `project_id` (string), `organization_id` (string)
 
@@ -380,11 +505,15 @@ Parameters: `project_id` (string), `organization_id` (string)
 
 Lists the discussion thread on a requirement.
 
+Toolset: `requirements`
+
 Parameters: `project_id` (string), `requirement_id*` (string)
 
 ## `list_requirement_types` (read)
 
 Lists the requirement types a project offers (Business, Stakeholder and Project Requirement by default).
+
+Toolset: `requirements`
 
 Parameters: `project_id` (string)
 
@@ -392,11 +521,15 @@ Parameters: `project_id` (string)
 
 Lists requirements in a project, with the same filters the Requirements page's filter panel offers.
 
-Parameters: `project_id` (string), `status` (string), `search` (string), `keyword` (string), `component_id` (string), `category_id` (string), `include_archived` (boolean), `tags` (list[string]), `tag_mode` (string), `external_systems` (list[string]), `external_key` (string), `requirement_types` (list[string])
+Toolset: `requirements`
+
+Parameters: `project_id` (string), `status` (string), `search` (string), `keyword` (string), `component_id` (string), `category_id` (string), `include_archived` (boolean), `tags` (list[string]), `tag_mode` (string), `external_systems` (list[string]), `external_key` (string), `requirement_types` (list[string]), `limit` (integer), `offset` (integer), `detail` (boolean)
 
 ## `list_saved_report_snippets` (read)
 
 Lists the report snippets authors have saved for a scope, to manage them: the project's own, its ancestors' and the organisation's (hidden ones flagged), or the organisation's own. Needs the layout-management permission. (`list_report_snippets` lists what a layout can insert, saved ones included, but not the hidden ones.)
+
+Toolset: `reports`
 
 Parameters: `project_id` (string), `organization_id` (string)
 
@@ -404,11 +537,15 @@ Parameters: `project_id` (string), `organization_id` (string)
 
 Lists a project's stages, in order: the `target_stage_id` that `create_requirement` and `update_requirement` take.
 
+Toolset: `stages`
+
 Parameters: `project_id` (string)
 
 ## `list_tags` (read)
 
 Lists the tags a project offers and how new tags are treated.
+
+Toolset: `requirements`
 
 Parameters: `project_id` (string)
 
@@ -416,11 +553,15 @@ Parameters: `project_id` (string)
 
 Turns an alias into a requirement of its own. This cannot be undone. The new requirement is a draft (never approved) that takes the alias code and the original's content, links, comments, tags and attachments, is owned by the caller, and is linked to the original with a Related to link. A link the approved-link lock refuses is left out and listed in `skipped`.
 
+Toolset: `requirements`
+
 Parameters: `project_id` (string), `requirement_id*` (string), `alias_id*` (string), `related_link_type_id` (string)
 
 ## `move_category` (write)
 
 Moves a category one place up or down among the categories of its component (to another component, use `move_category_to_component`). Needs the project manager role.
+
+Toolset: `requirements`
 
 Parameters: `project_id` (string), `category_id*` (string), `direction*` (string)
 
@@ -428,11 +569,15 @@ Parameters: `project_id` (string), `category_id*` (string), `direction*` (string
 
 Moves a category under another component of the project, last among that component's categories. Needs the project manager role. The requirements in the category (with their further places, other placed records and proposed changes) go with it, so they now sit in the new component. Existing requirement codes never change; requirements created afterwards take the new component's prefix. Refused (400) when the new component already has a category with the same prefix, or when it is the category's own component.
 
+Toolset: `requirements`
+
 Parameters: `project_id` (string), `category_id*` (string), `component_id*` (string)
 
 ## `move_component` (write)
 
 Moves a component one place up or down in the display order. Needs the project manager role.
+
+Toolset: `requirements`
 
 Parameters: `project_id` (string), `component_id*` (string), `direction*` (string)
 
@@ -440,11 +585,15 @@ Parameters: `project_id` (string), `component_id*` (string), `direction*` (strin
 
 Reads a layout written in its text view into the stored tree, with positioned errors. Stores nothing.
 
+Toolset: `reports`
+
 Parameters: `text*` (string), `project_id` (string), `organization_id` (string)
 
 ## `preview_change_request_links` (read)
 
 Previews which of a change request's proposed links would merge if it were approved now.
+
+Toolset: `changes`
 
 Parameters: `project_id` (string), `change_request_id*` (string)
 
@@ -452,11 +601,15 @@ Parameters: `project_id` (string), `change_request_id*` (string)
 
 Shows how many records each report in a pack would include for the chosen values. Stores and produces nothing.
 
+Toolset: `reports`
+
 Parameters: `pack_id*` (string), `project_id` (string), `organization_id` (string), `variables` (object), `variable_set_id` (string), `include_children` (boolean), `project_ids` (list[string])
 
 ## `promote_requirement_alias` (write)
 
 Makes an alias's place the requirement's own, swapping the two places and their codes (no code is lost: the old own code becomes an alias). Refused (409) while the requirement is approved.
+
+Toolset: `requirements`
 
 Parameters: `project_id` (string), `requirement_id*` (string), `alias_id*` (string)
 
@@ -464,11 +617,15 @@ Parameters: `project_id` (string), `requirement_id*` (string), `alias_id*` (stri
 
 Removes one external reference from a record. Confirm with the user first: the key is not kept anywhere else.
 
+Toolset: `requirements`
+
 Parameters: `project_id` (string), `artefact_type*` (string), `artefact_id*` (string), `reference_id*` (string)
 
 ## `remove_artefact_tag` (write)
 
 Removes one tag from a record. The tag stays in the project's list.
+
+Toolset: `requirements`
 
 Parameters: `project_id` (string), `artefact_type*` (string), `artefact_id*` (string), `tag_id*` (string)
 
@@ -476,11 +633,15 @@ Parameters: `project_id` (string), `artefact_type*` (string), `artefact_id*` (st
 
 Takes a requirement out of one of its further places. The alias code is retired: it is never reused and still finds the requirement. Allowed on an approved requirement (it is placement, not content).
 
+Toolset: `requirements`
+
 Parameters: `project_id` (string), `requirement_id*` (string), `alias_id*` (string)
 
 ## `run_custom_report` (read)
 
 Runs a custom report layout and returns the report as data.
+
+Toolset: `reports`
 
 Parameters: `layout_id*` (string), `project_id` (string), `organization_id` (string), `include_children` (boolean), `project_ids` (list[string]), `variables` (object)
 
@@ -488,11 +649,15 @@ Parameters: `layout_id*` (string), `project_id` (string), `organization_id` (str
 
 Queues a report pack to be produced in the background as one zip, and returns the run to follow.
 
+Toolset: `reports`
+
 Parameters: `pack_id*` (string), `project_id` (string), `organization_id` (string), `variables` (object), `variable_set_id` (string), `include_children` (boolean), `project_ids` (list[string])
 
 ## `save_report_layout_version` (write)
 
 Saves a new version of a layout the scope owns. Earlier versions stay, and past runs keep naming theirs.
+
+Toolset: `reports`
 
 Parameters: `layout_id*` (string), `tree*` (object), `base_version*` (integer), `comment` (string), `project_id` (string), `organization_id` (string)
 
@@ -500,11 +665,15 @@ Parameters: `layout_id*` (string), `tree*` (object), `base_version*` (integer), 
 
 Saves a run of blocks of a layout tree you hold as a reusable snippet, for a project or the organisation. Needs the layout-management permission for that scope (and the organisation's for `to_organization` from a project).
 
+Toolset: `reports`
+
 Parameters: `name*` (string), `tree*` (object), `container` (string), `start` (integer), `count` (integer), `description` (string), `category` (string), `to_organization` (boolean), `project_id` (string), `organization_id` (string)
 
 ## `search_artefact_link_candidates` (read)
 
 Finds the record to link an artefact to: use it to get the `other_id` that `create_artefact_link` needs.
+
+Toolset: `requirements`
 
 Parameters: `project_id` (string), `artefact_type*` (string), `artefact_id*` (string), `other_type` (string), `other_project_id` (string), `selected` (string), `q` (string)
 
@@ -512,11 +681,15 @@ Parameters: `project_id` (string), `artefact_type*` (string), `artefact_id*` (st
 
 Finds records of every type by text, without listing each type: "what mentions the brake pedal?".
 
+Toolset: `requirements`
+
 Parameters: `query*` (string), `scope` (string), `project_id` (string), `organization_ids` (list[string]), `types` (list[string]), `fields` (list[string]), `match` (string), `include_archived` (boolean), `include_organization_records` (boolean), `limit` (integer)
 
 ## `set_artefact_tags` (write)
 
 Makes a record carry exactly these tags, adding and removing as needed.
+
+Toolset: `requirements`
 
 Parameters: `project_id` (string), `artefact_type*` (string), `artefact_id*` (string), `tags*` (list[string])
 
@@ -524,11 +697,15 @@ Parameters: `project_id` (string), `artefact_type*` (string), `artefact_id*` (st
 
 Hides a saved snippet the project inherits (from the organisation or a parent project), or shows it again. It stops being offered in that project only; the snippet itself is unchanged. Needs the project's layout-management permission.
 
+Toolset: `reports`
+
 Parameters: `snippet_id*` (string), `hidden*` (boolean), `project_id` (string)
 
 ## `update_artefact_external_reference` (write)
 
 Changes one external reference: only the fields you pass change.
+
+Toolset: `requirements`
 
 Parameters: `project_id` (string), `artefact_type*` (string), `artefact_id*` (string), `reference_id*` (string), `system_id` (string), `key` (string), `url` (string), `clear_url` (boolean), `note` (string), `role` (string), `clear_role` (boolean)
 
@@ -536,11 +713,15 @@ Parameters: `project_id` (string), `artefact_type*` (string), `artefact_id*` (st
 
 Renames a category and/or changes its prefix. Needs the project manager role.
 
+Toolset: `requirements`
+
 Parameters: `project_id` (string), `category_id*` (string), `name*` (string), `prefix` (string)
 
 ## `update_component` (write)
 
 Renames a component and/or changes its prefix. Needs the project manager role.
+
+Toolset: `requirements`
 
 Parameters: `project_id` (string), `component_id*` (string), `name*` (string), `prefix` (string)
 
@@ -548,16 +729,22 @@ Parameters: `project_id` (string), `component_id*` (string), `name*` (string), `
 
 Renames, re-describes or re-files a layout the scope owns (its tree is changed with `save_report_layout_version`).
 
+Toolset: `reports`
+
 Parameters: `layout_id*` (string), `name` (string), `description` (string), `folder` (string), `project_id` (string), `organization_id` (string)
 
 ## `update_requirement` (write)
 
 Edits an unlocked requirement's content in place.
 
+Toolset: `requirements`
+
 Parameters: `project_id` (string), `requirement_id*` (string), `name` (string), `reasoning` (string), `clarification` (string), `description` (string), `component_id` (string), `category_id` (string), `owner` (object), `target_stage_id` (string), `level` (string), `keywords` (list[string]), `custom_fields` (object), `review_date` (string), `review_lead_days` (integer), `reviewer` (object), `additional_places` (list[object]), `type_id` (string), `change_note` (string)
 
 ## `update_saved_report_snippet` (write)
 
 Renames or re-describes a saved snippet the scope owns (its blocks do not change). Needs the layout-management permission.
+
+Toolset: `reports`
 
 Parameters: `snippet_id*` (string), `name` (string), `description` (string), `category` (string), `project_id` (string), `organization_id` (string)

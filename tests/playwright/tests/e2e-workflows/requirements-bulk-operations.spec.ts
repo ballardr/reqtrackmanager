@@ -34,7 +34,7 @@ test.describe("requirements list: bulk operations", () => {
 
     await test.step("add a second stage to move requirements into later", async () => {
       await page.getByRole("link", { name: "Project admin", exact: true }).click();
-      await selectProjectAdminGroup(page, "Workflows and phases");
+      await selectProjectAdminGroup(page, "Workflows and statuses");
       await page.getByRole("button", { name: "New stage", exact: true }).click();
       const stageDialog = page.getByRole("dialog", { name: "New stage" });
       await stageDialog.getByLabel("Name", { exact: true }).fill(stageName);
@@ -124,14 +124,13 @@ test.describe("requirements list: bulk operations", () => {
       // "scoping"-status stage on Alpha-1. Deleting with `reassign_to` moves both fixture requirements on it back to
       // Scoping first.
       await page.getByRole("link", { name: "Project admin", exact: true }).click();
-      await selectProjectAdminGroup(page, "Workflows and phases");
-      const deleteButtons = page.getByRole("button", { name: "Delete this stage" });
-      const targetDeleteButton = deleteButtons.last();
-      await targetDeleteButton.click();
+      await selectProjectAdminGroup(page, "Workflows and statuses");
+      await page.getByRole("button", { name: `Actions for ${stageName}` }).click();
+      await page.getByRole("menuitem", { name: "Delete this stage" }).click();
       const dialog = page.getByRole("dialog");
       await dialog.getByRole("combobox", { name: "Reassign existing items to" }).selectOption({ label: "Scoping" });
       await dialog.getByRole("button", { name: "Confirm delete" }).click();
-      await expect(page.getByRole("button", { name: "Delete this stage" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: `Actions for ${stageName}` })).toHaveCount(0);
     });
   });
 });

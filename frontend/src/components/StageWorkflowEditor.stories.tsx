@@ -18,7 +18,7 @@ const dialog = async () => within(await within(document.body).findByRole("dialog
 
 /** Opens the actions menu of the named phase and chooses one item (the menu is drawn in a popover outside the dialog). */
 async function chooseRowAction(d: Awaited<ReturnType<typeof dialog>>, phase: string, item: string) {
-  await userEvent.click(d.getByRole("button", { name: `Actions for phase ${phase}` }));
+  await userEvent.click(d.getByRole("button", { name: `Actions for status ${phase}` }));
   await userEvent.click(await within(document.body).findByRole("menuitem", { name: item }));
 }
 
@@ -28,10 +28,10 @@ export const CreatesAWorkflowWithOrderedPhases: Story = {
     const d = await dialog();
     await expect(d.getByRole("button", { name: "Save" })).toBeDisabled();
     await userEvent.type(d.getByRole("textbox", { name: /Workflow name/ }), "Outsourced work");
-    await userEvent.type(d.getByRole("textbox", { name: "Phase name 1" }), "Scoping");
-    await userEvent.click(d.getByRole("button", { name: "Add phase" }));
-    await userEvent.type(d.getByRole("textbox", { name: "Phase name 2" }), "Awarded");
-    await userEvent.selectOptions(d.getByRole("combobox", { name: "Kind 2" }), "Locked");
+    await userEvent.type(d.getByRole("textbox", { name: "Status name 1" }), "Scoping");
+    await userEvent.click(d.getByRole("button", { name: "Add status" }));
+    await userEvent.type(d.getByRole("textbox", { name: "Status name 2" }), "Awarded");
+    await userEvent.selectOptions(d.getByRole("combobox", { name: "Status type 2" }), "Locked");
     await userEvent.click(d.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(args.onSave).toHaveBeenCalled());
     await expect(args.onSave).toHaveBeenCalledWith({
@@ -66,7 +66,7 @@ export const EditingKeepsPhaseIdsAndOrder: Story = {
 export const KeepsAtLeastOnePhase: Story = {
   play: async () => {
     const d = await dialog();
-    await userEvent.click(d.getByRole("button", { name: "Actions for phase 1" }));
+    await userEvent.click(d.getByRole("button", { name: "Actions for status 1" }));
     await expect(await within(document.body).findByRole("menuitem", { name: "Remove" })).toBeDisabled();
     await expect(within(document.body).queryByRole("menuitem", { name: "Move up" })).not.toBeInTheDocument();
     await expect(within(document.body).queryByRole("menuitem", { name: "Move down" })).not.toBeInTheDocument();
@@ -78,12 +78,12 @@ export const ShowsOneAlignedLinePerPhase: Story = {
   args: { workflow: buildStageWorkflow() },
   play: async () => {
     const d = await dialog();
-    const group = d.getByRole("group", { name: "Phases" });
-    const first = within(group).getByRole("textbox", { name: "Phase name 1" }).getBoundingClientRect();
-    const firstKind = within(group).getByRole("combobox", { name: "Kind 1" }).getBoundingClientRect();
+    const group = d.getByRole("group", { name: "Statuses" });
+    const first = within(group).getByRole("textbox", { name: "Status name 1" }).getBoundingClientRect();
+    const firstKind = within(group).getByRole("combobox", { name: "Status type 1" }).getBoundingClientRect();
     for (let n = 1; n <= 5; n += 1) {
-      const name = within(group).getByRole("textbox", { name: `Phase name ${n}` }).getBoundingClientRect();
-      const kind = within(group).getByRole("combobox", { name: `Kind ${n}` }).getBoundingClientRect();
+      const name = within(group).getByRole("textbox", { name: `Status name ${n}` }).getBoundingClientRect();
+      const kind = within(group).getByRole("combobox", { name: `Status type ${n}` }).getBoundingClientRect();
       // Same column edges in every row, and name and kind share a line (their centres are within a pixel).
       await expect(Math.abs(name.left - first.left)).toBeLessThan(1);
       await expect(Math.abs(kind.left - firstKind.left)).toBeLessThan(1);
@@ -98,12 +98,12 @@ export const ShowsOneAlignedLinePerPhase: Story = {
 export const ManyPhasesStayOnePerLine: Story = {
   args: {
     workflow: buildStageWorkflow({
-      phases: Array.from({ length: 14 }, (_, i) => ({ id: `p${i}`, name: `Phase number ${i + 1}`, kind: "open" as const, sort_order: i })),
+      phases: Array.from({ length: 14 }, (_, i) => ({ id: `p${i}`, name: `Status number ${i + 1}`, kind: "open" as const, sort_order: i })),
     }),
   },
   play: async () => {
     const d = await dialog();
-    await expect(d.getAllByRole("combobox", { name: /^Kind / })).toHaveLength(14);
+    await expect(d.getAllByRole("combobox", { name: /^Status type / })).toHaveLength(14);
     await expect(d.getByRole("button", { name: "Save" })).toBeVisible();
   },
 };
@@ -114,14 +114,14 @@ export const FitsANarrowScreen: Story = {
   parameters: { viewport: { defaultViewport: "mobile1" } },
   play: async () => {
     const d = await dialog();
-    const group = d.getByRole("group", { name: "Phases" });
+    const group = d.getByRole("group", { name: "Statuses" });
     await expect(group.scrollWidth).toBeLessThanOrEqual(group.clientWidth + 1);
   },
 };
 
 /** A save error from the server (a phase in use cannot be removed) is shown in the dialog header. */
 export const ShowsAServerError: Story = {
-  args: { workflow: buildStageWorkflow(), error: "The phase 'Approved' is in use by a stage and cannot be removed." },
+  args: { workflow: buildStageWorkflow(), error: "The status 'Approved' is in use by a stage and cannot be removed." },
   play: async () => {
     const d = await dialog();
     await expect(d.getByText(/is in use by a stage/)).toBeInTheDocument();

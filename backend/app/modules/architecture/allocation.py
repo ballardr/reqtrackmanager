@@ -172,6 +172,7 @@ def _placed_in(db: Session, project: Project, element_ids: set[uuid.UUID]) -> di
     found: dict[uuid.UUID, dict[uuid.UUID, list[datetime]]] = {}
     if not element_ids:
         return found
+    # query-order-ok: the placement times of one component are only compared by their minimum
     for element_id, component_id, created_at in db.execute(
         select(ArtefactPlacement.artefact_id, ArtefactPlacement.component_id, ArtefactPlacement.created_at).where(
             ArtefactPlacement.project_id == project.id, ArtefactPlacement.artefact_type == ELEMENT_ARTEFACT_TYPE,
@@ -187,6 +188,7 @@ def _linked(db: Session, requirement_ids: set[uuid.UUID], element_ids: set[uuid.
     found: dict[tuple[uuid.UUID, uuid.UUID], ArtefactLink] = {}
     if not requirement_ids or not element_ids:
         return found
+    # query-order-ok: callers read only the keys of the result
     for link in db.scalars(
         select(ArtefactLink).where(
             ((ArtefactLink.source_type == REQUIREMENT_TYPE) & ArtefactLink.source_id.in_(requirement_ids)
@@ -223,6 +225,7 @@ def _candidates(
     )
     if requirement_id is not None:
         query = query.where(Requirement.id == requirement_id)
+    # query-order-ok: `_pairs_out` sorts the pairs by requirement then element code
     pairs = [(rid, eid) for rid, component_id in db.execute(query).tuples() for eid in by_component[component_id]]
     return pairs, placed
 
@@ -305,7 +308,7 @@ def allocated(
         query = query.where(ArtefactLink.source_id == requirement_id)
     if element_id is not None:
         query = query.where(ArtefactLink.target_id == element_id)
-    links = list(db.scalars(query))
+    links = list(db.scalars(query.order_by(ArtefactLink.created_at, ArtefactLink.id)))
     if not links:
         return []
     allowed = visible_element_ids(db, viewer, {link.target_id for link in links})

@@ -27,12 +27,13 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.lookup_cache import RequestCached
 from app.models.base import TimestampMixin, UUIDPKMixin
 
 SOURCE_NAME_MAX_LENGTH = 200
 
 
-class ManagedGrant(UUIDPKMixin, TimestampMixin, Base):
+class ManagedGrant(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """One group presence or group role a requirement holds in a project.
 
     Attributes:
@@ -68,7 +69,7 @@ class ManagedGrant(UUIDPKMixin, TimestampMixin, Base):
     preexisting: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
-class ManagedProjectGroup(UUIDPKMixin, TimestampMixin, Base):
+class ManagedProjectGroup(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """The project group a requirement uses in a project.
 
     Attributes:

@@ -9,7 +9,9 @@
  * remove and edit are opt-in through callbacks; edit only on the current user's own comments. `renderMeta` adds a
  * caller line under a comment's header; `onPost` may resolve to nothing when the caller reloads its own list.
  *
- * It is one `DetailCard` ("Comments"); each comment is a flat row (`.comment-row`), because cards never nest.
+ * It is one `DetailCard` ("Comments"); each comment is a flat row (`.comment-row`), because cards never nest. A host that
+ * already is a card (the diagram editors' Selection card, whose Comments tab shows the thread) passes `bare` and receives
+ * the same rows with no card around them.
  */
 import { Paperclip, Pencil } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -44,6 +46,7 @@ export function ArtefactCommentsSection<T extends ArtefactComment>({
   onEdit,
   currentUserId,
   renderMeta,
+  bare = false,
 }: {
   comments: T[];
   onPost: (body: string) => Promise<T | void>;
@@ -53,6 +56,8 @@ export function ArtefactCommentsSection<T extends ArtefactComment>({
   currentUserId?: string;
   /** Extra content under each comment's header (chips, actions); nothing by default. */
   renderMeta?: (comment: T) => ReactNode;
+  /** Draws the rows without their own `DetailCard`, for a host that is a card already. */
+  bare?: boolean;
 }) {
   const [newComment, setNewComment] = useState("");
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
@@ -93,8 +98,8 @@ export function ArtefactCommentsSection<T extends ArtefactComment>({
     }
   }
 
-  return (
-    <DetailCard heading="Comments">
+  const content = (
+    <>
       {comments.length === 0 && <p className="text-muted" style={{ margin: 0 }}>No comments yet.</p>}
       {comments.map((c) => {
         const isEditing = editingId === c.id;
@@ -141,7 +146,7 @@ export function ArtefactCommentsSection<T extends ArtefactComment>({
                   </div>
                 )}
                 {onEdit && currentUserId === c.author_id && (
-                  <button className="btn" title="Edit comment" aria-label="Edit comment" onClick={() => startEdit(c)}>
+                  <button className="btn" style={{ alignSelf: "flex-start" }} title="Edit comment" aria-label="Edit comment" onClick={() => startEdit(c)}>
                     <Pencil />
                   </button>
                 )}
@@ -180,8 +185,9 @@ export function ArtefactCommentsSection<T extends ArtefactComment>({
           </div>
         )}
       </div>
-    </DetailCard>
+    </>
   );
+  return bare ? <div className="stack">{content}</div> : <DetailCard heading="Comments">{content}</DetailCard>;
 }
 
 withDetailRank(ArtefactCommentsSection, "discussion");

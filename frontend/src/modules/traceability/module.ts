@@ -68,6 +68,12 @@ function inCard(key: string, title: string, panel: ReactNode): ReactNode {
   return createElement(CollapsibleSection, { sectionKey: key, title, collapsible: false, children: panel });
 }
 
+/** A card with no heading, for a section whose panel opens a record page: that page's back link names the list, and a
+ * heading with the same words above it would repeat it. */
+function inCardWithoutHeading(panel: ReactNode): ReactNode {
+  return createElement("div", { className: "card" }, panel);
+}
+
 export const moduleDefinition: TierAModuleDefinition = {
   key: "traceability",
   artefactPaths: {
@@ -111,7 +117,7 @@ export const moduleDefinition: TierAModuleDefinition = {
       label: "Profiles",
       group: GOVERNANCE_ADMIN_GROUP,
       delegates: { permission: "manage_org_governance" },
-      render: ({ orgId }) => inCard("governance-profiles", "Profiles", createElement(OrgProfilesPanel, { orgId })),
+      render: ({ orgId }) => inCardWithoutHeading(createElement(OrgProfilesPanel, { orgId })),
     },
     {
       key: "governance-project-policies",
@@ -159,7 +165,7 @@ export const moduleDefinition: TierAModuleDefinition = {
       key: "governance-own-profiles",
       label: "Own profiles",
       group: GOVERNANCE_ADMIN_GROUP,
-      render: ({ projectId }) => inCard("governance-own-profiles", "Own profiles", createElement(ProjectOwnProfilesPanel, { projectId })),
+      render: ({ projectId }) => inCardWithoutHeading(createElement(ProjectOwnProfilesPanel, { projectId })),
     },
     {
       key: "governance-approval",

@@ -52,6 +52,7 @@ from app.modules.stakeholders._engagement_shared import ENGAGEMENT_MANAGE_PERMIS
 from app.modules.stakeholders._need_shared import NEED_MANAGE_PERMISSION
 from app.modules.stakeholders._shared import PERSONA_MANAGE_PERMISSION
 from app.modules.stakeholders._stakeholder_shared import STAKEHOLDER_MANAGE_PERMISSION
+from app.modules.stakeholders.configuration import CONFIGURATION_SECTIONS
 from app.modules.stakeholders.demand import engagement_parties, persona_parties, stakeholder_parties
 from app.modules.stakeholders.engagements import (
     ENGAGEMENT_ARTEFACT_TYPE,
@@ -1047,5 +1048,21 @@ MODULE_DEFINITION = ModuleDefinition(
     principal_references=_principal_references(),
     reports=REPORT_DEFINITIONS,
     mcp_guidance=_MCP_GUIDANCE,
+    configuration_sections=CONFIGURATION_SECTIONS,
+    mcp_id_sources={
+        "need_id": "list_stakeholder_needs",
+        "group_id": "list_stakeholder_groups",
+        "finding_id": "list_research_findings",
+        "prompt_id": "list_engagement_prompts",
+        "holder_id": "list_need_holders",
+        "requirement_id": "list_requirements",
+        "target_id": "list_relationship_targets",
+        "add_engagement_outcome.target_id": "get_record_by_code",
+        "add_finding_outcome.target_id": "get_record_by_code",
+        "remove_engagement_outcome.link_id": "list_engagement_outcomes",
+        "remove_finding_outcome.link_id": "list_finding_outcomes",
+        "remove_persona_relationship.link_id": "list_persona_relationships",
+        "remove_stakeholder_relationship.link_id": "list_stakeholder_relationships",
+    },
     mcp_tools=_build_mcp_tools(),
 )

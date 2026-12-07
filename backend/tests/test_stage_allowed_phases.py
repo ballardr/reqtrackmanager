@@ -64,7 +64,7 @@ def test_a_stage_cannot_move_to_the_review_phase_when_review_is_off(client, admi
     stage = _stages(client, token, pid)[0]
     unavailable = stage["unavailable_phases"]
     assert _phase_names(client, token, pid, stage, {u["phase_id"] for u in unavailable}) == {"Review"}
-    assert unavailable[0]["reason"] == "Review phases are turned off in this project."
+    assert unavailable[0]["reason"] == "Review statuses are turned off in this project."
 
 
 def test_a_stage_and_a_track_are_resolved_separately(client, admin_token):

@@ -286,7 +286,10 @@ def delete_folder(db: Session, owner: ElementOwner, actor: User, folder_id: uuid
         RuleError: 404 if absent, 400 if a sub-folder's name is already used in the parent.
     """
     folder = get_folder(db, owner, folder_id, lock=True)
-    subfolders = list(db.scalars(select(ArchitectureFolder).where(ArchitectureFolder.parent_id == folder.id)))
+    subfolders = list(db.scalars(
+        select(ArchitectureFolder).where(ArchitectureFolder.parent_id == folder.id)
+        .order_by(ArchitectureFolder.name, ArchitectureFolder.id)
+    ))
     for child in subfolders:
         if _siblings_use(db, owner, folder.kind, folder.parent_id, child.name, folder.id):
             raise RuleError(

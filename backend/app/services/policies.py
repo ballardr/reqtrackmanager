@@ -219,7 +219,7 @@ def get_version(db: Session, row: PolicyDocument, number: int) -> PolicyDocument
     Raises:
         HTTPException: 404 when the version does not exist.
     """
-    version = db.scalars(select(PolicyDocumentVersion).where(
+    version = db.scalars(select(PolicyDocumentVersion).where(  # query-order-ok: unique key (policy, version)
         PolicyDocumentVersion.policy_id == row.id, PolicyDocumentVersion.version == number,
     )).first()
     if version is None:
@@ -231,6 +231,7 @@ def current_versions(db: Session, rows: list[PolicyDocument]) -> dict[uuid.UUID,
     """The latest published version of each policy that has one, read in one query."""
     if not rows:
         return {}
+    # query-order-ok: picks versions into a dict keyed by policy
     found = db.scalars(select(PolicyDocumentVersion).where(PolicyDocumentVersion.policy_id.in_([r.id for r in rows])))
     latest: dict[uuid.UUID, PolicyDocumentVersion] = {}
     wanted = {r.id: r.current_version for r in rows}

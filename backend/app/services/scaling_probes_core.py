@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.modules.registry import ScalingProbe
+from app.modules.registry import ScalingProbe, WriteCeilings, WriteStep
 
 
 def _component_and_category(api: Any, project_id: str) -> tuple[str, str]:
@@ -80,8 +80,24 @@ def _create_change_requests(api: Any, project_id: str, start: int, count: int) -
     ]
 
 
+def _action_edit(api: Any, record: str) -> dict[str, Any]:
+    """The body of an action edit: a new title, keeping the action's type."""
+    return {"title": "Changed", "action_type_id": api.get(record)["action_type_id"]}
+
+
 CORE_SCALING_PROBES: dict[str, ScalingProbe] = {
-    "requirement": ScalingProbe(list_path="requirements", create=_create_requirements),
-    "requirement_action": ScalingProbe(list_path="actions", create=_create_actions),
-    "change_request": ScalingProbe(list_path="change-requests", create=_create_change_requests),
+    "requirement": ScalingProbe(
+        list_path="requirements", create=_create_requirements,
+        writes=WriteCeilings(create=58, tags=39, steps=(WriteStep("approve", 64), WriteStep("complete", 21))),
+    ),
+    "requirement_action": ScalingProbe(
+        list_path="actions", create=_create_actions,
+        writes=WriteCeilings(create=26, tags=38, steps=(WriteStep("", 21, _action_edit, method="PATCH"),)),
+    ),
+    "change_request": ScalingProbe(
+        list_path="change-requests", create=_create_change_requests,
+        writes=WriteCeilings(create=33, tags=39, steps=(
+            WriteStep("submit", 50), WriteStep("decide", 91, {"approve": True, "comment": "Write guard"}),
+        )),
+    ),
 }

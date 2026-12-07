@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 
 import { expect, type APIRequestContext, type Page, test } from "@playwright/test";
 
-import { deleteOrgOnCleanup, installCleanupHook, loginAs, PASSWORD, searchReportSetup, selectProjectAdminGroup } from "./helpers";
+import { deleteOrgOnCleanup, installCleanupHook, loginAs, PASSWORD, searchReportSetup, selectProjectAdminGroup, withFilters } from "./helpers";
 
 const API = "http://localhost:8000/api/v1";
 
@@ -82,7 +82,7 @@ test.describe("Report setup list", () => {
 
     await test.step("the type filter narrows to packs", async () => {
       await page.getByRole("textbox", { name: "Search reports" }).fill(suffix);
-      await page.getByLabel("Type").first().selectOption("Packs");
+      await withFilters(page, () => page.getByLabel("Type", { exact: true }).first().selectOption("Packs"));
       const grid = page.getByRole("treegrid", { name: "Reports, packs and tables" });
       await expect(grid.getByRole("button", { name: new RegExp(`^${names.pack}`) })).toBeVisible();
       await expect(grid.getByRole("button", { name: new RegExp(`^${names.doc}`) })).toHaveCount(0);

@@ -61,7 +61,7 @@ def _days(offset: int) -> str:
 def test_the_phase_schedule_is_a_reviewable_type(client, admin_token):
     _, project, token = _world(client, admin_token, "Phase Review Listed Org")
     entry = _entry(_policy(client, token, project["id"]), TYPE)
-    assert entry["label"] == "Stage phase"
+    assert entry["label"] == "Stage status"
 
 
 def test_the_policy_lead_overrides_the_projects_phase_lead(client, admin_token):

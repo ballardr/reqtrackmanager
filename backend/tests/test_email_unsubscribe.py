@@ -28,7 +28,7 @@ def _digest_mode(user_id: str) -> DigestMode:
 def _audit_events(action: str) -> list[AuditEvent]:
     db = SessionLocal()
     try:
-        return list(db.scalars(select(AuditEvent).where(AuditEvent.action == action)))
+        return list(db.scalars(select(AuditEvent).where(AuditEvent.action == action).order_by(AuditEvent.created_at, AuditEvent.id)))
     finally:
         db.close()
 

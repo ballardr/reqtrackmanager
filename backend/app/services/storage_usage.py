@@ -170,7 +170,7 @@ def note_upload(db: Session, organization_id: UUID, incoming_bytes: int) -> None
     organization.storage_warned = True
     from app.services.notifications import notify
 
-    admins = db.scalars(
+    admins = db.scalars(  # query-order-ok: each administrator is notified independently
         select(User).join(UserOrgRole, UserOrgRole.user_id == User.id).where(
             UserOrgRole.organization_id == organization_id, UserOrgRole.role == OrgRole.ORG_ADMIN,
             User.is_active.is_(True), User.is_archived.is_(False),

@@ -77,7 +77,7 @@ def resolve_project_layouts(db: Session, project: Project) -> list[ScopedLayout]
         left out.
     """
     chain = get_project_chain_ids(db, project.id)  # the project itself first, then its parent ... the root
-    rows = list(db.scalars(
+    rows = list(db.scalars(  # query-order-ok: sorted below
         select(ReportLayout).where(
             ReportLayout.organization_id == project.organization_id,
             (ReportLayout.project_id.in_(chain)) | (ReportLayout.project_id.is_(None)),

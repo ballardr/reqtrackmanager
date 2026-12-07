@@ -133,6 +133,7 @@ def _linked_targets(
             RequirementLinkTypeDefinition.organization_id == project.organization_id,
             (RequirementLinkTypeDefinition.project_id.is_(None)) | (RequirementLinkTypeDefinition.project_id == project.id),
         )
+        .order_by(ArtefactLink.source_id, ArtefactLink.id)
     ).all():
         out[source_id].append((target_type, target_id, link_id))
     return out

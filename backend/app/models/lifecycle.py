@@ -31,10 +31,11 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.lookup_cache import RequestCached
 from app.models.base import TimestampMixin, UUIDPKMixin
 
 
-class ProjectLifecycleSetting(UUIDPKMixin, TimestampMixin, Base):
+class ProjectLifecycleSetting(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """The optional states a project turned off for one record type.
 
     Attributes:
@@ -53,7 +54,7 @@ class ProjectLifecycleSetting(UUIDPKMixin, TimestampMixin, Base):
     disabled_states: Mapped[list[str]] = mapped_column(JSONB, default=list)
 
 
-class OrganizationLifecycleRequirement(UUIDPKMixin, TimestampMixin, Base):
+class OrganizationLifecycleRequirement(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A state an organisation requires every project to keep on.
 
     Attributes:
@@ -72,7 +73,7 @@ class OrganizationLifecycleRequirement(UUIDPKMixin, TimestampMixin, Base):
     state: Mapped[str] = mapped_column(String(64))
 
 
-class OrganizationLifecycleExemption(UUIDPKMixin, TimestampMixin, Base):
+class OrganizationLifecycleExemption(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A project the organisation's required states of one type do not bind.
 
     Attributes:
@@ -95,7 +96,7 @@ class OrganizationLifecycleExemption(UUIDPKMixin, TimestampMixin, Base):
     include_children: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
-class ProjectLifecycleSkipSetting(UUIDPKMixin, TimestampMixin, Base):
+class ProjectLifecycleSkipSetting(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """Whether a project allows a record to be moved past steps of its path.
 
     Attributes:
@@ -112,7 +113,7 @@ class ProjectLifecycleSkipSetting(UUIDPKMixin, TimestampMixin, Base):
     allowed: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
-class OrganizationLifecycleSkipPolicy(UUIDPKMixin, TimestampMixin, Base):
+class OrganizationLifecycleSkipPolicy(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """The organisation's rule on skipping steps.
 
     Attributes:
@@ -129,7 +130,7 @@ class OrganizationLifecycleSkipPolicy(UUIDPKMixin, TimestampMixin, Base):
     forbidden: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
-class OrganizationLifecycleSkipExemption(UUIDPKMixin, TimestampMixin, Base):
+class OrganizationLifecycleSkipExemption(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A project the organisation's ban on skipping steps does not bind.
 
     Attributes:
@@ -150,7 +151,7 @@ class OrganizationLifecycleSkipExemption(UUIDPKMixin, TimestampMixin, Base):
     include_children: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
-class ProjectApprovalSeparationSetting(UUIDPKMixin, TimestampMixin, Base):
+class ProjectApprovalSeparationSetting(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A project's own choice on whether the creator of a record may approve it, for one record type.
 
     Attributes:
@@ -170,7 +171,7 @@ class ProjectApprovalSeparationSetting(UUIDPKMixin, TimestampMixin, Base):
     separate_approver: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
-class OrganizationApprovalSeparationRequirement(UUIDPKMixin, TimestampMixin, Base):
+class OrganizationApprovalSeparationRequirement(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """An organisation's rule that a separate approver is required for one record type in every project.
 
     Attributes:
@@ -191,7 +192,7 @@ class OrganizationApprovalSeparationRequirement(UUIDPKMixin, TimestampMixin, Bas
     artefact_type: Mapped[str] = mapped_column(String(64))
 
 
-class OrganizationApprovalSeparationExemption(UUIDPKMixin, TimestampMixin, Base):
+class OrganizationApprovalSeparationExemption(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A project the organisation's requirement of a separate approver does not bind.
 
     Attributes:

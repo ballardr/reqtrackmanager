@@ -517,6 +517,18 @@ def leader_out(leader: ArchitectureNoteLeader) -> LeaderOut:
     )
 
 
+def leader_in(leader: ArchitectureNoteLeader) -> LeaderIn:
+    """A stored leader as a request keeps it (its id, target and look unchanged)."""
+    return LeaderIn(
+        id=leader.id, kind=LeaderKind(leader.kind), element_id=leader.element_id, connection_id=leader.connection_id,
+        state_id=leader.state_id, transition_id=leader.transition_id, x=leader.x, y=leader.y,
+        start_point=AttachPoint(leader.start_point) if leader.start_point else None,
+        points=[WaypointIn(x=p["x"], y=p["y"]) for p in leader.points],
+        line_shape=LineShape(leader.line_shape) if leader.line_shape else None,
+        start_style=LineEnd(leader.start_style), end_style=LineEnd(leader.end_style),
+    )
+
+
 def note_out(note: ArchitectureDiagramNote, leaders: Sequence[ArchitectureNoteLeader] = ()) -> NoteOut:
     """A stored note with its leaders (read them with `leaders_of`) as the view gives it."""
     return NoteOut(
@@ -784,6 +796,68 @@ def remove_placement(
     diagram.version += 1
     db.flush()
     _audit(db, diagram.id, "layout_saved", actor, project_id, placements_removed=1, anchors_changed=len(anchors))
+    return diagram
+
+
+def set_connection_route(
+    db: Session, project: Any, actor: User, diagram_id: uuid.UUID, version: int, connection: ArchitectureConnection,
+    *, source_point: AttachPoint | None, target_point: AttachPoint | None, points: Sequence[WaypointIn],
+    line_shape: LineShape | None,
+) -> ArchitectureDiagram:
+    """Sets one connection's own route on the diagram (ends in connection order, vertices from its source to its target),
+    or removes it when nothing is fixed. Other anchors are untouched. The caller commits.
+
+    Raises:
+        RuleError: 404 if absent, 409 on a stale version, 400 when an end of the connection is not placed.
+    """
+    diagram = get_diagram(db, project.id, diagram_id, lock=True)
+    _check_version(diagram, version)
+    placed = {p.element_id for p in placements_of(db, diagram.id)}
+    wanted = [
+        AnchorIn(
+            source_element_id=a.source_element_id, target_element_id=a.target_element_id, connection_id=a.connection_id,
+            source_point=AttachPoint(a.source_point) if a.source_point else None,
+            target_point=AttachPoint(a.target_point) if a.target_point else None,
+            points=[WaypointIn(x=p["x"], y=p["y"]) for p in a.points],
+            line_shape=LineShape(a.line_shape) if a.line_shape else None,
+        )
+        for a in anchors_of(db, diagram.id) if a.connection_id != connection.id
+    ]
+    if source_point or target_point or points or line_shape:
+        wanted.append(AnchorIn(
+            source_element_id=connection.source_element_id, target_element_id=connection.target_element_id,
+            connection_id=connection.id, source_point=source_point, target_point=target_point, points=list(points),
+            line_shape=line_shape,
+        ))
+    _check_anchors(db, project.id, wanted, placed)
+    changed = _sync_anchors(db, diagram.id, wanted, placed)
+    if changed:
+        diagram.version += 1
+        db.flush()
+        _audit(db, diagram.id, "layout_saved", actor, project.id, anchors_changed=changed)
+    return diagram
+
+
+def save_notes(
+    db: Session, project: Any, actor: User, diagram_id: uuid.UUID, version: int, notes: Sequence[NoteIn],
+) -> ArchitectureDiagram:
+    """Replaces the diagram's notes with the whole list given (a note left out is deleted, one without an id is created),
+    leaving placements, anchors and boundary boxes alone. The caller commits.
+
+    Raises:
+        RuleError: 404 if absent, 409 on a stale version, 400 for a leader the rules refuse.
+    """
+    diagram = get_diagram(db, project.id, diagram_id, lock=True)
+    _check_version(diagram, version)
+    placed = {p.element_id for p in placements_of(db, diagram.id)}
+    changed = sync_notes(
+        db, notes, notes_of(db, diagram.id), lambda: ArchitectureDiagramNote(id=uuid.uuid4(), diagram_id=diagram.id),
+        lambda wanted, stored: _check_leaders(db, project.id, wanted, stored, placed),
+    )
+    if changed:
+        diagram.version += 1
+        db.flush()
+        _audit(db, diagram.id, "layout_saved", actor, project.id, notes_changed=changed)
     return diagram
 
 

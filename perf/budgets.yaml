@@ -69,6 +69,7 @@ rules:
   - {match: "GET /projects/{id}/requirements/{id}", class: interactive}
   - {match: "POST /projects/{id}/requirements", class: interactive}
   - {match: "PUT /projects/{id}/requirements", class: interactive}
+  - {match: "(write step)", class: interactive}
   - {match: "GET ", class: interactive}
   - {match: "POST ", class: interactive}
 

@@ -410,7 +410,7 @@ def convert_record_to_project(db: Session, artefact_type: str, artefact_id: uuid
     Returns:
         How many references were converted.
     """
-    rows = list(db.scalars(select(ExternalReference).where(
+    rows = list(db.scalars(select(ExternalReference).where(  # query-order-ok: each reference is converted independently
         ExternalReference.artefact_type == artefact_type, ExternalReference.artefact_id == artefact_id,
         ExternalReference.org_system_id.is_not(None),
     )))

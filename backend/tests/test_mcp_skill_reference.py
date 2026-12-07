@@ -28,7 +28,9 @@ def test_module_tools_reference_is_up_to_date():
 
 def test_every_module_tool_is_in_the_reference():
     reference = gen.REFERENCE_PATH.read_text()
-    missing = [t.name for t in build_mcp_tool_manifest() if f"`{t.name}`" not in reference]
+    from app.services.mcp_core_tools import build_core_mcp_tool_manifest
+
+    missing = [t.name for t in [*build_core_mcp_tool_manifest(), *build_mcp_tool_manifest()] if f"`{t.name}`" not in reference]
     assert not missing, f"module tools missing from the skill reference: {missing}"
 
 

@@ -25,10 +25,11 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.lookup_cache import RequestCached
 from app.models.base import TimestampMixin, UUIDPKMixin
 
 
-class OrganizationCodePrefix(UUIDPKMixin, TimestampMixin, Base):
+class OrganizationCodePrefix(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """One organisation-level record code prefix override.
 
     Attributes:
@@ -49,7 +50,7 @@ class OrganizationCodePrefix(UUIDPKMixin, TimestampMixin, Base):
     prefix: Mapped[str] = mapped_column(String(5))
 
 
-class ProjectCodePrefix(UUIDPKMixin, TimestampMixin, Base):
+class ProjectCodePrefix(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """One project-level record code prefix override.
 
     Attributes:

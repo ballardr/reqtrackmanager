@@ -134,7 +134,7 @@ def _events(record_id: str, action: str) -> list[AuditEvent]:
     db = SessionLocal()
     try:
         return list(db.scalars(
-            select(AuditEvent).where(AuditEvent.entity_id == record_id, AuditEvent.action == action)
+            select(AuditEvent).where(AuditEvent.entity_id == record_id, AuditEvent.action == action).order_by(AuditEvent.created_at, AuditEvent.id)
         ))
     finally:
         db.close()

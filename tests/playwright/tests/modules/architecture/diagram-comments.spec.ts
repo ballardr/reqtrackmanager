@@ -116,9 +116,10 @@ test.describe("System Architecture: diagram comments", () => {
       await expect(page.getByRole("button", { name: /comment thread/i })).toHaveCount(0);
     });
 
-    await test.step("the Comments tab lists the thread, and the element's page lists it too", async () => {
+    await test.step("the Selection card's Comments tab lists the thread, and the element's page lists it too", async () => {
       await page.keyboard.press("Escape");
-      await page.getByRole("tab", { name: "Comments" }).click();
+      await expect(page.getByRole("tab", { name: "Comments", exact: true })).toHaveCount(0);
+      await page.getByRole("tab", { name: /^Comments/ }).click();
       await expect(page.getByText("Does this box need a retry path?")).toBeVisible();
       await expect(page.getByText("Pinned", { exact: true }).first()).toBeVisible();
       await page.goto(`/projects/${project.id}/modules/architecture/elements/${gatewayId}`);
@@ -157,9 +158,13 @@ test.describe("System Architecture: diagram comments", () => {
 
     await test.step("an ordinary comment from the Comments tab is pinned to the drawing afterwards", async () => {
       await page.getByRole("button", { name: "Comment", exact: true }).click(); // comment mode off
-      await page.getByRole("tab", { name: "Comments" }).click();
+      await page.getByRole("tab", { name: /^Comments/ }).click();
       await page.getByRole("textbox", { name: "Add a comment" }).fill("Write this up in the design");
       await page.getByRole("button", { name: "Add comment" }).click();
+      await expect(page.getByText("Write this up in the design")).toBeVisible();
+      await expect(page.getByRole("tab", { name: "Comments (2)" })).toBeVisible();
+      await page.reload();
+      await page.getByRole("tab", { name: /^Comments/ }).click();
       await expect(page.getByText("Write this up in the design")).toBeVisible();
       await page.getByRole("button", { name: "Pin to diagram" }).click();
       await expect(page.getByRole("button", { name: "Comment", exact: true })).toHaveAttribute("aria-pressed", "true");
@@ -167,6 +172,12 @@ test.describe("System Architecture: diagram comments", () => {
       const area = await pane.boundingBox();
       await page.mouse.click(area!.x + 80, area!.y + area!.height - 60);
       await expect(marker(page, 1)).toHaveCount(2);
+    });
+
+    await test.step("the retired page tab's address opens the Drawing tab", async () => {
+      await page.goto(`/projects/${project.id}/modules/architecture/diagrams/${diagram.id}?tab=comments`);
+      await expect(page.getByRole("tab", { name: "Drawing", exact: true })).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByRole("tab", { name: "Comments", exact: true })).toHaveCount(0);
     });
   });
 });

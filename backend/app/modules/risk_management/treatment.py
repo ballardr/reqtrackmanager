@@ -190,7 +190,7 @@ def effective_treatment_counts(db: Session, risk_ids: list[uuid.UUID]) -> dict[u
     """
     if not risk_ids:
         return {}
-    rows = db.execute(
+    rows = db.execute(  # query-order-ok: only counted per risk
         select(RiskTreatmentAssessment.risk_id, ArtefactLink)
         .join(ArtefactLink, ArtefactLink.id == RiskTreatmentAssessment.link_id)
         .where(

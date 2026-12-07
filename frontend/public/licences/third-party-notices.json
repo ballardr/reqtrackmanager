@@ -3243,6 +3243,38 @@
   },
   {
    "components": [
+    "frontend"
+   ],
+   "direct": true,
+   "ecosystem": "npm",
+   "licence": "MIT",
+   "licence_source": "metadata",
+   "link": "https://www.npmjs.com/package/@dagrejs/dagre/v/3.1.4",
+   "name": "@dagrejs/dagre",
+   "review": "none",
+   "texts": [
+    "6a349742a6cb"
+   ],
+   "version": "3.1.4"
+  },
+  {
+   "components": [
+    "frontend"
+   ],
+   "direct": false,
+   "ecosystem": "npm",
+   "licence": "MIT",
+   "licence_source": "metadata",
+   "link": "https://www.npmjs.com/package/@dagrejs/graphlib/v/4.0.8",
+   "name": "@dagrejs/graphlib",
+   "review": "none",
+   "texts": [
+    "6a349742a6cb"
+   ],
+   "version": "4.0.8"
+  },
+  {
+   "components": [
     "docs"
    ],
    "direct": false,
@@ -12388,37 +12420,21 @@
   },
   {
    "components": [
-    "docs"
-   ],
-   "direct": false,
-   "ecosystem": "npm",
-   "licence": "(MPL-2.0 OR Apache-2.0)",
-   "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/dompurify/v/3.4.17",
-   "name": "dompurify",
-   "review": "none",
-   "texts": [
-    "cfc7749b96f6",
-    "fab3dd6bdab2"
-   ],
-   "version": "3.4.17"
-  },
-  {
-   "components": [
+    "docs",
     "frontend"
    ],
    "direct": true,
    "ecosystem": "npm",
    "licence": "(MPL-2.0 OR Apache-2.0)",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/dompurify/v/3.4.18",
+   "link": "https://www.npmjs.com/package/dompurify/v/3.5.1",
    "name": "dompurify",
    "review": "none",
    "texts": [
     "cfc7749b96f6",
     "fab3dd6bdab2"
    ],
-   "version": "3.4.18"
+   "version": "3.5.1"
   },
   {
    "components": [
@@ -15789,13 +15805,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/katex/v/0.18.11",
+   "link": "https://www.npmjs.com/package/katex/v/0.19.1",
    "name": "katex",
    "review": "none",
    "texts": [
     "766ccc1f306c"
    ],
-   "version": "0.18.11"
+   "version": "0.19.1"
   },
   {
    "components": [
@@ -24817,7 +24833,7 @@
    "ecosystem": "python",
    "licence": "Apache-2.0 OR BSD-3-Clause",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/cryptography/51.0.0/",
+   "link": "https://pypi.org/project/cryptography/51.0.1/",
    "name": "cryptography",
    "review": "none",
    "texts": [
@@ -24825,7 +24841,7 @@
     "602c4c7482de",
     "aac73b3148f6"
    ],
-   "version": "51.0.0"
+   "version": "51.0.1"
   },
   {
    "components": [
@@ -24851,13 +24867,13 @@
    "ecosystem": "python",
    "licence": "Apache-2.0",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/cyclopts/5.6.0/",
+   "link": "https://pypi.org/project/cyclopts/5.7.3/",
    "name": "cyclopts",
    "review": "none",
    "texts": [
     "f14b20048c12"
    ],
-   "version": "5.6.0"
+   "version": "5.7.3"
   },
   {
    "components": [
@@ -25111,13 +25127,13 @@
    "ecosystem": "python",
    "licence": "BSD-3-Clause",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/httpcore2/2.17.0/",
+   "link": "https://pypi.org/project/httpcore2/2.18.0/",
    "name": "httpcore2",
    "review": "none",
    "texts": [
     "c4df125c807b"
    ],
-   "version": "2.17.0"
+   "version": "2.18.0"
   },
   {
    "components": [
@@ -25193,13 +25209,13 @@
    "ecosystem": "python",
    "licence": "BSD-3-Clause",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/httpx2/2.17.0/",
+   "link": "https://pypi.org/project/httpx2/2.18.0/",
    "name": "httpx2",
    "review": "none",
    "texts": [
     "7e7d6dbaf7fe"
    ],
-   "version": "2.17.0"
+   "version": "2.18.0"
   },
   {
    "components": [
@@ -25210,13 +25226,13 @@
    "ecosystem": "python",
    "licence": "BSD-3-Clause",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/idna/3.20/",
+   "link": "https://pypi.org/project/idna/3.21/",
    "name": "idna",
    "review": "none",
    "texts": [
     "1a9a4f0e3d47"
    ],
-   "version": "3.20"
+   "version": "3.21"
   },
   {
    "components": [
@@ -25663,13 +25679,13 @@
    "ecosystem": "python",
    "licence": "Apache-2.0",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/opentelemetry-api/1.45.3/",
+   "link": "https://pypi.org/project/opentelemetry-api/1.46.1/",
    "name": "opentelemetry-api",
    "review": "none",
    "texts": [
     "c71d239df917"
    ],
-   "version": "1.45.3"
+   "version": "1.46.1"
   },
   {
    "components": [
@@ -25873,8 +25889,7 @@
   },
   {
    "components": [
-    "backend",
-    "mcp-server"
+    "backend"
    ],
    "direct": true,
    "ecosystem": "python",
@@ -25887,6 +25902,22 @@
     "eb355a753e02"
    ],
    "version": "2.16.3"
+  },
+  {
+   "components": [
+    "mcp-server"
+   ],
+   "direct": false,
+   "ecosystem": "python",
+   "licence": "MIT",
+   "licence_source": "metadata",
+   "link": "https://pypi.org/project/pydantic-settings/2.16.4/",
+   "name": "pydantic-settings",
+   "review": "none",
+   "texts": [
+    "eb355a753e02"
+   ],
+   "version": "2.16.4"
   },
   {
    "components": [
@@ -26697,13 +26728,13 @@
    "ecosystem": "python",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/uncalled-for/0.6.3/",
+   "link": "https://pypi.org/project/uncalled-for/0.6.4/",
    "name": "uncalled-for",
    "review": "none",
    "texts": [
     "62e55653f657"
    ],
-   "version": "0.6.3"
+   "version": "0.6.4"
   },
   {
    "components": [
@@ -26723,25 +26754,10 @@
   },
   {
    "components": [
-    "backend"
-   ],
-   "direct": true,
-   "ecosystem": "python",
-   "licence": "BSD-3-Clause",
-   "licence_source": "metadata",
-   "link": "https://pypi.org/project/uvicorn/0.30.6/",
-   "name": "uvicorn",
-   "review": "none",
-   "texts": [
-    "efe1acf3e62f"
-   ],
-   "version": "0.30.6"
-  },
-  {
-   "components": [
+    "backend",
     "mcp-server"
    ],
-   "direct": false,
+   "direct": true,
    "ecosystem": "python",
    "licence": "BSD-3-Clause",
    "licence_source": "metadata",
@@ -26946,6 +26962,23 @@
    "reason": "Permissive (dual-licensed BSD-3-Clause or GPL-2.0; used under BSD-3-Clause).",
    "role": "Compression library, named so the patched Debian release replaces the base image's copy.",
    "source": "https://github.com/facebook/zstd",
+   "use": "library"
+  },
+  {
+   "images": [
+    "converter",
+    "mcp-server"
+   ],
+   "licence": "Apache-2.0",
+   "name": "OpenSSL",
+   "packages": [
+    "libssl3t64",
+    "openssl",
+    "openssl-provider-legacy"
+   ],
+   "reason": "Permissive (OpenSSL 3 is licensed under Apache-2.0).",
+   "role": "TLS and cryptography library, named so the patched Debian release replaces the base image's copy.",
+   "source": "https://www.openssl.org/",
    "use": "library"
   },
   {

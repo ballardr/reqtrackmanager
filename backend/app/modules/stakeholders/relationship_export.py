@@ -45,12 +45,12 @@ def _visible_holders(db: Session, project: Project) -> list[tuple[str, Stakehold
     for s in db.scalars(select(Stakeholder).where(
         ((Stakeholder.organization_id == project.organization_id) & (Stakeholder.scope == StakeholderScope.ORGANIZATION))
         | ((Stakeholder.project_id == project.id) & (Stakeholder.scope == StakeholderScope.PROJECT))
-    )):
+    ).order_by(Stakeholder.created_at, Stakeholder.id)):
         out.append((STAKEHOLDER_ARTEFACT_TYPE, s, get_current_stakeholder_version(db, s.id).name))
     for p in db.scalars(select(Persona).where(
         ((Persona.organization_id == project.organization_id) & (Persona.scope == PersonaScope.ORGANIZATION))
         | ((Persona.project_id == project.id) & (Persona.scope == PersonaScope.PROJECT))
-    )):
+    ).order_by(Persona.created_at, Persona.id)):
         out.append((PERSONA_ARTEFACT_TYPE, p, get_current_persona_version(db, p.id).name))
     return out
 

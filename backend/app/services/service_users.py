@@ -34,7 +34,10 @@ from app.models.organization import Organization, OrgGroup, OrgGroupMember, User
 from app.models.service_user import ServiceUserProfile
 from app.models.user import User
 from app.schemas.principal import PrincipalRef
+from app.services import group_membership
 from app.services.audit import log_event
+from app.services.group_audit import GroupSource
+from app.services.group_membership import Member
 from app.services.principals import (
     principal_columns,
     principal_from_bundle,
@@ -106,7 +109,7 @@ def get_service_user(db: Session, organization_id: uuid.UUID, user_id: uuid.UUID
         HTTPException: 404 when the account is not a service user of this organisation (an ordinary account and
             another organisation's service user read the same).
     """
-    row = db.execute(
+    row = db.execute(  # query-order-ok: unique key (user id)
         select(User, ServiceUserProfile).join(ServiceUserProfile, ServiceUserProfile.user_id == User.id).where(
             User.id == user_id, User.is_service_account.is_(True), ServiceUserProfile.organization_id == organization_id,
         )
@@ -396,7 +399,9 @@ def import_org(
         for group_name in entry.get("group_names") or []:
             group = db.scalar(select(OrgGroup).where(OrgGroup.organization_id == organization.id, OrgGroup.name == group_name))
             if group is not None:
-                db.add(OrgGroupMember(org_group_id=group.id, user_id=user.id))
+                group_membership.add_member(
+                    db, group, Member("user", user.id), actor_id=actor_id, source=GroupSource.IMPORT,
+                )
         if entry.get("is_active") is False:
             user.is_active = False
         created += 1

@@ -11,19 +11,16 @@ import { FilterCheckbox, FilterField, FilterPanel } from "./FilterPanel";
 function Interactive({
   matching = 57,
   total = 57,
-  layout,
   noFilterFields = false,
 }: {
   matching?: number;
   total?: number;
-  layout?: "side" | "top";
   noFilterFields?: boolean;
 }) {
   const [search, setSearch] = useState("");
   const [archived, setArchived] = useState(false);
   return (
     <FilterPanel
-      layout={layout}
       sectionKey="storyFilters"
       matching={matching}
       total={total}
@@ -130,40 +127,3 @@ export const NoFilterFieldsMobile: Story = {
 
 export const LightTheme: Story = { ...DesktopAlwaysExpanded, globals: { theme: "light" } };
 export const DarkTheme: Story = { ...DesktopAlwaysExpanded, globals: { theme: "dark" } };
-
-/** `layout="top"` (style guide "Pattern: filter panel placement - side vs. top"): above wide, many-column tables
- * (Org Users, Access Review, `ProjectMembersTable`). On desktop the header and filter fields render in one wrapping
- * horizontal row with no "Filters" heading. */
-export const TopLayoutDesktop: Story = {
-  args: { layout: "top" },
-  play: async ({ canvasElement }) => {
-    await page.viewport(1280, 800);
-    const canvas = within(canvasElement);
-    await waitFor(() => expect(canvas.getByText("57 total")).toBeInTheDocument());
-    await expect(canvas.getByPlaceholderText("Search")).toBeInTheDocument();
-    await expect(canvas.getByText("Include archived")).toBeInTheDocument();
-    // No "Filters" heading in top layout, unlike the default side layout.
-    await expect(canvas.queryByRole("heading", { name: "Filters" })).not.toBeInTheDocument();
-    // No collapse toggle either, same as side layout at this width.
-    await expect(canvas.queryByRole("button", { name: "Filters section" })).not.toBeInTheDocument();
-  },
-};
-
-/** `layout="top"` below the mobile breakpoint still collapses the filter
- * fields behind the same `CollapsibleSection` accordion `"side"` uses — the
- * header (result count + search) stays visible regardless. */
-export const TopLayoutMobileCollapsedByDefault: Story = {
-  args: { layout: "top" },
-  play: async ({ canvasElement }) => {
-    await page.viewport(400, 800);
-    const canvas = within(canvasElement);
-    await waitFor(() => expect(canvas.getByText("57 total")).toBeInTheDocument());
-    await expect(canvas.getByPlaceholderText("Search")).toBeInTheDocument();
-    const toggle = await waitFor(() => canvas.getByRole("button", { name: "Filters section" }));
-    await waitFor(() => expect(toggle).toHaveAttribute("aria-expanded", "false"));
-    await expect(canvas.queryByText("Include archived")).not.toBeInTheDocument();
-
-    await userEvent.click(toggle);
-    await expect(canvas.getByText("Include archived")).toBeInTheDocument();
-  },
-};

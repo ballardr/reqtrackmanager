@@ -20,11 +20,12 @@ import { Tooltip } from "./Tooltip";
  * @param title Title of the popover.
  * @param marked True when a setting differs from its default.
  * @param defaultOpen Open on first render.
+ * @param align `"start"` opens the panel from the button's left edge (a button at the start of a row); default right edges level.
  * @param children The settings controls.
  */
 export function SettingsPopoverButton({
-  label, title, marked = false, defaultOpen = false, children,
-}: { label: string; title: string; marked?: boolean; defaultOpen?: boolean; children: ReactNode }) {
+  label, title, marked = false, defaultOpen = false, align, children,
+}: { label: string; title: string; marked?: boolean; defaultOpen?: boolean; align?: "start" | "end"; children: ReactNode }) {
   const [open, setOpen] = useState(defaultOpen);
   const triggerRef = useRef<HTMLButtonElement>(null);
   return (
@@ -43,7 +44,7 @@ export function SettingsPopoverButton({
         </button>
       </Tooltip>
       {open && (
-        <Popover anchorRef={triggerRef} title={title} onClose={() => setOpen(false)} fit>
+        <Popover anchorRef={triggerRef} title={title} onClose={() => setOpen(false)} fit align={align}>
           {children}
         </Popover>
       )}

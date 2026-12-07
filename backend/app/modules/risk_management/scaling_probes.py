@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.modules.registry import ScalingProbe
+from app.modules.registry import ScalingProbe, WriteCeilings, WriteStep
 
 _BASE = "modules/risk_management"
 
@@ -30,4 +30,9 @@ def _create(api: Any, project_id: str, start: int, count: int) -> list[str]:
     ]
 
 
-SCALING_PROBES = {"risk": ScalingProbe(list_path=f"{_BASE}/risks", create=_create)}
+SCALING_PROBES = {
+    "risk": ScalingProbe(
+        list_path=f"{_BASE}/risks", create=_create,
+        writes=WriteCeilings(create=62, tags=45, steps=(WriteStep("transition", 78, {"status": "rejected", "comment": "Write guard"}),)),
+    ),
+}

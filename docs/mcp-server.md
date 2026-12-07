@@ -30,7 +30,7 @@ Twenty-two read tools, always available:
 | `list_report_packs` / `get_report_pack_form` | Report packs (several reports downloaded together as one zip) a project can run or an organisation owns, and a pack's run form: its variables and saved sets with the values the project would use |
 | `preview_report_pack` | How many records each report in a pack would include for the chosen values (and which reports are not available and why); stores and produces nothing |
 | `get_report_run` | One of the caller's own background runs (a custom report or a pack): status, file name, expiry, a fixed error sentence |
-| `list_requirements` | Requirements in a project, with the same filters the UI's filter panel offers (status, component, category, keyword, tags, or a name/code search) |
+| `list_requirements` | One page of requirement summaries in a project (`total`, `has_more`, `limit` up to 200, `offset`; `detail` returns full records), with the same filters the UI's filter panel offers (status, component, category, keyword, tags, or a name/code search) |
 | `get_requirement` | A single requirement's full current detail |
 | `get_requirement_history` | A requirement's full version history — every prior state, who changed it, and why (C-A-09) |
 | `get_artefact_link_graph` | What an artefact is linked to, out to three hops, with each link's direction (upstream / downstream / related) for impact analysis; reports hidden and truncated results rather than hiding them |
@@ -107,11 +107,43 @@ Every approval/decision/completion performed through one of these three tools is
 
 Two optional, non-sensitive HTTP headers on the MCP connection — `X-Default-Organization-Id` / `X-Default-Project-Id` — let a client permanently scoped to one organisation or project (e.g. a deployment dedicated to a single team) omit `organization_id`/`project_id` from every tool call. When a tool call doesn't name one explicitly, the configured default is used instead; if neither is given, the tool fails with a clear error telling you to pass one explicitly or configure a default. Set them the same way you set `Authorization` — as headers in your MCP client's configuration (see the client setup sections below).
 
+## Toolsets
+
+Every connected AI loads every tool definition it is offered, which costs tokens on each session, can exceed a client's tool-count limit and makes tool choice harder. A connection can ask for the toolsets it needs: the `X-Reqtrack-Toolsets` header (a comma-separated list) or, for a client that cannot set headers, the `toolsets` option on the address (`/mcp?toolsets=requirements,changes`). The header wins when both are given. With neither, every tool the caller may use is listed, as before.
+
+```mermaid
+flowchart LR
+    R["tools/list or tools/call<br/>(header or ?toolsets=)"] --> V{"Name known?"}
+    V -- "no" --> E["Error listing the<br/>available toolsets"]
+    V -- "yes" --> S["Keep: selected toolsets<br/>+ always-on lookups"]
+    S --> M{"Default scope set and<br/>module off there?"}
+    M -- "yes" --> H["Omit that module's tools"]
+    M -- "no" --> L["Listed (list) or run (call)"]
+    H --> L
+```
+
+| Toolset | Holds |
+| --- | --- |
+| `projects` | Organisations, projects, the caller, people lookups and project configuration. Always included once any toolset is chosen. |
+| `requirements` | Requirements with their components, categories, types, tags, links, external references, comments and history; record search; reviews due; notifications; organisation resources |
+| `changes` | Change requests with their comments, tasks and votes |
+| `reports` | Report layouts, packs and snippets; running and exporting reports |
+| `stages` | Project stages |
+| `access` | Permissions and custom roles |
+| a module's key (for example `decisions`) | Every tool of that module |
+
+`all`, an empty value or no setting selects everything. A name that is not a toolset is an error that lists the valid names (so a misspelling does not silently hide tools); module names are checked once the server has read the module list. Names ignore case and surrounding spaces.
+
+- **Visibility only.** Filtering shortens the list and refuses a call to a tool outside the selection; the backend's authorisation is unchanged, so it is never a protection. A person who needs a tool outside the selection adds its toolset to the connection.
+- **Modules that are off.** When the connection sets `X-Default-Project-Id` (else `X-Default-Organization-Id`), the tools of a module that is off there are omitted, whether or not a selection is made. If the module state cannot be read, nothing is hidden.
+- **Concurrent sessions.** The selection is read from each request and kept in no shared state, so two connections with different selections do not affect each other. The module state is cached for 60 seconds per default scope and per caller.
+- **Choosing.** Start with the toolsets for the task (for example `requirements,reports` to read and report on a project, `changes` for change review) and add module keys for the modules the team uses. A reverse proxy forwards the header unchanged (it contains no underscore).
+
 ## Module-contributed tools
 
 Beyond the hand-written tools above, a backend module (plans/completed/compliance-module-plan.md Phase 4) can declare its own tools that this server registers automatically, without any module-specific code living in this file. See [docs/modules.md](modules.md#6-module-contributed-mcp-tools) for the full design writeup aimed at someone building a module; this section covers only what a deployment operator or an MCP client needs to know.
 
-**Compliance (plans/completed/compliance-module-plan.md Phase 6, extended through Phase 22, then reversed to write-enabled 2026-09-22) is the first module to use this**, contributing 74 tools total: 10 read-only tools (unchanged since Phase 6/7/8/9/10/11) plus 64 write tools added in the 2026-09-22 reversal — see [docs/decisions.md](decisions.md)'s "Compliance MCP write tools + generalized AI approval gate" entry for the full rationale for why this module's MCP surface, previously described here as "deliberately read-only," no longer is.
+**Compliance (plans/completed/compliance-module-plan.md Phase 6, extended through Phase 22, then reversed to write-enabled 2026-09-22) is the first module to use this**, contributing 85 tools total: 21 read-only tools (the reports and the lists whose identifiers other tools take) plus 64 write tools added in the 2026-09-22 reversal — see [docs/decisions.md](decisions.md)'s "Compliance MCP write tools + generalized AI approval gate" entry for the full rationale for why this module's MCP surface, previously described here as "deliberately read-only," no longer is.
 
 The 10 read-only tools:
 
@@ -157,13 +189,42 @@ The first three, plus both Phase 11 tools, take `organization_id` as a required 
 
 **Decision Management** (`docs/plans/module-04-decision-management-plan.md`) is the second module to use this mechanism, contributing seven read-only tools: `decisions_list_decision_types`, `decisions_list_decisions`, `decisions_get_decision`, `decisions_list_decision_relationships`, `decisions_list_decision_comments`, `decisions_list_decision_files`, `decisions_list_decision_templates` — see `backend/app/modules/decisions/module.py`'s `mcp_tools` for the full parameter list.
 
-**As of 2026-09-22, two more, gated tools also exist** — `decisions_approve_decision`/`decisions_reject_decision` — the user's explicit follow-up ("Yes, apply the same treatment") extending Compliance's own reversal to this module's architecturally-identical `approve_decision_endpoint`/`reject_decision_endpoint` (`project_router.py`; see `docs/decisions.md`'s "Decision Management MCP approval gate" entry, following on from "Compliance MCP write tools + generalized AI approval gate"). Both are declared but gated by the same generalized org+project `allow_ai_approvals` opt-in [Write mode](#write-mode) describes for `approve_requirement`/`decide_change_request`/`complete_requirement`/`compliance_approve_requirement`/`compliance_reject_requirement` above — calling either through MCP fails with the same "AI approval is not enabled..." error unless both flags are on, even though the tool itself now exists (the route no longer carries `APPROVAL_ACTION_ROUTE_EXTRA`; the gate moved from a hard manifest exclusion to a runtime check). `decisions_propose_decision`/`decisions_submit_decision_for_review` remain undeclared — this addendum's scope was only approve/reject, and neither of those two actions decides anything.
+**As of 2026-09-22, two more, gated tools also exist** — `decisions_approve_decision`/`decisions_reject_decision` — the user's explicit follow-up ("Yes, apply the same treatment") extending Compliance's own reversal to this module's architecturally-identical `approve_decision_endpoint`/`reject_decision_endpoint` (`project_router.py`; see `docs/decisions.md`'s "Decision Management MCP approval gate" entry, following on from "Compliance MCP write tools + generalized AI approval gate"). Both are declared but gated by the same generalized org+project `allow_ai_approvals` opt-in [Write mode](#write-mode) describes for `approve_requirement`/`decide_change_request`/`complete_requirement`/`compliance_approve_requirement`/`compliance_reject_requirement` above — calling either through MCP fails with the same "AI approval is not enabled..." error unless both flags are on, even though the tool itself now exists (the route no longer carries `APPROVAL_ACTION_ROUTE_EXTRA`; the gate moved from a hard manifest exclusion to a runtime check). The authoring tools `decisions_create_decision`, `decisions_update_decision` (omitted fields keep their value), `decisions_propose_decision` and `decisions_submit_decision_for_review` are declared in `modules/decisions/mcp_tools.py`; none of them approves anything.
+
+**Core tools declared through the manifest.** A core tool that proxies one core REST route is declared in `backend/app/services/mcp_core_tools.py` (`CORE_MCP_TOOLS`), not written in `server.py`. The backend verifies each against the application's own routes and serves it, unprefixed, in the same manifest as the module tools. Today: `get_current_user` (the caller's identifier, display name and handle in an organisation), `find_assignees` (the users, organisation groups and project groups a record of a project accepts as an owner, assignee or decision maker, found by name, handle or email address, with no email address in the result), `list_project_members` (members with their effective roles where the project's role visibility allows, and the project's groups with their members) and `list_organization_resources`.
+
+**Reading a project's configuration.** `get_project_configuration` (`GET /projects/{id}/configuration`, `sections` a comma-separated list) returns the effective settings of a project in one call: general settings, parent project, modules, the caller's roles, components and categories, stages and workflows (with statuses), types and custom fields, lifecycles, approval separation, code prefixes, link types, scoring, terminology, tags and external systems, plus a section for each module that is on (`<module>.<section>`, declared through `ModuleDefinition.configuration_sections`). A section the caller may not read is named in `withheld` with the reason; `available` lists every section. It never returns a secret or an integration setting and changes nothing. See `docs/modules.md` §4l24.
+
+**Stages, workflows and component statuses.** The `stages` toolset declares (in `backend/app/services/mcp_core_stage_tools.py`) tools to create, update, delete and preview stages (`get_stage_usage`), move a stage or a component's track to another status (`set_stage_status`, `set_component_stage_status`), manage project and organisation workflows, turn component statuses on, change a component's track and read or set the status schedule. Over MCP, a move that approves or completes (it enters a locked or a closed status, or leaves a locked one) needs the organisation's and the project's AI-approval opt-in, like the approval tools; the check is in the REST route, comes after the permission check and is recorded as `detail.via = "mcp"`. A create that names an existing stage, component or category answers 409.
+
+```mermaid
+flowchart LR
+    T["set_stage_status /<br/>set_component_stage_status"] --> R["REST transition route"]
+    R --> P{"Caller may move?"}
+    P -- "no" --> F["403 (uniform)"]
+    P -- "yes" --> G{"MCP channel and<br/>locked/closed move?"}
+    G -- "no" --> M["Move"]
+    G -- "yes" --> O{"Organisation and project<br/>opted in?"}
+    O -- "no" --> F2["403 AI approval not enabled"]
+    O -- "yes" --> M2["Move, audited via MCP"]
+```
+
+**Actions and ordering.** The `actions` toolset declares (in `backend/app/services/mcp_core_action_tools.py`) tools to list action types and actions, create, edit (merging, so an omitted argument keeps its value), complete, archive and restore an action, and link, unlink or create-and-link it to a requirement. `move_requirement` (requirements toolset) reorders a requirement in its list and `move_stage` (stages toolset, `POST /projects/{id}/stages/{stage_id}/move`) reorders the stages, by `direction` or by an idempotent 1-based `position`. Each tool proxies one route, so its role, lock and open-stage rules apply unchanged.
+
+**Every required identifier can be found.** A tool's required `*_id` parameter (other than the organisation and project) names, in its description, a tool that lists it. A module declares it through `ModuleDefinition.mcp_id_sources` (or follows the `list_<records>` naming), and the manifest appends "Find it with `<tool>`." `backend/tests/test_mcp_id_discovery.py` and `mcp-server/tests/test_id_discovery.py` fail otherwise.
 
 **The other module tool sets** (Decision Management, Context & Strategy, Stakeholders & Personas, Risk Management, Traceability & Governance, Product Feedback and System Architecture, which also reads and edits elements, ports, connections and state machine diagrams) are not itemised here, because a hand-kept list and its counts drift. The authoritative, generated list is the agent skill's `module-tools.md` (see [Agent skill](#agent-skill)).
 
-**Traceability & Governance (Phase 6)** contributes 29 tools (60 with the later phases; two read what projects may define for themselves, `traceability_get_project_definition_control` and `traceability_get_project_definition_status`, and none changes it): governance health (`traceability_get_governance_health`, `_refresh_governance_health` and the health settings), a project's profile choice and approval, review and baseline policy with a baseline-check preview, and the organisation's profiles with their lifecycle, approval, review and baseline policy and health default. Two more list and create the profiles a project owns (`traceability_list_project_owned_governance_profiles`, `traceability_create_project_governance_profile`), which the profile tools then manage, and four export a policy file or preview importing one (`traceability_export_governance_policy_file`, `traceability_preview_governance_policy_import` and the two project versions; applying an import stays a person's act) and four more do the same for the whole module setup file (`traceability_export_governance_setup_file`, `traceability_preview_governance_setup_import` and the two project versions). Writes need `MCP_WRITES_ENABLED` and the caller's own `manage_project_governance` or `manage_org_governance` right. No tool approves, rejects or finalises a baseline, and none deletes a profile or adds or removes an exemption (each lifts a control an organisation enforces, so it stays a person's act in the application). A profile's [required groups](modules.md#4l18-groups-a-module-requires-of-projects) are read only (`traceability_list_profile_required_groups`), and any tool call that would grant or withdraw access through them is refused.
+**Traceability & Governance (Phase 6)** contributes 29 tools (60 with the later additions; two read what projects may define for themselves, `traceability_get_project_definition_control` and `traceability_get_project_definition_status`, and none changes it): governance health (`traceability_get_governance_health`, `_refresh_governance_health` and the health settings), a project's profile choice and approval, review and baseline policy with a baseline-check preview, and the organisation's profiles with their lifecycle, approval, review and baseline policy and health default. Two more list and create the profiles a project owns (`traceability_list_project_owned_governance_profiles`, `traceability_create_project_governance_profile`), which the profile tools then manage, and four export a policy file or preview importing one (`traceability_export_governance_policy_file`, `traceability_preview_governance_policy_import` and the two project versions; applying an import stays a person's act) and four more do the same for the whole module setup file (`traceability_export_governance_setup_file`, `traceability_preview_governance_setup_import` and the two project versions). Writes need `MCP_WRITES_ENABLED` and the caller's own `manage_project_governance` or `manage_org_governance` right. No tool approves, rejects or finalises a baseline, and none deletes a profile or adds or removes an exemption (each lifts a control an organisation enforces, so it stays a person's act in the application). A profile's [required groups](modules.md#4l18-groups-a-module-requires-of-projects) are read only (`traceability_list_profile_required_groups`), and any tool call that would grant or withdraw access through them is refused.
 
-**How it works, briefly:** the backend's `GET /api/v1/system/modules/mcp-tools` (normal bearer-token authentication, no exemption) returns a manifest of every currently-registered module tool, already mechanically verified on the backend side — the registered tool name is always prefixed with its declaring module's key (e.g. `compliance_list_standards`), `mutates` is derived from HTTP method rather than declared by the module, and any tool that would resolve to an approval/decision-type action is excluded from the manifest entirely, the same "approval stays human-only" principle [Write mode](#write-mode) above already applies to this server's own hand-written tools. This server fetches that manifest **lazily and authenticated** — never at an unauthenticated boot-time call — using whichever connecting session's own already-presented token first triggers a refresh within a cache window (`MODULE_TOOLS_REFRESH_SECONDS`, default 600 seconds / 10 minutes); the result is cached in-process and reused across every session until the next refresh. A property type that is not JSON Schema (`uuid`, `date`, `datetime`) is offered as a formatted string, and a body parameter its module declares `nullable` also accepts `null`, which is sent to clear a field or follow an ancestor. Each declarative tool is a plain proxy call through the same `_call_backend` helper every hand-written tool above uses — no module's own code ever runs inside this process.
+**What a call returns and changes** (every tool, hand-written or declared by a module):
+
+- A success with no body (a delete answers 204) returns `{"success": true}`, never a parse error.
+- An empty list returns `[]` and an absent value `null`, as text, so a client that reads only the text still sees a result.
+- An argument left out means unchanged. A module update tool that would otherwise reset it reads the record and sends its current values for the arguments left out (`merge`); one that sets every stored value says "Replaces the stored values" in its description (`replaces`). Both are declared in `McpToolDefinition` ([docs/modules.md](modules.md#6-module-contributed-mcp-tools)).
+- A field is cleared by an explicit `null`: on a module tool, a `nullable` parameter; on `update_requirement`, `review_date`, `review_lead_days`, `reviewer` and `type_id`.
+
+**How it works, briefly:** the backend's `GET /api/v1/system/modules/mcp-tools` (normal bearer-token authentication, no exemption) returns a manifest of every currently-registered module tool, already mechanically verified on the backend side — the registered tool name is always prefixed with its declaring module's key (e.g. `compliance_list_standards`), `mutates` is derived from HTTP method rather than declared by the module, and any tool that would resolve to an approval/decision-type action is excluded from the manifest entirely, the same "approval stays human-only" principle [Write mode](#write-mode) above already applies to this server's own hand-written tools. This server fetches that manifest **lazily and authenticated** — never at an unauthenticated boot-time call — using whichever connecting session's own already-presented token first triggers a refresh within a cache window (`MODULE_TOOLS_REFRESH_SECONDS`, default 600 seconds / 10 minutes); the result is cached in-process and reused across every session until the next refresh. A property type that is not JSON Schema (`uuid`, `date`, `datetime`) is offered as a formatted string, a body parameter that accepts `null` (declared by the module or stated by the route's request model) is offered `null`, which is sent to clear a field or follow an ancestor, and a closed vocabulary or an array's element shape is offered as `enum` or `items` from the same model. Every tool's schema is closed (`additionalProperties: false`); an argument the schema does not name is refused with an error naming the accepted ones, never dropped. Each declarative tool is a plain proxy call through the same `_call_backend` helper every hand-written tool above uses — no module's own code ever runs inside this process.
 
 **A mutating module tool is only registered when `MCP_WRITES_ENABLED=true`** — the same gate this server's own `create_requirement`/`update_requirement` already use, applied generically rather than per-tool.
 
@@ -236,7 +297,7 @@ Part of both Compose stacks already — no extra step beyond the normal `docker 
 cd tests/container && docker compose up -d --build   # dev/test; also available in the root deployments/full/docker-compose.yml
 ```
 
-It listens on `:8100`, with the MCP endpoint at `http://localhost:8100/mcp` and a plain liveness check at `http://localhost:8100/health`. `REQTRACK_API_URL` (default `http://backend:8000`, the Compose-internal address) points it at the backend.
+It listens on `:8100` (IPv4 and IPv6; published on the loopback address of the host by the production Compose files, see [Deploying it for remote clients](#deploying-it-for-remote-clients-copilot-studio-etc)), with the MCP endpoint at `http://localhost:8100/mcp` and a plain liveness check at `http://localhost:8100/health`. `REQTRACK_API_URL` (default `http://backend:8000`, the Compose-internal address) points it at the backend.
 
 ## Setting up Claude Code
 
@@ -343,22 +404,59 @@ No OAuth flow, no client registration, no server-specific SDK — it's a standar
 
 ## Deploying it for remote clients (Copilot Studio, etc.)
 
-A cloud service like Copilot Studio needs a publicly-reachable URL, not `localhost`. The same reverse-proxy pattern documented in [deployment.md](deployment.md#same-origin-subpath-deployment-avoiding-cors) for the REST API applies here — add one more `location` block:
+A cloud service like Copilot Studio needs a publicly reachable HTTPS address, not `localhost`. A reverse proxy terminates TLS and forwards to the server; the same proxy pattern as the REST API ([deployment.md](deployment.md#tls-and-reverse-proxy)) applies.
+
+```mermaid
+flowchart LR
+    Client["AI client"] -->|"HTTPS, bearer token"| Proxy["Reverse proxy (TLS)"]
+    Proxy -->|"HTTP + X-Forwarded-For / -Proto"| MCP["mcp-server :8100"]
+    MCP -->|"same bearer token"| API["backend :8000"]
+```
+
+`/mcp` and `/mcp/` are the same endpoint and are answered directly; the server never redirects a request, so a client cannot be sent to a plain `http://` address with its token.
+
+**Option 1: a host name of its own (recommended).** The server's sign-in page (`/login`) and the endpoint are at the root of one origin, so they work together:
 
 ```nginx
-location /mcp/ {
-    proxy_pass http://mcp-server:8100;
-    proxy_set_header Host $host;
-    # Streamable HTTP keeps a connection open for server-initiated
-    # messages — make sure buffering/timeouts don't cut that off:
-    proxy_buffering off;
-    proxy_read_timeout 3600s;
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name mcp.example.com;
+    # ssl_certificate / ssl_certificate_key as for the rest of the site
+
+    location / {
+        proxy_pass http://mcp-server:8100;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # Streamable HTTP keeps a connection open for server-initiated messages.
+        proxy_buffering off;
+        proxy_read_timeout 3600s;
+    }
 }
 ```
 
-Then the MCP URL you give any remote client is `https://my.website.com/mcp/mcp` (the proxy's own `/mcp/` prefix, plus the server's own `/mcp` endpoint path underneath it) — or adjust the `location` match/`proxy_pass` target if you'd rather it resolve to a cleaner external path.
+The MCP address is `https://mcp.example.com/mcp`.
 
-**Always put this behind TLS in production**, same as the rest of the stack (see deployment.md's "TLS and reverse proxy") — the bearer token travels in a plain HTTP header, exactly like every other authenticated request this app makes, and is only as safe as the transport it rides over.
+**Option 2: the endpoint on a path of an existing host.** Only the endpoint is exposed (people sign in on option 1's host, or mint a token in the application). The `proxy_pass` has no path, so the request path reaches the server unchanged:
+
+```nginx
+location ~ ^/mcp/?$ {
+    proxy_pass http://mcp-server:8100;
+    # the same proxy_http_version, proxy_set_header, proxy_buffering and proxy_read_timeout lines as above
+}
+```
+
+The MCP address is `https://my.website.com/mcp`.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `FORWARDED_ALLOW_IPS` | `127.0.0.1` | The proxy addresses (comma-separated addresses or networks) whose `X-Forwarded-For` and `X-Forwarded-Proto` the server believes. List the proxy's address on the Compose network; each IPv4 entry is also matched in its IPv4-mapped form (`::ffff:<address>`) because the server listens dual-stack. Any other peer cannot set the scheme or the client address. Read by the backend as well |
+| `MCP_SERVER_PUBLIC_URL` | `http://localhost:8100` | The address a browser uses for this server (`https://mcp.example.com`). The sign-in page shows `<address>/mcp` as the endpoint to configure, and the backend uses it as the single sign-on return address. Without it the page uses the address of the request, which is only correct when the proxy's headers are trusted. A value that is not an `http(s)` address stops the server at start-up |
+| `MCP_BIND_ADDRESS` | `127.0.0.1` | The host address the Compose files publish port 8100 on. A proxy on the same host or the Compose network does not need more; set `0.0.0.0` (or `::`) only for a proxy on another host, and then limit the port to that proxy with a firewall |
+
+**Always put this behind TLS in production**: the bearer token travels in a plain HTTP header, exactly like every other authenticated request this app makes, and is only as safe as the transport it rides over. Port 8100 speaks plain HTTP and must not be reachable from the internet directly.
 
 ## Known limitations
 

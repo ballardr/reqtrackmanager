@@ -153,7 +153,7 @@ def check_integrity(db: Session, project_ids: list[uuid.UUID]) -> list[str]:
     ).scalar()
     if gaps:
         problems.append(f"{gaps} requirements have non-contiguous versions or more than one current version")
-    for project in db.scalars(select(Project).where(Project.id.in_(project_ids))):
+    for project in db.scalars(select(Project).where(Project.id.in_(project_ids)).order_by(Project.id)):
         highest = db.scalar(select(func.count()).select_from(Requirement).where(Requirement.project_id == project.id)) or 0
         if project.next_requirement_seq <= highest:
             problems.append(f"project {project.id}: next_requirement_seq {project.next_requirement_seq} is not past {highest} requirements")

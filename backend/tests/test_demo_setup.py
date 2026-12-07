@@ -168,7 +168,7 @@ def test_the_history_keeps_only_the_latest_lines_and_an_unwritable_directory_nev
 
 @pytest.fixture
 def routed(client, monkeypatch):
-    """Routes the command's and the seed's `httpx` calls to the test client."""
+    """Routes the command's and the seed's HTTP calls to the test client."""
     origin = "http://localhost:8000"
 
     def route(method: str):
@@ -184,10 +184,10 @@ def routed(client, monkeypatch):
 
     shim = SimpleNamespace(
         **{method: route(method) for method in ("get", "post", "put", "patch", "delete")},
-        request=request, codes=httpx.codes, HTTPError=httpx.HTTPError, HTTPStatusError=httpx.HTTPStatusError,
+        request=request,
     )
-    monkeypatch.setattr(seed, "httpx", shim)
-    monkeypatch.setattr(command, "httpx", shim)
+    monkeypatch.setattr(seed, "web", shim)
+    monkeypatch.setattr(command, "web", shim)
     return client
 
 

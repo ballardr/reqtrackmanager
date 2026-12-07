@@ -8,17 +8,11 @@
  */
 import { t } from "../i18n/strings";
 import { PERIOD_KEYS, type PeriodKey } from "../utils/historyPeriod";
+import { PERIOD_LABEL } from "./periodFilterChips";
 import { FilterField } from "./FilterPanel";
 import { FilterSelect } from "./FilterSelect";
 
 const strings = t();
-
-const PERIOD_LABEL: Record<PeriodKey, string> = {
-  today: strings.history.periodToday,
-  week: strings.history.periodWeek,
-  month: strings.history.periodMonth,
-  custom: strings.history.periodCustom,
-};
 
 /**
  * @param period The chosen preset, `custom`, or `""` for any time.

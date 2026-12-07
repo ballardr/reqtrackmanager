@@ -161,10 +161,10 @@ def import_stage(
         phases = phases_by_workflow(db, [workflow.id])[workflow.id]
         phase = next((p for p in phases if p.name.casefold() == wanted_phase.casefold()), None)
         if phase is None:
-            warnings.add(f"Stage {name!r}: phase {wanted_phase!r} does not exist; the starting phase was used.")
+            warnings.add(f"Stage {name!r}: status {wanted_phase!r} does not exist; the starting status was used.")
         elif phase.kind in _NOT_IMPORTED_KINDS:
             warnings.add(
-                f"Stage {name!r} was in the {phase.kind.value} phase {phase.name!r}; it starts in "
+                f"Stage {name!r} was in the {phase.kind.value} status {phase.name!r}; it starts in "
                 f"{start_phase(db, workflow.id).name!r} so the approval is made again here."
             )
         else:
@@ -180,7 +180,8 @@ def export_component_phases(
     db: Session, project: Project, components: list[ProjectComponent], stages: list[ProjectStage],
 ) -> dict[str, Any]:
     """The project's component-phases switch and every stored track, as `project.json` sections."""
-    rows = list(db.scalars(select(ComponentStageState).where(ComponentStageState.project_id == project.id)).all())
+    rows = list(db.scalars(select(ComponentStageState).where(ComponentStageState.project_id == project.id)
+                         .order_by(ComponentStageState.created_at, ComponentStageState.id)).all())
     prefix = {c.id: c.prefix for c in components}
     stage_name = {s.id: s.name for s in stages}
     workflow_ids, phase_ids = {r.workflow_id for r in rows}, {r.phase_id for r in rows}
@@ -225,7 +226,7 @@ def import_component_phases(
         phases = phases_by_workflow(db, [workflow.id])[workflow.id]
         phase = next((p for p in phases if p.name.casefold() == str(entry.get("phase")).casefold()), None)
         if phase is None or phase.kind in _NOT_IMPORTED_KINDS:
-            warnings.add(f"{label}: phase {entry.get('phase')!r} was not carried; the track starts in the first phase.")
+            warnings.add(f"{label}: status {entry.get('phase')!r} was not carried; the track starts in the first status.")
             phase = start_phase(db, workflow.id)
         ref, warning = principal_from_bundle(
             db, entry.get("owner"), organization_id=project.organization_id, project_id=project.id,
@@ -254,7 +255,8 @@ def export_phase_schedule(
     stage_name = {s.id: s.name for s in stages}
     phase_ids: set[uuid.UUID] = set()
     rows = [
-        r for r in db.scalars(select(StagePhasePlan).where(StagePhasePlan.project_id == project.id)).all()
+        r for r in db.scalars(select(StagePhasePlan).where(StagePhasePlan.project_id == project.id)
+                                   .order_by(StagePhasePlan.created_at, StagePhasePlan.id)).all()
         if r.stage_id in stage_name and (r.component_id is None or r.component_id in prefix)
     ]
     phase_ids = {r.phase_id for r in rows}
@@ -322,7 +324,7 @@ def import_phase_schedule(
     for entry in data.get(PHASE_PLANS_KEY) or []:
         if not isinstance(entry, dict):
             continue
-        label = f"Phase {entry.get('phase')!r} of stage {entry.get('stage')!r}"
+        label = f"Status {entry.get('phase')!r} of stage {entry.get('stage')!r}"
         stage_id = stage_id_by_name.get(str(entry.get("stage")))
         component_id = component_id_by_prefix.get(str(entry.get("component"))) if entry.get("component") else None
         if stage_id is None or (entry.get("component") and component_id is None):
@@ -339,7 +341,7 @@ def import_phase_schedule(
             warnings.add(f"{label} schedule was not imported: a date is not valid.")
             continue
         if phase is None or (expected_from and expected_to and expected_from > expected_to) or (stage_id, component_id, phase.id) in seen:
-            warnings.add(f"{label} schedule was not imported: the phase or its dates are not valid here.")
+            warnings.add(f"{label} schedule was not imported: the status or its dates are not valid here.")
             continue
         seen.add((stage_id, component_id, phase.id))
         db.add(StagePhasePlan(

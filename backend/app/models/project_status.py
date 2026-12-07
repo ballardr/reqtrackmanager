@@ -27,10 +27,11 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.lookup_cache import RequestCached
 from app.models.base import TimestampMixin, UUIDPKMixin
 
 
-class ProjectStatusDefinition(UUIDPKMixin, TimestampMixin, Base):
+class ProjectStatusDefinition(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """An organisation-defined project status (e.g. "Proposed", "Active").
 
     Attributes:

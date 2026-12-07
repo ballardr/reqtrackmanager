@@ -14,7 +14,7 @@ const apiBaseUrl = "http://localhost:8000";
  * shared persona's effective permissions risks other specs (e.g. a "stakeholder can't archive" assertion).
  *
  * Cleans up its three throwaway project groups and its throwaway user's org membership at the end: Gamma-1's
- * "Project groups" table paginates at 20 rows ("Load more"), so once leftover groups exceed 20 a newly created
+ * "Groups" table paginates at 20 rows ("Load more"), so once leftover groups exceed 20 a newly created
  * group's row lands past the default page and `row.getByRole(...)` waits for an element that exists but is not
  * rendered, which looks like a timeout under load. See docs/decisions.md.
  *

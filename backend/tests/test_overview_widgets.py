@@ -234,6 +234,7 @@ def test_changes_are_audited_with_counts_and_types_and_never_titles(world):
     _put(world, project, [_widget("a", title="Secretive heading"), _widget("b", "activity", config={})])
     world.client.delete(_layout_url(project), headers=_headers(world))
     with SessionLocal() as db:
+        # query-order-ok: membership and substring checks
         details = [e.detail for e in db.scalars(select(AuditEvent).where(AuditEvent.entity_type == "overview_layout")).all()
                    if e.entity_id == project["id"]]
     assert {"count": 2, "types": ["activity", "metric_tile"], "scope": "this"} in details and {"count": 0, "restored": True} in details

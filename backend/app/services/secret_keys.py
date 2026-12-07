@@ -73,7 +73,7 @@ def rotate(db: Session) -> dict[str, int]:
         secret: ColumnClause = column(column_name)
         row_key: ColumnClause = column("id")
         target = table(table_name, row_key, secret)
-        rows = db.execute(select(row_key, secret).select_from(target).where(secret.is_not(None))).all()
+        rows = db.execute(select(row_key, secret).select_from(target).where(secret.is_not(None))).all()  # query-order-ok: every value is re-encrypted
         count = 0
         for row_id, value in rows:
             try:

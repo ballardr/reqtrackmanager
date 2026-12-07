@@ -313,6 +313,7 @@ def test_startup_sync_seeds_orgs_created_before_the_module_was_installed(client,
     try:
         db = SessionLocal()
         try:
+            # query-order-ok: truth test
             assert not db.scalars(select(ScoringLevel).where(ScoringLevel.scheme_key == SCHEME)).all()
             sync_scoring_levels(db)
             sync_scoring_levels(db)  # idempotent

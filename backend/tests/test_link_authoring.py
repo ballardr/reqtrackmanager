@@ -74,7 +74,7 @@ def _audit(entity_type: str, entity_id=None, action: str | None = None) -> list[
             query = query.where(AuditEvent.entity_id == str(entity_id))
         if action is not None:
             query = query.where(AuditEvent.action == action)
-        return list(db.scalars(query).all())
+        return list(db.scalars(query.order_by(AuditEvent.created_at, AuditEvent.id)).all())
     finally:
         db.close()
 

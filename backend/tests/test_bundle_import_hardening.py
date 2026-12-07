@@ -57,6 +57,7 @@ def test_replayed_history_is_attributed_to_an_imported_person_and_marked_as_impo
     db = SessionLocal()
     try:
         replayed = [
+            # query-order-ok: every replayed event is checked and the actors are collected into a set
             e for e in db.scalars(select(AuditEvent).where(AuditEvent.project_id == new_id))
             if isinstance(e.detail, dict) and "imported_from_bundle" in e.detail
         ]

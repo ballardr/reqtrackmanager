@@ -272,6 +272,7 @@ def test_grant_and_revoke_are_audit_logged(client, admin_token, org_id):
     db = SessionLocal()
     try:
         events = list(
+            # query-order-ok: the events are looked up by action
             db.scalars(
                 select(AuditEvent).where(
                     AuditEvent.entity_type == "org_group_project_role", AuditEvent.entity_id == org_group["id"]

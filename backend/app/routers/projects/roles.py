@@ -37,7 +37,7 @@ from app.schemas.project import (
 from app.services import engagement, invites
 from app.services.audit import log_event
 from app.services.lookups import affected_rows, get_or_404, present
-from app.services.managed_grants import ORG_GROUP, locks_for, require_role_change_allowed
+from app.services.managed_grants import ORG_GROUP, groups_added_directly, locks_for, require_role_change_allowed
 from app.services.membership_notifications import (
     actor_bypasses_project_managers,
     notify_managers_of_member_change,
@@ -134,13 +134,17 @@ def _add_requirements(db: Session, project: Project, grouped: dict[UUID, OrgGrou
     required = {group_id: sources for (group_type, group_id), sources in locks.groups.items() if group_type == ORG_GROUP}
     if not required:
         return
-    for org_group in db.scalars(select(OrgGroup).where(OrgGroup.id.in_(set(required) - set(grouped)))):
+    for org_group in db.scalars(  # query-order-ok: fills a dict keyed by id, which the caller sorts
+        select(OrgGroup).where(OrgGroup.id.in_(set(required) - set(grouped)))
+    ):
         grouped[org_group.id] = OrgGroupProjectRoleSummaryOut(org_group_id=org_group.id, org_group_name=org_group.name, roles=[])
+    direct = groups_added_directly(db, project.id, ORG_GROUP, set(required), locks)
     for group_id, sources in required.items():
         entry = grouped.get(group_id)
         if entry is None:
             continue
         entry.required_by = list(sources)
+        entry.added_directly = group_id in direct
         for (group_type, locked_id, kind, role_key) in locks.roles:
             if group_type != ORG_GROUP or locked_id != group_id:
                 continue
@@ -505,7 +509,7 @@ def revoke_group_project_role(
                     OrgGroupMember.org_group_id.in_({org_group_id} | _descendant_org_group_ids(db, {org_group_id})),
                     OrgGroupMember.user_id.is_not(None),
                 )
-            ).all()
+            ).all()  # query-order-ok: collected into a set
         )
     )
     for affected_user_id in affected_user_ids:

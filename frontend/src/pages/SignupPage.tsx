@@ -6,6 +6,7 @@ import type { SignupConfig } from "../api/types";
 import { useAuth } from "../context/AuthContext";
 import { useOrgLabelPlural } from "../context/BrandingContext";
 import { t } from "../i18n/strings";
+import { BackLink } from "../components/BackLink";
 import { resolvePostSignInPath } from "../utils/signInDestination";
 import { AuthCard } from "../components/AuthCard";
 import { TextField } from "../components/FormFields";
@@ -28,6 +29,8 @@ export function SignupPage() {
 
   const [config, setConfig] = useState<SignupConfig | null>(null);
   const [displayName, setDisplayName] = useState("");
+  const [givenName, setGivenName] = useState("");
+  const [familyName, setFamilyName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +47,7 @@ export function SignupPage() {
     setError(null);
     setSubmitting(true);
     try {
-      const user = await signup(email, password, displayName, inviteToken);
+      const user = await signup(email, password, displayName, inviteToken, { given_name: givenName, family_name: familyName });
       if (user === null) {
         setAwaitingConfirmation(true);
         return;
@@ -75,9 +78,7 @@ export function SignupPage() {
           {strings.signup.resend}
         </button>
         {resent && <p role="status" className="text-muted">{strings.signup.resent}</p>}
-        <a className="text-muted" href="/login">
-          {strings.signup.backToLogin}
-        </a>
+        <BackLink to="/login" label={strings.signup.signIn} />
       </AuthCard>
     );
   }
@@ -91,9 +92,7 @@ export function SignupPage() {
     return (
       <AuthCard>
         <p>{strings.signup.unavailable}</p>
-        <a className="btn" href="/login">
-          {strings.signup.backToLogin}
-        </a>
+        <BackLink to="/login" label={strings.signup.signIn} />
       </AuthCard>
     );
   }
@@ -112,6 +111,8 @@ export function SignupPage() {
         onChange={setDisplayName}
         inputProps={{ autoFocus: true }}
       />
+      <TextField help={strings.help.givenName} label={strings.signup.givenName} value={givenName} onChange={setGivenName} />
+      <TextField help={strings.help.familyName} label={strings.signup.familyName} value={familyName} onChange={setFamilyName} />
       <TextField helpNotNeeded required
         label={strings.signup.email}
         value={email}
@@ -128,9 +129,7 @@ export function SignupPage() {
       <button className="btn btn-primary" type="submit" disabled={submitting}>
         {submitting ? "…" : strings.signup.submit}
       </button>
-      <a className="text-muted" href="/login">
-        {strings.signup.backToLogin}
-      </a>
+      <BackLink to="/login" label={strings.signup.signIn} />
     </AuthCard>
   );
 }

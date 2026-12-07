@@ -168,6 +168,7 @@ def _load(db: Session, projects: list[Project], *statuses: DecisionStatus, inclu
         query = query.where(Decision.is_archived.is_(False))
     if statuses:
         query = query.where(Decision.status.in_(statuses))
+    # query-order-ok: each report orders the rows it lists
     return list(db.scalars(query).all())
 
 
@@ -505,6 +506,7 @@ def _requirements(db: Session, project_ids: set[uuid.UUID]) -> list[tuple[Requir
     """Non-archived Requirements (current version) of `project_ids`, in no particular order (a report orders what it lists)."""
     if not project_ids:
         return []
+    # query-order-ok: each report orders the rows it lists
     rows = db.execute(
         select(Requirement, RequirementVersion)
         .join(RequirementVersion, RequirementVersion.requirement_id == Requirement.id)

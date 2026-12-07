@@ -12,17 +12,21 @@ Every tool call authenticates with the caller's own ReqTrackManager token — se
 
 ## What it can do
 
-Twenty-two read tools, always available:
+Read tools, always available:
 
 | Tool | Purpose |
 | --- | --- |
 | `list_organizations` | Organisations the caller's account belongs to or administers |
 | `list_projects` | Projects the caller has a role on, optionally filtered by organisation or a name/summary search |
 | `get_project` | A single project's detail |
+| `get_current_user` | The caller's identifier, display name and handle in an organisation |
+| `find_assignees` | The users, organisation groups and project groups a record of a project accepts as an owner, assignee or decision maker, found by name, handle or email address. No email address is returned |
+| `list_project_members` | A project's members with their effective roles where the project's [role visibility](../../workflows/administering-a-project.md#who-can-see-members-roles) allows, and its groups with their members |
+| `get_project_configuration` | A project's effective settings in one call; see [Reading a project's configuration](#reading-a-projects-configuration) |
 | `list_permissions` | An organisation's full Fine-Grained Access Control permission vocabulary |
 | `list_custom_roles` | An organisation's custom roles (each role's own definition, never who holds it) |
 | `get_custom_role` | A single custom role's definition |
-| `list_requirements` | Requirements in a project, with the same filters the UI's filter panel offers (status, component, category, keyword, tags, or a name/code search) |
+| `list_requirements` | One page of requirement summaries in a project (`total`, `has_more`, `limit` up to 200, `offset`; `detail` returns full records), with the same filters the UI's filter panel offers (status, component, category, keyword, tags, or a name/code search) |
 | `get_requirement` | A single requirement's full current detail |
 | `get_requirement_history` | A requirement's full version history — every prior state, who changed it, and why |
 | `get_artefact_link_graph` | What an artefact is linked to, out to three hops, with each link's direction (upstream, downstream or related) for impact analysis; says when the result is partial |
@@ -67,6 +71,72 @@ Plus these write tools, only when write mode is enabled. A requirement's `owner`
 | `complete_requirement` | Marks an approved requirement completed — only when AI approval is enabled for the project and its organisation |
 
 No tool, in any configuration, can vote, comment, or record a review outcome. See [Known limitations](./known-limitations.md) for what's deliberately still out of scope and why.
+
+## Toolsets
+
+Every connected AI loads every tool definition it is offered, which costs tokens on each session, can exceed a client's tool-count limit and makes tool choice harder. A connection can ask for the toolsets it needs with the `X-Reqtrack-Toolsets` header (a comma-separated list) or, for a client that cannot set headers, the `toolsets` option on the address (`/mcp?toolsets=requirements,changes`). The header wins when both are given. With neither, every tool the caller may use is listed.
+
+| Toolset | Holds |
+| --- | --- |
+| `projects` | Organisations, projects, the caller, people lookups and project configuration. Always included once any toolset is chosen |
+| `requirements` | Requirements with their components, categories, types, tags, links, external references, comments and history; record search; reviews due; notifications; organisation resources |
+| `changes` | Change requests with their comments, tasks and votes |
+| `reports` | Report layouts, packs and snippets; running and exporting reports |
+| `stages` | Project stages, workflows and component statuses |
+| `actions` | Requirement actions and their types |
+| `access` | Permissions and custom roles |
+| A module's key (for example `decisions`) | Every tool of that module |
+
+`all`, an empty value or no setting selects everything. A name that is not a toolset is an error that lists the valid names, so a misspelling does not silently hide tools. Names ignore case and surrounding spaces.
+
+- **Visibility only.** Filtering shortens the list and refuses a call to a tool outside the selection. The backend's authorisation is unchanged, so a toolset is never a protection.
+- **Modules that are off.** When the connection sets `X-Default-Project-Id` (or else `X-Default-Organization-Id`), the tools of a module that is off there are omitted. If the module state cannot be read, nothing is hidden.
+- **Choosing.** Start with the toolsets for the task (`requirements,reports` to read and report on a project, `changes` for change review) and add the keys of the modules the team uses.
+
+## What a call returns and changes
+
+These rules apply to every tool, hand-written or declared by a module:
+
+- A success with no body (such as a delete) returns `{"success": true}`.
+- An empty list returns `[]` and an absent value `null`, as text, so a client that reads only the text still sees a result.
+- An argument left out means unchanged. An update tool that would otherwise reset a value reads the record and sends its current values for the arguments left out; one that sets every stored value says "Replaces the stored values" in its description.
+- A field is cleared by an explicit `null`: on a module tool, a parameter described as nullable; on `update_requirement`, `review_date`, `review_lead_days`, `reviewer` and `type_id`.
+- A required identifier other than the organisation and project names, in its description, the tool that lists it ("Find it with `list_components`").
+
+## Reading a project's configuration
+
+`get_project_configuration` returns the effective settings of a project in one call, so an assistant need not read many screens' worth of endpoints. `sections` is a comma-separated list; omit it for the list of what is `available`.
+
+| Covers | Sections |
+| --- | --- |
+| Project | General settings, parent project, modules, the caller's roles |
+| Structure | Components and categories, stages and workflows (with statuses) |
+| Records | Types and custom fields, lifecycles, approval separation, code prefixes, link types, scoring, terminology, tags and external systems |
+| Modules | One or more sections for each module that is on, named `<module>.<section>` |
+
+A section the caller may not read is named in `withheld` with the reason. The tool never returns a secret or an integration setting and changes nothing.
+
+## Stages, workflows and component statuses
+
+The `stages` toolset has tools to create, update, delete and preview the effect of deleting a stage (`get_stage_usage`), to move a stage or a component's track to another status (`set_stage_status`, `set_component_stage_status`), to manage project and organisation workflows, to turn component statuses on, to change a component's track, and to read or set the [status schedule](../../core-features/stages-and-baselining.md#status-schedule-and-reminders). `move_stage` reorders the stages, by `direction` or by an idempotent 1-based `position`. A request that names an existing stage, component or category is refused as a duplicate.
+
+Over MCP, a move that approves or completes (it enters a locked or a closed status, or leaves a locked one) needs the same organisation and project opt-in as `approve_requirement`, because the move stands for a person's approval. The caller's own permission is checked first, and the move is recorded as made through MCP.
+
+```mermaid
+flowchart LR
+    T["set_stage_status /<br/>set_component_stage_status"] --> P{"Caller may move?"}
+    P -- "no" --> F["Refused"]
+    P -- "yes" --> G{"Enters or leaves a<br/>locked or closed status?"}
+    G -- "no" --> M["Move"]
+    G -- "yes" --> O{"Organisation and project<br/>opted in to AI approval?"}
+    O -- "no" --> F2["Refused: AI approval not enabled"]
+    O -- "yes" --> M2["Move, recorded as via MCP"]
+```
+
+## Actions and ordering
+
+The `actions` toolset has tools to list action types and actions, create, edit, complete, archive and restore an action, and link, unlink or create-and-link it to a requirement. `move_requirement` (in `requirements`) reorders a requirement in its list, by `direction` or by position. Each tool proxies one screen operation, so its role, lock and open-stage rules apply unchanged.
+
 
 ## Write mode
 

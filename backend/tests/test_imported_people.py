@@ -50,7 +50,7 @@ def _preview(client, token, org_id, bundle, people: dict | None = None):
 def _stand_ins(org_id) -> list[User]:
     db = SessionLocal()
     try:
-        return list(db.scalars(select(User).where(User.imported_organization_id == org_id)))
+        return list(db.scalars(select(User).where(User.imported_organization_id == org_id).order_by(User.created_at, User.id)))
     finally:
         db.close()
 
@@ -126,6 +126,7 @@ def test_replayed_history_names_the_imported_person_with_the_importer_and_time_i
     db = SessionLocal()
     try:
         events = [
+            # query-order-ok: every event is checked
             e for e in db.scalars(select(AuditEvent).where(AuditEvent.project_id == project_id))
             if isinstance(e.detail, dict) and "imported_from_bundle" in e.detail
         ]
@@ -282,7 +283,7 @@ def test_a_stand_in_that_a_record_refers_to_is_not_offered_and_anonymise_keeps_t
         organization.imported_person_retention_days = 1
         for u in ip.unused_stand_ins(db, organization):
             raise AssertionError(f"{u.display_name} is referenced by the import and must not be offered")
-        stand_in = db.scalars(select(User).where(User.imported_organization_id == organization.id)).first()
+        stand_in = db.scalars(select(User).where(User.imported_organization_id == organization.id).order_by(User.created_at, User.id)).first()
         assert stand_in is not None and ip.references(db, stand_in.id)
         ip.anonymise(db, stand_in)
         assert stand_in.display_name == "Former person"
@@ -412,6 +413,7 @@ def test_a_principal_field_naming_an_imported_person_counts_as_in_use(client, ad
     _import(client, admin, org["id"], bundle)
     db = SessionLocal()
     try:
+        # query-order-ok: compared as a set
         ids = [u.id for u in db.scalars(select(User).where(User.imported_organization_id == org["id"]))]
         assert ip.referenced_ids(db, ids) == set(ids)
     finally:

@@ -157,7 +157,7 @@ def get_signup_config(db: Session = Depends(get_db)):
             for org in db.scalars(
                 select(Organization).where(
                     Organization.allow_self_signup.is_(True), Organization.is_active.is_(True)
-                )
+                ).order_by(Organization.name, Organization.id)
             ).all()
         ]
     return SignupConfigOut(signup_mode=server_settings.signup_mode, self_signup_organizations=orgs)

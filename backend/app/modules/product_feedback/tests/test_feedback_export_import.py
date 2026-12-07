@@ -175,6 +175,7 @@ def test_an_inbox_merge_round_trips_through_the_organisation_bundle(client, admi
     from app.modules.product_feedback.models import EnhancementRequestMerge
 
     with SessionLocal() as db:
+        # query-order-ok: exactly one merge is asserted
         merges = db.scalars(
             select(EnhancementRequestMerge).join(EnhancementRequest, EnhancementRequest.id == EnhancementRequestMerge.duplicate_id)
             .where(EnhancementRequest.organization_id == new_org_id, EnhancementRequestMerge.unmerged_at.is_(None))

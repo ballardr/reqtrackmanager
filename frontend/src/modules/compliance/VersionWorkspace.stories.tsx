@@ -81,9 +81,13 @@ export const DraftVersionOffersPublishAndRetire: Story = {
     await expect(canvas.getByText("Draft")).toBeInTheDocument();
     await expect(canvas.queryByText(/its requirements and required actions are immutable/)).not.toBeInTheDocument();
 
-    const publishButton = canvas.getByRole("button", { name: "Publish" });
-    await expect(canvas.getByRole("button", { name: "Retire" })).toBeInTheDocument();
-    await userEvent.click(publishButton);
+    // The title row holds one primary button and one actions menu; Retire is a row of the menu, not a button.
+    const titleRow = canvasElement.querySelector<HTMLElement>(".page-title")!;
+    await expect(within(titleRow).getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["Publish", "List actions"]);
+    await expect(canvas.queryByRole("button", { name: "Retire" })).not.toBeInTheDocument();
+    await expect((await openListMenu(canvas)).getByRole("menuitem", { name: "Retire" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(canvas.getByRole("button", { name: "Publish" }));
 
     const body = within(document.body);
     await expect(body.getByRole("dialog", { name: "Publish this version?" })).toBeInTheDocument();
@@ -102,10 +106,9 @@ export const PublishedVersionShowsImmutableNoteAndRetireOnly: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole("button", { name: "Publish" })).not.toBeInTheDocument();
-    await expect(canvas.getByRole("button", { name: "Retire" })).toBeInTheDocument();
     await expect(canvas.getByText(/This version is published — its requirements and required actions are immutable/)).toBeInTheDocument();
 
-    await userEvent.click(canvas.getByRole("button", { name: "Retire" }));
+    await userEvent.click((await openListMenu(canvas)).getByRole("menuitem", { name: "Retire" }));
     const body = within(document.body);
     await userEvent.click(within(body.getByRole("dialog")).getByRole("button", { name: "Retire" }));
 
@@ -122,17 +125,18 @@ export const RetiredVersionOffersNeitherAction: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole("button", { name: "Publish" })).not.toBeInTheDocument();
-    await expect(canvas.queryByRole("button", { name: "Retire" })).not.toBeInTheDocument();
+    await expect((await openListMenu(canvas)).queryByRole("menuitem", { name: "Retire" })).not.toBeInTheDocument();
     await expect(canvas.getByText(/This version is retired/)).toBeInTheDocument();
   },
 };
 
-export const CompareVersionsDisabledWithOnlyOneVersion: Story = {
+/** With no second version there is nothing to compare, so the menu has no such row (never a disabled one). */
+export const CompareVersionsAbsentWithOnlyOneVersion: Story = {
   args: { version: version(), versions: [version()] },
   beforeEach: () => mockWorkspaceApis(),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("button", { name: "Compare versions" })).toBeDisabled();
+    await expect((await openListMenu(canvas)).queryByRole("menuitem", { name: "Compare versions" })).not.toBeInTheDocument();
   },
 };
 
@@ -144,9 +148,7 @@ export const CompareVersionsOpensDiffModal: Story = {
   beforeEach: () => mockWorkspaceApis(),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const compareButton = canvas.getByRole("button", { name: "Compare versions" });
-    await expect(compareButton).toBeEnabled();
-    await userEvent.click(compareButton);
+    await userEvent.click((await openListMenu(canvas)).getByRole("menuitem", { name: "Compare versions" }));
 
     // Proves the transition only — `VersionDiffModal`'s own diff-rendering
     // behaviour is `VersionDiffModal.stories.tsx`'s job.

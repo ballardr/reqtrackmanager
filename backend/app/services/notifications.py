@@ -3,7 +3,12 @@ Module: services.notifications
 
 Creates in-app notifications (C-N-01, C-N-02) and, depending on the
 recipient's per-type preference (C-N-04) and email digest mode (C-N-05),
-sends them by email immediately or queues them for the daily digest batch.
+sends them by email straight away or leaves them for the daily digest batch.
+
+Design decisions:
+- An immediate email is sent after the notification is committed, off the request (`services.after_commit`): a slow or
+  unreachable mail server delays no response and holds no lock, and nothing is emailed about a change that was not
+  stored. `emailed_at` is set once the relay has accepted the message; a failure leaves it empty.
 """
 
 from __future__ import annotations
@@ -11,16 +16,18 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
+from app.database import SessionLocal
 from app.models.notification import DigestMode, Notification, NotificationPreference, NotificationType
 from app.models.project import Project
 from app.models.user import User
 from app.modules.registry import get_all_notification_types
 from app.security import create_email_unsubscribe_token
-from app.services.email import send_email, send_email_async
+from app.services import after_commit
+from app.services.email import EmailDeliveryDisabled, send_email, send_email_async
 from app.services.email_branding import resolve_email_branding
 from app.services.email_templates import render_email
 from app.services.service_users import can_receive_email
@@ -89,7 +96,7 @@ def notify(
     entity_id: str | None = None,
     actor_id: UUID | None = None,
 ) -> Notification | None:
-    """Creates a notification for a user and sends it by email if appropriate.
+    """Creates a notification for a user and, if appropriate, queues its email for after the commit.
 
     Args:
         db: An active database session (the row is added but the caller
@@ -146,24 +153,46 @@ def notify(
     # `routers.notifications.list_notifications` hides it at query time.
     db.add(notification)
 
-    if email_enabled and user.email_digest_mode == DigestMode.INSTANT and can_receive_email(user):
-        try:
-            organization_id = None
-            if project_id is not None:
-                project = db.get(Project, project_id)
-                organization_id = project.organization_id if project else None
-            branding = resolve_email_branding(db, organization_id)
-            cta_url = notification_url(notification.id)
-            html_body, text_body = render_email(
-                "notification", branding=branding, unsubscribe_url=_unsubscribe_url(user.id),
-                title=title, body_text=body, cta_url=cta_url,
-            )
-            send_email(user.email, title, text_body, html_body=html_body, inline_images=_inline_logo(branding))
-            notification.emailed_at = datetime.now(UTC)
-        except Exception:  # noqa: BLE001 - never let email delivery break the triggering request
-            pass
+    delivering = get_settings().email_delivery != "disabled"
+    if delivering and email_enabled and user.email_digest_mode == DigestMode.INSTANT and can_receive_email(user):
+        after_commit.defer(db, send_notification_email, notification.id)
 
     return notification
+
+
+def send_notification_email(notification_id: UUID) -> None:
+    """Emails one stored notification to its recipient and records when the relay accepted it.
+
+    Reads and writes through its own sessions, and holds none while the message is sent.
+
+    Args:
+        notification_id: The notification. Nothing is sent when it no longer exists, has been emailed already or its
+            recipient cannot receive email.
+
+    Raises:
+        Exception: Whatever composing or sending the message raises; `emailed_at` then stays empty.
+    """
+    with SessionLocal() as db:
+        notification = db.get(Notification, notification_id)
+        if notification is None or notification.emailed_at is not None:
+            return
+        user = db.get(User, notification.user_id)
+        if user is None or not can_receive_email(user):
+            return
+        project = db.get(Project, notification.project_id) if notification.project_id is not None else None
+        branding = resolve_email_branding(db, project.organization_id if project else None)
+        address, title = user.email, notification.title
+        html_body, text_body = render_email(
+            "notification", branding=branding, unsubscribe_url=_unsubscribe_url(user.id),
+            title=title, body_text=notification.body, cta_url=notification_url(notification.id),
+        )
+    try:
+        send_email(address, title, text_body, html_body=html_body, inline_images=_inline_logo(branding))
+    except EmailDeliveryDisabled:
+        return
+    with SessionLocal() as db:
+        db.execute(update(Notification).where(Notification.id == notification_id).values(emailed_at=datetime.now(UTC)))
+        db.commit()
 
 
 def notify_server_admins(db: Session, *, notification_type: NotificationType | str, title: str, body: str = "") -> int:
@@ -180,7 +209,7 @@ def notify_server_admins(db: Session, *, notification_type: NotificationType | s
     Returns:
         How many admins were notified.
     """
-    admins = db.scalars(
+    admins = db.scalars(  # query-order-ok: each admin is notified independently
         select(User).where(User.is_server_admin.is_(True), User.is_active.is_(True), User.is_archived.is_(False))
     ).all()
     count = 0
@@ -201,8 +230,6 @@ async def run_digest_loop() -> None:
     import asyncio
     import logging
 
-    from app.database import SessionLocal
-
     logger = logging.getLogger(__name__)
     while True:
         await asyncio.sleep(DIGEST_INTERVAL_SECONDS)
@@ -220,7 +247,7 @@ async def send_daily_digests(db: Session) -> None:
 
     Types the user has opted out of by email (`email_enabled` false) are left out.
     """
-    users = db.scalars(select(User).where(User.email_digest_mode == DigestMode.DAILY)).all()
+    users = db.scalars(select(User).where(User.email_digest_mode == DigestMode.DAILY)).all()  # query-order-ok: each user's digest is independent
     for user in users:
         if not can_receive_email(user):
             continue
@@ -231,7 +258,7 @@ async def send_daily_digests(db: Session) -> None:
             select(Notification).where(
                 Notification.user_id == user.id, Notification.emailed_at.is_(None),
                 Notification.type.not_in(email_opted_out),
-            )
+            ).order_by(Notification.created_at, Notification.id)
         ).all()
         if not pending:
             continue

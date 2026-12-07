@@ -61,7 +61,7 @@ def two_tier_type_facets(
     org_ids = {i for i in org_type_ids if i is not None}
     project_ids = {i for i in project_type_ids if i is not None}
     if project_ids:
-        rows = db.execute(
+        rows = db.execute(  # query-order-ok: fills a dict keyed by id
             select(project_type_model.id, project_type_model.org_type_id, project_type_model.name_override, org_type_model.name)
             .outerjoin(org_type_model, org_type_model.id == project_type_model.org_type_id)
             .where(project_type_model.id.in_(project_ids))
@@ -69,6 +69,7 @@ def two_tier_type_facets(
         for row_id, org_id, override, org_name in rows:
             result[("project", row_id)] = (str(org_id or row_id), override or org_name or "")
     if org_ids:
+        # query-order-ok: fills a dict keyed by id
         for row_id, name in db.execute(select(org_type_model.id, org_type_model.name).where(org_type_model.id.in_(org_ids))).all():
             result[("org", row_id)] = (str(row_id), name)
     return result

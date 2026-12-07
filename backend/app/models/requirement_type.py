@@ -28,10 +28,11 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.lookup_cache import RequestCached
 from app.models.base import TimestampMixin, UUIDPKMixin
 
 
-class RequirementTypeDefinition(UUIDPKMixin, TimestampMixin, Base):
+class RequirementTypeDefinition(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """The organisation's list of requirement types.
 
     Attributes:
@@ -54,7 +55,7 @@ class RequirementTypeDefinition(UUIDPKMixin, TimestampMixin, Base):
     rank: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
-class ProjectRequirementType(UUIDPKMixin, TimestampMixin, Base):
+class ProjectRequirementType(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A project's own view onto the requirement type list: an override of one organisation type (rename, reorder,
     disable, re-rank), or a type of its own (`org_type_id` null, named by `name_override`). A null `rank` on an override
     follows the organisation's."""

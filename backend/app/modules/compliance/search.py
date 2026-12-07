@@ -178,7 +178,11 @@ def _resolve_standard(db: Session, user_id: uuid.UUID, standard_id: uuid.UUID) -
     organization_id = db.scalar(select(ComplianceStandard.organization_id).where(ComplianceStandard.id == standard_id))
     if organization_id is None:
         return None
-    project_ids = tuple(db.scalars(select(Project.id).where(Project.organization_id == organization_id)).all())
+    project_ids = tuple(
+        db.scalars(  # query-order-ok: only an id filter for the search scope
+            select(Project.id).where(Project.organization_id == organization_id)
+        ).all()
+    )
     return ScopeResolution(
         project_ids=project_ids,
         restrictions={

@@ -469,7 +469,9 @@ def test_a_run_prints_in_the_chosen_fonts_in_every_format(world, db):  # noqa: F
     assert 'font-family: "Times New Roman", serif' in html and "color: #b45309" in html
     odt = world.client.get(base, params={"format": "odt"}, headers=h)
     assert 'style:font-name="Times New Roman" fo:font-size="12pt"' in odt_styles(odt.content)
-    row = db.scalars(select(GeneratedReport).where(GeneratedReport.layout_id == uuid.UUID(layout["id"]))).first()
+    row = db.scalars(
+        select(GeneratedReport).where(GeneratedReport.layout_id == uuid.UUID(layout["id"])).order_by(GeneratedReport.created_at, GeneratedReport.id)
+    ).first()
     assert row.stats["colours"] == {"warn": "#b45309"}  # the heading colour name is recorded like any other
 
 

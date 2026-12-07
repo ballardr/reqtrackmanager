@@ -57,6 +57,8 @@ import { useUrlChoice } from "../../hooks/useUrlFilter";
 import { projectElementApi, projectStateApi, projectStateMachineApi } from "./api";
 import { architectureLifecycle } from "./architectureLifecycle";
 import { architectureTabPath } from "./architectureTabs";
+import { DiagramTextPanel } from "./DiagramTextPanel";
+import { useDiagramTextTab } from "./useDiagramTextTab";
 import { DiagramCommentsPanel } from "./DiagramCommentsPanel";
 import { DiagramSwitcher } from "./DiagramSwitcher";
 import { ReturnToDiagram } from "./ReturnToDiagram";
@@ -66,6 +68,9 @@ import { StateMachineAddMenu } from "./StateMachineAddMenu";
 import { StateMachineSettingsButton } from "./StateMachineSettingsButton";
 import { diffStateMachineFields, valuesFromStateMachine } from "./stateMachineFieldValues";
 import { StateMachineFormModal } from "./StateMachineFormModal";
+import { arrangeStateMachine, stateRoutesSet } from "./arrangeStateMachine";
+import { AutoArrangeMenu } from "./AutoArrangeMenu";
+import { centreOf, type ArrangeDirection } from "./diagramArrange";
 import { DiagramExportMenu } from "./DiagramExportMenu";
 import { useDiagramExport } from "./useDiagramExport";
 import {
@@ -101,7 +106,7 @@ const CANVAS_MIN_HEIGHT = 300;
 const EDITOR_TABS = [
   { key: "drawing", label: "Drawing" },
   { key: "outline", label: "Outline" },
-  { key: "comments", label: "Comments" },
+  { key: "text", label: "Text" },
   { key: "configuration", label: "Configuration" },
 ] as const;
 type EditorTab = (typeof EDITOR_TABS)[number]["key"];
@@ -120,12 +125,14 @@ export function StateMachineEditorPage() {
   const stateApi = useMemo(() => projectStateApi(projectId), [projectId]);
   const stateLabels = useStateLabel();
 
-  const [tabChoice, setTabChoice] = useUrlChoice("tab", ["outline", "comments", "configuration"] as const);
+  const [tabChoice, setTabChoice] = useUrlChoice("tab", ["outline", "text", "configuration"] as const);
   const tab: EditorTab = tabChoice || "drawing";
   const editor = useStateMachineEditor(projectId, diagramId);
   const { model, layout, dirty } = editor;
+  const textTab = useDiagramTextTab(diagramId, dirty, editor.save, () => editor.reload(true));
   const diagramRecord = model?.diagram ?? null;
   const stateMachineApi = useMemo(() => projectStateMachineApi(projectId), [projectId]);
+  const textApi = useMemo(() => stateMachineApi.textApi(diagramId), [stateMachineApi, diagramId]);
   // Export is of the stored diagram, so a pending drawing is saved first.
   const { exporting, exportDiagram } = useDiagramExport(
     diagramRecord && {
@@ -145,6 +152,8 @@ export function StateMachineEditorPage() {
   const [focusTransition, setFocusTransition] = useState<{ id: string; field: TransitionFocusField } | null>(null);
   const [editingTransition, setEditingTransition] = useState<StateTransition | null>(null);
   const [editingDiagram, setEditingDiagram] = useState(false);
+  /** Where the view centres after an automatic arrangement (a new `key` each time, so the same place is centred again). */
+  const [arrangeCenter, setArrangeCenter] = useState<{ x: number; y: number; key: number } | null>(null);
   const [elements, setElements] = useState<ArchitectureElement[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
@@ -305,14 +314,18 @@ export function StateMachineEditorPage() {
   /**
    * Adds a transition from `sourceId` to `targetId` at once, with an empty event, guard and action: it is selected and its first
    * field takes the focus (the guard for a line leaving a choice, whose lines are told apart by their conditions; else the event).
-   * A refusal is shown and nothing is added.
+   * The attach points it was drawn between (`drawn`) are stored with the drawing at once, except for a loop, whose slot rule
+   * places it. A refusal is shown and nothing is added.
    */
-  async function addTransition(sourceId: string, targetId: string) {
+  async function addTransition(sourceId: string, targetId: string, drawn?: { sourcePoint?: AttachPoint; targetPoint?: AttachPoint }) {
     if (!model || editor.saving) return;
     const created = await editor.write((version) => api.addTransition(diagramId, version, blankTransitionValues(sourceId, targetId)));
     if (created === null) {
       showToast("Could not add the transition.", "error");
       return;
+    }
+    if (sourceId !== targetId && (drawn?.sourcePoint || drawn?.targetPoint)) {
+      editor.editAndSave((l) => setTransitionPoints(l, created.id, { sourcePoint: drawn.sourcePoint ?? null, targetPoint: drawn.targetPoint ?? null }));
     }
     setFocusTransition({ id: created.id, field: kinds.get(sourceId) === "choice" ? "guard" : "event" });
     setSelection({ kind: "edge", id: created.id });
@@ -473,6 +486,15 @@ export function StateMachineEditorPage() {
 
   const { lifecycle, menuRows } = architectureLifecycle(diagram.status, diagram.allowed_status_moves, moveTo);
 
+  /** Arranges the states automatically as one undo step and brings the arranged drawing into view. */
+  function arrangeDiagram(direction: ArrangeDirection) {
+    if (!model) return;
+    const next = arrangeStateMachine(model, layout, direction);
+    editor.edit(() => next);
+    const centre = centreOf(next.boxes);
+    if (centre) setArrangeCenter({ ...centre, key: (arrangeCenter?.key ?? 0) + 1 });
+  }
+
   const toolbar = (
     <div className="row" role="toolbar" aria-label="State machine diagram editing" style={{ alignItems: "center", gap: "var(--space-2)" }}>
       <EditHistoryButtons editable={editable} canUndo={editor.canUndo} canRedo={editor.canRedo} undo={editor.undo} redo={editor.redo} />
@@ -486,6 +508,7 @@ export function StateMachineEditorPage() {
         disabled={!editable || editor.saving} onAdd={(kind) => void addState(kind, null)}
         onAddNote={() => addNoteAt(nextFreeSpot(layout, { width: NOTE_WIDTH, height: NOTE_HEIGHT }))}
       />
+      <AutoArrangeMenu disabled={!editable || editor.saving || !model} routesSet={stateRoutesSet(layout)} onArrange={arrangeDiagram} />
       <DiagramExportMenu disabled={exporting} onExport={(kind) => void exportDiagram(kind)} />
       {tab === "drawing" && <NoteModeToggle on={placingNote} onChange={chooseNoteMode} disabled={!editable} />}
       {tab === "drawing" && <CommentModeToggle on={commentLayer.commentMode} onChange={chooseCommentMode} />}
@@ -502,7 +525,7 @@ export function StateMachineEditorPage() {
       <StateMachineSettingsButton
         lineHops={diagram?.line_hops ?? false} disabled={!editable || editor.saving}
         onLineHopsChange={(next) => void editor.updateFields({ line_hops: next })}
-        lineShape={diagram?.line_shape ?? "straight"} onLineShapeChange={(next) => void editor.updateFields({ line_shape: next })}
+        lineShape={diagram?.line_shape ?? "curved"} onLineShapeChange={(next) => void editor.updateFields({ line_shape: next })}
         snapToGrid={snap.on} onSnapToGridChange={snap.setOn} attachPointsAlways={attachPoints.always} onAttachPointsAlwaysChange={attachPoints.setAlways} />
       {dirty && <span className="text-muted" role="status">Unsaved changes.</span>}
     </div>
@@ -522,6 +545,10 @@ export function StateMachineEditorPage() {
         onPointsChange={(transition, change) => editor.edit((l) => setTransitionPoints(l, transition.id, change))}
         onConnect={(state, targetId) => void addTransition(state.id, targetId)}
         notes={noteHandlers}
+        comments={{
+          count: commentLayer.comments.thread?.comments.length ?? 0,
+          panel: <DiagramCommentsPanel layer={commentLayer} describe={statePinDescriber(model, stateLabels)} currentUserId={currentUser?.id} onShow={() => setTabChoice("")} />,
+        }}
         onOpenValidation={(subject) => setValidation({ open: true, subject })}
         onComment={(target) => {
           // A transition has no position of its own here, so the comment starts at the middle of the states it joins.
@@ -585,9 +612,13 @@ export function StateMachineEditorPage() {
         <p role="alert" style={{ color: "var(--color-danger)" }}>{editor.saveError}</p>
       )}
 
-      <Tabs idPrefix="state-machine-editor" tabs={[...EDITOR_TABS]} active={tab} onChange={(next) => setTabChoice(next === "drawing" ? "" : next)} />
+      <Tabs
+        idPrefix="state-machine-editor" tabs={[...EDITOR_TABS]} active={tab}
+        onChange={(next) => textTab.choose(next, () => setTabChoice(next === "drawing" ? "" : next))}
+      />
+      {textTab.dialog}
 
-      {tab !== "configuration" && toolbar}
+      {tab !== "configuration" && tab !== "text" && toolbar}
 
       {tab === "drawing" && (
         <div className="row" style={{ alignItems: "flex-start", flexWrap: "wrap", gap: "var(--space-4)" }} {...tabPanelProps("state-machine-editor", "drawing")}>
@@ -598,7 +629,7 @@ export function StateMachineEditorPage() {
                 readOnly={!editable} resizable fitMaxZoom={1} showViewToggle={false} selected={selection}
                 // A note just placed from Note mode must not lose its selection when the same click clears it on the canvas.
                 onSelect={(next) => { if (next !== null || !placingNote) { setSelection(next); setFocusNoteKey(null); } }}
-                {...commentLayer.canvasProps} {...snap.canvasProps} {...attachPoints.canvasProps} lineHops={diagram?.line_hops ?? false}
+                {...commentLayer.canvasProps} {...snap.canvasProps} {...attachPoints.canvasProps} lineHops={diagram?.line_hops ?? false} centerOn={arrangeCenter ?? commentLayer.canvasProps.centerOn}
                 onNodesMove={(moves) => editor.edit((l) => moveStates(l, moves, markerOffsets(model.states, l)))}
                 onNodesResize={(changes) => editor.edit((l) => resizeStates(l, changes))}
                 onEdgeAnchorChange={(edgeId, change) => editor.edit((l) => setTransitionPoints(l, edgeId, change))}
@@ -611,7 +642,11 @@ export function StateMachineEditorPage() {
                 onConnectEmpty={(source, to, via) => {
                   // A line drawn from a note and released on a state, a line or empty canvas is a leader; a state starts no such line.
                   const noteKey = noteKeyOf(source);
-                  if (noteKey === null) return;
+                  if (noteKey === null) {
+                    // A line from a state released on another state's body connects them; the end on the body is automatic.
+                    if (to.kind === "node" && noteKeyOf(to.id) === null) void addTransition(source, to.id, { sourcePoint: via.sourcePoint });
+                    return;
+                  }
                   const target = leaderTargetOf(to);
                   if (target) addLeaderTo(noteKey, target, via.sourcePoint ?? null);
                 }}
@@ -623,7 +658,7 @@ export function StateMachineEditorPage() {
                     if (to) addLeaderTo(noteKey, to, via?.sourcePoint ?? null);
                     return;
                   }
-                  if (noteKeyOf(target) === null) void addTransition(source, target);
+                  if (noteKeyOf(target) === null) void addTransition(source, target, { sourcePoint: via?.sourcePoint, targetPoint: via?.targetPoint });
                 }}
                 onDelete={deleteSelected} deleteKeyScope="page"
                 onNodeOpen={(id) => {
@@ -653,9 +688,12 @@ export function StateMachineEditorPage() {
         </div>
       )}
 
-      {tab === "comments" && (
-        <div className="stack" {...tabPanelProps("state-machine-editor", "comments")}>
-          <DiagramCommentsPanel layer={commentLayer} describe={statePinDescriber(model, stateLabels)} currentUserId={currentUser?.id} onShow={() => setTabChoice("")} />
+      {tab === "text" && (
+        <div className="stack" {...tabPanelProps("state-machine-editor", "text")}>
+          <DiagramTextPanel
+            api={textApi} kind="state" editable={editable} draft={textTab.draft} onDraftChange={textTab.setDraft}
+            onApplied={() => void editor.reload(true)}
+          />
         </div>
       )}
 

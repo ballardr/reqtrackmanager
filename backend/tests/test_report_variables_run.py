@@ -208,6 +208,7 @@ def test_a_refused_run_leaves_no_provenance_row(world, scene, db):
 
     assert run(world, scene, layout).status_code == 422
 
+    # query-order-ok: existence check
     assert db.scalars(select(GeneratedReport).where(GeneratedReport.layout_id == uuid.UUID(layout["id"]))).first() is None
 
 

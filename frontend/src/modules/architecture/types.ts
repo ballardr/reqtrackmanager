@@ -716,6 +716,13 @@ export interface ModelStateMachine {
   name: string;
 }
 
+/** A block diagram of an element's inside (its scope is the element), as a block links to it for a preview. */
+export interface ModelInnerDiagram {
+  id: string;
+  unique_code: string;
+  name: string;
+}
+
 /** An element as the editor needs it to draw a box and resolve lines; a `locked` one carries its code only. */
 export interface ModelElement {
   id: string;
@@ -732,6 +739,8 @@ export interface ModelElement {
   symbol_id: string | null;
   /** The open state machine diagrams describing the element (none for a locked element or when the caller may not read them). */
   state_machines: ModelStateMachine[];
+  /** The open block diagrams of the element's inside (none for a locked element). */
+  inner_diagrams: ModelInnerDiagram[];
 }
 
 /** A connection type's drawing attributes. */
@@ -1192,4 +1201,130 @@ export interface BaselineComparison {
   against_id: string | null;
   against_label: string;
   types: BaselineTypeComparison[];
+}
+
+/** A diagram as text, with the `version` it was read at (`GET .../text`). */
+export interface DiagramTextFormat {
+  version: number;
+  kind: "block" | "state";
+  text: string;
+}
+
+/** A problem in a diagram text: line and column are 1-based, 0 when it concerns the whole line or text. */
+export interface DiagramTextIssue {
+  line: number;
+  column: number;
+  message: string;
+  severity: "error" | "warning";
+}
+
+/** One field a change alters, before and after (long text shortened by the server). */
+export interface DiagramTextFieldChange {
+  field: string;
+  before: string | null;
+  after: string | null;
+}
+
+/** What one change does to a record: `unplace` takes an element off the diagram and keeps it in the model. */
+export type DiagramTextAction = "create" | "update" | "remove" | "unplace";
+
+export const DIAGRAM_TEXT_ACTION_LABEL: Record<DiagramTextAction, string> = {
+  create: "Create",
+  update: "Update",
+  remove: "Delete",
+  unplace: "Take off diagram",
+};
+
+export const DIAGRAM_TEXT_ACTION_TONE: Record<DiagramTextAction, BadgeTone> = {
+  create: "accent",
+  update: "info",
+  remove: "danger",
+  unplace: "muted",
+};
+
+/** The kind of record a change concerns. */
+export type DiagramTextRecordType = "element" | "connection" | "note" | "state" | "transition" | "settings" | "route" | "placement";
+
+export const DIAGRAM_TEXT_RECORD_LABEL: Record<DiagramTextRecordType, string> = {
+  element: "Element",
+  connection: "Connection",
+  note: "Note",
+  state: "State",
+  transition: "Transition",
+  settings: "Diagram setting",
+  route: "Line route",
+  placement: "Placement",
+};
+
+/** One change a text makes, in the order it is applied. */
+export interface DiagramTextChange {
+  action: DiagramTextAction;
+  record_type: DiagramTextRecordType;
+  code: string;
+  label: string;
+  line: number | null;
+  fields: DiagramTextFieldChange[];
+  note: string;
+  destructive: boolean;
+}
+
+/** What `POST .../text/preview` answers: the problems found or, when there are none, every change. */
+export interface DiagramTextPreview {
+  version: number;
+  kind: "block" | "state";
+  ok: boolean;
+  issues: DiagramTextIssue[];
+  changes: DiagramTextChange[];
+  counts: Record<string, number>;
+  requires_confirmation: boolean;
+  text: string;
+}
+
+/** What `POST .../text/apply` answers: the changes made, the diagram's new version and the text as it now reads. */
+export interface DiagramTextApplied {
+  version: number;
+  kind: "block" | "state";
+  changes: DiagramTextChange[];
+  counts: Record<string, number>;
+  text: string;
+}
+
+/** What `POST .../text/mermaid/parse` takes: the pasted Mermaid, the text being edited and, for a flowchart, the types it becomes. */
+export interface MermaidImportRequest {
+  mermaid: string;
+  text: string;
+  element_type?: string | null;
+  connection_type?: string | null;
+}
+
+/** A Mermaid statement that is not imported (`unsupported`) or is imported in another form (`adjusted`). */
+export interface MermaidImportNotice {
+  line: number;
+  kind: "unsupported" | "adjusted";
+  statement: string;
+  message: string;
+}
+
+/** What the import answers: the diagram text with the imported lines added, where they start, what they create and the notices. */
+export interface MermaidImportResult {
+  kind: "block" | "state";
+  text: string;
+  first_line: number;
+  counts: Record<string, number>;
+  notices: MermaidImportNotice[];
+}
+
+/** The type names a flowchart can become, from the project's vocabularies. */
+export interface MermaidTypeChoices {
+  elements: string[];
+  connections: string[];
+}
+
+/** The calls the Text tab makes for one diagram; the block and the state machine diagram each supply their own. */
+export interface DiagramTextApi {
+  read: () => Promise<DiagramTextFormat>;
+  preview: (text: string) => Promise<DiagramTextPreview>;
+  apply: (version: number, text: string, confirmRemovals: boolean) => Promise<DiagramTextApplied>;
+  /** Turns pasted Mermaid into diagram text; nothing is stored. */
+  importMermaid: (request: MermaidImportRequest) => Promise<MermaidImportResult>;
 }

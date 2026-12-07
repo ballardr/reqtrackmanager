@@ -82,3 +82,13 @@ export const ConfirmDisabledExtraGate: Story = {
 
 export const LightTheme: Story = { ...Tier1Ordinary, globals: { theme: "light" } };
 export const DarkTheme: Story = { ...Tier1Ordinary, globals: { theme: "dark" } };
+
+/** A change that is not destructive confirms with the primary button, not the danger one. */
+export const PrimaryTone: Story = {
+  args: { confirmTone: "primary" },
+  play: async () => {
+    const confirmButton = within(document.body).getByRole("button", { name: "Archive" });
+    await expect(confirmButton).toHaveClass("btn-primary");
+    await expect(confirmButton).not.toHaveClass("btn-danger");
+  },
+};

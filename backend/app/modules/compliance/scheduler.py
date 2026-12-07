@@ -79,7 +79,7 @@ def send_evidence_expiry_notifications(db: Session) -> None:
     candidates = db.scalars(
         select(ComplianceEvidence).where(
             ComplianceEvidence.expiry_date.is_not(None), ComplianceEvidence.is_archived.is_(False)
-        )
+        ).order_by(ComplianceEvidence.expiry_date, ComplianceEvidence.id)
     ).all()
 
     for evidence in candidates:
@@ -130,7 +130,7 @@ def send_required_action_due_notifications(db: Session) -> None:
         select(ComplianceRequiredActionAssessment).where(
             ComplianceRequiredActionAssessment.due_date.is_not(None),
             ComplianceRequiredActionAssessment.is_completed.is_(False),
-        )
+        ).order_by(ComplianceRequiredActionAssessment.due_date, ComplianceRequiredActionAssessment.id)
     ).all()
 
     for assessment in candidates:
@@ -184,7 +184,7 @@ def send_target_date_notifications(db: Session) -> None:
     candidates = db.scalars(
         select(ProjectCompliance).where(
             ProjectCompliance.target_compliance_date.is_not(None), ProjectCompliance.is_archived.is_(False)
-        )
+        ).order_by(ProjectCompliance.target_compliance_date, ProjectCompliance.id)
     ).all()
 
     for project_compliance in candidates:

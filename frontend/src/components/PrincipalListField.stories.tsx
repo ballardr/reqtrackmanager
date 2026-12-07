@@ -16,7 +16,7 @@ const users: OrgUser[] = [
   },
 ];
 const groups: OrgGroup[] = [
-  { id: "g1", name: "Platform team", member_user_ids: ["u1", "u2"], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
+  { manager_count: 0, id: "g1", name: "Platform team", member_user_ids: ["u1", "u2"], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
 ];
 const alex: Principal = { type: "user", id: "u1", label: "Alex Morgan (alex.morgan@example.com)", member_count: null, exists: true };
 const team: Principal = { type: "org_group", id: "g1", label: "Platform team", member_count: 2, exists: true };

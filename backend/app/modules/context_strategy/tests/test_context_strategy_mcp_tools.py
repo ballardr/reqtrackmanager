@@ -18,13 +18,13 @@ def _by_local_name() -> dict[str, ResolvedMcpTool]:
 
 
 def test_context_strategy_mcp_tools_resolve_against_the_real_registry():
-    """All 74 declared tools resolve — no tool is silently excluded by
+    """All 75 declared tools resolve — no tool is silently excluded by
     `build_mcp_tool_manifest`'s mechanical verification (a wrong path
     template, an unmatched route, or a mismatched method would exclude a
     tool rather than error, so this count is the actual regression guard —
     see that function's own docstring)."""
     by_name = _by_local_name()
-    assert len(by_name) == 74
+    assert len(by_name) == 75
 
 
 def test_context_strategy_read_only_tools_are_get_and_non_mutating():

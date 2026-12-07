@@ -5,6 +5,7 @@ import { api, ApiError } from "../../api/client";
 import { buildPlace, openPlacementPicker } from "../../testing/placementsFixtures";
 import { chooseAddition } from "../../testing/tagsFixtures";
 import { buttonHeightViolations } from "../../testing/buttonHeights";
+import { centreOf, drawFrom, settled } from "../../testing/graphDrawing";
 import { expectLabelInName } from "../../testing/labelInName";
 import { requiredCaptions } from "../../testing/requiredMarkers";
 import { buildComment, buildPin } from "../../testing/recordCommentsFake";
@@ -12,12 +13,13 @@ import { currentLifecycleStep } from "../../testing/lifecycleTrack";
 import { recordActionNames } from "../../testing/recordActions";
 import { buildUser, openAddDialog, withAuth, withRouter, withThemeProvider, withToast } from "../../testing/storybook-helpers";
 import {
-  buildBoundaryScene, buildConnection, buildDiagram, buildDiagramModel, buildDiagramView, buildElement, buildLeader, buildModelElement, buildNote,
+  buildBoundaryScene, buildConnection, buildDiagram, buildDiagramModel, buildDiagramText, buildDiagramTextPreview, buildDiagramView, buildElement, buildLeader, buildModelElement, buildNote,
   buildViewNode, captureDownloads, nextDownload, FIREWALL_TOGGLE, mockArchitectureReads, PROJECT_ID, SYMBOL_SVG,
 } from "./architectureFixtures";
 import { DiagramEditorPage } from "./DiagramEditorPage";
 import type { ConnectionType } from "./types";
 import { chooseMenuRow } from "../../testing/menuTree";
+import { expectTextRows } from "../../testing/menuRows";
 
 const BASE = `/api/v1/projects/${PROJECT_ID}/modules/architecture`;
 const ELEMENTS = [
@@ -53,8 +55,13 @@ async function select(canvas: ReturnType<typeof within>, name: string) {
 }
 
 /** Chooses an editor tab (the Drawing tab is the default). */
-async function openTab(canvas: ReturnType<typeof within>, name: "Drawing" | "Outline" | "Comments" | "Configuration") {
+async function openTab(canvas: ReturnType<typeof within>, name: "Drawing" | "Outline" | "Text" | "Configuration") {
   await userEvent.click(await canvas.findByRole("tab", { name }));
+}
+
+/** Chooses the Selection card's Comments tab (its name carries the count of comments). */
+async function openCommentsTab(canvas: ReturnType<typeof within>) {
+  await userEvent.click(await canvas.findByRole("tab", { name: /^Comments/ }));
 }
 
 /** Opens the diagram settings (the gear beside Export) and returns the switch for connection detail. */
@@ -1242,9 +1249,9 @@ export const TheAddMenuGroupsTheTypesByDomain: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: "Add to diagram" }));
     const menu = within(await within(document.body).findByRole("menu", { name: "Add to diagram" }));
     const labels = menu.getAllByRole("menuitem").map((item) => item.textContent?.trim());
-    // A group of one item is a heading over it; "Other" holds two, so it is a row that is open at first.
-    await expect(labels).toEqual(["Service", "Board", "Custom block", "Other", "Add existing elements", "Add note"]);
-    for (const heading of ["New software element", "New hardware element", "New element", "Other"]) {
+    // The entries that create no record lead; a group of one item is a heading over it.
+    await expect(labels).toEqual(["Add existing elements", "Add note", "Service", "Board", "Custom block"]);
+    for (const heading of ["New software element", "New hardware element", "New element"]) {
       await expect(menu.getByText(heading)).toBeInTheDocument();
     }
     // A type can be dragged onto the canvas as well as chosen.
@@ -1608,7 +1615,7 @@ export const ChoosingAConnectionOfAMergedLineShowsItsFieldsAndBackReturnsToTheLi
     await expect(panel.getByText("Route of CON-002")).toBeInTheDocument();
     // The card is titled with the chosen connection; Back returns the title to the line.
     await expect(panel.getByRole("heading", { level: 2, name: /CON-002 Admin traffic/ })).toBeInTheDocument();
-    await userEvent.click(panel.getByRole("button", { name: "Back to the 2 connections" }));
+    await userEvent.click(panel.getByRole("button", { name: "← 2 connections" }));
     await expect(await panel.findByRole("list", { name: "Connections of this line" })).toBeInTheDocument();
     await expect(panel.getByRole("heading", { level: 2, name: "Gateway → Orders" })).toBeInTheDocument();
     await expect(panel.queryByRole("group", { name: "Chosen connection" })).not.toBeInTheDocument();
@@ -1731,7 +1738,7 @@ export const AConnectionRowIsChosenFromTheKeyboardAndEscapeGoesBack: Story = {
     const panel = await selectLine(canvas, /connection from Gateway to Orders/i);
     panel.getByRole("button", { name: /^CON-001 / }).focus();
     await userEvent.keyboard("{Enter}");
-    const back = await panel.findByRole("button", { name: "Back to the 2 connections" });
+    const back = await panel.findByRole("button", { name: "← 2 connections" });
     back.focus();
     await userEvent.keyboard("{Escape}");
     await expect(await panel.findByRole("list", { name: "Connections of this line" })).toBeInTheDocument();
@@ -1982,7 +1989,7 @@ export const TheOutlineListsTheOuterConnectionsWithTheirDirectionAndCoverage: St
 };
 
 
-/** A pinned thread shows as a marker on the Drawing, and opening it or reading the Comments tab never marks the layout unsaved. */
+/** A pinned thread shows as a marker on the Drawing, and opening it or reading the Selection card's Comments tab never marks the layout unsaved. */
 export const PinnedCommentsShowAsMarkersAndNeverMakeTheLayoutDirty: Story = {
   beforeEach: () => {
     mockArchitectureReads({
@@ -2032,7 +2039,7 @@ export const CommentModeAndTheDisplaySwitches: Story = {
   },
 };
 
-/** The Comments tab lists every comment, marks the pinned ones with what they are anchored to, and filters by state. */
+/** The Selection card's Comments tab lists every comment, marks the pinned ones with what they are anchored to, and filters by state. */
 export const TheCommentsTabListsEveryCommentAndFiltersByState: Story = {
   beforeEach: () => {
     mockArchitectureReads({
@@ -2052,7 +2059,7 @@ export const TheCommentsTabListsEveryCommentAndFiltersByState: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await openTab(canvas, "Comments");
+    await openCommentsTab(canvas);
     await expect(await canvas.findByText("Open thread on the gateway.")).toBeInTheDocument();
     await expect(canvas.getByText("On ELM-001 Gateway")).toBeInTheDocument();
     await expect(canvas.getByText("Its box or line was removed")).toBeInTheDocument();
@@ -2065,7 +2072,7 @@ export const TheCommentsTabListsEveryCommentAndFiltersByState: Story = {
   },
 };
 
-/** Show on drawing returns to the Drawing tab with the thread open. */
+/** Show on drawing opens the thread on the canvas. */
 export const ShowOnDrawingOpensTheThreadOnTheCanvas: Story = {
   beforeEach: () => {
     mockArchitectureReads({
@@ -2075,7 +2082,7 @@ export const ShowOnDrawingOpensTheThreadOnTheCanvas: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await openTab(canvas, "Comments");
+    await openCommentsTab(canvas);
     await userEvent.click(await canvas.findByRole("button", { name: "Show on drawing" }));
     await expect(await within(document.body).findByRole("dialog", { name: "Comment thread" })).toBeInTheDocument();
     await expect(await canvas.findByLabelText("Gateway, node")).toBeInTheDocument();
@@ -2091,8 +2098,104 @@ export const AnArchivedDiagramStillTakesComments: Story = {
     const canvas = within(canvasElement);
     const toggle = await canvas.findByRole("button", { name: "Comment" });
     await expect(toggle).toBeEnabled();
-    await openTab(canvas, "Comments");
+    await openCommentsTab(canvas);
     await expect(await canvas.findByRole("textbox", { name: "Add a comment" })).toBeEnabled();
+  },
+};
+
+/** The comments are on the Selection card (with their count on the tab), not on a page tab of their own. */
+export const CommentsAreATabOfTheSelectionCardWithTheirCount: Story = {
+  beforeEach: () => {
+    mockArchitectureReads({
+      elements: ELEMENTS,
+      comments: {
+        pins: [buildPin({ id: "p-1", anchor_kind: "node", anchor_key: "el-1" })],
+        comments: [buildComment({ id: "c-1", pin_id: "p-1", body: "Pinned on the gateway." }), buildComment({ id: "c-2", pin_id: null, body: "An ordinary comment." })],
+      },
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText("Gateway, node");
+    await expect(canvas.queryByRole("tab", { name: "Comments" })).toBeNull();
+    const card = within(await canvas.findByRole("region", { name: "Selection" }));
+    await expect(card.getByRole("tab", { name: "Properties" })).toHaveAttribute("aria-selected", "true");
+    await userEvent.click(await card.findByRole("tab", { name: "Comments (2)" }));
+    await expect(await card.findByText("An ordinary comment.")).toBeInTheDocument();
+    await expect(card.getByRole("heading", { name: "Selection" })).toBeInTheDocument();
+    await expect(canvas.queryByRole("heading", { name: "Comments" })).toBeNull();
+  },
+};
+
+/** A comment written on the card's tab is added to the diagram's thread and the tab's count follows. */
+export const ACommentWrittenInTheSelectionCardIsAdded: Story = {
+  beforeEach: () => {
+    mockArchitectureReads({ elements: ELEMENTS });
+    spyOn(api, "post").mockResolvedValue({
+      comments: [buildComment({ id: "c-new", pin_id: null, body: "Check the retry path" })], pins: [], can_pin: true, can_manage: true,
+    } as never);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await openCommentsTab(canvas);
+    await userEvent.type(await canvas.findByRole("textbox", { name: "Add a comment" }), "Check the retry path");
+    await userEvent.click(canvas.getByRole("button", { name: "Add comment" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(
+      expect.stringMatching(/\/artefacts\/architecture_diagram\/.*\/comments$/), expect.objectContaining({ body: "Check the retry path" }),
+    ));
+    await expect(await canvas.findByText("Check the retry path")).toBeInTheDocument();
+    await expect(canvas.getByRole("tab", { name: "Comments (1)" })).toBeInTheDocument();
+  },
+};
+
+/** Selecting a box on the drawing answers with that box's properties, even while the Comments tab was showing. */
+export const SelectingABoxReturnsTheCardToItsProperties: Story = {
+  beforeEach: () => { mockArchitectureReads({ elements: ELEMENTS }); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await openCommentsTab(canvas);
+    await expect(await canvas.findByRole("textbox", { name: "Add a comment" })).toBeInTheDocument();
+    await select(canvas, "Gateway");
+    const card = within(await canvas.findByRole("region", { name: "Selection" }));
+    await expect(card.getByRole("tab", { name: "Properties" })).toHaveAttribute("aria-selected", "true");
+    await expect(card.queryByRole("textbox", { name: "Add a comment" })).toBeNull();
+    await expect(card.getByRole("heading", { name: /Gateway/ })).toBeInTheDocument();
+  },
+};
+
+/** A long unbroken comment wraps inside the Selection card: the card never scrolls sideways or grows wider than its column. */
+export const ALongCommentStaysInsideTheSelectionCard: Story = {
+  beforeEach: () => {
+    mockArchitectureReads({
+      elements: ELEMENTS,
+      comments: {
+        pins: [buildPin({ id: "p-1", anchor_kind: "node", anchor_key: "el-1" })],
+        comments: [
+          buildComment({ id: "c-1", pin_id: "p-1", author_display_name: "A reviewer with a very long display name that keeps going and going", body: `https://example.test/${"segment/".repeat(40)}${"x".repeat(120)}` }),
+          buildComment({ id: "c-2", pin_id: null, body: "word ".repeat(300) }),
+        ],
+      },
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await openCommentsTab(canvas);
+    const card = await canvas.findByRole("region", { name: "Selection" });
+    await canvas.findByText(/^word word/);
+    const scroller = within(card).getByRole("group", { name: "Selection content" });
+    await expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth + 1);
+    await expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth + 1);
+  },
+};
+
+/** The Outline shows the same card, so the comments are reachable there too. */
+export const TheOutlineSelectionCardHasTheCommentsTab: Story = {
+  beforeEach: () => { mockArchitectureReads({ elements: ELEMENTS }); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await openTab(canvas, "Outline");
+    await openCommentsTab(canvas);
+    await expect(await canvas.findByRole("textbox", { name: "Add a comment" })).toBeInTheDocument();
   },
 };
 
@@ -2160,5 +2263,278 @@ export const ASharedBoxSelectionOffersNoEditOrDelete: Story = {
     await select(canvas, "Orders");
     const panel = within(await canvas.findByRole("region", { name: "Selection" }));
     await expect(actionNames(panel)).toEqual(["Open element", "Open inside as diagram", "Comment on this box", "Remove from diagram"]);
+  },
+};
+
+/** Mocks a connection create that answers with a new connection and a layout save that answers with the next version. */
+function mockDrawingConnections(created = buildConnection({ id: "con-9", unique_code: "CON-009", name: "", target_element_id: "el-3", target_element_code: "ELM-003", target_element_name: "Firewall" })) {
+  spyOn(api, "post").mockResolvedValue(created as never);
+  spyOn(api, "put").mockResolvedValue(buildDiagram({ version: 4 }) as never);
+}
+
+/** The anchors of the last layout save, or undefined when none was sent. */
+const savedAnchors = () => {
+  const call = (api.put as unknown as { mock: { calls: [string, { anchors?: unknown[] }][] } }).mock.calls.find(([path]) => path.endsWith("/layout"));
+  return call?.[1].anchors;
+};
+
+/** A line drawn from one attach point to another keeps both ends: the connection is created and the anchor is stored at once, leaving nothing unsaved. */
+export const ALineDrawnBetweenAttachPointsKeepsBothEnds: Story = {
+  beforeEach: () => { mockDrawingConnections(); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const gateway = await canvas.findByLabelText("Gateway, node");
+    const firewall = await canvas.findByLabelText("Firewall, node");
+    await settled(canvasElement);
+    const end = firewall.querySelector('.react-flow__handle[data-handleid="top"]') as HTMLElement;
+    await drawFrom(canvasElement, gateway, "bottom", centreOf(end), end);
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${BASE}/connections`, expect.objectContaining({ source_element_id: "el-1", target_element_id: "el-3" })));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(
+      `${BASE}/diagrams/dgm-1/layout`,
+      expect.objectContaining({
+        anchors: [expect.objectContaining({ source_element_id: "el-1", target_element_id: "el-3", connection_id: null, source_point: "bottom", target_point: "top" })],
+      }),
+    ));
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Save diagram" })).toBeDisabled());
+  },
+};
+
+/**
+ * A drawn connection's line shows from the create response alone: every read made after the create is held back (it never
+ * answers), yet the line is drawn, selected, and its drawn ends are kept in the layout.
+ */
+export const ADrawnConnectionShowsBeforeAnyReadAnswers: Story = {
+  beforeEach: () => {
+    mockDrawingConnections();
+    let posted = false;
+    (api.post as unknown as { mockImplementation: (fn: unknown) => void }).mockImplementation(async () => {
+      posted = true;
+      return buildConnection({ id: "con-9", unique_code: "CON-009", name: "", target_element_id: "el-3", target_element_code: "ELM-003", target_element_name: "Firewall" });
+    });
+    const spy = api.get as unknown as { getMockImplementation: () => (...args: unknown[]) => Promise<unknown>; mockImplementation: (fn: unknown) => void };
+    const original = spy.getMockImplementation();
+    spy.mockImplementation((...args: unknown[]) => (posted ? new Promise(() => undefined) : original(...args)));
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const gateway = await canvas.findByLabelText("Gateway, node");
+    const firewall = await canvas.findByLabelText("Firewall, node");
+    await settled(canvasElement);
+    await expect(canvas.queryByLabelText("Connection from Gateway to Firewall")).not.toBeInTheDocument();
+    const end = firewall.querySelector('.react-flow__handle[data-handleid="top"]') as HTMLElement;
+    await drawFrom(canvasElement, gateway, "bottom", centreOf(end), end);
+    await expect(await canvas.findByLabelText("Connection from Gateway to Firewall")).toBeInTheDocument();
+    await expect(await canvas.findByRole("region", { name: "Selection" })).toBeInTheDocument();
+    // The ends it was drawn between are held in the layout until the reads have answered and the layout is stored.
+    await expect(canvas.getByRole("button", { name: "Save diagram" })).toBeEnabled();
+  },
+};
+
+/** A line released on another box's body keeps the end it was drawn from; the end on the body stays automatic. */
+export const ALineReleasedOnABoxBodyLeavesThatEndAutomatic: Story = {
+  beforeEach: () => { mockDrawingConnections(); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const gateway = await canvas.findByLabelText("Gateway, node");
+    const firewall = await canvas.findByLabelText("Firewall, node");
+    await settled(canvasElement);
+    await drawFrom(canvasElement, gateway, "bottom", centreOf(firewall), firewall);
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${BASE}/connections`, expect.objectContaining({ source_element_id: "el-1", target_element_id: "el-3" })));
+    await waitFor(() => expect(savedAnchors()).toEqual([expect.objectContaining({ source_point: "bottom", target_point: null })]));
+  },
+};
+
+/** A line drawn between two boxes a line already joins keeps the existing route: no anchor is stored for the new connection. */
+export const ALineMergedWithAnExistingOneKeepsTheExistingAnchor: Story = {
+  beforeEach: () => { mockDrawingConnections(buildConnection({ id: "con-9", unique_code: "CON-009", name: "" })); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const gateway = await canvas.findByLabelText("Gateway, node");
+    const orders = await canvas.findByLabelText("Orders, node");
+    await settled(canvasElement);
+    const end = orders.querySelector('.react-flow__handle[data-handleid="top"]') as HTMLElement;
+    await drawFrom(canvasElement, gateway, "top", centreOf(end), end);
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${BASE}/connections`, expect.objectContaining({ source_element_id: "el-1", target_element_id: "el-2" })));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await expect(savedAnchors()).toBeUndefined();
+    await expect(canvas.getByRole("button", { name: "Save diagram" })).toBeDisabled();
+  },
+};
+
+/** A line from a box back to itself stores no anchor: the loop's slot rule places it. */
+export const ALoopDrawnOnABoxStoresNoAnchor: Story = {
+  beforeEach: () => { mockDrawingConnections(buildConnection({ id: "con-9", unique_code: "CON-009", name: "", target_element_id: "el-1" })); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const gateway = await canvas.findByLabelText("Gateway, node");
+    await settled(canvasElement);
+    const end = gateway.querySelector('.react-flow__handle[data-handleid="top"]') as HTMLElement;
+    await drawFrom(canvasElement, gateway, "right", centreOf(end), end);
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${BASE}/connections`, expect.objectContaining({ source_element_id: "el-1", target_element_id: "el-1" })));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await expect(savedAnchors()).toBeUndefined();
+  },
+};
+
+
+/** The box's top-left corner on the screen. */
+const cornerOf = (el: Element) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top }; };
+
+/** Auto arrange, top to bottom, puts Orders below Gateway as one undo step; Undo returns to the saved layout. */
+export const AutoArrangeIsOneUndoStep: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const gateway = await canvas.findByLabelText("Gateway, node");
+    const orders = await canvas.findByLabelText("Orders, node");
+    await settled(canvasElement);
+    await expect(Math.abs(cornerOf(orders).y - cornerOf(gateway).y)).toBeLessThan(2);
+    await userEvent.click(canvas.getByRole("button", { name: "Auto arrange" }));
+    const menu = await within(document.body).findByRole("menu", { name: "Auto arrange direction" });
+    await expectTextRows(menu, 2);
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Top to bottom" }));
+    // No route was set, so no confirmation is asked.
+    await expect(within(document.body).queryByRole("dialog")).not.toBeInTheDocument();
+    await waitFor(() => expect(cornerOf(orders).y).toBeGreaterThan(cornerOf(gateway).y + 40));
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Save diagram" })).toBeEnabled());
+    await userEvent.click(canvas.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(Math.abs(cornerOf(orders).y - cornerOf(gateway).y)).toBeLessThan(2));
+    await expect(canvas.getByRole("button", { name: "Save diagram" })).toBeDisabled();
+  },
+};
+
+/** A line with a chosen attach point asks before Auto arrange returns it to Automatic; Cancel leaves everything as it was. */
+export const AutoArrangeAsksBeforeDiscardingARoute: Story = {
+  beforeEach: () => {
+    mockArchitectureReads({
+      elements: ELEMENTS,
+      diagramView: buildDiagramView({
+        anchors: [{ source_element_id: "el-1", target_element_id: "el-2", connection_id: null, source_point: "bottom", target_point: null, points: [], line_shape: null }],
+      }),
+    });
+    spyOn(api, "put").mockResolvedValue(buildDiagram({ version: 4 }) as never);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText("Gateway, node");
+    await userEvent.click(canvas.getByRole("button", { name: "Auto arrange" }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Left to right" }));
+    const dialog = await within(document.body).findByRole("dialog", { name: "Arrange automatically?" });
+    await expect(dialog).toHaveTextContent("1 line has attach points or vertices you set");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await expect(canvas.getByRole("button", { name: "Save diagram" })).toBeDisabled();
+    await userEvent.click(canvas.getByRole("button", { name: "Auto arrange" }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Left to right" }));
+    await userEvent.click(within(await within(document.body).findByRole("dialog", { name: "Arrange automatically?" })).getByRole("button", { name: "Arrange" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save diagram" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(
+      `${BASE}/diagrams/dgm-1/layout`,
+      expect.objectContaining({ anchors: [] }),
+    ));
+  },
+};
+
+/** A person who cannot edit the diagram has no usable Auto arrange. */
+export const AutoArrangeIsUnavailableWhenTheDiagramIsReadOnly: Story = {
+  beforeEach: () => {
+    mockArchitectureReads({ elements: ELEMENTS, diagramView: buildDiagramView({ diagram: buildDiagram({ is_archived: true }) }) });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText("Gateway, node");
+    await expect(canvas.getByRole("button", { name: "Auto arrange" })).toBeDisabled();
+  },
+};
+
+
+/** The Text tab holds the stored text instead of the drawing, and shows no drawing toolbar. */
+export const TheTextTabShowsTheStoredTextInsteadOfTheDrawing: Story = {
+  beforeEach: () => { mockArchitectureReads({ elements: ELEMENTS, diagramText: buildDiagramText({ kind: "block", text: '@diagram block\nELM-001 "Gateway" [Service]\n' }) }); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText("Gateway, node");
+    await openTab(canvas, "Text");
+    await expect(await canvas.findByRole("textbox", { name: "Diagram text" })).toHaveValue('@diagram block\nELM-001 "Gateway" [Service]\n');
+    await expect(canvas.queryByRole("button", { name: "Save diagram" })).toBeNull();
+  },
+};
+
+/** Opening the Text tab with unsaved drawing changes asks first; Cancel stays on the drawing and keeps the changes. */
+export const OpeningTheTextTabWithUnsavedChangesAsksFirst: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await select(canvas, "Gateway");
+    await userEvent.keyboard("{ArrowRight}");
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Save diagram" })).toBeEnabled());
+    await openTab(canvas, "Text");
+    const dialog = await within(document.body).findByRole("dialog", { name: "Unsaved drawing changes" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+    await expect(canvas.queryByRole("textbox", { name: "Diagram text" })).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Save diagram" })).toBeEnabled();
+  },
+};
+
+/** Save drawing stores the layout and then opens the Text tab. */
+export const SavingTheDrawingOpensTheTextTab: Story = {
+  beforeEach: () => { spyOn(api, "put").mockResolvedValue(buildDiagram({ version: 9 }) as never); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await select(canvas, "Gateway");
+    await userEvent.keyboard("{ArrowRight}");
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Save diagram" })).toBeEnabled());
+    await openTab(canvas, "Text");
+    await userEvent.click(await within(document.body).findByRole("button", { name: "Save drawing" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(expect.stringContaining("/layout"), expect.anything()));
+    await expect(await canvas.findByRole("textbox", { name: "Diagram text" })).toBeInTheDocument();
+  },
+};
+
+/** Discard changes drops the unsaved drawing and opens the Text tab without storing anything. */
+export const DiscardingTheDrawingOpensTheTextTab: Story = {
+  beforeEach: () => { spyOn(api, "put").mockResolvedValue(buildDiagram({ version: 9 }) as never); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await select(canvas, "Gateway");
+    await userEvent.keyboard("{ArrowRight}");
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Save diagram" })).toBeEnabled());
+    await openTab(canvas, "Text");
+    await userEvent.click(await within(document.body).findByRole("button", { name: "Discard changes" }));
+    await expect(await canvas.findByRole("textbox", { name: "Diagram text" })).toBeInTheDocument();
+    await expect(api.put).not.toHaveBeenCalled();
+    await openTab(canvas, "Drawing");
+    await expect(await canvas.findByRole("button", { name: "Save diagram" })).toBeDisabled();
+  },
+};
+
+/** Text typed in the tab is kept when the person looks at another tab and comes back. */
+export const TheTypedTextSurvivesAChangeOfTab: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText("Gateway, node");
+    await openTab(canvas, "Text");
+    await userEvent.type(await canvas.findByRole("textbox", { name: "Diagram text" }), "# note");
+    await openTab(canvas, "Outline");
+    await openTab(canvas, "Text");
+    await expect((await canvas.findByRole("textbox", { name: "Diagram text" }) as HTMLTextAreaElement).value).toContain("# note");
+  },
+};
+
+/** Applying a text reads the diagram again, so the drawing shows what was stored. */
+export const ApplyingATextReadsTheDiagramAgain: Story = {
+  beforeEach: () => {
+    spyOn(api, "post").mockImplementation(async (path: string) => {
+      if (path.endsWith("/text/preview")) return buildDiagramTextPreview({ kind: "block" }) as never;
+      return { version: 9, kind: "block", changes: [], counts: { "create:element": 1 }, text: '@diagram block\nELM-001 "Gateway" [Service]\n' } as never;
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText("Gateway, node");
+    await openTab(canvas, "Text");
+    await userEvent.click(await canvas.findByRole("button", { name: "Preview changes" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Apply" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(expect.stringContaining("/text/apply"), expect.objectContaining({ confirm_removals: false })));
+    const reads = (api.get as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter(([path]) => String(path).endsWith("/diagrams/dgm-1/view"));
+    await expect(reads.length).toBeGreaterThan(1);
   },
 };

@@ -2,11 +2,13 @@
 Module: routers.projects.stage_phase_plans
 
 Phase schedule: every phase's expected range and actual dates for a project's stages and component tracks,
-the expected range of one phase, and the project's reminder lead time (`services.stage_phase_plans`).
+the expected range of one phase or of several of one holder's, and the project's reminder lead time
+(`services.stage_phase_plans`).
 
 Design decisions:
 - Reading is for any project member; setting a range or the lead time is for those who manage the project.
 - One response shape for the whole project, as the component tracks, so the screen reads it in one request.
+- Several ranges are saved in one transaction, so a refused one leaves the whole schedule as it was.
 """
 
 from __future__ import annotations
@@ -21,7 +23,14 @@ from app.deps import get_current_user
 from app.models.project import Project, ProjectComponent, ProjectStage
 from app.models.stage_workflow import StageWorkflowPhase
 from app.models.user import User
-from app.schemas.stage_workflow import PhasePlanOut, PhasePlanSet, PhasePlansOut, PhaseReminderSettingSet
+from app.schemas.stage_workflow import (
+    PhasePlanOut,
+    PhasePlanSet,
+    PhasePlansOut,
+    PhaseRange,
+    PhaseRangesSet,
+    PhaseReminderSettingSet,
+)
 from app.services import stage_phase_plans as plans
 from app.services.rbac import require_project_manage, require_project_view
 from app.services.stage_workflows import WorkflowConflict
@@ -48,11 +57,51 @@ def _plans_out(db: Session, project: Project) -> PhasePlansOut:
 def get_phase_plans(
     project_id: UUID, current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ) -> PhasePlansOut:
-    """The project's phase schedule and reminder lead time."""
+    """The project's status schedule and reminder lead time."""
     project = db.get(Project, project_id)
     if project is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Project not found.")
     return _plans_out(db, project)
+
+
+def _holder(db: Session, project: Project, stage_id: UUID, component_id: UUID | None) -> tuple[ProjectStage, ProjectComponent | None]:
+    """The project's stage and, when named, its component.
+
+    Raises:
+        HTTPException: 404 when either is not the project's.
+    """
+    stage = db.get(ProjectStage, stage_id)
+    if stage is None or stage.project_id != project.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Stage not found.")
+    if component_id is None:
+        return stage, None
+    component = db.get(ProjectComponent, component_id)
+    if component is None or component.project_id != project.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Component not found.")
+    return stage, component
+
+
+def _set_range(
+    db: Session, project: Project, stage: ProjectStage, component: ProjectComponent | None, user: User, wanted: PhaseRange,
+) -> None:
+    """Sets or clears one status's expected range (flushed, not committed; audited).
+
+    Raises:
+        HTTPException: 400 for a status outside the workflow that applies or a start after its end; 409 when the
+            component's track cannot be scheduled.
+    """
+    phase = db.get(StageWorkflowPhase, wanted.phase_id)
+    if phase is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "phase_id must be a status of the workflow that applies.")
+    try:
+        plans.set_plan(
+            db, project, stage, phase, user, component=component,
+            expected_from=wanted.expected_from, expected_to=wanted.expected_to,
+        )
+    except WorkflowConflict as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
 
 
 @router.put("/{project_id}/stages/{stage_id}/phase-plan", response_model=PhasePlansOut)
@@ -60,30 +109,31 @@ def set_phase_plan(
     stage_id: UUID, body: PhasePlanSet, project: Project = Depends(require_project_manage),
     current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ) -> PhasePlansOut:
-    """Sets or clears the expected range of one phase of a stage, or of a component's track within it.
+    """Sets or clears the expected range of one status of a stage, or of a component's track within it.
 
     Both dates empty clears the range (the actual dates are kept). The start must not be after the end.
     """
-    stage = db.get(ProjectStage, stage_id)
-    if stage is None or stage.project_id != project.id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Stage not found.")
-    phase = db.get(StageWorkflowPhase, body.phase_id)
-    if phase is None:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "phase_id must be a phase of the workflow that applies.")
-    component = None
-    if body.component_id is not None:
-        component = db.get(ProjectComponent, body.component_id)
-        if component is None or component.project_id != project.id:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Component not found.")
-    try:
-        plans.set_plan(
-            db, project, stage, phase, current_user, component=component,
-            expected_from=body.expected_from, expected_to=body.expected_to,
-        )
-    except WorkflowConflict as exc:
-        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    stage, component = _holder(db, project, stage_id, body.component_id)
+    _set_range(db, project, stage, component, current_user, PhaseRange(
+        phase_id=body.phase_id, expected_from=body.expected_from, expected_to=body.expected_to,
+    ))
+    db.commit()
+    return _plans_out(db, project)
+
+
+@router.put("/{project_id}/stages/{stage_id}/phase-plans", response_model=PhasePlansOut)
+def set_phase_plans(
+    stage_id: UUID, body: PhaseRangesSet, project: Project = Depends(require_project_manage),
+    current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
+) -> PhasePlansOut:
+    """Sets or clears the expected ranges of several statuses of a stage, or of a component's track within it, at once.
+
+    Each range follows the rules of the single-status call; if any is refused, none is saved. A status not listed keeps
+    its range.
+    """
+    stage, component = _holder(db, project, stage_id, body.component_id)
+    for wanted in body.ranges:
+        _set_range(db, project, stage, component, current_user, wanted)
     db.commit()
     return _plans_out(db, project)
 
@@ -93,7 +143,7 @@ def set_phase_reminder_settings(
     body: PhaseReminderSettingSet, project: Project = Depends(require_project_manage),
     current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ) -> PhasePlansOut:
-    """Sets the days before a phase's expected start that its reminder is sent, or `null` to follow the nearest ancestor."""
+    """Sets the days before a status's expected start that its reminder is sent, or `null` to follow the nearest ancestor."""
     plans.set_lead_days(db, project, body.lead_days, current_user.id)
     db.commit()
     return _plans_out(db, project)

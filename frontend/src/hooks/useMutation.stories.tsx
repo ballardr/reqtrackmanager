@@ -66,6 +66,7 @@ export const NounsUseTheProjectsOwnTerminology: Story = {
   ],
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Add stage" }));
+    // phase-wording-ok: the toast of a story that adds a stage named by the project's terminology
     await waitFor(() => expect(within(document.body).getByText("Phase added.")).toBeInTheDocument());
   },
 };

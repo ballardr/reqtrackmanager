@@ -19,7 +19,7 @@ const gridRow = (page: Page, value: string) =>
  * Disposable org, admin and project via `setUpOrg` with System Architecture switched on; everything else through the UI.
  */
 test.describe("System Architecture: elements, connections and sharing", () => {
-  test("an architect builds a small system, connects it and hides a default type", async ({ page }) => {
+  test("an architect builds a small system and connects it", async ({ page }) => {
     const { suffix, project } = await setUpOrg(page, "Architecture", false, "System Architecture");
     const gateway = `Gateway ${suffix}`;
     const orders = `Orders ${suffix}`;
@@ -84,6 +84,10 @@ test.describe("System Architecture: elements, connections and sharing", () => {
       await expect(row.getByText(new RegExp(`${gateway} \\(HTTPS API\\)`))).toBeVisible();
       await expect(row.getByText(new RegExp(orders))).toBeVisible();
     });
+  });
+
+  test("a project hides an organisation default element type and adds it back", async ({ page }) => {
+    const { project } = await setUpOrg(page, "ArchitectureDefaults", false, "System Architecture");
 
     await test.step("hide an organisation default element type in the project, then add it back", async () => {
       await page.goto(`/projects/${project.id}/admin`);
@@ -112,24 +116,18 @@ test.describe("System Architecture: elements, connections and sharing", () => {
   });
 
   test("the lifecycle track offers the server's moves, and a parent retires only after its child", async ({ page }) => {
-    const { suffix, project } = await setUpOrg(page, "ArchitectureStates", false, "System Architecture");
-    const parent = `Gateway ${suffix}`;
-    const child = `Orders ${suffix}`;
-
-    await test.step("create an active parent and a draft child under it", async () => {
-      await page.goto(`/projects/${project.id}/modules/architecture?tab=elements`);
-      await page.getByRole("button", { name: "New element" }).click();
-      let dialog = page.getByRole("dialog", { name: "New element" });
-      await dialog.getByLabel("Name", { exact: true }).fill(parent);
-      await dialog.getByRole("button", { name: "Save and activate" }).click();
-      await expect(page.getByText(/Element( \S+-\d+)? created\./)).toBeVisible();
-      await page.getByRole("button", { name: "New element" }).click();
-      dialog = page.getByRole("dialog", { name: "New element" });
-      await dialog.getByLabel("Name", { exact: true }).fill(child);
-      await selectOptionContaining(dialog.getByLabel("Parent element"), parent);
-      await dialog.getByRole("button", { name: "Save", exact: true }).click();
-      await expect(page.locator("tr", { hasText: child }).getByText("Draft", { exact: true })).toBeVisible();
-    });
+    const { suffix, project, adminHeaders } = await setUpOrg(page, "ArchitectureStates", false, "System Architecture");
+    const arch = `http://localhost:8000/api/v1/projects/${project.id}/modules/architecture`;
+    // An active parent and a draft child under it, created through the API: creating through the form is the first test's job.
+    const types = await (await page.request.get(`${arch}/element-types`, { headers: adminHeaders })).json();
+    const create = async (data: Record<string, unknown>) => {
+      const made = await page.request.post(`${arch}/elements`, { headers: adminHeaders, data: { element_type_id: types[0].id, ...data } });
+      expect(made.ok(), await made.text()).toBeTruthy();
+      return (await made.json()).id as string;
+    };
+    const parentId = await create({ name: `Gateway ${suffix}`, activate: true });
+    await create({ name: `Orders ${suffix}`, parent_id: parentId });
+    await page.goto(`/projects/${project.id}/modules/architecture?tab=elements`);
 
     await test.step("a parent cannot retire while a child is in use; retire the child first", async () => {
       const moveTo = async (item: string, toast: string) => {

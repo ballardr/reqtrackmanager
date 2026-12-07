@@ -11,13 +11,13 @@ const API = "http://localhost:8000/api/v1";
  *
  * Uses a disposable project (archived by the cleanup hook); the lifecycle setting belongs to that project only.
  */
-test.describe("allowed stage phases", () => {
+test.describe("allowed stage statuses", () => {
   installCleanupHook();
 
-  test("a turned-off Review phase is unavailable in the stage picker", async ({ page }) => {
+  test("a turned-off Review status is unavailable in the stage picker", async ({ page }) => {
     test.setTimeout(60_000);
     const email = PERSONAS.orgAdminAlphaBeta.email;
-    const project = await createDisposableProject(page.request, email, "E2E Allowed Phases");
+    const project = await createDisposableProject(page.request, email, "E2E Allowed Statuses");
     const headers = await apiHeaders(page.request, email);
     const off = await page.request.put(`${API}/projects/${project.projectId}/lifecycles/project_stage`, {
       headers, data: { disabled_states: ["review"] },
@@ -29,8 +29,8 @@ test.describe("allowed stage phases", () => {
     await page.goto(`/projects/${project.projectId}/stage-phases?view=stages`);
     await page.getByRole("button", { name: "Table view" }).click();
 
-    await test.step("the Review phase is unavailable, with its reason, and the others are choosable", async () => {
-      const picker = page.getByRole("combobox", { name: `Phase of ${stages[0].name}` });
+    await test.step("the Review status is unavailable, with its reason, and the others are choosable", async () => {
+      const picker = page.getByRole("combobox", { name: `Status of ${stages[0].name}` });
       await expect(picker.getByRole("option", { name: "Review (turned off in this project)" })).toBeDisabled();
       await expect(picker.getByRole("option", { name: "Approved" })).toBeEnabled();
     });

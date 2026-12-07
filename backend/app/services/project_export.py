@@ -55,6 +55,7 @@ from app.models.enums import (
     ChangeRequestKind,
     ChangeRequestStatus,
     ChangeRequestVoteChoice,
+    PrincipalType,
     ProjectRole,
     RequirementLevel,
     RequirementReviewOutcome,
@@ -62,8 +63,9 @@ from app.models.enums import (
     ReviewTargetType,
 )
 from app.models.file import CommentFile, FileAsset, RequirementFile
+from app.models.group_manager import GroupManager
 from app.models.module_role import ProjectGroupModuleRole
-from app.models.organization import Organization
+from app.models.organization import Organization, OrgGroup
 from app.models.project import (
     Project,
     ProjectCategory,
@@ -86,11 +88,13 @@ from app.models.requirement_alias import RequirementAlias
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.models.user import User
 from app.modules.registry import get_all_module_project_bundle_hooks, get_all_registered_artefact_types, get_module
+from app.schemas.principal import PrincipalRef
 from app.services import (
     approval_separation,
     code_prefixes,
     lifecycles,
     managed_grants,
+    member_role_visibility,
     nav_labels,
     overview_widgets,
     project_definitions,
@@ -120,6 +124,7 @@ from app.services.external_references import (
     share_system_resolver,
 )
 from app.services.files import read_file, resolve_bundle_files
+from app.services.group_audit import GroupRef, GroupSource, record, record_manager, record_role
 from app.services.imported_people import PeopleChoices, PersonPreview, classify_people, people_section
 from app.services.link_type_scope import resolve_link_type_scope
 from app.services.lookups import get_or_404
@@ -202,18 +207,21 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
     components = list(
         db.scalars(select(ProjectComponent).where(ProjectComponent.project_id == project.id).order_by(ProjectComponent.sort_order))
     )
-    categories = list(db.scalars(select(ProjectCategory).where(ProjectCategory.project_id == project.id)))
+    categories = list(db.scalars(
+        select(ProjectCategory).where(ProjectCategory.project_id == project.id)
+        .order_by(ProjectCategory.sort_order, ProjectCategory.name, ProjectCategory.id)
+    ))
     definitions = list(
         db.scalars(select(CustomFieldDefinition).where(CustomFieldDefinition.project_id == project.id).order_by(CustomFieldDefinition.sort_order))
     )
-    groups = list(db.scalars(select(ProjectGroup).where(ProjectGroup.project_id == project.id)))
+    groups = list(db.scalars(select(ProjectGroup).where(ProjectGroup.project_id == project.id).order_by(ProjectGroup.name, ProjectGroup.id)))
     requirements = list(db.scalars(select(Requirement).where(Requirement.project_id == project.id).order_by(Requirement.unique_code)))
     req_ids = [r.id for r in requirements]
     change_requests = list(
         db.scalars(select(ChangeRequest).where(ChangeRequest.project_id == project.id).order_by(ChangeRequest.created_at)).all()
     )
     cr_ids = [cr.id for cr in change_requests]
-    baselines = list(db.scalars(select(Baseline).where(Baseline.project_id == project.id)))
+    baselines = list(db.scalars(select(Baseline).where(Baseline.project_id == project.id).order_by(Baseline.created_at, Baseline.id)))
 
     stage_name_by_id = {s.id: s.name for s in stages}
     component_prefix_by_id = {c.id: c.prefix for c in components}
@@ -224,6 +232,7 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
     cr_ref_by_id = {cr.id: cr.unique_code for cr in change_requests}
 
     versions = list(
+        # query-order-ok: grouped by requirement and sorted by version number below
         db.scalars(select(RequirementVersion).where(RequirementVersion.requirement_id.in_(req_ids)))
         if req_ids else []
     )
@@ -245,7 +254,7 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
                 ArtefactLink.source_type == ArtefactType.REQUIREMENT, ArtefactLink.source_id.in_(req_ids),
                 ArtefactLink.target_type == ArtefactType.REQUIREMENT,
                 ArtefactLink.source_project_id.is_(None),
-            )
+            ).order_by(ArtefactLink.created_at, ArtefactLink.id)
         )
         if req_ids else []
     )
@@ -271,6 +280,7 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
             .join(FileAsset, FileAsset.id == RequirementFile.file_id)
             .join(User, User.id == RequirementFile.linked_by)
             .where(RequirementFile.requirement_id.in_(req_ids))
+            .order_by(RequirementFile.created_at, RequirementFile.id)
         ).all():
             file_assets_by_id[asset.id] = asset
             attachments_by_req.setdefault(req_file.requirement_id, []).append({
@@ -280,11 +290,13 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
             })
 
     requirement_comments_raw = list(
-        db.scalars(select(ReviewComment).where(ReviewComment.target_type == ReviewTargetType.REQUIREMENT, ReviewComment.target_id.in_(req_ids)))
+        db.scalars(select(ReviewComment).where(ReviewComment.target_type == ReviewTargetType.REQUIREMENT, ReviewComment.target_id.in_(req_ids))
+            .order_by(ReviewComment.created_at, ReviewComment.id))
         if req_ids else []
     )
     cr_comments_raw = list(
-        db.scalars(select(ReviewComment).where(ReviewComment.target_type == ReviewTargetType.CHANGE_REQUEST, ReviewComment.target_id.in_(cr_ids)))
+        db.scalars(select(ReviewComment).where(ReviewComment.target_type == ReviewTargetType.CHANGE_REQUEST, ReviewComment.target_id.in_(cr_ids))
+            .order_by(ReviewComment.created_at, ReviewComment.id))
         if cr_ids else []
     )
     comment_ids = [c.id for c in requirement_comments_raw + cr_comments_raw]
@@ -295,6 +307,7 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
             .join(FileAsset, FileAsset.id == CommentFile.file_id)
             .join(User, User.id == CommentFile.uploaded_by)
             .where(CommentFile.comment_id.in_(comment_ids))
+            .order_by(CommentFile.created_at, CommentFile.id)
         ).all():
             file_assets_by_id[asset.id] = asset
             comment_attachments_by_comment.setdefault(comment_file.comment_id, []).append({
@@ -302,6 +315,7 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
                 "content_type": asset.content_type, "uploaded_by_email": uploader.email,
             })
 
+    # query-order-ok: grouped by change request and sorted by version number below
     cr_versions = list(db.scalars(select(ChangeRequestVersion).where(ChangeRequestVersion.change_request_id.in_(cr_ids))) if cr_ids else [])
     cr_versions_by_cr: dict[UUID, list[ChangeRequestVersion]] = {}
     for cr_version in cr_versions:
@@ -309,12 +323,14 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
     for cr_version_list in cr_versions_by_cr.values():
         cr_version_list.sort(key=lambda v: v.version_number)
 
-    cr_tasks = list(db.scalars(select(ChangeRequestTask).where(ChangeRequestTask.change_request_id.in_(cr_ids))) if cr_ids else [])
+    cr_tasks = list(db.scalars(select(ChangeRequestTask).where(ChangeRequestTask.change_request_id.in_(cr_ids))
+        .order_by(ChangeRequestTask.created_at, ChangeRequestTask.id)) if cr_ids else [])
     cr_tasks_by_cr: dict[UUID, list[ChangeRequestTask]] = {}
     for t in cr_tasks:
         cr_tasks_by_cr.setdefault(t.change_request_id, []).append(t)
 
-    cr_votes = list(db.scalars(select(ChangeRequestVote).where(ChangeRequestVote.change_request_id.in_(cr_ids))) if cr_ids else [])
+    cr_votes = list(db.scalars(select(ChangeRequestVote).where(ChangeRequestVote.change_request_id.in_(cr_ids))
+        .order_by(ChangeRequestVote.voted_at, ChangeRequestVote.id)) if cr_ids else [])
     cr_votes_by_cr: dict[UUID, list[ChangeRequestVote]] = {}
     for cr_vote in cr_votes:
         cr_votes_by_cr.setdefault(cr_vote.change_request_id, []).append(cr_vote)
@@ -324,12 +340,14 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
         cr_comments_by_cr.setdefault(c.target_id, []).append(c)
 
     baseline_ids = [b.id for b in baselines]
-    baseline_items = list(db.scalars(select(BaselineItem).where(BaselineItem.baseline_id.in_(baseline_ids))) if baseline_ids else [])
+    baseline_items = list(db.scalars(select(BaselineItem).where(BaselineItem.baseline_id.in_(baseline_ids))
+        .order_by(BaselineItem.item_type, BaselineItem.id)) if baseline_ids else [])
     baseline_items_by_baseline: dict[UUID, list[BaselineItem]] = {}
     for item in baseline_items:
         baseline_items_by_baseline.setdefault(item.baseline_id, []).append(item)
 
-    requirement_reviews = list(db.scalars(select(RequirementReview).where(RequirementReview.requirement_id.in_(req_ids))) if req_ids else [])
+    requirement_reviews = list(db.scalars(select(RequirementReview).where(RequirementReview.requirement_id.in_(req_ids))
+        .order_by(RequirementReview.reviewed_at, RequirementReview.id)) if req_ids else [])
     audit_events = list(
         db.scalars(select(AuditEvent).where(AuditEvent.project_id == project.id).order_by(AuditEvent.created_at)).all()
     )
@@ -369,7 +387,8 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
         if ev.actor_id:
             user_ids.add(ev.actor_id)
     for group in groups:
-        for member in db.scalars(select(ProjectGroupMember).where(ProjectGroupMember.project_group_id == group.id)).all():
+        for member in db.scalars(select(ProjectGroupMember).where(ProjectGroupMember.project_group_id == group.id)
+                                 .order_by(ProjectGroupMember.created_at, ProjectGroupMember.id)).all():
             if member.user_id:
                 user_ids.add(member.user_id)
     user_ids.discard(None)
@@ -389,11 +408,11 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
 
     # Types travel by name (a bundle moves between organisations); read once for every version and proposal.
     type_name_by_id = requirement_type_names(db, [
-        *db.scalars(
+        *db.scalars(  # query-order-ok: distinct ids resolved to names in a dict
             select(RequirementVersion.project_type_id).join(Requirement, Requirement.id == RequirementVersion.requirement_id)
             .where(Requirement.project_id == project.id, RequirementVersion.project_type_id.is_not(None)).distinct()
         ),
-        *db.scalars(
+        *db.scalars(  # query-order-ok: distinct ids resolved to names in a dict
             select(ChangeRequestVersion.proposed_project_type_id)
             .join(ChangeRequest, ChangeRequest.id == ChangeRequestVersion.change_request_id)
             .where(ChangeRequest.project_id == project.id, ChangeRequestVersion.proposed_project_type_id.is_not(None)).distinct()
@@ -548,9 +567,12 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
     requirement_refs = managed_grants.export_references(db, project.id)
     groups_json = []
     for group in groups:
-        members = db.scalars(select(ProjectGroupMember).where(ProjectGroupMember.project_group_id == group.id)).all()
+        members = db.scalars(
+            select(ProjectGroupMember).where(ProjectGroupMember.project_group_id == group.id)
+            .order_by(ProjectGroupMember.created_at, ProjectGroupMember.id)
+        ).all()
         group_roles = db.scalars(
-            select(ProjectGroupRole.role).where(ProjectGroupRole.project_group_id == group.id)
+            select(ProjectGroupRole.role).where(ProjectGroupRole.project_group_id == group.id).order_by(ProjectGroupRole.role)
         ).all()
         module_roles = db.execute(
             select(ProjectGroupModuleRole.module_key, ProjectGroupModuleRole.role_key)
@@ -573,6 +595,7 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
             "custom_roles": [name for role_id, name in custom_roles if (group.id, "custom", str(role_id)) not in managed_rows],
             "member_emails": [email(m.user_id) for m in members if m.user_id and email(m.user_id)],
         }
+        entry["managers"] = _export_group_managers(db, group.id)
         if group.id in requirement_refs:
             entry["required_by"] = requirement_refs[group.id]
         groups_json.append(entry)
@@ -594,6 +617,7 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
         "require_change_request_for_approved_links": project.require_change_request_for_approved_links,
         "exempt_from_org_link_lock": project.exempt_from_org_link_lock, "terminology": project.terminology,
         "requirement_aliases": project.requirement_aliases,
+        **member_role_visibility.export_project(project),
         "review_reminder_lead_days_default": project.review_reminder_lead_days_default,
         "tags": export_vocabulary(db, project),
         **export_project_scoring(db, project),
@@ -734,6 +758,7 @@ def new_project_from_bundle_data(
         exempt_from_org_link_lock=data.get("exempt_from_org_link_lock", False),
         terminology=data.get("terminology") or {},
         requirement_aliases=data.get("requirement_aliases") if data.get("requirement_aliases") in MODES else None,
+        member_role_visibility=member_role_visibility.import_project_value(data),
         review_reminder_lead_days_default=data.get("review_reminder_lead_days_default", 7),
         status_id=get_default_project_status_id(db, organization_id),
     )
@@ -857,15 +882,26 @@ def _apply_project_data(
         new_group = ProjectGroup(project_id=project.id, name=g["name"])
         db.add(new_group)
         db.flush()
+        new_ref = GroupRef.of(db, new_group)
+        record(
+            db, new_ref, "created", actor_id=current_user.id, source=GroupSource.IMPORT, after={"name": new_group.name},
+            name=new_group.name,
+        )
         roles = g["roles"] if "roles" in g else ([g["role"]] if "role" in g else [])
         for role_value in roles:
             db.add(ProjectGroupRole(project_group_id=new_group.id, role=ProjectRole(role_value)))
-        _import_group_roles(db, project, new_group, g, warnings)
+            record_role(
+                db, new_ref, "project", granted=True, actor_id=current_user.id, source=GroupSource.IMPORT,
+                role=ProjectRole(role_value).value,
+            )
+        _import_group_roles(db, project, new_group, g, warnings, current_user.id)
         if g.get("required_by") and not managed_grants.import_reference(db, project, new_group, g["required_by"]):
             warnings.add(
                 f"The group {new_group.name!r} was required by a policy this organisation does not have; "
                 "it was imported without the roles that policy gave it."
             )
+
+    _import_group_managers(db, project, data.get("groups", []), warnings, current_user.id)
 
     def import_file_ref(att: dict, uploaded_by_email_key: str) -> FileAsset | None:
         data_bytes = file_bytes_by_ref.get(att["file_ref"])
@@ -1226,8 +1262,88 @@ def preview_project_people(
     return classify_people(db, organization_id, data, choices)
 
 
+def _export_group_managers(db: Session, group_id: UUID) -> list[dict[str, Any]]:
+    """A project group's manager entries by portable key: a user by email, an organisation group or a group of the
+    project by name."""
+    out: list[dict[str, Any]] = []
+    for entry in db.scalars(
+        select(GroupManager).where(GroupManager.project_group_id == group_id).order_by(GroupManager.created_at, GroupManager.id)
+    ):
+        if entry.manager_user_id is not None:
+            email = db.scalar(select(User.email).where(User.id == entry.manager_user_id))
+            if email is not None:
+                out.append({"type": "user", "email": email, "may_appoint": entry.may_appoint})
+        elif entry.manager_org_group_id is not None:
+            name = db.scalar(select(OrgGroup.name).where(OrgGroup.id == entry.manager_org_group_id))
+            if name is not None:
+                out.append({"type": "org_group", "name": name, "may_appoint": entry.may_appoint})
+        elif entry.manager_project_group_id is not None:
+            name = db.scalar(select(ProjectGroup.name).where(ProjectGroup.id == entry.manager_project_group_id))
+            if name is not None:
+                out.append({"type": "project_group", "name": name, "may_appoint": entry.may_appoint})
+    return out
+
+
+def _import_group_managers(
+    db: Session, project: Project, groups: list[dict[str, Any]], warnings: BundleImportWarnings, actor_id: UUID | None,
+) -> None:
+    """Names the imported groups' managers once every group exists: an organisation group of the target organisation
+    by name and a group of the project by name. A person is not named: like a group's members, a person is never given
+    a right inside a project merely because an email matches (privilege escalation through an import), so the entry is
+    reported and the group's managers can be named afterwards."""
+    by_name = {
+        g.name: g for g in db.scalars(
+            select(ProjectGroup).where(ProjectGroup.project_id == project.id).order_by(ProjectGroup.name, ProjectGroup.id)
+        )
+    }
+    org_groups = {
+        g.name.strip().lower(): g for g in db.scalars(
+            select(OrgGroup).where(OrgGroup.organization_id == project.organization_id).order_by(OrgGroup.name, OrgGroup.id)
+        )
+    }
+    for item in groups:
+        group = by_name.get(item["name"])
+        if group is None:
+            continue
+        for manager in item.get("managers", []):
+            kind = manager.get("type")
+            if kind == "user":
+                warnings.add(
+                    f"The manager '{manager.get('email', '')}' of group '{group.name}' was not imported: "
+                    "people are not named from a bundle."
+                )
+                continue
+            columns: dict[str, UUID]
+            if kind == "org_group":
+                org_group = org_groups.get(str(manager.get("name", "")).strip().lower())
+                if org_group is None:
+                    warnings.add(
+                        f"The manager group '{manager.get('name', '')}' of group '{group.name}' was not imported: "
+                        "the group does not exist here."
+                    )
+                    continue
+                columns = {"manager_org_group_id": org_group.id}
+            elif kind == "project_group":
+                sibling = by_name.get(str(manager.get("name", "")))
+                if sibling is None:
+                    continue
+                columns = {"manager_project_group_id": sibling.id}
+            else:
+                continue
+            db.add(GroupManager(project_group_id=group.id, may_appoint=bool(manager.get("may_appoint")), **columns))
+            named = (
+                PrincipalRef(type=PrincipalType.ORG_GROUP, id=columns["manager_org_group_id"]) if "manager_org_group_id" in columns
+                else PrincipalRef(type=PrincipalType.PROJECT_GROUP, id=columns["manager_project_group_id"])
+            )
+            record_manager(
+                db, GroupRef.of(db, group), "manager_added", named, may_appoint=bool(manager.get("may_appoint")),
+                actor_id=actor_id, source=GroupSource.IMPORT,
+            )
+
+
 def _import_group_roles(
     db: Session, project: Project, group: ProjectGroup, entry: dict[str, Any], warnings: BundleImportWarnings,
+    actor_id: UUID | None,
 ) -> None:
     """Grants an imported project group the module and custom roles its bundle entry lists, reporting one this
     deployment or organisation does not offer."""
@@ -1238,6 +1354,10 @@ def _import_group_roles(
             warnings.add(f"The module role {role_key!r} of the group {group.name!r} was not imported: it is not available here.")
             continue
         db.add(ProjectGroupModuleRole(project_group_id=group.id, module_key=module_key, role_key=role_key))
+        record_role(
+            db, GroupRef.of(db, group), "module", granted=True, actor_id=actor_id, source=GroupSource.IMPORT,
+            module_key=module_key, role_key=role_key,
+        )
     for name in entry.get("custom_roles") or []:
         custom = db.scalar(select(CustomRoleDefinition).where(
             CustomRoleDefinition.organization_id == project.organization_id, CustomRoleDefinition.name == str(name),
@@ -1247,6 +1367,10 @@ def _import_group_roles(
             warnings.add(f"The custom role {name!r} of the group {group.name!r} was not imported: it does not exist here.")
             continue
         db.add(ProjectGroupCustomRoleGrant(project_group_id=group.id, custom_role_id=custom.id))
+        record_role(
+            db, GroupRef.of(db, group), "custom", granted=True, actor_id=actor_id, source=GroupSource.IMPORT,
+            custom_role_id=str(custom.id),
+        )
 
 
 def import_project_bundle(

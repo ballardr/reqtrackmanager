@@ -3,8 +3,10 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 import { page } from "vitest/browser";
 
 import { api } from "../api/client";
-import type { ClientConfig, ModuleNavEntry, Organization, Project, ProjectListItem, PublicPolicy, ServerAccess, ServerSettings, SystemVersion } from "../api/types";
+import type { ProjectMemberRoleVisibility } from "../api/memberRoleVisibility";
+import type { ClientConfig, ManagedGroup, ModuleNavEntry, Organization, Project, ProjectListItem, PublicPolicy, ServerAccess, ServerSettings, SystemVersion } from "../api/types";
 import { ThemeProvider } from "../context/ThemeContext";
+import { buildProjectVisibility } from "../testing/memberRoleVisibilityFixtures";
 import { roundButtonViolations } from "../testing/roundButtons";
 import { buildProject, buildPublicPolicy, buildUser, withAuth, withRouter, withStatefulAuth } from "../testing/storybook-helpers";
 import { Layout } from "./Layout";
@@ -40,6 +42,12 @@ const ORG: Organization = {
 
 const PROJECT: Project = buildProject({ id: "project-1", organization_id: "org-1" });
 
+/** A group the signed-in person manages, for the Groups I manage entry. */
+const MANAGED_GROUP: ManagedGroup = {
+  kind: "org_group", id: "group-1", name: "Engineering", organization_id: "org-1", project_id: null, project_name: null,
+  synced: false, can_appoint: false, manager_count: 1, members: [], managers: [], access: [],
+};
+
 const NO_SERVER_ACCESS: ServerAccess = {
   roles: [], can_view_organizations: false, can_create_organizations: false, can_delete_organizations: false,
   can_manage_entitlements: false, can_administer_server: false,
@@ -54,6 +62,8 @@ const SERVER_ADMIN_ACCESS: ServerAccess = {
 function mockLayoutApis(
   clientConfig: ClientConfig = DEFAULT_CLIENT_CONFIG, enabledModules: ModuleNavEntry[] = [], stagesInUse: boolean | null = true, reviewsDue = 0,
   serverAccess: ServerAccess = NO_SERVER_ACCESS, publishedPolicies: PublicPolicy[] = [], headerTitle = SERVER_SETTINGS.default_header_title,
+  projectSettingsAccess: ProjectMemberRoleVisibility | null = null, managedGroups: ManagedGroup[] = [],
+  ancestors: Array<{ id: string; name: string }> = [],
 ) {
   // `useHasReviewsDue` reads one row of the personal reviews-due list; its total decides whether the entry shows.
   spyOn(api, "getPage").mockImplementation(async (path: string): Promise<never> => {
@@ -63,7 +73,12 @@ function mockLayoutApis(
   spyOn(api, "get").mockImplementation(async (path: string): Promise<unknown> => {
     if (path === "/api/v1/system/branding") return { ...SERVER_SETTINGS, default_header_title: headerTitle };
     if (path === "/api/v1/orgs") return [ORG];
+    // `useHasManagedGroups`: the person's organisations, then the groups they manage in each.
+    if (path === "/api/v1/orgs?mine=true") return [ORG];
+    if (path === `/api/v1/orgs/${ORG.id}/managed-groups`) return managedGroups;
     if (path === `/api/v1/projects/${PROJECT.id}`) return PROJECT;
+    // `ProjectTrail`: the chain above the open project; an empty list draws no trail.
+    if (path === `/api/v1/projects/${PROJECT.id}/ancestors`) return ancestors;
     if (path === `/api/v1/orgs/${ORG.id}`) return ORG;
     if (path.startsWith("/api/v1/projects?")) return [] as ProjectListItem[];
     if (path === "/api/v1/notifications") return [];
@@ -83,6 +98,8 @@ function mockLayoutApis(
     // Compliance's `globalNavItems` contribution (`ComplianceGlobalNavLink.tsx`) fetches this for every signed-in
     // user through `Layout.tsx`'s generic module-nav mechanism, and the mock intercepts every `api.get`. `false`
     // leaves the nav-rail assertions unaffected; visibility is covered by `ComplianceGlobalNavLink.stories.tsx`.
+    // `useProjectSettingsAccess`: null leaves the read failing, which keeps the settings entry.
+    if (path === `/api/v1/projects/${PROJECT.id}/member-role-visibility` && projectSettingsAccess) return projectSettingsAccess;
     if (path === "/api/v1/compliance/nav-visibility") return { visible: false, status_organization_ids: [] };
     throw new Error(`unmocked path in Layout story: ${path}`);
   });
@@ -166,6 +183,22 @@ export const ReviewsDueEntryShownWhenSomethingIsDue: Story = {
     const names = rail.getAllByRole("link").map((link) => link.getAttribute("aria-label"));
     await expect(names.slice(names.indexOf("Projects"))).toEqual([
       "Projects", "Files", "My reviews due", "Organisation overview", "Organisation resources", "Organisation settings",
+    ]);
+  },
+};
+
+/** Someone who manages a group sees Groups I manage, after My reviews due and before Organisation overview. */
+export const GroupsIManageEntryShownToAManager: Story = {
+  decorators: [withAuth(buildUser({ display_name: "Alex Morgan" })), withRouter("/projects")],
+  beforeEach: () => {
+    mockLayoutApis(DEFAULT_CLIENT_CONFIG, [], true, 0, NO_SERVER_ACCESS, [], SERVER_SETTINGS.default_header_title, null, [MANAGED_GROUP]);
+  },
+  play: async ({ canvasElement }) => {
+    const rail = within(within(canvasElement).getByRole("navigation"));
+    await rail.findByRole("link", { name: "Groups I manage" });
+    const names = rail.getAllByRole("link").map((link) => link.getAttribute("aria-label"));
+    await expect(names.slice(names.indexOf("Projects"))).toEqual([
+      "Projects", "Files", "Groups I manage", "Organisation overview", "Organisation resources", "Organisation settings",
     ]);
   },
 };
@@ -311,6 +344,35 @@ export const HelpLinkHiddenWhenDisabled: Story = {
   },
 };
 
+/** A nested project's trail is drawn once, above the page content, for any project address; a top-level project has none. */
+export const NestedProjectShowsTheTrailAboveThePage: Story = {
+  decorators: [withAuth(buildUser({ display_name: "Alex Morgan" })), withRouter("/projects/project-1/requirements")],
+  beforeEach: () => {
+    mockLayoutApis(DEFAULT_CLIENT_CONFIG, [], true, 0, NO_SERVER_ACCESS, [], SERVER_SETTINGS.default_header_title, null, [], [{ id: "parent-1", name: "Solstice Programme" }]);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const trail = await canvas.findByRole("navigation", { name: "Project trail" });
+    await expect(within(trail).getByRole("link", { name: "Solstice Programme" })).toHaveAttribute("href", "/projects/parent-1");
+    await expect(canvas.getAllByRole("navigation", { name: "Project trail" })).toHaveLength(1);
+    // Above the page content, not below it.
+    const content = canvas.getByText("Page content");
+    await expect(trail.compareDocumentPosition(content) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  },
+};
+
+export const TopLevelProjectHasNoTrail: Story = {
+  decorators: [withAuth(buildUser({ display_name: "Alex Morgan" })), withRouter("/projects/project-1/requirements")],
+  beforeEach: () => {
+    mockLayoutApis();
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith(`/api/v1/projects/${PROJECT.id}/ancestors`));
+    await expect(canvas.queryByRole("navigation", { name: "Project trail" })).not.toBeInTheDocument();
+  },
+};
+
 /** Pins the collapse/expand toggle's tooltip position: the toggle is `position: fixed` with a `left` CSS var that
  * changes with collapse state, so `Tooltip`'s in-flow wrapper would size to zero and land away from the button.
  * The wrapper gets the button's fixed placement (`Tooltip`'s `className`/`style`); this asserts the bubble is
@@ -395,6 +457,36 @@ export const HidesNavEntriesOfDisabledSubComponents: Story = {
     const order = ["Requirements due for review", "Alpha", "Gamma", "Project history", "Project admin"].map((name) => names.indexOf(name));
     await expect(order.every((index) => index >= 0)).toBe(true);
     await expect(order).toEqual([...order].sort((a, b) => a - b));
+  },
+};
+
+/** The settings entry is for someone who manages the project or may read its members' roles; a viewer with neither does not see it. */
+export const LeavesOutProjectAdminForAViewerWhoCannotSeeRoles: Story = {
+  decorators: [withAuth(buildUser({ display_name: "Alex Morgan" })), withRouter(`/projects/${PROJECT.id}/requirements`)],
+  beforeEach: () => {
+    mockLayoutApis(
+      DEFAULT_CLIENT_CONFIG, [], true, 0, NO_SERVER_ACCESS, [], SERVER_SETTINGS.default_header_title,
+      buildProjectVisibility({ can_manage: false, can_see_roles: false }),
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("link", { name: "Project history" });
+    await waitFor(() => expect(canvas.queryByRole("link", { name: "Project admin" })).not.toBeInTheDocument());
+  },
+};
+
+/** A viewer who may read the members' roles keeps the entry. */
+export const KeepsProjectAdminForAViewerWhoSeesRoles: Story = {
+  decorators: [withAuth(buildUser({ display_name: "Alex Morgan" })), withRouter(`/projects/${PROJECT.id}/requirements`)],
+  beforeEach: () => {
+    mockLayoutApis(
+      DEFAULT_CLIENT_CONFIG, [], true, 0, NO_SERVER_ACCESS, [], SERVER_SETTINGS.default_header_title,
+      buildProjectVisibility({ can_manage: false, can_see_roles: true }),
+    );
+  },
+  play: async ({ canvasElement }) => {
+    await expect(await within(canvasElement).findByRole("link", { name: "Project admin" })).toBeInTheDocument();
   },
 };
 
@@ -526,7 +618,7 @@ async function projectStatusHelp(canvasElement: HTMLElement): Promise<string> {
 
 /** The Project status entry is in the project rail once the project uses its stages, and says what the page holds. */
 export const ShowsProjectStatusOnceStagesAreUsed: Story = projectStatusStory(true, [], async ({ canvasElement }) => {
-  await expect(await projectStatusHelp(canvasElement)).toBe("Each stage's current phase, progress and expected dates.");
+  await expect(await projectStatusHelp(canvasElement)).toBe("Each stage's current status, progress and expected dates.");
 });
 
 /** A project still on its default stage, with no module tab, is not offered the entry. */
@@ -535,7 +627,7 @@ export const HidesProjectStatusUntilStagesAreUsed: Story = projectStatusStory(fa
 /** Governance health puts the entry in the rail before the stages are used, and the tooltip names both tabs. */
 export const GovernanceHealthShowsProjectStatus: Story = projectStatusStory(false, governanceModule(), async ({ canvasElement }) => {
   const help = await projectStatusHelp(canvasElement);
-  await expect(help).toContain("Stages: Each stage's current phase, progress and expected dates.");
+  await expect(help).toContain("Stages: Each stage's current status, progress and expected dates.");
   await expect(help).toContain("Governance health: Progress per record type, reviews due and baseline check results.");
 });
 

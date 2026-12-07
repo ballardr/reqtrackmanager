@@ -11,7 +11,7 @@ Reports (`decisions_get_*_report`) answer cross-cutting questions, project-level
 
 Rules and gotchas:
 - Decision text (statement, context, options, rationale, consequences, assumptions, constraints and `document`) is Markdown source: tables, code and lists are plain syntax, and a fenced block that starts with ```mermaid is a diagram, so read its text as the diagram's definition. Quote or summarise it; do not rewrite the marks.
-- There are no create, edit or submit tools: decisions are authored in the UI. Do not offer to create one.
+- Authoring: `decisions_create_decision` makes a Draft (call `decisions_list_decision_types` for the type and, for an owner or decision maker, `find_assignees`; the owner defaults to the caller). `decisions_update_decision` edits content and keeps every field you leave out; it is refused once the decision is Approved or Superseded. `decisions_propose_decision` moves Draft to Proposed and `decisions_submit_decision_for_review` moves Proposed to Under review. Neither approves anything, and a person other than the owner needs the Decision role the route asks for.
 - `decisions_approve_decision` and `decisions_reject_decision` are approvals, gated by AI approval (see the main skill) and by the caller holding the decision approve permission. Only call them when the user explicitly asks about that specific decision, and pass the reason the user gave.
 - Check the decision's status before acting: only a decision awaiting a verdict can be approved or rejected.
 - A superseded decision is history; follow its relationships to the decision that replaced it before quoting it as current.

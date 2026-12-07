@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { expect, test } from "@playwright/test";
 
 import {
-  installCleanupHook, loginAs, logout, PASSWORD, SERVER_ADMIN_LOGIN, selectOrgAdminGroup, selectProjectAdminGroup, selectServerManagementGroup,
+  installCleanupHook, loginAs, logout, openProjectGroupPage, PASSWORD, SERVER_ADMIN_LOGIN, selectOrgAdminGroup, selectProjectAdminGroup, selectServerManagementGroup,
 } from "../../e2e-workflows/helpers";
 import { API_BASE_URL, setUpOrg } from "../stakeholders/helpers";
 
@@ -103,13 +103,13 @@ test.describe("Governance", () => {
     await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
     await loginAs(page, approverEmail);
     await page.goto(`/projects/${project.id}/stage-phases?view=stages`);
-    const picker = page.getByRole("combobox", { name: `Phase of ${stages[0].name}` });
+    const picker = page.getByRole("combobox", { name: `Status of ${stages[0].name}` });
 
     await test.step("only the move into the locked phase is offered, with no management controls", async () => {
       await expect(picker).toBeEnabled();
       await expect(picker.locator("option", { hasText: "Review (project management only)" })).toBeDisabled();
       await expect(page.getByRole("button", { name: /Set expected dates for/ })).toHaveCount(0);
-      await expect(page.getByRole("link", { name: "Stage and phase settings" })).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "Stage and status settings" })).toHaveCount(0);
     });
 
     await test.step("lock the stage, then complete it without being asked to complete requirements", async () => {
@@ -402,6 +402,16 @@ test.describe("Required groups", () => {
       headers: adminHeaders, data: { name: orgGroupName },
     });
     expect(group.ok(), await group.text()).toBeTruthy();
+    const memberName = `Safety engineer ${suffix}`;
+    const member = await page.request.post(`${API_BASE_URL}/api/v1/orgs/${org.id}/users`, {
+      headers: adminHeaders,
+      data: { email: `e2e-safety-${suffix}@example.com`, display_name: memberName, password: "Password123!", role: "member" },
+    });
+    expect(member.ok(), await member.text()).toBeTruthy();
+    const joined = await page.request.post(`${API_BASE_URL}/api/v1/orgs/${org.id}/groups/${(await group.json()).id}/members`, {
+      headers: adminHeaders, data: { user_id: (await member.json()).user_id },
+    });
+    expect(joined.ok(), await joined.text()).toBeTruthy();
 
     const accessDialog = page.getByRole("dialog", { name: "Project access changes" });
     const requiredGroups = page.getByRole("table", { name: "Required groups" });
@@ -438,18 +448,25 @@ test.describe("Required groups", () => {
       await expect(requiredGroups.getByText(orgGroupName)).toBeVisible();
     });
 
-    await test.step("the project holds both groups, marked as required, and cannot delete or change them", async () => {
+    await test.step("the project holds both groups, there by policy, and cannot delete or change them", async () => {
       await page.goto(`${projectAdminUrl(project.id)}/groups`);
       const row = page.getByRole("row", { name: /Safety team/ });
-      await expect(row.getByText("Required")).toBeVisible();
+      await expect(row.getByText("Required", { exact: true })).toHaveCount(0);
+      await row.getByText("By policy", { exact: true }).hover();
+      await expect(page.getByRole("tooltip")).toContainText(`Required by ${profileName}.`);
       await expect(row.getByRole("button", { name: "Safety team's roles" })).toHaveCount(0);
-      await row.getByText("Safety team").click();
-      const panel = page.getByRole("dialog", { name: /Safety team/ });
+      const panel = await openProjectGroupPage(page, "Safety team");
+      await expect(panel.getByText("By policy", { exact: true })).toBeVisible();
       await expect(panel.getByRole("button", { name: /Delete group/ })).toHaveCount(0);
+
       await page.goto(`${projectAdminUrl(project.id)}/members`);
-      const member = page.getByRole("row", { name: new RegExp(orgGroupName) });
-      await expect(member.getByText("Required")).toBeVisible();
-      await expect(member.getByRole("button", { name: `Actions for ${orgGroupName}` })).toHaveCount(0);
+      const groupRow = page.getByRole("button", { name: `${orgGroupName}'s roles` }).locator("xpath=ancestor::tr[1]");
+      await expect(groupRow.getByText("By policy", { exact: true })).toBeVisible();
+      await expect(groupRow.getByText("Required", { exact: true })).toHaveCount(0);
+      await expect(groupRow.getByRole("button", { name: `Actions for ${orgGroupName}` })).toHaveCount(0);
+      const personRow = page.getByRole("button", { name: `${memberName}'s roles` }).locator("xpath=ancestor::tr[1]");
+      await personRow.getByText("By policy", { exact: true }).hover();
+      await expect(page.getByRole("tooltip")).toContainText(`Via group '${orgGroupName}' (Stakeholder), required by ${profileName}`);
     });
 
     await test.step("removing a requirement withdraws its role and leaves the defined group to the project", async () => {
@@ -465,8 +482,8 @@ test.describe("Required groups", () => {
       await expect(requiredGroups.getByText("Safety team")).toHaveCount(0);
       await page.goto(`${projectAdminUrl(project.id)}/groups`);
       const row = page.getByRole("row", { name: /Safety team/ });
-      await expect(row).toBeVisible();
-      await expect(row.getByText("Required")).toHaveCount(0);
+      await expect(row.getByText("Direct", { exact: true })).toBeVisible();
+      await expect(row.getByText("By policy", { exact: true })).toHaveCount(0);
     });
   });
 });

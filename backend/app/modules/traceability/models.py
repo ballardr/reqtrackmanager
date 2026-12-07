@@ -73,6 +73,7 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.lookup_cache import RequestCached
 from app.models.base import TimestampMixin, UUIDPKMixin, str_enum
 from app.models.principal import principal_check_constraint, principal_id_column, principal_type_column
 from app.modules.traceability.enums import ExceptionStatus
@@ -88,7 +89,7 @@ REQUIRED_GROUP_NAME_MAX_LENGTH = 200
 EXCEPTION_TITLE_MAX_LENGTH = 300
 
 
-class GovernanceProfile(UUIDPKMixin, TimestampMixin, Base):
+class GovernanceProfile(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A named set of governance policy an organisation applies to projects.
 
     Attributes:
@@ -126,7 +127,7 @@ class GovernanceProfile(UUIDPKMixin, TimestampMixin, Base):
     target_kind: Mapped[str] = mapped_column(String(24))
 
 
-class GovernanceProfileTarget(UUIDPKMixin, TimestampMixin, Base):
+class GovernanceProfileTarget(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A project a `selected_projects` profile reaches.
 
     Attributes:
@@ -147,7 +148,7 @@ class GovernanceProfileTarget(UUIDPKMixin, TimestampMixin, Base):
     include_children: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
-class GovernanceProfileExemption(UUIDPKMixin, TimestampMixin, Base):
+class GovernanceProfileExemption(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A project an Enforced profile does not bind.
 
     Attributes:
@@ -170,7 +171,7 @@ class GovernanceProfileExemption(UUIDPKMixin, TimestampMixin, Base):
     reason: Mapped[str] = mapped_column(String(EXEMPTION_REASON_MAX_LENGTH), default="")
 
 
-class GovernanceProfileChoice(UUIDPKMixin, TimestampMixin, Base):
+class GovernanceProfileChoice(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A project's own choice about a profile: an opt-out of a Default profile or an opt-in to an Opt-in profile.
 
     Attributes:
@@ -191,7 +192,7 @@ class GovernanceProfileChoice(UUIDPKMixin, TimestampMixin, Base):
     opted_in: Mapped[bool] = mapped_column(Boolean)
 
 
-class GovernanceLifecycleRequirement(UUIDPKMixin, TimestampMixin, Base):
+class GovernanceLifecycleRequirement(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A lifecycle state a profile requires every project it applies to to keep on.
 
     Attributes:
@@ -210,7 +211,7 @@ class GovernanceLifecycleRequirement(UUIDPKMixin, TimestampMixin, Base):
     state: Mapped[str] = mapped_column(String(64))
 
 
-class GovernanceLifecycleSkipPolicy(UUIDPKMixin, TimestampMixin, Base):
+class GovernanceLifecycleSkipPolicy(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """Whether a profile forbids skipping steps of a record's lifecycle in the projects it applies to.
 
     Attributes:
@@ -227,7 +228,7 @@ class GovernanceLifecycleSkipPolicy(UUIDPKMixin, TimestampMixin, Base):
     forbidden: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
-class GovernanceApprovalPolicy(UUIDPKMixin, TimestampMixin, Base):
+class GovernanceApprovalPolicy(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """The roles and groups that may approve one record type, set by a profile or by a project.
 
     Attributes:
@@ -258,7 +259,7 @@ class GovernanceApprovalPolicy(UUIDPKMixin, TimestampMixin, Base):
     covers_change_requests: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
-class GovernanceApprovalPolicyGroup(UUIDPKMixin, TimestampMixin, Base):
+class GovernanceApprovalPolicyGroup(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """One group an approval policy names. Exactly one of the three references is set.
 
     Attributes:
@@ -294,7 +295,7 @@ class GovernanceApprovalPolicyGroup(UUIDPKMixin, TimestampMixin, Base):
     )
 
 
-class GovernanceApprovalPolicyRole(UUIDPKMixin, TimestampMixin, Base):
+class GovernanceApprovalPolicyRole(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """One role an approval policy names.
 
     Attributes:
@@ -317,7 +318,7 @@ class GovernanceApprovalPolicyRole(UUIDPKMixin, TimestampMixin, Base):
     )
 
 
-class GovernanceReviewPolicy(UUIDPKMixin, TimestampMixin, Base):
+class GovernanceReviewPolicy(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """How often one record type is reviewed and who is reminded, set by a profile or by a project.
 
     Attributes:
@@ -353,7 +354,7 @@ class GovernanceReviewPolicy(UUIDPKMixin, TimestampMixin, Base):
     default_owner_id: Mapped[uuid.UUID | None] = principal_id_column(nullable=True)
 
 
-class GovernanceStageWorkflowPolicy(UUIDPKMixin, TimestampMixin, Base):
+class GovernanceStageWorkflowPolicy(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """The organisation stage workflow a profile requires of the projects it applies to.
 
     Attributes:
@@ -379,7 +380,7 @@ class GovernanceStageWorkflowPolicy(UUIDPKMixin, TimestampMixin, Base):
     mode: Mapped[str] = mapped_column(String(16))
 
 
-class GovernanceBaselinePolicy(UUIDPKMixin, TimestampMixin, Base):
+class GovernanceBaselinePolicy(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """Which checks run before a project's baselines, set by a profile or by a project.
 
     Attributes:
@@ -413,7 +414,7 @@ class GovernanceBaselinePolicy(UUIDPKMixin, TimestampMixin, Base):
     notify_managers: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
-class GovernanceBaselineCheck(UUIDPKMixin, TimestampMixin, Base):
+class GovernanceBaselineCheck(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """One check a baseline policy enables.
 
     Attributes:
@@ -431,7 +432,7 @@ class GovernanceBaselineCheck(UUIDPKMixin, TimestampMixin, Base):
     check_key: Mapped[str] = mapped_column(String(200))
 
 
-class GovernanceBaselineRequiredField(UUIDPKMixin, TimestampMixin, Base):
+class GovernanceBaselineRequiredField(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A field a record of one type must have filled for the required-fields check to pass.
 
     Attributes:
@@ -453,7 +454,7 @@ class GovernanceBaselineRequiredField(UUIDPKMixin, TimestampMixin, Base):
     field_key: Mapped[str] = mapped_column(String(100))
 
 
-class GovernanceTraceabilityRule(UUIDPKMixin, TimestampMixin, Base):
+class GovernanceTraceabilityRule(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """One traceability rule: which links a record of one type is expected to carry, set by a profile or by a project.
 
     Attributes:
@@ -499,7 +500,7 @@ class GovernanceTraceabilityRule(UUIDPKMixin, TimestampMixin, Base):
     schema_version: Mapped[int] = mapped_column(Integer, default=1)
 
 
-class GovernanceTraceabilityMatrix(UUIDPKMixin, TimestampMixin, Base):
+class GovernanceTraceabilityMatrix(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A saved traceability matrix definition, set by a profile or by a project.
 
     Attributes:
@@ -532,7 +533,7 @@ class GovernanceTraceabilityMatrix(UUIDPKMixin, TimestampMixin, Base):
     schema_version: Mapped[int] = mapped_column(Integer, default=1)
 
 
-class GovernanceHealthDefault(UUIDPKMixin, TimestampMixin, Base):
+class GovernanceHealthDefault(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """The organisation's default way of keeping governance health, followed by every project that sets none of its own.
 
     Attributes:
@@ -551,7 +552,7 @@ class GovernanceHealthDefault(UUIDPKMixin, TimestampMixin, Base):
     interval_hours: Mapped[int] = mapped_column(Integer, default=24)
 
 
-class GovernanceCrossProjectSetting(UUIDPKMixin, TimestampMixin, Base):
+class GovernanceCrossProjectSetting(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """The organisation's choice of whose access decides which links into related projects status screens count.
 
     Attributes:
@@ -571,7 +572,7 @@ class GovernanceCrossProjectSetting(UUIDPKMixin, TimestampMixin, Base):
     counting: Mapped[str] = mapped_column(String(16))
 
 
-class GovernanceGrantAuthoritySetting(UUIDPKMixin, TimestampMixin, Base):
+class GovernanceGrantAuthoritySetting(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """The organisation's choice of whether widening a required group needs the right to grant its roles.
 
     Attributes:
@@ -588,7 +589,7 @@ class GovernanceGrantAuthoritySetting(UUIDPKMixin, TimestampMixin, Base):
     required: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
-class GovernanceDefinitionRestriction(UUIDPKMixin, TimestampMixin, Base):
+class GovernanceDefinitionRestriction(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A kind of policy the organisation does not let its projects define, unless a project is excepted. A kind with no
     row is allowed.
 
@@ -608,7 +609,7 @@ class GovernanceDefinitionRestriction(UUIDPKMixin, TimestampMixin, Base):
     inherit: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
-class GovernanceDefinitionExemption(UUIDPKMixin, TimestampMixin, Base):
+class GovernanceDefinitionExemption(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A project the organisation's setting does not decide: allowed, or not allowed, to define some kinds.
 
     Attributes:
@@ -640,7 +641,7 @@ class GovernanceDefinitionExemption(UUIDPKMixin, TimestampMixin, Base):
     reason: Mapped[str] = mapped_column(String(EXEMPTION_REASON_MAX_LENGTH), default="")
 
 
-class GovernanceHealthSettings(UUIDPKMixin, TimestampMixin, Base):
+class GovernanceHealthSettings(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A project's own choices about its governance health; an unset value follows the organisation's default.
 
     Attributes:
@@ -801,7 +802,7 @@ class TraceabilityExceptionFile(UUIDPKMixin, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
-class GovernanceRequiredGroup(UUIDPKMixin, TimestampMixin, Base):
+class GovernanceRequiredGroup(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A group a profile requires the projects it applies to hold.
 
     Attributes:
@@ -826,7 +827,7 @@ class GovernanceRequiredGroup(UUIDPKMixin, TimestampMixin, Base):
     group_name: Mapped[str | None] = mapped_column(String(REQUIRED_GROUP_NAME_MAX_LENGTH), nullable=True)
 
 
-class GovernanceRequiredGroupRole(UUIDPKMixin, TimestampMixin, Base):
+class GovernanceRequiredGroupRole(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """One role a required group holds in each project.
 
     Attributes:

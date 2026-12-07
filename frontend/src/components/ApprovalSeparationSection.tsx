@@ -85,7 +85,7 @@ export function ApprovalSeparationSection({ projectId, api = approvalSeparationA
             <LabeledSelect
               label={text.fieldLabel(type.label)}
               help={type.self_approval_org_admins_only ? strings.help.approvalSeparationProjectOrgAdmins : strings.help.approvalSeparationProject}
-              placeholder={null} autoWidth value={locked ? "separate" : choiceOf(type)} options={optionsFor(type)}
+              placeholder={null} fixedWidth="22rem" value={locked ? "separate" : choiceOf(type)} options={optionsFor(type)}
               disabled={!data.can_manage || locked} onChange={(value) => void save(type.artefact_type, value as Choice)}
             />
             {locked && <Badge>{text.requiredByOrganisation}</Badge>}

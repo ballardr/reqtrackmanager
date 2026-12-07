@@ -16,7 +16,9 @@
  *
  * Rules, per grid:
  * 1. cells of one column share a left edge in every row, and so do the controls
- *    inside them when the cells hold the same number of controls;
+ *    inside them when the cells hold the same number of controls (in a table
+ *    whose cells span rows, columns are counted as the browser lays them out and
+ *    controls are compared line by line within each `<tbody>`);
  * 2. the controls of one row (`button`, `a`, `input`, `select`, `textarea`) have
  *    their vertical centre within the span of the row's tallest control;
  * 3. no cell is wider than its column and nothing overflows the grid
@@ -87,6 +89,23 @@ export function gridLayout(root?: Element): GridLayout {
       return centre < tallest.top - 1 || centre > tallest.bottom + 1;
     });
   };
+  /** The column each cell of a table stands in, counting the cells that reach down from rows above and across. */
+  const tableColumns = (table: HTMLTableElement): Map<Element, number> => {
+    const found = new Map<Element, number>();
+    const taken: boolean[][] = [];
+    Array.from(table.rows).forEach((row, rowIndex) => {
+      let column = 0;
+      Array.from(row.cells).forEach((cell) => {
+        while (taken[rowIndex]?.[column]) column += 1;
+        found.set(cell, column);
+        for (let down = 0; down < cell.rowSpan; down += 1) {
+          for (let across = 0; across < cell.colSpan; across += 1) (taken[rowIndex + down] ??= [])[column + across] = true;
+        }
+        column += cell.colSpan;
+      });
+    });
+    return found;
+  };
   const CONTROLS = "button, a[href], input, select, textarea";
   /** Row layouts checked beside the grids; `data-stress-row` opts any other row in. */
   const ROW_SELECTOR = "[data-stress-row], .module-settings-main, .item-list-row, .item-row";
@@ -143,6 +162,10 @@ export function gridLayout(root?: Element): GridLayout {
       rows = rowElements.map((row) => flatChildren(row));
     }
 
+    // A table whose cells span rows: a cell's place in its row is not its column.
+    const spanning = isTable && rows.some((cells) => cells.some((cell) => (cell as HTMLTableCellElement).rowSpan > 1));
+    const places = spanning ? tableColumns(grid as HTMLTableElement) : null;
+
     // Column widths (rule 4) and expected left edges (rule 1).
     let columnWidths: number[] = [];
     let starts: number[] = [];
@@ -177,7 +200,8 @@ export function gridLayout(root?: Element): GridLayout {
       rows.forEach((cells) => {
         if (cells.some((cell) => ((cell as HTMLTableCellElement).colSpan ?? 1) > 1)) return;
         if (subgridRows && cells.length !== full) return;
-        cells.forEach((cell, column) => {
+        cells.forEach((cell, index) => {
+          const column = places?.get(cell) ?? index;
           const left = cell.getBoundingClientRect().left;
           const known = reference.get(column);
           if (known === undefined) reference.set(column, left);
@@ -195,13 +219,14 @@ export function gridLayout(root?: Element): GridLayout {
     rows.forEach((cells) => cells.forEach((cell, index) => {
       const column = starts.length
         ? starts.findIndex((start) => Math.abs(start - cell.getBoundingClientRect().left) <= 1.5)
-        : (cells.length === fullRow ? index : -1);
+        : places?.get(cell) ?? (cells.length === fullRow ? index : -1);
       if (column < 0) return;
+      const line = places ? (cell.parentElement as HTMLTableRowElement).sectionRowIndex : 0;
       // A heading's sort button fills its cell's padding, so it is not compared with the controls of the body.
       if (cell.matches("th, [role=columnheader]")) return;
       const inside = Array.from(cell.querySelectorAll<HTMLElement>(CONTROLS)).filter((el) => drawn(el) && !el.closest("[data-wrap-ok]"));
       inside.forEach((control, order) => {
-        const key = `${column}:${inside.length}:${order}`;
+        const key = `${column}:${inside.length}:${order}:${line}`;
         lefts.set(key, [...(lefts.get(key) ?? []), { left: control.getBoundingClientRect().left, text: control.getAttribute("aria-label") ?? text(control) }]);
       });
     }));

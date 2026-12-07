@@ -133,7 +133,7 @@ def get_due_reviews_for_user(db: Session, user_id: UUID) -> list[tuple[Requireme
 def _project_group_ids_with_due_reviews(db: Session, user_id: UUID) -> set[UUID]:
     """The project groups the user belongs to that are named as reviewer on a due review. Project groups
     are per project, so membership is resolved only for the projects that have such a review."""
-    project_ids = db.scalars(
+    project_ids = db.scalars(  # query-order-ok: collected into a set
         select(Requirement.project_id)
         .join(RequirementVersion, RequirementVersion.requirement_id == Requirement.id)
         .where(
@@ -167,7 +167,7 @@ def _adapter_due_reviews(db: Session, project_id: UUID, as_of: date) -> Sequence
 def _pending_reminders(db: Session) -> Sequence[ReviewReminder]:
     """`ReviewAdapter.pending_reminders` for requirements: every current, unarchived version with a review date whose
     reminder has not been sent."""
-    rows = db.execute(
+    rows = db.execute(  # query-order-ok: each reminder is processed independently
         select(RequirementVersion, Requirement, Project)
         .join(Requirement, Requirement.id == RequirementVersion.requirement_id)
         .join(Project, Project.id == Requirement.project_id)

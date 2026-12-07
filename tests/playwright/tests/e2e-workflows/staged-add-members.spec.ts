@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { loginAs, ORG_NAMES, PERSONAS, selectProjectAdminGroup, closeDialogWithoutSaving } from "./helpers";
+import { loginAs, ORG_NAMES, PERSONAS, selectProjectAdminGroup, closeDialogWithoutSaving, memberNameCell } from "./helpers";
 
 /**
  * Job to be done: `AddMembersModal` (frontend/src/components/AddMembersModal.tsx) is a staged multi-add: pick several
@@ -59,7 +59,7 @@ test.describe("staged multi-add member flow", () => {
 
       // Nothing granted yet — both rows are staged, no network call fired
       // by picking or setting a role.
-      await expect(page.getByRole("cell", { name: PERSONAS.memberAlphaBeta.name, exact: true })).toHaveCount(0);
+      await expect(memberNameCell(page, PERSONAS.memberAlphaBeta.name)).toHaveCount(0);
       await expect(page.getByRole("row", { name: new RegExp(groupName) })).toHaveCount(0);
     });
 
@@ -67,7 +67,7 @@ test.describe("staged multi-add member flow", () => {
       await modal.getByRole("button", { name: "Add 2 members" }).click();
       await expect(modal).not.toBeVisible();
 
-      await expect(page.getByRole("cell", { name: PERSONAS.memberAlphaBeta.name, exact: true })).toBeVisible();
+      await expect(memberNameCell(page, PERSONAS.memberAlphaBeta.name)).toBeVisible();
       const memberRolesButton = page.getByRole("button", { name: `${PERSONAS.memberAlphaBeta.name}'s roles` });
       await memberRolesButton.click();
       await expect(
@@ -157,7 +157,7 @@ test.describe("staged multi-add member flow", () => {
       const groupRow = page.getByRole("row", { name: new RegExp(groupName) });
       await expect(groupRow).toBeVisible();
       // The failed row never reached the backend — no cell for it at all.
-      await expect(page.getByRole("cell", { name: PERSONAS.memberAlphaBeta.name, exact: true })).toHaveCount(0);
+      await expect(memberNameCell(page, PERSONAS.memberAlphaBeta.name)).toHaveCount(0);
     });
   });
 });

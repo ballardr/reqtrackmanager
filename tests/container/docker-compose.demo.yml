@@ -100,6 +100,8 @@ services:
     logging: *bounded_logs
     environment:
       REQTRACK_PUBLIC_API_URL: ${DEMO_PUBLIC_URL}
+      # The proxy terminates TLS, so the sign-in page shows the public address, not the plain one it was reached on.
+      MCP_SERVER_PUBLIC_URL: ${DEMO_MCP_URL:-${DEMO_PUBLIC_URL}}
     ports: !reset []
 
   converter:

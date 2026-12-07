@@ -1031,3 +1031,45 @@ class SetupFileDefinition:
     sections: tuple[SetupSection, ...]
     core_sections: tuple[str, ...] = ()
     format: str = "reqtrack-module-setup"
+
+
+ConfigurationAccess = Literal["view", "view_or_manage", "manage"]
+
+
+@dataclass(frozen=True)
+class ConfigurationScope:
+    """What a configuration section is read for: one project and the caller.
+
+    Attributes:
+        db: The session (read only).
+        user: The caller.
+        project: The project whose configuration is read.
+    """
+
+    db: Session
+    user: Any
+    project: Project
+
+
+@dataclass(frozen=True)
+class ConfigurationSection:
+    """One named part of a project's readable configuration (`services.project_configuration`).
+
+    Attributes:
+        key: Stable identifier, unique within its owner; a module's section is addressed as `<module key>.<key>`.
+        name: Formal display name.
+        description: One sentence on what the section carries, shown in the list of sections.
+        access: The permission of the existing read the section repeats: `view` (any project role), `view_or_manage` (a
+            project role or the right to manage the project's settings) or `manage` (the right to manage the project's
+            settings).
+        read: `read(scope)` returns the JSON-serialisable effective values: inheritance resolved, hidden organisation
+            defaults left out, and never a secret, a credential or an integration setting.
+        sub_component: The owning module's sub-component the section belongs to; omitted while it is not in effect.
+    """
+
+    key: str
+    name: str
+    description: str
+    access: ConfigurationAccess
+    read: Callable[[ConfigurationScope], Any]
+    sub_component: str | None = None

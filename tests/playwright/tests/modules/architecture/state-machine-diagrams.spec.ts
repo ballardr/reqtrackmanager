@@ -749,10 +749,11 @@ test.describe("System Architecture: state machine diagrams", () => {
       await expect(page.getByRole("button", { name: "Save diagram", exact: true })).toBeDisabled();
     });
 
-    await test.step("a second person opens the thread from the Comments tab", async () => {
+    await test.step("a second person reads the thread on the Selection card's Comments tab", async () => {
       await logout(page);
       await loginAs(page, colleagueEmail);
-      await page.goto(`/projects/${project.id}/modules/architecture/state-machine-diagrams/${diagram.id}?tab=comments`);
+      await page.goto(`/projects/${project.id}/modules/architecture/state-machine-diagrams/${diagram.id}`);
+      await page.getByRole("tab", { name: /^Comments/ }).click();
       await expect(page.getByText("What closes the valve?")).toBeVisible();
       await expect(page.getByText(/^On .*STE-\d+ Open$/)).toBeVisible();
     });

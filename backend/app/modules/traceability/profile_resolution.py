@@ -43,7 +43,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.models.project import Project
-from app.modules.registry import scoped_memo
+from app.modules.registry import lookup_memo
 from app.modules.traceability import definition_control
 from app.modules.traceability._shared import PROFILE_DEFINITION_KIND
 from app.modules.traceability.enums import ProfileMode, ProfileOutcome, ProfileTargetKind
@@ -204,14 +204,19 @@ def _load_rows(
     if not profiles:
         return ProfileRows([], [], [], [])
     ids = [p.id for p in profiles]
-    target_query = select(GovernanceProfileTarget).where(GovernanceProfileTarget.profile_id.in_(ids))
-    exemption_query = select(GovernanceProfileExemption).where(GovernanceProfileExemption.profile_id.in_(ids))
+    target_query = select(GovernanceProfileTarget).where(GovernanceProfileTarget.profile_id.in_(ids)).order_by(
+        GovernanceProfileTarget.created_at, GovernanceProfileTarget.id
+    )
+    exemption_query = select(GovernanceProfileExemption).where(GovernanceProfileExemption.profile_id.in_(ids)).order_by(
+        GovernanceProfileExemption.created_at, GovernanceProfileExemption.id
+    )
     choice_query = select(GovernanceProfileChoice).where(GovernanceProfileChoice.profile_id.in_(ids))
     if project_id is not None:
         target_query = target_query.where(GovernanceProfileTarget.project_id.in_(chain))
         exemption_query = exemption_query.where(GovernanceProfileExemption.project_id.in_(chain))
         choice_query = choice_query.where(GovernanceProfileChoice.project_id == project_id)
-    return ProfileRows(profiles, list(db.scalars(target_query)), list(db.scalars(exemption_query)), list(db.scalars(choice_query)))
+    choices = list(db.scalars(choice_query))  # query-order-ok: fills a dict keyed by profile and project
+    return ProfileRows(profiles, list(db.scalars(target_query)), list(db.scalars(exemption_query)), choices)
 
 
 def rows_for_project(db: Session, project: Project) -> tuple[ProfileRows, list[uuid.UUID]]:
@@ -286,7 +291,7 @@ def applicable_profiles(db: Session, project_id: uuid.UUID) -> list[AppliedProfi
     return list(_applied_profiles(db, project_id))
 
 
-@scoped_memo
+@lookup_memo
 def _applied_profiles(db: Session, project_id: uuid.UUID) -> tuple[AppliedProfile, ...]:
     """The resolution behind `applicable_profiles`, kept for the rest of a `memoize_module_state()` block: each policy
     kind, rule list and baseline check kind of one read asks it again."""
@@ -378,8 +383,14 @@ def rows_for_profile_list(db: Session, profiles: Sequence[GovernanceProfile]) ->
     ids = [p.id for p in ordered]
     return ProfileRows(
         ordered,
-        list(db.scalars(select(GovernanceProfileTarget).where(GovernanceProfileTarget.profile_id.in_(ids)))),
-        list(db.scalars(select(GovernanceProfileExemption).where(GovernanceProfileExemption.profile_id.in_(ids)))),
+        list(db.scalars(
+            select(GovernanceProfileTarget).where(GovernanceProfileTarget.profile_id.in_(ids))
+            .order_by(GovernanceProfileTarget.created_at, GovernanceProfileTarget.id)
+        )),
+        list(db.scalars(
+            select(GovernanceProfileExemption).where(GovernanceProfileExemption.profile_id.in_(ids))
+            .order_by(GovernanceProfileExemption.created_at, GovernanceProfileExemption.id)
+        )),
         [],
     )
 

@@ -64,6 +64,7 @@ import {
 import type { ColourContext } from "../utils/reportColours";
 import { parseTreeJson, stableJson, treeToJson, type Tree } from "../utils/reportLayoutTree";
 import { selectionFromLines } from "../utils/reportSnippetSelection";
+import { TextProblemList } from "./TextProblemList";
 import { AutoGrowTextarea } from "./AutoGrowTextarea";
 import { Badge } from "./Badge";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -834,7 +835,7 @@ export function ReportLayoutDesigner({
               {editable && (
                 <div className="row" style={{ alignItems: "center", gap: "var(--space-3)" }}>
                   <ReportLayoutBlockToolbar family={detail.family} onInsert={(snippet) => insert(snippet, true)} />
-                  {blockTypes && <ReportSnippetMenu onInsert={() => void openTextSnippets()} onSave={() => void openTextSave()} />}
+                  {blockTypes && <ReportSnippetMenu size="sm" onInsert={() => void openTextSnippets()} onSave={() => void openTextSave()} />}
                   <ReportLayoutPageSetup
                     text={draft} onChange={setDraft} images={{ library: api.images, scope: api.scope.kind }}
                     placeholders={catalogue?.placeholders} look={{ fonts, colours }} newLayout={detail.current_version <= 1}
@@ -861,20 +862,7 @@ export function ReportLayoutDesigner({
                 {current === null && <span className="text-muted">{text.checking}</span>}
                 {current && current.result === null && <span role="alert" style={{ color: "var(--color-danger)" }}>{strings.common.error}</span>}
                 {valid && <span className="text-muted">{text.noProblems}</span>}
-                {problems.length > 0 && (
-                  <div className="stack" style={{ gap: "var(--space-2)" }}>
-                    <strong>{text.problemsTitle(problems.length)}</strong>
-                    <ul className="layout-problems" aria-label={text.problemsTitle(problems.length)}>
-                      {problems.map((problem, index) => (
-                        <li key={index}>
-                          <button type="button" onClick={() => jumpTo(problem.line)}>
-                            {text.problemLine(problem.line, problem.column)}: {problem.message}
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
+                <TextProblemList problems={problems} onJump={jumpTo} />
               </div>
               </div>
             )}

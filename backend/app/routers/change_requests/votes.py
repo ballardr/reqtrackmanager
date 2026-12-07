@@ -71,7 +71,9 @@ def list_votes(
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ):
     cr = _get_cr_in_project(db, project_id, cr_id)
-    votes = db.scalars(select(ChangeRequestVote).where(ChangeRequestVote.change_request_id == cr.id)).all()
+    votes = db.scalars(
+        select(ChangeRequestVote).where(ChangeRequestVote.change_request_id == cr.id).order_by(ChangeRequestVote.voted_at, ChangeRequestVote.id)
+    ).all()
     return ChangeRequestVoteTallyOut(
         votes=[ChangeRequestVoteOut.model_validate(v) for v in votes],
         approve_count=sum(1 for v in votes if v.vote == ChangeRequestVoteChoice.APPROVE),

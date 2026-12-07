@@ -13,7 +13,7 @@ Design decisions:
   Under review. Requirements for versions the log records as implemented are completed, Massif ones Approved, the rest Draft.
 - Open known gaps become Risks, loaded by default because the policies are public (`--skip-gaps` leaves them out).
 
-Dependencies: `httpx`, the helpers of `seed_demo_data`.
+Dependencies: `httpx`, the helpers and shared client (`web`) of `seed_demo_data`.
 
 Run from `tests/container` (after `seed_demo_data.py`, which also calls it):
     docker compose exec backend python scripts/seed_repo_demo.py
@@ -238,7 +238,8 @@ def seed_repo_demo(
     Raises:
         httpx.HTTPStatusError: If any API call is refused.
     """
-    existing = httpx.get(f"{base.BASE}/projects", headers=headers, params={"organization_id": org["id"], "search": PROJECT_NAME}, timeout=30).json()
+    search = {"organization_id": org["id"], "search": PROJECT_NAME}
+    existing = base.web.get(f"{base.BASE}/projects", headers=headers, params=search, timeout=30).json()
     if any(project["name"] == PROJECT_NAME for project in existing):
         print(f"{PROJECT_NAME!r} already exists. Skipping.")
         return None
@@ -277,13 +278,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--skip-gaps", action="store_true", help="Do not load the SOC 2 known gaps as risks.")
     args = parser.parse_args(argv)
     h_admin = base.h(base.login(base.ADMIN_EMAIL, base.ADMIN_PASSWORD))
-    org = next((o for o in httpx.get(f"{base.BASE}/orgs", headers=h_admin, timeout=30).json() if o["name"] == base.ORG_NAME), None)
+    org = next((o for o in base.web.get(f"{base.BASE}/orgs", headers=h_admin, timeout=30).json() if o["name"] == base.ORG_NAME), None)
     if org is None:
         print(f"Organisation {base.ORG_NAME!r} not found; run seed_demo_data.py first.", file=sys.stderr)
         return 1
     token = base.login("demo.admin@example.com", base.PASSWORD)
     headers = base.h(token)
-    users = {u["email"]: u for u in httpx.get(f"{base.BASE}/orgs/{org['id']}/users", headers=headers, timeout=30).json()}
+    users = {u["email"]: u for u in base.web.get(f"{base.BASE}/orgs/{org['id']}/users", headers=headers, timeout=30).json()}
     counts = seed_repo_demo(
         headers, org, admin_user_id=users["demo.admin@example.com"]["user_id"],
         member_user_ids=[users[email]["user_id"] for email in ("demo.engineer@example.com", "demo.stakeholder@example.com")],

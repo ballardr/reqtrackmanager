@@ -76,6 +76,34 @@ def test_overdue_stage_review_does_not_auto_approve_after_explicit_rejection(cli
     assert stage["phase_name"] == "Review"
 
 
+def test_a_stakeholder_is_offered_the_response_only_while_a_review_deadline_is_open(client, admin_token, org_id):
+    """`can_respond_review` is true for a stakeholder on a stage in a review status with a deadline, and for nobody else."""
+    project = create_project(client, admin_token, org_id)
+    stage_id = _current_stage_id(client, admin_token, project["id"])
+    stakeholder_id = create_org_user(client, admin_token, org_id, "stakeholder-review@example.com")
+    member_id = create_org_user(client, admin_token, org_id, "member-review@example.com")
+    for user_id, role in ((stakeholder_id, "stakeholder"), (member_id, "member")):
+        client.post(f"/api/v1/projects/{project['id']}/roles", json={"user_id": user_id, "role": role}, headers=auth_headers(admin_token))
+    stakeholder = auth_headers(login(client, "stakeholder-review@example.com", "Password123!"))
+    member = auth_headers(login(client, "member-review@example.com", "Password123!"))
+
+    def offered(headers) -> bool:
+        stages = client.get(f"/api/v1/projects/{project['id']}/stages", headers=headers).json()
+        return next(s for s in stages if s["id"] == stage_id)["can_respond_review"]
+
+    assert not offered(stakeholder)
+    move_stage(client, project["id"], stage_id, "review", headers=auth_headers(admin_token))
+    assert not offered(stakeholder)  # a review with no deadline has nothing to respond to
+    client.post(
+        f"/api/v1/projects/{project['id']}/stages/{stage_id}/review-deadline",
+        json={"review_deadline": (datetime.now(UTC) + timedelta(days=3)).isoformat()}, headers=auth_headers(admin_token),
+    )
+    assert offered(stakeholder)
+    assert not offered(member)
+    move_stage(client, project["id"], stage_id, "scoping", headers=auth_headers(admin_token))
+    assert not offered(stakeholder)
+
+
 def test_mark_requirement_completed_requires_approved_status(client, admin_token, org_id):
     project = create_project(client, admin_token, org_id)
     component_id, category_id = create_component_and_category(client, admin_token, project["id"])

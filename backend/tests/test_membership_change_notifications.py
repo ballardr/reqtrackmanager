@@ -290,6 +290,7 @@ def test_coalesced_body_is_capped(client, admin_token, org_id):
                 db, project=project, actor=actor, verb="Added", target=f"user {i}", role=ProjectRole.MEMBER,
             )
         db.commit()
+        # query-order-ok: exactly one row is asserted
         rows = db.scalars(
             select(Notification).where(
                 Notification.user_id == uuid_lib.UUID(ctx.pm_id),

@@ -17,7 +17,7 @@ External dependencies: `httpx`, the running API.
 
 from __future__ import annotations
 
-import httpx
+from seed_http import web
 
 
 def seed_service_users(base: str, org_admin_headers: dict, organization_id: str, responsible_user_id: str) -> list[str]:
@@ -35,14 +35,14 @@ def seed_service_users(base: str, org_admin_headers: dict, organization_id: str,
     """
     url = f"{base}/orgs/{organization_id}/service-users"
     names = []
-    idle = httpx.post(
+    idle = web.post(
         url, headers=org_admin_headers, timeout=30,
         json={
             "name": "Idle integration agent", "description": "Reads requirements for a nightly report; no token issued yet.",
             "responsible": {"type": "user", "id": responsible_user_id},
         },
     )
-    retired = httpx.post(
+    retired = web.post(
         url, headers=org_admin_headers, timeout=30,
         json={"name": "Retired build agent", "description": "Posted build results; its token has been revoked."},
     )
@@ -52,9 +52,9 @@ def seed_service_users(base: str, org_admin_headers: dict, organization_id: str,
         names.append(name)
     if retired.status_code == 201:
         user_id = retired.json()["user_id"]
-        issued = httpx.post(
+        issued = web.post(
             f"{url}/{user_id}/pats", headers=org_admin_headers, timeout=30, json={"name": "build-token (revoked)"}
         )
         issued.raise_for_status()
-        httpx.delete(f"{url}/{user_id}/pats/{issued.json()['id']}", headers=org_admin_headers, timeout=30).raise_for_status()
+        web.delete(f"{url}/{user_id}/pats/{issued.json()['id']}", headers=org_admin_headers, timeout=30).raise_for_status()
     return names

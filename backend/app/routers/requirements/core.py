@@ -284,7 +284,9 @@ def list_requirements(
     target_stage_to_id: UUID | None = Query(None, description="Only requirements whose target stage is this stage or an earlier one."),
     has_comments: bool | None = None,
     only_watched: bool | None = None,
-    phase: str | None = Query(None, description="Only requirements whose governing phase (their component's track, else the stage's) has this name."),
+    phase: str | None = Query(
+        None, description="Only requirements whose governing status (their component's track, else the stage's) has this name.",
+    ),
     include_archived: bool = False,
     record_filter: list[str] = Query([], description="Only requirements matching these named list filters (for example `orphans`)."),
     sort: str | None = Query(
@@ -564,20 +566,28 @@ def move_requirement(
     project_id: UUID, requirement_id: UUID, payload: MoveDirection,
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ):
-    """Reorders a requirement within its list. Scoping-stage only (C-E-03)."""
+    """Moves a requirement one place up or down among the requirements of its component and category. Allowed only while
+    the current stage is in an open status (C-E-03).
+
+    Raises:
+        HTTPException: 403 without an editing role; 404 if the requirement is not in the project; 409 outside an open
+            stage, or for an archived requirement.
+    """
     _require_edit_role(db, current_user, project_id)
     if current_stage_kind(db, project_id) != StagePhaseKind.OPEN:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Requirements can only be reordered while the current stage is in an open phase.")
+        raise HTTPException(status.HTTP_409_CONFLICT, "Requirements can only be reordered while the current stage is in an open status.")
 
     requirement = db.get(Requirement, requirement_id)
     if requirement is None or requirement.project_id != project_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Requirement not found.")
+    if requirement.is_archived:
+        raise HTTPException(status.HTTP_409_CONFLICT, "An archived requirement cannot be reordered.")
 
     siblings = list(db.scalars(
         select(Requirement).where(
             Requirement.project_id == project_id, Requirement.component_id == requirement.component_id,
             Requirement.category_id == requirement.category_id, Requirement.is_archived.is_(False),
-        )
+        ).order_by(Requirement.created_at, Requirement.id)
     ).all())
     versions = {r.id: get_current_version(db, r.id) for r in siblings}
     siblings.sort(key=lambda r: versions[r.id].sort_order)

@@ -80,7 +80,7 @@ export function OrgApprovalSeparationSection({
           <LabeledSelect
             label={text.fieldLabel(type.label)}
             help={type.self_approval_org_admins_only ? strings.help.approvalSeparationOrganizationOrgAdmins : strings.help.approvalSeparationOrganization}
-            placeholder={null} autoWidth
+            placeholder={null} fixedWidth="22rem"
             value={type.required ? "required" : "decides"} options={options}
             onChange={(value) => void run(() => api.setRequired(organizationId, type.artefact_type, value === "required"), text.saved)}
           />

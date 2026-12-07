@@ -43,8 +43,11 @@ async function addNote(page: Page, text: string): Promise<Locator> {
 
 async function saveLayout(page: Page) {
   const saved = page.waitForResponse((r) => r.url().includes("/layout") && r.request().method() === "PUT");
+  // The editor reads the diagram back after a save and gives the new notes and leaders their stored ids, which ends a selection made before the read.
+  const readBack = page.waitForResponse((r) => /\/diagrams\/[^/]+\/view/.test(r.url()) && r.request().method() === "GET");
   await page.getByRole("button", { name: "Save diagram", exact: true }).click();
   expect((await saved).ok()).toBeTruthy();
+  await readBack;
   await expect(page.getByRole("button", { name: "Save diagram", exact: true })).toBeDisabled();
 }
 

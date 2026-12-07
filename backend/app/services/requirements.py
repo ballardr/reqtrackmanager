@@ -135,7 +135,7 @@ def _next_sequence(db: Session, project: Project) -> int:
     Locks the project row and re-reads the counter first, so concurrent creates cannot take the same value
     (the same lock `services.sequences` uses).
     """
-    lock_project_for_update(db, project.id)
+    lock_project_for_update(db, project.id, for_counter=True)
     db.refresh(project, attribute_names=["next_requirement_seq"])
     seq = project.next_requirement_seq
     project.next_requirement_seq = seq + 1
@@ -484,7 +484,7 @@ def prefetch_for_list(db: Session, requirement_ids: list[UUID], current_user_id:
     prefetch = ListPrefetch()
     if not requirement_ids:
         return prefetch
-    for version in db.scalars(select(RequirementVersion).where(
+    for version in db.scalars(select(RequirementVersion).where(  # query-order-ok: fills a dict keyed by requirement
         RequirementVersion.requirement_id.in_(requirement_ids), RequirementVersion.valid_to.is_(None),
     )).all():
         prefetch.versions[version.requirement_id] = version
@@ -505,7 +505,7 @@ def prefetch_for_list(db: Session, requirement_ids: list[UUID], current_user_id:
         Subscription.entity_id.in_(requirement_ids),
     )).all())
     prefetch.comment_counts = engagement.get_comment_counts(db, ReviewTargetType.REQUIREMENT, requirement_ids)
-    prefetch.open_change_request = set(present(db.scalars(select(ChangeRequest.requirement_id).where(
+    prefetch.open_change_request = set(present(db.scalars(select(ChangeRequest.requirement_id).where(  # query-order-ok: collected into a set
         ChangeRequest.requirement_id.in_(requirement_ids), ChangeRequest.status.in_(OPEN_CR_STATUSES),
     )).all()))
     return prefetch
@@ -797,6 +797,7 @@ def filter_requirement_rows(
     if filters.record_filters:
         offered = get_record_list_filters()
         named = [offered[k][1] for k in dict.fromkeys(filters.record_filters) if k in offered]
+        # query-order-ok: candidates are filtered by membership
         candidates = list(db.scalars(select(Requirement.id).where(Requirement.project_id == project_id)))
         conditions.append(Requirement.id.in_(
             record_extensions.matching_ids(db, project_id, "requirement", named, candidates)

@@ -126,7 +126,7 @@ def _audit(project_id: str) -> list[AuditEvent]:
     try:
         return list(db.scalars(select(AuditEvent).where(
             AuditEvent.entity_type == managed_grants.AUDIT_ENTITY_TYPE, AuditEvent.project_id == uuid_lib.UUID(project_id),
-        ).order_by(AuditEvent.created_at)))
+        ).order_by(AuditEvent.created_at, AuditEvent.id)))
     finally:
         db.close()
 
@@ -199,6 +199,97 @@ def test_two_profiles_requiring_one_group_hold_the_role_until_both_stop(world):
     assert world.roles_of(world.user_id, world.project["id"]) == {ProjectRole.STAKEHOLDER}
     assert world.client.delete(world.url(second["id"]), headers=world.headers).status_code == 204
     assert world.roles_of(world.user_id, world.project["id"]) == set()
+
+
+def _sources(world, project_id: str, user_id: str) -> list[tuple]:
+    """The person's group-sourced entries: `(kind, group name, role, required by, added directly)`."""
+    resp = world.client.get(f"/api/v1/projects/{project_id}/effective-members", headers=world.headers)
+    assert resp.status_code == 200, resp.text
+    member = next(m for m in resp.json() if m["user_id"] == user_id)
+    return [
+        (s["kind"], s["via_group_name"], s["role"], s["required_by"], s["added_directly"])
+        for s in member["sources"] if s["via_group_name"]
+    ]
+
+
+# --- why a group, or a person through one, has access -------------------------------------------
+
+
+def test_a_required_organisation_group_is_added_directly_only_with_a_role_of_its_own(world):
+    world.require(world.profile(), org_group=world.org_group)
+    project_id = world.project["id"]
+    assert world.org_group_roles(project_id)["Safety"]["added_directly"] is False
+    assert _sources(world, project_id, world.user_id) == [("direct_org_group_role", "Safety", "stakeholder", ["Regulated"], False)]
+
+    extra = world.client.post(
+        f"/api/v1/projects/{project_id}/group-roles", json={"org_group_id": world.org_group, "role": "member"}, headers=world.headers,
+    )
+    assert extra.status_code == 204, extra.text
+    assert world.org_group_roles(project_id)["Safety"]["added_directly"] is True
+    assert _sources(world, project_id, world.user_id) == [
+        ("direct_org_group_role", "Safety", "member", [], True),
+        ("direct_org_group_role", "Safety", "stakeholder", ["Regulated"], False),
+    ]
+
+
+def test_a_role_held_before_the_requirement_is_both_direct_and_required(world):
+    project_id = world.project["id"]
+    grant = world.client.post(
+        f"/api/v1/projects/{project_id}/group-roles", json={"org_group_id": world.org_group, "role": "stakeholder"},
+        headers=world.headers,
+    )
+    assert grant.status_code == 204, grant.text
+    row = world.org_group_roles(project_id)["Safety"]
+    assert row["required_by"] == [] and row["added_directly"] is True
+    world.require(world.profile(), org_group=world.org_group)
+    row = world.org_group_roles(project_id)["Safety"]
+    assert row["required_by"] == ["Regulated"] and row["added_directly"] is True
+    assert _sources(world, project_id, world.user_id) == [("direct_org_group_role", "Safety", "stakeholder", ["Regulated"], True)]
+
+
+def test_membership_through_a_defined_group_names_the_requirement(world):
+    project_id = world.project["id"]
+    world.require(world.profile(), name="Safety team", roles=[STAKEHOLDER])
+    group = world.groups(project_id)["Safety team"]
+    assert group["added_directly"] is False
+    world.add_member(project_id, group["id"], user_id=world.user_id)
+    assert _sources(world, project_id, world.user_id) == [("direct_group", "Safety team", "stakeholder", ["Regulated"], False)]
+
+    # The same person reaching it through an organisation group nested in the required group.
+    other = create_org_user(world.client, world.token, world.org_id, f"nested_{world.slug}@example.com")
+    nested = create_org_group(world.client, world.token, world.org_id, "Nested crew", users=[other])
+    world.add_member(project_id, group["id"], org_group_id=nested)
+    assert _sources(world, project_id, other) == [("direct_org_group", "Nested crew", "stakeholder", ["Regulated"], False)]
+
+
+def test_membership_through_a_project_reference_in_a_required_group_names_the_requirement(world):
+    project_id = world.project["id"]
+    source = create_project(world.client, world.token, world.org_id, "Source")
+    other = create_org_user(world.client, world.token, world.org_id, f"referenced_{world.slug}@example.com")
+    assigned = world.client.post(
+        f"/api/v1/projects/{source['id']}/roles", json={"user_id": other, "role": "member"}, headers=world.headers,
+    )
+    assert assigned.status_code in (200, 201, 204), assigned.text
+    world.require(world.profile(), name="Safety team", roles=[STAKEHOLDER])
+    group = world.groups(project_id)["Safety team"]
+    world.add_member(project_id, group["id"], source_project_id=source["id"])
+    assert _sources(world, project_id, other) == [("direct_project_ref", "Safety team", "stakeholder", ["Regulated"], False)]
+
+
+def test_a_group_nothing_requires_is_added_directly_and_groups_sort_by_source(world):
+    project_id = world.project["id"]
+    create_project_group(world.client, world.token, project_id, "Alpha own", users=[world.user_id])
+    world.require(world.profile(), name="Zulu required", roles=[STAKEHOLDER])
+    groups = world.groups(project_id)
+    assert groups["Alpha own"]["added_directly"] is True and groups["Alpha own"]["required_by"] == []
+
+    def names(order: str) -> list[str]:
+        resp = world.client.get(f"/api/v1/projects/{project_id}/groups?sort=source&order={order}", headers=world.headers)
+        assert resp.status_code == 200, resp.text
+        return [g["name"] for g in resp.json() if g["name"] in ("Alpha own", "Zulu required")]
+
+    assert names("asc") == ["Zulu required", "Alpha own"]  # "By policy" before "Direct"
+    assert names("desc") == ["Alpha own", "Zulu required"]
 
 
 # --- a defined project group --------------------------------------------------------------------
@@ -577,12 +668,15 @@ def test_the_organisation_bundle_carries_requirements_and_their_roles(world, adm
         from app.modules.traceability import required_groups
         from app.modules.traceability.models import GovernanceProfile
 
+        # query-order-ok: the rows built from these ids are compared sorted
         profile_ids = list(db.scalars(select(GovernanceProfile.id).where(GovernanceProfile.organization_id == uuid_lib.UUID(org_id))))
         rows = required_groups.rows_of(db, profile_ids)
         assert sorted((r.org_group_name or r.row.group_name, len(r.roles)) for r in rows) == [("Safety", 2), ("Team", 1)]
         project = db.scalar(select(Project).where(Project.organization_id == uuid_lib.UUID(org_id)))
         assert project is not None
-        names = [g.name for g in db.scalars(select(ProjectGroup).where(ProjectGroup.project_id == project.id))]
+        names = [
+            g.name for g in db.scalars(select(ProjectGroup).where(ProjectGroup.project_id == project.id).order_by(ProjectGroup.name, ProjectGroup.id))
+        ]
         assert names == ["Team"]
         granted = db.scalars(select(OrgGroupProjectRole.role).where(OrgGroupProjectRole.project_id == project.id)).all()
         assert granted == [ProjectRole.STAKEHOLDER]

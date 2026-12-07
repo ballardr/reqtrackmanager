@@ -319,6 +319,7 @@ class _Prepared:
         if wanted:
             # An end another owner shares is written qualified by that owner's code (a bare code would name one of
             # this project's own elements on re-import).
+            # query-order-ok: fills a dict keyed by element id
             rows = db.execute(
                 select(
                     ArchitectureElement.id, ArchitectureElement.unique_code, ArchitectureElement.project_id,

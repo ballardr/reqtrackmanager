@@ -12,6 +12,7 @@ import type { CopyItemResult, CopyKind, CopyRequest, CopyResult, CopyTarget, Rep
 export function buildCopyTargets(): CopyTarget[] {
   return [
     { id: "project-2", name: "Apollo", parent_project_id: null },
+    // phase-wording-ok: a project name
     { id: "project-3", name: "Apollo phase 2", parent_project_id: "project-2" },
   ];
 }

@@ -211,7 +211,10 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
         personas_json.append(entry)
 
     types_json = []
-    own_rows = list(db.scalars(select(ProjectPersonaType).where(ProjectPersonaType.project_id == project.id)))
+    own_rows = list(db.scalars(
+        select(ProjectPersonaType).where(ProjectPersonaType.project_id == project.id)
+        .order_by(ProjectPersonaType.created_at, ProjectPersonaType.id)
+    ))
     own_org_ids = {r.org_type_id for r in own_rows if r.org_type_id is not None}
     own_org_types = {
         t.id: t for t in db.scalars(select(PersonaTypeDefinition).where(PersonaTypeDefinition.id.in_(own_org_ids)))
@@ -225,7 +228,10 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
 
     ref_by_id = {p.id: f"PROJECT-PERSONA-{i + 1}" for i, p in enumerate(personas)}
     weights_json = []
-    for w in db.scalars(select(ProjectPersonaWeight).where(ProjectPersonaWeight.project_id == project.id)):
+    for w in db.scalars(
+        select(ProjectPersonaWeight).where(ProjectPersonaWeight.project_id == project.id)
+        .order_by(ProjectPersonaWeight.created_at, ProjectPersonaWeight.id)
+    ):
         if w.persona_id in ref_by_id:
             weights_json.append({"persona_ref": ref_by_id[w.persona_id], "weight": w.weight})
         else:
@@ -233,7 +239,10 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
             if target is not None and target.scope == PersonaScope.ORGANIZATION:
                 weights_json.append({"org_persona_name": get_current_persona_version(db, target.id).name, "weight": w.weight})
     visibility_json = []
-    for v in db.scalars(select(ProjectPersonaVisibility).where(ProjectPersonaVisibility.project_id == project.id)):
+    for v in db.scalars(
+        select(ProjectPersonaVisibility).where(ProjectPersonaVisibility.project_id == project.id)
+        .order_by(ProjectPersonaVisibility.created_at, ProjectPersonaVisibility.id)
+    ):
         target = db.get(Persona, v.persona_id)
         if target is not None and target.scope == PersonaScope.ORGANIZATION:
             visibility_json.append({"org_persona_name": get_current_persona_version(db, target.id).name, "hidden": v.hidden})

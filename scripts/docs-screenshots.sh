@@ -42,8 +42,8 @@ fi
 until curl -fs "$DOCS_SHOTS_API_URL/health" >/dev/null; do sleep 3; done
 if ! curl -fs -X POST "$DOCS_SHOTS_API_URL/api/v1/auth/login" -H 'content-type: application/json' \
      -d '{"email":"demo.admin@example.com","password":"DemoDemo123!"}' >/dev/null; then
-  # About ten minutes: every object is created through the API.
-  "${compose[@]}" exec -T -e DEMO_API_BASE=http://127.0.0.1:8000/api/v1 backend python scripts/seed_demo_data.py
+  # Every object is created through the API; only what the images show is seeded.
+  "${compose[@]}" exec -T -e DEMO_API_BASE=http://127.0.0.1:8000/api/v1 backend python scripts/seed_demo_data.py --for-testing
 fi
 
 status=0

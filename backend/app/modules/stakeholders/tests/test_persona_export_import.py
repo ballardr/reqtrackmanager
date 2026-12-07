@@ -119,6 +119,7 @@ def test_org_export_import_round_trips_types_and_org_personas(client, admin_toke
             .order_by(PersonaTypeDefinition.sort_order)
         )]
         assert names == ["Primary", "Secondary", "Negative", "Edge case"]  # no duplicates from seeding + import
+        # query-order-ok: exactly one row is asserted
         personas = db.scalars(select(Persona).where(Persona.organization_id == new_org_id)).all()
         assert len(personas) == 1
         version = get_current_persona_version(db, personas[0].id)

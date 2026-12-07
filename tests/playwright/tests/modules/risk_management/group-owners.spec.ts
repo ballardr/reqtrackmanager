@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { installCleanupHook, openOrgGroupPanel, selectOrgAdminGroup } from "../../e2e-workflows/helpers";
+import { installCleanupHook, openOrgGroupPage, selectOrgAdminGroup, chooseDeleteOrgGroup } from "../../e2e-workflows/helpers";
 import { API_BASE_URL, createRisk, setUpOrg } from "./helpers";
 
 // Deletes this file's disposable orgs after each test (see deleteOrgOnCleanup).
@@ -57,8 +57,8 @@ test.describe("Risk Management: groups as owners", () => {
     // --- Deleting the org group is blocked while it owns a Risk; hand the Risk to the admin.
     await page.goto(`/orgs/${org.id}/admin`);
     await selectOrgAdminGroup(page, "Groups");
-    const panel = await openOrgGroupPanel(page, boardName);
-    await panel.getByRole("button", { name: "Delete group" }).click();
+    const panel = await openOrgGroupPage(page, boardName);
+    await chooseDeleteOrgGroup(page, panel);
     await page.getByRole("dialog", { name: `Delete "${boardName}"?` }).getByRole("button", { name: "Delete group" }).click();
 
     const inUse = page.getByRole("dialog", { name: `Delete “${boardName}”?` });

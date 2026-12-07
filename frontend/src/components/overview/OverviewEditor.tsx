@@ -14,7 +14,7 @@
  * Design decisions: Save and Cancel are always on screen (the bar is sticky), as a form's actions sit in its header. A
  * widget the person hides stays in the grid, dimmed, so it can be shown again; it requests no data.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 
 import { api } from "../../api/client";
 import { availableScopes, projectScopeApi, PROJECT_SCOPES } from "../../api/projectScope";
@@ -119,7 +119,8 @@ export function OverviewEditor({
     [layout, draft],
   );
 
-  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
+  // A layout effect, so the surrounding dialog's close guard is current before the next key press is handled.
+  useLayoutEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
 
   if (loadError) return <p style={{ color: "var(--color-danger)" }}>{loadError}</p>;
   if (!layout || !catalogue || !draft) return <Spinner />;

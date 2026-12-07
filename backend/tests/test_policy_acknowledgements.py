@@ -121,12 +121,19 @@ def test_accepting_records_version_hash_and_time_only_and_is_idempotent(client, 
     assert len(_pending(client, world["second"])) == 1, "acceptance is personal"
     assert _accept(client, world["first"], made["id"], 1).status_code == 200
     with SessionLocal() as db:
+        # query-order-ok: exactly one row is asserted
         rows = list(db.scalars(select(PolicyAcknowledgement).where(PolicyAcknowledgement.policy_id == uuid.UUID(made["id"]))))
         assert len(rows) == 1
         row = rows[0]
         assert (row.version, str(row.user_id)) == (1, world["ids"]["first"])
         assert len(row.content_hash) == 64 and row.acknowledged_at.tzinfo is not None
-        events = list(db.scalars(select(AuditEvent).where(AuditEvent.entity_id == made["id"], AuditEvent.action == "acknowledged")))
+        events = list(
+            db.scalars(
+                select(AuditEvent)
+                .where(AuditEvent.entity_id == made["id"], AuditEvent.action == "acknowledged")
+                .order_by(AuditEvent.created_at, AuditEvent.id)
+            )
+        )
         assert len(events) == 1 and "Keep it to yourself" not in str(events[0].detail)
 
 
@@ -343,6 +350,7 @@ def test_a_required_policy_sends_one_message_not_two_when_members_are_also_told(
     made = _create(client, world)
     _publish(client, world, made["id"], notify_members=True)
     with SessionLocal() as db:
+        # query-order-ok: the kinds are counted
         kinds = [n.type for n in db.scalars(select(Notification).where(Notification.user_id == uuid.UUID(world["ids"]["first"])))]
     assert kinds.count("policy_acknowledgement_required") == 1 and "policy_published" not in kinds
 
@@ -360,7 +368,7 @@ def test_switching_the_requirement_on_for_a_published_policy_asks_people(client,
     with SessionLocal() as db:
         events = db.scalars(select(AuditEvent).where(
             AuditEvent.entity_id == plain["id"], AuditEvent.action == "acknowledgement_requirement_changed",
-        )).all()
+        ).order_by(AuditEvent.created_at, AuditEvent.id)).all()
         assert [e.detail["requires_acknowledgement"] for e in events] == [True]
 
 
@@ -386,6 +394,7 @@ def test_acceptances_go_with_the_policy_and_the_person(client, world, admin_toke
     _accept(client, world["first"], made["id"], 1)
     assert client.delete(f"{_base(world['org'])}/{made['id']}", headers=auth_headers(world["admin"])).status_code == 204
     with SessionLocal() as db:
+        # query-order-ok: existence check
         assert db.scalars(select(PolicyAcknowledgement)).first() is None
 
 
@@ -409,6 +418,7 @@ def test_the_requirement_travels_in_the_organisation_bundle_and_the_acceptances_
 
         row = policies.list_scope(db, copy)[0]
         assert row.requires_acknowledgement is True and row.state.value == "draft", "arrives as a draft, so nobody is asked yet"
+        # query-order-ok: existence check
         assert db.scalars(select(PolicyAcknowledgement).where(PolicyAcknowledgement.policy_id == row.id)).first() is None
 
 

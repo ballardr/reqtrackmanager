@@ -689,7 +689,7 @@ def refresh_due_projects(db: Session, *, now: datetime | None = None) -> int:
         )) | Project.organization_id.in_(org_ids)
     )
     refreshed = 0
-    for project_id in list(db.scalars(candidates)):
+    for project_id in list(db.scalars(candidates)):  # query-order-ok: refreshes every project independently
         try:
             project = db.get(Project, project_id)
             if project is None or not registry.is_module_subcomponent_enabled(db, project.id, TRACEABILITY_MODULE_KEY, GOVERNANCE_HEALTH):

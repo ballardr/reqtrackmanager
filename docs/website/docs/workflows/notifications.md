@@ -15,7 +15,7 @@ The bell, the Notifications page, the instant email and each item of the daily d
 | Notification about | Opens |
 | --- | --- |
 | A requirement, change request, risk, decision, comment or review | The record |
-| A stage or phase (a phase overdue, a stage moved) | The **Stages** view of the project's **Project status** page. A person who may change stages and phases sees a settings (gear) link there to **Project Admin → Stages and phases** |
+| A stage or its status (a status overdue, a stage moved) | The **Stages** view of the project's **Project status** page. A person who may change stages and statuses sees a settings (gear) link there to **Project Admin → Stages and statuses** |
 | Access granted to an organisation, a project or a standard | That organisation, project or standard. If the access was later removed, the page says you no longer have access to it instead of showing an error |
 | A Compliance assignment, target date, project review or new standard version | The project's **Compliance** page |
 | A standard-level review or a standard access grant | The standard |

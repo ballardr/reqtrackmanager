@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { ApiError, api } from "../api/client";
+import type { MemberRole, ProjectMemberRoleVisibility } from "../api/memberRoleVisibility";
 import type {
   ActionTypeDefinition,
   Category,
@@ -14,6 +15,8 @@ import type {
   Organization,
   PendingInvite,
   GroupRoleOptions,
+  GroupManagers,
+  ManagedGroupMember,
   ProjectGroup,
   ProjectLinkType,
   ProjectMemberSource,
@@ -37,6 +40,9 @@ import {
   openAddDialog,
   buildRequirementTypes,
 } from "../testing/storybook-helpers";
+import { buildMemberRoles, buildProjectVisibility } from "../testing/memberRoleVisibilityFixtures";
+import { chooseListAction } from "../testing/listActionsMenu";
+import { chooseRecordAction } from "../testing/recordActions";
 import { requiredCaptions } from "../testing/requiredMarkers";
 import { buildLayoutSummary } from "../testing/reportLayoutFixtures";
 import { buildUsage, buildVocabulary } from "../testing/tagsFixtures";
@@ -52,17 +58,21 @@ const components: Component[] = [{ id: "c1", project_id: PROJECT_ID, name: "Auth
 const categories: Category[] = [{ id: "cat1", project_id: PROJECT_ID, component_id: "c1", name: "Login", prefix: "LOG", sort_order: 0 }];
 const groups: ProjectGroup[] = [
   {
+    manager_count: 0,
     id: "g1", name: "Stakeholders", roles: ["stakeholder"],
     member_user_ids: [], member_org_group_ids: [], member_source_project_ids: [],
   },
 ];
 const orgGroups: OrgGroup[] = [
-  { id: "og1", name: "Engineering", member_user_ids: [], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
+  { manager_count: 0, id: "og1", name: "Engineering", member_user_ids: [], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
 ];
 const projectStatuses: ProjectStatusDefinition[] = [
   buildProjectStatus({ id: "st1", name: "Proposed", sort_order: 0 }),
   buildProjectStatus({ id: "st2", name: "Active", sort_order: 1 }),
 ];
+
+/** A group with no managers, seen by whoever manages the project. */
+const NO_GROUP_MANAGERS: GroupManagers = { managers: [], synced: false, can_change_members: true, can_appoint: true, access: [] };
 
 function mockProjectAdminApis(
   overrides: {
@@ -88,6 +98,13 @@ function mockProjectAdminApis(
     organization?: Organization;
     stages?: ProjectStage[];
     categories?: Category[];
+    // The "Who can see members' roles" setting and what it allows the caller (`can_manage: false` is the read-only view).
+    memberRoleVisibility?: ProjectMemberRoleVisibility;
+    memberRoles?: MemberRole[];
+    // A project group's managers and the caller's rights (`GET .../groups/{id}/managers`); defaults to none.
+    groupManagers?: GroupManagers;
+    // A project group's members with their names (`GET .../groups/{id}/members`); defaults to none.
+    groupMembers?: ManagedGroupMember[];
   } = {}
 ) {
   const groupsForThisStory = overrides.groups ?? groups;
@@ -110,6 +127,8 @@ function mockProjectAdminApis(
     // Checked before the "/orgs/" + "/groups"/"/users" branches below,
     // which this bare org-detail path doesn't match (no further segment).
     if (path === `/api/v1/orgs/${project.organization_id}`) return organization;
+    if (path.endsWith("/member-role-visibility")) return overrides.memberRoleVisibility ?? buildProjectVisibility();
+    if (path.endsWith("/member-roles")) return overrides.memberRoles ?? buildMemberRoles();
     if (path.endsWith("/requirement-types")) return buildRequirementTypes();
     if (path.endsWith("/stage-workflows")) return [buildStageWorkflow()];
     if (path.endsWith("/stage-workflows/hidden")) return [];
@@ -136,8 +155,10 @@ function mockProjectAdminApis(
     // also contains that substring, and returns a differently-shaped
     // OrgGroup[] (project groups vs. org groups).
     if (path.endsWith("/group-role-options")) return overrides.groupRoleOptions ?? { options: [], may_grant_custom_roles: false };
+    if (path.endsWith("/managers")) return overrides.groupManagers ?? NO_GROUP_MANAGERS;
+    if (/\/groups\/[^/]+\/members$/.test(path)) return overrides.groupMembers ?? [];
     if (path.includes("/orgs/") && path.includes("/groups")) return orgGroups;
-    // Both the Groups section's paginated list and the Members section's `?openGroup=` lookup hit "/groups";
+    // Both the Groups section's paginated list and the open group's lookup hit "/groups";
     // the fixed `groupsForThisStory` answers both, as an unpaginated `GET .../groups` would.
     if (path.includes("/groups")) return groupsForThisStory;
     if (path.includes("/custom-fields")) return customFields;
@@ -186,7 +207,7 @@ const meta: Meta<typeof ProjectAdminPage> = {
   component: ProjectAdminPage,
   decorators: [
     withStatefulAuth(buildUser()),
-    withRouter(`/projects/${PROJECT_ID}/admin`, "/projects/:projectId/admin/:group?"),
+    withRouter(`/projects/${PROJECT_ID}/admin`, "/projects/:projectId/admin/:group?/:section?"),
     withToast(),
   ],
 };
@@ -472,15 +493,17 @@ export const StagesTabAddAndTransition: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    // Stages live under the "Stage phases" group, in a `CollapsibleSection` that is expanded by default.
-    await userEvent.click(canvas.getByRole("link", { name: "Workflows and phases" }));
-    await waitFor(() => expect(canvas.getByRole("combobox", { name: "Phase of Scoping" })).toBeInTheDocument());
-    // Scoped to the "Project stages" section: "Components & categories" on the same Structure tab also has one category here,
-    // with the same "only one left" disabled-hint title.
-    const stagesSection = within(canvas.getByRole("button", { name: "Project stages section" }).closest(".card")!);
-    // Deleting the only stage is blocked — there's nothing else to reassign to.
-    await expect(stagesSection.getByTitle("This is the only one — create another first so there is something to reassign to.")).toBeDisabled();
-    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Phase of Scoping" }), "Review");
+    // Stages live under the "Workflows and statuses" group, in a `CollapsibleSection` that is expanded by default.
+    await userEvent.click(canvas.getByRole("link", { name: "Workflows and statuses" }));
+    await waitFor(() => expect(canvas.getByRole("combobox", { name: "Status of Scoping" })).toBeInTheDocument());
+    // Deleting the only stage is blocked — there's nothing else to reassign to — and it cannot move either.
+    await userEvent.click(canvas.getByRole("button", { name: "Actions for Scoping" }));
+    const menu = within(await within(document.body).findByRole("menu"));
+    await expect(menu.getByRole("menuitem", { name: "Delete this stage" })).toBeDisabled();
+    await expect(menu.getByRole("menuitem", { name: "Move up" })).toBeDisabled();
+    await expect(menu.getByRole("menuitem", { name: "Move down" })).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Status of Scoping" }), "Review");
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith(`/api/v1/projects/${PROJECT_ID}/stages/s1/transition`, { phase_id: "phase-review", cascade_to_requirements: false }),
     );
@@ -495,8 +518,8 @@ export const StagesTabNewStageIsMadeInADialog: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Workflows and phases" }));
-    await waitFor(() => expect(canvas.getByRole("combobox", { name: "Phase of Scoping" })).toBeInTheDocument());
+    await userEvent.click(canvas.getByRole("link", { name: "Workflows and statuses" }));
+    await waitFor(() => expect(canvas.getByRole("combobox", { name: "Status of Scoping" })).toBeInTheDocument());
     await expect(canvas.queryByRole("textbox", { name: "Name" })).not.toBeInTheDocument();
     const dialog = await openAddDialog(canvas, "New stage");
     await expect(requiredCaptions(document.body)).toEqual(["Name"]);
@@ -517,8 +540,8 @@ export const StagesTabClosingAPhaseOffersToCompleteRequirements: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Workflows and phases" }));
-    await userEvent.selectOptions(await canvas.findByRole("combobox", { name: "Phase of Scoping" }), "Completed");
+    await userEvent.click(canvas.getByRole("link", { name: "Workflows and statuses" }));
+    await userEvent.selectOptions(await canvas.findByRole("combobox", { name: "Status of Scoping" }), "Completed");
     const dialog = within(await within(document.body).findByRole("dialog"));
     await userEvent.click(dialog.getByRole("checkbox"));
     await userEvent.click(dialog.getByRole("button", { name: "Completed" }));
@@ -535,8 +558,8 @@ export const StagesTabLockedPhasesNeedAProjectManager: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Workflows and phases" }));
-    const phase = await canvas.findByRole("combobox", { name: "Phase of Scoping" });
+    await userEvent.click(canvas.getByRole("link", { name: "Workflows and statuses" }));
+    const phase = await canvas.findByRole("combobox", { name: "Status of Scoping" });
     const locked = within(phase).getByRole("option", { name: "Approved (project manager only)" });
     await expect(locked).toBeDisabled();
     await expect(within(phase).getByRole("option", { name: "Review" })).toBeEnabled();
@@ -551,13 +574,13 @@ export const StagesTabNewWorkflowFromTheNewStageForm: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Workflows and phases" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Workflows and statuses" }));
     // The workflows list has its own "New workflow" button; this is the one inside the new-stage dialog.
     const stageDialog = await openAddDialog(canvas, "New stage");
     await userEvent.click(stageDialog.getByRole("button", { name: "New workflow" }));
     const dialog = within(await within(document.body).findByRole("dialog", { name: "New workflow" }));
     await userEvent.type(dialog.getByRole("textbox", { name: /Workflow name/ }), "Tendered");
-    await userEvent.type(dialog.getByRole("textbox", { name: "Phase name 1" }), "Scoping");
+    await userEvent.type(dialog.getByRole("textbox", { name: "Status name 1" }), "Scoping");
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith(
@@ -582,9 +605,9 @@ export const StagesTabDeleteReassignsViaDialog: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Workflows and phases" }));
-    await waitFor(() => expect(canvas.getAllByRole("button", { name: "Delete this stage" })).toHaveLength(2));
-    await userEvent.click(canvas.getAllByRole("button", { name: "Delete this stage" })[1]);
+    await userEvent.click(canvas.getByRole("link", { name: "Workflows and statuses" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Actions for Design" }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Delete this stage" }));
 
     const dialog = within(await within(document.body).findByRole("dialog", { name: "Delete “Design”?" }));
     const confirm = dialog.getByRole("button", { name: "Confirm delete" });
@@ -592,6 +615,32 @@ export const StagesTabDeleteReassignsViaDialog: Story = {
     await userEvent.selectOptions(dialog.getByRole("combobox", { name: "Reassign existing items to" }), "Scoping");
     await userEvent.click(confirm);
     await waitFor(() => expect(api.delete).toHaveBeenCalledWith(`/api/v1/projects/${PROJECT_ID}/stages/s2?reassign_to=s1`));
+  },
+};
+
+/** A stage moves earlier or later from its actions menu: the first cannot move up, the last cannot move down, and the
+ * move is sent as a direction to the stage's move route. */
+export const StagesTabReorderFromTheActionsMenu: Story = {
+  beforeEach: () => {
+    mockProjectAdminApis({
+      stages: [
+        ...stages,
+        { id: "s2", project_id: PROJECT_ID, name: "Design", workflow_id: "workflow-1", workflow_name: "Standard", phase_id: "phase-scoping", phase_name: "Scoping", phase_kind: "open", sort_order: 1, is_current: false, approved_at: null, completed_at: null, completed_by: null, owner: null, review_deadline: null },
+      ],
+    });
+    spyOn(api, "post").mockResolvedValue(undefined);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("link", { name: "Workflows and statuses" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Actions for Scoping" }));
+    await expect(await within(document.body).findByRole("menuitem", { name: "Move up" })).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+
+    await userEvent.click(await canvas.findByRole("button", { name: "Actions for Design" }));
+    await expect(await within(document.body).findByRole("menuitem", { name: "Move down" })).toBeDisabled();
+    await userEvent.click(within(document.body).getByRole("menuitem", { name: "Move up" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`/api/v1/projects/${PROJECT_ID}/stages/s2/move`, { direction: "up" }));
   },
 };
 
@@ -756,7 +805,7 @@ export const GroupsTabCreateGroupViaModal: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Project groups" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
     await waitFor(() => expect(canvas.getByRole("button", { name: "New group" })).toBeInTheDocument());
 
     const body = within(document.body);
@@ -780,16 +829,16 @@ export const GroupsTabCreateGroupViaModal: Story = {
   },
 };
 
-// --- Groups tab: DirectoryTable + per-group SidePanel --------------------
-// A group row opens its `SidePanel` (3-way composition editor, role select, delete action) through a real `<button>`
+// --- Groups tab: DirectoryTable + per-group page --------------------
+// A group row opens its page (3-way composition editor, role select, delete action) through a real `<button>`
 // (`DirectoryTable`'s `onRowClick`, not `rowHref`): any two same-named `role="link"` elements on one page are
 // ambiguous, e.g. a group named "Members" beside the `ResourceMenu` "Members" link.
 
-export const GroupsTabOpensSidePanelWithRoleSelectAndDelete: Story = {
+export const GroupsTabOpensGroupPageWithRoleSelectAndDelete: Story = {
   beforeEach: () => mockProjectAdminApis(),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Project groups" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
     await waitFor(() => expect(canvas.getByRole("button", { name: "Stakeholders" })).toBeInTheDocument());
     // Role (MultiSelectDropdown, not a plain badge) and Members
     // (count) columns render alongside Name, independent of opening the
@@ -798,13 +847,39 @@ export const GroupsTabOpensSidePanelWithRoleSelectAndDelete: Story = {
     await expect(canvas.getByRole("cell", { name: "0 member(s)" })).toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "Stakeholders" }));
 
-    const panel = within(document.body).getByRole("dialog", { name: "Stakeholders details" });
+    const panel = await canvas.findByRole("region", { name: "Stakeholders details" });
     // The SidePanel's own role editor is the same MultiSelectDropdown, kept
     // in sync with the Groups tab's row.
     await expect(within(panel).getByRole("button", { name: "Stakeholders's roles" })).toHaveTextContent("Stakeholder");
     // No group is specially protected from deletion; the only guard, C-U-08 (a project keeps at least one manager),
     // does not apply to this stakeholder-role group.
-    await expect(within(panel).getByRole("button", { name: "Delete group" })).toBeEnabled();
+    await userEvent.click(within(panel).getByRole("button", { name: "Group actions" }));
+    await expect(within(document.body).getByRole("menuitem", { name: "Delete group" })).toBeEnabled();
+  },
+};
+
+/** A group with managers says so beside its roles, in the table and in its panel, and the panel lists the managers. */
+export const GroupsTabShowsManagersAndTheirNotice: Story = {
+  beforeEach: () =>
+    mockProjectAdminApis({
+      groups: [{ ...groups[0], manager_count: 2 }],
+      groupManagers: {
+        managers: [{
+          id: "m-1", principal: { type: "org_group", id: "og1", label: "Engineering", member_count: 3, exists: true },
+          handle: null, may_appoint: false, appointed_by: null, created_at: "2026-11-01T09:00:00Z",
+        }],
+        synced: false, can_change_members: true, can_appoint: true, access: [],
+      },
+    }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
+    await waitFor(() => expect(canvas.getByText("2 managers")).toBeInTheDocument());
+    await userEvent.click(canvas.getByRole("button", { name: "Stakeholders" }));
+    const panel = within(await canvas.findByRole("region", { name: "Stakeholders details" }));
+    await expect(panel.getByText("This group has 2 managers who can change its members.")).toBeInTheDocument();
+    await expect(await panel.findByRole("checkbox", { name: "Engineering may appoint managers" })).not.toBeChecked();
+    await expect(panel.getByRole("button", { name: "Remove Engineering as a manager" })).toBeInTheDocument();
   },
 };
 
@@ -819,7 +894,7 @@ export const GroupsTabGrantAndRevokeGroupRole: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Project groups" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
     await waitFor(() => expect(canvas.getByRole("button", { name: "Stakeholders's roles" })).toBeInTheDocument());
 
     await userEvent.click(canvas.getByRole("button", { name: "Stakeholders's roles" }));
@@ -841,42 +916,59 @@ export const GroupsTabGrantAndRevokeGroupRole: Story = {
   },
 };
 
-export const GroupsTabAddMemberViaSidePanel: Story = {
+/** The group page names every member from the group's own list, however many people the organisation has. */
+export const GroupPageNamesMembersFromTheGroupsOwnList: Story = {
+  beforeEach: () =>
+    mockProjectAdminApis({
+      groups: [{ ...groups[0], member_user_ids: ["u-far"] }],
+      groupMembers: [{ type: "user", id: "u-far", label: "Alex Morgan", handle: "amorgan" }],
+    }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Stakeholders" }));
+    const page = await canvas.findByRole("region", { name: "Stakeholders details" });
+    await expect(await within(page).findByText("Alex Morgan")).toBeInTheDocument();
+    await expect(within(page).getByRole("link", { name: /Groups$/ })).toBeInTheDocument();
+  },
+};
+
+export const GroupsTabAddMemberOnGroupPage: Story = {
   beforeEach: () => {
     mockProjectAdminApis();
     spyOn(api, "post").mockResolvedValue(undefined);
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Project groups" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
     await waitFor(() => expect(canvas.getByRole("button", { name: "Stakeholders" })).toBeInTheDocument());
     await userEvent.click(canvas.getByRole("button", { name: "Stakeholders" }));
-    const panel = within(document.body).getByRole("dialog", { name: "Stakeholders details" });
+    const panel = await canvas.findByRole("region", { name: "Stakeholders details" });
 
     const userInput = within(panel).getByPlaceholderText("Type a name to add, or an email to invite…");
     await userEvent.type(userInput, "amy");
     // The panel's `UserAutocomplete` has no server search wired here, so this only confirms it renders inside the panel
     // (which also has a role `MultiSelectDropdown` and an org-group `<select>`, hence the specific input query); the add
-    // flow is covered by `GroupsTabAddOrgGroupViaSidePanel` and `MembersTabAddDirectMember`.
+    // flow is covered by `GroupsTabAddOrgGroupOnGroupPage` and `MembersTabAddDirectMember`.
     await expect(userInput).toHaveValue("amy");
-    // With `organizationId` set the autocomplete arms a 250ms debounced search (`UserAutocomplete.tsx`). Closing the panel
-    // unmounts it and runs the debounce cleanup (`cancelled = true; clearTimeout(timer)`) before the story ends, so no
+    // With `organizationId` set the autocomplete arms a 250ms debounced search (`UserAutocomplete.tsx`). Leaving the group
+    // page unmounts it and runs the debounce cleanup (`cancelled = true; clearTimeout(timer)`) before the story ends, so no
     // live timer leaks into the next story.
-    await userEvent.click(within(panel).getByRole("button", { name: "Close" }));
+    await userEvent.click(canvas.getAllByRole("link", { name: "Groups" })[0]);
   },
 };
 
-export const GroupsTabAddOrgGroupViaSidePanel: Story = {
+export const GroupsTabAddOrgGroupOnGroupPage: Story = {
   beforeEach: () => {
     mockProjectAdminApis();
     spyOn(api, "post").mockResolvedValue(undefined);
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Project groups" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
     await waitFor(() => expect(canvas.getByRole("button", { name: "Stakeholders" })).toBeInTheDocument());
     await userEvent.click(canvas.getByRole("button", { name: "Stakeholders" }));
-    const panel = within(document.body).getByRole("dialog", { name: "Stakeholders details" });
+    const panel = await canvas.findByRole("region", { name: "Stakeholders details" });
 
     const select = within(panel).getByRole("combobox", { name: "Nest an organisation group…" });
     await userEvent.selectOptions(select, "og1");
@@ -896,20 +988,18 @@ export const GroupsTabDeleteGroupRequiresConfirmation: Story = {
   beforeEach: () => {
     mockProjectAdminApis({
       groups: [
-        { id: "g2", name: "Reviewers", roles: ["member"], member_user_ids: [], member_org_group_ids: [], member_source_project_ids: [] },
+        { manager_count: 0, id: "g2", name: "Reviewers", roles: ["member"], member_user_ids: [], member_org_group_ids: [], member_source_project_ids: [] },
       ],
     });
     spyOn(api, "delete").mockResolvedValue(undefined);
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Project groups" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
     await waitFor(() => expect(canvas.getByRole("button", { name: "Reviewers" })).toBeInTheDocument());
     await userEvent.click(canvas.getByRole("button", { name: "Reviewers" }));
-    const panel = within(document.body).getByRole("dialog", { name: "Reviewers details" });
-    const deleteButton = within(panel).getByRole("button", { name: "Delete group" });
-    await expect(deleteButton).toBeEnabled();
-    await userEvent.click(deleteButton);
+    const panel = await canvas.findByRole("region", { name: "Reviewers details" });
+    await chooseRecordAction(within(panel), "Group", "Delete group");
 
     const confirmDialog = within(document.body).getByRole("dialog", { name: 'Delete "Reviewers"?' });
     await expect(api.delete).not.toHaveBeenCalled();
@@ -919,10 +1009,6 @@ export const GroupsTabDeleteGroupRequiresConfirmation: Story = {
   },
 };
 
-// The `?openGroup=` deep link from Members to a group's members has no story: the `meta` `withRouter` decorator fixes one
-// initial path and react-router refuses a nested second `<Router>`. The Playwright suite (`project-admin-members.spec.ts`,
-// "?openGroup= deep link") covers the round trip.
-
 // --- Members tab --------------
 // `ProjectMembersTable` is fed by `GET /effective-members` (with provenance) and `GET /pending-invites`, merged client-side.
 // `ProjectMembersTable.stories.tsx` covers the component; these stories confirm the page wiring (endpoints and callbacks).
@@ -930,6 +1016,40 @@ export const GroupsTabDeleteGroupRequiresConfirmation: Story = {
 const pendingInvitePending: PendingInvite = {
   id: "pi1", email: "waiting@example.com", role: "member", status: "pending",
   created_at: "2026-08-20T10:00:00Z", expires_at: "2026-09-03T10:00:00Z",
+};
+
+/** The "Who can see members' roles" setting is a group of the Settings tab, and is no longer on the Members tab. */
+export const SettingsTabOffersTheRoleVisibilitySetting: Story = {
+  beforeEach: () => mockProjectAdminApis(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("heading", { name: "Who can see members' roles" })).toBeInTheDocument();
+    await expect(await canvas.findByRole("combobox", { name: /Members' roles are visible to/ })).toHaveValue("inherit");
+    await userEvent.click(await canvas.findByRole("link", { name: "Members" }));
+    await expect(await canvas.findByRole("button", { name: "Add member" })).toBeInTheDocument();
+    await expect(canvas.queryByRole("heading", { name: "Who can see members' roles" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("combobox", { name: /Members' roles are visible to/ })).not.toBeInTheDocument();
+  },
+};
+
+/** Someone who views the project but cannot manage it sees only the members' roles, and only when the setting allows it. */
+export const AViewerSeesOnlyTheMembersWhenTheSettingAllowsIt: Story = {
+  beforeEach: () => mockProjectAdminApis({
+    memberRoleVisibility: buildProjectVisibility({ can_manage: false, can_see_roles: true, visibility: "members" }),
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText("Priya Shah")).toBeInTheDocument();
+    await expect(canvas.queryByRole("link", { name: "Structure" })).not.toBeInTheDocument();
+    await expect(canvas.queryByLabelText("Name")).not.toBeInTheDocument();
+  },
+};
+
+export const AViewerIsToldWhenOnlyManagersSeeRoles: Story = {
+  beforeEach: () => mockProjectAdminApis({ memberRoleVisibility: buildProjectVisibility({ can_manage: false, can_see_roles: false }) }),
+  play: async ({ canvasElement }) => {
+    await expect(await within(canvasElement).findByText(/visible to project managers only/)).toBeInTheDocument();
+  },
 };
 
 export const MembersTabShowsEffectiveMembersWithProvenance: Story = {
@@ -955,11 +1075,12 @@ export const MembersTabShowsEffectiveMembersWithProvenance: Story = {
     await userEvent.click(canvas.getByRole("link", { name: "Members" }));
     await waitFor(() => expect(canvas.getByText("Priya Shah")).toBeInTheDocument());
     // The Source column shows a plain-language summary per row; Priya's sole source is `forward_inherited`, so her cell
-    // reads "Group" and the "Inherited from 'Platform'" detail is in that cell's click-to-open popover.
+    // reads "Group" and the "Inherited from 'Platform'" detail is in that phrase's card.
     const priyaRow = canvas.getByText("Priya Shah").closest("tr")!;
-    await userEvent.click(within(priyaRow).getByRole("button", { name: "Group" }));
-    const detail = within(document.body).getByRole("dialog", { name: "Priya Shah's access sources" });
-    await expect(within(detail).getByText(/Inherited from 'Platform'/)).toBeInTheDocument();
+    await userEvent.click(within(priyaRow).getByText("Group"));
+    const detail = within(await within(document.body).findByRole("tooltip"));
+    await expect(detail.getByText("Priya Shah's access sources")).toBeInTheDocument();
+    await expect(detail.getByText(/Inherited from 'Platform'/)).toBeInTheDocument();
 
     await expect(canvas.getByText("Sam Lee")).toBeInTheDocument();
     const samRow = canvas.getByText("Sam Lee").closest("tr")!;
@@ -1133,7 +1254,7 @@ export const MembersTabAddMemberAutocompleteMatchesProjectGroup: Story = {
       within(secondStepDialog).getByPlaceholderText("Type a name to add, or an email to invite…"), "amy"
     );
     // No server search is wired here: this confirms the second step's control renders, as
-    // `GroupsTabAddMemberViaSidePanel` does for the SidePanel.
+    // `GroupsTabAddMemberOnGroupPage` does for the SidePanel.
     await expect(
       within(secondStepDialog).getByPlaceholderText("Type a name to add, or an email to invite…")
     ).toHaveValue("amy");
@@ -1386,7 +1507,7 @@ export const MemberSourcesListAndAdd: Story = {
     }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Project groups" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
     await waitFor(() => expect(canvas.getByRole("cell", { name: "Authentication" })).toBeInTheDocument());
     // Its mirror mode/filter role renders as a badge, not just a bare name.
     await expect(canvas.getByText("Mirrors Project manager")).toBeInTheDocument();
@@ -1417,7 +1538,7 @@ export const GroupsTabShowsGroupsAndMemberSourcesTogether: Story = {
   beforeEach: () =>
     mockProjectAdminApis({
       groups: [
-        { id: "g1", name: "Stakeholders", roles: ["stakeholder"], member_user_ids: [], member_org_group_ids: [], member_source_project_ids: [] },
+        { manager_count: 0, id: "g1", name: "Stakeholders", roles: ["stakeholder"], member_user_ids: [], member_org_group_ids: [], member_source_project_ids: [] },
       ],
       memberSources: [
         { source_project_id: "sibling-1", source_project_name: "Authentication", mirror_mode: "mirror_all", mirror_filter_role: null },
@@ -1426,7 +1547,7 @@ export const GroupsTabShowsGroupsAndMemberSourcesTogether: Story = {
     }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Project groups" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
 
     const groupRow = (await canvas.findByRole("cell", { name: "Stakeholders" })).closest("tr")!;
     await expect(within(groupRow).getByText("Project group")).toBeInTheDocument();
@@ -1445,13 +1566,13 @@ export const GroupsTabShowsGroupsAndMemberSourcesTogether: Story = {
   },
 };
 
-/** Name, Role and Members sort the groups on the server (`sort` and `order` on the request); the fully loaded member-source rows
+/** Name, Role, Source and Members sort the groups on the server (`sort` and `order` on the request); the fully loaded member-source rows
  * are ordered in the browser by the same column, and a descending Type sort places them after the groups. */
 export const GroupsTabSortsEveryColumn: Story = {
   beforeEach: () =>
     mockProjectAdminApis({
       groups: [
-        { id: "g1", name: "Stakeholders", roles: ["stakeholder"], member_user_ids: [], member_org_group_ids: [], member_source_project_ids: [] },
+        { manager_count: 0, id: "g1", name: "Stakeholders", roles: ["stakeholder"], member_user_ids: [], member_org_group_ids: [], member_source_project_ids: [] },
       ],
       memberSources: [
         { source_project_id: "s-zeta", source_project_name: "Zeta", mirror_mode: "mirror_all", mirror_filter_role: null },
@@ -1460,8 +1581,8 @@ export const GroupsTabSortsEveryColumn: Story = {
     }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Project groups" }));
-    const table = await canvas.findByRole("table", { name: "Project groups" });
+    await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
+    const table = await canvas.findByRole("table", { name: "Groups" });
     await within(table).findByRole("cell", { name: "Stakeholders" });
     const names = () => within(table).getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell")[0].textContent);
     const header = (name: string) => within(table).getByRole("columnheader", { name });
@@ -1477,6 +1598,10 @@ export const GroupsTabSortsEveryColumn: Story = {
     await expect(names()).toEqual(["Alpha", "Zeta", "Stakeholders"]);
     await userEvent.click(within(table).getByRole("button", { name: "Role" }));
     await expect(names()).toEqual(["Zeta", "Alpha", "Stakeholders"]);
+
+    await userEvent.click(within(table).getByRole("button", { name: "Source" }));
+    await waitFor(() => expect(api.getPage).toHaveBeenLastCalledWith(expect.stringContaining("sort=source&order=asc")));
+    await expect(header("Source")).toHaveAttribute("aria-sort", "ascending");
 
     await userEvent.click(within(table).getByRole("button", { name: "Members" }));
     await waitFor(() => expect(api.getPage).toHaveBeenLastCalledWith(expect.stringContaining("sort=members&order=asc")));
@@ -1499,6 +1624,7 @@ export const ProjectGroupCanReferenceAnotherProjectsMembers: Story = {
     mockProjectAdminApis({
       groups: [
         {
+          manager_count: 0,
           id: "g1", name: "Stakeholders", roles: ["stakeholder"],
           member_user_ids: [], member_org_group_ids: [], member_source_project_ids: ["sibling-1"],
         },
@@ -1510,9 +1636,9 @@ export const ProjectGroupCanReferenceAnotherProjectsMembers: Story = {
     }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Project groups" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Groups" }));
     await userEvent.click(canvas.getByRole("button", { name: "Stakeholders" }));
-    const panel = within(document.body).getByRole("dialog", { name: "Stakeholders details" });
+    const panel = await canvas.findByRole("region", { name: "Stakeholders details" });
     await waitFor(() => expect(within(panel).getByText("Authentication's members")).toBeInTheDocument());
     // The link to that project's own Members page, plus the
     // "this is live, not a fixed list" clarifying hint.
@@ -1567,7 +1693,8 @@ export const MembersTabSearchFilters: Story = {
   },
 };
 
-export const MaterializeButtonConvertsInheritedAccess: Story = {
+/** The conversion is a row of the Members tab's one actions menu and asks for confirmation; declining calls nothing. */
+export const MaterializeMenuRowConvertsInheritedAccess: Story = {
   beforeEach: () => {
     mockProjectAdminApis({
       effectiveMembers: [
@@ -1584,11 +1711,56 @@ export const MaterializeButtonConvertsInheritedAccess: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    const body = within(document.body);
     await userEvent.click(canvas.getByRole("link", { name: "Members" }));
-    await waitFor(() => expect(canvas.getByRole("button", { name: "Convert all inherited access to direct roles" })).toBeInTheDocument());
-    await userEvent.click(canvas.getByRole("button", { name: "Convert all inherited access to direct roles" }));
+    await waitFor(() => expect(canvas.getByText("Priya Shah")).toBeInTheDocument());
+    // One primary button; the conversion is not a button of the page.
+    await expect(canvas.queryByRole("button", { name: "Convert all inherited access to direct roles" })).not.toBeInTheDocument();
+
+    await chooseListAction(canvas, "Convert all inherited access to direct roles");
+    const confirm = await body.findByRole("dialog", { name: "Convert inherited access to direct roles?" });
+    await userEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    await expect(body.queryByRole("dialog", { name: "Convert inherited access to direct roles?" })).not.toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+
+    await chooseListAction(canvas, "Convert all inherited access to direct roles");
+    await userEvent.click(within(await body.findByRole("dialog", { name: "Convert inherited access to direct roles?" })).getByRole("button", { name: "Convert" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(`/api/v1/projects/${PROJECT_ID}/materialize-inherited-access`));
-    await waitFor(() => expect(within(document.body).getByText("Converted 1 user to direct roles.")).toBeInTheDocument());
+    await waitFor(() => expect(body.getByText("Converted 1 user to direct roles.")).toBeInTheDocument());
+  },
+};
+
+/** The Members tab's menu has a "Manage groups" row that opens the Groups tab, where project groups are created. */
+export const MembersTabMenuOpensTheGroupsTab: Story = {
+  beforeEach: () => mockProjectAdminApis(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("link", { name: "Members" }));
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Add member" })).toBeInTheDocument());
+    await chooseListAction(canvas, "Manage groups");
+    await expect(await canvas.findByRole("button", { name: "New group" })).toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Add member" })).not.toBeInTheDocument();
+  },
+};
+
+/** A search in the Add member dialog that matches no person or group says where a group is created, and the link closes the
+ * dialog and opens the Groups tab. */
+export const AddMemberSearchWithNoMatchPointsToGroups: Story = {
+  beforeEach: () => mockProjectAdminApis(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    await userEvent.click(canvas.getByRole("link", { name: "Members" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Add member" }));
+    const dialog = await body.findByRole("dialog", { name: "Add member" });
+    const search = within(dialog).getByPlaceholderText("Type a name to add, or an email to invite…");
+    await expect(within(dialog).queryByText(/No person or group matches/)).not.toBeInTheDocument();
+
+    await userEvent.type(search, "Zzzz");
+    await expect(await within(dialog).findByText(/No person or group matches/)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("link", { name: "Project administration, Groups" }));
+    await expect(body.queryByRole("dialog", { name: "Add member" })).not.toBeInTheDocument();
+    await expect(await canvas.findByRole("button", { name: "New group" })).toBeInTheDocument();
   },
 };
 
@@ -1905,14 +2077,15 @@ export const FieldsAndActionsShowsLinkTypes: Story = {
   },
 };
 
-/** A group something requires is marked, cannot be deleted and has fixed roles; its members stay the project's. A
- * project group's module and custom roles are granted from its panel. */
+/** A group something requires reads "By policy" in its Source, cannot be deleted and has fixed roles; its members stay
+ * the project's. A project group's module and custom roles are granted from its page. */
 export const RequiredProjectGroup: Story = {
   beforeEach: () => {
     mockProjectAdminApis({
       groups: [{
+        manager_count: 0,
         id: "g-required", name: "Safety team", roles: ["member"], member_user_ids: [], member_org_group_ids: [],
-        member_source_project_ids: [], module_roles: [], custom_roles: [], required_by: ["Safety critical"],
+        member_source_project_ids: [], module_roles: [], custom_roles: [], required_by: ["Safety critical"], added_directly: false,
       }],
       groupRoleOptions: { may_grant_custom_roles: true, options: [{ kind: "custom", key: "role-1", label: "Link editor" }] },
     });
@@ -1920,13 +2093,17 @@ export const RequiredProjectGroup: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const body = within(document.body);
-    await userEvent.click(await canvas.findByRole("link", { name: "Project groups" }));
+    await userEvent.click(await canvas.findByRole("link", { name: "Groups" }));
     const row = (await canvas.findByText("Safety team")).closest("tr")!;
-    await expect(within(row).getByText("Required")).toBeInTheDocument();
+    await expect(within(row).queryByText("Required")).toBeNull();
     await expect(within(row).queryByRole("button", { name: "Safety team's roles" })).toBeNull();
+    await userEvent.hover(within(row).getByText("By policy"));
+    await expect(await body.findByRole("tooltip")).toHaveTextContent("Required by Safety critical. It cannot be deleted");
+    await userEvent.unhover(within(row).getByText("By policy"));
     await userEvent.click(within(row).getByText("Safety team"));
-    const panel = within(await body.findByRole("dialog", { name: /Safety team/ }));
-    await expect(panel.queryByRole("button", { name: /Delete group/ })).toBeNull();
+    const panel = within(await canvas.findByRole("region", { name: /Safety team/ }));
+    await expect(panel.getByText("By policy")).toBeInTheDocument();
+    await expect(panel.queryByRole("button", { name: "Group actions" })).toBeNull();
     await userEvent.click(panel.getByRole("button", { name: "Module and custom roles of Safety team" }));
     await expect(await body.findByRole("checkbox", { name: "Grant Link editor to Safety team" })).toBeDisabled();
   },
@@ -1939,17 +2116,18 @@ export const RequiredProjectGroupLongName: Story = {
     mockProjectAdminApis({
       groups: [
         {
+          manager_count: 0,
           id: "g-required", name, roles: ["member", "stakeholder", "project_administrator"], member_user_ids: [],
-          member_org_group_ids: [], member_source_project_ids: [], required_by: ["Safety critical"],
+          member_org_group_ids: [], member_source_project_ids: [], required_by: ["Safety critical"], added_directly: false,
         },
-        { id: "g-own", name: "Own team", roles: [], member_user_ids: [], member_org_group_ids: [], member_source_project_ids: [] },
+        { manager_count: 0, id: "g-own", name: "Own team", roles: [], member_user_ids: [], member_org_group_ids: [], member_source_project_ids: [] },
       ],
     });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole("link", { name: "Project groups" }));
-    const table = (await canvas.findByText("Required")).closest("table")!;
+    await userEvent.click(await canvas.findByRole("link", { name: "Groups" }));
+    const table = (await canvas.findByText("By policy")).closest("table")!;
     await expect(gridLayoutViolations(table.parentElement!)).toEqual([]);
   },
 };

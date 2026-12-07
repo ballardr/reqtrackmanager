@@ -63,7 +63,10 @@ def get_nav_visibility(
     This is a UI-gating signal, not an authorization boundary: the `/standards` endpoints enforce their own access.
     """
     org_ids = db.scalars(
-        select(UserOrgRole.organization_id).distinct().where(UserOrgRole.user_id == current_user.id)
+        select(UserOrgRole.organization_id)
+        .distinct()
+        .where(UserOrgRole.user_id == current_user.id)
+        .order_by(UserOrgRole.organization_id)
     ).all()
 
     visible = False

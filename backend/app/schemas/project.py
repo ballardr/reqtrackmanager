@@ -12,7 +12,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, EmailStr, field_validator, model_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 from app.models.enums import (
     ProjectRole,
@@ -317,10 +317,13 @@ class MemberSourceProvenanceOut(BaseModel):
     docstring for exactly what `kind`/`via_project_id`/`via_mode` mean.
 
     `via_group_id`/`via_group_name` are populated for the `"direct_group"`/
-    `"direct_org_group"`/`"direct_org_group_role"` kinds — the `ProjectGroup`
-    (for `direct_group`) or `OrgGroup` (for `direct_org_group`/
+    `"direct_org_group"`/`"direct_org_group_role"`/`"direct_project_ref"` kinds — the `ProjectGroup`
+    (for `direct_group` and `direct_project_ref`) or `OrgGroup` (for `direct_org_group`/
     `direct_org_group_role`) that actually granted the role, so the UI can
-    name it instead of only saying "via group"."""
+    name it instead of only saying "via group".
+
+    `required_by` names what requires the role of that group (`services.managed_grants`, for example a governance
+    profile); `added_directly` is false when the group holds the role only because of it."""
 
     kind: str
     role: ProjectRole
@@ -329,6 +332,8 @@ class MemberSourceProvenanceOut(BaseModel):
     via_mode: ProjectRoleInheritanceMode | None = None
     via_group_id: UUID | None = None
     via_group_name: str | None = None
+    required_by: list[str] = []
+    added_directly: bool = True
 
 
 class EffectiveMemberOut(BaseModel):
@@ -339,6 +344,8 @@ class EffectiveMemberOut(BaseModel):
 
     user_id: UUID
     display_name: str
+    #: The person's handle in the project's organisation, without the `@`; null while the organisation hides handles.
+    handle: str | None = None
     email: str
     effective_role: ProjectRole
     is_service_account: bool = False
@@ -415,7 +422,7 @@ class ProjectStageCreate(BaseModel):
 
 
 class ProjectStageUpdate(BaseModel):
-    name: str
+    name: str | None = None  # absent keeps the name
     workflow_id: UUID | None = None  # moves the stage to the start of another workflow while it is still open
     #: Sent (even as null) to set or clear the owner reminded about the stage's phase schedule; absent leaves it unchanged.
     owner: PrincipalRef | None = None
@@ -445,6 +452,9 @@ class ProjectStageOut(BaseModel):
     # Whether the caller manages the project: may make every other move, set dates and complete the stage's requirements.
     # A caller with `can_lock` but not this may make only the moves into or out of a locked phase.
     can_manage: bool = False
+    # Whether the caller may respond to the stage's open review (the stage is in a review status with a deadline and the
+    # caller holds the stakeholder role), so the Project status page offers the response; the server enforces it regardless.
+    can_respond_review: bool = False
     # The phases of the stage's workflow it cannot move to under the project's lifecycle (a kind the project turned off),
     # each with its reason; independent of `can_lock`.
     unavailable_phases: list[UnavailablePhaseOut] = []
@@ -553,7 +563,24 @@ class StructureCountsOut(BaseModel):
 
 
 class MoveDirection(BaseModel):
-    direction: str  # "up" or "down"
+    direction: Literal["up", "down"]
+
+
+class StageMove(BaseModel):
+    """Moves a stage in the project's stage order: one place `up` or `down`, or to a 1-based `position`.
+
+    Exactly one of the two is sent. A `position` is idempotent (a retried request leaves the same order), a direction is
+    relative to the order at the time of the request.
+    """
+
+    direction: Literal["up", "down"] | None = None
+    position: int | None = Field(default=None, ge=1)
+
+    @model_validator(mode="after")
+    def _exactly_one(self) -> StageMove:
+        if (self.direction is None) == (self.position is None):
+            raise ValueError("Send either direction or position.")
+        return self
 
 
 class ProjectGroupCreate(BaseModel):
@@ -598,6 +625,10 @@ class ProjectGroupOut(BaseModel):
     # The names of what requires this group (`services.managed_grants`). While non-empty the group cannot be deleted
     # and its roles cannot be changed in the project; its members can.
     required_by: list[str] = []
+    # False when the group's access in the project comes only from what requires it.
+    added_directly: bool = True
+    # How many managers (`services.group_managers`) the group has, so a screen that grants it a role can say so.
+    manager_count: int = 0
 
 
 class UserProjectRoleAssign(BaseModel):
@@ -633,6 +664,8 @@ class OrgGroupProjectRoleSummaryOut(BaseModel):
     module_roles: list[ModuleRoleGrantOut] = []
     custom_roles: list[HeldCustomRoleOut] = []
     required_by: list[str] = []
+    # False when the group's access in the project comes only from what requires it.
+    added_directly: bool = True
     locked_roles: list[ProjectRole] = []
 
 

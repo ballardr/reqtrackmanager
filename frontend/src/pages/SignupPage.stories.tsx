@@ -3,6 +3,7 @@ import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { ApiError, api } from "../api/client";
 import type { SignupConfig } from "../api/types";
+import { requiredCaptions } from "../testing/requiredMarkers";
 import { buildUser, withAuth, withRouter } from "../testing/storybook-helpers";
 import { SignupPage } from "./SignupPage";
 
@@ -84,6 +85,30 @@ export const SignupError: Story = {
     await userEvent.type(canvas.getByLabelText("Password"), "password123");
     await userEvent.click(canvas.getByRole("button", { name: "Create account" }));
     await waitFor(() => expect(canvas.getByText("Could not create your account.")).toBeInTheDocument());
+  },
+};
+
+/** The optional name parts are sent with the sign-up; only the display name, email and password are required. */
+export const NamePartsAreOptionalAndSent: Story = {
+  decorators: [withRouter("/signup")],
+  beforeEach: () => {
+    mockSignupConfig({ signup_mode: "always_on", self_signup_organizations: [] });
+    signupMock.mockClear();
+    signupMock.mockResolvedValue(buildUser());
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByLabelText(/^Display name/)).toBeInTheDocument());
+    await expect(requiredCaptions(canvasElement)).toEqual(["Display name", "Email", "Password"]);
+    await userEvent.type(canvas.getByLabelText(/^Display name/), "Alex Morgan");
+    await userEvent.type(canvas.getByLabelText(/^Given name/), "Alex");
+    await userEvent.type(canvas.getByLabelText(/^Family name/), "Morgan");
+    await userEvent.type(canvas.getByLabelText(/^Email/), "alex@example.com");
+    await userEvent.type(canvas.getByLabelText(/^Password/), "Own-Choice-Password-3!");
+    await userEvent.click(canvas.getByRole("button", { name: "Create account" }));
+    await waitFor(() => expect(signupMock).toHaveBeenCalledWith(
+      "alex@example.com", "Own-Choice-Password-3!", "Alex Morgan", undefined, { given_name: "Alex", family_name: "Morgan" },
+    ));
   },
 };
 

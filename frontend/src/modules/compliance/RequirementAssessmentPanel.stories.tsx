@@ -135,10 +135,10 @@ function mockEvidenceApis(pcrRow: ProjectComplianceRequirement) {
 }
 
 const ORG_GROUPS: OrgGroup[] = [
-  { id: "group-1", name: "Compliance Office", member_user_ids: ["u2"], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
+  { manager_count: 0, id: "group-1", name: "Compliance Office", member_user_ids: ["u2"], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
 ];
 const PROJECT_GROUPS: ProjectGroup[] = [
-  { id: "pgroup-1", name: "Release board", roles: [], member_user_ids: ["u2"], member_org_group_ids: [], member_source_project_ids: [] },
+  { manager_count: 0, id: "pgroup-1", name: "Release board", roles: [], member_user_ids: ["u2"], member_org_group_ids: [], member_source_project_ids: [] },
 ];
 
 const ORG_USERS: OrgUser[] = [

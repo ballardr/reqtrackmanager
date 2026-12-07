@@ -100,9 +100,7 @@ export const Dashboard: Story = {
       if (path.endsWith("/overview-layout")) return layout;
       if (path.split("?")[0].endsWith("/changes")) return activity;
       // No parent/children for this fixture — a plain top-level project,
-      // so neither the breadcrumb nor the "Child of/Parent of" labels
-      // render (see `WithHierarchy` below for the populated case).
-      if (path.endsWith("/ancestors")) return [];
+      // so the "Child of/Parent of" labels do not render (see `WithHierarchy` below for the populated case).
       if (path.endsWith("/children")) return [];
       // No module is enabled for this fixture's organisation, so no module tiles show (`ComplianceProjectOverviewTiles.stories.tsx`
       // covers the Compliance module's populated case).
@@ -132,7 +130,7 @@ export const TemplateBadge: Story = {
     spyOn(api, "get").mockImplementation(async (path: string) => {
       if (path.endsWith("/overview-layout")) return layout;
       if (path.split("?")[0].endsWith("/changes")) return activity;
-      if (path.endsWith("/ancestors") || path.endsWith("/children") || path.endsWith("/enabled-modules")) return [];
+      if (path.endsWith("/children") || path.endsWith("/enabled-modules")) return [];
       return buildProject({ id: "project-1", name: "Atlas Platform", summary: "Core platform requirements.", is_template: true });
     });
   },
@@ -151,7 +149,7 @@ export const NoRecords: Story = {
     spyOn(api, "get").mockImplementation(async (path: string) => {
       if (path.endsWith("/overview-layout")) return layout;
       if (path.split("?")[0].endsWith("/changes")) return activity;
-      if (path.endsWith("/ancestors") || path.endsWith("/children") || path.endsWith("/enabled-modules")) return [];
+      if (path.endsWith("/children") || path.endsWith("/enabled-modules")) return [];
       return buildProject({ id: "project-1", name: "Atlas Platform", summary: "Core platform requirements." });
     });
   },
@@ -161,20 +159,14 @@ export const NoRecords: Story = {
   },
 };
 
-// Hierarchical projects (docs/decisions.md): a project with a visible parent and visible children pins the root-first
-// ancestor breadcrumb (grandparent, parent, this project's name un-linked) and the `ProjectHierarchyLabels` "Child of"/"Parent of" lines.
+// Hierarchical projects (docs/decisions.md): a project with a visible parent and visible children pins the
+// `ProjectHierarchyLabels` "Child of"/"Parent of" lines. The ancestor trail above the page is `ProjectTrail`'s, drawn by `Layout`.
 export const WithHierarchy: Story = {
   beforeEach: () => {
     spyOn(api, "post").mockImplementation(overviewMetricsMock());
     spyOn(api, "get").mockImplementation(async (path: string) => {
       if (path.endsWith("/overview-layout")) return layout;
       if (path.split("?")[0].endsWith("/changes")) return activity;
-      if (path.endsWith("/ancestors")) {
-        return [
-          { id: "grandparent-1", name: "Solstice Programme" },
-          { id: "parent-1", name: "Atlas Platform" },
-        ];
-      }
       if (path.endsWith("/children")) {
         return [
           buildProjectListItem({ id: "child-1", name: "Atlas Mobile", parent_project_id: "project-1" }),
@@ -190,15 +182,10 @@ export const WithHierarchy: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    // "Atlas Core" legitimately renders twice — the `<h1>` and the
-    // breadcrumb's own (un-linked) trailing segment.
-    await expect(canvas.getAllByText("Atlas Core")).toHaveLength(2);
-    // Breadcrumb: both ancestors linked, current project's own name last
-    // and un-linked.
-    await expect(canvas.getByRole("link", { name: "Solstice Programme" })).toBeInTheDocument();
-    // "Atlas Platform" renders twice, as the breadcrumb's parent link and as the "Child of:" link under the heading; asserting
-    // the count confirms both spots render.
-    await expect(canvas.getAllByRole("link", { name: "Atlas Platform" })).toHaveLength(2);
+    await expect(canvas.getByRole("heading", { name: "Atlas Core" })).toBeInTheDocument();
+    // The page draws no trail of its own: the parent appears once, as the "Child of:" link under the heading.
+    await expect(canvas.queryByRole("link", { name: "Solstice Programme" })).not.toBeInTheDocument();
+    await expect(canvas.getAllByRole("link", { name: "Atlas Platform" })).toHaveLength(1);
     // "Child of"/"Parent of" labels, reused from `ProjectHierarchyLabels`.
     await expect(canvas.getByText("Child of:")).toBeInTheDocument();
     await expect(canvas.getByText("Parent of:")).toBeInTheDocument();
@@ -224,7 +211,6 @@ export const EntitySwitcherOffersSiblingProjects: Story = {
     spyOn(api, "get").mockImplementation(async (path: string) => {
       if (path.endsWith("/overview-layout")) return layout;
       if (path.split("?")[0].endsWith("/changes")) return activity;
-      if (path.endsWith("/ancestors")) return [];
       if (path.endsWith("/children")) return [];
       if (path.endsWith("/enabled-modules")) return [];
       if (path === "/api/v1/projects?archived=false") {
@@ -264,7 +250,7 @@ export const ManagerCanCustomise: Story = {
         };
       }
       if (path.split("?")[0].endsWith("/changes")) return activity;
-      if (path.endsWith("/ancestors") || path.endsWith("/children") || path.endsWith("/enabled-modules")) return [];
+      if (path.endsWith("/children") || path.endsWith("/enabled-modules")) return [];
       return buildProject({ id: "project-1", name: "Atlas Platform", summary: "Core platform requirements." });
     });
   },
@@ -324,7 +310,7 @@ export const ComplianceWidgetSitsWhereItIsPlaced: Story = {
         }];
       }
       if (path.split("?")[0].endsWith("/changes")) return activity;
-      if (path.endsWith("/ancestors") || path.endsWith("/children") || path.endsWith("/enabled-modules")) return [];
+      if (path.endsWith("/children") || path.endsWith("/enabled-modules")) return [];
       return buildProject({ id: "project-1", name: "Atlas Platform", summary: "Core platform requirements." });
     });
   },
@@ -356,7 +342,7 @@ export const WidenedToTheParent: Story = {
         };
       }
       if (path.split("?")[0].endsWith("/changes")) return activity;
-      if (path.endsWith("/ancestors") || path.endsWith("/children") || path.endsWith("/enabled-modules")) return [];
+      if (path.endsWith("/children") || path.endsWith("/enabled-modules")) return [];
       return buildProject({ id: "project-1", name: "Atlas Platform", summary: "Core platform requirements." });
     });
   },

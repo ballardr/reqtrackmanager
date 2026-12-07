@@ -168,6 +168,8 @@ textarea {
   /* Medium is 36px whatever the font's line height is (a Linux fallback font gave 35px), so a text button
      and a `.btn-icon` of the same size are one height. */
   min-height: 2.25rem;
+  /* A link drawn as a button inherits the page's 1.5 line height and a `button` element does not; one value keeps both 36px. */
+  line-height: normal;
   cursor: pointer;
 }
 
@@ -902,6 +904,76 @@ select.input[size] {
   max-width: min(22rem, calc(100vw - 1rem));
   padding: 0.45rem 0.7rem;
   line-height: 1.4;
+}
+
+/* A person's hover card (`HoverCard`, `PersonHoverCard`): above overlays like a tooltip, but it stays open under the
+   pointer so its text can be read and copied. */
+.hover-card {
+  position: fixed;
+  z-index: 1175;
+  width: max-content;
+  max-width: min(22rem, calc(100vw - 1rem));
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  font-size: 0.85rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.hover-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.hover-card__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.hover-card__facts {
+  display: grid;
+  /* grid-text-ok: the first track holds the card's fixed fact labels, never text a person typed */
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+}
+
+.hover-card__facts dt {
+  color: var(--color-text-muted);
+}
+
+.hover-card__facts dd {
+  margin: 0;
+  min-width: 0;
+}
+
+.source-trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+/* The icon keeps its size when the phrase beside it wraps onto several lines. */
+.source-trigger > svg {
+  flex: none;
+}
+
+/* The element a hover card opens from takes keyboard focus, so it shows where focus is. */
+.person-trigger:focus-visible,
+.source-trigger:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+  border-radius: var(--radius-sm);
 }
 
 .grid {
@@ -2860,6 +2932,12 @@ td:has(> .disclosure-toggle) {
    (`onRowClick`) or <Link> (`rowHref`), styled identically so a row that opens a
    side panel and one that navigates read the same, matching the default
    `a { color: var(--color-primary) }` link look. */
+/* A first-column name that cannot be opened: plain text, with a help cursor over its tooltip. */
+.directory-table-row-static {
+  cursor: help;
+  min-width: 0;
+}
+
 .directory-table-row-trigger,
 .link-button {
   background: none;
@@ -2885,6 +2963,31 @@ td .principal-badge .cell-text {
 .directory-table--top td {
   vertical-align: top;
 }
+/* A column with a fixed width (`DirectoryColumn.fixedWidth`) keeps it on every row, whatever its cells hold. Below 720px
+   the rows stack as cards, so the width is not applied there. */
+@media (min-width: 721px) {
+  .directory-table-fixed {
+    box-sizing: border-box;
+    width: var(--column-width);
+    min-width: var(--column-width);
+    max-width: var(--column-width);
+  }
+}
+/* The picker takes the height of the text box below, never the height its font gives a select, which differs by platform. */
+select.input.delivery-status-picker {
+  box-sizing: border-box;
+  height: 2.25rem;
+}
+/* A status held as text where the person may not change it: the box of a picker without its border, so the words line
+   up with the pickers above and below and a row keeps its height. */
+.delivery-status-text {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 2.25rem;
+  padding: 0 0.6rem;
+  border: 1px solid transparent;
+}
 td.directory-table-floor,
 th.directory-table-floor {
   position: sticky;
@@ -2898,6 +3001,184 @@ th.directory-table-floor {
   overflow-wrap: anywhere;
   vertical-align: top;
 }
+/* A two-line `DirectoryTable` (`directoryLines`): each record is a `<tbody>` of two rows, with the rule between records
+   only, and every field starts in a box one control high so the text of a line sits level with the controls beside it. */
+.directory-table--lines tr:not(:last-child) > :not([rowspan]) {
+  border-bottom: none;
+}
+.directory-table--lines tr:not(:last-child) > td:not([rowspan]) {
+  padding-bottom: var(--space-1);
+}
+.directory-table--lines tr:not(:first-child) > td {
+  padding-top: var(--space-1);
+}
+.directory-table--lines th {
+  vertical-align: top;
+}
+/* The identifying columns ahead of the two lines stand level with the middle of their record. */
+.directory-table--lines .directory-table-outer {
+  vertical-align: middle;
+}
+/* A faint broken rule between the two headings of one column, so they do not read as one heading. */
+.directory-table--lines thead tr:first-child > th:not([rowspan]):not(:only-child) {
+  border-bottom: 1px dashed var(--color-border);
+}
+.directory-table--lines .th-sort {
+  padding-block: var(--space-1);
+}
+.directory-table--lines th:not(:has(.th-sort)),
+.directory-table--lines td {
+  padding-inline: var(--space-3);
+}
+.directory-table--lines .th-sort {
+  padding-inline: var(--space-3);
+}
+.directory-table--lines .progress-meter {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+/* The current status's dates with their button: the dates keep one width, so the button stands in one place down the
+   rows, and only the overdue badge may wrap. */
+.delivery-current {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.delivery-current__pair {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+.delivery-current__range {
+  display: inline-block;
+  min-width: 11.5rem;
+}
+/* Floors for the delivery tables' text columns, so a short name keeps its words whole while a long one gives way. */
+.directory-line-field > .delivery-name {
+  min-width: 7rem;
+}
+.directory-line-field > .delivery-stage {
+  min-width: 5rem;
+}
+.directory-line-field > .delivery-owner {
+  min-width: 6.5rem;
+}
+.directory-line-field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  min-width: 0;
+  min-height: 2.25rem;
+}
+.directory-line-field > * {
+  min-width: 0;
+  max-width: 100%;
+}
+/* Values drawn under a cell's own (`DirectoryColumn.under`) start level with the row's lower line. */
+.directory-line-field + .directory-line-field {
+  margin-top: calc(2 * var(--space-1));
+}
+/* Sort by and Order for a table with no sort field of its own: only while the rows are stacked and the header hidden. */
+.row.directory-stacked-sort {
+  display: none;
+  align-items: flex-end;
+}
+/* The help of the stacked columns, on a line of its own under Sort by and Order. */
+.directory-stacked-help {
+  flex-basis: 100%;
+}
+@media (max-width: 720px) {
+  .row.directory-stacked-sort {
+    display: flex;
+  }
+}
+
+/* A two-line table also stacks its records as cards when its own room is too small for the columns, whatever the window's
+   width (a nav rail or a panel narrows it); the declarations are those of the stacked layout below 720px. */
+.directory-lines-room {
+  container-type: inline-size;
+}
+@container (max-width: 49rem) {
+  .directory-table--lines:not(.directory-table--compact),
+  .directory-table--lines:not(.directory-table--compact) tbody,
+  .directory-table--lines:not(.directory-table--compact) th,
+  .directory-table--lines:not(.directory-table--compact) td,
+  .directory-table--lines:not(.directory-table--compact) tr {
+    display: block;
+  }
+  .directory-table--lines:not(.directory-table--compact) thead {
+    display: none;
+  }
+  .directory-table--lines:not(.directory-table--compact) tbody {
+    border-bottom: 1px solid var(--color-border);
+    padding: var(--space-3) 0;
+  }
+  .directory-table--lines:not(.directory-table--compact) tr > td {
+    border-bottom: none;
+    padding-block: 0.15rem;
+  }
+  .directory-table--lines:not(.directory-table--compact) td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--color-text-muted);
+  }
+  .directory-table--lines:not(.directory-table--compact) .directory-table-fixed {
+    width: auto;
+    min-width: 0;
+    max-width: none;
+  }
+  .directory-table--lines:not(.directory-table--compact) .directory-line-field {
+    min-height: 0;
+  }
+  .directory-lines-room:not(.directory-lines-room--compact) > .row.directory-stacked-sort {
+    display: flex;
+  }
+}
+/* A two-line table whose fields are compact (`DirectoryTable compactLines`) keeps its lines down to 36rem of room. */
+@container (max-width: 36rem) {
+  .directory-table--compact,
+  .directory-table--compact tbody,
+  .directory-table--compact th,
+  .directory-table--compact td,
+  .directory-table--compact tr {
+    display: block;
+  }
+  .directory-table--compact thead {
+    display: none;
+  }
+  .directory-table--compact tbody {
+    border-bottom: 1px solid var(--color-border);
+    padding: var(--space-3) 0;
+  }
+  .directory-table--compact tr > td {
+    border-bottom: none;
+    padding-block: 0.15rem;
+  }
+  .directory-table--compact td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--color-text-muted);
+  }
+  .directory-table--compact .directory-table-fixed {
+    width: auto;
+    min-width: 0;
+    max-width: none;
+  }
+  .directory-table--compact .directory-line-field {
+    min-height: 0;
+  }
+  .directory-lines-room--compact > .row.directory-stacked-sort {
+    display: flex;
+  }
+}
+
 /* A table with `hideBelow` columns measures the room it is given (the list column, which the filter panel narrows),
    not the window's: under 40rem those columns drop so the Name column keeps its width. Below 720px every table
    stacks its cells as a card (above) and there is nothing to squeeze, so nothing drops there. */
@@ -3052,6 +3333,21 @@ th.directory-table-floor {
     border-bottom: 1px solid var(--color-border);
     padding: var(--space-3) 0;
   }
+  /* A two-line record is one card: the rule and the spacing belong to its `<tbody>`. */
+  .directory-table--lines tbody {
+    border-bottom: 1px solid var(--color-border);
+    padding: var(--space-3) 0;
+  }
+  .directory-table--lines tbody tr {
+    border-bottom: none;
+    padding: 0;
+  }
+  .directory-table--lines tr > td {
+    padding-block: 0.15rem;
+  }
+  .directory-line-field {
+    min-height: 0;
+  }
 }
 
 /* Toast (style guide "Pattern: confirmation, in two tiers, and feedback, always"
@@ -3067,7 +3363,10 @@ th.directory-table-floor {
   flex-direction: column;
   gap: var(--space-3);
   align-items: flex-end;
-  pointer-events: none;
+  /* Many notices scroll inside the stack instead of running off the top of the window. */
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .toast {
@@ -3081,7 +3380,7 @@ th.directory-table-floor {
   box-shadow: var(--shadow-sm);
   font-size: 0.88rem;
   max-width: 360px;
-  pointer-events: auto;
+  flex: none;
 }
 
 .toast-error {
@@ -3143,6 +3442,29 @@ th.directory-table-floor {
   flex-direction: column;
   padding: 0;
   overflow: hidden;
+}
+
+/* The drag handle on a resizable side panel's left edge: a thin strip inside the card, wide enough to grab. */
+.side-panel-resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 0.5rem;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 1;
+}
+
+.side-panel-resize-handle:hover,
+.side-panel-resize-handle.is-dragging {
+  background: var(--color-primary);
+  opacity: 0.5;
+}
+
+.side-panel-resize-handle:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
 }
 
 .dialog-header {
@@ -3392,6 +3714,10 @@ th.directory-table-floor {
 
 .menu-item-danger {
   color: var(--color-danger);
+}
+
+.menu-item-emphasised {
+  font-weight: 700;
 }
 
 /* A heading over a run of related menu items (`ActionMenuItem.group`) that holds only one item, e.g. the record
@@ -3801,6 +4127,21 @@ th.directory-table-floor {
 }
 
 /* The title, its code and its switcher flow as one inline run (RecordHeader): the code follows the last word of a title that wraps. */
+/* `BackLink`: a long destination name wraps inside its own column, also when the link sits in a row that does not wrap. */
+.back-link { min-width: 0; flex: 0 1 auto; overflow-wrap: anywhere; text-align: left; }
+
+/* `ProjectTrail`: the ancestors of a nested project as one wrapping line; a long name wraps inside its own item. */
+.project-trail { font-size: 0.85rem; margin-bottom: var(--space-3); }
+.project-trail ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.project-trail li { min-width: 0; overflow-wrap: anywhere; }
+.project-trail__separator { margin-left: var(--space-1); }
+
+/* `PageTitle`: the name, its switcher and the page actions on one row; the name wraps inside its own column and the
+   actions leave the row (wrapping below the name) before they squeeze it. */
+.page-title__row { align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.page-title__heading { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.page-title__actions { margin-left: auto; align-items: center; gap: var(--space-1); }
+
 .record-header__title { min-width: 0; }
 .record-header__heading { display: inline; margin: 0; }
 .record-header__code { font-size: 0.9rem; white-space: nowrap; }
@@ -3894,6 +4235,74 @@ th:has(> .th-with-action > .th-sort) > .th-with-action {
 .btn-marked {
   border-color: var(--color-accent);
   box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+
+/* `FilteredList`: the list beside a side filter card when its own box has room (`data-mode="side"`), or under one toolbar
+   (`data-mode="bar"`). Every item that holds text has a floor of zero so long text never widens the list. */
+.filtered-list {
+  min-width: 0;
+}
+.filtered-list__side {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 15rem;
+  align-items: start;
+  gap: var(--space-5);
+}
+.filtered-list__main {
+  min-width: 0;
+}
+.filtered-list__toolbar {
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+}
+.filtered-list__find {
+  flex: 1 1 18rem;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-3);
+}
+.filtered-list__search {
+  flex: 1 1 12rem;
+  min-width: 0;
+  max-width: 22rem;
+}
+.filtered-list__controls {
+  flex: none;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-2);
+}
+.filtered-list__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.filter-chip {
+  cursor: pointer;
+  background: transparent;
+  max-width: 100%;
+  color: inherit;
+}
+.filtered-list__chips > li {
+  min-width: 0;
+  max-width: 100%;
+  display: flex;
+}
+
+/* `BadgeList`: the badges beside a name wrap onto further lines, each keeping its own shape. */
+.badge-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.badge-list__item {
+  flex: none;
+  max-width: 100%;
 }
 
 /* A closed collapsible bar that holds non-default content: an accent edge beside the "N changed" pill (text plus edge, never colour alone). */
@@ -4418,6 +4827,10 @@ th:has(> .th-with-action > .th-sort) > .th-with-action {
   min-height: 2.25rem;
 }
 
+.colour-choice.btn-sm {
+  min-height: 0;
+}
+
 .colour-choice__heading {
   font-size: 0.75rem;
   font-weight: 600;
@@ -4632,6 +5045,30 @@ th:has(> .th-with-action > .th-sort) > .th-with-action {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  min-width: 0;
+}
+.delivery-timeline-label__title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* A row's control has its own slot at the end of the label (a fixed 2.25rem column), so it does not follow the
+   badges' width from row to row. */
+.delivery-timeline-label--actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 2.25rem;
+  grid-template-areas: "title actions" "badges actions";
+  column-gap: var(--space-2);
+}
+.delivery-timeline-label--actions .delivery-timeline-label__title {
+  grid-area: title;
+}
+.delivery-timeline-label--actions .delivery-timeline-label__badges {
+  grid-area: badges;
+}
+.delivery-timeline-label__actions {
+  grid-area: actions;
+  align-self: center;
+  justify-self: end;
 }
 .delivery-timeline-track {
   position: relative;
@@ -4692,6 +5129,282 @@ th:has(> .th-with-action > .th-sort) > .th-with-action {
   left: 0;
   top: 0.15rem;
   font-size: 0.85rem;
+}
+
+/* `DeliveryCalendar` (components/DeliveryCalendar.tsx): month grids with the plan's bars over the days. A week is a grid of
+   seven day columns; each group of bars is a block that shares those columns through a subgrid, so an inner bar lines up
+   with the days beneath it. The rows are sized by the bars, never by their text (the text is clipped by `.cell-text`). */
+.delivery-calendar {
+  min-width: 0;
+  container-type: inline-size;
+}
+.dc-months {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+@container (min-width: 54rem) {
+  .delivery-calendar[data-span="quarter"] .dc-months {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (min-width: 30rem) {
+  .delivery-calendar[data-span="year"] .dc-months {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (min-width: 48rem) {
+  .delivery-calendar[data-span="year"] .dc-months {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (min-width: 72rem) {
+  .delivery-calendar[data-span="year"] .dc-months {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.dc-month {
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.dc-month-title {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  font-size: 0.95rem;
+  background: var(--color-surface-alt);
+}
+.dc-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  padding: var(--space-1) 0;
+  font-size: 0.75rem;
+  text-align: center;
+  color: var(--color-text-muted);
+}
+.dc-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  min-height: 3.5rem;
+  border-top: 1px solid var(--color-border);
+}
+.dc-day {
+  min-width: 0;
+  padding: 0.15rem 0.3rem;
+  border-left: 1px solid var(--color-border);
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+.dc-day:first-child {
+  border-left: none;
+}
+.dc-day[data-outside] {
+  background: var(--color-surface-alt);
+}
+.dc-day[data-today] .dc-day-number {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-danger);
+  color: var(--color-surface);
+  font-weight: 600;
+}
+.dc-day[data-active] {
+  background: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+}
+.dc-block {
+  display: grid;
+  grid-template-columns: subgrid;
+  row-gap: 2px;
+  min-width: 0;
+  margin: 0 2px 2px;
+  pointer-events: none;
+}
+.dc-bar-trigger {
+  display: block;
+  min-width: 0;
+  position: relative;
+  z-index: 1;
+  pointer-events: auto;
+}
+.dc-outer {
+  z-index: 0;
+  border: 1px solid color-mix(in srgb, var(--color-info) 65%, var(--color-surface));
+  background: color-mix(in srgb, var(--color-info) 20%, var(--color-surface));
+}
+.dc-outer[data-overdue],
+.dc-bar[data-overdue] {
+  box-shadow: inset 0 0 0 2px var(--color-danger);
+}
+.dc-outer-title {
+  display: flex;
+  align-items: center;
+  min-height: 1.35rem;
+  padding: 0 var(--space-2);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+.dc-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 1.35rem;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: 0;
+  font: inherit;
+  font-size: 0.8rem;
+  text-align: left;
+  background: var(--color-info);
+  color: var(--color-surface);
+}
+.dc-bar[data-kind="stage"] {
+  background: var(--color-accent);
+}
+.dc-bar[data-starts],
+.dc-outer[data-starts] {
+  border-top-left-radius: var(--radius-sm);
+  border-bottom-left-radius: var(--radius-sm);
+}
+.dc-bar[data-ends],
+.dc-outer[data-ends] {
+  border-top-right-radius: var(--radius-sm);
+  border-bottom-right-radius: var(--radius-sm);
+}
+button.dc-bar {
+  cursor: pointer;
+}
+button.dc-bar:focus-visible,
+.dc-bar:focus-visible,
+.dc-outer-title:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+.dc-bar[data-draggable] {
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.dc-bar[data-active] {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+  z-index: 2;
+}
+.dc-bar__text {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+}
+.dc-bar__text > .cell-text {
+  flex: 0 1 auto;
+}
+/* The edge handle is the few pixels inside each end of a bar, so two bars that meet are still told apart; it is enlarged and
+   lit while it is pointed at or held. */
+.dc-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: ew-resize;
+  touch-action: none;
+  background: color-mix(in srgb, var(--color-surface) 35%, transparent);
+  transition: width 80ms;
+}
+.dc-handle--start {
+  left: 0;
+  border-top-left-radius: var(--radius-sm);
+  border-bottom-left-radius: var(--radius-sm);
+}
+.dc-handle--end {
+  right: 0;
+  border-top-right-radius: var(--radius-sm);
+  border-bottom-right-radius: var(--radius-sm);
+}
+.dc-handle:hover,
+.dc-bar[data-dragging="start"] .dc-handle--start,
+.dc-bar[data-dragging="end"] .dc-handle--end {
+  width: 12px;
+  background: color-mix(in srgb, var(--color-surface) 70%, transparent);
+}
+.dc-bar[data-dragging] {
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--color-text) 35%, transparent);
+}
+.delivery-calendar[data-dragging] {
+  user-select: none;
+}
+.delivery-calendar[data-dragging="move"] * {
+  cursor: grabbing;
+}
+.delivery-calendar[data-dragging="start"] *,
+.delivery-calendar[data-dragging="end"] * {
+  cursor: ew-resize;
+}
+/* The legend lists a swatch beside each kind of bar; the swatches are the bars' own rules at a fixed size. */
+.dc-legend {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.85rem;
+}
+.dc-legend-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.dc-legend-key {
+  display: flex;
+  flex: none;
+  width: 3rem;
+  justify-content: center;
+}
+.dc-legend-swatch {
+  position: relative;
+  display: block;
+  flex: none;
+  box-sizing: border-box;
+  width: 3rem;
+  height: 1rem;
+  min-height: 0;
+  padding: 0;
+}
+.dc-legend-swatch .dc-handle {
+  width: 8px;
+}
+.dc-legend-today {
+  flex: none;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-danger);
+  color: var(--color-surface);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+/* A year shows each month small: the bars are thin and their names are in the tooltip and the accessible name. */
+.delivery-calendar[data-span="year"] .dc-bar,
+.delivery-calendar[data-span="year"] .dc-outer-title {
+  min-height: 0.7rem;
+  padding: 0;
+}
+.delivery-calendar[data-span="year"] .dc-bar__text {
+  display: none;
+}
+.delivery-calendar[data-span="year"] .dc-week {
+  min-height: 2.5rem;
+}
+.delivery-calendar[data-span="year"] .dc-day {
+  padding: 0.1rem 0.15rem;
+  font-size: 0.65rem;
 }
 
 /* `ProgressMeter`: a small bar with its value in words beside it. */

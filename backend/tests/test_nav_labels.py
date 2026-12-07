@@ -139,6 +139,7 @@ def test_changes_are_audited_with_keys_and_never_the_text(client, admin_token, o
     client.put(_org_url(org_id), json={"names": {"files": "Secretive documents name"}}, headers=headers)
     db = SessionLocal()
     try:
+        # query-order-ok: membership and substring checks
         events = db.scalars(select(AuditEvent).where(AuditEvent.entity_type == "nav_labels")).all()
         details = [e.detail for e in events if e.entity_id in (project["id"], org_id)]
         assert {"keys": ["actions"], "count": 1} in details and {"keys": ["files"], "count": 1} in details

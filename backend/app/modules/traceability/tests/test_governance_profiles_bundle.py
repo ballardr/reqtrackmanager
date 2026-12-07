@@ -49,6 +49,7 @@ def _profiles(org_id: str) -> dict[str, dict]:
     try:
         names = {p.id: p.name for p in db.scalars(select(Project).where(Project.organization_id == uuid_lib.UUID(org_id)))}
         out: dict[str, dict] = {}
+        # query-order-ok: fills a dict keyed by profile name
         for profile in db.scalars(select(GovernanceProfile).where(GovernanceProfile.organization_id == uuid_lib.UUID(org_id))):
             out[profile.name] = {
                 "mode": profile.mode, "target_kind": profile.target_kind, "description": profile.description,

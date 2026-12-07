@@ -29,13 +29,13 @@
  * A box the viewer cannot read shows its code only and offers no actions beyond removing it from the diagram.
  * Actions are icon buttons from the shared `SelectionActions` (the state machine card uses the same set).
  */
-import { ArrowLeft, ExternalLink, Merge, Pencil, X } from "lucide-react";
+import { ExternalLink, Merge, Pencil, X } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 
 import { ActivityNote } from "../../components/ActivityNote";
+import { BackLink } from "../../components/BackLink";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { DetailCard } from "../../components/DetailCard";
 import type { GraphCanvasSelection } from "../../components/GraphCanvas";
 import { returnFocusToCanvas } from "../../utils/canvasFocus";
 import { overlayIsOpen } from "../../utils/keyboardTargets";
@@ -62,6 +62,7 @@ import { ElementSelectionFields } from "./ElementSelectionFields";
 import { LineVertexFields } from "./LineVertexFields";
 import { PortList } from "./PortList";
 import { selectionAction, type SelectionAction } from "./selectionAction";
+import { SelectionCard, type SelectionComments } from "./SelectionCard";
 import { SelectionActions } from "./SelectionActions";
 import type {
   ArchitectureConnection, ArchitectureElement, ArchitectureSymbol, ConnectionFieldValues, ConnectionRef, ConnectionType, DiagramAnchor, LineRouteChange,
@@ -132,6 +133,8 @@ function stateMachineActions(
  * @param stateMachinesOf The state machine diagrams that describe an element (none for one the person cannot read).
  * @param onOpenMachine Opens a state machine diagram from this diagram (the page asks before leaving unsaved changes). One diagram is an icon
  *   action, several are entries of the overflow menu: the keyboard route to the badge on the box.
+ * @param canPeek Whether an element has something inside to preview (an inner diagram or a state machine diagram); absent, no preview action.
+ * @param onPeek Opens the preview panel for an element; the panel leaves this page and its unsaved changes as they are.
  * @param onDeleteElement Deletes the element from the model.
  * @param onAnchorChange Sets the attach point of one or both ends of a line (`null` makes an end automatic), or its vertices; the page decides whether that routes the line's pair of boxes or one connection.
  * @param onJoinLine Takes the own route of a connection away, so it is drawn with the line of its pair of boxes again.
@@ -148,15 +151,18 @@ function stateMachineActions(
  * @param onConnectBoundary Starts a connection between an inner element and the element outside a boundary box.
  * @param onSetRealises Sets the outer connections a connection realises (stored at once; may reject).
  * @param onComment Starts a comment on the selected box or line (the keyboard route to what a click in comment mode does); when absent no button is shown.
+ * @param comments The diagram's thread, shown on the card's Comments tab; absent, the card has no tabs.
  */
 export function DiagramSelectionPanel({
   projectId, selection, boxes, notes, edges, anchors, lineEnds, defaultShape, hidden, editable, onRemoveBox, onConnect, onOpenInside, onDeleteElement,
   onAnchorChange, onJoinLine, drawnEdgeIds, onNoteChange, onAddLeader, onSelectLeader, onSelectNote, onLeaderTarget, onLeaderChange, onRemoveLeader, onRemoveNote, elements, connectionTypes, elementEditor, elementTypes, domains, onSaveElement, onSaveConnection, focusNew, onFocused, chosenConnectionId, onChooseConnection, onEditConnection, onAddPort, onChangePort, onRemovePort, maxHeight,
-  boundaries, connectionsById, realisedBy, onRemoveBoundary, onConnectBoundary, onSetRealises, onComment, stateMachinesOf, onOpenMachine,
+  boundaries, connectionsById, realisedBy, onRemoveBoundary, onConnectBoundary, onSetRealises, onComment, comments, stateMachinesOf, onOpenMachine, canPeek, onPeek,
 }: {
   projectId: string;
   stateMachinesOf: (elementId: string) => readonly ModelStateMachine[];
   onOpenMachine: (machine: ModelStateMachine) => void;
+  canPeek?: (elementId: string) => boolean;
+  onPeek?: (elementId: string) => void;
   selection: GraphCanvasSelection | null;
   boxes: EditorBox[];
   notes: EditorNote[];
@@ -167,6 +173,7 @@ export function DiagramSelectionPanel({
   onConnectBoundary: (box: EditorBoundary, elementId: string) => void;
   onSetRealises: (connection: ArchitectureConnection, outerIds: string[]) => Promise<void>;
   onComment?: (target: { kind: "node" | "edge"; id: string }) => void;
+  comments?: SelectionComments;
   edges: DiagramViewEdge[];
   anchors: DiagramAnchor[];
   lineEnds: (edgeId: string) => LineEnds | null;
@@ -262,6 +269,7 @@ export function DiagramSelectionPanel({
           actions={[
             !box.locked && selectionAction.open("Open element", `${base}/elements/${box.elementId}`),
             !box.locked && { ...selectionAction.inside("Open inside as diagram", () => onOpenInside(box)), help: ARCHITECTURE_HELP.openInside },
+            !box.locked && canPeek?.(box.elementId) && { ...selectionAction.peek("Preview inside", () => onPeek?.(box.elementId)), help: ARCHITECTURE_HELP.peekInside },
             ...(box.locked ? [] : stateMachineActions(stateMachinesOf(box.elementId), onOpenMachine, formatCode.code)),
             onComment && !box.locked && selectionAction.comment(commentText.commentOnBox, () => onComment({ kind: "node", id: box.elementId })),
             editable && selectionAction.remove("Remove from diagram", () => onRemoveBox(box)),
@@ -464,8 +472,8 @@ export function DiagramSelectionPanel({
   }
 
   return (
-    <DetailCard
-      heading="Selection" title={title} maxHeight={maxHeight}
+    <SelectionCard
+      selection={selection} title={title} maxHeight={maxHeight} comments={comments}
       onKeyDown={(event) => {
         returnFocusToCanvas(event, selection);
         if (chosen && leavesChosenConnection(event)) { event.preventDefault(); chooseBack(); }
@@ -481,7 +489,7 @@ export function DiagramSelectionPanel({
           onCancel={() => setDeleting(null)}
         />
       )}
-    </DetailCard>
+    </SelectionCard>
   );
 }
 
@@ -521,9 +529,7 @@ function ChosenConnection({
   useEffect(() => { heading.current?.focus(); }, []);
   return (
     <div className="stack" role="group" aria-label="Chosen connection">
-      <div>
-        <button type="button" className="btn btn-sm" onClick={onBack}><ArrowLeft aria-hidden="true" /> Back to the {count} connections</button>
-      </div>
+      <div><BackLink onClick={onBack} label={`${count} connections`} /></div>
       <ItemRow actions={open}>
         <p ref={heading} tabIndex={-1} style={{ margin: 0 }}>
           <strong>{code}</strong>

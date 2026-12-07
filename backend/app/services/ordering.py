@@ -3,7 +3,7 @@ Module: services.ordering
 
 Shared reordering logic for any `sort_order`-ordered sibling group
 (components, categories and the org- and project-scoped definition tables),
-so every router reuses the same swap logic.
+so every router reuses the same swap logic. A group whose `sort_order` values repeat is renumbered before the swap.
 """
 
 from __future__ import annotations
@@ -41,13 +41,19 @@ def move_ordered(db: Session, model, scope_conditions: list, item_id: UUID, dire
     Raises:
         HTTPException: 404 if `item_id` isn't found among the scoped siblings.
     """
-    items = db.scalars(select(model).where(*scope_conditions).order_by(model.sort_order)).all()
+    items = db.scalars(select(model).where(*scope_conditions).order_by(model.sort_order, model.id)).all()
     idx = next((i for i, it in enumerate(items) if it.id == item_id), None)
     if idx is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Item not found.")
     swap_idx = idx - 1 if direction == "up" else idx + 1
+    if len({it.sort_order for it in items}) < len(items):
+        # Repeated values (left by earlier deletions) make a swap a no-op, so the group is numbered afresh first.
+        for position, it in enumerate(items):
+            it.sort_order = position
     if 0 <= swap_idx < len(items):
         items[idx].sort_order, items[swap_idx].sort_order = items[swap_idx].sort_order, items[idx].sort_order
+        db.commit()
+    elif db.dirty:
         db.commit()
     db.refresh(items[idx])
     return items[idx]

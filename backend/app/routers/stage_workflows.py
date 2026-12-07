@@ -128,7 +128,7 @@ def replace_org_workflow(
     organization_id: UUID, workflow_id: UUID, payload: WorkflowWrite,
     current_user: User = Depends(require_org_role(OrgRole.ORG_ADMIN)), db: Session = Depends(get_db),
 ):
-    """Replaces an organisation workflow's name and phases (see `services.stage_workflows.write_workflow`)."""
+    """Replaces an organisation workflow's name and statuses (see `services.stage_workflows.write_workflow`)."""
     workflow = _own(db, workflow_id, organization_id, None)
     _write(db, payload, organization_id=organization_id, project_id=None, actor=current_user, workflow=workflow)
     db.commit()

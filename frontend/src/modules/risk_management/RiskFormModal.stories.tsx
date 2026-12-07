@@ -7,10 +7,10 @@ import { buildRisk, buildRiskScheme, ORG_USERS, PROJECT_ID, RISK_TYPES } from ".
 import { RiskFormModal } from "./RiskFormModal";
 
 const ORG_GROUPS: OrgGroup[] = [
-  { id: "group-1", name: "Safety Board", member_user_ids: ["user-1", "user-2"], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
+  { manager_count: 0, id: "group-1", name: "Safety Board", member_user_ids: ["user-1", "user-2"], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
 ];
 const PROJECT_GROUPS: ProjectGroup[] = [
-  { id: "pgroup-1", name: "Release squad", roles: [], member_user_ids: ["user-2"], member_org_group_ids: [], member_source_project_ids: [] },
+  { manager_count: 0, id: "pgroup-1", name: "Release squad", roles: [], member_user_ids: ["user-2"], member_org_group_ids: [], member_source_project_ids: [] },
 ];
 
 /** The owner picker lists the organisation's and project's groups and searches users server-side. */

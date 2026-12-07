@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { deleteOrgOnCleanup, expectCurrentStep, installCleanupHook, loginAs, PASSWORD, promoteTo, selectOrgAdminGroup, openOrgGroupPanel, recordCodeText } from "../../e2e-workflows/helpers";
+import { deleteOrgOnCleanup, expectCurrentStep, installCleanupHook, loginAs, PASSWORD, promoteTo, selectOrgAdminGroup, openOrgGroupPage, recordCodeText, chooseDeleteOrgGroup } from "../../e2e-workflows/helpers";
 
 // Deletes this file's disposable orgs after each test (see deleteOrgOnCleanup).
 installCleanupHook();
@@ -113,8 +113,8 @@ test.describe("Decision Management: groups as owners and decision makers", () =>
     // --- Deleting the group is blocked while it owns the Decision; hand it to the admin instead.
     await page.goto(`/orgs/${org.id}/admin`);
     await selectOrgAdminGroup(page, "Groups");
-    const panel = await openOrgGroupPanel(page, groupName);
-    await panel.getByRole("button", { name: "Delete group" }).click();
+    const panel = await openOrgGroupPage(page, groupName);
+    await chooseDeleteOrgGroup(page, panel);
     await page.getByRole("dialog", { name: `Delete "${groupName}"?` }).getByRole("button", { name: "Delete group" }).click();
 
     const inUse = page.getByRole("dialog", { name: `Delete “${groupName}”?` });

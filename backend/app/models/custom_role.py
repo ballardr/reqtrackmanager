@@ -24,10 +24,11 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.lookup_cache import RequestCached
 from app.models.base import TimestampMixin, UUIDPKMixin
 
 
-class CustomRoleDefinition(UUIDPKMixin, TimestampMixin, Base):
+class CustomRoleDefinition(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """An organisation-defined role: a name plus a set of permission atoms
     (`CustomRolePermission`), grantable to a user or org group exactly like
     a fixed or module-contributed role.
@@ -71,7 +72,7 @@ class CustomRoleDefinition(UUIDPKMixin, TimestampMixin, Base):
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
 
 
-class CustomRolePermission(UUIDPKMixin, TimestampMixin, Base):
+class CustomRolePermission(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """One permission atom held by a `CustomRoleDefinition` — a row per
     atom, not a serialized set, so individual grants stay independently
     queryable/diffable (see module docstring).
@@ -104,7 +105,7 @@ class CustomRolePermission(UUIDPKMixin, TimestampMixin, Base):
     permission: Mapped[str] = mapped_column(String(200))
 
 
-class UserCustomRoleGrant(UUIDPKMixin, TimestampMixin, Base):
+class UserCustomRoleGrant(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """Grants a user a `CustomRoleDefinition`, direct-grant-only — the
     custom-role analogue of `app.models.module_role.UserModuleRole`, same
     shape.
@@ -153,7 +154,7 @@ class UserCustomRoleGrant(UUIDPKMixin, TimestampMixin, Base):
     granted_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
 
 
-class GroupCustomRoleGrant(UUIDPKMixin, TimestampMixin, Base):
+class GroupCustomRoleGrant(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """Grants a `CustomRoleDefinition` to every (transitive) member of an
     organisation group — the group-level counterpart to
     `UserCustomRoleGrant`, structurally `app.models.module_role.
@@ -197,7 +198,7 @@ class GroupCustomRoleGrant(UUIDPKMixin, TimestampMixin, Base):
     granted_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
 
 
-class ProjectGroupCustomRoleGrant(UUIDPKMixin, TimestampMixin, Base):
+class ProjectGroupCustomRoleGrant(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """Grants a project-scoped `CustomRoleDefinition` to every effective member of a project group; the
     project-group counterpart to `GroupCustomRoleGrant`.
 

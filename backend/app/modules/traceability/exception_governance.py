@@ -101,7 +101,7 @@ def _pending_reminders(db: Session) -> Sequence[ReviewReminder]:
                 TraceabilityException.review_due_notified_for.is_distinct_from(TraceabilityException.review_date),
                 TraceabilityException.review_overdue_notified_for.is_distinct_from(TraceabilityException.review_date),
             ),
-        )
+        ).order_by(TraceabilityException.review_date, TraceabilityException.unique_code, TraceabilityException.id)
     ).all()
     return [
         ReviewReminder(
@@ -117,7 +117,9 @@ def _pending_reminders(db: Session) -> Sequence[ReviewReminder]:
 def _mark_reminded(db: Session, marks: Sequence[ReminderMark], when: datetime) -> None:
     """`ReviewAdapter.mark_reminded`: stamps the date each reminder was sent for, so a new date re-arms it."""
     by_id = {m.artefact_id: m for m in marks}
-    for row in db.scalars(select(TraceabilityException).where(TraceabilityException.id.in_(list(by_id)))):
+    for row in db.scalars(  # query-order-ok: updates every row
+        select(TraceabilityException).where(TraceabilityException.id.in_(list(by_id)))
+    ):
         mark = by_id[row.id]
         if mark.overdue:
             row.review_overdue_notified_for = mark.due_on

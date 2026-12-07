@@ -103,10 +103,15 @@ def _scope_rows(db: Session, organization_id: uuid.UUID, project_id: uuid.UUID |
     def owned(model):
         return (model.project_id.is_(None) if project_id is None else model.project_id == project_id)
 
+    # query-order-ok: every row is updated and read through any()
     layouts = list(db.scalars(select(ReportLayout).where(ReportLayout.organization_id == organization_id, owned(ReportLayout))))
+    # query-order-ok: every row is updated and read through any()
     packs = list(db.scalars(select(ReportPack).where(ReportPack.organization_id == organization_id, owned(ReportPack))))
+    # query-order-ok: every row is updated and read through any()
     placements = list(db.scalars(select(ReportPlacement).where(ReportPlacement.organization_id == organization_id, owned(ReportPlacement))))
-    folders = list(db.scalars(select(ReportFolder).where(ReportFolder.organization_id == organization_id, owned(ReportFolder))))
+    folders = list(db.scalars(
+        select(ReportFolder).where(ReportFolder.organization_id == organization_id, owned(ReportFolder)).order_by(ReportFolder.path, ReportFolder.id)
+    ))
     return layouts, packs, placements, folders
 
 
@@ -118,7 +123,7 @@ def _visible_paths(db: Session, organization_id: uuid.UUID, project: Project | N
         paths += [r.folder for r in report_pack_scope.list_org_packs(db, organization_id)]
         paths += [r.folder for r in report_placements.resolve_for_organization(db, organization_id).values() if r.folder]
         paths += [f.path for f in db.scalars(select(ReportFolder).where(
-            ReportFolder.organization_id == organization_id, ReportFolder.project_id.is_(None)))]
+            ReportFolder.organization_id == organization_id, ReportFolder.project_id.is_(None)).order_by(ReportFolder.path, ReportFolder.id))]
         return paths
     paths += [s.layout.folder for s in report_layout_scope.resolve_project_layouts(db, project)]
     paths += [s.pack.folder for s in report_pack_scope.resolve_project_packs(db, project)]
@@ -126,7 +131,7 @@ def _visible_paths(db: Session, organization_id: uuid.UUID, project: Project | N
     chain = get_project_chain_ids(db, project.id)
     paths += [f.path for f in db.scalars(select(ReportFolder).where(
         ReportFolder.organization_id == organization_id,
-        (ReportFolder.project_id.is_(None)) | (ReportFolder.project_id.in_(chain))))]
+        (ReportFolder.project_id.is_(None)) | (ReportFolder.project_id.in_(chain))).order_by(ReportFolder.path, ReportFolder.id))]
     return paths
 
 

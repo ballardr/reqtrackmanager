@@ -276,6 +276,7 @@ def send_review_reminders(db: Session, today: date | None = None, now: datetime 
             title, body = _message(adapter, reminder, overdue)
             kind = adapter.overdue_notification_type if overdue and adapter.overdue_notification_type else adapter.notification_type
             entity_type, entity_id = reminder.entity or (artefact_type, str(reminder.artefact_id))
+            # query-order-ok: each recipient is notified independently
             for user in db.scalars(select(User).where(User.id.in_(recipient_ids))) if recipient_ids else ():
                 notifications.notify(
                     db, user, notification_type=kind, title=title, body=body, project_id=project_id,

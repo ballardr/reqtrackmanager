@@ -5,7 +5,8 @@ Model: an organisation owns **standards**; each standard has **versions** (`draf
 Read workflow (start here):
 1. `compliance_list_standards` (org) -> `compliance_get_standard_version` / `compliance_list_requirements` for the content.
 2. `compliance_get_project_status` for the project's overall position, then `compliance_list_non_compliant_requirements`, `compliance_list_pending_approvals`, `compliance_list_expiring_evidence`, `compliance_list_reviews_due` for what needs attention.
-3. `compliance_get_standard_version_diff` compares two versions; `compliance_list_requirement_mappings` shows cross-standard mappings.
+3. Identifiers: every tool that needs an id names the tool that lists it. `compliance_list_standard_versions`, `compliance_list_action_types`, `compliance_list_mapping_relationship_types`, `compliance_list_required_actions` and `compliance_list_standard_reviews` (organisation); `compliance_list_project_compliance`, `compliance_list_project_compliance_requirements`, `compliance_list_evidence`, `compliance_list_evidence_files`, `compliance_list_project_compliance_reviews` and `compliance_list_required_action_assessments` (project).
+4. `compliance_get_standard_version_diff` compares two versions; `compliance_list_requirement_mappings` shows cross-standard mappings.
 
 Write workflow, in order: assign (`compliance_assign_standard_to_project`, the project-level path; `compliance_admin_assign_standard_to_project` is the org-level admin path) -> set applicability (`compliance_update_requirement_applicability`) -> assess (`compliance_update_requirement_assessment` with a `justification`) -> attach evidence (`compliance_create_evidence`, optionally linking at creation, or `compliance_link_evidence_to_requirement`) -> `compliance_submit_requirement_for_approval`.
 

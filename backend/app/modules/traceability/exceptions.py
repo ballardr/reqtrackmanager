@@ -588,7 +588,9 @@ def _send(
 ) -> None:
     """Notifies each person who may read the record's type; the actor is never told."""
     code = qualify(project.code, exception.unique_code)
-    for user in db.scalars(select(User).where(User.id.in_(user_ids), User.is_active.is_(True))) if user_ids else ():
+    for user in db.scalars(  # query-order-ok: each recipient gets an independent notification
+        select(User).where(User.id.in_(user_ids), User.is_active.is_(True))
+    ) if user_ids else ():
         if not may_view_type(get_effective_permissions(db, user.id, project_id=project.id), exception.artefact_type):
             continue
         notifications.notify(

@@ -87,6 +87,7 @@ def _organizations_without_enablement_row(db: Session, module_key: str) -> list[
     has_row = select(OrganizationModuleEnablement.organization_id).where(
         OrganizationModuleEnablement.module_key == module_key
     )
+    # query-order-ok: each organisation is processed independently
     return list(db.scalars(select(Organization.id).where(Organization.id.not_in(has_row))))
 
 
@@ -145,7 +146,7 @@ def apply_server_defaults_to_organizations(
     keys = [module_key] if module_key else list(defaults)
     touched: set[uuid.UUID] = set()
     written = 0
-    for organization_id in db.scalars(select(Organization.id)):
+    for organization_id in db.scalars(select(Organization.id)):  # query-order-ok: each organisation is processed independently
         for key in keys:
             if not is_module_entitled(db, organization_id, key):
                 continue

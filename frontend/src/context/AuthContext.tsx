@@ -48,11 +48,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signup = useCallback(
-    async (email: string, password: string, displayName: string, inviteToken?: string): Promise<User | null> => {
+    async (
+      email: string, password: string, displayName: string, inviteToken?: string,
+      names?: { given_name: string; family_name: string },
+    ): Promise<User | null> => {
       const result = await api.post<{ access_token?: string; user?: User; confirmation_required?: boolean }>("/api/v1/auth/signup", {
         email,
         password,
         display_name: displayName,
+        given_name: names?.given_name || undefined,
+        family_name: names?.family_name || undefined,
         invite_token: inviteToken || undefined,
       });
       if (result.confirmation_required || !result.access_token || !result.user) return null;

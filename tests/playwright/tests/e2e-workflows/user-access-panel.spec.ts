@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { ensureExpanded, loginAs, ORG_NAMES, PERSONAS, PROJECT_NAMES, selectOrgAdminGroup } from "./helpers";
+import { ensureExpanded, expectFilterLayout, loginAs, ORG_NAMES, PERSONAS, PROJECT_NAMES, selectOrgAdminGroup, withFilters } from "./helpers";
 
 /**
  * Job to be done: an org admin can see what a single user has access to (which projects, which role(s) on each, and
@@ -19,25 +19,8 @@ test.describe("view a user's access", () => {
     await selectOrgAdminGroup(page, "Users");
     await ensureExpanded(page, "Organisation users");
 
-    await test.step("the filter panel renders as a full-width bar above the table, not a cramped sidebar (follow-up UX fix — the Users table's 6 columns crowded the old 240px side sidebar)", async () => {
-      const filterPanel = page.locator(".filter-panel-top");
-      const table = page.getByRole("table", { name: /users/i });
-      await expect(filterPanel).toBeVisible();
-      await expect(table).toBeVisible();
-      const panelBox = await filterPanel.boundingBox();
-      const tableBox = await table.boundingBox();
-      expect(panelBox).not.toBeNull();
-      expect(tableBox).not.toBeNull();
-      // Top layout: the panel sits above the table, not beside it — its
-      // bottom edge is at or above the table's top edge.
-      expect(panelBox!.y + panelBox!.height).toBeLessThanOrEqual(tableBox!.y + 1);
-      // Full width, not squeezed into a 240px `.side-grid` sidebar — the
-      // panel spans the width the table is laid out in. That is the table's
-      // scroll wrapper, not the table itself: a table with long emails (the
-      // shared database grows them) is wider than its wrapper and scrolls.
-      const wrapperBox = await table.locator("xpath=..").boundingBox();
-      expect(wrapperBox).not.toBeNull();
-      expect(panelBox!.width).toBeGreaterThanOrEqual(wrapperBox!.width - 1);
+    await test.step("the filters are a toolbar above the table in a narrow box and a side card beside it in a wide one, never a cramped sidebar", async () => {
+      await expectFilterLayout(page);
     });
 
     // The row's `ActionMenu` holds "View {name}'s access": open it through its kebab trigger (`${display name}'s
@@ -80,14 +63,16 @@ test.describe("org admin users table sorting", () => {
     // for a `kind: "invited"` row merged in ahead of them , which isn't part of that server-side sort.
     // Unchecking "Show invited" keeps this an apples-to-apples comparison
     // regardless of whether this org happens to have a pending invite.
-    await page.getByRole("checkbox", { name: "Show invited" }).uncheck();
+    await withFilters(page, () => page.getByRole("checkbox", { name: "Show invited" }).uncheck());
 
     const emailHeader = page.getByRole("button", { name: "Email" });
     const emailHeaderCell = page.locator("th", { has: emailHeader });
 
     async function visibleEmails(): Promise<string[]> {
-      return page.locator("table tbody tr").evaluateAll((rows) =>
-        rows.map((row) => row.querySelector("td")?.textContent?.trim() ?? "")
+      // The users table alone: the section holds other tables (the handle rule's preview). A record is one `tbody` of two
+      // lines, so the first line of each is its row.
+      return page.getByRole("table", { name: "Organisation users" }).locator("tbody > tr:first-child").evaluateAll((rows) =>
+        rows.map((row) => row.querySelectorAll("td")[1]?.textContent?.trim() ?? "")
       );
     }
 

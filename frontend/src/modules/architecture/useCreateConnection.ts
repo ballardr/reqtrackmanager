@@ -13,14 +13,14 @@ import { useCommitQuickLinks } from "../../hooks/useCommitQuickLinks";
 import { useCommitTags } from "../../hooks/useCommitTags";
 import { projectConnectionApi } from "./api";
 import type { ConnectionCreateExtras } from "./ConnectionFormModal";
-import type { ConnectionFieldValues } from "./types";
+import type { ArchitectureConnection, ConnectionFieldValues } from "./types";
 
 /**
  * @param projectId The project the connection is created in.
- * @param onCreated Called with the new connection's id once it and its links and tags exist.
+ * @param onCreated Called with the new connection's id, the values it was created with and the stored record, once it and its links and tags exist.
  * @returns `error` (the last refusal, or null), `clearError`, and `create`, which the form's `onSave` calls.
  */
-export function useCreateConnection(projectId: string, onCreated: (id: string) => void) {
+export function useCreateConnection(projectId: string, onCreated: (id: string, values: ConnectionFieldValues, created: ArchitectureConnection) => void) {
   const announceCreated = useCreatedToast(projectId, "architecture_connection");
   const commitQuickLinks = useCommitQuickLinks(projectId, "architecture_connection");
   const commitTags = useCommitTags(projectId, "architecture_connection");
@@ -32,7 +32,7 @@ export function useCreateConnection(projectId: string, onCreated: (id: string) =
       announceCreated("Connection", created);
       await commitQuickLinks(created.id, extras.quickLinks);
       await commitTags(created.id, extras.tags);
-      onCreated(created.id);
+      onCreated(created.id, values, created);
     } catch (err) {
       setError(toErrorMessage(err, "Could not create the connection."));
     }

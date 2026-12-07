@@ -20,6 +20,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+from app.lookup_cache import RequestCached
 from app.models.base import TimestampMixin, UUIDPKMixin, str_enum
 from app.models.principal import principal_check_constraint, principal_id_column, principal_type_column
 from app.modules.product_feedback.enums import (
@@ -267,7 +268,7 @@ class EnhancementRequestInformed(UUIDPKMixin, TimestampMixin, Base):
 
 
 
-class RequestChannelDefinition(UUIDPKMixin, TimestampMixin, Base):
+class RequestChannelDefinition(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """Organisation-scoped base list of the channels a requester can have asked through (Support ticket, Call,
     Email, ...). Shape as `ExternalSystemDefinition`."""
 
@@ -282,7 +283,7 @@ class RequestChannelDefinition(UUIDPKMixin, TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
-class ProjectRequestChannel(UUIDPKMixin, TimestampMixin, Base):
+class ProjectRequestChannel(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A project's own view onto the channel list; shape as `ProjectExternalSystem`."""
 
     __tablename__ = "project_request_channels"
@@ -333,7 +334,7 @@ class EnhancementRequestRequesterChannel(UUIDPKMixin, TimestampMixin, Base):
     set_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
 
 
-class ProjectFeedbackSettings(UUIDPKMixin, TimestampMixin, Base):
+class ProjectFeedbackSettings(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A project's Product Feedback settings (a row exists only once a project administrator has set one).
 
     Attributes:

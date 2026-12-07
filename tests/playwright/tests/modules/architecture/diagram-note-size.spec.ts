@@ -18,7 +18,7 @@ async function openDiagram(page: Page, label: string) {
     headers: adminHeaders, data: { name: `Alpha ${suffix}`, element_type_id: types[0].id, activate: true },
   });
   expect(created.ok(), await created.text()).toBeTruthy();
-  const made = await page.request.post(`${arch}/diagrams`, { headers: adminHeaders, data: { name: `Main ${suffix}`, activate: true, populate: true } });
+  const made = await page.request.post(`${arch}/diagrams`, { headers: adminHeaders, data: { name: `Main ${suffix}`, activate: true, populate: true, line_shape: "straight" } });
   expect(made.ok(), await made.text()).toBeTruthy();
   const diagram = await made.json();
   await page.goto(`/projects/${project.id}/modules/architecture/diagrams/${diagram.id}`);

@@ -54,6 +54,9 @@ def test_every_core_tool_is_named_in_skill_md(core_tools):
 def test_skill_md_names_no_removed_core_tool(core_tools):
     """A tool removed or renamed must not linger in SKILL.md."""
     known = {t["name"] for t in core_tools}
+    # Core tools declared through the backend manifest are generated into the module reference the skill ships.
+    reference = SERVER_DIR.parent / "backend" / "mcp_skill_reference" / "module-tools.md"
+    known |= set(re.findall(r"^#### `([a-z_]+)`", reference.read_text(), flags=re.M))
     text = SKILL_MD.read_text()
     # Backticked names starting with a core verb; module tools (`<module_key>_...`) and `get_artefact_link_graph` are exempt.
     candidates = set(re.findall(r"`((?:list|get|create|update|approve|decide|complete)_[a-z_]+)`", text))

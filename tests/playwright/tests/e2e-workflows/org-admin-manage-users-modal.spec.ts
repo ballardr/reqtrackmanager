@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { expectReasonTooltip, loginAs, ORG_NAMES, PERSONAS, PROJECT_NAMES, selectOrgAdminGroup } from "./helpers";
+import { expectFilterLayout, expectReasonTooltip, loginAs, ORG_NAMES, PERSONAS, PROJECT_NAMES, selectOrgAdminGroup, memberNameCell } from "./helpers";
 
 /**
  * Job to be done: an organisation administrator finds a project they hold no role in on the main project list
@@ -58,17 +58,8 @@ test.describe("org admin: Manage users from the project list", () => {
     const modal = page.getByRole("dialog", { name: `Manage users — ${projectName}` });
     await expect(modal).toBeVisible();
 
-    await test.step("the filter panel renders as a full-width bar above the table inside the modal, not a cramped sidebar (follow-up UX fix)", async () => {
-      const filterPanel = modal.locator(".filter-panel-top");
-      const table = modal.getByRole("table");
-      await expect(filterPanel).toBeVisible();
-      await expect(table).toBeVisible();
-      const panelBox = await filterPanel.boundingBox();
-      const tableBox = await table.boundingBox();
-      expect(panelBox).not.toBeNull();
-      expect(tableBox).not.toBeNull();
-      expect(panelBox!.y + panelBox!.height).toBeLessThanOrEqual(tableBox!.y + 1);
-      expect(panelBox!.width).toBeGreaterThanOrEqual(tableBox!.width - 1);
+    await test.step("the filters are a toolbar above the table inside the dialog, not a cramped sidebar", async () => {
+      await expectFilterLayout(modal, "bar");
     });
 
     await test.step("shows the manager as a direct manager, disabled as the only manager source (C-U-08)", async () => {
@@ -97,7 +88,7 @@ test.describe("org admin: Manage users from the project list", () => {
       // Picking a match only stages it — nothing is granted, and both
       // modals stay open, until the commit button is pressed.
       await expect(addMemberModal.getByText(`${PERSONAS.orgAdminGamma.name} (${PERSONAS.orgAdminGamma.email})`)).toBeVisible();
-      await expect(modal.getByRole("cell", { name: PERSONAS.orgAdminGamma.name, exact: true })).toHaveCount(0);
+      await expect(memberNameCell(modal, PERSONAS.orgAdminGamma.name)).toHaveCount(0);
 
       await addMemberModal.getByRole("button", { name: "Add 1 member" }).click();
       // Committing (with no other staged entries pending) closes only the
@@ -108,7 +99,7 @@ test.describe("org admin: Manage users from the project list", () => {
       // match the same row's Role cell, whose `MultiSelectDropdown`
       // trigger button's own accessible name ("<name>'s roles") contains
       // this name as a substring.
-      await expect(modal.getByRole("cell", { name: PERSONAS.orgAdminGamma.name, exact: true })).toBeVisible();
+      await expect(memberNameCell(modal, PERSONAS.orgAdminGamma.name)).toBeVisible();
     });
 
     await test.step("a person's only role cannot be cleared; with another granted, toggling the direct role off calls DELETE .../roles", async () => {

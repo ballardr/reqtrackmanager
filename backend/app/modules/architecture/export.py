@@ -434,6 +434,7 @@ def _collections_json(db: Session, owner_filter: Any, codes_of: Any) -> list[dic
     collections = list(db.scalars(select(ArchitectureCollection).where(owner_filter).order_by(ArchitectureCollection.name)))
     members: dict[UUID, list[str]] = {}
     if collections:
+        # query-order-ok: member codes are sorted when the collection is written
         for collection_id, element_id in db.execute(
             select(ArchitectureCollectionMember.collection_id, ArchitectureCollectionMember.element_id)
             .where(ArchitectureCollectionMember.collection_id.in_([c.id for c in collections]))
@@ -901,6 +902,7 @@ def _diagrams_json(
     ))
     members = list(db.scalars(
         select(ArchitectureDiagramToggleMember).where(ArchitectureDiagramToggleMember.toggle_id.in_([t.id for t in toggles]))
+        .order_by(ArchitectureDiagramToggleMember.created_at, ArchitectureDiagramToggleMember.id)
     )) if toggles else []
     wanted = (
         {b.element_id for b in boxes} | {d.scope_element_id for d in rows if d.scope_element_id}

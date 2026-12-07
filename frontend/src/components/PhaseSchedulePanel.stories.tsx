@@ -82,7 +82,7 @@ export const EditingAPhaseSavesItsRange: Story = {
     spyOn(api, "put").mockResolvedValue({});
   },
   play: async ({ canvasElement }) => {
-    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Schedule phase Review" }));
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Schedule status Review" }));
     const dialog = within(await within(document.body).findByRole("dialog"));
     await userEvent.type(dialog.getByLabelText("Expected start"), "2026-12-01");
     await userEvent.type(dialog.getByLabelText("Expected end"), "2026-12-10");
@@ -102,7 +102,7 @@ export const ComponentScopeSchedulesTheTrack: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.selectOptions(await canvas.findByRole("combobox", { name: /Schedule of/ }), "component-1");
-    await userEvent.click(canvas.getByRole("button", { name: "Schedule phase Scoping" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Schedule status Scoping" }));
     const dialog = within(await within(document.body).findByRole("dialog"));
     await userEvent.type(dialog.getByLabelText("Expected end"), "2026-12-10");
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));

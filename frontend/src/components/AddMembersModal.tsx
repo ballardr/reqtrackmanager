@@ -9,19 +9,25 @@
  *
  * With `projectGroups`, a group name also matches, but selecting one names a destination, not a person:
  * `onSelectProjectGroup` is called and the caller re-renders this component roleless (`showRole={false}`).
+ *
+ * With `groupsHref`, a search that matches nothing points to where a project group is created.
+ *
+ * A staged group that will receive a role and has managers carries `ManagedGroupNotice`, since whoever its managers add
+ * receives that role.
  */
 import { useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 
 import type { OrgGroup, OrgUser, ProjectGroup, ProjectRole } from "../api/types";
-import { PROJECT_ROLE_LABEL } from "../api/types";
+import { PROJECT_ROLE_LABEL, PROJECT_ROLE_ORDER } from "../api/types";
 import { useStrings } from "../context/TerminologyContext";
 import { Modal } from "./Modal";
+import { ManagedGroupNotice } from "./ManagedGroupNotice";
 import { UserAutocomplete } from "./UserAutocomplete";
 import { FormActions } from "./FormActions";
 import { InlineSelect } from "./LabeledSelect";
 
 /** The roles a staged member may be given, in the order the role select lists them. */
-const STAGED_ROLES: ProjectRole[] = ["project_manager", "project_administrator", "stakeholder", "member"];
 
 export type StagedMemberKind = "user" | "group" | "external";
 
@@ -58,6 +64,7 @@ export function AddMembersModal({
   onCommitted,
   onSelectProjectGroup,
   onBack,
+  groupsHref,
 }: {
   title: string;
   onClose: () => void;
@@ -98,6 +105,9 @@ export function AddMembersModal({
   /** Shows a "Back" button beside Cancel/commit, calling this instead of `onClose`: for a caller that re-renders
    * this component in a second configuration and wants a way back to the first. Omit for a single-step modal. */
   onBack?: () => void;
+  /** Where project groups are created. When set, a search that matches nothing says a group is created there first, with a
+   * link that closes this dialog. Omit where the picker has no project groups. */
+  groupsHref?: string;
 }) {
   const strings = useStrings();
   const [staged, setStaged] = useState<StagedMember[]>([]);
@@ -179,6 +189,12 @@ export function AddMembersModal({
             }
             projectGroups={projectGroups}
             onSelectProjectGroup={onSelectProjectGroup}
+            noMatchHint={groupsHref && (
+              <>
+                {strings.admin.addMembersNoMatch} {strings.admin.addMembersGroupsHint}{" "}
+                <Link to={groupsHref} onClick={onClose}>{strings.admin.addMembersGroupsLink}</Link>.
+              </>
+            )}
             organizationId={organizationId}
             projectId={projectId}
             onSelectExternal={
@@ -209,7 +225,7 @@ export function AddMembersModal({
                         placeholder={null}
                         onChange={(role) => setRole(entry.key, role)}
                         disabled={state.status === "pending"}
-                        options={STAGED_ROLES.map((role) => ({ value: role, label: PROJECT_ROLE_LABEL[role] }))}
+                        options={PROJECT_ROLE_ORDER.map((role) => ({ value: role, label: PROJECT_ROLE_LABEL[role] }))}
                       />
                     )}
                     <button
@@ -222,6 +238,9 @@ export function AddMembersModal({
                       {strings.common.remove}
                     </button>
                   </div>
+                  {showRole && entry.kind === "group" && (
+                    <ManagedGroupNotice count={groups?.find((g) => g.id === entry.id)?.manager_count ?? 0} />
+                  )}
                   {state.status === "error" && (
                     <div style={{ color: "var(--color-danger)", fontSize: "0.8rem" }}>{state.error}</div>
                   )}

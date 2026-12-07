@@ -34,6 +34,8 @@ const CARET_INSET_PX = 14;
  *
  * - `fit` sizes the panel to its content instead of the fixed 280px (up to the viewport width less a margin,
  *   `.popover-bubble`'s `max-width`), for a menu whose longest label would clip.
+ * - `align="start"` puts the panel's left edge on the anchor's (growing to the right), for an anchor at the start of a row
+ *   whose panel is wide; the default puts the right edges level (growing to the left), for an anchor at the end of a row.
  * - `placement="side"` opens to the right of the anchor with top edges level, for a small (+) button whose panel
  *   should not cover its field; it opens below when the width does not fit.
  * - `menu` gives the look of an action menu (`ActionMenuList`): tighter padding, soft shadow and a caret pointing at
@@ -45,6 +47,9 @@ const CARET_INSET_PX = 14;
  * - `flush` removes the padding and hides overflow: the content is a fixed header above one `ScrollRegion` that
  *   meets the panel's border and corners and shrinks and scrolls when room is short. Without `flush` a capped panel
  *   scrolls as a whole, as a `ScrollRegion`.
+ * - `steady` is for content that changes under the pointer (a menu that opens its groups on hover): while only the
+ *   content changes, the panel stays on the side of the anchor it opened on, scrolling inside when that room is too
+ *   short, and never narrows. A window resize or an ancestor scroll places it afresh.
  */
 export function Popover({
   anchorRef,
@@ -54,8 +59,10 @@ export function Popover({
   matchAnchor = false,
   maxWidth,
   placement = "below",
+  align = "end",
   menu = false,
   flush = false,
+  steady = false,
   children,
 }: {
   anchorRef: RefObject<HTMLElement | null>;
@@ -65,14 +72,25 @@ export function Popover({
   matchAnchor?: boolean;
   maxWidth?: number;
   placement?: "below" | "side";
+  align?: "start" | "end";
   menu?: boolean;
   flush?: boolean;
+  steady?: boolean;
   children: ReactNode;
 }) {
   const bubbleRef = useRef<HTMLDivElement>(null);
   useDialogA11y(bubbleRef, onClose);
 
   useLayoutEffect(() => {
+    // What a `steady` panel keeps between measurements of the same placement.
+    let heldBelow: boolean | undefined;
+    let widest = 0;
+    function placeAfresh() {
+      heldBelow = undefined;
+      widest = 0;
+      if (steady && bubbleRef.current) bubbleRef.current.style.minWidth = "";
+      measure();
+    }
     function measure() {
       const anchor = anchorRef.current;
       const bubble = bubbleRef.current;
@@ -86,7 +104,7 @@ export function Popover({
       if (matchAnchor) bubble.style.width = `${Math.max(MATCH_ANCHOR_MIN_WIDTH_PX, Math.min(anchorRect.width, maxWidth ?? Infinity))}px`;
       const bubbleRect = bubble.getBoundingClientRect();
 
-      let left = matchAnchor ? anchorRect.left : anchorRect.right - bubbleRect.width;
+      let left = matchAnchor || align === "start" ? anchorRect.left : anchorRect.right - bubbleRect.width;
       left = Math.max(VIEWPORT_MARGIN_PX, Math.min(left, window.innerWidth - bubbleRect.width - VIEWPORT_MARGIN_PX));
 
       // `side`: to the right of the anchor, top edges level, when the whole width fits there; otherwise it
@@ -99,7 +117,12 @@ export function Popover({
       const spaceBelow = window.innerHeight - anchorRect.bottom - VERTICAL_GAP_PX - VIEWPORT_MARGIN_PX;
       const spaceAbove = anchorRect.top - VERTICAL_GAP_PX - VIEWPORT_MARGIN_PX;
       const usableBelow = matchAnchor && spaceBelow >= Math.min(bubbleRect.height, MATCH_ANCHOR_USABLE_ROOM_PX);
-      const below = bubbleRect.height <= spaceBelow || spaceBelow >= spaceAbove || usableBelow;
+      const below = heldBelow ?? (bubbleRect.height <= spaceBelow || spaceBelow >= spaceAbove || usableBelow);
+      if (steady) {
+        heldBelow = below;
+        widest = Math.max(widest, bubbleRect.width);
+        bubble.style.minWidth = `${widest}px`;
+      }
       const room = Math.max(0, beside ? window.innerHeight - 2 * VIEWPORT_MARGIN_PX : below ? spaceBelow : spaceAbove);
       const height = Math.min(bubbleRect.height, room);
       if (bubbleRect.height > room) {
@@ -127,25 +150,36 @@ export function Popover({
       }
       bubble.style.visibility = "visible";
     }
-    measure();
+    placeAfresh();
     // The bubble is `position: fixed`, so it must follow its anchor when any ancestor scrolls (the page
     // scrolls inside a container, not the window) and when its own content changes size.
-    const observer = new ResizeObserver(measure);
-    if (bubbleRef.current) observer.observe(bubbleRef.current);
-    window.addEventListener("resize", measure);
+    // A content change is measured on the next frame, and the panel is first observed on the next frame: measuring
+    // resizes it, and a popover opened by another observer's measurement would otherwise be observed during that pass.
+    // The browser reports either as a resize loop.
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    });
+    const observing = requestAnimationFrame(() => {
+      if (bubbleRef.current) observer.observe(bubbleRef.current);
+    });
+    window.addEventListener("resize", placeAfresh);
     // Scrolling the popover's own content (wheel, or focus moving to an entry below the fold) must not
     // re-measure: the anchor has not moved, and re-measuring would undo the scroll.
     const onScroll = (e: Event) => {
       if (e.target instanceof Node && bubbleRef.current?.contains(e.target)) return;
-      measure();
+      placeAfresh();
     };
     window.addEventListener("scroll", onScroll, true);
     return () => {
+      cancelAnimationFrame(observing);
+      cancelAnimationFrame(frame);
       observer.disconnect();
-      window.removeEventListener("resize", measure);
+      window.removeEventListener("resize", placeAfresh);
       window.removeEventListener("scroll", onScroll, true);
     };
-  }, [anchorRef, matchAnchor, maxWidth, placement, menu, flush]);
+  }, [anchorRef, matchAnchor, maxWidth, placement, align, menu, flush, steady]);
 
   useEffect(() => {
     // Capture-phase `pointerdown`: React Flow's pane and nodes (d3-zoom, d3-drag) stop `mousedown` before it bubbles

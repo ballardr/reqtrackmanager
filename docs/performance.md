@@ -372,6 +372,145 @@ flowchart LR
     M --> P["modules, rights, chain,<br/>policy, once"]
 ```
 
+## Write paths: creating records and moving them through their states (Docker Desktop on a developer Mac, 2026-12-05 and 06)
+
+"Before" is commit 9661376c; "after" is the change made on it. Perf runs use two workers and a 6 GiB cap, with the
+`write_steps` and `edit` scenarios ([perf/README.md](../perf/README.md)), three repeats at T2 and two at T3. Single-process
+figures call the application inside the test client, 16 records a type, with lookup reuse off and on in the same code.
+Statement counts are exact; latencies are indicative.
+
+```mermaid
+flowchart LR
+    C["Client<br/>one call per step"] --> R["Write request"]
+    R --> L["Lookups: roles, modules,<br/>lifecycle, vocabularies<br/>(read once, F35)"]
+    R --> W["Record, version, audit,<br/>notification rows"]
+    W --> K["Commit"]
+    K --> A["Response"]
+    A --> M["Notification email<br/>(background, F36)"]
+```
+
+### Where the time went
+
+| Cause | Measured |
+|-------|----------|
+| The same lookup rows read many times in one request (F35) | One decision approval ran 120 statements and read its project row 34 times |
+| Time split | Application time (building and mapping statements) is about the same as database time: for a decision approval 68 ms against 75 ms |
+| Notification email sent inside the request, before the commit (F36) | A change request submission notifying five people: 312 ms with a working relay, 2.3 s with a slow one, 300 s with an unreachable one, with the request's row locks held |
+| The seed's client: a new HTTP client for every call (F37) | A health request 13.7 ms, against 4.7 ms on a reused client (from inside the backend container) |
+| Several calls per decision | Create, tag, propose, submit and approve are five requests, each authenticating and authorising again (O26) |
+
+Single-process medians, lookup reuse off then on:
+
+| Step | Statements | Database ms | Application ms | Wall ms |
+|------|------------|-------------|----------------|---------|
+| Decision create | 32 to 31 | 22.5 to 21.8 | 30.2 to 30.5 | 52.7 to 52.1 |
+| Decision tags | 58 to 43 | 39.7 to 30.1 | 42.9 to 37.3 | 82.6 to 67.0 |
+| Decision propose | 54 to 36 | 34.1 to 25.4 | 36.2 to 34.2 | 70.2 to 59.7 |
+| Decision submit for review | 54 to 36 | 34.7 to 25.2 | 36.6 to 34.5 | 71.1 to 60.1 |
+| Decision approve | 120 to 65 | 74.6 to 45.2 | 67.6 to 58.3 | 142.8 to 103.6 |
+| Requirement create | 43 to 36 | 31.4 to 26.3 | 38.0 to 32.8 | 69.4 to 59.1 |
+| Requirement tags | 52 to 38 | 36.6 to 27.6 | 41.2 to 35.1 | 77.3 to 62.8 |
+
+Where a request repeats nothing, keeping and checking the lookups costs 0.3 to 1.8 ms (1 to 5%).
+
+### Under load (T2 and T3)
+
+Statements per request at T2 (T3 is within one statement), and p50 in ms, before to after. No request failed in either run.
+
+| Step | Statements | T2, 1 user | T3, 1 user | T2, 4 users | T3, 4 users |
+|------|------------|------------|------------|-------------|-------------|
+| Decision create | 32 to 31 | 52 to 53 | 52 to 53 | 81 to 91 | 83 to 114 |
+| Decision tags | 56 to 41 | 78 to 66 | 75 to 66 | 130 to 110 | 125 to 135 |
+| Decision propose | 54 to 36 | 64 to 56 | 62 to 54 | 120 to 92 | 104 to 120 |
+| Decision submit for review | 54 to 36 | 63 to 57 | 62 to 56 | 130 to 91 | 102 to 114 |
+| Decision approve | 120 to 65 | 120 to 97 | 120 to 96 | 250 to 150 | 190 to 170 |
+| Requirement create | 43 to 36 | 76 to 63 | 73 to 66 | 130 to 110 | 140 to 120 |
+| Requirement edit | 44 to 37 | 66 to 59 | 65 to 60 | 110 to 95 | 125 to 115 |
+| Requirement approve | 114 to 64 | 120 to 88 | 120 to 91 | 200 to 150 | 190 to 175 |
+| Requirement complete | 21 to 21 | 31 to 33 | 32 to 33 | 49 to 54 | 51 to 60 |
+| Requirement comment | 24 to 24 | 43 to 45 | 43 to 44 | 74 to 72 | 105 to 84 |
+| Change request create | 39 to 33 | 65 to 54 | 64 to 54 | 95 to 86 | 110 to 102 |
+| Change request submit | 93 to 61 | 120 to 95 | 120 to 94 | 210 to 150 | 195 to 190 |
+| Change request decide | 198 to 102 | 210 to 140 | 200 to 140 | 420 to 230 | 325 to 285 |
+
+With one user, every step that repeats lookups is 9 to 33% faster at both tiers, and the steps with nothing to reuse move
+by 2 to 6% (1 to 2 ms). With four users at T2 the same steps gain up to 45%. **At T3 with four users the result is mixed**
+(-27% to +37% over two repeats, in both directions on steps with fewer statements), so no latency claim is made there (O27).
+
+### Notification email
+
+A change request submission notifying five people, median wall time:
+
+| Mail relay | Before | After |
+|------------|--------|-------|
+| Working (local catcher) | 312 ms | 117 ms |
+| Slow (0.2 s greeting and 0.2 s acceptance) | 2.3 s | 94 ms |
+| Refusing the connection | 178 ms | 98 ms |
+| Unreachable | 300 s | 115 ms |
+| Delivery disabled | 143 ms | 98 ms |
+
+### Every record type
+
+Statements, then wall ms (single process, 8 records each way), lookup reuse off to on. Import is per created row.
+
+| Type | Create | Tags | A state or edit step | Import, per row |
+|------|--------|------|----------------------|-----------------|
+| architecture_connection | 93 to 67; 125 to 102 | 60 to 44; 90 to 73 | status: 102 to 63; 127 to 95 | 38 to 20; 46 to 25 |
+| architecture_diagram | 79 to 55; 106 to 82 | 60 to 44; 86 to 71 | status: 100 to 61; 125 to 90 | - |
+| architecture_element | 99 to 71; 133 to 104 | 62 to 45; 87 to 70 | status: 105 to 66; 130 to 98 | 31 to 13; 34 to 16 |
+| architecture_state | - | 63 to 46; 92 to 73 | - | - |
+| architecture_state_machine_diagram | 77 to 53; 104 to 80 | 62 to 45; 88 to 74 | status: 101 to 62; 126 to 93 | - |
+| change_request | 40 to 33; 68 to 55 | 53 to 39; 78 to 68 | decide: 177 to 91; 205 to 136 | - |
+| compliance_evidence | 29 to 28; 50 to 49 | 57 to 42; 82 to 66 | revalidate: 24 to 23; 43 to 45 | 20 to 10; 23 to 12 |
+| decision | 32 to 31; 54 to 53 | 58 to 43; 82 to 68 | approve: 121 to 66; 142 to 104 | 22 to 10; 27 to 13 |
+| engagement | 44 to 36; 70 to 60 | 57 to 42; 85 to 67 | - | 22 to 12; 25 to 15 |
+| enhancement_request | 124 to 98; 155 to 139 | 60 to 44; 87 to 73 | transition: 133 to 93; 172 to 132 | 59 to 23; 65 to 30 |
+| future_state | 34 to 32; 54 to 54 | 60 to 44; 87 to 69 | approve: 115 to 62; 134 to 94 | 21 to 11; 22 to 13 |
+| guiding_principle | 34 to 32; 55 to 54 | 60 to 44; 84 to 69 | approve: 115 to 62; 134 to 91 | 21 to 11; 23 to 13 |
+| open_question | 32 to 30; 53 to 50 | 60 to 44; 84 to 70 | investigate: 63 to 37; 85 to 61 | 20 to 10; 22 to 11 |
+| pain_point | 45 to 35; 71 to 57 | 61 to 45; 87 to 73 | accept: 112 to 50; 133 to 80 | 24 to 12; 29 to 14 |
+| persona | 47 to 38; 74 to 61 | 63 to 46; 89 to 74 | activate: 73 to 49; 98 to 74 | 22 to 11; 27 to 14 |
+| requirement | 69 to 58; 98 to 87 | 53 to 39; 80 to 64 | approve: 114 to 64; 146 to 94 | 42 to 24; 47 to 30 |
+| requirement_action | 33 to 26; 55 to 47 | 52 to 38; 76 to 63 | update: 28 to 21; 54 to 43 | 20 to 11; 23 to 12 |
+| research_finding | 46 to 36; 69 to 58 | 58 to 43; 79 to 68 | - | 27 to 14; 29 to 16 |
+| risk | 79 to 62; 100 to 93 | 61 to 45; 89 to 74 | transition: 117 to 78; 150 to 111 | 22 to 12; 48 to 15 |
+| stakeholder | 50 to 41; 73 to 63 | 63 to 46; 86 to 73 | activate: 72 to 48; 96 to 74 | - |
+| stakeholder_group | 45 to 36; 73 to 61 | 58 to 42; 82 to 67 | - | 22 to 12; 25 to 14 |
+| stakeholder_need | 41 to 32; 68 to 56 | 60 to 44; 84 to 68 | activate: 68 to 44; 90 to 67 | 21 to 11; 24 to 13 |
+| strategy | 34 to 32; 55 to 54 | 60 to 44; 84 to 71 | approve: 115 to 62; 135 to 92 | 21 to 11; 24 to 13 |
+| traceability_exception | 228 to 84; 263 to 124 | 63 to 46; 86 to 69 | approve: 310 to 113; 355 to 167 | 104 to 12; 108 to 17 |
+| compliance_requirement | 15 to 15; 28 to 29 | - | - | - |
+| compliance_required_action_assessment | - | - | update and complete: 24 to 23 statements | - |
+| project_compliance_requirement | - | - | assessment update: 62 to 45; 82 to 71 | - |
+
+On every linkable type, adding a link falls from 58-69 to 43-51 statements and 85-103 to 69-84 ms. Adding a comment is
+unchanged on most types (23 to 31 statements) and falls from 50-60 to 37-39 on architecture types and traceability
+exceptions.
+
+| Left unchanged | Reason |
+|----------------|--------|
+| Create of a decision, strategy, future state, guiding principle, open question and compliance evidence; compliance requirement and compliance required action (17 to 17 statements) | Each lookup is already read once: what remains is the record's own rows, its number, and the audit event |
+| Requirement complete, compliance evidence revalidation, most comments | Single reads, nothing repeated |
+| No create figure: architecture state | A state is drawn in its diagram's editor and has no create endpoint of its own |
+| No import figure: diagrams, states, change requests | Not importable |
+| No import figure: stakeholder | The export omits the personal-data name column, so its own file cannot create a record |
+
+### Memory
+
+Each write request keeps at most `LOOKUP_CACHE_MAX_ENTRIES` results (128) holding at most `LOOKUP_CACHE_MAX_ROWS` rows
+(500), released when its transaction ends; `0` entries switches reuse off. A decision approval keeps at most 33 results of
+13 rows, about 160 KB; 128 single-row results are about 0.65 MB; the ceiling is about 1.5 MB a request, or about 23 MB a
+worker with 15 requests in flight. Peak private memory per worker in the write runs was not higher after (T2 566 to
+546 MiB, T3 558 to 540 MiB).
+
+### Demonstration seed
+
+| Run of `seed_demo_data.py` on the local stack | Time |
+|-----------------------------------------------|------|
+| Before | 709 s |
+| After, everything | 462 s (-35%) |
+| After, `--for-testing` (what the browser tests and documentation screenshots use) | 79 s (-89%) |
+
 ## Closed
 
 | # | Symptom | Cause | Fix | Before to after (T2, 1,000 requirements) | Guard |
@@ -410,6 +549,9 @@ flowchart LR
 | F32 | The performance dataset could not be generated, and a nested tier of 1,000 requirements a project failed on a duplicate link | The generator acts as people it creates, who must change their password; cross-level links were drawn with no duplicate check | The perf stack turns the forced change off; links are deduplicated; a scenario whose setup fails stops the run | Generates at every tier | `test_perf_runner.py`, `test_perf_dataset.py` |
 | F33 | A widened matrix built one matrix per project, each resolving every related project and expanding records the others had reached | One naming scope and walk per project | The walks share the request project's naming scope; a record whose expansion cannot differ between walks is expanded once | 58 s to 48 s at 31 x 1,000; outputs identical | `test_traceability_cross_project.py`, `test_traceability_matrices.py` |
 | F34 | The record status table loaded every record of the type: 2.8 s at 5,000 requirements, 21 s and about 11 MB across 31 projects | No paging; the browser filtered and sorted | The server filters, orders and pages; a page by code judges only its own records | First page 0.39 s at 5,000; 1.9 s across 31 x 1,000 | `test_traceability_status.py`, `RecordStatusView.stories.tsx` |
+| F35 | A write request read the same configuration, membership and module rows again and again: a decision approval ran 120 statements and read its project row 34 times; a requirement approval 114, a change request decision 198, a traceability exception approval 310 | Each check of a write step (permission, module state, lifecycle, approval policy, terminology, vocabulary) looked its rows up for itself, and only read requests had a request cache | Write requests keep the results of lookups of tables marked `RequestCached` and the answers of `lookup_memo` functions, dropped by any write that reaches those tables, by a guarding lock and at the end of the transaction; bounded in entries and rows ([solution-architecture](solution-architecture.md), "Write requests: reused lookups and work after the commit") | Statements: decision approval 120 to 65, requirement approval 114 to 64, change request decision 198 to 102, traceability exception approval 310 to 113, import per row down 40 to 55% on most types | `test_write_ceilings.py` (every probed type's create, tags and state moves held to its declared statement ceiling; all 24 types fail it with reuse off) and `test_lookup_cache.py` (reuse, every invalidation, cascades and triggers against the database, limits, and the decision write steps with the same audit events) |
+| F36 | A request that notified people waited for the mail relay: 312 ms to 2.3 s with five recipients, and 300 s with an unreachable one, holding its transaction and locks open | `notify` sent each message inside the request, before the commit | The email is queued on the transaction, released by its commit and sent on a background thread after the response; nothing is queued where delivery is disabled | 312 ms, 2.3 s and 300 s to 117, 94 and 115 ms | `test_after_commit.py` |
+| F37 | The demonstration seed took 709 s on the local stack, and screenshot and browser-test runs paid all of it | A new HTTP client (TLS context and connection) for each of about 6,000 calls, and data no test or screenshot reads | The seed scripts share one client (`seed_http.web`); `--for-testing` leaves out the project of this product's own records, the further example templates, the sample notifications and the service users | 709 s to 462 s, and 79 s with `--for-testing` | `test_demo_setup.py`, `test_seed_*` run the scripts; the CI end-to-end shards seed with `--for-testing` |
 
 ## What has and has not been measured
 
@@ -497,3 +639,6 @@ whose cost grows with the total number of link events in the project.
 | O5 | Four workers hold about 400 MiB each with almost nothing shared | Memory profile | A pre-fork server is its own change; the user decides whether to pursue it |
 | O24 | At 20,000 requirements Coverage takes 53 s (record types) and 35 s (matrices), health on demand with every check 41 s, and the orphan filter 18 s: over the 30 s and 1 s budgets of smaller tiers; the statuses of a 50-record list page take 320 ms (300 ms) | Perf run, T4 | Storing computed coverage and health figures; health already offers snapshot modes |
 | O25 | Over 31 projects of 1,000 requirements a matrix page takes 48 s (30 s budget), the first page of record statuses 1.9 s (1 s) and list link columns 0.52 s (300 ms) | Perf run, nested-3x5 at T2 | Aggregating matrices in the database; counting and ordering a widened status list without reading every record's summary; resolving rights for many projects at once (with O19) |
+| O26 | A decision loaded through the API is still five requests (about 210 statements and 345 ms in one process), against about 10 statements and 13 ms for a row of an import, which creates drafts only. Each request authenticates, resolves permissions and commits for itself | Single-process figures above | A call that creates and walks a record would remove the repeated preamble (estimated 25 to 30%, not measured). No new endpoint: the existing calls only |
+| O27 | At T3 with four users the write steps moved -27% to +37% at p50 in both directions, on steps that run a third to a half fewer statements | `write_steps`, two repeats, Docker Desktop on a developer Mac | Re-run `edit,write_steps` at T2 and T3 on the Linux server |
+| O28 | Email queued behind an unreachable relay waits in memory, each message holding one of a worker's two sending threads for the connection timeout, and is not sent if the process stops first. The notification itself is stored | Design of the deferred delivery (at most once, no retry) | A stored outbox with retries if delivery has to be guaranteed |

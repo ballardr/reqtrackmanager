@@ -120,7 +120,7 @@ def change_request_summaries(
     Returns:
         `{id: summary}`; an id outside `project_ids` or not found is absent.
     """
-    rows = db.scalars(
+    rows = db.scalars(  # query-order-ok: summaries are collected into a dict keyed by id
         select(ChangeRequest).where(ChangeRequest.id.in_(ids), ChangeRequest.project_id.in_(project_ids))
     ).all()
     return {s.id: s for s in _summaries(db, rows)}

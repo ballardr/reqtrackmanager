@@ -394,9 +394,11 @@ def test_a_rule_met_only_by_carried_over_links_is_inherited_and_blocks_until_con
     assert _record(scenario, project)["status"] == "complete"
     assert _approve(scenario, project).status_code == 200
     with SessionLocal() as db:
-        events = db.scalars(select(AuditEvent).where(
-            AuditEvent.entity_id == str(link), AuditEvent.action == "link_confirmed",
-        ).order_by(AuditEvent.created_at)).all()
+        events = db.scalars(
+            select(AuditEvent)
+            .where(AuditEvent.entity_id == str(link), AuditEvent.action == "link_confirmed")
+            .order_by(AuditEvent.created_at, AuditEvent.id)
+        ).all()
         assert [e.detail["note"] for e in events if e.detail] == ["Copied from REQ-900"]
     assert _confirm(scenario, project, link).status_code == 409
     assert _confirm(scenario, project, uuid.uuid4()).status_code == 404

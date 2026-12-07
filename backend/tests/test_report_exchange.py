@@ -327,6 +327,7 @@ def test_an_svg_with_a_script_is_not_stored(world):
 
     # Either the picture is refused (the layout is left out) or it is stored allow-listed, never as uploaded.
     assert result["items"][0]["action"] in ("left_out", "create")
+    # query-order-ok: every asset is checked
     for asset in SessionLocal().scalars(select(FileAsset).where(FileAsset.organization_id == uuid.UUID(world.org["id"]))):
         if asset.content_type == "image/svg+xml":
             assert b"<script" not in read_file(asset)

@@ -93,7 +93,9 @@ class ProfileLifecyclePolicy:
 def _required_rows(db: Session, profile_id: uuid.UUID) -> dict[str, set[str]]:
     """The profile's required states by type."""
     out: dict[str, set[str]] = defaultdict(set)
-    for row in db.scalars(select(GovernanceLifecycleRequirement).where(GovernanceLifecycleRequirement.profile_id == profile_id)):
+    for row in db.scalars(  # query-order-ok: fills sets keyed by type
+        select(GovernanceLifecycleRequirement).where(GovernanceLifecycleRequirement.profile_id == profile_id)
+    ):
         out[row.artefact_type].add(row.state)
     return out
 
@@ -244,13 +246,13 @@ def count_rows(db: Session, profile_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID,
     """`ProfileContributor.count_rows`: per profile, the record types it requires states of, plus one when it forbids
     skipping steps."""
     counts: dict[uuid.UUID, int] = defaultdict(int)
-    for profile_id, types in db.execute(
+    for profile_id, types in db.execute(  # query-order-ok: fills a count per profile
         select(GovernanceLifecycleRequirement.profile_id, func.count(func.distinct(GovernanceLifecycleRequirement.artefact_type)))
         .where(GovernanceLifecycleRequirement.profile_id.in_(profile_ids))
         .group_by(GovernanceLifecycleRequirement.profile_id)
     ).tuples():
         counts[profile_id] += types
-    for profile_id in db.scalars(
+    for profile_id in db.scalars(  # query-order-ok: counted per profile
         select(GovernanceLifecycleSkipPolicy.profile_id).where(
             GovernanceLifecycleSkipPolicy.profile_id.in_(profile_ids), GovernanceLifecycleSkipPolicy.forbidden.is_(True)
         )

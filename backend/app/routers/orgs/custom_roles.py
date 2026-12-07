@@ -64,7 +64,7 @@ def _permissions_by_role_id(db: Session, role_ids: list[UUID]) -> dict[UUID, lis
     rows = db.execute(
         select(CustomRolePermission.custom_role_id, CustomRolePermission.permission).where(
             CustomRolePermission.custom_role_id.in_(role_ids)
-        )
+        ).order_by(CustomRolePermission.permission)
     ).all()
     for role_id, permission in rows:
         result[role_id].append(permission)
@@ -238,7 +238,9 @@ def get_custom_role(
 ):
     role = _get_org_custom_role(db, organization_id, role_id)
     permissions = db.scalars(
-        select(CustomRolePermission.permission).where(CustomRolePermission.custom_role_id == role.id)
+        select(CustomRolePermission.permission)
+        .where(CustomRolePermission.custom_role_id == role.id)
+        .order_by(CustomRolePermission.permission)
     ).all()
     return _custom_role_definition_out(role, list(permissions))
 

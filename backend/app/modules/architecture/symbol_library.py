@@ -154,6 +154,7 @@ def _usage_totals(db: Session, symbol_ids: list[uuid.UUID], project_id: uuid.UUI
         query = select(symbol_column, func.count()).where(symbol_column.in_(symbol_ids))
         if project_id is not None:
             query = query.where(project_column == project_id)
+        # query-order-ok: sums counts into a counter
         for symbol_id, count in db.execute(query.group_by(symbol_column)).tuples():
             if symbol_id is not None:
                 totals[symbol_id] += count
@@ -184,7 +185,8 @@ def usage_owners(
         query = select(symbol_column, project_column, organization_column, func.count()).where(symbol_column.in_(symbol_ids))
         if project_id is not None:
             query = query.where(project_column == project_id)
-        for symbol_id, owner_project, owner_org, count in db.execute(query.group_by(symbol_column, project_column, organization_column)).tuples():
+        grouped = query.group_by(symbol_column, project_column, organization_column).order_by(symbol_column, project_column, organization_column)
+        for symbol_id, owner_project, owner_org, count in db.execute(grouped).tuples():
             if symbol_id is not None:
                 counts[(symbol_id, owner_project, owner_org)][position] = count
     if with_type_names:

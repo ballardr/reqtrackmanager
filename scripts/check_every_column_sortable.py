@@ -31,7 +31,12 @@ _HISTORY = (
     "the History page reads a server-paged union of record, change request and audit events that are ordered only by time; "
     "ordering by this column across pages needs a unified query"
 )
+_GROUP_HISTORY = (
+    "a group's history is an event log read in sequence and paged by the server in time order; ordering by this column "
+    "would break the sequence of changes and needs a per-column query"
+)
 UNSORTABLE: dict[tuple[str, str], str] = {
+    **{("components/GroupHistoryPanel.tsx", key): _GROUP_HISTORY for key in ("group", "change", "source", "by")},
     ("hooks/useActivityColumns.tsx", "type"): _HISTORY,
     ("hooks/useActivityColumns.tsx", "event"): _HISTORY + " (the event wording is composed in the browser)",
     ("hooks/useActivityColumns.tsx", "record"): _HISTORY + " (the record label is resolved after the read)",

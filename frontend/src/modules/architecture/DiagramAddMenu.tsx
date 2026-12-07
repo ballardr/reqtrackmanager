@@ -1,13 +1,13 @@
 /**
  * Module: modules/architecture/DiagramAddMenu
  *
- * The editor's "Add to diagram" menu button: one entry per element type (listed under each domain the type is in, in the
- * domains' order, and a type in no domain under "New element"; choosing one creates an element
- * at the next free place, dragging one onto the canvas creates it where it is dropped), then "Add existing elements" and
- * "Add note". On a diagram of an element's inside, a last group "Outside this element" lists the connections that cross the
- * element's boundary, each drawn as a boundary box. Dragging is only one way in: every entry is a menu item, so the
- * menu is usable from the keyboard. For a person who may manage the project's types, a last entry (a gear) leads to
- * the Element Types settings.
+ * The editor's "Add to diagram" menu button: "Add existing elements" and "Add note", then one entry per element type
+ * (listed under each domain the type is in, in the domains' order, and a type in no domain under "New element";
+ * choosing one creates an element at the next free place, dragging one onto the canvas creates it where it is
+ * dropped). On a diagram of an element's inside, a group "Outside this element" lists the connections that cross the
+ * element's boundary, each drawn as a boundary box. A group opens when the pointer rests on it, as well as by click and
+ * key. Dragging is only one way in: every entry is a menu item, so the menu is usable from the keyboard. For a person
+ * who may manage the project's types, a last entry (a gear) leads to the Element Types settings.
  */
 import { MenuButton } from "../../components/MenuButton";
 import { addMenuItems, type OuterConnectionChoice } from "./diagramAddItems";
@@ -39,7 +39,7 @@ export function DiagramAddMenu({
 }) {
   return (
     <MenuButton
-      label="Add to diagram" menuLabel="Add to diagram" size="sm" disabled={disabled}
+      label="Add to diagram" menuLabel="Add to diagram" size="sm" disabled={disabled} openGroupsOnHover
       items={addMenuItems(elementTypes, domains, { onAddType, onAddExisting, onAddNote, onSetup, outerConnections, onAddOuter })}
     />
   );

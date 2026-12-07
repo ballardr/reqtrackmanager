@@ -18,14 +18,11 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.deps import get_current_user, used_personal_access_token
 from app.models.enums import OrgRole, ProjectRole
-from app.models.module_role import UserModuleRole
 from app.models.organization import Organization, OrgGroup
 from app.models.project import FavoriteProject, OrgGroupProjectRole, Project, ProjectMemberSource, ProjectStage, UserProjectRole
 from app.models.stage_workflow import StageWorkflowPhase
 from app.models.user import User
-from app.modules.registry import list_enabled_module_roles
 from app.routers.projects.core import _accessible_project_ids
-from app.schemas.org import ModuleRoleGrantOut
 from app.schemas.project import (
     EffectiveMemberOut,
     MaterializeResultOut,
@@ -36,7 +33,7 @@ from app.schemas.project import (
     ProjectMemberSourceOut,
 )
 from app.schemas.project_scope import ProjectScopeOptionsOut
-from app.services import managed_grants
+from app.services import handles, managed_grants, member_role_visibility
 from app.services.audit import log_event
 from app.services.project_hierarchy import get_ancestor_chain
 from app.services.project_scope import scope_options
@@ -51,6 +48,8 @@ from app.services.rbac import (
     require_project_manage,
     require_project_view,
     require_project_view_or_manage,
+    restrict_to_session_scope,
+    session_may_reach_project,
 )
 
 router = APIRouter(tags=["projects-hierarchy"])
@@ -70,8 +69,9 @@ def get_project_ancestors(
     Truncated at the first ancestor the caller cannot view; it never skips an inaccessible ancestor to list
     further-up ones, which would present a misleading breadcrumb (visibility-boundary rule, docs/decisions.md).
 
-    Org-admin bypass: an org admin of `project_id`'s organisation sees the true, untruncated chain
-    regardless of their role on any ancestor, through an explicit `or is_org_admin(...)` at this call site
+    Org-admin bypass: an org admin of `project_id`'s organisation sees the true chain regardless of their role
+    on any ancestor, still truncated at the first project the request's credential may not reach (a token's
+    project scope), through an explicit `or is_org_admin(...)` at this call site
     rather than a change to `_accessible_project_ids` (docs/decisions.md's "Project hierarchy on Project
     Overview" entry). Keying off `project_id`'s organisation is safe because `parent_project_id` is validated
     same-organisation at write time in `create_project` and `update_project`. Gated by
@@ -84,6 +84,10 @@ def get_project_ancestors(
     result: list[ProjectAncestorOut] = []
     for ancestor in chain:
         if not admin_bypass and ancestor.id not in accessible_ids:
+            break
+        # The bypass widens who may see a project, never what the credential may reach: a token scoped to one project
+        # does not learn the name of its parent.
+        if not session_may_reach_project(db, ancestor.id):
             break
         result.append(ProjectAncestorOut(id=ancestor.id, name=ancestor.name))
     return result
@@ -108,7 +112,10 @@ def get_project_children(
         if admin_bypass
         else (Project.parent_project_id == project_id) & Project.id.in_(accessible_ids)
     )
-    children = db.scalars(select(Project).where(children_filter)).all()
+    children = db.scalars(select(Project).where(children_filter).order_by(Project.name, Project.id)).all()
+    # The bypass widens who may see a project, never what the credential may reach (a token's project scope).
+    reachable = restrict_to_session_scope(db, {c.id for c in children})
+    children = [c for c in children if c.id in reachable]
     favorite_ids = set(
         db.scalars(select(FavoriteProject.project_id).where(FavoriteProject.user_id == current_user.id)).all()
     )
@@ -174,6 +181,7 @@ def list_member_sources(
         )
         .join(Project, Project.id == ProjectMemberSource.source_project_id)
         .where(ProjectMemberSource.project_id == project_id)
+        .order_by(Project.name, ProjectMemberSource.source_project_id)
     ).all()
     return [
         ProjectMemberSourceOut(source_project_id=sid, source_project_name=name, mirror_mode=mode, mirror_filter_role=filter_role)
@@ -333,25 +341,19 @@ def get_effective_members(
             project_name_cache[pid] = p.name if p is not None else ""
         return project_name_cache[pid] or None
 
-    # This project's module-contributed role grants, filtered to currently enabled modules (see
-    # `ModuleRoleGrantOut`; filter, don't delete), computed once for the response and attached per member below.
-    enabled_project_role_keys = {
-        (module_key, role.role_key)
-        for module_key, role in list_enabled_module_roles(db, project.organization_id, "project")
-    }
-    module_roles_by_user: dict[UUID, list[ModuleRoleGrantOut]] = {}
-    if enabled_project_role_keys:
-        module_role_rows = db.execute(
-            select(UserModuleRole.user_id, UserModuleRole.module_key, UserModuleRole.role_key).where(
-                UserModuleRole.project_id == project_id
-            )
-        ).all()
-        for user_id, module_key, role_key in module_role_rows:
-            if (module_key, role_key) in enabled_project_role_keys:
-                module_roles_by_user.setdefault(user_id, []).append(
-                    ModuleRoleGrantOut(module_key=module_key, role_key=role_key)
-                )
+    module_roles_by_user = member_role_visibility.module_roles_by_user(db, project)
+    requirement_of = managed_grants.access_requirements(db, project_id)
 
+    def source(entry: dict) -> MemberSourceProvenanceOut:
+        requirement = requirement_of(entry["kind"], entry["via_group_id"], ProjectRole(entry["role"]))
+        return MemberSourceProvenanceOut.model_validate({
+            "kind": entry["kind"], "role": entry["role"], "via_project_id": entry["via_project_id"],
+            "via_project_name": project_name(entry["via_project_id"]), "via_mode": entry["via_mode"],
+            "via_group_id": entry["via_group_id"], "via_group_name": entry["via_group_name"],
+            "required_by": list(requirement.required_by), "added_directly": requirement.added_directly,
+        })
+
+    handle_of = handles.visible_handles(db, project.organization_id, provenance.keys())
     out: list[EffectiveMemberOut] = []
     for user_id, entries in provenance.items():
         user = db.get(User, user_id)
@@ -360,26 +362,15 @@ def get_effective_members(
         effective_roles = get_effective_project_roles(db, user_id, project_id)
         if not effective_roles:
             continue
-        if ProjectRole.PROJECT_MANAGER in effective_roles:
-            effective_role = ProjectRole.PROJECT_MANAGER
-        elif ProjectRole.PROJECT_ADMINISTRATOR in effective_roles:
-            effective_role = ProjectRole.PROJECT_ADMINISTRATOR
-        elif ProjectRole.STAKEHOLDER in effective_roles:
-            effective_role = ProjectRole.STAKEHOLDER
-        else:
-            effective_role = ProjectRole.MEMBER
+        effective_role = member_role_visibility.ranked_roles(effective_roles)[0]
         out.append(
             EffectiveMemberOut(
-                user_id=user_id, display_name=user.display_name, email=user.email, effective_role=effective_role,
-                is_service_account=user.is_service_account,
-                sources=[
-                    MemberSourceProvenanceOut.model_validate({
-                        "kind": e["kind"], "role": e["role"], "via_project_id": e["via_project_id"],
-                        "via_project_name": project_name(e["via_project_id"]), "via_mode": e["via_mode"],
-                        "via_group_id": e["via_group_id"], "via_group_name": e["via_group_name"],
-                    })
-                    for e in entries
-                ],
+                user_id=user_id, display_name=user.display_name, handle=handle_of.get(user_id), email=user.email,
+                effective_role=effective_role, is_service_account=user.is_service_account,
+                sources=sorted(
+                    (source(e) for e in entries),
+                    key=lambda s: (s.kind, (s.via_group_name or s.via_project_name or "").casefold(), s.role.value),
+                ),
                 module_roles=module_roles_by_user.get(user_id, []),
             )
         )
@@ -387,7 +378,10 @@ def get_effective_members(
     out.sort(key=lambda m: m.display_name.lower())
     if search:
         needle = search.lower()
-        out = [m for m in out if needle in m.display_name.lower() or needle in m.email.lower()]
+        out = [
+            m for m in out
+            if needle in m.display_name.lower() or needle in m.email.lower() or (m.handle is not None and needle.removeprefix("@") in m.handle)
+        ]
 
     response.headers["X-Total-Count"] = str(len(out))
     if limit is not None:

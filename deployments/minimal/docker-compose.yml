@@ -62,6 +62,8 @@ services:
     mem_limit: ${BACKEND_MEM_LIMIT:-3g}
     environment:
       BACKEND_WORKERS: ${BACKEND_WORKERS:-2}
+      # Seconds a worker may take to answer the health check before it is replaced.
+      BACKEND_WORKER_HEALTH_TIMEOUT: ${BACKEND_WORKER_HEALTH_TIMEOUT:-30}
       DATABASE_URL: postgresql://reqtrack:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/reqtrack
       # Refuse to start on a placeholder or short secret; leave on.
       REQUIRE_STRONG_SECRETS: "true"
@@ -89,6 +91,8 @@ services:
       PUBLIC_BACKEND_URL: ${PUBLIC_API_BASE_URL-http://localhost:8000}
       FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:3000}
       MCP_SERVER_PUBLIC_URL: ${MCP_SERVER_PUBLIC_URL:-http://localhost:8100}
+      # The proxy addresses trusted to set the client address and scheme (docs/deployment.md, "TLS and reverse proxy").
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
       REPORT_CONVERTER_URL: http://converter:8300
     networks:
       - default
@@ -169,11 +173,16 @@ services:
       REQTRACK_API_URL: http://backend:8000
       REQTRACK_PUBLIC_API_URL: ${PUBLIC_API_BASE_URL-http://localhost:8000}
       MCP_WRITES_ENABLED: ${MCP_WRITES_ENABLED:-true}
+      # The address a browser uses for this server; the sign-in page shows it as the MCP address to configure.
+      MCP_SERVER_PUBLIC_URL: ${MCP_SERVER_PUBLIC_URL:-http://localhost:8100}
+      # The proxy addresses trusted to set the request scheme and client address (docs/mcp-server.md).
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
     depends_on:
       backend:
         condition: service_healthy
+    # Loopback only, like the backend; MCP_BIND_ADDRESS=0.0.0.0 (or ::) publishes it for a proxy on another host.
     ports:
-      - "8100:8100"
+      - "${MCP_BIND_ADDRESS:-127.0.0.1}:8100:8100"
     healthcheck:
       test: ["CMD", "curl", "-f", "http://127.0.0.1:8100/health"]
       interval: 10s

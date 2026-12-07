@@ -224,7 +224,7 @@ def create_state_machine(
     diagram = ArchitectureStateMachineDiagram(
         project_id=project.id,
         unique_code=generate_unique_code(db, project, STATE_MACHINE_ARTEFACT_TYPE, STATE_MACHINE_CODE_PREFIX),
-        name=payload.name.strip(), description=payload.description, element_id=payload.element_id,
+        name=payload.name.strip(), description=payload.description, element_id=payload.element_id, line_shape=payload.line_shape.value,
         status=RecordStatus.DRAFT.value, version=1, creator_id=actor.id, is_archived=False,
     )
     db.add(diagram)
@@ -319,6 +319,7 @@ def delete_state_machine(db: Session, project: Any, actor: User, diagram_id: uui
         RuleError: 404 if absent.
     """
     diagram = get_state_machine(db, Viewer.of_user(actor, project), project.id, diagram_id, lock=True)
+    # query-order-ok: forgets every state of the diagram
     for state_id in db.scalars(select(ArchitectureState.id).where(ArchitectureState.state_machine_diagram_id == diagram.id)):
         _forget(db, STATE_ARTEFACT_TYPE, state_id)
     _forget(db, STATE_MACHINE_ARTEFACT_TYPE, diagram.id)
@@ -744,6 +745,31 @@ def save_layout(
             if shape != t.line_shape:
                 t.line_shape = shape
                 changed += 1
+    if changed:
+        diagram.version += 1
+        db.flush()
+        _audit_machine(db, diagram.id, "layout_saved", actor, project.id, changed=changed)
+    return diagram
+
+
+def save_notes(
+    db: Session, project: Any, actor: User, diagram_id: uuid.UUID, version: int, notes: Sequence[NoteIn],
+) -> ArchitectureStateMachineDiagram:
+    """Replaces the diagram's notes with the whole list given (a note left out is deleted, one without an id is created),
+    leaving states and transitions alone. The caller commits.
+
+    Raises:
+        RuleError: 404 if absent, 409 on a stale `version`, 400 for a leader that points outside the diagram.
+    """
+    diagram = get_state_machine(db, Viewer.of_user(actor, project), project.id, diagram_id, lock=True)
+    _check_version(diagram, version)
+    states = {s.id for s in states_of(db, diagram.id)}
+    transitions = {t.id for t in transitions_of(db, diagram.id)}
+    changed = sync_notes(
+        db, notes, machine_notes_of(db, diagram.id),
+        lambda: ArchitectureDiagramNote(id=uuid.uuid4(), state_machine_diagram_id=diagram.id),
+        lambda wanted, stored: _check_note_leaders(wanted, stored, states, transitions),
+    )
     if changed:
         diagram.version += 1
         db.flush()

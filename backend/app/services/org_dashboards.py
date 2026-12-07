@@ -152,7 +152,9 @@ def _viewers_of(db: Session, dashboard_ids: list[uuid.UUID]) -> dict[uuid.UUID, 
     """The viewers of each page, read once."""
     found: dict[uuid.UUID, list[PrincipalRef]] = {dashboard_id: [] for dashboard_id in dashboard_ids}
     if dashboard_ids:
-        rows = db.scalars(select(OrganizationDashboardViewer).where(OrganizationDashboardViewer.dashboard_id.in_(dashboard_ids)))
+        rows = db.scalars(select(OrganizationDashboardViewer).where(OrganizationDashboardViewer.dashboard_id.in_(dashboard_ids))
+            .order_by(OrganizationDashboardViewer.viewer_type, OrganizationDashboardViewer.viewer_id)
+        )
         for row in rows:
             found[row.dashboard_id].append(PrincipalRef(type=PrincipalType(row.viewer_type), id=row.viewer_id))
     return found

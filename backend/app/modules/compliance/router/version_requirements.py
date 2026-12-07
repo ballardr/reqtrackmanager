@@ -165,7 +165,9 @@ def list_requirements(
     `_flatten_requirements_dfs`."""
     _, version = _get_version_or_404(db, organization_id, standard_id, version_id)
     requirements = db.scalars(
-        select(ComplianceRequirement).where(ComplianceRequirement.standard_version_id == version.id)
+        select(ComplianceRequirement)
+        .where(ComplianceRequirement.standard_version_id == version.id)
+        .order_by(ComplianceRequirement.sort_order, ComplianceRequirement.id)
     ).all()
     return _flatten_requirements_dfs(list(requirements))
 
@@ -291,7 +293,7 @@ def delete_requirement(
     doomed = [requirement.id]
     frontier = [requirement.id]
     while frontier:
-        frontier = list(db.scalars(
+        frontier = list(db.scalars(  # query-order-ok: collects ids to delete
             select(ComplianceRequirement.id).where(ComplianceRequirement.parent_requirement_id.in_(frontier))
         ).all())
         doomed.extend(frontier)

@@ -32,6 +32,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+from app.lookup_cache import RequestCached
 from app.models.base import TimestampMixin, UUIDPKMixin, str_enum
 from app.models.principal import principal_check_constraint, principal_id_column, principal_type_column
 from app.modules.risk_management.enums import (
@@ -42,7 +43,7 @@ from app.modules.risk_management.enums import (
 )
 
 
-class RiskTypeDefinition(UUIDPKMixin, TimestampMixin, Base):
+class RiskTypeDefinition(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """Organisation-scoped base Risk type vocabulary (Safety, Technical, ...
     by default). `sort_order` keeps the name `services.ordering.move_ordered`
     expects.
@@ -66,7 +67,7 @@ class RiskTypeDefinition(UUIDPKMixin, TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
-class ProjectRiskType(UUIDPKMixin, TimestampMixin, Base):
+class ProjectRiskType(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A project's own view onto the Risk type vocabulary: a local override of
     one org type, or a fully project-local type.
 

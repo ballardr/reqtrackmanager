@@ -34,11 +34,13 @@ import { AuditEventDetailModal } from "./AuditEventDetailModal";
 import { Badge } from "./Badge";
 import { CellText } from "./CellText";
 import { DirectoryTable, type DirectoryColumn } from "./DirectoryTable";
-import { FilterField, FilterPanel } from "./FilterPanel";
+import { FilterField } from "./FilterPanel";
+import { FilteredList, type ActiveFilter } from "./FilteredList";
 import { ListExportMenu } from "./ListExportMenu";
 import { LoadFailed } from "./LoadFailed";
 import { MultiSelectDropdown, type MultiSelectOption } from "./MultiSelectDropdown";
 import { PeriodFilter } from "./PeriodFilter";
+import { periodFilterChips } from "./periodFilterChips";
 import { PrincipalListField } from "./PrincipalListField";
 import { Spinner } from "./Spinner";
 
@@ -186,6 +188,12 @@ export function OrgAuditLogPanel({ orgId }: { orgId: string }) {
   const shown = useOptionalColumns("org_audit_log", columns);
 
   const filtered = Boolean(period || types.length || actions.length || actors.length);
+  const filterChips: ActiveFilter[] = [
+    ...periodFilterChips(period, () => { setPeriod(""); setSince(""); setUntil(""); }),
+    ...(types.length > 0 ? [{ key: "types", label: `${text.type}: ${types.map(typeLabel).join(", ")}`, onRemove: () => setTypes([]) }] : []),
+    ...(actions.length > 0 ? [{ key: "actions", label: `${text.action}: ${actions.map(actionLabel).join(", ")}`, onRemove: () => setActions([]) }] : []),
+    ...(actors.length > 0 ? [{ key: "actors", label: `${strings.history.person}: ${actorValues.map((actor) => actor.label).join(", ")}`, onRemove: () => setActors([]) }] : []),
+  ];
   function clearFilters() {
     setPeriod("");
     setSince("");
@@ -201,33 +209,41 @@ export function OrgAuditLogPanel({ orgId }: { orgId: string }) {
 
   return (
     <div className="stack">
-      <div className="row" style={{ justifyContent: "flex-end" }}>
-        <ListExportMenu
-          label={text.exportLabel} note={text.exportNote} kinds={["csv"]}
-          exportFile={() => api.getForBlob(`${base}/export?${query().toString()}`)}
-        />
-        {shown.chooser}
-      </div>
-      <FilterPanel layout="top" sectionKey="orgAuditLogFilters" total={facets?.total ?? total} matching={total}>
-        <PeriodFilter period={period} since={since} until={until} onPeriod={setPeriod} onSince={setSince} onUntil={setUntil} />
-        <FilterField label={text.type} help={text.help.type}>
-          <MultiSelectDropdown
-            triggerLabel={text.type} emptyLabel={text.allTypes} summaryLimit={2} filterable
-            options={choices(facets?.entity_types ?? [], types, typeLabel, setTypes)}
-          />
-        </FilterField>
-        <FilterField label={text.action} help={text.help.action}>
-          <MultiSelectDropdown
-            triggerLabel={text.action} emptyLabel={text.allActions} summaryLimit={2} filterable
-            options={choices(facets?.actions ?? [], actions, actionLabel, setActions)}
-          />
-        </FilterField>
-        <PrincipalListField
-          label={strings.history.person} ariaLabel={strings.history.personAriaLabel} help={text.help.person}
-          values={actorValues} orgUsers={[]} organizationId={orgId} kinds={ACTOR_KINDS}
-          emptyText={strings.history.personEmpty} onChange={(refs) => setActors(refs.map(principalKey))}
-        />
-      </FilterPanel>
+      <FilteredList
+        sectionKey="orgAuditLogFilters" total={facets?.total ?? total} matching={total}
+        activeFilters={filterChips} onClearFilters={clearFilters}
+        toolbar={(
+          <>
+            <ListExportMenu
+              label={text.exportLabel} note={text.exportNote} kinds={["csv"]}
+              exportFile={() => api.getForBlob(`${base}/export?${query().toString()}`)}
+            />
+            {shown.chooser}
+          </>
+        )}
+        filters={(
+          <>
+            <PeriodFilter period={period} since={since} until={until} onPeriod={setPeriod} onSince={setSince} onUntil={setUntil} />
+            <FilterField label={text.type} help={text.help.type}>
+              <MultiSelectDropdown
+                triggerLabel={text.type} emptyLabel={text.allTypes} summaryLimit={2} filterable
+                options={choices(facets?.entity_types ?? [], types, typeLabel, setTypes)}
+              />
+            </FilterField>
+            <FilterField label={text.action} help={text.help.action}>
+              <MultiSelectDropdown
+                triggerLabel={text.action} emptyLabel={text.allActions} summaryLimit={2} filterable
+                options={choices(facets?.actions ?? [], actions, actionLabel, setActions)}
+              />
+            </FilterField>
+            <PrincipalListField
+              label={strings.history.person} ariaLabel={strings.history.personAriaLabel} help={text.help.person}
+              values={actorValues} orgUsers={[]} organizationId={orgId} kinds={ACTOR_KINDS}
+              emptyText={strings.history.personEmpty} onChange={(refs) => setActors(refs.map(principalKey))}
+            />
+          </>
+        )}
+      >
       {entries === null ? <Spinner /> : (
         <DirectoryTable
           ariaLabel={text.tableLabel}
@@ -250,6 +266,7 @@ export function OrgAuditLogPanel({ orgId }: { orgId: string }) {
           )}
         />
       )}
+      </FilteredList>
       {opened && <AuditEventDetailModal entry={opened} onClose={() => setOpened(null)} />}
     </div>
   );

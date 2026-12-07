@@ -98,9 +98,11 @@ def test_account_and_comment_actions_write_their_events(client, admin_token):
             "display_name_changed", "2fa_enrollment_started", "avatar_removed", "comment_added", "comment_edited",
             "comment_reacted", "comment_reaction_removed",
         } <= actions
+        # query-order-ok: the joined text is only searched for absent substrings
         text = " ".join(str(e.detail) for e in db.scalars(select(AuditEvent).where(AuditEvent.action.like("comment_%"))))
         assert "first words" not in text and "second words" not in text and "Renamed Admin" not in text
         digests = [
+            # query-order-ok: the digests are compared as a set
             e.detail["body_sha256"] for e in db.scalars(select(AuditEvent).where(AuditEvent.action.in_(["comment_added", "comment_edited"])))
         ]
         assert len(set(digests)) == 2

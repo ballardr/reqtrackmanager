@@ -280,9 +280,10 @@ export interface GraphCanvasProps {
   onNodesMove?: (moves: { id: string; x: number; y: number }[]) => void;
   /**
    * Called when a person draws a line from one node to another. `via.sourcePoint` is the attach point it was drawn
-   * from (a consumer wanting a leader rather than a connection starts it there).
+   * from (a consumer wanting a leader rather than a connection starts it there) and `via.targetPoint` the one it was
+   * released on; an end that is absent is automatic.
    */
-  onConnect?: (sourceId: string, targetId: string, via?: { sourcePoint?: AttachPoint }) => void;
+  onConnect?: (sourceId: string, targetId: string, via?: { sourcePoint?: AttachPoint; targetPoint?: AttachPoint }) => void;
   /**
    * Called when a line drawn from a node is released on something other than a node's attach point: a line (`edge`),
    * empty canvas (`point`, canvas units) or a node's body (`node`). The consumer decides whether the source may start
@@ -467,8 +468,10 @@ export function GraphCanvas(props: GraphCanvasProps) {
   const { initialView = "diagram", showViewToggle = true } = props;
   const [view, setView] = useState(initialView);
   const list = <GraphListView nodes={props.nodes} edges={props.edges} ariaLabel={props.ariaLabel} />;
+  // A percentage height needs a definite height on this wrapper too, or the drawing collapses to its minimum.
+  const fillsContainer = typeof props.height === "string" && props.height.endsWith("%");
   return (
-    <div className="stack">
+    <div className="stack" style={fillsContainer ? { height: props.height } : undefined}>
       {showViewToggle && (
         <div className="row">
           <button type="button" className="btn" onClick={() => setView(view === "list" ? "diagram" : "list")}>

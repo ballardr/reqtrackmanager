@@ -12,7 +12,6 @@
  * Actions are the shared `SelectionActions` icon buttons, as on the block diagram's card.
  */
 import { ArtefactLinksPanel } from "../../components/ArtefactLinksPanel";
-import { DetailCard } from "../../components/DetailCard";
 import { FieldCaption } from "../../components/FieldHelp";
 import type { GraphCanvasSelection } from "../../components/GraphCanvas";
 import { returnFocusToCanvas } from "../../utils/canvasFocus";
@@ -26,6 +25,7 @@ import { useStrings } from "../../context/TerminologyContext";
 import { ARCHITECTURE_HELP } from "./help";
 import { TermCaption } from "./TermCaption";
 import { selectionAction } from "./selectionAction";
+import { SelectionCard, type SelectionComments } from "./SelectionCard";
 import { SelectionActions } from "./SelectionActions";
 import { StateSelectionFields } from "./StateSelectionFields";
 import type { TransitionFocusField } from "./TransitionFieldGroup";
@@ -70,10 +70,11 @@ function geometry(layout: StateMachineLayout, state: ArchitectureState): BoxGeom
  * @param onComment Starts a comment on the selected state or transition.
  * @param onOpenValidation Opens the Validation list at a state code, from the one-line note of a selection that has issues.
  * @param notes What a change to a selected note or leader does.
+ * @param comments The diagram's thread, shown on the card's Comments tab; absent, the card has no tabs.
  */
 export function StateMachineSelectionPanel({
   projectId, model, layout, selection, editable, onSaveState, focusNameOf, onNameFocused, onSaveTransition, focusTransition, onTransitionFocused, onDeleteState, onDeleteTransition, onParentChange,
-  lineEnds, onPointsChange, onComment, onOpenValidation, onConnect, notes, maxHeight,
+  lineEnds, onPointsChange, onComment, onOpenValidation, onConnect, notes, comments, maxHeight,
 }: {
   projectId: string;
   model: StateMachineModel;
@@ -95,6 +96,7 @@ export function StateMachineSelectionPanel({
   onComment: (target: { kind: "node" | "edge"; id: string }) => void;
   onOpenValidation: (subject: string) => void;
   notes: StateMachineNoteHandlers;
+  comments?: SelectionComments;
   /** The tallest the card may be (the drawing's height); it scrolls inside beyond that. */
   maxHeight?: number;
 }) {
@@ -227,9 +229,9 @@ export function StateMachineSelectionPanel({
   }
 
   return (
-    <DetailCard heading="Selection" title={title} maxHeight={maxHeight} onKeyDown={(event) => returnFocusToCanvas(event, selection)}>
+    <SelectionCard selection={selection} title={title} maxHeight={maxHeight} comments={comments} onKeyDown={(event) => returnFocusToCanvas(event, selection)}>
       {body}
-    </DetailCard>
+    </SelectionCard>
   );
 }
 

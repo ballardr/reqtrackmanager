@@ -41,10 +41,11 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.lookup_cache import RequestCached
 from app.models.base import TimestampMixin, UUIDPKMixin
 
 
-class ScoringLevel(UUIDPKMixin, TimestampMixin, Base):
+class ScoringLevel(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """One named, weighted level of a scoring axis in an organisation.
 
     Attributes:
@@ -81,7 +82,7 @@ class ScoringLevel(UUIDPKMixin, TimestampMixin, Base):
     )
 
 
-class ScoringModelDefault(UUIDPKMixin, TimestampMixin, Base):
+class ScoringModelDefault(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """The default scoring model for a scheme at org level (`project_id`
     NULL) or as a project override.
 
@@ -114,7 +115,7 @@ class ScoringModelDefault(UUIDPKMixin, TimestampMixin, Base):
     model_key: Mapped[str] = mapped_column(String(64))
 
 
-class ScoringEnabledModel(UUIDPKMixin, TimestampMixin, Base):
+class ScoringEnabledModel(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """One model of an org-level (`project_id` NULL) or project-level set of enabled models for a scheme.
 
     Attributes:
@@ -146,7 +147,7 @@ class ScoringEnabledModel(UUIDPKMixin, TimestampMixin, Base):
     model_key: Mapped[str] = mapped_column(String(64))
 
 
-class ScoringBand(UUIDPKMixin, TimestampMixin, Base):
+class ScoringBand(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """One rating band of an org-level (`project_id` NULL) or project-level
     band set for a (scheme, model).
 
@@ -180,7 +181,7 @@ class ScoringBand(UUIDPKMixin, TimestampMixin, Base):
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
 
 
-class ScoringLevelThreshold(UUIDPKMixin, TimestampMixin, Base):
+class ScoringLevelThreshold(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """One level's threshold in a project's own threshold set for a derived axis.
 
     Attributes:
@@ -204,7 +205,7 @@ class ScoringLevelThreshold(UUIDPKMixin, TimestampMixin, Base):
     threshold: Mapped[Decimal] = mapped_column(Numeric(12, 4))
 
 
-class ScoringCellRating(UUIDPKMixin, TimestampMixin, Base):
+class ScoringCellRating(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """One explicit cell of an org-level (`project_id` NULL) or project-level
     cell-rating set for a two-axis (scheme, model).
 
@@ -254,7 +255,7 @@ class ScoringCellRating(UUIDPKMixin, TimestampMixin, Base):
     band_label: Mapped[str] = mapped_column(String(100))
 
 
-class ScoringCustomAxis(UUIDPKMixin, TimestampMixin, Base):
+class ScoringCustomAxis(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """An axis an organisation or project defined for a scheme.
 
     Attributes:
@@ -284,7 +285,7 @@ class ScoringCustomAxis(UUIDPKMixin, TimestampMixin, Base):
     per_target: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
 
 
-class ScoringCustomModel(UUIDPKMixin, TimestampMixin, Base):
+class ScoringCustomModel(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A model an organisation or project defined for a scheme.
 
     Attributes:
@@ -313,7 +314,7 @@ class ScoringCustomModel(UUIDPKMixin, TimestampMixin, Base):
     definition: Mapped[dict] = mapped_column(JSONB)
 
 
-class ScoringHiddenCriterion(UUIDPKMixin, TimestampMixin, Base):
+class ScoringHiddenCriterion(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """A registered axis or model an organisation hides for itself.
 
     Attributes:

@@ -9,14 +9,19 @@
  *   editable whatever the status, unlike the `isDraft`-gated rest. The backend enforces the stage-dependent roles
  *   (`standards_contributor` while `DRAFT`, `standards_manager` or override once published or retired); the component shows every
  *   action and surfaces a 403 as a toast.
+ * - The title row has one primary button (Publish, while a draft) and one actions menu holding Compare versions, the requirement
+ *   export and import rows and Retire (docs/ux-style-guide.md, "Pattern: page actions menu").
  * - The `EntitySwitcher` chevron beside the version heading jumps to a sibling version; its list is the `versions` prop that
  *   `StandardNavSection` and `StandardVersionsSection` already load.
  */
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
+import { BackLink } from "../../components/BackLink";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { EntitySwitcher, type EntitySwitcherOption } from "../../components/EntitySwitcher";
-import { ListActions } from "../../components/ListActions";
+import type { ActionMenuItem } from "../../components/ActionMenu";
+import { ListActions, ListActionsMenu, ListMenuItems } from "../../components/ListActions";
+import { PageTitle } from "../../components/PageTitle";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import * as complianceApi from "./api";
 import { RequirementTree } from "./RequirementTree";
@@ -79,6 +84,16 @@ export function VersionWorkspace({ orgId, standard, version, versions, actionTyp
   }
 
   const isDraft = version.status === "draft";
+  // The page's one primary button is Publish; every other action is a row of the one actions menu ("Compare versions" needs a
+  // second version to compare with, so it is absent until there is one; "Retire" is last as the destructive row).
+  const compareItems = useMemo<ActionMenuItem[]>(
+    () => (versions.length < 2 ? [] : [{ label: "Compare versions", onSelect: () => setShowDiff(true) }]),
+    [versions.length],
+  );
+  const retireItems = useMemo<ActionMenuItem[]>(
+    () => (version.status === "retired" ? [] : [{ label: "Retire", danger: true, onSelect: () => setConfirming("retire") }]),
+    [version.status],
+  );
 
   async function loadVersionSwitcherOptions(): Promise<EntitySwitcherOption[]> {
     return versions.map((v) => ({
@@ -90,46 +105,38 @@ export function VersionWorkspace({ orgId, standard, version, versions, actionTyp
 
   return (
     <div className="stack">
-      <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
-        <div className="stack" style={{ gap: "0.1rem" }}>
-          <button className="btn" onClick={onBack} style={{ alignSelf: "flex-start" }}>
-            ← Back to {standard.name}
-          </button>
-          <div className="row" style={{ alignItems: "center", gap: "var(--space-1)" }}>
-            <h3 style={{ margin: 0 }}>
-              {standard.reference} — {version.version_label}
-            </h3>
-            {/* `reloadKey`: `versions` can gain an entry after this mounts
-                (e.g. one just created), which the switcher must pick up. */}
-            <EntitySwitcher
-              label="Switch version"
-              currentId={version.id}
-              loadOptions={loadVersionSwitcherOptions}
-              reloadKey={versions.map((v) => v.id).join(",")}
-            />
-          </div>
-          <span className="text-muted">{COMPLIANCE_STANDARD_VERSION_STATUS_LABEL[version.status]}</span>
-        </div>
-        <div className="row">
-          <ListActions
-            organizationId={orgId} recordType="compliance_requirement" kindLabel="requirements"
-            filters={new URLSearchParams({ standard: standard.id, version: version.id }).toString()}
+      <div><BackLink onClick={onBack} label={standard.name} /></div>
+      {/* `reloadKey`: `versions` can gain an entry after this mounts (e.g. one just created), which the switcher must pick up. */}
+      <PageTitle
+        headingLevel="h3"
+        title={`${standard.reference} — ${version.version_label}`}
+        switcher={(
+          <EntitySwitcher
+            label="Switch version"
+            currentId={version.id}
+            loadOptions={loadVersionSwitcherOptions}
+            reloadKey={versions.map((v) => v.id).join(",")}
           />
-          <button className="btn" disabled={versions.length < 2} onClick={() => setShowDiff(true)}>
-            Compare versions
-          </button>
-          {version.status === "draft" && (
-            <button className="btn btn-primary" onClick={() => setConfirming("publish")}>
-              Publish
-            </button>
-          )}
-          {version.status !== "retired" && (
-            <button className="btn btn-danger" onClick={() => setConfirming("retire")}>
-              Retire
-            </button>
-          )}
-        </div>
-      </div>
+        )}
+        subtitle={COMPLIANCE_STANDARD_VERSION_STATUS_LABEL[version.status]}
+        actions={(
+          <>
+            {version.status === "draft" && (
+              <button className="btn btn-primary" onClick={() => setConfirming("publish")}>
+                Publish
+              </button>
+            )}
+            <ListActionsMenu>
+              <ListMenuItems items={compareItems} />
+              <ListActions
+                organizationId={orgId} recordType="compliance_requirement" kindLabel="requirements"
+                filters={new URLSearchParams({ standard: standard.id, version: version.id }).toString()}
+              />
+              <ListMenuItems items={retireItems} />
+            </ListActionsMenu>
+          </>
+        )}
+      />
 
       {!isDraft && (
         <p className="text-muted" style={{ margin: 0 }}>

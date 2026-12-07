@@ -107,7 +107,8 @@ def audience_of(db: Session, policy_ids: list[uuid.UUID]) -> dict[uuid.UUID, lis
     """The audience of each policy, read once (an empty list: every member)."""
     found: dict[uuid.UUID, list[PrincipalRef]] = {policy_id: [] for policy_id in policy_ids}
     if policy_ids:
-        for row in db.scalars(select(PolicyAudience).where(PolicyAudience.policy_id.in_(policy_ids))):
+        for row in db.scalars(select(PolicyAudience).where(PolicyAudience.policy_id.in_(policy_ids))
+                                .order_by(PolicyAudience.audience_type, PolicyAudience.audience_id)):
             found[row.policy_id].append(PrincipalRef(type=PrincipalType(row.audience_type), id=row.audience_id))
     return found
 
@@ -161,12 +162,13 @@ def can_view(db: Session, user: User, organization_id: uuid.UUID, audience: list
 
 def published_for(db: Session, user: User) -> list[ReaderPolicy]:
     """The published policies `user` may read, across their organisations, by organisation name then slot order."""
+    # query-order-ok: selects organisations into a dict
     org_ids = list(db.scalars(select(UserOrgRole.organization_id).where(UserOrgRole.user_id == user.id).distinct()))
     if not org_ids:
         return []
     orgs = {o.id: o for o in db.scalars(select(Organization).where(Organization.id.in_(org_ids), Organization.is_active.is_(True)))}
     rows = [
-        r for r in db.scalars(select(PolicyDocument).where(
+        r for r in db.scalars(select(PolicyDocument).where(  # query-order-ok: sorted below
             PolicyDocument.organization_id.in_(list(orgs)), PolicyDocument.state == PolicyState.PUBLISHED,
         ))
     ]
@@ -214,7 +216,7 @@ def notify_audience(db: Session, row: PolicyDocument, version: PolicyDocumentVer
     if row.organization_id is None:
         return 0
     audience = audience_of(db, [row.id])[row.id]
-    members = db.scalars(
+    members = db.scalars(  # query-order-ok: each member is notified independently
         select(User).join(UserOrgRole, UserOrgRole.user_id == User.id).where(
             UserOrgRole.organization_id == row.organization_id, User.is_active.is_(True), User.is_archived.is_(False),
         ).distinct()

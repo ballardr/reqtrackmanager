@@ -6,7 +6,8 @@ import {
   installCleanupHook,
   loginAs,
   onCleanup,
-  openProjectGroupPanel,
+  openProjectGroupPage,
+  backToProjectGroups,
   ORG_NAMES,
   PERSONAS,
   PROJECT_NAMES,
@@ -164,7 +165,7 @@ test.describe("hierarchical (parent/child) projects", () => {
       // "Member sources" render on the Groups tab as a type-badged row in the same table as real project groups; the row
       // has no `<Link>` (the Groups tab's row-click affordance is reserved for real groups), so this checks the row's cell
       // text instead of a link role.
-      await selectProjectAdminGroup(page, "Project groups");
+      await selectProjectAdminGroup(page, "Groups");
       await expect(page.getByRole("heading", { name: "Member sources" })).toBeVisible();
       await expect(page.getByRole("cell", { name: PROJECT_NAMES.gamma4, exact: true })).toBeVisible();
     });
@@ -172,7 +173,7 @@ test.describe("hierarchical (parent/child) projects", () => {
     await test.step("Gamma-4 (the child) has no way to manage that relationship from its own page", async () => {
       await openProjectByName(page, PROJECT_NAMES.gamma4);
       await page.getByRole("link", { name: "Project admin", exact: true }).click();
-      await selectProjectAdminGroup(page, "Project groups");
+      await selectProjectAdminGroup(page, "Groups");
       await expect(page.getByRole("heading", { name: "Member sources" })).toBeVisible();
       // Gamma-3's name appears elsewhere on this page (the "Parent project" field shows the current parent to the child's
       // manager, per docs/decisions.md). What must not exist is a control letting Gamma-4 manage being consumed by
@@ -195,29 +196,27 @@ test.describe("hierarchical (parent/child) projects", () => {
       await selectProjectAdminGroup(page, "Members");
       const memberRow = page.locator("tr", { hasText: PERSONAS.projectMgrGamma.name });
       await expect(memberRow).toBeVisible();
-      // The Source cell's per-source detail lives behind a click-to-open
-      // popover now (ProjectMembersTable.tsx's own doc comment), not always-visible
-      // text in the cell — this member has no direct role on Gamma-4, so
-      // the row's summary button reads plain "Group".
-      await memberRow.getByRole("button", { name: "Group" }).click();
+      // The Source cell's per-source detail is in the phrase's card; this member has no direct role on Gamma-4, so the
+      // cell reads plain "Group".
+      await memberRow.getByText("Group", { exact: true }).click();
       await expect(
-        page
-          .getByRole("dialog", { name: `${PERSONAS.projectMgrGamma.name}'s access sources` })
-          .getByText(/Inherited from '.*Gamma-3 Hierarchy Parent.*' \(mirror all roles\) \(Stakeholder\)/)
+        page.getByRole("tooltip").getByText(/Inherited from '.*Gamma-3 Hierarchy Parent.*' \(mirror all roles\) \(Stakeholder\)/)
       ).toBeVisible();
       await page.keyboard.press("Escape");
     });
 
     await test.step("materializing converts that inherited access into a direct role, without dropping the inherited grant", async () => {
-      await page.getByRole("button", { name: "Convert all inherited access to direct roles" }).click();
+      await page.getByRole("button", { name: "List actions" }).click();
+      await page.getByRole("menuitem", { name: "Convert all inherited access to direct roles" }).click();
+      await page.getByRole("dialog", { name: "Convert inherited access to direct roles?" }).getByRole("button", { name: "Convert" }).click();
       await expect(page.getByText(/Converted \d+ users? to direct roles\./)).toBeVisible();
       const memberRow = page.locator("tr", { hasText: PERSONAS.projectMgrGamma.name });
-      // A user with both a direct grant and an inherited one shows "Direct and group" as the row's summary button; the
-      // per-source breakdown (both lines) is behind the same popover as above.
-      await memberRow.getByRole("button", { name: "Direct and group" }).click();
-      const popover = page.getByRole("dialog", { name: `${PERSONAS.projectMgrGamma.name}'s access sources` });
-      await expect(popover.getByText(/Direct \(Stakeholder\)/)).toBeVisible();
-      await expect(popover.getByText(/Inherited from/)).toBeVisible();
+      // A user with both a direct grant and an inherited one reads "Direct and group"; the per-source breakdown (both
+      // lines) is in the same card as above.
+      await memberRow.getByText("Direct and group", { exact: true }).click();
+      const card = page.getByRole("tooltip");
+      await expect(card.getByText(/Direct \(Stakeholder\)/)).toBeVisible();
+      await expect(card.getByText(/Inherited from/)).toBeVisible();
       await page.keyboard.press("Escape");
 
       // Materialize is a one-way, permanent grant: revert it through a direct API call so repeated runs against the same
@@ -312,7 +311,7 @@ test.describe("hierarchical (parent/child) projects", () => {
       // "Member sources" render on the Groups tab as a type-badged row in the same table as real project groups: a `<tr>`
       // with no `<Link>` on its name (read-only detail; a real group row keeps the click-to-open affordance) and two
       // `.badge` spans (Type, then mode).
-      await selectProjectAdminGroup(page, "Project groups");
+      await selectProjectAdminGroup(page, "Groups");
       await expect(page.getByRole("heading", { name: "Member sources" })).toBeVisible();
       await page.getByRole("combobox", { name: "Source project" }).selectOption({ label: PROJECT_NAMES.gamma2 });
       await page.getByRole("combobox", { name: "Mirror mode" }).selectOption({ label: "Mirror all roles" });
@@ -324,8 +323,8 @@ test.describe("hierarchical (parent/child) projects", () => {
     });
 
     await test.step("Gamma-1's own dedicated source-ref group can also define a member as 'Gamma-2's members' directly (get-or-created above, not a per-run throwaway one — `DELETE .../groups/{id}` exists, but this test doesn't need it, and a fixed name lets a defensive re-run's own cleanup() find it)", async () => {
-      await selectProjectAdminGroup(page, "Project groups");
-      const panel = await openProjectGroupPanel(page, sourceRefGroup.name);
+      await selectProjectAdminGroup(page, "Groups");
+      const panel = await openProjectGroupPage(page, sourceRefGroup.name);
       await panel.getByRole("combobox", { name: "Referenced project" }).selectOption({ label: PROJECT_NAMES.gamma2 });
       await panel.getByRole("button", { name: "Reference another project's members…" }).click();
       await expect(panel.getByText(`${PROJECT_NAMES.gamma2}'s members`)).toBeVisible();
@@ -337,7 +336,7 @@ test.describe("hierarchical (parent/child) projects", () => {
       // "Gamma E2E Live {timestamp}", never cleaned up by design), which also render as `<option>`s in the "Referenced
       // project" combobox, so a bare substring match can resolve to one of those and violate strict mode.
       await expect(panel.locator("p", { hasText: "Live" })).toBeVisible();
-      await page.getByRole("button", { name: "Close" }).click();
+      await backToProjectGroups(panel);
     });
   });
 

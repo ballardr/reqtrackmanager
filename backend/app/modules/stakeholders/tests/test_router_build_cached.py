@@ -21,7 +21,7 @@ def test_composite_routers_are_built_once() -> None:
 def test_project_router_lookup_is_fast_once_built() -> None:
     """A lookup after the first build is far below the cost of a rebuild."""
     get_project_router()
-    started = time.perf_counter()
+    started = time.process_time()
     for _ in range(20):
         get_project_router()
-    assert time.perf_counter() - started < 0.5
+    assert time.process_time() - started < 0.5

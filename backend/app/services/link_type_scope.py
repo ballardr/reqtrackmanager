@@ -182,7 +182,7 @@ def resolve_artefact_rule_rows(
     condition: ColumnElement[bool] = ArtefactTypeLinkRule.project_id.is_(None)
     if chain:
         condition = or_(condition, ArtefactTypeLinkRule.project_id.in_(chain))
-    rules = db.scalars(
+    rules = db.scalars(  # query-order-ok: reduced to one rule per artefact type by scope depth
         select(ArtefactTypeLinkRule).where(ArtefactTypeLinkRule.organization_id == organization_id, condition)
     ).all()
     rank = {pid: index for index, pid in enumerate(chain)}

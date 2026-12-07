@@ -29,7 +29,7 @@ import { componentNodeId } from "./placementTree";
 import { ActionMenu, type ActionMenuItem } from "./ActionMenu";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DeleteInUseDialog } from "./DeleteInUseDialog";
-import { FilterPanel } from "./FilterPanel";
+import { FilteredList } from "./FilteredList";
 import { FolderTreeList, type FolderTreeColumn } from "./FolderTreeList";
 import { FormActions } from "./FormActions";
 import { LabeledSelect } from "./LabeledSelect";
@@ -174,17 +174,15 @@ export function StructurePanel({
 
   return (
     <div className="stack">
-      <div className="row" style={{ justifyContent: "flex-end" }}>
-        <button type="button" className="btn btn-primary" onClick={() => setForm({ kind: "component" })}>
-          <Plus /> {text.addComponent}
-        </button>
-      </div>
-      <FilterPanel
-        sectionKey="projectAdmin.structure" layout="top" matching={built.nodes.length} total={components.length}
+      <FilteredList
+        sectionKey="projectAdmin.structure" matching={built.nodes.length} total={components.length}
         search={search} onSearchChange={setSearch} searchPlaceholder={text.searchPlaceholder} searchAriaLabel={text.searchLabel}
+        toolbar={(
+          <button type="button" className="btn btn-primary" onClick={() => setForm({ kind: "component" })}>
+            <Plus /> {text.addComponent}
+          </button>
+        )}
       >
-        {null}
-      </FilterPanel>
       <FolderTreeList
         nodes={built.nodes}
         order="given"
@@ -203,6 +201,7 @@ export function StructurePanel({
         renderFolderActions={(node) => <ActionMenu triggerLabel={text.actionsFor(node.name)} items={componentMenu(node)} />}
         renderItemActions={(category) => <ActionMenu triggerLabel={text.actionsFor(category.name)} items={categoryMenu(category)} />}
       />
+      </FilteredList>
 
       {form && (
         <StructureNodeForm

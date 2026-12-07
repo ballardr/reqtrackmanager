@@ -50,6 +50,10 @@ function entries(long = false): ChangeEntry[] {
       timestamp: "2026-02-01T14:00:00Z", entity_type: "requirement_action", entity_id: "act-1", action: "created", kind: "created",
       record_label: stressText(long, "ACT-004 Audit supplier", "summary"), actor_id: null, actor_display_name: null,
     }),
+    buildChangeEntry({
+      timestamp: "2026-02-01T13:00:00Z", entity_type: "project_group", entity_id: "group-1", action: "member_added", kind: "access",
+      actor_display_name: "Jamie Lee", detail: { member_type: "user", member_label: stressText(long, "Casey Nguyen", "word") },
+    }),
   ];
 }
 
@@ -76,6 +80,8 @@ export const Columns: Story = {
     await expect(canvas.getByText("Created a link (Depends on)")).toBeInTheDocument();
     await expect(canvas.getByRole("link", { name: "DEC-007 Use a queue" })).toBeInTheDocument();
     await expect(canvas.getByText("System")).toBeInTheDocument();
+    // A group's member change names the person it concerns, as the group's own history does.
+    await expect(canvas.getByText("Added Casey Nguyen")).toBeInTheDocument();
     // A day is written once, on its first row: as many dates as there are local days among the entries.
     const days = new Set(entries().map((entry) => new Date(entry.timestamp).toLocaleDateString()));
     await expect(canvasElement.querySelectorAll(".activity-table__day")).toHaveLength(days.size);

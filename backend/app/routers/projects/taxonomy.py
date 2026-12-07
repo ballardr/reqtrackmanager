@@ -54,6 +54,22 @@ def _component_prefix_taken(db: Session, project_id: UUID, prefix: str, ignore: 
     return found is not None
 
 
+def _component_name_taken(db: Session, project_id: UUID, name: str) -> bool:
+    """Whether the project already has a component called `name` (ignoring case and surrounding spaces)."""
+    found = db.scalar(select(ProjectComponent.id).where(
+        ProjectComponent.project_id == project_id, func.lower(func.trim(ProjectComponent.name)) == name.strip().lower(),
+    ).limit(1))
+    return found is not None
+
+
+def _category_name_taken(db: Session, component_id: UUID, name: str) -> bool:
+    """Whether the component already has a category called `name` (ignoring case and surrounding spaces)."""
+    found = db.scalar(select(ProjectCategory.id).where(
+        ProjectCategory.component_id == component_id, func.lower(func.trim(ProjectCategory.name)) == name.strip().lower(),
+    ).limit(1))
+    return found is not None
+
+
 def _category_prefix_taken(db: Session, component_id: UUID, prefix: str, ignore: UUID | None = None) -> bool:
     """Whether another category of the component already has `prefix` (`ignore`: the one being renamed)."""
     found = db.scalar(select(ProjectCategory.id).where(
@@ -107,7 +123,10 @@ def create_component(
     payload: ComponentCreate, project: Project = Depends(require_project_manage),
     current_user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ):
-    """Creates a component at the end of the list; an omitted prefix is suggested from the name."""
+    """Creates a component at the end of the list; an omitted prefix is suggested from the name. 409 when the project
+    already has a component of that name, so a retried create does not add a second one."""
+    if _component_name_taken(db, project.id, payload.name):
+        raise HTTPException(status.HTTP_409_CONFLICT, "A component with this name already exists.")
     prefix = payload.prefix or taxonomy.suggest_prefix(db, project.id, payload.name)
     if not prefix:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "A prefix is required: the name has no letter or digit to suggest one from.")
@@ -223,10 +242,12 @@ def create_category(
     current_user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ):
     """Creates a category nested under `payload.component_id` (the
-    component/category tree — C-G-07)."""
+    component/category tree — C-G-07). 409 when the component already has a category of that name."""
     component = db.get(ProjectComponent, payload.component_id)
     if component is None or component.project_id != project.id:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "component_id must belong to this project.")
+    if _category_name_taken(db, payload.component_id, payload.name):
+        raise HTTPException(status.HTTP_409_CONFLICT, "A category with this name already exists under this component.")
     prefix = payload.prefix or taxonomy.suggest_prefix(db, project.id, payload.name, payload.component_id)
     if not prefix:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "A prefix is required: the name has no letter or digit to suggest one from.")

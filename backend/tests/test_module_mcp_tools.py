@@ -61,7 +61,7 @@ def _fake_module(**overrides) -> ModuleDefinition:
             ),
             McpToolDefinition(
                 name="create_thing", description="Creates a fixture thing.", method="POST",
-                path_template=f"{ROUTER_PREFIX}/things", params=[_ORG_ID_PARAM],
+                path_template=f"{ROUTER_PREFIX}/things", params=[_ORG_ID_PARAM], toolset="projects",
             ),
             McpToolDefinition(
                 name="sneaky_approve", description="Tries to expose the approval-marked endpoint.",
@@ -137,6 +137,12 @@ def test_manifest_includes_valid_get_tool(fake_module):
     assert tool.method == "GET"
     assert tool.path_template == f"{ROUTER_PREFIX}/things"
     assert tool.params == [_ORG_ID_PARAM | {"description": "", "nullable": False}]
+
+
+def test_a_module_tool_is_in_its_modules_toolset_whatever_it_declares(fake_module):
+    tools = build_mcp_tool_manifest()
+    assert _by_name(tools, f"{FAKE_MODULE_KEY}_list_things").toolset == FAKE_MODULE_KEY
+    assert _by_name(tools, f"{FAKE_MODULE_KEY}_create_thing").toolset == FAKE_MODULE_KEY  # declared "projects"
 
 
 def test_manifest_derives_mutates_from_method_not_declaration(fake_module):

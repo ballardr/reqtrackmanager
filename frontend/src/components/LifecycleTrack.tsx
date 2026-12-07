@@ -24,7 +24,7 @@
  * External dependencies: `Tooltip`, `Popover`, `CellText`, `strings.lifecycle`.
  */
 import { ChevronDown, Lock } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 import { useStrings } from "../context/TerminologyContext";
 import { CellText } from "./CellText";
@@ -172,7 +172,7 @@ function Steps({ steps, current, offPath, promote, skip, interactive }: Lifecycl
  */
 export function LifecycleTrack(props: LifecycleTrackProps) {
   const strings = useStrings();
-  const { steps, current, offPath, promote, skip } = props;
+  const { steps, current, offPath } = props;
   const wrapRef = useRef<HTMLDivElement>(null);
   const fullRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -181,19 +181,19 @@ export function LifecycleTrack(props: LifecycleTrackProps) {
 
   // The full track is always laid out (hidden while collapsed) so its natural width is known; the track collapses
   // when the container is narrower than that.
-  useLayoutEffect(() => {
+  const measure = useCallback(() => {
     const wrap = wrapRef.current;
     const full = fullRef.current;
-    if (!wrap || !full) return;
-    function measure() {
-      if (!wrap || !full) return;
-      setCompact(full.scrollWidth > wrap.clientWidth + 1);
-    }
-    measure();
+    if (wrap && full) setCompact(full.scrollWidth > wrap.clientWidth + 1);
+  }, []);
+  // The steps may differ on any render. The container is observed once: observing again announces its size again,
+  // which the browser reports as a resize loop when it happens while another observer's changes are being laid out.
+  useLayoutEffect(measure);
+  useLayoutEffect(() => {
     const observer = new ResizeObserver(measure);
-    observer.observe(wrap);
+    if (wrapRef.current) observer.observe(wrapRef.current);
     return () => observer.disconnect();
-  }, [steps, current, offPath, promote?.to, skip?.to]);
+  }, [measure]);
 
   const drawn = trackSteps(steps, current, offPath);
   const position = Math.max(0, drawn.findIndex((d) => d.state === "current"));

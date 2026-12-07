@@ -62,8 +62,10 @@ from fastapi import APIRouter
 from sqlalchemy.orm import Session
 
 from app.modules.compliance.approval import ASSESSMENT_APPROVAL_GATES
+from app.modules.compliance.configuration import CONFIGURATION_SECTIONS
 from app.modules.compliance.lifecycles import LIFECYCLES
 from app.modules.compliance.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
+from app.modules.compliance.mcp_lookups import ID_SOURCES, LOOKUP_TOOLS
 from app.modules.compliance.models import (
     ARTEFACT_TYPE_EVIDENCE,
     EVIDENCE_CODE_PREFIX,
@@ -636,6 +638,7 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
     ),
     mcp_guidance=_MCP_GUIDANCE,
+    configuration_sections=CONFIGURATION_SECTIONS,
     mcp_tools=(
         McpToolDefinition(
             name="list_standards",
@@ -829,6 +832,7 @@ MODULE_DEFINITION = ModuleDefinition(
             name="update_standard",
             description="Updates a compliance standard's name/description/issuing organisation/owner (its reference is immutable).",
             method="PATCH",
+            merge=True,
             path_template=f"{_ROUTER_PREFIX}/standards/{{standard_id}}",
             params=[
                 {"name": "organization_id", "type": "uuid", "required": True, "in": "path",
@@ -923,7 +927,7 @@ MODULE_DEFINITION = ModuleDefinition(
         McpToolDefinition(
             name="update_standard_version",
             description="Updates a standard version's editable summary (the only field still editable once a version leaves draft).",
-            method="PATCH",
+            method="PATCH", replaces=True,
             path_template=f"{_ROUTER_PREFIX}/standards/{{standard_id}}/versions/{{version_id}}",
             params=[
                 {"name": "organization_id", "type": "uuid", "required": True, "in": "path",
@@ -979,6 +983,7 @@ MODULE_DEFINITION = ModuleDefinition(
             name="update_requirement",
             description="Updates a requirement's reference/name/description/reasoning in a draft standard version.",
             method="PATCH",
+            merge=True,
             path_template=(
                 f"{_ROUTER_PREFIX}/standards/{{standard_id}}/versions/{{version_id}}/requirements/{{requirement_id}}"
             ),
@@ -1001,6 +1006,10 @@ MODULE_DEFINITION = ModuleDefinition(
                 "published version; requires a clarification note."
             ),
             method="PATCH",
+            merge=True,
+            merge_path=(
+                f"{_ROUTER_PREFIX}/standards/{{standard_id}}/versions/{{version_id}}/requirements/{{requirement_id}}"
+            ),
             path_template=(
                 f"{_ROUTER_PREFIX}/standards/{{standard_id}}/versions/{{version_id}}/requirements/"
                 "{requirement_id}/clarify"
@@ -1078,6 +1087,7 @@ MODULE_DEFINITION = ModuleDefinition(
             name="update_required_action",
             description="Updates a required action in a draft standard version.",
             method="PATCH",
+            merge=True,
             path_template=(
                 f"{_ROUTER_PREFIX}/standards/{{standard_id}}/versions/{{version_id}}/requirements/"
                 "{requirement_id}/required-actions/{action_id}"
@@ -1202,7 +1212,7 @@ MODULE_DEFINITION = ModuleDefinition(
         McpToolDefinition(
             name="update_mapping_relationship_type",
             description="Updates a mapping relationship type's name and/or implies_equivalence flag.",
-            method="PATCH",
+            method="PATCH", replaces=True,
             path_template=f"{_ROUTER_PREFIX}/mapping-relationship-types/{{relationship_type_id}}",
             params=[
                 {"name": "organization_id", "type": "uuid", "required": True, "in": "path", "description": "The organisation."},
@@ -1262,7 +1272,8 @@ MODULE_DEFINITION = ModuleDefinition(
             name="admin_assign_standard_to_project",
             description=(
                 "Assigns a compliance standard version to a project (the org-scoped, Compliance-Manager "
-                "administrative path — see 'assign_standard_to_project' for the project-scoped self-service path)."
+                "administrative path — see 'assign_standard_to_project' for the project-scoped self-service path). Only a "
+                "published version can be assigned (409 otherwise): publish a draft with `publish_standard_version` first."
             ),
             method="POST",
             path_template=f"{_ROUTER_PREFIX}/projects/{{project_id}}/project-compliance",
@@ -1319,6 +1330,7 @@ MODULE_DEFINITION = ModuleDefinition(
             name="update_standard_review",
             description="Updates a scheduled (not yet completed) standard-level review.",
             method="PATCH",
+            merge=True,
             path_template=f"{_ROUTER_PREFIX}/standards/{{standard_id}}/reviews/{{review_id}}",
             params=[
                 {"name": "organization_id", "type": "uuid", "required": True, "in": "path", "description": "The organisation."},
@@ -1354,7 +1366,8 @@ MODULE_DEFINITION = ModuleDefinition(
             description=(
                 "Assigns a compliance standard version to this project — the default, self-service path a "
                 "compliance_officer/PROJECT_MANAGER uses (see 'admin_assign_standard_to_project' for the "
-                "org-scoped Compliance-Manager administrative path)."
+                "org-scoped Compliance-Manager administrative path). Only a published version can be assigned (409 "
+                "otherwise): publish a draft with `publish_standard_version` first."
             ),
             method="POST",
             path_template=f"{_PROJECT_ROUTER_PREFIX}/project-compliance",
@@ -1388,6 +1401,10 @@ MODULE_DEFINITION = ModuleDefinition(
             name="update_requirement_applicability",
             description="Sets a project requirement's explicit applicability decision (applicable / not_applicable / unset).",
             method="PATCH",
+            merge=True,
+            merge_path=(
+                f"{_PROJECT_ROUTER_PREFIX}/project-compliance/{{project_compliance_id}}/requirements/{{pcr_id}}"
+            ),
             path_template=(
                 f"{_PROJECT_ROUTER_PREFIX}/project-compliance/{{project_compliance_id}}/requirements/"
                 "{pcr_id}/applicability"
@@ -1405,6 +1422,10 @@ MODULE_DEFINITION = ModuleDefinition(
             name="update_requirement_assessment",
             description="Sets a project requirement's compliance status (compliant / non_compliant / not_assessed).",
             method="PATCH",
+            merge=True,
+            merge_path=(
+                f"{_PROJECT_ROUTER_PREFIX}/project-compliance/{{project_compliance_id}}/requirements/{{pcr_id}}"
+            ),
             path_template=(
                 f"{_PROJECT_ROUTER_PREFIX}/project-compliance/{{project_compliance_id}}/requirements/"
                 "{pcr_id}/assessment"
@@ -1474,6 +1495,7 @@ MODULE_DEFINITION = ModuleDefinition(
             name="update_required_action_assessment",
             description="Updates a required action assessment's assignee/due date/notes (not its completion — use complete/uncomplete).",
             method="PATCH",
+            merge=True,
             path_template=(
                 f"{_PROJECT_ROUTER_PREFIX}/project-compliance/{{project_compliance_id}}/requirements/"
                 "{pcr_id}/required-action-assessments/{assessment_id}"
@@ -1550,6 +1572,7 @@ MODULE_DEFINITION = ModuleDefinition(
                 "expiry date can only change via revalidate_evidence)."
             ),
             method="PATCH",
+            merge=True,
             path_template=f"{_PROJECT_ROUTER_PREFIX}/evidence/{{evidence_id}}",
             params=[
                 {"name": "project_id", "type": "uuid", "required": True, "in": "path", "description": "The project."},
@@ -1685,6 +1708,7 @@ MODULE_DEFINITION = ModuleDefinition(
             name="update_project_review",
             description="Updates a scheduled (not yet completed) project-level review.",
             method="PATCH",
+            merge=True,
             path_template=f"{_PROJECT_ROUTER_PREFIX}/reviews/{{review_id}}",
             params=[
                 {"name": "project_id", "type": "uuid", "required": True, "in": "path", "description": "The project."},
@@ -1732,5 +1756,6 @@ MODULE_DEFINITION = ModuleDefinition(
                 {"name": "evidence_id", "type": "uuid", "required": True, "in": "path", "description": "The evidence to unlink."},
             ],
         ),
-    ),
+    ) + LOOKUP_TOOLS,
+    mcp_id_sources=ID_SOURCES,
 )

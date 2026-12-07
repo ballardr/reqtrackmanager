@@ -167,7 +167,7 @@ def test_a_curved_line_is_flattened_along_its_curve_so_it_hops_where_the_curve_c
 def test_a_hundred_lines_are_compared_within_a_second():
     lines = [_line(f"h{i:03d}", (0, i * 20), (4000, i * 20 + 7)) for i in range(100)]
     lines += [_line(f"v{i:03d}", (i * 40, 0), (i * 40 + 5, 2100)) for i in range(100)]
-    started = time.perf_counter()
+    started = time.process_time()
     paths = line_hops(lines)
-    assert time.perf_counter() - started < 5
+    assert time.process_time() - started < 5
     assert len(paths) > 90

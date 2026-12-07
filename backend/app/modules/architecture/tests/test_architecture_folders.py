@@ -357,9 +357,16 @@ def test_the_organisation_bundle_carries_element_folders(client, admin_token):
     assert imported.status_code == 201, imported.text
     new_org_id = uuid.UUID(imported.json()["organization"]["id"])
     with SessionLocal() as db:
+        # query-order-ok: the folder ids are mapped to paths and compared sorted
         folders = list(db.scalars(select(ArchitectureFolder).where(ArchitectureFolder.organization_id == new_org_id)))
         paths = folder_rules.paths_for(db, [f.id for f in folders])
-        elements = list(db.scalars(select(ArchitectureElement).where(ArchitectureElement.organization_id == new_org_id)))
+        elements = list(
+            db.scalars(
+                select(ArchitectureElement)
+                .where(ArchitectureElement.organization_id == new_org_id)
+                .order_by(ArchitectureElement.name, ArchitectureElement.id)
+            )
+        )
         assert sorted(paths.values()) == ["Platform", "Platform/Services"]
         assert [(e.name, e.folder_id and paths[e.folder_id]) for e in elements] == [("Gateway", "Platform/Services")]
 

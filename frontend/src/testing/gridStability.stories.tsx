@@ -160,6 +160,38 @@ export const RuleFourLongTextThatMakesATableScrollIsReported: Story = {
   },
 };
 
+/** A table whose first cell spans two rows, the second row's cells indented by `indent` pixels. */
+function SpanningTable({ indent }: { indent: number }) {
+  return (
+    <table style={{ width: 400, borderCollapse: "collapse" }}>
+      <tbody>
+        <tr><td rowSpan={2}>Outer</td><td style={{ padding: 0 }}><button className="btn">Above</button></td><td>Right</td></tr>
+        <tr><td style={{ padding: 0, paddingLeft: indent }}><button className="btn">Below</button></td><td>Right</td></tr>
+      </tbody>
+      <tbody>
+        <tr><td rowSpan={2}>Outer</td><td style={{ padding: 0 }}><button className="btn">Above</button></td><td>Right</td></tr>
+        <tr><td style={{ padding: 0 }}><button className="btn">Below</button></td><td>Right</td></tr>
+      </tbody>
+    </table>
+  );
+}
+
+/** In a table whose cells span rows, a cell's column is where the browser draws it, so a tidy one passes. */
+export const ATidyRowSpanningTablePasses: Story = {
+  render: () => <SpanningTable indent={0} />,
+  play: async ({ canvasElement }) => {
+    await expect(measure(canvasElement).violations).toEqual([]);
+  },
+};
+
+/** A control moved on the second line of one record, against the same line of another, is reported. */
+export const AMovedControlInARowSpanningTableIsReported: Story = {
+  render: () => <SpanningTable indent={20} />,
+  play: async ({ canvasElement }) => {
+    await expect(measure(canvasElement).violations.some((v) => v.includes("do not line up"))).toBe(true);
+  },
+};
+
 /** A row layout whose last control sits at a different place from the row above is reported. */
 export const RowControlsThatDoNotLineUpAreReported: Story = {
   render: () => (

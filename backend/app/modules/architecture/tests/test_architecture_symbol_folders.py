@@ -454,5 +454,7 @@ def test_an_organisation_holding_uploaded_symbols_in_folders_can_be_deleted(clie
     )
     assert response.status_code in (200, 204), response.text
     with SessionLocal() as db:
+        # query-order-ok: existence check
         assert db.scalars(select(ArchitectureSymbol).where(ArchitectureSymbol.organization_id == uuid.UUID(org["id"]))).first() is None
+        # query-order-ok: existence check
         assert db.scalars(select(ArchitectureFolder).where(ArchitectureFolder.organization_id == uuid.UUID(org["id"]))).first() is None

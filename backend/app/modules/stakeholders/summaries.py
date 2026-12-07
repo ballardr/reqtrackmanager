@@ -168,14 +168,22 @@ def _group_provider() -> ArtefactSummaryProvider:
         return or_(StakeholderGroup.project_id == project_id, StakeholderGroup.organization_id == organization_id)
 
     def list_for_project(db: Session, project_id: UUID) -> list[ArtefactSummary]:
-        rows = db.scalars(select(StakeholderGroup).where(conditions(db, project_id))).all()
+        rows = db.scalars(
+            select(StakeholderGroup).where(conditions(db, project_id)).order_by(StakeholderGroup.name, StakeholderGroup.id)
+        ).all()
         return sorted(build(rows), key=lambda s: s.label.lower())
 
     def get_many_in_project(db: Session, project_id: UUID, ids: Sequence[UUID]) -> list[ArtefactSummary]:
-        return build(db.scalars(select(StakeholderGroup).where(StakeholderGroup.id.in_(ids), conditions(db, project_id))).all())
+        return build(db.scalars(
+            select(StakeholderGroup).where(StakeholderGroup.id.in_(ids), conditions(db, project_id))
+            .order_by(StakeholderGroup.name, StakeholderGroup.id)
+        ).all())
 
     def list_for_organization(db: Session, organization_id: UUID) -> list[ArtefactSummary]:
-        return build(db.scalars(select(StakeholderGroup).where(StakeholderGroup.organization_id == organization_id)).all())
+        return build(db.scalars(
+            select(StakeholderGroup).where(StakeholderGroup.organization_id == organization_id)
+            .order_by(StakeholderGroup.name, StakeholderGroup.id)
+        ).all())
 
     return ArtefactSummaryProvider(
         get=get, list_for_project=list_for_project, get_many_in_project=get_many_in_project,
@@ -207,7 +215,9 @@ def _project_record_provider(
         return build(db, db.scalars(select(model).where(model.project_id == project_id).order_by(order_by)).all())
 
     def get_many_in_project(db: Session, project_id: UUID, ids: Sequence[UUID]) -> list[ArtefactSummary]:
-        return build(db, db.scalars(select(model).where(model.id.in_(ids), model.project_id == project_id)).all())
+        return build(db, db.scalars(
+            select(model).where(model.id.in_(ids), model.project_id == project_id).order_by(order_by, model.id)
+        ).all())
 
     return ArtefactSummaryProvider(
         get=get, list_for_project=list_for_project, get_many_in_project=get_many_in_project, browse_levels=levels,

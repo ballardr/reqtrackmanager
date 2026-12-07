@@ -193,6 +193,7 @@ def check_boundaries(
         return
     if scope_id is None:
         raise RuleError("Boundary boxes belong to a diagram of the inside of an element.", 400)
+    # query-order-ok: only the number of rows and their ids as a set are read
     rows = list(db.scalars(select(ArchitectureConnection).where(
         ArchitectureConnection.id.in_(new), ArchitectureConnection.project_id == project_id,
         ArchitectureConnection.is_archived.is_(False),

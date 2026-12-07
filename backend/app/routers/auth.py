@@ -59,7 +59,7 @@ from app.security import (
     hash_password,
     verify_password,
 )
-from app.services import credential_reset, email_confirmation, login_throttle, notifications, totp
+from app.services import credential_reset, email_confirmation, handles, login_throttle, notifications, totp
 from app.services.audit import log_event, log_login
 from app.services.branding import get_server_settings
 from app.services.files import upload_file
@@ -291,7 +291,7 @@ def signup(
                     Organization.allow_self_signup.is_(True),
                     Organization.is_active.is_(True),
                     Organization.auto_accept_email_domain.isnot(None),
-                )
+                ).order_by(Organization.name, Organization.id)
             ).all()
             matches = [o for o in candidates if (o.auto_accept_email_domain or "").lower() == domain]
             if len(matches) != 1:
@@ -303,6 +303,7 @@ def signup(
 
     user = User(
         email=email, display_name=payload.display_name,
+        given_name=(payload.given_name or "").strip() or None, family_name=(payload.family_name or "").strip() or None,
         password_hash=hash_password(payload.password), auth_backend="native",
     )
     db.add(user)
@@ -433,19 +434,22 @@ def read_my_memberships(current_user: User = Depends(get_current_user), db: Sess
     project-accessible user has one (C-U-02, `_require_user_in_org`), so project-only access is not missed.
     """
     org_ids = set(
-        db.scalars(select(UserOrgRole.organization_id).where(UserOrgRole.user_id == current_user.id)).all()
+        db.scalars(select(UserOrgRole.organization_id).where(UserOrgRole.user_id == current_user.id)).all()  # query-order-ok: set
     )
     allowed_orgs = db.info.get("pat_allowed_org_ids")  # a Personal Access Token sees only its own organisations
     if allowed_orgs is not None:
         org_ids &= allowed_orgs
-    orgs = db.scalars(select(Organization).where(Organization.id.in_(org_ids))).all() if org_ids else []
+    orgs = (
+        db.scalars(select(Organization).where(Organization.id.in_(org_ids)).order_by(Organization.name, Organization.id)).all()
+        if org_ids else []
+    )
 
     out = []
     for org in orgs:
         org_roles = get_effective_org_roles(db, current_user.id, org.id)
         direct_group_ids, inherited_group_ids = get_user_org_group_ids(db, current_user.id, org.id)
         group_rows = db.scalars(
-            select(OrgGroup).where(OrgGroup.id.in_(direct_group_ids | inherited_group_ids))
+            select(OrgGroup).where(OrgGroup.id.in_(direct_group_ids | inherited_group_ids))  # query-order-ok: sorted by name below
         ).all()
         groups = [
             MyOrgGroupOut(id=g.id, name=g.name, direct=g.id in direct_group_ids)
@@ -453,7 +457,9 @@ def read_my_memberships(current_user: User = Depends(get_current_user), db: Sess
         ]
 
         projects = []
-        for project in db.scalars(select(Project).where(Project.organization_id == org.id, Project.is_archived.is_(False))):
+        for project in db.scalars(
+            select(Project).where(Project.organization_id == org.id, Project.is_archived.is_(False)).order_by(Project.name, Project.id)
+        ):
             roles = get_effective_project_roles(db, current_user.id, project.id) if session_may_reach_project(db, project.id) else set()
             if roles:
                 projects.append(
@@ -463,6 +469,8 @@ def read_my_memberships(current_user: User = Depends(get_current_user), db: Sess
         out.append(
             MyOrgMembershipOut(
                 organization_id=org.id, organization_name=org.name,
+                handle=handles.handle_for(db, org.id, current_user.id), handles_enabled=org.handles_enabled,
+                handles_self_service=org.handles_self_service,
                 org_roles=sorted(org_roles, key=lambda r: r.value), groups=groups, projects=projects,
             )
         )
@@ -508,6 +516,20 @@ def update_preferences(
             current_user.ui_preferences = merge_ui_preferences(current_user.ui_preferences, patch)
         except ValueError as exc:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    new_given = None if payload.given_name is None else (payload.given_name.strip() or None)
+    new_family = None if payload.family_name is None else (payload.family_name.strip() or None)
+    given_changes = payload.given_name is not None and new_given != current_user.given_name
+    family_changes = payload.family_name is not None and new_family != current_user.family_name
+    if given_changes or family_changes:
+        if current_user.display_name_locked:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Your name has been locked by an organisation admin.")
+        if given_changes:
+            current_user.given_name = new_given
+        if family_changes:
+            current_user.family_name = new_family
+        log_event(
+            db, entity_type="user", entity_id=current_user.id, action="name_parts_changed", actor_id=current_user.id,
+        )  # the fact only, as for the display name
     if payload.display_name is not None:
         if current_user.display_name_locked:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Your display name has been locked by an organisation admin.")

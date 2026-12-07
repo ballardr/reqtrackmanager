@@ -137,7 +137,7 @@ def _load_rows(db: Session, req: ReportContext, *, include_archived: bool = Fals
     )
     if not include_archived:
         query = query.where(Risk.is_archived.is_(False))
-    pairs = db.execute(query).all()
+    pairs = db.execute(query).all()  # query-order-ok: `req.order_records` orders the rows below
     owners = principal_labels(db, [principal_ref(v.owner_type, v.owner_id) for _, v in pairs])
     effective = effective_treatment_counts(db, [r.id for r, _ in pairs])
     tags = req.tag_text(db, RISK_ARTEFACT_TYPE, [r.id for r, _ in pairs])

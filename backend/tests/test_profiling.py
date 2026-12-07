@@ -65,6 +65,7 @@ def _app_and_engine():
     def item(item_id: int):  # a sync endpoint runs in the threadpool: the context must follow it there
         with engine.connect() as connection:
             for _ in range(3):
+                # query-order-ok: the result is unused
                 connection.execute(text("select :value"), {"value": item_id})
             connection.execute(text("select 1"))
         return {"ok": True}

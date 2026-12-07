@@ -148,6 +148,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship, synonym
 
 from app.database import Base
+from app.lookup_cache import RequestCached
 from app.models.base import TimestampMixin, UUIDPKMixin, str_enum
 from app.models.principal import principal_check_constraint, principal_id_column, principal_type_column
 from app.modules.compliance.enums import (
@@ -435,7 +436,7 @@ class ComplianceRequiredAction(UUIDPKMixin, TimestampMixin, Base):
     created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
 
 
-class ComplianceActionTypeDefinition(UUIDPKMixin, TimestampMixin, Base):
+class ComplianceActionTypeDefinition(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """An organisation-defined required-action type (e.g. "Test,"
     "Inspection," "Document Review") — mirrors `ActionTypeDefinition`'s
     existing extensible-vocabulary pattern (§6), but organisation-scoped
@@ -520,7 +521,7 @@ class ProjectCompliance(UUIDPKMixin, TimestampMixin, Base):
     archived_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
 
 
-class ComplianceStandardDefaultExclusion(UUIDPKMixin, TimestampMixin, Base):
+class ComplianceStandardDefaultExclusion(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """Records that a specific project is excepted out of a standard's
     `APPLIES_TO_ALL_PROJECTS` default — the "...except" half of
     "applies to all projects by default, except...". A project on this list
@@ -955,7 +956,7 @@ class ComplianceReviewEvidenceLink(UUIDPKMixin, Base):
 # --- Cross-standard mapping + version impact -----------------------------
 
 
-class ComplianceMappingRelationshipTypeDefinition(UUIDPKMixin, TimestampMixin, Base):
+class ComplianceMappingRelationshipTypeDefinition(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """An organisation-defined cross-standard-mapping relationship type
     (e.g. "Equivalent," "Satisfies," "Derived From," "Related To,"
     "Overlaps," "Conflicts With") — mirrors `ComplianceActionTypeDefinition`'s
@@ -1064,7 +1065,7 @@ class ComplianceRequirementMapping(UUIDPKMixin, TimestampMixin, Base):
 # --- standard-scoped RBAC (standards_manager/standards_contributor) ----
 
 
-class ComplianceOrgSettings(UUIDPKMixin, TimestampMixin, Base):
+class ComplianceOrgSettings(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """One organisation's own Compliance-module-owned settings —
     started for a single field, the org's designated **default compliance-
     managers group** (§3's "a standard must always have a

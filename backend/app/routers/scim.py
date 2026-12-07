@@ -15,7 +15,7 @@ Group membership sync operates on `OrgGroupMember` rows with `user_id` set, neve
 A pragmatic subset of the spec (docs/enterprise-integration.md):
 - Filters are limited to a single `attr eq "value"` expression, covering the `userName eq`/`emails.value eq`
   queries Okta, Azure AD and Google Workspace send; no AND/OR/complex grammar.
-- PATCH supports `active`/`displayName` replace on Users and `members` add/remove on Groups, the operations
+- PATCH supports `active`, `displayName` and `name.givenName`/`name.familyName` replace on Users and `members` add/remove on Groups, the operations
   those IdPs send for deprovisioning and group sync; not arbitrary path expressions.
 - No Bulk operations, no ETags/versioning, no schema extensions.
 """
@@ -27,7 +27,7 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -37,7 +37,10 @@ from app.models.project import ProjectGroupMember
 from app.models.user import User
 from app.modules.registry import run_org_group_deletion_hooks
 from app.security import hash_pat
+from app.services import group_audit, group_membership, org_group_names
 from app.services.audit import log_event
+from app.services.group_audit import GroupRef, GroupSource
+from app.services.group_membership import Member
 from app.services.imported_people import assert_not_imported_person
 from app.services.lookups import present
 from app.services.managed_grants import requirements_naming_org_group
@@ -179,13 +182,51 @@ def _parse_simple_eq_filter(filter_param: str | None) -> tuple[str, str] | None:
     return attr.lower(), value
 
 
+def _name_resource(user: User) -> dict[str, str]:
+    """The SCIM `name` complex attribute: the formatted name, plus the given and family parts when stored."""
+    name = {"formatted": user.display_name}
+    if user.given_name:
+        name["givenName"] = user.given_name
+    if user.family_name:
+        name["familyName"] = user.family_name
+    return name
+
+
+def _name_part(value: Any) -> str | None:
+    """Validates a `givenName` or `familyName`: text of at most 255 characters; blank clears it.
+
+    Raises:
+        HTTPException: 400 when the value is not text or is too long.
+    """
+    if value is None:
+        return None
+    if not isinstance(value, str) or len(value) > _MAX_DISPLAY_NAME:
+        raise _bad_request(f"A name part must be text of at most {_MAX_DISPLAY_NAME} characters.")
+    return value.strip() or None
+
+
+def _apply_name_parts(user: User, name: Any, *, only_blank: bool = False) -> None:
+    """Sets the given and family names from a SCIM `name` object.
+
+    Args:
+        user: The account.
+        name: The `name` attribute (ignored unless it is an object).
+        only_blank: Fill a missing part only (an account found rather than created keeps its own names).
+    """
+    if not isinstance(name, dict):
+        return
+    for key, field in (("givenName", "given_name"), ("familyName", "family_name")):
+        if key in name and not (only_blank and getattr(user, field)):
+            setattr(user, field, _name_part(name[key]))
+
+
 def _user_to_scim(user: User) -> dict[str, Any]:
     return {
         "schemas": [SCIM_USER_SCHEMA],
         "id": str(user.id),
         "userName": user.email,
         "displayName": user.display_name,
-        "name": {"formatted": user.display_name},
+        "name": _name_resource(user),
         "emails": [{"value": user.email, "primary": True}],
         "active": user.is_active and not user.is_archived,
         "meta": {"resourceType": "User"},
@@ -196,7 +237,7 @@ def _group_to_scim(db: Session, group: OrgGroup) -> dict[str, Any]:
     member_ids = db.scalars(
         select(OrgGroupMember.user_id).where(
             OrgGroupMember.org_group_id == group.id, OrgGroupMember.user_id.is_not(None)
-        )
+        ).order_by(OrgGroupMember.created_at, OrgGroupMember.id)
     ).all()
     return {
         "schemas": [SCIM_GROUP_SCHEMA],
@@ -394,8 +435,11 @@ def create_user(
         assert_account_active(db, user.id)
     if user is None:
         user = User(email=email, display_name=display_name, auth_backend="scim", password_hash=None)
+        _apply_name_parts(user, name)
         db.add(user)
         db.flush()
+    else:
+        _apply_name_parts(user, name, only_blank=True)
     if not get_effective_org_roles(db, user.id, org.id):
         db.add(UserOrgRole(user_id=user.id, organization_id=org.id, role=OrgRole.MEMBER))
     log_event(
@@ -420,6 +464,7 @@ def replace_user(
     removed = False
     if name := _display_name(payload.get("displayName")):
         user.display_name = name
+    _apply_name_parts(user, payload.get("name"))
     if "active" in payload:
         removed = _set_active(db, org, user, _parse_active(payload["active"]))
     log_event(db, entity_type="user", entity_id=user.id, action="scim_replaced", actor_id=None, organization_id=org.id)
@@ -445,8 +490,15 @@ def patch_user(
             removed = _set_active(db, org, user, _parse_active(value if not isinstance(value, dict) else value.get("active"))) or removed
         elif path == "displayName" and isinstance(value, str):
             user.display_name = _required_display_name(value)
-        elif not path and isinstance(value, dict) and "displayName" in value:
-            user.display_name = _required_display_name(value["displayName"])
+        elif path in ("name.givenName", "name.familyName"):
+            _apply_name_parts(user, {path.split(".", 1)[1]: value})
+        elif path == "name":
+            _apply_name_parts(user, value)
+        elif not path and isinstance(value, dict):
+            if "displayName" in value:
+                user.display_name = _required_display_name(value["displayName"])
+            _apply_name_parts(user, value.get("name"))
+            _apply_name_parts(user, {k.split(".", 1)[1]: v for k, v in value.items() if k in ("name.givenName", "name.familyName")})
     log_event(db, entity_type="user", entity_id=user.id, action="scim_patched", actor_id=None, organization_id=org.id)
     db.commit()
     return _scim_user_out(user, removed)
@@ -490,21 +542,24 @@ def list_groups(
 def create_group(
     payload: dict[str, Any] = Body(...), org: Organization = Depends(require_scim_org), db: Session = Depends(get_db)
 ) -> dict[str, Any]:
-    display_name = _display_name(payload.get("displayName"), required=True)
+    display_name = _required_display_name(payload.get("displayName"))
+    org_group_names.require_unique_name(db, org.id, display_name)
     group = OrgGroup(organization_id=org.id, name=display_name)
     db.add(group)
     db.flush()
     members = payload.get("members", []) or []
     if not isinstance(members, list):
         raise _bad_request("members must be a list.")
+    group_audit.record(
+        db, GroupRef.of(db, group), "scim_created", actor_id=None, source=GroupSource.DIRECTORY,
+        after={"name": display_name}, name=display_name,
+    )
     for member in members:
         member_id = _parse_uuid(member.get("value")) if isinstance(member, dict) else None
         if member_id and get_effective_org_roles(db, member_id, org.id):
-            db.add(OrgGroupMember(org_group_id=group.id, user_id=member_id))
-    log_event(
-        db, entity_type="org_group", entity_id=group.id, action="scim_created", actor_id=None,
-        organization_id=org.id, detail={"name": display_name},
-    )
+            group_membership.add_member(
+                db, group, Member("user", member_id), actor_id=None, source=GroupSource.DIRECTORY,
+            )
     db.commit()
     return _group_to_scim(db, group)
 
@@ -517,18 +572,22 @@ def get_group(group_id: UUID, org: Organization = Depends(require_scim_org), db:
 def _add_group_member(db: Session, org: Organization, group: OrgGroup, user_id: UUID) -> None:
     if not get_effective_org_roles(db, user_id, org.id):
         return  # silently skip a member id that isn't (or is no longer) a real org member
-    existing = db.scalar(
-        select(OrgGroupMember).where(OrgGroupMember.org_group_id == group.id, OrgGroupMember.user_id == user_id)
-    )
-    if existing is None:
-        db.add(OrgGroupMember(org_group_id=group.id, user_id=user_id))
+    group_membership.add_member(db, group, Member("user", user_id), actor_id=None, source=GroupSource.DIRECTORY)
 
 
 def _remove_group_member(db: Session, group: OrgGroup, user_id: UUID) -> None:
-    db.execute(
-        delete(OrgGroupMember).where(
-            OrgGroupMember.org_group_id == group.id, OrgGroupMember.user_id == user_id
-        )
+    group_membership.remove_member(db, group, Member("user", user_id), actor_id=None, source=GroupSource.DIRECTORY)
+
+
+def _rename_group(db: Session, group: OrgGroup, name: str) -> None:
+    """Renames a group and records the old and new name."""
+    if name == group.name:
+        return
+    before = group.name
+    group.name = name
+    group_audit.record(
+        db, GroupRef.of(db, group), "renamed", actor_id=None, source=GroupSource.DIRECTORY,
+        before={"name": before}, after={"name": name},
     )
 
 
@@ -542,7 +601,9 @@ def replace_group(
     needed, same as a PATCH `members` replace would net out to."""
     group = _get_org_group(db, org, group_id)
     if name := _display_name(payload.get("displayName")):
-        group.name = name
+        if name != group.name:
+            org_group_names.require_unique_name(db, org.id, name, exclude_id=group.id)
+        _rename_group(db, group, name)
     if "members" in payload:
         if payload["members"] is not None and not isinstance(payload["members"], list):
             raise _bad_request("members must be a list.")
@@ -557,7 +618,7 @@ def replace_group(
                     select(OrgGroupMember.user_id).where(
                         OrgGroupMember.org_group_id == group.id, OrgGroupMember.user_id.is_not(None)
                     )
-                ).all()
+                ).all()  # query-order-ok: collected into a set
             )
         )
         for user_id in desired - current:
@@ -588,7 +649,10 @@ def patch_group(
         op_name = op["op"].lower() if isinstance(op.get("op"), str) else ""
         path = op["path"].strip() if isinstance(op.get("path"), str) else ""
         if path == "displayName" and isinstance(op.get("value"), str):
-            group.name = _required_display_name(op["value"])
+            new_name = _required_display_name(op["value"])
+            if new_name != group.name:
+                org_group_names.require_unique_name(db, org.id, new_name, exclude_id=group.id)
+            _rename_group(db, group, new_name)
             continue
         if not path.startswith("members"):
             continue
@@ -633,20 +697,22 @@ def delete_group(group_id: UUID, org: Organization = Depends(require_scim_org), 
     if block_message is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, block_message)
     affected_project_group_ids = list(
-        db.scalars(select(ProjectGroupMember.project_group_id).where(ProjectGroupMember.org_group_id == group.id)).all()
+        db.scalars(
+            select(ProjectGroupMember.project_group_id)
+            .where(ProjectGroupMember.org_group_id == group.id)
+            .order_by(ProjectGroupMember.project_group_id)
+        ).all()
     )
     was_nested_inside_org_group_ids = list(
-        db.scalars(select(OrgGroupMember.org_group_id).where(OrgGroupMember.member_org_group_id == group.id)).all()
+        db.scalars(
+            select(OrgGroupMember.org_group_id)
+            .where(OrgGroupMember.member_org_group_id == group.id)
+            .order_by(OrgGroupMember.org_group_id)
+        ).all()
     )
-    db.execute(delete(OrgGroupMember).where(OrgGroupMember.org_group_id == group.id))
-    db.execute(delete(OrgGroupMember).where(OrgGroupMember.member_org_group_id == group.id))
-    log_event(
-        db, entity_type="org_group", entity_id=group.id, action="scim_deleted", actor_id=None, organization_id=org.id,
-        detail={
-            "name": group.name,
-            "affected_project_group_ids": [str(i) for i in affected_project_group_ids],
-            "was_nested_inside_org_group_ids": [str(i) for i in was_nested_inside_org_group_ids],
-        },
+    group_membership.delete_group(
+        db, group, actor_id=None, source=GroupSource.DIRECTORY, action="scim_deleted", name=group.name,
+        affected_project_group_ids=[str(i) for i in affected_project_group_ids],
+        was_nested_inside_org_group_ids=[str(i) for i in was_nested_inside_org_group_ids],
     )
-    db.delete(group)
     db.commit()

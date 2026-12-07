@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useLocation } from "react-router-dom";
-import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
-import { api } from "../api/client";
+import { ApiError, NETWORK_FAILURE_MESSAGE, api } from "../api/client";
 import { buildNotification, withRouter } from "../testing/storybook-helpers";
 import { NotificationBell } from "./NotificationBell";
 
@@ -48,14 +48,14 @@ export const ClickOpensTheNotificationAddress: Story = {
   ),
   beforeEach: () => {
     spyOn(api, "get").mockResolvedValue([
-      buildNotification({ id: "n-77", title: "Phase overdue", type: "stage_phase_overdue", target_kinds: ["delivery_status"], read_at: null }),
+      buildNotification({ id: "n-77", title: "Status overdue", type: "stage_phase_overdue", target_kinds: ["delivery_status"], read_at: null }),
     ]);
     spyOn(api, "post").mockResolvedValue(undefined);
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Notifications" }));
-    await userEvent.click(canvas.getByText("Phase overdue"));
+    await userEvent.click(canvas.getByText("Status overdue"));
     await waitFor(() => expect(canvas.getByTestId("where")).toHaveTextContent("/notifications/n-77"));
   },
 };
@@ -86,3 +86,27 @@ export const NinetyNinePlusUnread: Story = {
 
 export const LightTheme: Story = { ...UnreadNotifications, globals: { theme: "light" } };
 export const DarkTheme: Story = { ...UnreadNotifications, globals: { theme: "dark" } };
+
+/** A failed read leaves the last list in place and raises no unhandled failure for the application to announce. */
+export const AFailedPollKeepsTheLastList: Story = {
+  beforeEach: () => {
+    const get = spyOn(api, "get");
+    get.mockResolvedValueOnce([buildNotification({ id: "n1", title: "New comment", read_at: null })]);
+    get.mockRejectedValue(new ApiError(0, NETWORK_FAILURE_MESSAGE));
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const unhandled = fn();
+    window.addEventListener("unhandledrejection", unhandled);
+    try {
+      await expect(await canvas.findByText("1")).toBeInTheDocument();
+      await userEvent.click(canvas.getByRole("button", { name: "Notifications" }));
+      await userEvent.click(canvas.getByRole("button", { name: "Mark all read" }));
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await expect(canvas.getByText("New comment")).toBeInTheDocument();
+      await expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener("unhandledrejection", unhandled);
+    }
+  },
+};

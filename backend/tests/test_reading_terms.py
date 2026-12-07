@@ -26,7 +26,7 @@ TERMS = {"requirement": "Spec", "change_request": "ECR", "stage": "Phase"}
         ("change_request", "Change requests", "ECRs"),
         ("project_stage", "Project stages", "Project Phases"),
         ("component_stage", "Component stage", "Component Phase"),
-        ("component_stage_state", "Component phases", "Component phases"),
+        ("component_stage_state", "Component statuses", "Component statuses"),
         ("project", "Project", "Project"),
         ("decision", "Decision", "Decision"),
         # A compliance requirement is another noun and keeps its name.

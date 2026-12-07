@@ -24,10 +24,11 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.lookup_cache import RequestCached
 from app.models.base import TimestampMixin, UUIDPKMixin
 
 
-class OrganizationModuleEntitlement(UUIDPKMixin, TimestampMixin, Base):
+class OrganizationModuleEntitlement(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """Server-tier override of whether an organisation is entitled to use a module: the licensing lever,
     managed by `ServerRole.SERVER_ADMIN` or `ServerRole.MODULE_ADMINISTRATOR`.
 
@@ -60,7 +61,7 @@ class OrganizationModuleEntitlement(UUIDPKMixin, TimestampMixin, Base):
     updated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
 
 
-class ServerModuleDefault(UUIDPKMixin, TimestampMixin, Base):
+class ServerModuleDefault(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """Server-wide default state of one module, consulted by
     `app.modules.registry.is_module_enabled` and `resolve_default_project_enabled`
     for any organisation with no `OrganizationModuleEnablement` row of its own,
@@ -91,7 +92,7 @@ class ServerModuleDefault(UUIDPKMixin, TimestampMixin, Base):
     updated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
 
 
-class OrganizationModuleEnablement(UUIDPKMixin, TimestampMixin, Base):
+class OrganizationModuleEnablement(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """Org-tier override of whether an org admin has enabled a module for day-to-day use: the switch an
     `OrgRole.ORG_ADMIN` controls among the modules the organisation is entitled to
     (`OrganizationModuleEntitlement`).
@@ -135,7 +136,7 @@ class OrganizationModuleEnablement(UUIDPKMixin, TimestampMixin, Base):
     updated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
 
 
-class ProjectModuleEnablement(UUIDPKMixin, TimestampMixin, Base):
+class ProjectModuleEnablement(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """Project-tier override of whole-module enablement: a project admin's choice, taking precedence over
     `OrganizationModuleEnablement` for this project (`app.modules.registry.is_module_enabled_for_project`).
 
@@ -171,7 +172,7 @@ class ProjectModuleEnablement(UUIDPKMixin, TimestampMixin, Base):
     updated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
 
 
-class OrganizationModuleSubComponentDefault(UUIDPKMixin, TimestampMixin, Base):
+class OrganizationModuleSubComponentDefault(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """Org-tier default enabled state for one sub-component of a module: the organisation-wide policy a
     project's `ProjectModuleSubComponentEnablement` may override and, for a sub-component of an org-scoped
     artefact with no project tier, the effective value
@@ -209,7 +210,7 @@ class OrganizationModuleSubComponentDefault(UUIDPKMixin, TimestampMixin, Base):
     updated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
 
 
-class ProjectModuleSubComponentEnablement(UUIDPKMixin, TimestampMixin, Base):
+class ProjectModuleSubComponentEnablement(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """Project-tier override of one sub-component's enabled state: a project admin's choice for their project,
     taking precedence over `OrganizationModuleSubComponentDefault`
     (`app.modules.registry.is_module_subcomponent_enabled`'s resolution order). It mirrors the org tier's

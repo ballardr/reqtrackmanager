@@ -46,7 +46,7 @@ def projects_using(db: Session, organization_id: uuid.UUID, module_key: str, sub
         The project ids.
     """
     ids = list(db.scalars(
-        select(Project.id).where(Project.organization_id == organization_id, Project.is_archived.is_(False))
+        select(Project.id).where(Project.organization_id == organization_id, Project.is_archived.is_(False)).order_by(Project.id)
     ))
     with registry.memoize_module_state():
         registry.prefetch_project_module_state(db, ids)

@@ -305,11 +305,16 @@ few hub requirements hold hundreds. Link density is a stated synthetic assumptio
 
 ## Scenarios
 
-`browse`, `list_unpaged`, `list_filtered`, `search`, `links`, `edit` (quick mode); `export_csv`, `import_preview`,
+`browse`, `list_unpaged`, `list_filtered`, `search`, `links`, `edit`, `write_steps` (quick mode); `export_csv`, `import_preview`,
 `report_pdf`, `report_docx`, `bundle_export`, `bundle_import`, `attachment`, `project_scope`, `soak` (full mode;
 heavy ones are opt-in on a shared host with `--allow-heavy`). Login is done once per simulated person before the
 clock starts, so the numbers measure the API, not bcrypt. `scenarios` are defined in `loadgen/scenarios.py` and
 listed with their parameters in `lib/catalog.py`.
+
+`write_steps` takes records through their write steps one request at a time: a decision created, tagged, proposed,
+submitted and approved; a requirement created, edited, tagged, approved and completed; a change request created,
+submitted and decided. Run it with `edit` at T2 and T3 after a change to a write path, and add a step here when a type
+gains one a client repeats many times.
 
 ### The other record types and the links between them
 

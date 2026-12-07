@@ -23,6 +23,7 @@ Dependencies: `modules.registry` (`ScalingProbe`).
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from app.modules.architecture.service import (
@@ -32,7 +33,7 @@ from app.modules.architecture.service import (
     STATE_ARTEFACT_TYPE,
     STATE_MACHINE_ARTEFACT_TYPE,
 )
-from app.modules.registry import ScalingProbe
+from app.modules.registry import ScalingProbe, WriteCeilings, WriteStep
 
 _BASE = "modules/architecture"
 
@@ -251,10 +252,39 @@ def _create_state_ids(api: Any, project_id: str, start: int, count: int) -> list
     return _create_state_machines(api, project_id, start, diagrams)[1]
 
 
+def _move(status: str) -> Callable[[Any, str], dict[str, Any]]:
+    """The body of a move to `status`, which quotes the record's current version."""
+
+    def body(api: Any, record: str) -> dict[str, Any]:
+        return {"version": api.get(record)["version"], "status": status}
+
+    return body
+
+
+def _proposed_and_active(propose: int, activate: int) -> tuple[WriteStep, ...]:
+    """The two moves of a record's state path, with their ceilings."""
+    return (WriteStep("status", propose, _move("proposed")), WriteStep("status", activate, _move("active")))
+
+
 SCALING_PROBES = {
-    ELEMENT_ARTEFACT_TYPE: ScalingProbe(list_path=f"{_BASE}/elements", create=_create_elements),
-    CONNECTION_ARTEFACT_TYPE: ScalingProbe(list_path=f"{_BASE}/connections", create=_create_connections),
-    DIAGRAM_ARTEFACT_TYPE: ScalingProbe(list_path=f"{_BASE}/diagrams", create=_create_diagrams),
-    STATE_MACHINE_ARTEFACT_TYPE: ScalingProbe(list_path=f"{_BASE}/state-machine-diagrams", create=_create_machine_ids),
-    STATE_ARTEFACT_TYPE: ScalingProbe(list_path=f"{_BASE}/states", create=_create_state_ids, has_comments=False),
+    ELEMENT_ARTEFACT_TYPE: ScalingProbe(
+        list_path=f"{_BASE}/elements", create=_create_elements,
+        writes=WriteCeilings(create=71, tags=45, steps=_proposed_and_active(66, 66)),
+    ),
+    CONNECTION_ARTEFACT_TYPE: ScalingProbe(
+        list_path=f"{_BASE}/connections", create=_create_connections,
+        writes=WriteCeilings(create=67, tags=44, steps=_proposed_and_active(63, 63)),
+    ),
+    DIAGRAM_ARTEFACT_TYPE: ScalingProbe(
+        list_path=f"{_BASE}/diagrams", create=_create_diagrams,
+        writes=WriteCeilings(create=55, tags=44, steps=_proposed_and_active(61, 61)),
+    ),
+    STATE_MACHINE_ARTEFACT_TYPE: ScalingProbe(
+        list_path=f"{_BASE}/state-machine-diagrams", create=_create_machine_ids,
+        writes=WriteCeilings(create=53, tags=45, steps=_proposed_and_active(61, 63)),
+    ),
+    # A state has no create endpoint of its own, so `create` holds the last request of its probe: drawing a transition.
+    STATE_ARTEFACT_TYPE: ScalingProbe(
+        list_path=f"{_BASE}/states", create=_create_state_ids, has_comments=False, writes=WriteCeilings(create=31, tags=46),
+    ),
 }

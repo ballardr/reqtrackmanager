@@ -3,7 +3,8 @@ Module: database
 
 Provides the SQLAlchemy engine, session factory, and declarative base used
 throughout the application. This module has no knowledge of any specific
-domain model; it only wires up connectivity (and DB statement metrics).
+domain model; it only wires up connectivity, DB statement metrics and the
+request lookup cache (`lookup_cache`).
 
 External dependencies: SQLAlchemy, PostgreSQL (via psycopg2).
 """
@@ -13,7 +14,7 @@ from collections.abc import Generator
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
-from app import profiling
+from app import lookup_cache, profiling
 from app.config import get_settings
 from app.metrics import instrument_engine
 
@@ -39,6 +40,9 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, futu
 
 class Base(DeclarativeBase):
     """Declarative base class shared by all ORM models."""
+
+
+lookup_cache.install(engine, Base)
 
 
 def get_db() -> Generator:

@@ -3,8 +3,9 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { ApiError, api } from "../api/client";
-import type { OverviewLayout, Project, ProjectAncestor, ProjectHierarchySummary, ProjectListItem } from "../api/types";
+import type { OverviewLayout, Project, ProjectHierarchySummary, ProjectListItem } from "../api/types";
 import { EntitySwitcher } from "../components/EntitySwitcher";
+import { PageTitle } from "../components/PageTitle";
 import { OverviewEditor } from "../components/overview/OverviewEditor";
 import { OverviewWidgetGrid } from "../components/overview/OverviewWidgetGrid";
 import { ProjectHierarchyLabels } from "../components/ProjectHierarchyLabels";
@@ -27,9 +28,8 @@ export function ProjectOverviewPage() {
   const [project, setProject] = useState<Project | null>(null);
   const [layout, setLayout] = useState<OverviewLayout | null>(null);
   const [editing, setEditing] = useState(false);
-  // Hierarchical projects (docs/decisions.md): root-first ancestor breadcrumb and "Child of/Parent of" labels. Both default to
-  // `[]` (an empty result is a normal state), so they do not gate the initial `<Spinner />`.
-  const [ancestors, setAncestors] = useState<ProjectAncestor[]>([]);
+  // Hierarchical projects (docs/decisions.md): "Child of/Parent of" labels. The list defaults to `[]` (an empty result is a
+  // normal state), so it does not gate the initial `<Spinner />`. The ancestor trail is drawn once for every project page by `Layout`.
   const [children, setChildren] = useState<ProjectListItem[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   // Each figure is read in its widget's project scope, else the overview's (set in "Customise overview").
@@ -49,7 +49,6 @@ export function ProjectOverviewPage() {
     if (!projectId) return;
     const onError = (err: unknown) => setLoadError(err instanceof ApiError ? err.message : strings.common.error);
     api.get<Project>(`/api/v1/projects/${projectId}`).then(setProject).catch(onError);
-    api.get<ProjectAncestor[]>(`/api/v1/projects/${projectId}/ancestors`).then(setAncestors).catch(onError);
     api.get<ProjectListItem[]>(`/api/v1/projects/${projectId}/children`).then(setChildren).catch(onError);
     loadLayout();
   }, [projectId, strings.common.error, loadLayout]);
@@ -68,31 +67,16 @@ export function ProjectOverviewPage() {
 
   return (
     <div className="stack">
-      {ancestors.length > 0 && (
-        <div className="text-muted" style={{ fontSize: "0.85rem" }}>
-          {ancestors.map((a) => (
-            <span key={a.id}>
-              <Link to={`/projects/${a.id}`}>{a.name}</Link>
-              {" / "}
-            </span>
-          ))}
-          {project.name}
-        </div>
-      )}
-      <div className="row" style={{ alignItems: "center", flexWrap: "wrap", gap: "var(--space-2)" }}>
-        <h1 style={{ margin: 0 }}>{project.name}</h1>
-        {project.is_template && (
+      <PageTitle
+        title={project.name}
+        badge={project.is_template && (
           <Tooltip label={strings.projects.templateReadOnlyHelp} wrap>
             <Badge>{strings.projects.template}</Badge>
           </Tooltip>
         )}
-        <EntitySwitcher
-          label="Switch project"
-          currentId={project.id}
-          loadOptions={() => loadProjectSwitcherOptions("overview")}
-        />
-        {!editing && (
-          <div className="row" style={{ marginLeft: "auto", alignItems: "center" }}>
+        switcher={<EntitySwitcher label="Switch project" currentId={project.id} loadOptions={() => loadProjectSwitcherOptions("overview")} />}
+        actions={!editing && (
+          <>
             {layout.can_customise && (
               <button type="button" className="btn" onClick={() => setEditing(true)}>
                 <SlidersHorizontal /> {strings.overviewWidgets.customise}
@@ -102,9 +86,9 @@ export function ProjectOverviewPage() {
             <Link className="btn btn-primary" to={`/projects/${projectId}/requirements?new=1`}>
               <Plus /> {strings.requirements.newRequirement}
             </Link>
-          </div>
+          </>
         )}
-      </div>
+      />
       <div>
         <p className="text-muted" style={{ margin: 0 }}>{project.summary}</p>
         <ProjectHierarchyLabels project={hierarchySummary} />
