@@ -13,6 +13,7 @@ const VERSIONS = [
   buildVersion({ is_active: true }),
 ];
 
+/** The kept versions of a workflow and their restore. */
 const meta: Meta<typeof WorkflowVersionsCard> = {
   title: "Modules/WorkflowCapture/WorkflowVersionsCard",
   component: WorkflowVersionsCard,

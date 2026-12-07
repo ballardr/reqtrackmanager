@@ -1,10 +1,9 @@
 /**
  * Module: modules/workflow_capture/ProjectWorkflowsPage
  *
- * The project's workflows (`/projects/:projectId/modules/workflow_capture`): a filtered, sortable table with Export and
- * Import in its actions menu. A row opens `WorkflowDetailPage` in the row's own project. A workflow is added by
- * importing a file; there is no create form on this page. The organisation's own workflows are listed on Org Resources
- * (`OrgWorkflowsPanel`).
+ * The project's workflows (`/projects/:projectId/modules/workflow_capture`): a filtered, sortable table with "New
+ * workflow" for an author and Export and Import in its actions menu. A row opens `WorkflowDetailPage` in the row's own
+ * project. The organisation's own workflows are listed on Org Resources (`OrgWorkflowsPanel`).
  */
 import { useState } from "react";
 import { useParams } from "react-router-dom";
@@ -31,6 +30,7 @@ import { addSharedListFilters } from "../../utils/listFilterParams";
 import { sortRows } from "../../utils/sortRows";
 import { workflowApi } from "./api";
 import { WORKFLOW_HELP } from "./help";
+import { NewWorkflowButton } from "./NewWorkflow";
 import {
   PERSPECTIVE_LABEL, WORKFLOW_STATUS_LABEL, type Perspective, type Workflow, type WorkflowStatus,
 } from "./types";
@@ -96,6 +96,7 @@ export function ProjectWorkflowsPage() {
     <div className="container stack">
       <ListPageLayout
         title="Workflows"
+        actions={<NewWorkflowButton scope={{ kind: "project", projectId }} onCreated={() => void reload()} />}
         columnChooser={shown.chooser}
         records={{ projectId, recordType: "workflow", filters: filterParams().toString(), onImported: reload }}
         filter={
@@ -131,7 +132,7 @@ export function ProjectWorkflowsPage() {
             <p className="text-muted">
               {filtered
                 ? "No workflows match these filters."
-                : "No workflows recorded for this project yet. Import a file from the actions menu to add them."}
+                : "No workflows recorded for this project yet."}
             </p>
           }
         />

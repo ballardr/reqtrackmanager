@@ -1,0 +1,61 @@
+"""Tests that the demonstration seed's workflows show the module at work.
+
+The seed function runs against the real API: the current workflow has its written outline with a described step and a
+labelled failure connection, the proposed one names it as its source, and the linked step shows both of its links.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from tests.conftest import auth_headers, create_org_admin_in
+from tests.seed_routing import route_seed_httpx
+
+# `tests.seed_routing` puts `scripts/` on the import path, so it is imported first.
+import seed_demo_data  # isort: skip
+
+
+@pytest.fixture
+def seeded(client, admin_token, monkeypatch):
+    """A project seeded with the demonstration's workflows, with the Pain Point and requirement they link to."""
+    route_seed_httpx(client, monkeypatch, seed_demo_data)
+    org, token = create_org_admin_in(client, admin_token, "Workflow Seed Org")
+    headers = auth_headers(token)
+    seed_demo_data.enable_module(headers, org["id"], "context_strategy")
+    project = seed_demo_data.create_project(headers, org["id"], "Inspection drone", "")
+    component = seed_demo_data.create_component(headers, project["id"], "Airframe", "AF")
+    category = seed_demo_data.create_category(headers, project["id"], component["id"], "Function", "FN")
+    requirement = seed_demo_data.create_requirement(
+        headers, project["id"], name="Transfer pictures in flight", reasoning="A late report delays a repair.",
+        component_id=component["id"], category_id=category["id"],
+    )
+    context = f"/api/v1/projects/{project['id']}/modules/context_strategy"
+    types = client.get(f"{context}/pain-point-types", headers=headers)
+    assert types.status_code == 200, types.text
+    pain_point = client.post(
+        f"{context}/pain-points", json={"title": "Reports arrive late", "pain_point_type_id": types.json()[0]["id"]},
+        headers=headers,
+    )
+    assert pain_point.status_code == 201, pain_point.text
+    counts = seed_demo_data.seed_workflows(headers, org["id"], project["id"], pain_point.json()["id"], requirement["id"])
+    base = f"/api/v1/projects/{project['id']}/modules/workflow_capture"
+    return {"client": client, "headers": headers, "base": base, "counts": counts}
+
+
+def _get(seeded, path: str):
+    response = seeded["client"].get(path, headers=seeded["headers"])
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_the_current_workflow_shows_a_described_step_and_a_failure_connection(seeded):
+    workflows = {w["title"]: w for w in _get(seeded, f"{seeded['base']}/workflows")}
+    current = _get(seeded, f"{seeded['base']}/workflows/{workflows['Inspect a wind turbine']['id']}")
+    proposed = _get(seeded, f"{seeded['base']}/workflows/{workflows['Inspect a wind turbine with automatic upload']['id']}")
+
+    diagram = current["diagrams"][0]
+    assert [lane["name"] for lane in diagram["lanes"]] == ["Pilot", "Analyst"]
+    assert [step["name"] for step in diagram["steps"] if step["description"]] == ["Transfer the pictures from the memory card"]
+    assert [(f["flow_kind"], f["label"]) for f in diagram["flows"] if f["label"]] == [("failure", "Pictures unusable")]
+    assert proposed["derived_from"]["id"] == current["id"]
+    assert seeded["counts"] == {"workflows": 2, "organization_workflows": 1, "steps": 11}

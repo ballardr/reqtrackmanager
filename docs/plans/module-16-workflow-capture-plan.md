@@ -1,6 +1,6 @@
 # Module 16 — Workflow Capture (BPMN and Service Blueprints) — Plan
 
-**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), two decisions open (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; Phase 3 (lifecycle, approval and versions) built 2026-12-07. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
+**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), diagram drawing decided 2026-12-08 (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; Phase 3 (lifecycle, approval and versions) built 2026-12-07; Phase 4 (written outline editor) built 2026-12-08. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
 
 **Source:** user request 2026-10-22 (**Decided by: User**): a module to document how stakeholders use a system, so workflows can be linked to pain points and requirements. A workflow can be written, drawn, or both. The drawing uses standard BPMN 2.0 styling and each activity/step is linkable. The module also captures service blueprint diagrams. Each workflow has title, purpose and description.
 
@@ -10,7 +10,7 @@
 
 ## Status / Resume Here
 
-3 / 17 phases complete (Phase 0, the sign-off, is not counted). Phase 0 sign-off: 28 decisions recorded, 1 open (server SVG for read-only views, needed before Phase 5; section 6). Next: Phase 4 (see "Phase 2 notes" and "Phase 3 notes" for what it inherits).
+4 / 17 phases complete (Phase 0, the sign-off, is not counted). 29 decisions recorded, none open (section 6). Next: Phase 5 (see the phase notes for what it inherits).
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -18,9 +18,9 @@
 | 1 | Module skeleton: registration, entitlement, RBAC, sub-components | [x] Complete (2026-12-02), see Phase 1 notes |
 | 2 | Tables and migration, workflow, diagram and step records: project and organisation API, codes, links, search, tags, attachments, audit, bundle sections, template classification, probes and generators, read-only screens | [x] Complete (2026-12-07), see Phase 2 notes |
 | 3 | Lifecycle, approval setting (organisation default, project override) and version history | [x] Complete (2026-12-07), see Phase 3 notes |
-| 4 | Written form: narrative plus ordered step outline (accessible baseline) | [ ] |
+| 4 | Written form: narrative plus ordered step outline (accessible baseline) | [x] Complete (2026-12-08), see Phase 4 notes |
 | 5 | BPMN editor core: shared `GraphCanvas` (React Flow), BPMN shapes, palette, step sync | [ ] |
-| 6 | BPMN XML import/export, lanes and pools, edge routing, auto-layout | [ ] |
+| 6 | BPMN XML import/export, lanes and pools, edge routing, auto-layout, server SVG drawing with SVG and PNG download | [ ] |
 | 7 | Flow validation: failure paths, default failure mode, Check workflow, activation gate | [ ] |
 | 8 | Service blueprint designer and viewer | [ ] |
 | 9 | Reuse: call a diagram from another workflow (organisation, project, project tree); publish a project workflow to the organisation | [ ] |
@@ -220,20 +220,33 @@ flowchart LR
 - **Link type:** the shared *Addresses* link type, from a workflow or step to a Pain Point or a Risk (**Decided by: User**, 2026-12-08: a further target would be open to every other source of the shared type). The existing *Requirement implements Step* link covers the requirements a proposed step needs; other records use *Related to*.
 - **Adopt** is a transition on an `active` proposal: it sets `perspective = current` and `adopted_at`. Whether the previous current workflow is archived is **the user's choice** in the adopt dialog (**Decided by: User**), a checkbox that is unchecked by default (**Decided by: Agent**); when ticked, the archive runs through the normal archive transition in the same commit, with its own gate and audit event, and is blocked while the "used by" rule (3.6) says it is in use. Other proposals derived from the old current are left alone. With approval on, adopting needs the approver permission; audit records the adoption and any archive with ids only.
 - **Reuse rule:** a `current` workflow may not call a `proposed` one (it would describe today's reality using an unadopted design); a proposal may call current or proposed workflows (**Decided by: Agent**). The check runs at save and when a called workflow's perspective changes.
-- **Compare view (screen):** pick a current workflow and one or more of its proposals; each shows read-only side by side (diagram, or the outline for a written workflow, or the grid for a blueprint) with purpose, description and the linked pain points under each. Export of the view is PNG/SVG, generated in the browser as elsewhere (4, security of the canvas).
-- **Report "Current vs proposed workflow"** (a `ReportDefinition`, Phase 11): parameters are the current workflow (required) and the proposals to include (default: all derived from it). Contents for each workflow: title, purpose, description, status, owner, lane table, ordered step outline (code, name, type, lane, description), failure paths and the linked requirements and personas by code. Then a **pain-point matrix**: one row per pain point linked to the current workflow or its steps (code, title, score if Module 1 scoring is on), one column per proposal, each cell the code of the proposal step it is linked to, "Whole workflow", or "No addressing link recorded". That wording states only what was recorded and never claims a pain point is unaddressed or solved. Blueprint diagrams appear as a lane-by-stage table. Diagram images: server-side SVG renderer (D24), delivered in Phase 11b once the framework can carry SVG (3.10).
+- **Compare view (screen):** pick a current workflow and one or more of its proposals; each shows read-only side by side (diagram, or the outline for a written workflow, or the grid for a blueprint) with purpose, description and the linked pain points under each. Export of the view is SVG and PNG from the server's drawing, as elsewhere (3.10).
+- **Report "Current vs proposed workflow"** (a `ReportDefinition`, Phase 11): parameters are the current workflow (required) and the proposals to include (default: all derived from it). Contents for each workflow: title, purpose, description, status, owner, lane table, ordered step outline (code, name, type, lane, description), failure paths and the linked requirements and personas by code. Then a **pain-point matrix**: one row per pain point linked to the current workflow or its steps (code, title, score if Module 1 scoring is on), one column per proposal, each cell the code of the proposal step it is linked to, "Whole workflow", or "No addressing link recorded". That wording states only what was recorded and never claims a pain point is unaddressed or solved. Blueprint diagrams appear as a lane-by-stage table. Diagram images are the server's SVG drawing (3.10).
 - **Validation (3.7)** applies unchanged to a proposal.
 
 ### 3.10 Fit with the report library (Module 10) and framework
 
-[Module 10](completed/module-10-reporting-and-analysis-plan.md) is re-planning the report library (Phase 0 bake-off of the PDF engine: ReportLab, WeasyPrint on HTML, headless Chromium on HTML; renderer interface in Phase 7). What that means for this module:
+A diagram is drawn twice, as in System Architecture (**Decided by: User**, 2026-12-08): the browser draws what is on screen and the server draws what leaves it. The report framework ([Module 10](completed/module-10-reporting-and-analysis-plan.md)) carries SVG.
 
-- **Today's framework carries raster images only.** The neutral `Image` block (`services/report_model.py`) holds already-decoded bytes; `python-docx` cannot embed SVG; the current ReportLab path has no SVG step. So a diagram SVG cannot simply be handed over today.
-- **Division of responsibility (**Decided by: Agent**).** This module renders a diagram to SVG (it owns BPMN geometry and blueprint layout). The framework owns what happens to an SVG per format: inline in HTML, vector or raster in PDF depending on the engine Module 10 picks, PNG in DOCX, native or PNG in ODT. This module imports no PDF engine and no rasteriser. The core change is one generic extension point (an `Image` that may carry SVG source, converted by each renderer), not a diagram-specific path.
-- **Sequencing.** Phase 11 ships the report without diagram images (outlines, lane tables, pain-point matrix, blueprint tables). **Phase 11b adds the images** and depends on Module 10 Phase 0 (engine and rasteriser) and Phase 7 (renderer interface). If this module reaches 11b first, an interim generic core change is needed (SVG-capable `Image` plus a rasteriser helper); that choice goes to the user then. Module 10 Phase 0 has been given the criteria this module needs (SVG fidelity per engine, a DOCX rasteriser, bundled fonts, text wrapping).
-- **Text in diagrams.** The renderer wraps labels itself using a bundled font's metrics and writes explicit line breaks, so line breaks agree between the screen and every document. Glyph shapes can still differ slightly between a browser's fonts and the container's; the SVG names the bundled font first.
-- **Fits as a report, then as a widget.** "Current vs proposed workflow" is an ordinary `ReportDefinition` with `ReportParamDefinition`s, so it appears in the catalogue and MCP, takes branding and content tiers, and Module 10 Phase 6 exposes it as `[[widget.…]]` with no work here. It lists `workflow`, `workflow_step`, `pain_point` in `record_types`.
-- **Field registry.** When Module 10 Phase 1 lands, every registered type must declare `report_fields` or a reason (a test fails otherwise, as for search). This module declares `workflow` (title, purpose, description, status, perspective) and `workflow_step` (name, description, type) as reportable and never lists a column holding a person's name; diagram XML is not reportable.
+```mermaid
+flowchart LR
+    Data["Diagram data\npositions and waypoints"] --> Canvas["Browser: GraphCanvas\neditor and read-only views"]
+    Data --> Svg["Server: SVG drawing"]
+    Svg --> File["SVG download, PNG"]
+    Svg --> Report["Reports"]
+    Cases["Shared test cases"] -.-> Canvas
+    Cases -.-> Svg
+```
+
+The two drawings read the same data; the dotted edges are the test cases that keep them in step.
+
+- **Screen.** The editor, the workflow page and the compare view draw on the shared `GraphCanvas`, read-only where nothing may change. The server SVG is not shown on screen: it would not remove the second drawing (the editor must still match), and would need its own selection, keyboard handling and dark theme.
+- **Files and reports.** One server renderer per diagram kind produces the SVG download and the report picture; a PNG is that SVG drawn in the browser. The BPMN renderer is built with Phase 6 and the blueprint renderer with Phase 8, each with its shared test cases. BPMN stores shape bounds and line waypoints, so the layout computed twice is mainly label wrapping and shape outlines.
+- **Division of responsibility (**Decided by: Agent**).** This module renders a diagram to SVG (it owns BPMN geometry and blueprint layout). The framework owns what happens to it per format (`Image.svg` in `services/report_model.py`: sanitised, vector in PDF and HTML, a PNG in Word). This module imports no PDF engine and no rasteriser, and needs no core change for diagram pictures.
+- **Beside every drawing, a table of what it shows,** because a picture alone is not readable by assistive technology and CSV carries none.
+- **Text in diagrams.** Both drawings wrap labels by the same rule and the server writes explicit line breaks, held by the shared test cases. Glyph shapes can differ slightly between a browser's fonts and the container's.
+- **Fits as a report, then as a widget.** "Current vs proposed workflow" is an ordinary `ReportDefinition` with `ReportParamDefinition`s, so it appears in the catalogue and MCP, takes branding and content tiers, and a custom report layout embeds it as `[[widget.…]]` with no work here. It lists `workflow`, `workflow_step`, `pain_point` in `record_types`.
+- **Field registry.** `workflow` and `workflow_step` declare `report_fields`; no field holds a person's name, and diagram XML is not reportable.
 - **Layouts, not code, for variants.** Document-shaped variants (a workshop pack, a process specification) are Module 10 starter layouts that embed this report as a widget; this module does not grow bespoke document reports beyond the ones listed in Phase 11.
 
 ### 3.11 Publish a project workflow to the organisation (**Decided by: User**, 2026-10-23)
@@ -274,7 +287,7 @@ flowchart LR
 - **Users and groups parity:** `owner` is a principal reference (user or group). A lane actor names a role in the process, not an assignee, so user/group parity does not apply (**Decided by: Agent**).
 - **Gating/visibility:** three levels (entitlement, org enabled, project); defaults via the server default row, never `default_enabled`.
 - **Audit:** every mutation through `services/audit.py`; diagram XML is **never** logged, audited or put in a URL; audit detail carries ids, counts and sizes only. A workflow may name real people, so free text never goes to logs or traces.
-- **Security of the canvas:** labels render as text (no HTML injection); XML is parsed server-side before it is stored; exported SVG/PNG is generated client-side.
+- **Security of the canvas:** labels render as text (no HTML injection); XML is parsed server-side before it is stored; the SVG drawing is made by the server with every user-supplied value escaped, served with the download headers the architecture drawings use, and each download is audited as an export.
 - **Performance:** the editor is a lazy-loaded chunk so lists and detail pages do not pay for it.
 - **Dependencies:** adding `@xyflow/react`, `bpmn-moddle` and `bpmn-auto-layout` uses `frontend/scripts/sync-lockfile.sh`; licences re-verified at install.
 - **Docs/skills:** `mcp_guidance.md` plus `generate_mcp_module_tools_reference.py`; docs website page with a Mermaid diagram; `docs/solution-architecture.md`, `docs/modules.md`, the index row.
@@ -290,13 +303,13 @@ Each phase states **Why**, **Risk addressed**, **Outcome** and its **tests**.
 | 3 Lifecycle, approval, versions | Why: some projects need a gate, others do not, and people need to recover earlier diagrams. Risk: segregation bypass, silent default flips, restore resurrecting invalid state. Outcome: org default plus project override, lifecycle, Save and activate only when off, snapshots and restore-as-draft, and a pending revision that keeps serving the last active version (`active_version_id`, discard revision). | Approval separation applies when turned on; setting inheritance and lock; activate when approval is on is rejected; restore revives soft-deleted steps with their codes and lands as draft; editing an active workflow leaves callers and reports on the old version until the revision is activated; discard returns to the active content; archive clears the pointer. |
 | 4 Written form | Why: accessibility and the "written" half. Risk: outline and diagram diverging. Outcome: markdown narrative plus a full step/lane/flow outline editor. | Reorder, link, delete; axe check. |
 | 5 BPMN core | Why: the standard-styling half. Risk: step loss on delete, version overwrites. Outcome: canvas, BPMN shape set, palette, selection, connect, undo/redo, keyboard operation, server-side sync per 3.3. | Sync add/rename/delete-with-links; version conflict. |
-| 6 XML, lanes, routing | Why: interchange and layout are what make it "BPMN". Risk: malicious XML, losing unknown elements, broken waypoints. Outcome: import/export through bpmn-moddle, lanes and pools with resize, orthogonal routing, auto-layout, unknown elements preserved. | XXE and oversize XML rejected; round-trip of samples from other tools; unknown element survives. |
+| 6 XML, lanes, routing | Why: interchange and layout are what make it "BPMN". Risk: malicious XML, losing unknown elements, broken waypoints. Outcome: import/export through bpmn-moddle, lanes and pools with resize, orthogonal routing, auto-layout, unknown elements preserved, server SVG drawing with SVG and PNG download (3.10). | XXE and oversize XML rejected; round-trip of samples from other tools; unknown element survives; shared drawing cases pass in browser and server; markup in a label stays text. |
 | 7 Flow validation | Why: the user wants every failure to have a known path. Risk: undocumented failure behaviour in approved workflows; draft sketching blocked. Outcome: the single validator (3.7), Check workflow in the UI, `failure` flow in the outline and BPMN editor (error boundary event), default failure mode fields, activation guard. | Each rule has a passing and failing case; draft never blocked; activate blocked on errors, not warnings; default failure satisfies the check; error boundary event round-trips to a `failure` flow. |
-| 8 Blueprint | Why: the second diagram type. Risk: a drag-only inaccessible grid. Outcome: grid editor, lines, stages, keyboard use, PNG/SVG export. | Keyboard placement; step moves keep links. |
+| 8 Blueprint | Why: the second diagram type. Risk: a drag-only inaccessible grid. Outcome: grid editor, lines, stages, keyboard use, server SVG drawing with SVG and PNG download (3.10). | Keyboard placement; step moves keep links; shared drawing cases pass in browser and server. |
 | 9 Reuse and publish | Why: shared sub-workflows, and a route from a project's workflow to the organisation (3.11). Risk: cycles, visibility leaks across projects, dangling calls, private project content (links, actors, calls) reaching the organisation. Outcome: call activity, picker, used-by, block on delete, locked box for unreadable targets; Publish to organisation with preview, copy-without-links, draft landing, provenance. | Cycle rejected; unreadable target shows no content; org, same-tree sibling and different-tree cases; token project scope; publish copies structure but no links, comments or tags; project-scoped call and actor listed in the preview and handled as chosen; needs source view plus org create; lands as draft; audit has counts only; source deletion clears provenance; hidden source shows locked reference; republish keeps matched steps' codes and links, adds new steps, rejects-and-asks for a removed step with org-side links; org copy snapshotted before replacement and restorable; republish lands as draft and approval separation applies to the publisher; needs manage on target; stale `row_version` rejected; "separate copy" makes a second workflow. |
 | 10 Linking UI | Why: the purpose of the module. Risk: links invisible from the other side. Outcome: side panel, quick links, reverse lists, lane actors. | Link both directions; disabled-module targets not offered. |
 | 10a Current and proposed | Why: the module's working practice is current, then pain points, then proposals (3.9). Risk: a proposal claiming to fix pain points it does not, an unadopted design read as reality, two records drifting with no way to compare. Outcome: Derive proposal (clone, fresh codes, no step lineage), related-records panel with explicit linking, several proposals per current, Adopt with the archive choice, `current`-cannot-call-`proposed` rule, compare view. | Derive copies structure but no links; panel lists source links only and never writes without a click; hidden-project rows omitted; adopt leaves old current untouched unless ticked; archive blocked while in use; current calling proposed rejected; two proposals from one current. |
-| 11 Reports, bundles, MCP (11b diagram images after the framework carries SVG, 3.10) | Why: evidence that travels. Risk: hand-formatted codes, XML in logs. Outcome: reports (current vs proposed workflow with its pain-point matrix (3.9), steps with no requirement, pain points by step, workflows with unlinked steps, workflows relying on the default failure mode), project/org bundle with diagrams, MCP tools and skill. | Report record-code test, current-vs-proposed matrix states (linked to step, whole workflow, none recorded), bundle round-trip including `derived_from_workflow_id`, MCP skill tests. |
+| 11 Reports, bundles, MCP | Why: evidence that travels. Risk: hand-formatted codes, XML in logs. Outcome: reports (current vs proposed workflow with its pain-point matrix (3.9), steps with no requirement, pain points by step, workflows with unlinked steps, workflows relying on the default failure mode), project/org bundle with diagrams, MCP tools and skill; reports carry the diagram drawings. | Report record-code test, current-vs-proposed matrix states (linked to step, whole workflow, none recorded), bundle round-trip including `derived_from_workflow_id`, MCP skill tests. |
 | 12 Seeds and tests | Why: standing requirement. Outcome: demo and e2e seeds, Storybook for each component, Playwright (write, draw, link a step, blueprint, call a diagram, publish to the organisation, delete-with-links, approval, validation, restore a version, derive a proposal and link a pain point from the panel, adopt with and without archiving, compare view). | Idempotent e2e specs. |
 | 13 Docs | Why: standing requirement. Outcome: docs website page, README, architecture, decisions, SOC 2 policy review (audit, data classification, access control), index rows, Module 15 renamed to Automations in its plan and the index. | `check_doc_links.py`, Mermaid validation. |
 | 14 MCP verification | Why: tool tests can pass while a client rejects a tool or an AI cannot work out how to call one. Risk: shipping tools no assistant can use. Outcome: a fresh AI session with no repository context completes plain-language tasks with each tool, on seeded data with a temporary token that is then revoked; results recorded per tool. | Each tool, task and result in `docs/decisions.md`. |
@@ -331,6 +344,18 @@ Built: lifecycle, approval setting with lock, versions, restore, discard revisio
 - **All phases:** run the full backend suite before closing a phase that changes a registration. Targeted runs missed link type, activity wording and fixture guards for a whole phase.
 - **Phase 10:** *Addresses* reaches Pain Points and Risks only (3.8).
 
+
+## Phase 4 notes (2026-12-08)
+
+Built: create, edit and delete of a workflow, the outline editor on its page (diagrams, lanes, steps, connections), the step side panel, creation from another record's Links panel, and tests. Account, decisions and security review in `docs/decisions.md` ("Module 16 (Workflow Capture) Phase 4").
+
+**What later phases inherit:**
+
+- **Phases 5, 8:** the screens add `written` diagrams only; each designer adds its kind to the interface. `WorkflowOutline` edits any kind's rows, so a `bpmn` diagram's outline writes must go through its XML (see Phase 2 notes).
+- **Phase 10:** the step panel (tags, components, links, comments) exists; what remains is lane actors and the reverse lists.
+- **Phase 10a:** "Derived from" records a source only; Derive proposal copies the content.
+- **Phase 12:** `workflow-capture.spec.ts` covers writing, linking a step and deleting with links.
+
 ## 6. Phase 0 sign-off
 
 **Decided (2026-10-22):**
@@ -360,17 +385,12 @@ Built: lifecycle, approval setting with lock, versions, restore, discard revisio
 | D21 | Compare view and a Current vs proposed report with a pain-point matrix | User |
 | D22 | A current workflow cannot call a proposed one | Agent |
 | D23 | A proposal may be derived from a workflow in the same project, an ancestor or descendant project, or (for a project proposal) its organisation's workflows; viewer must be able to open the source; siblings not included | User (ancestor/descendant) / Agent (organisation source, no siblings) |
-| D24 | Diagram images in the report come from a server-side SVG renderer working from the BPMN diagram data, embedded as bytes (a downloaded file never needs the server). The module only produces SVG; turning SVG into each format (PDF, DOCX, ODT, HTML) belongs to the report framework and follows the Module 10 Phase 0 engine decision | User (renderer), Agent (boundary) |
+| D24 | Diagram images in the report come from a server-side SVG renderer working from the BPMN diagram data, embedded as bytes (a downloaded file never needs the server). The module only produces SVG; turning SVG into each format (PDF, DOCX, ODT, HTML) belongs to the report framework | User (renderer), Agent (boundary) |
 | D25 | A project workflow is shared with the organisation by **publishing an org-owned copy** (not a move, not a live share) | User |
 | D26 | Publish details (3.11): no links/comments/tags copied; project-scoped calls and actors handled by preview and choice; lands as draft with the publisher as owner; needs source view plus org create, no new permission; `derived_from_workflow_id` cleared | Agent |
 | D27 | Republish revises the org copy in place as a new version (matched by `publish_key`, 3.3 sync, pre-replace snapshot, lands as draft); "separate copy" stays available | User (versioned republish) / Agent (publish_key, reopen as draft) |
 | D28 | A workflow with a pending revision keeps serving its last active version to callers, reports and read-only views (`active_version_id`); discard revision; same in both approval modes (Agent) | User (serve last active) / Agent (detail) |
-
-**Open:**
-
-- **Q2 Read-only views from the server's SVG.** Decided (D24): the server renders diagrams to SVG for the report. Open: whether the frontend's read-only views (workflow detail, compare view, exports) also display that same server SVG, so the screen and the document cannot differ. The editor stays React Flow either way. Recommendation: yes, with SVG elements carrying step ids for click and keyboard handling.
-- **Q3 Image sequencing** (needed only at Phase 11b). Default (**Decided by: Agent**): wait for Module 10 Phase 0/7; the report ships without images meanwhile. Revisit only if 11b is reached first and the user wants an interim generic SVG-capable `Image` and rasteriser helper in the core framework.
-- **Q2 is needed before Phase 5** (the first read-only viewer); if yes, the server SVG renderer is built with Phase 6 rather than 11b.
+| D29 | Screens draw diagrams in the browser (`GraphCanvas`); SVG and PNG downloads and report pictures come from the server's drawing, kept in step by shared test cases, as System Architecture does (3.10) | User (2026-12-08) |
 
 Anything found while building is raised with the user, not decided silently.
 
@@ -380,6 +400,7 @@ Anything found while building is raised with the user, not decided silently.
 |------|------------|
 | Own editor takes longer than estimated | Documentation-level palette only; phase 5/6 split; `@maxgraph/core` fallback decided at the end of Phase 5, not later. |
 | Step sync silently destroys links | Reject-and-choose rule (3.3), tested. |
+| Screen and downloaded drawings drift apart | Shared test cases read by both drawings (3.10). |
 | Diagram inaccessible | Full outline editor (Phase 4), keyboard canvas and blueprint grid. |
 | Imported BPMN from other tools loses data | Unknown elements preserved; round-trip fixtures. |
 | Cross-project calls leak content | Per-hop visibility check, locked-box rendering, tests with scoped tokens. |

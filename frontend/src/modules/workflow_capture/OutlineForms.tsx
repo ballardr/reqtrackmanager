@@ -1,0 +1,132 @@
+/**
+ * Module: modules/workflow_capture/OutlineForms
+ *
+ * The short dialogs of a diagram's outline: a diagram (name and whether it is primary), a lane (name and kind) and a
+ * connection (its two steps, kind and label). Each creates, or edits when `initial` is passed, with the same fields.
+ */
+import { useState } from "react";
+
+import { FormActions } from "../../components/FormActions";
+import { CheckboxField, TextField } from "../../components/FormFields";
+import { FormGrid, FormGridFull } from "../../components/FormGrid";
+import { LabeledSelect } from "../../components/LabeledSelect";
+import { Modal } from "../../components/Modal";
+import { labelOptions } from "../../utils/labelOptions";
+import { useWorkflowCode } from "./useWorkflowCode";
+import { WORKFLOW_HELP } from "./help";
+import {
+  FLOW_KIND_LABEL, LANE_KIND_LABEL, NAME_MAX, type Diagram, type Flow, type FlowKind, type FlowValues, type Lane,
+  type LaneKind, type LaneValues,
+} from "./types";
+
+/**
+ * @param initial The diagram being edited; omit to create.
+ * @param suggestedName The name a new diagram starts with.
+ * @param onSave Called with the name and whether the diagram is to be the primary one.
+ */
+export function DiagramFormModal({
+  initial, suggestedName = "", error, onCancel, onSave,
+}: {
+  initial?: Diagram;
+  suggestedName?: string;
+  error?: string | null;
+  onCancel: () => void;
+  onSave: (name: string, isPrimary: boolean) => void;
+}) {
+  const [name, setName] = useState(initial?.name ?? suggestedName);
+  const [primary, setPrimary] = useState(initial?.is_primary ?? false);
+  return (
+    <Modal title={initial ? "Edit diagram" : "New diagram"} onClose={onCancel}>
+      <div className="stack">
+        <TextField helpNotNeeded required label="Name" ariaLabel="Diagram name" value={name} onChange={setName} inputProps={{ maxLength: NAME_MAX }} />
+        <CheckboxField
+          label="Primary diagram" help={WORKFLOW_HELP.diagramPrimary} checked={primary} onChange={setPrimary}
+          disabled={initial?.is_primary}
+        />
+        <FormActions error={error} onCancel={onCancel} saveDisabled={name.trim() === ""} onSave={() => onSave(name, primary)} />
+      </div>
+    </Modal>
+  );
+}
+
+/** @param initial The lane being edited; omit to create. */
+export function LaneFormModal({
+  initial, error, onCancel, onSave,
+}: {
+  initial?: Lane;
+  error?: string | null;
+  onCancel: () => void;
+  onSave: (values: LaneValues) => void;
+}) {
+  const [values, setValues] = useState<LaneValues>({ name: initial?.name ?? "", kind: initial?.kind ?? "lane" });
+  return (
+    <Modal title={initial ? "Edit lane" : "New lane"} onClose={onCancel}>
+      <div className="stack">
+        <TextField
+          helpNotNeeded required label="Name" ariaLabel="Lane name" value={values.name}
+          onChange={(name) => setValues({ ...values, name })} inputProps={{ maxLength: NAME_MAX }}
+        />
+        <LabeledSelect
+          label="Kind" help={WORKFLOW_HELP.laneKind} placeholder={null} value={values.kind}
+          onChange={(kind) => setValues({ ...values, kind: kind as LaneKind })} options={labelOptions(LANE_KIND_LABEL)}
+        />
+        <FormActions error={error} onCancel={onCancel} saveDisabled={values.name.trim() === ""} onSave={() => onSave(values)} />
+      </div>
+    </Modal>
+  );
+}
+
+/**
+ * @param diagram The diagram whose steps the connection joins.
+ * @param initial The connection being edited; omit to create.
+ * @param fromStepId The step a new connection starts at, when it is opened from that step.
+ */
+export function FlowFormModal({
+  diagram, initial, fromStepId, error, onCancel, onSave,
+}: {
+  diagram: Diagram;
+  initial?: Flow;
+  fromStepId?: string;
+  error?: string | null;
+  onCancel: () => void;
+  onSave: (values: FlowValues) => void;
+}) {
+  const code = useWorkflowCode(diagram.steps[0]?.organization_id);
+  const [values, setValues] = useState<FlowValues>({
+    source_step_id: initial?.source_step_id ?? fromStepId ?? "", target_step_id: initial?.target_step_id ?? "",
+    flow_kind: initial?.flow_kind ?? "sequence", label: initial?.label ?? "",
+  });
+  const steps = diagram.steps.map((s) => ({ value: s.id, label: `${code(s.unique_code)} ${s.name}` }));
+  return (
+    <Modal title={initial ? "Edit connection" : "New connection"} onClose={onCancel}>
+      <div className="stack">
+        <FormGrid minColumn="14rem">
+          <FormGridFull>
+            <LabeledSelect
+              helpNotNeeded required label="From step" value={values.source_step_id} options={steps}
+              onChange={(source_step_id) => setValues({ ...values, source_step_id })}
+            />
+          </FormGridFull>
+          <FormGridFull>
+            <LabeledSelect
+              helpNotNeeded required label="To step" value={values.target_step_id} options={steps}
+              onChange={(target_step_id) => setValues({ ...values, target_step_id })}
+            />
+          </FormGridFull>
+          <LabeledSelect
+            label="Kind" help={WORKFLOW_HELP.flowKind} placeholder={null} value={values.flow_kind}
+            onChange={(kind) => setValues({ ...values, flow_kind: kind as FlowKind })} options={labelOptions(FLOW_KIND_LABEL)}
+          />
+          <TextField
+            label="Label" help={WORKFLOW_HELP.flowLabel} value={values.label}
+            onChange={(label) => setValues({ ...values, label })} inputProps={{ maxLength: NAME_MAX }}
+          />
+        </FormGrid>
+        <FormActions
+          error={error} onCancel={onCancel} saveDisabled={!values.source_step_id || !values.target_step_id}
+          onSave={() => onSave(values)}
+        />
+      </div>
+    </Modal>
+  );
+}

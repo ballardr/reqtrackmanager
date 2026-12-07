@@ -19,7 +19,8 @@
     "stakeholder",
     "stakeholder_group",
     "stakeholder_need",
-    "strategy"
+    "strategy",
+    "workflow"
   ],
   "notCreatable": [
     "architecture_connection",
@@ -29,7 +30,6 @@
     "compliance_requirement",
     "project_compliance_requirement",
     "traceability_exception",
-    "workflow",
     "workflow_step"
   ]
 }

@@ -52,9 +52,9 @@
   --color-primary: #475569;
   --color-primary-hover: #334155;
   --color-primary-contrast: #ffffff;
-  --color-accent: #2f855a;
+  --color-accent: #276749;
   --color-danger: #c53030;
-  --color-warning: #b7791f;
+  --color-warning: #8a5a10;
   /* "awaiting decision" status tone (reviewed/submitted/in_review/pending),
      distinct from --color-warning so routine in-progress states do not compete
      with things that need attention. See docs/decisions.md. */
@@ -674,7 +674,7 @@ select.input[size] {
 .grid-editor__cell--selected {
   outline: 2px solid var(--color-accent);
   outline-offset: -2px;
-  box-shadow: inset 0 0 0 9999px rgba(47, 133, 90, 0.14);
+  box-shadow: inset 0 0 0 9999px rgba(39, 103, 73, 0.14);
 }
 
 .grid-editor__cell--active {

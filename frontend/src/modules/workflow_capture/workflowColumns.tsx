@@ -15,6 +15,13 @@ import {
 } from "./types";
 import { sourceText } from "./workflowSort";
 
+/** The "derived from" cell: the source's code as the viewer sees it, with its title. */
+function sourceCell(workflow: Workflow) {
+  const source = workflow.derived_from;
+  if (!source || source.locked) return sourceText(workflow) ?? "—";
+  return <><ScopedRecordCode record={codeRecord({ ...source, unique_code: source.unique_code ?? "" })} /> {source.title}</>;
+}
+
 export function workflowColumns(): DirectoryColumn<Workflow>[] {
   return [
     { key: "unique_code", label: "Code", sortable: true, render: (w) => <ScopedRecordCode record={codeRecord(w)} /> },
@@ -39,7 +46,7 @@ export function workflowColumns(): DirectoryColumn<Workflow>[] {
     { key: "diagrams", label: "Diagrams", sortable: true, optional: true, defaultHidden: true, render: (w) => w.diagram_count },
     {
       key: "derived_from", label: "Derived from", sortable: true, optional: true, defaultHidden: true,
-      render: (w) => <CellText lines={2}>{sourceText(w) ?? "—"}</CellText>,
+      render: (w) => <CellText lines={2}>{sourceCell(w)}</CellText>,
     },
   ];
 }

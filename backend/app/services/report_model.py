@@ -82,8 +82,8 @@ _MATH_MARK = re.compile("\ue000(\\d+)\ue001")
 _TONE_BASE: dict[str, tuple[str, float]] = {
     "muted": ("#5a6472", 0.15),
     "info": ("#0e7490", 0.22),
-    "accent": ("#2f855a", 0.22),
-    "warning": ("#b7791f", 0.28),
+    "accent": ("#276749", 0.22),
+    "warning": ("#8a5a10", 0.28),
     "danger": ("#c53030", 0.28),
 }
 

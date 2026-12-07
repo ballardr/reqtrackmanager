@@ -176,7 +176,7 @@ def test_reading_follows_membership_and_changing_needs_the_author_role(client, a
     headers = auth_headers(member)
     assert client.get(f"{base}/workflows/{workflow['id']}", headers=headers).status_code == 200
     assert client.get(f"{base}/capabilities", headers=headers).json() == {
-        "manage_workflows": False, "approve_workflows": False, "approval_required": False,
+        "manage_workflows": False, "manage_steps": False, "approve_workflows": False, "approval_required": False,
     }
     attempts = [
         client.post(f"{base}/workflows", json={"title": "No"}, headers=headers),
@@ -190,7 +190,7 @@ def test_reading_follows_membership_and_changing_needs_the_author_role(client, a
     assert [r.status_code for r in attempts] == [403] * len(attempts)
     grant_project_role(client, token, project["id"], user_id, "workflow_author")
     assert client.get(f"{base}/capabilities", headers=headers).json() == {
-        "manage_workflows": True, "approve_workflows": False, "approval_required": False,
+        "manage_workflows": True, "manage_steps": True, "approve_workflows": False, "approval_required": False,
     }
     assert client.post(f"{base}/workflows", json={"title": "Yes"}, headers=headers).status_code == 201
 
@@ -455,3 +455,51 @@ def test_a_comment_on_an_organisation_workflow_is_moderated_only_with_organisati
     grant_org_role(client, token, org["id"], user_id, "org_workflow_author")
     assert delete(company["id"], shared, member) == 200
     assert delete(company["id"], commented(company["id"]), token) == 200
+
+
+def test_steps_and_lanes_are_reordered_and_numbered_without_gaps(client, admin_token):
+    _, project, token = setup(client, admin_token, "WF Reorder Co")
+    base = project_base(project["id"])
+    workflow, diagram, first, second = built_workflow(client, token, base)
+    headers = auth_headers(token)
+    third = add_step(client, token, base, workflow["id"], diagram["id"], "Third", position=1)
+
+    def order() -> list[str]:
+        outline = client.get(f"{base}/workflows/{workflow['id']}", headers=headers).json()["diagrams"][0]
+        assert [s["position"] for s in outline["steps"]] == list(range(len(outline["steps"])))
+        return [s["id"] for s in outline["steps"]]
+
+    assert order() == [first["id"], third["id"], second["id"]]
+    current = client.get(f"{base}/steps/{second['id']}", headers=headers).json()
+    moved = client.put(
+        f"{base}/steps/{second['id']}", json={"row_version": current["row_version"], "position": 0}, headers=headers,
+    )
+    assert moved.status_code == 200, moved.text
+    assert order() == [second["id"], first["id"], third["id"]]
+
+    lanes = f"{base}/workflows/{workflow['id']}/diagrams/{diagram['id']}/lanes"
+    names = [client.post(lanes, json={"name": name}, headers=headers).json() for name in ("Buyer", "Supplier")]
+    assert client.put(f"{lanes}/{names[1]['id']}", json={"position": 0}, headers=headers).status_code == 200
+    outline = client.get(f"{base}/workflows/{workflow['id']}", headers=headers).json()["diagrams"][0]
+    assert [lane["name"] for lane in outline["lanes"]] == ["Supplier", "Buyer"]
+
+
+def test_the_ends_of_a_flow_are_changed_only_to_steps_of_its_diagram(client, admin_token):
+    _, project, token = setup(client, admin_token, "WF Flow Ends Co")
+    base = project_base(project["id"])
+    workflow, diagram, first, second = built_workflow(client, token, base)
+    headers = auth_headers(token)
+    third = add_step(client, token, base, workflow["id"], diagram["id"], "Third")
+    other = add_diagram(client, token, base, workflow["id"], "Other")
+    elsewhere = add_step(client, token, base, workflow["id"], other["id"], "Elsewhere")
+    flows = f"{base}/workflows/{workflow['id']}/diagrams/{diagram['id']}/flows"
+    made = client.post(flows, json={"source_step_id": first["id"], "target_step_id": second["id"]}, headers=headers)
+    assert made.status_code == 201, made.text
+    flow = f"{flows}/{made.json()['id']}"
+
+    changed = client.put(flow, json={"target_step_id": third["id"]}, headers=headers)
+    assert changed.status_code == 200, changed.text
+    assert (changed.json()["source_step_id"], changed.json()["target_step_id"]) == (first["id"], third["id"])
+    for end in ("source_step_id", "target_step_id"):
+        refused = client.put(flow, json={end: elsewhere["id"]}, headers=headers)
+        assert refused.status_code == 400, refused.text

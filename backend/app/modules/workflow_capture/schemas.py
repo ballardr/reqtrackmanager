@@ -127,6 +127,8 @@ class FlowCreate(BaseModel):
 class FlowUpdate(BaseModel):
     """Changes to a flow; an omitted field is unchanged."""
 
+    source_step_id: uuid.UUID | None = None
+    target_step_id: uuid.UUID | None = None
     flow_kind: FlowKind | None = None
     label: str | None = Field(default=None, max_length=NAME_MAX)
 
@@ -326,5 +328,6 @@ class CapabilitiesOut(BaseModel):
     """What the caller may change here."""
 
     manage_workflows: bool
+    manage_steps: bool
     approve_workflows: bool
     approval_required: bool

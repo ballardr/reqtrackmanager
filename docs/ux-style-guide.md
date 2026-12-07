@@ -229,6 +229,7 @@ flowchart TD
 
 - **The group's one add action is in its heading row** (`actions`), never a button floating above an empty list or below the table: Add exemption, Add required field, Issue token. A page or list still has at most one primary button.
 - **Related short fields share a row** through `FormGrid` (Name beside Mode); a long field spans the row with `FormGridFull`. The required legend is said once per form: a later `FormGrid` of the same form passes `legend={false}`.
+- **A group repeated on one page** (one per diagram) passes `context` ("of Outline"), heard only by a screen reader, so each region has its own name.
 - **A group with a Save** puts its `SettingsForm` in the body, as in "Pattern: settings group save"; one Save may cover several adjacent groups when they are one draft (the organisation's control of project policies).
 - **An empty state is one line under the heading**, with no margin of its own; the body's gap spaces it.
 - **A table stacked on a phone names each cell**: below 720px `DirectoryTable` draws every cell after the first with its column's text label above the value, because the header row is hidden.
@@ -1877,9 +1878,9 @@ When a team may reorder or hide what it inherits (the Reports list), it does so 
 | Token | Light | Dark | Use |
 |---|---|---|---|
 | `--color-primary` | `#475569` (slate) | `#94a3b8` | Primary actions, links |
-| `--color-accent` | `#2f855a` (moss) | `#68d391` | Success/positive state |
+| `--color-accent` | `#276749` (moss) | `#68d391` | Success/positive state |
 | `--color-danger` | `#c53030` | `#fc8181` | Destructive actions, errors |
-| `--color-warning` | `#b7791f` | `#f6c667` | Warnings |
+| `--color-warning` | `#8a5a10` | `#f6c667` | Warnings |
 | `--color-info` | `#0e7490` (cyan) | `#67e8f9` | Status colour: "awaiting a decision" (Pattern: status colour) — deliberately not `--color-warning`, see that pattern |
 | `--color-entity-requirement` | `#3b5bdb` (indigo) | `#7c96f0` | Entity-type accent: Requirement (Pattern: entity-type accent) |
 | `--color-entity-action` | `#0f766e` (teal) | `#5eead4` | Entity-type accent: Action |

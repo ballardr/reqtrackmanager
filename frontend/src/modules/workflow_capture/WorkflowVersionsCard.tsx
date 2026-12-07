@@ -28,6 +28,7 @@ import { withDetailRank } from "../../components/detailCardOrder";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useTableSort } from "../../hooks/useTableSort";
+import { useWorkflowCode } from "./useWorkflowCode";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import { WORKFLOW_HELP } from "./help";
 import { stepsInUse } from "./stepsInUse";
@@ -121,6 +122,7 @@ export function WorkflowVersionsCard({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [viewing, setViewing] = useState<WorkflowVersionDetail | null>(null);
   const [restoring, setRestoring] = useState<{ version: WorkflowVersion; steps: string[] | null } | null>(null);
+  const code = useWorkflowCode(scope.kind === "org" ? scope.organizationId : null);
   const table = useTableSort(versions ?? NO_VERSIONS, SORT_VALUES);
 
   useLoadOnChange(async () => {
@@ -211,7 +213,7 @@ export function WorkflowVersionsCard({
       {restoring && (
         <RestoreDialog
           version={restoring.version}
-          steps={restoring.steps}
+          steps={restoring.steps?.map(code) ?? null}
           onConfirm={(linkedSteps) => void restore(restoring.version, linkedSteps)}
           onCancel={() => setRestoring(null)}
         />

@@ -10,8 +10,9 @@ import { appendScopeParam, type ScopeListFilters } from "../../api/projectScope"
 import { appendTagParams, type TagListFilters } from "../../api/tags";
 import type { FileAsset } from "../../api/types";
 import type {
-  Capabilities, OrgApprovalSettings, Perspective, ProjectApprovalSettings, RevisionView, Step, Workflow, WorkflowDetail,
-  WorkflowStatus, WorkflowVersion, WorkflowVersionDetail,
+  Capabilities, Diagram, Flow, FlowValues, Lane, LaneValues, OrgApprovalSettings, Perspective, ProjectApprovalSettings,
+  RevisionView, Step, StepValues, Workflow, WorkflowDetail, WorkflowStatus, WorkflowValues, WorkflowVersion,
+  WorkflowVersionDetail,
 } from "./types";
 
 export type WorkflowScope = { kind: "project"; projectId: string } | { kind: "org"; organizationId: string };
@@ -29,6 +30,10 @@ function base(scope: WorkflowScope): string {
     : `/api/v1/orgs/${scope.organizationId}/modules/workflow_capture`;
 }
 
+function diagramPath(scope: WorkflowScope, workflowId: string, diagramId: string): string {
+  return `${base(scope)}/workflows/${workflowId}/diagrams/${diagramId}`;
+}
+
 export const workflowApi = {
   list(scope: WorkflowScope, filters: WorkflowListFilters = {}) {
     const params = new URLSearchParams();
@@ -43,6 +48,61 @@ export const workflowApi = {
   },
   get(scope: WorkflowScope, workflowId: string, view?: RevisionView) {
     return api.get<WorkflowDetail>(`${base(scope)}/workflows/${workflowId}${view ? `?view=${view}` : ""}`);
+  },
+  create(scope: WorkflowScope, values: WorkflowValues, activate = false) {
+    return api.post<WorkflowDetail>(`${base(scope)}/workflows`, { ...values, activate });
+  },
+  update(scope: WorkflowScope, workflowId: string, rowVersion: number, values: WorkflowValues) {
+    return api.put<WorkflowDetail>(`${base(scope)}/workflows/${workflowId}`, { ...values, row_version: rowVersion });
+  },
+  remove(scope: WorkflowScope, workflowId: string, deleteLinks = false) {
+    return api.delete<void>(`${base(scope)}/workflows/${workflowId}${deleteLinks ? "?delete_links=true" : ""}`);
+  },
+  addDiagram(scope: WorkflowScope, workflowId: string, name: string, isPrimary = false) {
+    return api.post<Diagram>(`${base(scope)}/workflows/${workflowId}/diagrams`, {
+      name, kind: "written", is_primary: isPrimary,
+    });
+  },
+  updateDiagram(
+    scope: WorkflowScope, workflowId: string, diagramId: string, rowVersion: number,
+    changes: { name?: string; position?: number; is_primary?: boolean },
+  ) {
+    return api.put<Diagram>(diagramPath(scope, workflowId, diagramId), { ...changes, row_version: rowVersion });
+  },
+  removeDiagram(scope: WorkflowScope, workflowId: string, diagramId: string, deleteLinks = false) {
+    return api.delete<void>(`${diagramPath(scope, workflowId, diagramId)}${deleteLinks ? "?delete_links=true" : ""}`);
+  },
+  addLane(scope: WorkflowScope, workflowId: string, diagramId: string, values: LaneValues) {
+    return api.post<Lane>(`${diagramPath(scope, workflowId, diagramId)}/lanes`, values);
+  },
+  updateLane(
+    scope: WorkflowScope, workflowId: string, diagramId: string, laneId: string,
+    changes: Partial<LaneValues> & { position?: number },
+  ) {
+    return api.put<Lane>(`${diagramPath(scope, workflowId, diagramId)}/lanes/${laneId}`, changes);
+  },
+  removeLane(scope: WorkflowScope, workflowId: string, diagramId: string, laneId: string) {
+    return api.delete<void>(`${diagramPath(scope, workflowId, diagramId)}/lanes/${laneId}`);
+  },
+  addStep(scope: WorkflowScope, workflowId: string, diagramId: string, values: StepValues, position?: number) {
+    return api.post<Step>(`${diagramPath(scope, workflowId, diagramId)}/steps`, {
+      ...values, position: position ?? null,
+    });
+  },
+  updateStep(scope: WorkflowScope, stepId: string, rowVersion: number, changes: Partial<StepValues> & { position?: number }) {
+    return api.put<Step>(`${base(scope)}/steps/${stepId}`, { ...changes, row_version: rowVersion });
+  },
+  removeStep(scope: WorkflowScope, stepId: string, deleteLinks = false) {
+    return api.delete<void>(`${base(scope)}/steps/${stepId}${deleteLinks ? "?delete_links=true" : ""}`);
+  },
+  addFlow(scope: WorkflowScope, workflowId: string, diagramId: string, values: FlowValues) {
+    return api.post<Flow>(`${diagramPath(scope, workflowId, diagramId)}/flows`, values);
+  },
+  updateFlow(scope: WorkflowScope, workflowId: string, diagramId: string, flowId: string, values: FlowValues) {
+    return api.put<Flow>(`${diagramPath(scope, workflowId, diagramId)}/flows/${flowId}`, values);
+  },
+  removeFlow(scope: WorkflowScope, workflowId: string, diagramId: string, flowId: string) {
+    return api.delete<void>(`${diagramPath(scope, workflowId, diagramId)}/flows/${flowId}`);
   },
   transition(scope: WorkflowScope, workflowId: string, to: WorkflowStatus, rowVersion: number, comment: string) {
     return api.post<WorkflowDetail>(`${base(scope)}/workflows/${workflowId}/transition`, { to, row_version: rowVersion, comment });

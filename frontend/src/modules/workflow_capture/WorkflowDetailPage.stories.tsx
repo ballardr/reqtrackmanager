@@ -1,36 +1,39 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
+import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
-import { api } from "../../api/client";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+
+import { ApiError } from "../../api/client";
 import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { WorkflowDetailPage } from "./WorkflowDetailPage";
-import { buildDetail, buildVersion, emptyGraph, fakeWorkflowApi, ORG_ID, PROJECT_ID, WORKFLOW_ID } from "./workflowFixtures";
+import {
+  buildDetail, buildDiagram, buildVersion, fakeWorkflowApi, mockSharedReads, ORG_ID, PROJECT_ID, WORKFLOW_ID,
+} from "./workflowFixtures";
 
 /** A routed page: the route's parameters choose the project's or the organisation's workflow. */
 const PROJECT_ROUTE = withRouter(
   `/projects/${PROJECT_ID}/modules/workflow_capture/${WORKFLOW_ID}`, "/projects/:projectId/modules/workflow_capture/:workflowId",
+);
+/** The project route with the list it returns to after a deletion. */
+const PROJECT_ROUTE_WITH_LIST: Decorator = (Story) => (
+  <MemoryRouter initialEntries={[`/projects/${PROJECT_ID}/modules/workflow_capture/${WORKFLOW_ID}`]}>
+    <Routes>
+      <Route path="/projects/:projectId/modules/workflow_capture/:workflowId" element={<Story />} />
+      <Route path="/projects/:projectId/modules/workflow_capture" element={<p>The list of workflows.</p>} />
+    </Routes>
+  </MemoryRouter>
 );
 const ORG_ROUTE = withRouter(
   `/orgs/${ORG_ID}/modules/workflow_capture/workflows/${WORKFLOW_ID}`,
   "/orgs/:organizationId/modules/workflow_capture/workflows/:workflowId",
 );
 
-/** The shared cards of a project page (links, history, tags, comments) read the live client; each is given nothing. */
-function mockSharedCards() {
-  spyOn(api, "get").mockImplementation(async (path: string) => {
-    if (path.includes("/link-graph")) return emptyGraph();
-    if (path.includes("/comments/anchored")) return [];
-    if (path.includes("/approval-separation/status/")) return { self_approved: false, needs_other_approver: false, restriction: null };
-    if (path.includes("/comments")) return { comments: [], pins: [] };
-    if (path.endsWith(`/projects/${PROJECT_ID}`)) return { id: PROJECT_ID, organization_id: ORG_ID };
-    throw new Error(`Unmocked GET: ${path}`);
-  });
-}
-
+/** A workflow's page: its details, lifecycle, outline editor and versions. */
 const meta: Meta<typeof WorkflowDetailPage> = {
   title: "Modules/WorkflowCapture/WorkflowDetailPage",
   component: WorkflowDetailPage,
   decorators: [withStatefulAuth(buildUser()), withToast()],
+  parameters: { a11y: { test: "error" } },
 };
 export default meta;
 
@@ -38,7 +41,7 @@ type Story = StoryObj<typeof WorkflowDetailPage>;
 
 export const ProjectWorkflow: Story = {
   decorators: [PROJECT_ROUTE],
-  beforeEach: mockSharedCards,
+  beforeEach: mockSharedReads,
   args: {
     client: fakeWorkflowApi({
       get: async () => buildDetail({
@@ -68,7 +71,9 @@ export const OrganisationWorkflowReadOnly: Story = {
   args: {
     client: fakeWorkflowApi({
       get: async () => buildDetail({ project_id: null, organization_id: ORG_ID }),
-      capabilities: async () => ({ manage_workflows: false, approve_workflows: false, approval_required: false }),
+      capabilities: async () => ({
+        manage_workflows: false, manage_steps: false, approve_workflows: false, approval_required: false,
+      }),
     }),
   },
   play: async ({ canvasElement }) => {
@@ -82,7 +87,7 @@ export const OrganisationWorkflowReadOnly: Story = {
 /** An active workflow being revised says which content is shown and lets the viewer switch. */
 export const PendingRevision: Story = {
   decorators: [PROJECT_ROUTE],
-  beforeEach: mockSharedCards,
+  beforeEach: mockSharedReads,
   args: {
     client: fakeWorkflowApi({
       get: fn(async (_scope, _id, view) => buildDetail({
@@ -106,7 +111,7 @@ export const PendingRevision: Story = {
 /** Where approval is required the track shows In review, and Promote submits the workflow with a comment. */
 export const SubmittingForReview: Story = {
   decorators: [PROJECT_ROUTE],
-  beforeEach: mockSharedCards,
+  beforeEach: mockSharedReads,
   args: {
     client: fakeWorkflowApi({
       get: async () => buildDetail({ approval_required: true, allowed_next_statuses: ["in_review", "archived"] }),
@@ -128,7 +133,7 @@ export const SubmittingForReview: Story = {
 /** Returning another person's submission needs a comment. */
 export const ReturningNeedsAComment: Story = {
   decorators: [PROJECT_ROUTE],
-  beforeEach: mockSharedCards,
+  beforeEach: mockSharedReads,
   args: {
     client: fakeWorkflowApi({
       get: async () => buildDetail({
@@ -152,5 +157,93 @@ export const NotFound: Story = {
   args: { client: fakeWorkflowApi({ get: async () => { throw new Error("Workflow not found."); } }) },
   play: async ({ canvasElement }) => {
     await expect(await within(canvasElement).findByText("Workflow not found.")).toBeInTheDocument();
+  },
+};
+
+/** An author edits the workflow's fields; the save quotes the version it was read at. */
+export const EditingTheWorkflow: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: mockSharedReads,
+  args: { client: fakeWorkflowApi({ update: fn(async () => buildDetail()) }) },
+  play: async ({ args, canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Edit" }));
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Edit WFL-001" }));
+    const title = dialog.getByRole("textbox", { name: "Workflow title" });
+    await userEvent.clear(title);
+    await userEvent.type(title, "Inspect a tower");
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(args.client?.update).toHaveBeenCalledWith(
+      expect.anything(), WORKFLOW_ID, 1, expect.objectContaining({ title: "Inspect a tower" }),
+    ));
+  },
+};
+
+/** A draft is deleted from the actions menu; steps with links are named before they are lost. */
+export const DeletingADraftWithLinkedSteps: Story = {
+  decorators: [PROJECT_ROUTE_WITH_LIST],
+  beforeEach: mockSharedReads,
+  args: {
+    client: fakeWorkflowApi({
+      remove: fn(async (_scope, _id, deleteLinks) => {
+        if (!deleteLinks) {
+          throw new ApiError(409, "Steps in use", { code: "steps_in_use", message: "Steps in use", steps: ["STP-002"] });
+        }
+      }),
+    }),
+  },
+  play: async ({ args, canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Workflow actions" }));
+    await userEvent.click(within(document.body).getByRole("menuitem", { name: "Delete workflow" }));
+    const body = within(document.body);
+    await userEvent.click(within(await body.findByRole("dialog")).getByRole("button", { name: "Delete workflow" }));
+    await expect(await body.findByText(/These steps have links or comments: STP-002/)).toBeInTheDocument();
+    await userEvent.click(body.getByRole("button", { name: "Delete and remove links" }));
+    await waitFor(() => expect(args.client?.remove).toHaveBeenLastCalledWith(expect.anything(), WORKFLOW_ID, true));
+    await expect(await within(canvasElement).findByText("The list of workflows.")).toBeInTheDocument();
+  },
+};
+
+/** A workflow with no diagram offers to start its written outline. */
+export const StartingTheOutline: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: mockSharedReads,
+  args: {
+    client: fakeWorkflowApi({
+      get: async () => buildDetail({ diagrams: [], diagram_count: 0, step_count: 0 }),
+      addDiagram: fn(async () => buildDiagram()),
+    }),
+  },
+  play: async ({ args, canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Start the outline" }));
+    await waitFor(() => expect(args.client?.addDiagram).toHaveBeenCalledWith(expect.anything(), WORKFLOW_ID, "Outline"));
+  },
+};
+
+/** The active version shown during a revision is read-only. */
+export const ActiveVersionIsNotEdited: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: mockSharedReads,
+  args: {
+    client: fakeWorkflowApi({
+      get: async () => buildDetail({ has_pending_revision: true, revision: { active_version_no: 4, showing: "active" } }),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText(/Showing version 4/)).toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "New step" })).not.toBeInTheDocument();
+  },
+};
+
+/** An active workflow says what a change to it does. */
+export const ActiveWorkflowSaysAChangeStartsARevision: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: mockSharedReads,
+  args: { client: fakeWorkflowApi({ get: async () => buildDetail({ status: "active" }) }) },
+  play: async ({ canvasElement }) => {
+    await expect(
+      await within(canvasElement).findByText(/A change to the content starts a draft revision/),
+    ).toBeInTheDocument();
   },
 };

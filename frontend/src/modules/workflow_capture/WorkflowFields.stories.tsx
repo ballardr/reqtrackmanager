@@ -1,0 +1,45 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
+import { expect, userEvent, within } from "storybook/test";
+
+import { buildUser, withRouter, withStatefulAuth } from "../../testing/storybook-helpers";
+import type { WorkflowValues } from "./types";
+import { WorkflowFields } from "./WorkflowFields";
+import { fakeWorkflowApi, mockSharedReads, PROJECT_ID } from "./workflowFixtures";
+
+/** The field group the create and edit forms of a workflow share. */
+const meta: Meta<typeof WorkflowFields> = {
+  title: "Modules/WorkflowCapture/WorkflowFields",
+  component: WorkflowFields,
+  decorators: [withStatefulAuth(buildUser()), withRouter("/")],
+  beforeEach: mockSharedReads,
+  parameters: { a11y: { test: "error" } },
+};
+export default meta;
+
+type Story = StoryObj<typeof WorkflowFields>;
+
+function Held() {
+  const [values, setValues] = useState<WorkflowValues>({
+    title: "Inspect", purpose: "", description: "", perspective: "current", derived_from_workflow_id: null, owner: null,
+  });
+  return (
+    <WorkflowFields
+      client={fakeWorkflowApi()} scope={{ kind: "project", projectId: PROJECT_ID }} values={values} onChange={setValues}
+    />
+  );
+}
+
+export const EveryField: Story = {
+  render: () => <Held />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    for (const name of ["Perspective", "Derived from"]) {
+      await expect(canvas.getByRole("combobox", { name })).toBeInTheDocument();
+    }
+    const source = within(canvas.getByRole("combobox", { name: "Derived from" }));
+    await expect(await source.findByRole("option", { name: /WFL-100 .*\(organisation\)/ })).toBeInTheDocument();
+    await userEvent.type(canvas.getByRole("textbox", { name: "Workflow title" }), " a turbine");
+    await expect(canvas.getByRole("textbox", { name: "Workflow title" })).toHaveValue("Inspect a turbine");
+  },
+};

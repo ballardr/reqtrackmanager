@@ -2,8 +2,9 @@
  * Module: modules/workflow_capture/OrgWorkflowsPanel
  *
  * The organisation's own workflows, on Org Resources: ways of working every project of the organisation may read. A
- * sortable table in a `FilteredList`, with Export and Import in its actions menu; a row opens the organisation's workflow
- * page. Every member reads the list; the server enforces the Organisation Workflow Author role on an import.
+ * sortable table in a `FilteredList`, with "New workflow" for an Organisation Workflow Author and Export and Import in
+ * its actions menu; a row opens the organisation's workflow page. Every member reads the list; the server enforces the
+ * role on every change.
  */
 import { useCallback, useEffect, useState } from "react";
 
@@ -19,6 +20,7 @@ import { useOptionalColumns } from "../../hooks/useOptionalColumns";
 import { useUnfilteredTotal } from "../../hooks/useUnfilteredTotal";
 import { sortRows } from "../../utils/sortRows";
 import { workflowApi, type WorkflowApi } from "./api";
+import { NewWorkflowButton } from "./NewWorkflow";
 import type { Workflow } from "./types";
 import { workflowColumns } from "./workflowColumns";
 import { WORKFLOW_SORT_KEYS, workflowSortValues } from "./workflowSort";
@@ -82,6 +84,7 @@ export function OrgWorkflowsPanel({ orgId, client = workflowApi }: { orgId: stri
             <ListActions organizationId={orgId} recordType="workflow" filters={exportFilters.toString()} onImported={reload} />
           </ListActionsMenu>
           {chosen.chooser}
+          <NewWorkflowButton scope={{ kind: "org", organizationId: orgId }} onCreated={reload} client={client} />
         </>
       }
     >

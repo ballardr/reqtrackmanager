@@ -1,21 +1,36 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
-import { buildUser, withRouter, withStatefulAuth } from "../../testing/storybook-helpers";
+import { ApiError } from "../../api/client";
+import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { expectStressStable, STRESS_TEXT } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
 import { WorkflowOutline } from "./WorkflowOutline";
-import { buildDiagram, buildStep } from "./workflowFixtures";
+import { buildDiagram, buildStep, fakeWorkflowApi, WORKFLOW_ID } from "./workflowFixtures";
 
+/** The written outline of a diagram, read-only and as its editor. */
 const meta: Meta<typeof WorkflowOutline> = {
   title: "Modules/WorkflowCapture/WorkflowOutline",
   component: WorkflowOutline,
-  decorators: [withStatefulAuth(buildUser()), withRouter("/")],
+  decorators: [withStatefulAuth(buildUser()), withRouter("/"), withToast()],
   args: { diagram: buildDiagram() },
+  parameters: { a11y: { test: "error" } },
 };
 export default meta;
 
 type Story = StoryObj<typeof WorkflowOutline>;
+
+const SCOPE = { kind: "org" as const, organizationId: "org-1" };
+
+/** An author's means of editing, over a fake API. */
+function editing(client = fakeWorkflowApi()) {
+  return { client, scope: SCOPE, workflowId: WORKFLOW_ID, structure: true, steps: true, onChanged: fn() };
+}
+
+async function choose(canvasElement: HTMLElement, menu: string, item: string) {
+  await userEvent.click(within(canvasElement).getByRole("button", { name: menu }));
+  await userEvent.click(within(document.body).getByRole("menuitem", { name: item }));
+}
 
 export const StepsLanesAndConnections: Story = {
   play: async ({ canvasElement }) => {
@@ -53,11 +68,18 @@ export const LongText: Story = {
       width={900}
       render={(long) => (
         <WorkflowOutline
+          editing={editing()}
           diagram={buildDiagram({
+            id: long ? "diagram-long" : "diagram-short", name: long ? "Long text outline" : "Outline",
+            lanes: [{ id: "lane-1", name: long ? STRESS_TEXT.word : "Pilot", kind: "lane", position: 0 }],
             steps: [1, 2].map((n) => buildStep({
               id: `step-${n}`, unique_code: `STP-00${n}`, position: n - 1,
               name: long ? STRESS_TEXT.name : "Plan", lane_name: long ? STRESS_TEXT.word : "Pilot",
             })),
+            flows: [{
+              id: "flow-1", source_step_id: "step-1", target_step_id: "step-2", flow_kind: "sequence",
+              label: long ? STRESS_TEXT.word : "Agreed",
+            }],
           })}
         />
       )}
@@ -65,5 +87,89 @@ export const LongText: Story = {
   ),
   play: async ({ canvasElement }) => {
     await expectStressStable(canvasElement);
+  },
+};
+
+export const AddsAStep: Story = {
+  args: { editing: editing() },
+  play: async ({ args, canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "New step" }));
+    const form = within(await within(document.body).findByRole("dialog", { name: "New step" }));
+    await userEvent.type(form.getByRole("textbox", { name: "Step name" }), "Land");
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(args.editing!.client.addStep).toHaveBeenCalledWith(
+      SCOPE, WORKFLOW_ID, "diagram-1", expect.objectContaining({ name: "Land" }), undefined,
+    ));
+    await expect(args.editing!.onChanged).toHaveBeenCalled();
+  },
+};
+
+/** Reordering is by menu, so it needs no pointer; the first step cannot move up. */
+export const ReordersSteps: Story = {
+  args: { editing: editing() },
+  play: async ({ args, canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Actions for STP-001" }));
+    const menu = within(document.body).getByRole("menu");
+    await expect(within(menu).queryByRole("menuitem", { name: "Move up" })).not.toBeInTheDocument();
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Move down" }));
+    await waitFor(() => expect(args.editing!.client.updateStep).toHaveBeenCalledWith(SCOPE, "step-1", 1, { position: 1 }));
+  },
+};
+
+/** A table sorted by another column offers no move: the row would not go where it appears to. */
+export const NoMoveWhileSortedByName: Story = {
+  args: { editing: editing() },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(within(canvas.getByRole("table")).getByRole("button", { name: "Name" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Actions for STP-001" }));
+    await expect(within(document.body).queryByRole("menuitem", { name: /Move/ })).not.toBeInTheDocument();
+  },
+};
+
+export const DeletingALinkedStepAsksAgain: Story = {
+  args: {
+    editing: editing(fakeWorkflowApi({
+      removeStep: fn(async (_scope, _id, deleteLinks) => {
+        if (!deleteLinks) {
+          throw new ApiError(409, "Steps in use", { code: "steps_in_use", message: "Steps in use", steps: ["STP-002"] });
+        }
+      }),
+    })),
+  },
+  play: async ({ args, canvasElement }) => {
+    const body = within(document.body);
+    await choose(canvasElement, "Actions for STP-002", "Delete step");
+    await userEvent.click(within(await body.findByRole("dialog")).getByRole("button", { name: "Delete step" }));
+    await userEvent.click(await body.findByRole("button", { name: "Delete and remove links" }));
+    await waitFor(() => expect(args.editing!.client.removeStep).toHaveBeenLastCalledWith(SCOPE, "step-2", true));
+  },
+};
+
+export const AddsAndRemovesLanesAndConnections: Story = {
+  args: { editing: editing() },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    await userEvent.click(canvas.getByRole("button", { name: "New lane" }));
+    const lane = within(await body.findByRole("dialog", { name: "New lane" }));
+    await userEvent.type(lane.getByRole("textbox", { name: "Lane name" }), "Reviewer");
+    await userEvent.click(lane.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(args.editing!.client.addLane).toHaveBeenCalledWith(
+      SCOPE, WORKFLOW_ID, "diagram-1", { name: "Reviewer", kind: "lane" },
+    ));
+    await choose(canvasElement, "Actions for connection Plan the flight → Fly the pattern", "Delete connection");
+    await userEvent.click(within(await body.findByRole("dialog")).getByRole("button", { name: "Delete connection" }));
+    await waitFor(() => expect(args.editing!.client.removeFlow).toHaveBeenCalledWith(
+      SCOPE, WORKFLOW_ID, "diagram-1", "flow-1",
+    ));
+  },
+};
+
+export const OpensAStep: Story = {
+  args: { onOpenStep: fn() },
+  play: async ({ args, canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: /STP-002/ }));
+    await expect(args.onOpenStep).toHaveBeenCalledWith("step-2");
   },
 };

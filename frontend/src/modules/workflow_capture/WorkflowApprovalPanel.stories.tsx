@@ -26,6 +26,7 @@ function fakeSettings(overrides: Partial<WorkflowSettingsApi> = {}): WorkflowSet
   };
 }
 
+/** The organisation and project settings that require approval of workflows. */
 const meta: Meta<typeof ProjectWorkflowApprovalPanel> = {
   title: "Modules/WorkflowCapture/WorkflowApprovalPanel",
   component: ProjectWorkflowApprovalPanel,

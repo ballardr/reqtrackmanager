@@ -1,11 +1,13 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 
+import { openAddLinkDialog } from "../modules/linksPanel";
 import {
   apiHeaders, deleteOrgOnCleanup, installCleanupHook, loginAs, PASSWORD, recordCodeText, SERVER_ADMIN_LOGIN,
 } from "./helpers";
 
 /**
- * Workflow Capture: a project's workflows are listed, opened, given an attachment and added from a file; a step's address
+ * Workflow Capture: a workflow is created from the list, from Org Resources and from another record's Links panel; its
+ * outline of steps, lanes and connections is written, reordered, linked and deleted on its page; a project's workflows are listed, opened, given an attachment and added from a file; a step's address
  * opens its workflow with the step marked; the organisation's own workflows are listed on Org Resources and open there.
  * With approval required a workflow is submitted and approved; a revision of an active one keeps the active version in use
  * until it is discarded; a kept version restores deleted steps.
@@ -13,6 +15,9 @@ import {
  * order.
  */
 const API = "http://localhost:8000/api/v1";
+
+/** A name that ends in a record's code, with or without the project code the viewer's settings add to it. */
+const named = (prefix: string, code: string) => new RegExp(`^${prefix} (\\S+-)?${code}$`);
 
 interface World {
   email: string;
@@ -143,8 +148,167 @@ test.describe("Workflow Capture", () => {
     await page.goto(`/projects/${world.projectId}/modules/workflow_capture/steps/${world.stepId}`);
 
     await expect(page).toHaveURL(new RegExp(`/modules/workflow_capture/${world.workflowId}\\?step=${world.stepId}$`));
+    const panel = page.getByRole("dialog", { name: named("Step", "STP-002") });
+    await expect(panel.getByRole("heading", { name: "Fly the pattern" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
     const row = page.getByRole("table", { name: "Steps of Outline" }).getByRole("row").filter({ hasText: "Fly the pattern" });
     await expect(row.getByText("Selected step")).toBeVisible();
+  });
+
+  test("creates a workflow from the list, saved and activated or as a draft", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await loginAs(page, world.email);
+    await page.goto(`/projects/${world.projectId}/modules/workflow_capture`);
+    const table = page.getByRole("table", { name: "Workflows" });
+
+    await page.getByRole("button", { name: "New workflow" }).click();
+    const form = page.getByRole("dialog", { name: "New workflow" });
+    await form.getByRole("textbox", { name: "Workflow title" }).fill("Order spare blades");
+    await form.getByRole("combobox", { name: "Perspective" }).selectOption("proposed");
+    await form.getByRole("combobox", { name: "Derived from" }).selectOption(world.workflowId);
+    await form.getByRole("button", { name: "Save and activate" }).click();
+
+    await expect(page.getByText(/Workflow .*WFL-002 created/)).toBeVisible();
+    const row = table.getByRole("row").filter({ hasText: "Order spare blades" });
+    await expect(row.getByText("Active")).toBeVisible();
+    await row.getByRole("link").first().click();
+    await expect(page.locator(".record-header h1")).toContainText("Order spare blades");
+    await expect(page.getByRole("link", { name: /Inspect a turbine/ })).toBeVisible();
+  });
+
+  test("writes an outline on the workflow's page: lanes, steps, their order and connections", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await loginAs(page, world.email);
+    await page.goto(`/projects/${world.projectId}/modules/workflow_capture`);
+    await page.getByRole("button", { name: "New workflow" }).click();
+    const create = page.getByRole("dialog", { name: "New workflow" });
+    await create.getByRole("textbox", { name: "Workflow title" }).fill("Repair a blade");
+    await create.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("table", { name: "Workflows" }).getByRole("row").filter({ hasText: "Repair a blade" })
+      .getByRole("link").first().click();
+    await page.getByRole("button", { name: "Start the outline" }).click();
+
+    await page.getByRole("button", { name: "New lane" }).click();
+    const lane = page.getByRole("dialog", { name: "New lane" });
+    await lane.getByRole("textbox", { name: "Lane name" }).fill("Technician");
+    await lane.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("list", { name: "Lanes of Outline" })).toContainText("Technician");
+
+    const addStep = async (name: string) => {
+      await page.getByRole("button", { name: "New step" }).click();
+      const dialog = page.getByRole("dialog", { name: "New step" });
+      await dialog.getByRole("textbox", { name: "Step name" }).fill(name);
+      await dialog.getByRole("combobox", { name: "Lane" }).selectOption({ label: "Technician" });
+      await dialog.getByRole("button", { name: "Save" }).click();
+      await expect(dialog).toBeHidden();
+    };
+    await addStep("Sand the surface");
+    await addStep("Inspect the damage");
+    const outline = page.getByRole("table", { name: "Steps of Outline" });
+    const names = outline.locator("tbody tr");
+    await expect(names.first()).toContainText("Sand the surface");
+
+    await outline.getByRole("row").filter({ hasText: "Inspect the damage" }).getByRole("button", { name: /^Actions for (\S+-)?STP-\d+$/ }).click();
+    await page.getByRole("menuitem", { name: "Move up" }).click();
+    await expect(names.first()).toContainText("Inspect the damage");
+
+    await outline.getByRole("row").filter({ hasText: "Inspect the damage" }).getByRole("button", { name: /^Actions for (\S+-)?STP-\d+$/ }).click();
+    await page.getByRole("menuitem", { name: "Connect from this step" }).click();
+    const connection = page.getByRole("dialog", { name: "New connection" });
+    const target = connection.getByRole("combobox", { name: "To step" });
+    const option = target.locator("option", { hasText: "Sand the surface" });
+    await target.selectOption((await option.getAttribute("value")) as string);
+    await connection.getByRole("textbox", { name: "Label" }).fill("Repairable");
+    await connection.getByRole("button", { name: "Save" }).click();
+    const connections = page.getByRole("list", { name: "Connections of Outline" });
+    await expect(connections).toContainText("Repairable");
+
+    await page.reload();
+    await expect(names.first()).toContainText("Inspect the damage");
+    await expect(connections).toContainText("Repairable");
+  });
+
+  test("links a step from its panel and removes the link when the step is deleted", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await loginAs(page, world.email);
+    await page.goto(`/projects/${world.projectId}/modules/workflow_capture/${world.workflowId}`);
+    const outline = page.getByRole("table", { name: "Steps of Outline" });
+    await outline.getByRole("row").filter({ hasText: "Fly the pattern" }).getByRole("button", { name: /STP-002$/ }).first().click();
+
+    const panel = page.getByRole("dialog", { name: named("Step", "STP-002") });
+    await openAddLinkDialog(page, panel);
+    const picker = page.getByRole("dialog", { name: "Add a link" });
+    await picker.getByLabel("Link to").selectOption({ label: "Workflow" });
+    const option = picker.getByRole("option", { name: /Inspect a turbine/ });
+    await expect(option).toHaveCount(1);
+    await picker.getByLabel("Record").selectOption((await option.getAttribute("value")) as string);
+    await picker.getByRole("button", { name: "Add link" }).click();
+    await expect(page.getByText("Link added.")).toBeVisible();
+
+    await panel.getByRole("textbox", { name: "Add a comment" }).fill("Wind above the limit stops the flight.");
+    await panel.getByRole("button", { name: "Add comment" }).click();
+    await expect(panel.getByText("Wind above the limit stops the flight.")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+
+    await outline.getByRole("row").filter({ hasText: "Fly the pattern" }).getByRole("button", { name: named("Actions for", "STP-002") }).click();
+    await page.getByRole("menuitem", { name: "Delete step" }).click();
+    await page.getByRole("dialog", { name: "Delete this step?" }).getByRole("button", { name: "Delete step" }).click();
+    const again = page.getByRole("dialog", { name: "Delete this step?" });
+    await expect(again).toContainText(/These steps have links or comments: (\S+-)?STP-002/);
+    await again.getByRole("button", { name: "Delete and remove links" }).click();
+    await expect(page.getByText("Step deleted.")).toBeVisible();
+    await expect(outline.getByText("Fly the pattern")).toBeHidden();
+  });
+
+  test("edits a draft workflow's details and deletes it", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await loginAs(page, world.email);
+    await page.goto(`/projects/${world.projectId}/modules/workflow_capture/${world.workflowId}`);
+
+    await page.locator(".record-header").getByRole("button", { name: /^Edit/ }).click();
+    const form = page.getByRole("dialog", { name: named("Edit", "WFL-001") });
+    await form.getByRole("textbox", { name: "Workflow title" }).fill("Inspect a turbine tower");
+    await form.getByRole("button", { name: "Save" }).click();
+    await expect(page.locator(".record-header h1")).toContainText("Inspect a turbine tower");
+
+    await page.getByRole("button", { name: "Workflow actions" }).click();
+    await page.getByRole("menuitem", { name: "Delete workflow" }).click();
+    await page.getByRole("dialog", { name: "Delete this workflow?" }).getByRole("button", { name: "Delete workflow" }).click();
+    await expect(page.getByText("Workflow deleted.")).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/projects/${world.projectId}/modules/workflow_capture$`));
+    await expect(page.getByText("No workflows recorded for this project yet.")).toBeVisible();
+  });
+
+  test("creates a workflow from a requirement's Links panel and links the two", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    const headers = await apiHeaders(request, world.email);
+    const api = `/projects/${world.projectId}`;
+    const component = await post<{ id: string }>(request, headers, `${api}/components`, { name: "Software", prefix: "SW" });
+    const category = await post<{ id: string }>(request, headers, `${api}/categories`, {
+      name: "Performance", prefix: "PERF", component_id: component.id,
+    });
+    const requirement = await post<{ id: string }>(request, headers, `${api}/requirements`, {
+      name: "Report within a day", component_id: component.id, category_id: category.id,
+    });
+    await loginAs(page, world.email);
+    await page.goto(`${api}/requirements/${requirement.id}`);
+
+    const links = page.getByRole("region", { name: "Links", exact: true });
+    const addLink = links.getByRole("button", { name: "Add link" });
+    await expect(addLink).toHaveAttribute("aria-haspopup", "menu");
+    await addLink.click();
+    await page.getByRole("menuitem", { name: "Create a new record" }).click();
+    const choose = page.getByRole("dialog", { name: "Create and link a new record" });
+    await choose.getByLabel("Record type").selectOption({ label: "Workflow" });
+    await choose.getByRole("button", { name: "Next" }).click();
+
+    const form = page.getByRole("dialog", { name: "New workflow" });
+    await form.getByRole("textbox", { name: "Workflow title" }).fill("Send the daily report");
+    await form.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText("Workflow created and linked.")).toBeVisible();
+    await expect(links.getByRole("link", { name: /Send the daily report/ })).toBeVisible();
   });
 
   test("requires approval where a project chooses it, from submission to approval", async ({ page, request }) => {
@@ -247,5 +411,26 @@ test.describe("Workflow Capture", () => {
     await expect(page.locator(".record-header h1")).toContainText("Report an occurrence");
     await page.locator(".record-header").getByRole("link", { name: "Workflows" }).click();
     await expect(table).toBeVisible();
+  });
+
+  test("creates an organisation workflow on Org Resources and writes its first step", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await loginAs(page, world.email);
+    await page.goto(`/orgs/${world.organizationId}/resources/workflows`);
+
+    await page.getByRole("button", { name: "New workflow" }).click();
+    const form = page.getByRole("dialog", { name: "New organisation workflow" });
+    await form.getByRole("textbox", { name: "Workflow title" }).fill("Raise a purchase order");
+    await form.getByRole("button", { name: "Save", exact: true }).click();
+    const row = page.getByRole("table", { name: "Organisation workflows" }).getByRole("row")
+      .filter({ hasText: "Raise a purchase order" });
+    await row.getByRole("link").first().click();
+
+    await page.getByRole("button", { name: "Start the outline" }).click();
+    await page.getByRole("button", { name: "New step" }).click();
+    const step = page.getByRole("dialog", { name: "New step" });
+    await step.getByRole("textbox", { name: "Step name" }).fill("Choose the supplier");
+    await step.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("table", { name: "Steps of Outline" })).toContainText("Choose the supplier");
   });
 });

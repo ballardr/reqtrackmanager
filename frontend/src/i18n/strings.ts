@@ -5641,6 +5641,7 @@ const en = {
     problemsTitle: (count: number) => (count === 1 ? "1 problem to fix" : `${count} problems to fix`),
     problemLine: (line: number, column: number | null) => (column === null ? `Line ${line}` : `Line ${line}, column ${column}`),
     requiredLegend: "* required",
+    actionsColumn: "Actions",
     clear: "Clear",
     unassigned: "Unassigned",
     searchUsers: "Search users…",

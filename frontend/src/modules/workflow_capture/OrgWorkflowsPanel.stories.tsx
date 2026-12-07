@@ -10,6 +10,7 @@ import { buildWorkflow, fakeWorkflowApi, ORG_ID, WORKFLOWS } from "./workflowFix
 
 const ORG_WORKFLOWS = WORKFLOWS.map((w) => ({ ...w, project_id: null, organization_id: ORG_ID }));
 
+/** The organisation's own workflows on Org Resources. */
 const meta: Meta<typeof OrgWorkflowsPanel> = {
   title: "Modules/WorkflowCapture/OrgWorkflowsPanel",
   component: OrgWorkflowsPanel,

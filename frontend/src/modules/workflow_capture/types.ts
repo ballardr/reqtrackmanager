@@ -5,7 +5,7 @@
  * closed vocabularies (`enums.py`), which every place that shows one of these values reads.
  */
 import type { ProjectScopedRow } from "../../api/projectScope";
-import type { Principal } from "../../api/types";
+import type { Principal, PrincipalRef } from "../../api/types";
 
 export type WorkflowStatus = "draft" | "in_review" | "active" | "archived";
 export type Perspective = "current" | "proposed";
@@ -72,6 +72,16 @@ export const LANE_KIND_LABEL: Record<LaneKind, string> = { pool: "Pool", lane: "
 export const FLOW_KIND_LABEL: Record<FlowKind, string> = {
   sequence: "Sequence", message: "Message", association: "Association", failure: "Failure",
 };
+
+/** The step types an outline of a diagram of this kind offers: a blueprint cell belongs to a service blueprint only. */
+export function stepTypesFor(kind: DiagramKind): StepType[] {
+  const all = Object.keys(STEP_TYPE_LABEL) as StepType[];
+  return kind === "service_blueprint" ? ["blueprint_step"] : all.filter((type) => type !== "blueprint_step");
+}
+
+/** The longest name or title, and long text, the API accepts. */
+export const NAME_MAX = 200;
+export const TEXT_MAX = 20000;
 
 /** Another workflow a record names; `locked` means the viewer cannot open it, so only its id is given. */
 export interface WorkflowRef {
@@ -184,8 +194,37 @@ export interface WorkflowVersionDetail extends WorkflowVersion {
   diagrams: Diagram[];
 }
 
+export interface WorkflowValues {
+  title: string;
+  purpose: string;
+  description: string;
+  perspective: Perspective;
+  derived_from_workflow_id: string | null;
+  owner: PrincipalRef | null;
+}
+
+export interface StepValues {
+  name: string;
+  description: string;
+  step_type: StepType;
+  lane_id: string | null;
+}
+
+export interface LaneValues {
+  name: string;
+  kind: LaneKind;
+}
+
+export interface FlowValues {
+  source_step_id: string;
+  target_step_id: string;
+  flow_kind: FlowKind;
+  label: string;
+}
+
 export interface Capabilities {
   manage_workflows: boolean;
+  manage_steps: boolean;
   approve_workflows: boolean;
   approval_required: boolean;
 }

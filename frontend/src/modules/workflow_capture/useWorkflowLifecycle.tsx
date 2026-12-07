@@ -20,6 +20,7 @@ import type { LifecyclePromote, LifecycleTrackProps } from "../../components/Lif
 import { lifecycleSteps } from "../../components/lifecycleSteps";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import type { RecordApprovalStatus } from "../../hooks/useApprovalStatus";
+import { useWorkflowCode } from "./useWorkflowCode";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import { stepsInUse } from "./stepsInUse";
 import { WORKFLOW_STATUS_DESCRIPTION, WORKFLOW_STATUS_LABEL, type WorkflowDetail, type WorkflowStatus } from "./types";
@@ -98,6 +99,7 @@ export function useWorkflowLifecycle({
   const { showToast } = useToast();
   const [move, setMove] = useState<Move | null>(null);
   const [discarding, setDiscarding] = useState<{ steps: string[] | null } | null>(null);
+  const code = useWorkflowCode(scope.kind === "org" ? scope.organizationId : null);
   if (!workflow) return { lifecycle: undefined, menuRows: [], dialog: null };
 
   const { status } = workflow;
@@ -193,7 +195,7 @@ export function useWorkflowLifecycle({
       <ConfirmDialog
         title="Discard this revision?"
         message={discarding.steps
-          ? `These steps are only in the revision and have links or comments: ${discarding.steps.join(", ")}. Discarding removes their links.`
+          ? `These steps are only in the revision and have links or comments: ${discarding.steps.map(code).join(", ")}. Discarding removes their links.`
           : `The workflow returns to version ${version}, which is active. The content of the revision is kept in the version list.`}
         confirmLabel={discarding.steps ? "Discard and remove links" : "Discard revision"}
         onConfirm={() => void discard(discarding.steps !== null, workflow)}

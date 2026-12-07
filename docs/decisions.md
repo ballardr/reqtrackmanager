@@ -22997,3 +22997,51 @@ Both stories fail without their fix. The three affected spec files' failing test
 - The creatable-types fixture, the reviewed list of direct link readers (the module only removes a deleted step's links or asks whether it has any, and names no far record) and the approval-gate coverage test now include the module.
 
 **Verification.** The full backend suite gave 11,511 passed, 23 skipped and 10 failed; the ten are the defects above, and every file holding one passes after the fixes, as do the module, link type, schema, registry-wide scaling, write ceiling, dataset and template tests. `mypy`, `ruff` and the repository check scripts report nothing. Frontend: type-check, lint, production build and 6,348 Storybook and unit tests pass. Browser: the 8 Workflow Capture tests pass against a freshly migrated and seeded stack, and both seed scripts run. The other browser specifications and the pipeline jobs run in the local CI phase. The five SSO specifications fail when Keycloak and the MCP server are not running and pass with both.
+
+## Module 16 (Workflow Capture) Phase 4: the written outline editor (2026-12-08)
+
+**Built.** A workflow is created from the project's list, from Org Resources and from another record's Links panel, and edited and deleted from its page. The page is the editor of the written outline: diagrams, lanes, steps and connections are added, changed, ordered and deleted there, and a step opens in a side panel with its tags, components, links and comments.
+
+**Answers to questions (Decided by: User).**
+
+- The step side panel (fields, tags, components, links, comments) is built now; lane actors and reverse lists remain for the linking phase.
+- "Derived from" is a field of the create and edit forms. It records the source only; copying its steps arrives with the current and proposed phase.
+- Editing is on the workflow's page, with forms in dialogs, not on a separate editor page.
+- The screens add `written` diagrams only; BPMN and service blueprint diagrams arrive with their designers.
+
+**Design decisions (Decided by: Agent).**
+
+- One field group (`WorkflowFields`) serves create and edit. Save and activate is offered on create where approval is not required.
+- A connection's ends are editable (`FlowUpdate` takes `source_step_id` and `target_step_id`), so edit takes every field create does; both ends must be steps of the diagram.
+- Capabilities report `manage_steps` separately from `manage_workflows`, because the two permissions are granted separately.
+- Order is changed through menus (Move up, Move down, Insert step below), so no action needs a pointer. A table sorted by another column offers no move.
+- The version served during a revision is read-only. Editing an active or in-review workflow is announced on the page. An archived workflow stays editable, as the server allows.
+- The primary diagram is changed by marking another one.
+- A step description offers no picture upload: a step has no attachments of its own.
+- **Omitted, with reasons.** Organisation workflows and their steps have no `QuickLinkField` or `TagField`: a link or tag is made within a project. The outline has no filter panel or Sort by field: it is a structure-ordered list, and the project's workflow list carries the filters.
+- `workflow` is removed from `not_creatable_from_links`. A step stays excluded: it is created in its workflow.
+- Time, users and groups, nested projects: no new time field or definition table; the owner picker takes users and groups.
+
+**Defects found and fixed.** The module's editor stories fail on accessibility violations (`a11y: { test: "error" }`), which showed faults beyond the module:
+
+- Light theme `--color-accent` (3.98:1 on `--color-surface-alt`) and `--color-warning` (3.19:1) were below the 4.5:1 minimum for text wherever used. They are `#276749` and `#8a5a10`.
+- A `DirectoryTable` column with no label (a column of row controls) had an unnamed header. The table names it "Actions" for a screen reader.
+- Repeated headed groups shared one landmark name. `HeadedSection` takes `context`, words only a screen reader hears.
+- The report renderer's copy of the two colours (`report_model`) follows the theme, so printed cell tints match the screen.
+- Source references, refusals naming steps and the new titles and menu names showed a bare stored code. `useWorkflowCode` and `ScopedRecordCode` apply the project and organisation code rules throughout the module.
+- A traceability story gave two profiles one name, which duplicated a list key.
+
+**Security review (identify, verify, remediate; access control, tenant isolation).**
+
+- *Identify:* a connection's ends moved to a step of another diagram, project or organisation; a screen offering an action the caller may not make; creation from a Links panel bypassing the create right; the step panel showing another owner's tags, links or comments.
+- *Verify:* a test rejects an end outside the diagram (400); every write goes through the existing route, which holds the permission check, row lock, row version, audit event and reopening of an approved workflow, and `manage_steps` only decides what is shown; the Links panel offers a type from the same manage permission the create route requires; the step panel uses the shared tag, link and comment components over their existing project-scoped endpoints, and is given no project for an organisation workflow.
+- *Remediate:* none. No new endpoint, permission, secret or personal-data field; the changed flow audit event carries field names and ids only.
+
+**Documentation website.** The module's pages are Phase 13; the existing lifecycle and export pages remain accurate. README and the solution architecture describe the editor.
+
+**Verification.** The full backend suite gave 11,524 passed, 23 skipped and 1 failed (the report colours above; the 3,288 report, comment and link tests pass after the change). `tests/test_seed_demo_workflows.py`, added afterwards, covers the workflow demonstration data and passes. `mypy`, `ruff` and the repository check scripts report nothing. Frontend: type-check, lint, production build and 6,381 Storybook and unit tests pass; the stories of the files changed after that run were run again. Browser: the 14 Workflow Capture tests pass, and again when each is repeated. The other browser specifications and the pipeline jobs run in the local CI phase.
+
+## Module 16 (Workflow Capture): how diagrams are drawn (2026-12-08)
+
+- **Screens draw in the browser; files and reports use a server drawing** (**Decided by: User**). The editor and read-only views use the shared `GraphCanvas`; SVG and PNG downloads and report pictures come from a server SVG renderer, kept in step by shared test cases, as System Architecture does. Showing the server SVG on screen was not chosen: the editor would still need to match it, and it would need its own selection, keyboard handling and dark theme.
+- The BPMN renderer is built with the XML and layout phase and the blueprint renderer with the blueprint designer. Report pictures need no core change: `Image.svg` carries them.

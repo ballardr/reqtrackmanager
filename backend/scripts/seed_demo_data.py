@@ -3303,9 +3303,10 @@ def seed_architecture(headers: dict, org_id: str, project_id: str) -> dict[str, 
 
 def seed_workflows(headers: dict, org_id: str, project_id: str, pain_point_id: str, requirement_id: str) -> dict[str, int]:
     """Seeds Workflow Capture: a current Falcon-3 inspection workflow written as a lane and step outline, a proposed
-    workflow derived from it, an organisation workflow, and links from a step to a Pain Point and a requirement, with an
-    attachment and a comment. The current workflow is active with a revision pending, the organisation's is active and the
-    proposed one stays a draft. Returns the number of project workflows, organisation workflows and project steps."""
+    workflow derived from it, an organisation workflow, and links from a step to a Pain Point and a requirement, with a
+    step description, a labelled failure connection, an attachment and a comment. The current workflow is active with a
+    revision pending, the organisation's is active and the proposed one stays a draft. Returns the number of project
+    workflows, organisation workflows and project steps."""
     enable_module(headers, org_id, "workflow_capture")
     base = f"{BASE}/projects/{project_id}/modules/workflow_capture"
     org_base = f"{BASE}/orgs/{org_id}/modules/workflow_capture"
@@ -3367,6 +3368,19 @@ def seed_workflows(headers: dict, org_id: str, project_id: str, pain_point_id: s
         for row in web.get(f"{BASE}/orgs/{org_id}/link-types", headers=headers, timeout=30).json()
     }
     copy_step = steps[3]
+    described = web.get(f"{base}/steps/{copy_step['id']}", headers=headers, timeout=30)
+    described.raise_for_status()
+    web.put(
+        f"{base}/steps/{copy_step['id']}", headers=headers, timeout=30,
+        json={
+            "row_version": described.json()["row_version"],
+            "description": "The pilot copies the pictures from the **memory card** to a laptop after landing.",
+        },
+    ).raise_for_status()
+    post(f"{base}/workflows/{current['id']}/diagrams/{described.json()['diagram_id']}/flows", {
+        "source_step_id": steps[4]["id"], "target_step_id": steps[2]["id"], "flow_kind": "failure",
+        "label": "Pictures unusable",
+    })
     create_artefact_link(
         headers, project_id, "pain_point", pain_point_id, link_type_id=link_types["Occurs at"],
         other_type="workflow_step", other_id=copy_step["id"],

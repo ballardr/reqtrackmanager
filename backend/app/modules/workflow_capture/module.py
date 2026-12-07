@@ -184,7 +184,6 @@ MODULE_DEFINITION = ModuleDefinition(
         PrincipalReference(model=Workflow, field="owner", label="workflow owners", audit_entity_type=WORKFLOW_ARTEFACT_TYPE),
     ),
     not_creatable_from_links={
-        WORKFLOW_ARTEFACT_TYPE: "A workflow is created from the Workflows screens.",
         STEP_ARTEFACT_TYPE: "A step exists only inside a diagram, so it is created in its workflow.",
     },
     lifecycles=LIFECYCLES,

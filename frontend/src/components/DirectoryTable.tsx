@@ -250,6 +250,8 @@ export function DirectoryTable<Row>({
     const shared = cellProps(column, isOuter(column));
     const help = column.help && typeof column.label === "string" ? <FieldHelp label={column.label} help={column.help} /> : null;
     const action = help ? <>{column.headerAction}{help}</> : column.headerAction;
+    // A heading with no text (a column of row controls) is still named for a screen reader.
+    const heading = column.label === "" ? <span className="sr-only">{strings.common.actionsColumn}</span> : column.label;
     if (column.sortable && onSort) {
       return (
         <SortableHeader
@@ -264,7 +266,7 @@ export function DirectoryTable<Row>({
         key={column.key} id={headerId(column)} rowSpan={rowSpan} aria-labelledby={nameId} {...shared}
         style={{ ...shared.style, ...(column.width ? { width: column.width } : {}) }}
       >
-        {action ? <span className="th-with-action"><span id={nameId}>{column.label}</span>{action}</span> : column.label}
+        {action ? <span className="th-with-action"><span id={nameId}>{column.label}</span>{action}</span> : heading}
       </th>
     );
   };

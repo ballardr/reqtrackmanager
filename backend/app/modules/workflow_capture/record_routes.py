@@ -185,6 +185,7 @@ def add_record_routes(router: APIRouter, context: Callable[..., Context]) -> Non
         """What the caller may change here, for screens that show an action only to someone it will work for."""
         return CapabilitiesOut(
             manage_workflows=may_author(db, ctx.user, ctx.owner, WORKFLOW_MANAGE_PERMISSION),
+            manage_steps=may_author(db, ctx.user, ctx.owner, STEP_MANAGE_PERMISSION),
             approve_workflows=approval.may_approve(db, ctx.user, ctx.owner),
             approval_required=approval.resolve(db, ctx.owner).required,
         )
@@ -428,7 +429,7 @@ def add_record_routes(router: APIRouter, context: Callable[..., Context]) -> Non
         workflow_id: uuid.UUID, diagram_id: uuid.UUID, flow_id: uuid.UUID, payload: FlowUpdate,
         ctx: Context = Depends(context), db: Session = Depends(get_db),
     ):
-        """Changes a flow's kind or label."""
+        """Changes a flow's ends, kind or label."""
         workflow_author(db, ctx)
         flow = as_http(lambda: records.update_flow(db, ctx.owner, ctx.user, workflow_id, diagram_id, flow_id, payload))
         db.commit()

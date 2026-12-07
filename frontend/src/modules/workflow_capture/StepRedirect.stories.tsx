@@ -10,6 +10,7 @@ function Here() {
   return <p>{`${location.pathname}${location.search}`}</p>;
 }
 
+/** A step's address, which opens its workflow with the step chosen. */
 const meta: Meta<typeof StepRedirect> = {
   title: "Modules/WorkflowCapture/StepRedirect",
   component: StepRedirect,

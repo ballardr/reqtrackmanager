@@ -840,6 +840,19 @@ def _get_flow(db: Session, diagram: WorkflowDiagram, flow_id: uuid.UUID) -> Work
     return flow
 
 
+def _check_ends(db: Session, diagram: WorkflowDiagram, ends: set[uuid.UUID]) -> None:
+    """Rejects an end of a flow that is not a live step of `diagram`.
+
+    Raises:
+        RuleError: 400.
+    """
+    found = set(db.scalars(select(WorkflowStep.id).where(
+        WorkflowStep.id.in_(ends), WorkflowStep.diagram_id == diagram.id, WorkflowStep.removed_at.is_(None),
+    )))
+    if found != ends:
+        raise RuleError("Both ends of a flow must be steps of the same diagram.", 400)
+
+
 def add_flow(
     db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, diagram_id: uuid.UUID, payload: FlowCreate,
 ) -> WorkflowFlow:
@@ -849,12 +862,7 @@ def add_flow(
         RuleError: 404 if the workflow or diagram is absent; 400 if an end is not a step of the diagram.
     """
     workflow, diagram = _open_diagram(db, owner, workflow_id, diagram_id)
-    ends = {payload.source_step_id, payload.target_step_id}
-    found = set(db.scalars(select(WorkflowStep.id).where(
-        WorkflowStep.id.in_(ends), WorkflowStep.diagram_id == diagram.id, WorkflowStep.removed_at.is_(None),
-    )))
-    if found != ends:
-        raise RuleError("Both ends of a flow must be steps of the same diagram.", 400)
+    _check_ends(db, diagram, {payload.source_step_id, payload.target_step_id})
     transitions.reopen_for_change(db, owner, actor, workflow)
     flow = WorkflowFlow(
         diagram_id=diagram.id, source_step_id=payload.source_step_id, target_step_id=payload.target_step_id,
@@ -872,14 +880,22 @@ def update_flow(
     db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, diagram_id: uuid.UUID, flow_id: uuid.UUID,
     payload: FlowUpdate,
 ) -> WorkflowFlow:
-    """Changes a flow's kind or label. The caller commits.
+    """Changes a flow's ends, kind or label. The caller commits.
 
     Raises:
-        RuleError: 404 if absent.
+        RuleError: 404 if absent; 400 if an end is not a step of the diagram.
     """
     workflow, diagram = _open_diagram(db, owner, workflow_id, diagram_id)
     flow = _get_flow(db, diagram, flow_id)
     changes: dict[str, Any] = {}
+    if payload.source_step_id is not None:
+        changes["source_step_id"] = payload.source_step_id
+    if payload.target_step_id is not None:
+        changes["target_step_id"] = payload.target_step_id
+    if changes:
+        _check_ends(db, diagram, {
+            changes.get("source_step_id", flow.source_step_id), changes.get("target_step_id", flow.target_step_id),
+        })
     if payload.flow_kind is not None:
         changes["flow_kind"] = payload.flow_kind.value
     if payload.label is not None:

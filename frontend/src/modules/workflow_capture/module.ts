@@ -10,9 +10,9 @@
  * - `artefactPaths` / `orgArtefactPaths` / `artefactListPaths`: where links and search results open.
  * - `orgResourceSections`: the organisation's own workflows.
  * - `projectAdminSections` / `orgAdminSections`: whether workflows need approval.
+ * - `linkedRecordCreators`: "Create new" workflow in another record's Links panel (a step is created in its workflow).
  *
- * There is no `entityAccentColor` (no list mixes these records with another kind) or `linkedRecordCreators` (neither type
- * is created from the Links panel).
+ * There is no `entityAccentColor`: no list mixes these records with another kind.
  */
 import { createElement } from "react";
 
@@ -27,6 +27,7 @@ const OrgWorkflowsPanel = lazyComponent(() => import("./OrgWorkflowsPanel"), "Or
 const ProjectWorkflowsPage = lazyComponent(() => import("./ProjectWorkflowsPage"), "ProjectWorkflowsPage");
 const StepRedirect = lazyComponent(() => import("./StepRedirect"), "StepRedirect");
 const WorkflowDetailPage = lazyComponent(() => import("./WorkflowDetailPage"), "WorkflowDetailPage");
+const CreateWorkflowDialog = lazyComponent(() => import("./NewWorkflow"), "CreateWorkflowDialog");
 
 const projectBase = (projectId: string) => `/projects/${projectId}/modules/workflow_capture`;
 const orgBase = (organizationId: string) => `/orgs/${organizationId}/modules/workflow_capture`;
@@ -60,6 +61,9 @@ export const moduleDefinition: TierAModuleDefinition = {
   artefactListPaths: {
     workflow: projectBase,
     workflow_step: projectBase,
+  },
+  linkedRecordCreators: {
+    workflow: { label: "Workflow", render: (props) => createElement(CreateWorkflowDialog, props) },
   },
   artefactStatusLabels: { workflow: WORKFLOW_STATUS_LABEL, workflow_step: WORKFLOW_STATUS_LABEL },
   artefactInactiveStatuses: { workflow: ["archived"], workflow_step: ["archived"] },

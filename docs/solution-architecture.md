@@ -512,6 +512,8 @@ flowchart LR
 
 **Workflow Capture (Module 16 — records).** A first-party module, `workflow_capture` (`backend/app/modules/workflow_capture/`), records how work is done. A workflow (`WFL-nnn`) is owned by a project or by the organisation and holds diagrams; a diagram holds lanes, steps (`STP-nnn`) and the connections between them. A step is a record of its own, so it can be linked, tagged, placed, commented on and searched. Both scopes are served by one set of routes parameterised by the owner. A project reads its organisation's workflows and never changes them.
 
+The workflow page is the editor of the written outline: steps, lanes and connections are changed in dialogs and ordered through menus, so no action needs a pointer, and a step opens in a side panel with its tags, links and comments. The screens add `written` diagrams only; each write goes through the same endpoint an API client uses, which holds the permission check, the row version and the reopening of an approved workflow.
+
 ```mermaid
 flowchart LR
     Owner["Project or organisation"] --> WF["Workflow\nWFL-nnn"]

@@ -3,10 +3,11 @@
  *
  * Example workflows and a fake API for this module's stories.
  */
-import { fn } from "storybook/test";
+import { fn, spyOn } from "storybook/test";
 
+import { api } from "../../api/client";
 import { buildGraph } from "../../testing/artefactLinksFixtures";
-import type { WorkflowApi } from "./api";
+import type { WorkflowApi, WorkflowScope } from "./api";
 import type { Diagram, Step, Workflow, WorkflowDetail, WorkflowVersion, WorkflowVersionDetail } from "./types";
 
 export const PROJECT_ID = "project-1";
@@ -78,13 +79,38 @@ export const WORKFLOWS: Workflow[] = [
   }),
 ];
 
+/** The organisation's own list: it shares no record with a project's. */
+export const SHARED_WORKFLOWS: Workflow[] = [
+  buildWorkflow({
+    id: "org-workflow-1", unique_code: "WFL-100", title: "Raise a purchase order", project_id: null,
+    organization_id: ORG_ID,
+  }),
+];
+
 /** A fake of the module's API; each call is a spy. */
 export function fakeWorkflowApi(overrides: Partial<WorkflowApi> = {}): WorkflowApi {
   return {
-    list: fn(async () => WORKFLOWS),
+    list: fn(async (scope: WorkflowScope) => (scope.kind === "org" ? SHARED_WORKFLOWS : WORKFLOWS)),
     get: fn(async () => buildDetail()),
     step: fn(async () => buildStep({ id: "step-2" })),
-    capabilities: fn(async () => ({ manage_workflows: true, approve_workflows: false, approval_required: false })),
+    capabilities: fn(async () => ({
+      manage_workflows: true, manage_steps: true, approve_workflows: false, approval_required: false,
+    })),
+    create: fn(async () => buildDetail({ id: "workflow-9", unique_code: "WFL-009" })),
+    update: fn(async () => buildDetail()),
+    remove: fn(async () => undefined),
+    addDiagram: fn(async () => buildDiagram({ id: "diagram-2", name: "Exceptions", steps: [], flows: [] })),
+    updateDiagram: fn(async () => buildDiagram()),
+    removeDiagram: fn(async () => undefined),
+    addLane: fn(async () => ({ id: "lane-2", name: "Reviewer", kind: "lane" as const, position: 1 })),
+    updateLane: fn(async () => ({ id: "lane-1", name: "Pilot", kind: "lane" as const, position: 0 })),
+    removeLane: fn(async () => undefined),
+    addStep: fn(async () => buildStep({ id: "step-3", unique_code: "STP-003" })),
+    updateStep: fn(async () => buildStep()),
+    removeStep: fn(async () => undefined),
+    addFlow: fn(async () => buildDiagram().flows[0]),
+    updateFlow: fn(async () => buildDiagram().flows[0]),
+    removeFlow: fn(async () => undefined),
     transition: fn(async () => buildDetail()),
     versions: fn(async () => []),
     version: fn(async () => buildVersionDetail()),
@@ -104,4 +130,17 @@ export function fakeWorkflowApi(overrides: Partial<WorkflowApi> = {}): WorkflowA
 /** What the shared cards of a project page read (links, comments), each empty. */
 export function emptyGraph() {
   return buildGraph([]);
+}
+
+/** Answers what the shared cards, pickers and panels of this module's screens read from the live client. */
+export function mockSharedReads() {
+  spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path.includes("/link-graph")) return emptyGraph();
+    if (path.includes("/comments/anchored")) return [];
+    if (path.includes("/approval-separation/status/")) return { self_approved: false, needs_other_approver: false, restriction: null };
+    if (path.includes("/comments")) return { comments: [], pins: [] };
+    if (path.endsWith(`/projects/${PROJECT_ID}`)) return { id: PROJECT_ID, organization_id: ORG_ID };
+    if (path.endsWith(`/orgs/${ORG_ID}/users`)) return [];
+    throw new Error(`Unmocked GET: ${path}`);
+  });
 }

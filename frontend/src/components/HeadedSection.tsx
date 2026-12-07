@@ -19,6 +19,7 @@ import { FieldHelp, RequiredMark } from "./FieldHelp";
 
 /**
  * @param title The group's name; also the accessible name of the region.
+ * @param context Words after the title that only a screen reader hears, telling apart groups a page repeats ("of Outline").
  * @param help Text for a `(?)` beside the title (what the group covers and what it affects).
  * @param titleExtra A badge or override pill drawn beside the title (where the group's value comes from).
  * @param actions Controls on the right of the heading row: the group's Add button or its actions menu.
@@ -27,9 +28,10 @@ import { FieldHelp, RequiredMark } from "./FieldHelp";
  * @param children The group's fields, table or text.
  */
 export function HeadedSection({
-  title, help, titleExtra, actions, required = false, level = 3, children,
+  title, context, help, titleExtra, actions, required = false, level = 3, children,
 }: {
   title: string;
+  context?: string;
   help?: string;
   titleExtra?: ReactNode;
   actions?: ReactNode;
@@ -43,7 +45,7 @@ export function HeadedSection({
     <section className="headed-section" aria-labelledby={headingId}>
       <div className="headed-section__head">
         <div className="headed-section__title">
-          <Heading id={headingId}>{title}{required && <RequiredMark />}</Heading>
+          <Heading id={headingId}>{title}{context && <span className="sr-only"> {context}</span>}{required && <RequiredMark />}</Heading>
           {help && <FieldHelp label={title} help={help} />}
           {titleExtra}
         </div>
