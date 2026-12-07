@@ -23,7 +23,9 @@ Dependencies: `diagram_text_syntax` (the line model the readers produce).
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
+from typing import Protocol, TypeVar
 
 from app.modules.architecture.diagram_text_syntax import Line
 
@@ -46,6 +48,40 @@ _ENDS_ENTITY = re.compile(r"#(?:[A-Za-z]+|\d{1,7})$")
 #: How far back from a semicolon an entity code can start (`#` and up to eight characters), which keeps the scan linear.
 _ENTITY_WINDOW = 9
 _CODE_LINE = re.compile(r"[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z][A-Za-z0-9]*)?-\d+")
+
+
+class _Nested(Protocol):
+    """A node of a nesting: it has a key and the key of the node holding it (`None` at the top)."""
+
+    key: str
+    parent: str | None
+
+
+_N = TypeVar("_N", bound=_Nested)
+
+
+def document_order(nodes: Iterable[_N]) -> list[tuple[_N, int]]:
+    """The nodes in document order as `(node, depth)`: each top-level node, then what it holds, in the order first mentioned.
+
+    The walk keeps its own stack, so a source nested thousands of levels deep costs one pass and cannot exhaust the call
+    stack.
+
+    Args:
+        nodes: Every node, in the order first mentioned; a node whose `parent` names no node is left out.
+
+    Returns:
+        Each reachable node with its depth (0 at the top).
+    """
+    children: dict[str | None, list[_N]] = {}
+    for node in nodes:
+        children.setdefault(node.parent, []).append(node)
+    out: list[tuple[_N, int]] = []
+    stack = [(node, 0) for node in reversed(children.get(None, []))]
+    while stack:
+        node, depth = stack.pop()
+        out.append((node, depth))
+        stack.extend((child, depth + 1) for child in reversed(children.get(node.key, [])))
+    return out
 
 
 class MermaidError(Exception):

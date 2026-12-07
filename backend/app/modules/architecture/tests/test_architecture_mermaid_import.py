@@ -303,6 +303,16 @@ def test_hostile_input_of_every_shape_is_read_in_linear_time():
     assert time.process_time() - started < 5
 
 
+def test_a_source_nested_thousands_of_levels_deep_is_read_without_exhausting_the_call_stack():
+    """Nested subgraphs and composite states are walked with a stack of their own, so depth costs memory, not recursion."""
+    depth = 2_400
+    flow = "flowchart LR\n" + "".join(f"subgraph S{i}\n" for i in range(depth)) + "end\n" * depth
+    flowchart = convert_mermaid(flow, "block", "", "Component", "REST API", TYPES)
+    assert flowchart.counts["element"] == depth
+    machine = "stateDiagram-v2\n" + "".join(f"state S{i} {{\n" for i in range(depth)) + "}\n" * depth
+    assert convert_mermaid(machine, "state", "", None, None, []).counts["state"] == depth
+
+
 def test_a_flowchart_needs_an_element_type_and_a_connection_type_when_it_has_arrows():
     with pytest.raises(MermaidError, match="element type"):
         convert_mermaid("flowchart LR\n  A\n", "block", "", None, "REST API", TYPES)

@@ -37,6 +37,7 @@ from app.modules.architecture.mermaid_import_common import (
     Report,
     Statement,
     decode_label,
+    document_order,
     drop_inline_code,
 )
 
@@ -208,18 +209,7 @@ def _read_transition(machine: _Machine, move: re.Match[str], line: int, text: st
 
 def _tree(machine: _Machine) -> list[tuple[_State, int]]:
     """The states in document order as `(state, depth)`: each top-level state, then what it holds, in first-mention order."""
-    children: dict[str | None, list[_State]] = {}
-    for state in machine.states.values():
-        children.setdefault(state.parent, []).append(state)
-    out: list[tuple[_State, int]] = []
-
-    def walk(parent: str | None, depth: int) -> None:
-        for state in children.get(parent, []):
-            out.append((state, depth))
-            walk(state.key, depth + 1)
-
-    walk(None, 0)
-    return out
+    return document_order(machine.states.values())
 
 
 def convert_state_diagram(statements: Sequence[Statement], report: Report, handles: Handles) -> Converted:

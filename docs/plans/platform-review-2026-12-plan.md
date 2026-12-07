@@ -6,7 +6,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 
 ## Status / Resume Here
 
-37 / 39 phases complete.
+38 / 39 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
@@ -47,7 +47,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 | R9 | Review: "server could not be reached" notices stay and stack | One notice, removed when the server answers again; background polls raise none | [x] |
 | R10 | Review: calendar view on the Project status page | A third view beside Table and Timeline; design questions first | [x] |
 | 21 | Website content | After the review | [x] |
-| S | Security review | | [ ] |
+| S | Security review | | [x] |
 | C | Local CI test review | Before the pull request is created | [ ] |
 
 ```mermaid
@@ -695,6 +695,7 @@ Possible causes, none yet verified:
 
 - **Why / risk:** vulnerable dependencies and new surface (text and Mermaid parsers, people lookup, handles, role visibility, group managers, group history, configuration read, stage-move gate, proxy headers, port binding).
 - **Outcome:** Dependabot, code-scanning and scan findings fixed; dependencies and pinned Actions upgraded; identify, verify, remediate for those areas; outcome in `docs/decisions.md`; policies' known gaps updated.
+- **Built:** DOMPurify 3.5.1 in the frontend and the documentation site (three Dependabot alerts), the OpenSSL packages named in the mcp-server and converter images, three Action pins moved within their major, Mermaid import walking nested groups without recursion (found by hostile-input runs), every scan clean. GitTools v5 stays held (User chose v4.7.2). See `docs/decisions.md`, "Platform review December 2026, Phase S".
 
 ### C. Local CI test review
 

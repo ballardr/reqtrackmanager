@@ -22822,3 +22822,44 @@ flowchart TD
 **Security:** documentation, a test, a screenshot manifest and one layout rule; no permission, data or API change. The documented remote-client block, binding and forwarded-address settings were re-read against `mcp-server/transport.py` and the Compose files by the earlier phase and are unchanged.
 
 Files: `docs/website/docs/**` (text-view, block-diagram-editor, state-machine-diagrams, ai-assistants, MCP overview and Claude Code pages, roles and organisations concepts, troubleshooting, sizing, stages, glossary), `docs/website/sidebars.ts`, `docs/website/static/img/screenshots/*`, `tests/playwright/docs-screenshots/manifest.ts`, `frontend/src/components/GraphCanvas.tsx`, `frontend/src/modules/architecture/DiagramPeek.stories.tsx`, `tests/playwright/tests/modules/architecture/diagram-peek.spec.ts`.
+
+
+## Platform review December 2026, Phase S: security review (2026-12-07)
+
+**Status:** done. **Decided by:** the plan's scope (the User); every row below the Agent unless stated. **Time shape:** none. **Users and groups:** not involved. The review covers the whole branch (phases 1 to 21 and R1 to R10), not only the last changes.
+
+**Scans (all run locally, against the branch):**
+
+| Scan | Result |
+| --- | --- |
+| Dependabot (open alerts) | Three, all DOMPurify (`SAFE_FOR_TEMPLATES` bypass, fixed in 3.5.0): the frontend's direct dependency and the documentation site's override. Both moved to 3.5.1 (the latest release), lockfiles regenerated under Node 26 (`sync-lockfile.sh`); `npm ls` shows one copy in each tree. The alerts close when the branch reaches `main` |
+| Code scanning (CodeQL) | No open alerts |
+| `pip-audit` (backend, mcp-server, converter) | No known vulnerabilities |
+| `npm audit` (frontend, Playwright, documentation site, production and development) | 0 vulnerabilities after the DOMPurify move |
+| Bandit (high severity), Semgrep (the CI rule sets, 3,167 files) | 0 findings |
+| Gitleaks (whole history, and a copy of every tracked and untracked file) | No leaks |
+| Trivy (HIGH and CRITICAL with a fix) on the backend, backup, frontend, mcp-server, converter and documentation images, each built with `--no-cache --pull` | Backend, backup, frontend and documentation clean. **mcp-server and converter** each carried two OpenSSL findings (`libssl3t64`, `openssl`, `openssl-provider-legacy`, denial of service in QUIC handling, fixed in 3.5.10-1~deb13u1) |
+| Licence guard | The inventory was regenerated for DOMPurify 3.5.1 (`generate_third_party_notices.py`); `check_licences.py` passes |
+
+| # | Decision | Reason | Decided by |
+| --- | --- | --- | --- |
+| 1 | The mcp-server and converter Dockerfiles name `libssl3t64`, `openssl` and `openssl-provider-legacy` in their `apt-get install`, as they already name `zlib1g` and `libzstd1` | The base images ship the unpatched release; naming a package makes `apt` install the patched one. Rebuilt and rescanned: clean | Agent |
+| 2 | Pinned Actions moved within their major version to the latest release: `actions/setup-node` v7.1.0 to v7.2.0, `dorny/test-reporter` v3.2.0 to v3.3.1, `GitTools/actions` v4.7.0 to v4.7.2 (each pin stays a commit SHA with its tag in the comment, resolved through the GitHub API; the annotated tags were dereferenced to their commits). Every other pin was already the latest release | Dependabot opens no pull requests, so this phase makes the updates | Agent |
+| 3 | `GitTools/actions` v5.0.0 is **not** taken | It is a breaking major that moves GitVersion to version 7, and the workflow's configuration (`strategies: [Mainline]`, `versionSpec: "6.x"`, the `semVer` output) was written for version 6; compatibility with 7 was not checked. The `version` job runs on pull requests too and gates `docker-build`. **User chose to stay on v4.7.2** | User |
+| 3a | The licence policy (`scripts/licence_policy.json`) names OpenSSL (`libssl3t64`, `openssl`, `openssl-provider-legacy`; Apache-2.0; converter and mcp-server images) as a system component, and the notices inventory was regenerated | The licence guard fails a Dockerfile package the policy does not name; this is what row 1 added to the two images | Agent |
+| 4 | **Defect fixed:** a Mermaid source nested thousands of levels deep (2,400 `subgraph` blocks, or 2,400 composite states, about 40 KB) raised `RecursionError` in the converter's recursive tree walk, which the route does not catch, so the request answered 500. `mermaid_import_common.document_order` walks with its own stack and replaces both copies of the walk; a test pins both diagram kinds | Found by running the parsers on hostile shapes (below). Untrusted text must cost memory in proportion to its size, never the call stack; the existing size limits (200,000 characters, 5,000 lines) were already in force | Agent |
+
+**Security (identify, verify, remediate) of the new surface:**
+
+- *Text and Mermaid parsers.* **Identified:** quadratic time, call-stack depth, writes past the caller's rights, a read revealing hidden records, the text appearing in logs. **Verified:** 11 hostile shapes through the text parser (spaces, quotes, brackets, repeated attributes, many short lines, bends, semicolons, deep indentation up to the 500,000-character limit, backslashes, wide characters) and 18 through the Mermaid readers (brackets, long chains, entities, dashes, pipes, nested groups, composite states, labels) ran in under one second each; the text parser is iterative (depth about 700 within the limit). Preview and apply both require the diagram manage right and each record's own right (`_missing_rights`), and an apply is one transaction with the version lock. No module in the two paths logs, and audit events carry counts only. **Remediated:** row 4.
+- *Routes.* **Identified:** a new route reachable without a credential. **Verified:** the application's route table (1,896 routes) was walked for routes with no authenticating dependency: 20, all established before this branch (sign-in, sign-up, password reset, public policies, branding, SCIM discovery, health, metrics, unsubscribe). The group member list is gated by `require_member_rights` (administrator or manager of that group, and the group is loaded through its own organisation or project, so another tenant's group answers 404).
+- *People lookups, handles, role visibility, configuration read, stage-move gate.* Re-read against the earlier phases' reviews: lookups never return an email address and apply `caller_may_see`; the stage-move gate still uses `get_request_channel` and `require_ai_approvals_enabled` after the permission check.
+- *Request-scoped lookup memory and the deleted-scope answer.* The lookup memory lives in a `ContextVar` opened per write request and is dropped by any write, lock or transaction end; the deleted-scope middleware answers 404 only when the path's project or organisation no longer exists and logs the exception type and frames, never its message.
+- *Proxy and port binding.* The sign-in page escapes the MCP address it shows; forwarded headers are honoured from `FORWARDED_ALLOW_IPS` only; port 8100 publishes on loopback unless `MCP_BIND_ADDRESS` says otherwise (unchanged).
+- *Frontend.* No new `dangerouslySetInnerHTML`, `innerHTML`, `eval`, `window.open` or message-posting use in the branch's diff; the two DOMPurify call sites (equation and SVG sanitising) pass their stories on 3.5.1.
+
+**Test runs:** the Mermaid import tests (97) pass; the group, handle, role visibility, people, configuration, lookup memory, stage tool, audit-walker, personal access token, CI gate, comment style and documentation link tests pass (257 in one run); `check_mypy.py` reports no findings; the full backend run belongs to phase C. One earlier run of that subset reported 142 errors while three image builds were running: the database connections timed out under host load, the same files passed alone and again once the host was idle.
+
+**Policies:** no control regressed and no gap was opened or closed, so the Known Gaps and the control matrix are unchanged; the access control policy already carries the rules of this branch's phases.
+
+Files: `scripts/licence_policy.json`, `frontend/package.json`, `frontend/package-lock.json`, `docs/website/package.json`, `docs/website/package-lock.json`, `frontend/public/licences/third-party-notices.json`, `.github/workflows/ci.yml`, `.github/workflows/flake-hunt.yml`, `mcp-server/Dockerfile`, `converter/Dockerfile`, `backend/app/modules/architecture/mermaid_import_common.py`, `mermaid_import_flow.py`, `mermaid_import_state.py`, `backend/app/modules/architecture/tests/test_architecture_mermaid_import.py`.

@@ -38,6 +38,7 @@ from app.modules.architecture.mermaid_import_common import (
     Report,
     Statement,
     decode_label,
+    document_order,
     drop_code,
 )
 
@@ -349,18 +350,7 @@ class _Flow:
 
 def _tree(flow: _Flow) -> list[tuple[_Node, int]]:
     """The nodes in document order as `(node, depth)`: each top-level node, then what it holds, in the order first mentioned."""
-    children: dict[str | None, list[_Node]] = {}
-    for node in flow.nodes.values():
-        children.setdefault(node.parent, []).append(node)
-    out: list[tuple[_Node, int]] = []
-
-    def walk(parent: str | None, depth: int) -> None:
-        for node in children.get(parent, []):
-            out.append((node, depth))
-            walk(node.key, depth + 1)
-
-    walk(None, 0)
-    return out
+    return document_order(flow.nodes.values())
 
 
 def _connection_attributes(label: str, connection_types: Sequence[str], default: str) -> tuple[str, dict[str, str]]:

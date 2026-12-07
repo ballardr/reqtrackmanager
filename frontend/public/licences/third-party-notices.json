@@ -12420,37 +12420,21 @@
   },
   {
    "components": [
-    "docs"
-   ],
-   "direct": false,
-   "ecosystem": "npm",
-   "licence": "(MPL-2.0 OR Apache-2.0)",
-   "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/dompurify/v/3.4.17",
-   "name": "dompurify",
-   "review": "none",
-   "texts": [
-    "cfc7749b96f6",
-    "fab3dd6bdab2"
-   ],
-   "version": "3.4.17"
-  },
-  {
-   "components": [
+    "docs",
     "frontend"
    ],
    "direct": true,
    "ecosystem": "npm",
    "licence": "(MPL-2.0 OR Apache-2.0)",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/dompurify/v/3.4.18",
+   "link": "https://www.npmjs.com/package/dompurify/v/3.5.1",
    "name": "dompurify",
    "review": "none",
    "texts": [
     "cfc7749b96f6",
     "fab3dd6bdab2"
    ],
-   "version": "3.4.18"
+   "version": "3.5.1"
   },
   {
    "components": [
@@ -26978,6 +26962,23 @@
    "reason": "Permissive (dual-licensed BSD-3-Clause or GPL-2.0; used under BSD-3-Clause).",
    "role": "Compression library, named so the patched Debian release replaces the base image's copy.",
    "source": "https://github.com/facebook/zstd",
+   "use": "library"
+  },
+  {
+   "images": [
+    "converter",
+    "mcp-server"
+   ],
+   "licence": "Apache-2.0",
+   "name": "OpenSSL",
+   "packages": [
+    "libssl3t64",
+    "openssl",
+    "openssl-provider-legacy"
+   ],
+   "reason": "Permissive (OpenSSL 3 is licensed under Apache-2.0).",
+   "role": "TLS and cryptography library, named so the patched Debian release replaces the base image's copy.",
+   "source": "https://www.openssl.org/",
    "use": "library"
   },
   {

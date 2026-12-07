@@ -150,7 +150,7 @@ jobs:
       - name: Fix git safe.directory for containerized steps
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
           cache: npm
@@ -236,7 +236,7 @@ jobs:
       - name: Fix git safe.directory for containerized steps
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
           cache: npm
@@ -317,7 +317,7 @@ jobs:
         run: python3 ../scripts/junit_timing_summary.py vitest-report.xml --title "Storybook" --budget-minutes 8 >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish frontend test results
-        uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3
+        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3.3.1
         if: always()
         continue-on-error: true
         with:
@@ -527,7 +527,7 @@ jobs:
       # "Run backend tests with coverage" step above, is the pass/fail gate. These three are reporting
       # conveniences, and a GitHub API or artifact-service failure in one must not fail the job.
       - name: Publish backend test results
-        uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3
+        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3.3.1
         if: always()
         continue-on-error: true
         with:
@@ -589,7 +589,7 @@ jobs:
       - name: Check Playwright image matches lockfile
         run: python3 "$GITHUB_WORKSPACE/scripts/check-playwright-image-sync.py"
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
           cache: npm
@@ -776,7 +776,7 @@ jobs:
         run: python3 scripts/junit_timing_summary.py tests/playwright/playwright-report*.xml --title "E2E shard ${{ matrix.shard }}" --budget-minutes 25 >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish E2E test results
-        uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3
+        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3.3.1
         if: always()
         continue-on-error: true
         with:
@@ -960,7 +960,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
 
@@ -1196,7 +1196,7 @@ jobs:
           fetch-depth: 0
 
       - name: Install GitVersion
-        uses: gittools/actions/gitversion/setup@7417b1089e2c7de93510f1901d656ddf60bb024f # v4.7.0
+        uses: gittools/actions/gitversion/setup@220647997b450f3e9364b6cf6a357197f17d924b # v4.7.2
         with:
           versionSpec: "6.x"
 
@@ -1204,7 +1204,7 @@ jobs:
       # the version increments with each merge without a pushed git tag. `next-version` sets the starting 0.1.0.
       - name: Determine version
         id: gitversion
-        uses: gittools/actions/gitversion/execute@7417b1089e2c7de93510f1901d656ddf60bb024f # v4.7.0
+        uses: gittools/actions/gitversion/execute@220647997b450f3e9364b6cf6a357197f17d924b # v4.7.2
 
       # Feeds the APP_VERSION/GIT_SHA/BUILD_DATE build args of the images that
       # report their own build identity (GET /api/v1/system/version, the nav
@@ -1494,7 +1494,7 @@ jobs:
         working-directory: docs/website
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
           cache: npm
@@ -1542,7 +1542,7 @@ jobs:
         working-directory: docs/website
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
           cache: npm
