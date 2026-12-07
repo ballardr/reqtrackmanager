@@ -25,7 +25,6 @@ from app.schemas.group_manager import (
     GroupManagersOut,
     GroupManagerUpdate,
     ManagedGroupMemberOut,
-    ManagedGroupMemberOut,
     ManagedGroupOut,
 )
 from app.schemas.org import DuplicateGroupNameOut, OrgGroupCreate, OrgGroupMemberAdd, OrgGroupOut, OrgGroupUpdate

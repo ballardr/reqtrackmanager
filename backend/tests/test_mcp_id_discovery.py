@@ -12,10 +12,13 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+import pytest
+
 from app.modules.registry import MCP_SCOPE_ID_PARAMS, build_mcp_tool_manifest
 from app.services.mcp_core_tools import build_core_mcp_tool_manifest
 
 SERVER = Path(__file__).resolve().parents[2] / "mcp-server" / "server.py"
+needs_mcp_server_sources = pytest.mark.skipif(not SERVER.exists(), reason="mcp-server sources are not available (backend-only image)")
 
 
 def hand_written_tool_names() -> set[str]:
@@ -31,6 +34,7 @@ def hand_written_tool_names() -> set[str]:
     return names
 
 
+@needs_mcp_server_sources
 def test_every_required_identifier_names_a_tool_that_lists_it():
     core = build_core_mcp_tool_manifest()
     modules = build_mcp_tool_manifest()
@@ -47,6 +51,7 @@ def test_every_required_identifier_names_a_tool_that_lists_it():
     assert not problems, "required identifiers with no tool that lists them:\n" + "\n".join(sorted(problems))
 
 
+@needs_mcp_server_sources
 def test_core_tool_names_do_not_collide():
     core = {tool.name for tool in build_core_mcp_tool_manifest()}
     assert core.isdisjoint(hand_written_tool_names())

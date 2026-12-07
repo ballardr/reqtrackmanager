@@ -10,6 +10,8 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
+import pytest
+
 from app.modules import registry
 from app.modules.registry import McpToolDefinition, ModuleDefinition, ResolvedMcpTool, build_mcp_tool_manifest
 from app.services import mcp_core_tools
@@ -55,9 +57,13 @@ def test_core_tool_names_are_never_prefixed_by_a_module_key():
         assert not any(tool.name.startswith(f"{key}_") for key in registry.get_module_registry())
 
 
+TOOLSETS_FILE = Path(__file__).resolve().parents[2] / "mcp-server" / "toolsets.py"
+needs_mcp_server_sources = pytest.mark.skipif(not TOOLSETS_FILE.exists(), reason="mcp-server sources are not available (backend-only image)")
+
+
 def _core_toolsets() -> dict:
     """`CORE_TOOLSETS` of the MCP server, read from its file (it is a separate deployable, not an importable package)."""
-    path = Path(__file__).resolve().parents[2] / "mcp-server" / "toolsets.py"
+    path = TOOLSETS_FILE
     spec = importlib.util.spec_from_file_location("mcp_server_toolsets", path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -66,12 +72,14 @@ def _core_toolsets() -> dict:
     return dict(module.CORE_TOOLSETS)
 
 
+@needs_mcp_server_sources
 def test_every_core_tool_names_a_toolset_the_mcp_server_knows():
     toolsets = _core_toolsets()
     assert all(tool.toolset in toolsets for tool in CORE_MCP_TOOLS), [t.name for t in CORE_MCP_TOOLS if t.toolset not in toolsets]
     assert {tool.name: tool.toolset for tool in build_core_mcp_tool_manifest()}["find_assignees"] == "projects"
 
 
+@needs_mcp_server_sources
 def test_a_module_tool_is_in_the_toolset_named_by_its_module_key_and_never_a_core_one():
     toolsets = _core_toolsets()
     manifest = build_mcp_tool_manifest()
