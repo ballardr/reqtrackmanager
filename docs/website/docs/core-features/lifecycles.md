@@ -74,7 +74,7 @@ flowchart LR
 
 ## Who may approve: the creator or another person
 
-Some steps need an approval: a change request, a requirement, a Decision, a Risk acceptance, a Compliance requirement assessment, a Pain Point acceptance, and a Strategy, Future State or Guiding Principle. By default the person who created a record may approve it if they hold the approval permission, so a team of one can work. The record then shows a **Self-approved** badge, and the history records the approval as made by its creator.
+Some steps need an approval: a change request, a requirement, a Decision, a Risk acceptance, a Compliance requirement assessment, a Pain Point acceptance, a Strategy, Future State or Guiding Principle, and a workflow where approval is required. By default the person who created a record may approve it if they hold the approval permission, so a team of one can work. The record then shows a **Self-approved** badge, and the history records the approval as made by its creator.
 
 A **traceability exception** is stricter, because it waives a rule. Of the people who raised or requested it, only an organisation administrator may approve it, and always with a comment. The same settings can require another person even of an administrator.
 
@@ -91,6 +91,22 @@ An organisation administrator can select **Required for every project** under **
 - The rule applies to the application, the API and the MCP server alike.
 - Turning on a separate approver does not change approvals that were already given.
 - Approving several requirements together through a stage baseline applies the rule to each requirement. If one was created by the person baselining and a separate approver is required, the baseline is refused.
+
+## Workflows: approval is a setting
+
+A workflow (Workflow Capture) is Draft, In review, Active or Archived. Whether it needs approval is chosen under **Organisation administration, Workflow Approval**, with an option that stops projects from changing it, and under **Project administration, Workflow Approval**. A project with no choice of its own follows its parent project, then the organisation; with nothing chosen, an author activates a workflow directly.
+
+```mermaid
+flowchart LR
+    D["Draft"] -->|"approval required"| R["In review"] -->|"approver"| A["Active"]
+    D -->|"approval not required"| A
+    A -->|"edit"| V["Draft revision<br/>(active version still in use)"]
+    V -->|"discard revision"| A
+```
+
+- Editing a workflow that is In review returns it to Draft.
+- While an active workflow is revised, authors and approvers see the draft and other readers the active version; both can be chosen on the page. A project viewing an organisation workflow sees the active version.
+- The **Versions** card keeps a copy for each move and each **Save version**. **Restore** returns the content to a copy as a draft.
 
 ## Permissions
 

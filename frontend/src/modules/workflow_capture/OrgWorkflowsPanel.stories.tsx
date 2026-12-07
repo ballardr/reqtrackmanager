@@ -85,7 +85,7 @@ export const LongText: Story = {
             list: async () => [1, 2].map((n) => buildWorkflow({
               id: `w-${n}`, unique_code: `WFL-00${n}`, title: long ? STRESS_TEXT.name : "Inspect",
               owner: { type: "org_group", id: "g", label: long ? STRESS_TEXT.word : "Team", member_count: 2, exists: true },
-              organization_id: ORG_ID, project_id: null,
+              organization_id: ORG_ID, project_id: null, has_pending_revision: true,
             })),
           })}
         />

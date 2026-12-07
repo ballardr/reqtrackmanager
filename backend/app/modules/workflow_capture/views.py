@@ -1,0 +1,172 @@
+"""
+Module: modules.workflow_capture.views
+
+What a reader is shown of a workflow: its state and content, and its kept versions.
+
+Responsibilities:
+- `workflow_detail`: the live content, or the version still served while an active workflow is being revised.
+- `step_view`: one step, from the same content.
+- `version_rows` and `version_detail`: the kept copies.
+
+Design decisions:
+- While a revision is pending, whoever may author or approve the owner's workflows is shown the draft, and everyone
+  else the version still served; a member of the owning project or organisation may ask for either. A project reading
+  its organisation's workflow is shown only the version still served.
+- The record's state, code, owner and tags are always the live ones: only content differs between the two views.
+- Lists, search and link labels read the live rows.
+
+Dependencies: `records`, `versions`, `transitions`, `approval`; core `services.principals`.
+"""
+
+from __future__ import annotations
+
+import uuid
+from typing import Literal
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models.principal import PrincipalType
+from app.models.user import User
+from app.modules.workflow_capture import approval, records, transitions, versions
+from app.modules.workflow_capture._shared import RecordOwner, may_author
+from app.modules.workflow_capture.constants import WORKFLOW_MANAGE_PERMISSION
+from app.modules.workflow_capture.errors import RuleError
+from app.modules.workflow_capture.models import Workflow, WorkflowDiagram, WorkflowStep, WorkflowVersion
+from app.modules.workflow_capture.schemas import (
+    DiagramOut,
+    RevisionOut,
+    StepOut,
+    VersionDetailOut,
+    VersionOut,
+    WorkflowDetailOut,
+    WorkflowRef,
+)
+from app.services.principals import principal_labels
+
+View = Literal["draft", "active"]
+
+
+def _owns(owner: RecordOwner, record: Workflow) -> bool:
+    """Whether the record belongs to the project or organisation being asked."""
+    if owner.project is not None:
+        return record.project_id == owner.project.id
+    return record.organization_id == owner.organization_id
+
+
+def _served(db: Session, workflow: Workflow) -> WorkflowVersion | None:
+    """The version still served while a revision is pending, or `None`."""
+    return db.get(WorkflowVersion, workflow.active_version_id) if workflow.active_version_id else None
+
+
+def workflow_detail(
+    db: Session, user: User, owner: RecordOwner, workflow: Workflow, view: View | None = None,
+) -> WorkflowDetailOut:
+    """A workflow with everything it holds, as `user` sees it from `owner`.
+
+    Args:
+        view: Which content to show while a revision is pending; omitted, it follows what the user may do. Ignored for a
+            record of another owner.
+    """
+    base = records.workflow_outs(db, user, [workflow])[0]
+    own = _owns(owner, workflow)
+    served = _served(db, workflow)
+    approval_required = False
+    return_needs_comment = False
+    moves: list[str] = []
+    if own:
+        resolved = approval.resolve(db, owner)
+        approval_required = resolved.required
+        moves = transitions.permitted_moves(db, user, owner, workflow, resolved)
+        if workflow.status == "in_review":
+            return_needs_comment = transitions.submitter_of(db, workflow) != user.id
+    revision: RevisionOut | None = None
+    diagrams: list[DiagramOut] | None = None
+    changes: dict[str, object] = {}
+    if served is not None:
+        showing: View = "active"
+        if own:
+            involved = may_author(db, user, owner, WORKFLOW_MANAGE_PERMISSION) or approval.may_approve(db, user, owner)
+            showing = view or ("draft" if involved else "active")
+            revision = RevisionOut(active_version_no=served.version_no, showing=showing)
+        if showing == "active":
+            content = served.content
+            diagrams = versions.shape(workflow, served)
+            changes = {key: content[key] for key in ("title", "purpose", "description", "perspective")}
+            changes["derived_from"] = _source_of(db, user, content["derived_from_workflow_id"])
+            changes["diagram_count"] = len(diagrams)
+            changes["step_count"] = sum(len(d.steps) for d in diagrams)
+        if not own:
+            changes["status"] = "active"
+            changes["has_pending_revision"] = False
+    return WorkflowDetailOut(
+        **{**base.model_dump(), **changes},
+        diagrams=records.diagram_outs(db, workflow) if diagrams is None else diagrams,
+        approval_required=approval_required, allowed_next_statuses=moves, return_needs_comment=return_needs_comment,
+        revision=revision,
+    )
+
+
+def _source_of(db: Session, user: User, source_id: str | None) -> WorkflowRef | None:
+    """The reference to the source a kept copy names, or `None`."""
+    source = db.get(Workflow, uuid.UUID(source_id)) if source_id else None
+    if source is None:
+        return None
+    return records.source_refs(db, user, [Workflow(derived_from_workflow_id=source.id)]).get(source.id)
+
+
+def step_view(db: Session, owner: RecordOwner, step: WorkflowStep) -> StepOut:
+    """One step as seen from `owner`: from the version still served when another owner's workflow is being revised.
+
+    Raises:
+        RuleError: 404 for a step another owner's served version does not hold.
+    """
+    workflow = db.scalar(
+        select(Workflow).join(WorkflowDiagram, WorkflowDiagram.workflow_id == Workflow.id)
+        .where(WorkflowDiagram.id == step.diagram_id)
+    )
+    assert workflow is not None
+    served = None if _owns(owner, workflow) else _served(db, workflow)
+    if served is None:
+        return records.step_outs(db, [step])[0]
+    for diagram in versions.shape(workflow, served):
+        for found in diagram.steps:
+            if found.id == step.id:
+                return found
+    raise RuleError("Step not found.", 404)
+
+
+def _rows(db: Session, workflow: Workflow, kept: list[WorkflowVersion]) -> list[VersionOut]:
+    people = principal_labels(db, [(PrincipalType.USER.value, v.created_by) for v in kept])
+    return [
+        VersionOut(
+            id=v.id, version_no=v.version_no, event=v.event, comment=v.comment,
+            created_by=people[(PrincipalType.USER.value, v.created_by)], created_at=v.created_at,
+            is_active=v.id == workflow.active_version_id,
+        )
+        for v in kept
+    ]
+
+
+def version_rows(db: Session, workflow: Workflow) -> list[VersionOut]:
+    """A workflow's kept copies, newest first, in a fixed number of statements."""
+    return _rows(db, workflow, versions.list_of(db, workflow.id))
+
+
+def version_detail(db: Session, workflow: Workflow, version_id: uuid.UUID) -> VersionDetailOut:
+    """One kept copy with its content.
+
+    Raises:
+        RuleError: 404 if the workflow has no such version.
+    """
+    version = db.scalar(select(WorkflowVersion).where(
+        WorkflowVersion.id == version_id, WorkflowVersion.workflow_id == workflow.id,
+    ))
+    if version is None:
+        raise RuleError("Version not found.", 404)
+    content = version.content
+    return VersionDetailOut(
+        **_rows(db, workflow, [version])[0].model_dump(), title=content["title"], purpose=content["purpose"],
+        description=content["description"], perspective=content["perspective"],
+        diagrams=versions.shape(workflow, version),
+    )

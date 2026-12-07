@@ -3304,7 +3304,8 @@ def seed_architecture(headers: dict, org_id: str, project_id: str) -> dict[str, 
 def seed_workflows(headers: dict, org_id: str, project_id: str, pain_point_id: str, requirement_id: str) -> dict[str, int]:
     """Seeds Workflow Capture: a current Falcon-3 inspection workflow written as a lane and step outline, a proposed
     workflow derived from it, an organisation workflow, and links from a step to a Pain Point and a requirement, with an
-    attachment and a comment. Returns the number of project workflows, organisation workflows and project steps."""
+    attachment and a comment. The current workflow is active with a revision pending, the organisation's is active and the
+    proposed one stays a draft. Returns the number of project workflows, organisation workflows and project steps."""
     enable_module(headers, org_id, "workflow_capture")
     base = f"{BASE}/projects/{project_id}/modules/workflow_capture"
     org_base = f"{BASE}/orgs/{org_id}/modules/workflow_capture"
@@ -3382,6 +3383,20 @@ def seed_workflows(headers: dict, org_id: str, project_id: str, pain_point_id: s
         timeout=30,
     )
     uploaded.raise_for_status()
+
+    def activate(root: str, workflow_id: str) -> None:
+        found = web.get(f"{root}/workflows/{workflow_id}", headers=headers, timeout=30)
+        found.raise_for_status()
+        post(f"{root}/workflows/{workflow_id}/transition", {"to": "active", "row_version": found.json()["row_version"]})
+
+    activate(org_base, shared["id"])
+    activate(base, current["id"])
+    planned = web.get(f"{base}/steps/{steps[1]['id']}", headers=headers, timeout=30)
+    planned.raise_for_status()
+    web.put(
+        f"{base}/steps/{steps[1]['id']}", headers=headers, timeout=30,
+        json={"row_version": planned.json()["row_version"], "name": "Plan the flight and check the weather"},
+    ).raise_for_status()
     return {"workflows": 2, "organization_workflows": 1, "steps": 11}
 
 

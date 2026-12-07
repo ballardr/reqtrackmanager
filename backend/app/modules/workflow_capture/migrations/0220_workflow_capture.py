@@ -1,11 +1,12 @@
-"""Workflow Capture: workflows, their diagrams, steps, lanes, flows and attachments
+"""Workflow Capture: workflows, their diagrams, steps, lanes, flows, attachments, versions and approval settings
 
 Revision ID: 0220
 Revises: 0219
 Create Date: 2026-12-07
 
 Creates the Workflow Capture tables. A workflow and a step belong to exactly one of a project or an organisation.
-Nothing is seeded. Guarded so a database built from the current models passes.
+Nothing is seeded; an existing, restricted "Addresses" link type is widened to accept workflows and steps as sources,
+since seeds only create missing link types. Guarded so a database built from the current models passes.
 """
 
 from collections.abc import Sequence
@@ -23,7 +24,10 @@ _OWNER_COLUMNS = (
     "project_id UUID REFERENCES projects(id) ON DELETE CASCADE, "
     "organization_id UUID REFERENCES organizations(id) ON DELETE CASCADE"
 )
-_TABLES = ("workflow_files", "workflow_flows", "workflow_steps", "workflow_lanes", "workflow_diagrams", "workflows")
+_TABLES = (
+    "workflow_approval_settings", "workflow_versions", "workflow_files", "workflow_flows", "workflow_steps",
+    "workflow_lanes", "workflow_diagrams", "workflows",
+)
 
 
 def upgrade() -> None:
@@ -39,6 +43,7 @@ def upgrade() -> None:
             perspective VARCHAR(16) NOT NULL DEFAULT 'current',
             derived_from_workflow_id UUID REFERENCES workflows(id) ON DELETE SET NULL,
             status VARCHAR(16) NOT NULL DEFAULT 'draft',
+            active_version_id UUID,
             owner_type VARCHAR(20),
             owner_id UUID,
             row_version INTEGER NOT NULL DEFAULT 1,
@@ -125,7 +130,48 @@ def upgrade() -> None:
         )
         """
     )
+    op.execute(
+        """
+        CREATE TABLE IF NOT EXISTS workflow_versions (
+            id UUID PRIMARY KEY,
+            workflow_id UUID NOT NULL REFERENCES workflows(id) ON DELETE CASCADE,
+            version_no INTEGER NOT NULL,
+            event VARCHAR(24) NOT NULL,
+            comment TEXT NOT NULL DEFAULT '',
+            content JSONB NOT NULL,
+            created_by UUID NOT NULL REFERENCES users(id),
+            created_at TIMESTAMPTZ NOT NULL,
+            CONSTRAINT uq_workflow_versions_workflow_number UNIQUE (workflow_id, version_no)
+        )
+        """
+    )
+    op.execute("ALTER TABLE workflows DROP CONSTRAINT IF EXISTS fk_workflows_active_version")
+    op.execute(
+        "ALTER TABLE workflows ADD CONSTRAINT fk_workflows_active_version FOREIGN KEY (active_version_id) "
+        "REFERENCES workflow_versions(id) ON DELETE SET NULL"
+    )
+    op.execute(
+        f"""
+        CREATE TABLE IF NOT EXISTS workflow_approval_settings (
+            {_BASE},
+            organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+            project_id UUID REFERENCES projects(id) ON DELETE CASCADE,
+            approval_required BOOLEAN NOT NULL,
+            locked BOOLEAN NOT NULL DEFAULT FALSE,
+            CONSTRAINT ck_workflow_approval_settings_lock_is_org CHECK (project_id IS NULL OR NOT locked)
+        )
+        """
+    )
+    op.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS uq_workflow_approval_settings_org "
+        "ON workflow_approval_settings (organization_id) WHERE project_id IS NULL"
+    )
+    op.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS uq_workflow_approval_settings_project "
+        "ON workflow_approval_settings (project_id)"
+    )
     for table, column in (
+        ("workflow_versions", "workflow_id"), ("workflow_approval_settings", "organization_id"),
         ("workflows", "project_id"), ("workflows", "organization_id"), ("workflows", "derived_from_workflow_id"),
         ("workflow_diagrams", "workflow_id"), ("workflow_lanes", "diagram_id"), ("workflow_steps", "diagram_id"),
         ("workflow_steps", "project_id"), ("workflow_steps", "organization_id"), ("workflow_steps", "lane_id"),
@@ -133,8 +179,19 @@ def upgrade() -> None:
         ("workflow_files", "workflow_id"), ("workflow_files", "file_id"),
     ):
         op.execute(f"CREATE INDEX IF NOT EXISTS ix_{table}_{column} ON {table} ({column})")
+    for source_type in ("workflow", "workflow_step"):
+        op.execute(
+            f"""
+            UPDATE requirement_link_type_definitions
+            SET allowed_source_types = allowed_source_types || '["{source_type}"]'::jsonb
+            WHERE forward_name = 'Addresses'
+              AND allowed_source_types IS NOT NULL
+              AND NOT (allowed_source_types @> '["{source_type}"]'::jsonb)
+            """
+        )
 
 
 def downgrade() -> None:
+    op.execute("ALTER TABLE IF EXISTS workflows DROP CONSTRAINT IF EXISTS fk_workflows_active_version")
     for table in _TABLES:
         op.execute(f"DROP TABLE IF EXISTS {table}")

@@ -28,6 +28,8 @@
     "compliance_required_action_assessment",
     "compliance_requirement",
     "project_compliance_requirement",
-    "traceability_exception"
+    "traceability_exception",
+    "workflow",
+    "workflow_step"
   ]
 }

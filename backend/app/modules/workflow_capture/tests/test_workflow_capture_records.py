@@ -142,17 +142,17 @@ def test_a_step_with_a_link_or_comment_is_deleted_only_on_request_and_its_code_i
     workflow, diagram, first, second = built_workflow(client, token, base)
     headers = auth_headers(token)
     requirement = _requirement(client, token, project["id"])
-    made = link(client, token, project["id"], "workflow_step", first["id"], "requirement", requirement, "Addresses", org["id"])
+    made = link(client, token, project["id"], "requirement", requirement, "workflow_step", first["id"], "Implements", org["id"])
     assert made.status_code == 201, made.text
     comment = client.post(f"{base}/steps/{second['id']}/comments", json={"body": "Why twice?"}, headers=headers)
     assert comment.status_code == 201, comment.text
 
     for step in (first, second):
         refused = client.delete(f"{base}/steps/{step['id']}", headers=headers)
-        assert refused.status_code == 409 and step["unique_code"] in refused.json()["detail"]
+        assert refused.status_code == 409 and step["unique_code"] in refused.json()["detail"]["steps"]
     for path in (f"{base}/workflows/{workflow['id']}", f"{base}/workflows/{workflow['id']}/diagrams/{diagram['id']}"):
         refused = client.delete(path, headers=headers)
-        assert refused.status_code == 409 and first["unique_code"] in refused.json()["detail"]
+        assert refused.status_code == 409 and first["unique_code"] in refused.json()["detail"]["steps"]
 
     assert client.delete(f"{base}/steps/{first['id']}", params={"delete_links": True}, headers=headers).status_code == 204
     assert client.get(f"{base}/steps/{first['id']}", headers=headers).status_code == 404
@@ -175,7 +175,9 @@ def test_reading_follows_membership_and_changing_needs_the_author_role(client, a
     user_id, member = add_member(client, token, org["id"], project["id"], "wf.member@example.com")
     headers = auth_headers(member)
     assert client.get(f"{base}/workflows/{workflow['id']}", headers=headers).status_code == 200
-    assert client.get(f"{base}/capabilities", headers=headers).json() == {"manage_workflows": False}
+    assert client.get(f"{base}/capabilities", headers=headers).json() == {
+        "manage_workflows": False, "approve_workflows": False, "approval_required": False,
+    }
     attempts = [
         client.post(f"{base}/workflows", json={"title": "No"}, headers=headers),
         client.put(f"{base}/workflows/{workflow['id']}", json={"row_version": 1, "title": "No"}, headers=headers),
@@ -187,7 +189,9 @@ def test_reading_follows_membership_and_changing_needs_the_author_role(client, a
     ]
     assert [r.status_code for r in attempts] == [403] * len(attempts)
     grant_project_role(client, token, project["id"], user_id, "workflow_author")
-    assert client.get(f"{base}/capabilities", headers=headers).json() == {"manage_workflows": True}
+    assert client.get(f"{base}/capabilities", headers=headers).json() == {
+        "manage_workflows": True, "approve_workflows": False, "approval_required": False,
+    }
     assert client.post(f"{base}/workflows", json={"title": "Yes"}, headers=headers).status_code == 201
 
     outsider_id = create_org_user(client, token, org["id"], "wf.outsider@example.com")

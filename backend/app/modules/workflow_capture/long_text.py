@@ -6,6 +6,7 @@ Which long free-text columns of this module's tables hold Markdown. Wired into `
 
 Design decisions:
 - A workflow's purpose and description may show pictures from the workflow's own attachments; a step has no attachments.
+- A version's note is plain text, as every change note is.
 
 Dependencies: this module's models and `modules.registry` (the declaration shapes).
 """
@@ -16,11 +17,11 @@ from app.modules.registry import MarkdownField, MarkdownImages, markdown_columns
 from app.modules.workflow_capture.constants import TEXT_MAX, WORKFLOW_ARTEFACT_TYPE
 from app.modules.workflow_capture.models import Workflow, WorkflowStep
 
-_PICTURES = MarkdownImages(WORKFLOW_ARTEFACT_TYPE, Workflow.id)
+PICTURES = MarkdownImages(WORKFLOW_ARTEFACT_TYPE, Workflow.id)
 
 MARKDOWN_FIELDS: tuple[MarkdownField, ...] = (
-    *markdown_columns(Workflow, "purpose", "description", limit=TEXT_MAX, images=_PICTURES),
+    *markdown_columns(Workflow, "purpose", "description", limit=TEXT_MAX, images=PICTURES),
     *markdown_columns(WorkflowStep, "description", limit=TEXT_MAX),
 )
 
-PLAIN_TEXT_FIELDS: dict[str, str] = {}
+PLAIN_TEXT_FIELDS: dict[str, str] = {"workflow_versions.comment": "A short note on why a version was kept."}

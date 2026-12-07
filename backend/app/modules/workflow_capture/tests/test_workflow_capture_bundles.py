@@ -106,7 +106,7 @@ def test_a_project_bundle_carries_workflows_with_everything_they_hold(client, ad
         json={"name": "Approval", "component_id": component, "category_id": category}, headers=headers,
     ).json()
     made = link(
-        client, token, project["id"], "workflow_step", first["id"], "requirement", requirement["id"], "Addresses", org["id"],
+        client, token, project["id"], "requirement", requirement["id"], "workflow_step", first["id"], "Implements", org["id"],
     )
     assert made.status_code == 201, made.text
     before = _shape(detail(client, token, base, workflow["id"]))
@@ -252,3 +252,109 @@ def test_a_hand_edited_bundle_is_read_as_untrusted_input(client, admin_token):
     assert diagram["kind"] == "written"
     assert (diagram["steps"][0]["step_type"], diagram["steps"][0]["lane_id"]) == ("task", None)
     assert len(diagram["flows"]) == 1
+
+
+def _revised(client, token, base: str) -> tuple[dict, str]:
+    """An active workflow with a pending revision that renames its first step and deletes its second."""
+    headers = auth_headers(token)
+    workflow, _, first, second = built_workflow(client, token, base, "Revised")
+    moved = client.post(
+        f"{base}/workflows/{workflow['id']}/transition",
+        json={"to": "active", "row_version": detail(client, token, base, workflow["id"])["row_version"]}, headers=headers,
+    )
+    assert moved.status_code == 200, moved.text
+    assert client.put(
+        f"{base}/steps/{first['id']}", json={"row_version": 1, "name": "Changed"}, headers=headers,
+    ).status_code == 200
+    assert client.delete(f"{base}/steps/{second['id']}", headers=headers).status_code == 204
+    return workflow, second["unique_code"]
+
+
+def test_a_bundle_carries_versions_the_pending_revision_and_the_approval_choice(client, admin_token):
+    org, project, token = setup(client, admin_token, "WF Bundle Version Co")
+    base = project_base(project["id"])
+    headers = auth_headers(token)
+    _revised(client, token, base)
+    chosen = client.put(f"{base}/approval-settings", json={"approval_required": True}, headers=headers)
+    assert chosen.status_code == 200, chosen.text
+    export = client.get(f"/api/v1/projects/{project['id']}/export", headers=headers)
+    assert export.status_code == 200, export.text
+
+    copy = _import_project(client, token, org["id"], export.content, "WF Bundle Version Copy")
+    copy_base = project_base(copy["id"])
+    assert client.get(f"{copy_base}/approval-settings", headers=headers).json()["own_approval_required"] is True
+    listed = client.get(f"{copy_base}/workflows", headers=headers).json()
+    imported = listed[0]
+    assert (imported["status"], imported["has_pending_revision"]) == ("draft", True)
+    served = client.get(f"{copy_base}/workflows/{imported['id']}?view=active", headers=headers).json()
+    assert [s["name"] for s in served["diagrams"][0]["steps"]] == ["Raise the order", "Approve the order"]
+    # The step both hold is the imported record, under its new code.
+    draft = detail(client, token, copy_base, imported["id"])
+    assert served["diagrams"][0]["steps"][0]["id"] == draft["diagrams"][0]["steps"][0]["id"]
+    assert served["diagrams"][0]["steps"][0]["unique_code"] == draft["diagrams"][0]["steps"][0]["unique_code"]
+
+    discarded = client.post(
+        f"{copy_base}/workflows/{imported['id']}/discard-revision", json={"row_version": draft["row_version"]},
+        headers=headers,
+    )
+    assert discarded.status_code == 200, discarded.text
+    steps = discarded.json()["diagrams"][0]["steps"]
+    assert [s["name"] for s in steps] == ["Raise the order", "Approve the order"]
+    assert len({s["unique_code"] for s in steps}) == 2
+
+
+def test_an_organisation_that_keeps_no_imported_approval_state_gets_drafts(client, admin_token):
+    org, project, token = setup(client, admin_token, "WF Bundle Strip Co")
+    base = project_base(project["id"])
+    headers = auth_headers(token)
+    _revised(client, token, base)
+    create_workflow(client, token, base, "Retired")
+    retired = next(w for w in client.get(f"{base}/workflows", headers=headers).json() if w["title"] == "Retired")
+    assert client.post(
+        f"{base}/workflows/{retired['id']}/transition", json={"to": "archived", "row_version": retired["row_version"]},
+        headers=headers,
+    ).status_code == 200
+    export = client.get(f"/api/v1/projects/{project['id']}/export", headers=headers)
+    settings = client.get(f"/api/v1/orgs/{org['id']}/advanced-settings", headers=headers).json()
+    settings.pop("smtp_password", None)
+    off = client.put(
+        f"/api/v1/orgs/{org['id']}/advanced-settings", json={**settings, "allow_imported_approval_state": False},
+        headers=headers,
+    )
+    assert off.status_code == 200, off.text
+
+    copy = _import_project(client, token, org["id"], export.content, "WF Bundle Strip Copy")
+    copy_base = project_base(copy["id"])
+    listed = {w["title"]: w for w in client.get(f"{copy_base}/workflows?include_archived=true", headers=headers).json()}
+    assert (listed["Revised"]["status"], listed["Revised"]["has_pending_revision"]) == ("draft", False)
+    assert listed["Retired"]["status"] == "archived"
+    kept = client.get(f"{copy_base}/workflows/{listed['Revised']['id']}/versions", headers=headers).json()
+    assert [v["event"] for v in kept] == ["saved"]
+
+
+def test_hand_edited_versions_are_read_as_untrusted_input(client, admin_token):
+    org, project, token = setup(client, admin_token, "WF Bundle Hostile Version Co")
+    _revised(client, token, project_base(project["id"]))
+    export = client.get(f"/api/v1/projects/{project['id']}/export", headers=auth_headers(token))
+
+    def damage(data: dict) -> None:
+        entry = data["workflows"][0]
+        entry["active_version_no"] = 99
+        version = entry["versions"][0]
+        version.update(event="blessed", created_at="yesterday", comment="y" * 9000)
+        diagram = version["content"]["diagrams"][0]
+        diagram["steps"][0].update(step_type="teleport", name="z" * 5000, lane_ref="nowhere")
+        diagram["flows"].append({"source": "STP-999", "target": "STP-001"})
+        entry["versions"].append({"version_no": "two"})
+
+    copy = _import_project(client, token, org["id"], _rewritten(export.content, damage), "WF Hostile Version Copy")
+    base = project_base(copy["id"])
+    headers = auth_headers(token)
+    imported = client.get(f"{base}/workflows", headers=headers).json()[0]
+    assert imported["has_pending_revision"] is False
+    kept = client.get(f"{base}/workflows/{imported['id']}/versions", headers=headers).json()
+    assert [(v["event"], len(v["comment"])) for v in kept] == [("saved", 2000)]
+    shown = client.get(f"{base}/workflows/{imported['id']}/versions/{kept[0]['id']}", headers=headers).json()
+    step = shown["diagrams"][0]["steps"][0]
+    assert (step["step_type"], len(step["name"]), step["lane_id"]) == ("task", 200, None)
+    assert len(shown["diagrams"][0]["flows"]) == 1

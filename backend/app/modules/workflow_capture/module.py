@@ -9,8 +9,11 @@ Registered contributions:
   `manage` atoms of both record types and approvers the `approve_baseline` atom of a workflow only, so no role holds both.
 - Sub-components `workflow` (project) and `organization_workflows` (organisation only).
 - `artefact_types` `workflow` (`WFL-nnn`) and `workflow_step` (`STP-nnn`) with summary providers, search, report fields,
-  record tables, comments, scaling probes, dataset generators and link type seeds. Neither has a state path yet.
-- `org_bundle_hooks` / `project_bundle_hooks` (`export.py`): the records are template records.
+  record tables, comments, scaling probes, dataset generators and link type seeds.
+- A workflow's state path (`lifecycles.py`), its health figure and the approval setting as a configuration section. A
+  step follows its workflow.
+- `org_bundle_hooks` / `project_bundle_hooks` (`export.py`): the records are template records and the approval
+  setting template configuration.
 - `principal_references` (a workflow's owner) and the file-ownership hook for workflow attachments.
 - `frontend_manifest`: one "Workflows" navigation entry; pages are served by
   `frontend/src/modules/workflow_capture/module.ts`.
@@ -46,7 +49,9 @@ from app.modules.workflow_capture.attachments import (
     resolve_file_owner_project_id,
 )
 from app.modules.workflow_capture.comments import RECORD_COMMENTS
+from app.modules.workflow_capture.configuration import CONFIGURATION_SECTIONS
 from app.modules.workflow_capture.constants import (
+    APPROVAL_SETTING_ENTITY_TYPE,
     ORG_WORKFLOW_APPROVER_ROLE,
     ORG_WORKFLOW_AUTHOR_ROLE,
     ORGANIZATION_WORKFLOWS_SUBCOMPONENT_KEY,
@@ -62,6 +67,8 @@ from app.modules.workflow_capture.constants import (
     WORKFLOW_MANAGE_PERMISSION,
     WORKFLOW_SUBCOMPONENT_KEY,
 )
+from app.modules.workflow_capture.health import HEALTH_PROVIDERS
+from app.modules.workflow_capture.lifecycles import LIFECYCLES
 from app.modules.workflow_capture.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
 from app.modules.workflow_capture.models import Workflow, WorkflowStep
 from app.modules.workflow_capture.perf_dataset import generate_steps, generate_workflows
@@ -74,11 +81,12 @@ from app.modules.workflow_capture.summaries import STEP_SUMMARY_PROVIDER, WORKFL
 _BOTH = (WORKFLOW_ARTEFACT_TYPE, STEP_ARTEFACT_TYPE)
 
 # Seeds name types of other modules; while a module is off its types are simply not offered. "Addresses" and
-# "Implements" merge with the link types of the same names.
+# "Implements" merge with the link types of the same names. A shared name's source and target lists merge separately, so
+# "Addresses" declares only targets its other owners already allow: a further one would be open to their sources too.
 LINK_TYPE_SEEDS: tuple[LinkTypeSeed, ...] = (
     LinkTypeSeed(
         "Addresses", "Is addressed by", LinkFlow.NONE, allowed_source_types=_BOTH,
-        allowed_target_types=("pain_point", "requirement", "risk", "stakeholder_need"),
+        allowed_target_types=("pain_point", "risk"),
     ),
     LinkTypeSeed(
         "Occurs at", "Is the location of", LinkFlow.NONE, allowed_source_types=("pain_point",), allowed_target_types=_BOTH,
@@ -95,6 +103,18 @@ LINK_TYPE_SEEDS: tuple[LinkTypeSeed, ...] = (
         allowed_target_types=("persona", "stakeholder", "stakeholder_group"),
     ),
 )
+
+
+_ACTIVITY_ACTION_KINDS = {
+    **dict.fromkeys(
+        (
+            "diagram_added", "diagram_updated", "diagram_deleted", "lane_added", "lane_updated", "lane_deleted",
+            "flow_added", "flow_updated", "flow_deleted", "version_restored",
+        ),
+        "edited",
+    ),
+    **dict.fromkeys(("reopened", "returned_to_draft", "reinstated", "revision_discarded"), "status"),
+}
 
 
 def get_router() -> APIRouter | None:
@@ -167,17 +187,19 @@ MODULE_DEFINITION = ModuleDefinition(
         WORKFLOW_ARTEFACT_TYPE: "A workflow is created from the Workflows screens.",
         STEP_ARTEFACT_TYPE: "A step exists only inside a diagram, so it is created in its workflow.",
     },
-    no_lifecycle={
-        WORKFLOW_ARTEFACT_TYPE: "A workflow is a draft; no status moves are offered for it.",
-        STEP_ARTEFACT_TYPE: "A step has no status of its own; it follows its workflow.",
-    },
-    no_configuration="Workflow Capture has no settings.",
+    lifecycles=LIFECYCLES,
+    no_lifecycle={STEP_ARTEFACT_TYPE: "A step has no status of its own; it follows its workflow."},
+    health_providers=HEALTH_PROVIDERS,
+    configuration_sections=CONFIGURATION_SECTIONS,
+    activity_action_kinds=_ACTIVITY_ACTION_KINDS,
+    activity_metadata_types={APPROVAL_SETTING_ENTITY_TYPE: "structure"},
     org_bundle_hooks=ModuleOrgBundleHooks(
         export=workflow_export.export_org_data, import_=workflow_export.import_org_data,
         export_files=workflow_export.export_org_files, import_records=workflow_export.import_org_records,
     ),
     project_bundle_hooks=ModuleProjectBundleHooks(
         export=workflow_export.export_project_data, import_=workflow_export.import_project_data,
+        template_configuration_keys=frozenset({workflow_export.APPROVAL_KEY}),
         template_record_keys=frozenset({workflow_export.PROJECT_KEY, workflow_export.LINKS_KEY}),
         template_reset=workflow_export.reset_for_template,
     ),
@@ -205,9 +227,7 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
         ModuleRoleDefinition(
             role_key=WORKFLOW_APPROVER_ROLE, name="Workflow Approver",
-            description=(
-                "Approves the project's workflows submitted for review. The author of a workflow cannot approve it."
-            ),
+            description="Approves the project's workflows submitted for review.",
             scope="project", permissions=(WORKFLOW_APPROVE_PERMISSION,),
         ),
         ModuleRoleDefinition(
@@ -217,10 +237,7 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
         ModuleRoleDefinition(
             role_key=ORG_WORKFLOW_APPROVER_ROLE, name="Organisation Workflow Approver",
-            description=(
-                "Approves the organisation's own workflows submitted for review. The author of a workflow cannot "
-                "approve it."
-            ),
+            description="Approves the organisation's own workflows submitted for review.",
             scope="org", permissions=(WORKFLOW_APPROVE_PERMISSION,),
         ),
     ),

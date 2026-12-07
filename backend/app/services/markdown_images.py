@@ -4,6 +4,7 @@ Module: services.markdown_images
 The pictures inside a record's Markdown text: `![alt](attachment:<file id>)`, an attachment of the same record.
 
 Responsibilities:
+- `carried_pictures`: make text kept outside a Markdown column (a version's copy) safe to write back or import.
 - `attached_file_ids` / `require_attached`: decide which referenced files are attachments of the record whose
   field holds the reference (the one integrity rule of a picture), through the type's `RecordAttachmentProvider`.
 - `importing_images` / `ImageImport`: carry references through a project bundle import. Bundle text names the
@@ -101,6 +102,31 @@ def require_attached(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             f"{name} has a picture that is not an attachment of this record. Attach the file to the record first.",
         )
+
+
+def carried_pictures(db: Session, images: MarkdownImages, record_id: uuid.UUID, text: str) -> str:
+    """`text` held outside a Markdown column (a copy of an earlier version) made safe to store on the record: each
+    picture of an attachment of the record is kept, one that a bundle import brought as a new file points at that file,
+    and any other becomes its alternative text.
+
+    Args:
+        db: Active session; flushed by the caller, so the record's attachment links can be read.
+        images: The field's declaration (the record's type).
+        record_id: The record the text will belong to.
+        text: The text.
+
+    Returns:
+        The text with no picture the record does not have.
+    """
+    state = active_import()
+    refs = {ref.file_id for ref in image_references(text)}
+    for old in refs:
+        options = [old] if state is None else [*state.created.get(state.sources.get(old, ("", "")), []), old]
+        attached = attached_file_ids(db, images, record_id, options)
+        new = next((candidate for candidate in options if candidate in attached), None)
+        if new != old:
+            text = _replace_picture(text, old, new)
+    return text
 
 
 def _content_key(filename: str, data: bytes) -> _ContentKey:

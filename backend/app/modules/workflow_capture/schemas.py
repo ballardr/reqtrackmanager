@@ -8,6 +8,8 @@ Design decisions:
 - A list row (`WorkflowOut`, `StepOut`) derives from `ProjectScopedRow`, so a list widened to related projects can
   say where each row came from.
 - `derived_from` is a reference that is `locked` when the caller cannot open its owner: it then carries no title.
+- While an active workflow is being revised, the detail holds either the draft or the version still served
+  (`revision.showing`).
 
 Dependencies: `schemas.principal`, `schemas.project_scope`, this module's enums.
 """
@@ -16,11 +18,19 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.modules.workflow_capture.constants import NAME_MAX, TEXT_MAX
-from app.modules.workflow_capture.enums import DiagramKind, FlowKind, LaneKind, Perspective, StepType
+from app.modules.workflow_capture.constants import COMMENT_MAX, NAME_MAX, TEXT_MAX
+from app.modules.workflow_capture.enums import (
+    DiagramKind,
+    FlowKind,
+    LaneKind,
+    Perspective,
+    StepType,
+    WorkflowStatus,
+)
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.schemas.project_scope import ProjectScopedRow
 
@@ -29,7 +39,7 @@ _OPTIONAL_NAME = Field(default=None, min_length=1, max_length=NAME_MAX)
 
 
 class WorkflowCreate(BaseModel):
-    """A new workflow. It starts as a draft."""
+    """A new workflow. It starts as a draft; `activate` also activates it, where no approval is required."""
 
     title: str = _NAME
     purpose: str = Field(default="", max_length=TEXT_MAX)
@@ -37,6 +47,7 @@ class WorkflowCreate(BaseModel):
     perspective: Perspective = Perspective.CURRENT
     derived_from_workflow_id: uuid.UUID | None = None
     owner: PrincipalRef | None = None
+    activate: bool = False
 
 
 class WorkflowUpdate(BaseModel):
@@ -144,6 +155,7 @@ class WorkflowOut(ProjectScopedRow):
     perspective: str
     derived_from: WorkflowRef | None = None
     status: str
+    has_pending_revision: bool = False
     owner: PrincipalOut | None = None
     diagram_count: int = 0
     step_count: int = 0
@@ -209,13 +221,110 @@ class DiagramOut(BaseModel):
     flows: list[FlowOut] = Field(default_factory=list)
 
 
+class RevisionOut(BaseModel):
+    """A revision of an active workflow that is pending: the version still served and which content is shown."""
+
+    active_version_no: int
+    showing: Literal["draft", "active"]
+
+
 class WorkflowDetailOut(WorkflowOut):
-    """A workflow with its diagrams."""
+    """A workflow with its diagrams and what the caller may do with its state."""
 
     diagrams: list[DiagramOut] = Field(default_factory=list)
+    approval_required: bool = False
+    allowed_next_statuses: list[str] = Field(default_factory=list)
+    return_needs_comment: bool = False
+    revision: RevisionOut | None = None
+
+
+class TransitionRequest(BaseModel):
+    """A move to another state, quoting the `row_version` it was decided on."""
+
+    to: WorkflowStatus
+    row_version: int
+    comment: str = Field(default="", max_length=COMMENT_MAX)
+
+
+class VersionSave(BaseModel):
+    """A copy kept on request."""
+
+    comment: str = Field(default="", max_length=COMMENT_MAX)
+
+
+class VersionOut(BaseModel):
+    """A kept copy as a list row. `is_active` marks the one still served while a revision is pending."""
+
+    id: uuid.UUID
+    version_no: int
+    event: str
+    comment: str
+    created_by: PrincipalOut
+    created_at: datetime
+    is_active: bool = False
+
+
+class VersionDetailOut(VersionOut):
+    """A kept copy with its content."""
+
+    title: str
+    purpose: str
+    description: str
+    perspective: str
+    diagrams: list[DiagramOut] = Field(default_factory=list)
+
+
+class RestoreRequest(BaseModel):
+    """Restores a version. `linked_steps` says what happens to steps with links or comments that the version lacks."""
+
+    row_version: int
+    linked_steps: Literal["delete", "keep"] | None = None
+
+
+class DiscardRevisionRequest(BaseModel):
+    """Discards a pending revision. `delete_links` confirms the loss of the links of steps only the revision has."""
+
+    row_version: int
+    delete_links: bool = False
+
+
+class ProjectApprovalSettingsOut(BaseModel):
+    """The approval setting as it applies to a project.
+
+    `source` is where `approval_required` comes from: the project's own choice, a parent project's, the organisation's
+    default, the built-in value, or the project's approval policy.
+    """
+
+    approval_required: bool
+    source: Literal["project", "parent_project", "organization", "default", "policy"]
+    own_approval_required: bool | None
+    organization_default: bool
+    locked: bool
+
+
+class ProjectApprovalSettingsUpdate(BaseModel):
+    """A project's own choice; null inherits."""
+
+    approval_required: bool | None
+
+
+class OrgApprovalSettingsOut(BaseModel):
+    """The organisation's default and whether projects are bound by it."""
+
+    approval_required: bool
+    locked: bool
+
+
+class OrgApprovalSettingsUpdate(BaseModel):
+    """The organisation's default and whether projects are bound by it."""
+
+    approval_required: bool
+    locked: bool = False
 
 
 class CapabilitiesOut(BaseModel):
     """What the caller may change here."""
 
     manage_workflows: bool
+    approve_workflows: bool
+    approval_required: bool

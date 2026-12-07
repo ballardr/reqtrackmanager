@@ -2,7 +2,7 @@
 Module: modules.workflow_capture.enums
 
 The module's closed vocabularies and the labels a person sees for them: a workflow's status and perspective, a
-diagram's kind, a step's type, a lane's kind and a flow's kind.
+diagram's kind, a step's type, a lane's kind, a flow's kind and what caused a version.
 
 Design decisions:
 - Stored as plain strings, so adding a value needs no database type change; the API validates against these enums.
@@ -77,6 +77,25 @@ class FlowKind(str, enum.Enum):
     FAILURE = "failure"
 
 
+class VersionEvent(str, enum.Enum):
+    """What caused a version of a workflow to be kept."""
+
+    SAVED = "saved"
+    SUBMITTED = "submitted"
+    WITHDRAWN = "withdrawn"
+    RETURNED = "returned"
+    ACTIVATED = "activated"
+    ARCHIVED = "archived"
+    REINSTATED = "reinstated"
+    BEFORE_RESTORE = "before_restore"
+    DISCARDED = "discarded"
+
+
+VERSION_EVENT_LABEL: dict[str, str] = {
+    "saved": "Saved", "submitted": "Submitted for review", "withdrawn": "Withdrawn", "returned": "Returned to draft",
+    "activated": "Activated", "archived": "Archived", "reinstated": "Reinstated", "before_restore": "Before a restore",
+    "discarded": "Discarded revision",
+}
 WORKFLOW_STATUS_LABEL: dict[str, str] = {
     "draft": "Draft", "in_review": "In review", "active": "Active", "archived": "Archived",
 }

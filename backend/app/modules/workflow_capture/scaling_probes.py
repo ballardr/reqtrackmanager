@@ -38,22 +38,33 @@ def _create_steps(api: Any, project_id: str, start: int, count: int) -> list[str
     ]
 
 
-def _rename(field: str):
-    """A body that changes `field` and quotes the record's current `row_version`."""
+def _quoting(**values: Any):
+    """A body of `values` that quotes the record's current `row_version`."""
 
     def body(api: Any, record_path: str) -> dict[str, Any]:
-        return {"row_version": api.get(record_path)["row_version"], field: "Renamed by the write guard"}
+        return {"row_version": api.get(record_path)["row_version"], **values}
 
     return body
+
+
+_RENAMED = "Renamed by the write guard"
 
 
 SCALING_PROBES = {
     WORKFLOW_ARTEFACT_TYPE: ScalingProbe(
         list_path=f"{_BASE}/workflows", create=_create_workflows,
-        writes=WriteCeilings(create=33, tags=45, steps=(WriteStep("", 33, _rename("title"), method="PUT"),)),
+        writes=WriteCeilings(create=56, tags=45, steps=(
+            WriteStep("", 50, _quoting(title=_RENAMED), method="PUT"),
+            WriteStep("versions", 30, {"comment": "Write guard"}),
+            WriteStep("transition", 79, _quoting(to="active")),
+            WriteStep("", 53, _quoting(title=f"{_RENAMED} again"), method="PUT"),
+            WriteStep("discard-revision", 60, _quoting()),
+            WriteStep("transition", 78, _quoting(to="archived")),
+            WriteStep("transition", 78, _quoting(to="draft")),
+        )),
     ),
     STEP_ARTEFACT_TYPE: ScalingProbe(
         list_path=f"{_BASE}/steps", create=_create_steps,
-        writes=WriteCeilings(create=37, tags=45, steps=(WriteStep("", 31, _rename("name"), method="PUT"),)),
+        writes=WriteCeilings(create=37, tags=45, steps=(WriteStep("", 32, _quoting(name=_RENAMED), method="PUT"),)),
     ),
 }

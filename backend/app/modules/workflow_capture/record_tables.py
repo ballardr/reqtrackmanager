@@ -61,6 +61,7 @@ from app.modules.workflow_capture.enums import (
     StepType,
     WorkflowStatus,
 )
+from app.modules.workflow_capture.errors import RuleError
 from app.modules.workflow_capture.models import Workflow, WorkflowDiagram, WorkflowLane, WorkflowStep
 from app.modules.workflow_capture.record_routes import filter_steps, filter_workflows
 from app.modules.workflow_capture.schemas import DiagramCreate, StepCreate, StepUpdate, WorkflowCreate, WorkflowUpdate
@@ -115,7 +116,7 @@ def _rule(call: Callable[[], Any]) -> Any:
     """Runs a rule from `records`, turning a refusal into the row error the engine reports."""
     try:
         return call()
-    except records.RuleError as exc:
+    except RuleError as exc:
         raise RecordCellError(str(exc)) from None
 
 

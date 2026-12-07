@@ -4,6 +4,7 @@
  * The columns of a workflow list, shared by the project list and the organisation list so the two cannot differ.
  */
 import { Badge } from "../../components/Badge";
+import { BadgeList } from "../../components/BadgeList";
 import { CellText } from "../../components/CellText";
 import type { DirectoryColumn } from "../../components/DirectoryTable";
 import { PrincipalBadge } from "../../components/PrincipalBadge";
@@ -24,7 +25,14 @@ export function workflowColumns(): DirectoryColumn<Workflow>[] {
     { key: "perspective", label: "Perspective", sortable: true, optional: true, render: (w) => PERSPECTIVE_LABEL[w.perspective] },
     {
       key: "status", label: "Status", sortable: true,
-      render: (w) => <Badge tone={WORKFLOW_STATUS_TONE[w.status]}>{WORKFLOW_STATUS_LABEL[w.status]}</Badge>,
+      render: (w) => (
+        <span className="stack" style={{ gap: "var(--space-1)" }}>
+          <BadgeList>
+            <Badge tone={WORKFLOW_STATUS_TONE[w.status]}>{WORKFLOW_STATUS_LABEL[w.status]}</Badge>
+            {w.has_pending_revision && <Badge tone="warning">Revision pending</Badge>}
+          </BadgeList>
+        </span>
+      ),
     },
     { key: "owner", label: "Owner", sortable: true, optional: true, render: (w) => <PrincipalBadge principal={w.owner} lines={2} /> },
     { key: "steps", label: "Steps", sortable: true, optional: true, render: (w) => w.step_count },

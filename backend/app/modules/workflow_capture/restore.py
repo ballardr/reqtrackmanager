@@ -1,0 +1,373 @@
+"""
+Module: modules.workflow_capture.restore
+
+Putting a kept copy of a workflow back: restoring a version as a draft, and discarding a revision.
+
+Responsibilities:
+- `restore_version`: the copy becomes the draft content; an active version being served stays served.
+- `discard_revision`: the served version becomes the content again and the workflow is active.
+
+Design decisions:
+- The content as it stands is kept as a copy before it is replaced, so either action can be reversed.
+- Diagrams, lanes and steps are matched by id: one that was deleted comes back with its id and code. A code is never
+  given to another step.
+- A step the copy does not hold is deleted with its links. Where such a step has links or comments, the person chooses.
+  A restore may keep those steps (they are placed after the restored ones); discarding may not, because that would put
+  content nobody approved into the active workflow.
+- A picture that is not among the workflow's attachments is replaced by its alternative text, and a source workflow
+  that may not be used is cleared.
+
+Dependencies: `records`, `transitions`, `versions`; core `services.markdown_images`, `relationships`, `audit`.
+"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any, Literal
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models.user import User
+from app.modules.workflow_capture import records, transitions, versions
+from app.modules.workflow_capture._shared import RecordOwner, require_author
+from app.modules.workflow_capture.constants import (
+    NAME_MAX,
+    STEP_ARTEFACT_TYPE,
+    STEP_CODE_PREFIX,
+    STEP_MANAGE_PERMISSION,
+    WORKFLOW_ARTEFACT_TYPE,
+    WORKFLOW_MANAGE_PERMISSION,
+)
+from app.modules.workflow_capture.enums import VersionEvent, WorkflowStatus
+from app.modules.workflow_capture.errors import RuleError, StepsInUse, VersionConflict
+from app.modules.workflow_capture.long_text import PICTURES
+from app.modules.workflow_capture.models import (
+    Workflow,
+    WorkflowDiagram,
+    WorkflowFlow,
+    WorkflowLane,
+    WorkflowStep,
+    WorkflowVersion,
+)
+from app.services.audit import log_event
+from app.services.markdown_images import carried_pictures
+from app.services.relationships import delete_link, get_all_links
+from app.services.sequences import generate_unique_code
+
+LinkedSteps = Literal["delete", "keep"]
+
+
+@dataclass
+class _Applied:
+    """What putting a copy back changed."""
+
+    revived: int = 0
+    removed: int = 0
+
+
+def _locked(db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, row_version: int) -> Workflow:
+    """The owner's workflow, locked, for someone who may change both it and its steps.
+
+    Raises:
+        RuleError: 404 if absent; 409 for a stale `row_version`.
+        HTTPException: 403.
+    """
+    require_author(db, actor, owner, WORKFLOW_MANAGE_PERMISSION)
+    require_author(db, actor, owner, STEP_MANAGE_PERMISSION)
+    workflow = records.get_workflow(db, owner, workflow_id, lock=True)
+    if workflow.row_version != row_version:
+        raise VersionConflict()
+    return workflow
+
+
+def _live_steps(db: Session, workflow: Workflow) -> list[WorkflowStep]:
+    return list(db.scalars(
+        select(WorkflowStep).join(WorkflowDiagram, WorkflowDiagram.id == WorkflowStep.diagram_id)
+        .where(WorkflowDiagram.workflow_id == workflow.id, WorkflowStep.removed_at.is_(None))
+        .order_by(WorkflowStep.unique_code, WorkflowStep.id)
+    ))
+
+
+def _linked_and_absent(db: Session, workflow: Workflow, content: dict[str, Any]) -> list[tuple[uuid.UUID, str]]:
+    """The steps with links or comments that the copy does not hold."""
+    held = {uuid.UUID(step["id"]) for diagram in content["diagrams"] for step in diagram["steps"]}
+    return records.steps_in_use(db, [step for step in _live_steps(db, workflow) if step.id not in held])
+
+
+def _free_name(name: str, taken: set[str]) -> str:
+    """`name`, or `name` with a "(kept)" suffix when a restored diagram has it."""
+    candidate, number = name, 1
+    while candidate.lower() in taken:
+        suffix = " (kept)" if number == 1 else f" (kept {number})"
+        candidate, number = name[: NAME_MAX - len(suffix)] + suffix, number + 1
+    return candidate
+
+
+def _remove_step(db: Session, step: WorkflowStep) -> None:
+    """Soft-deletes a step and removes its links, as deleting it does."""
+    for link in get_all_links(db, STEP_ARTEFACT_TYPE, step.id, include_cross_project=True):
+        delete_link(db, link)
+    step.removed_at = datetime.now(UTC)
+    step.row_version += 1
+
+
+def _step_event(db: Session, owner: RecordOwner, actor: User, step: WorkflowStep, action: str) -> None:
+    log_event(
+        db, entity_type=STEP_ARTEFACT_TYPE, entity_id=step.id, action=action, actor_id=actor.id,
+        detail={"by": "version"}, **owner.place,
+    )
+
+
+def _set(record: Any, **values: Any) -> bool:
+    """Assigns the values that differ; returns whether any did."""
+    changed = False
+    for name, value in values.items():
+        if getattr(record, name) != value:
+            setattr(record, name, value)
+            changed = True
+    return changed
+
+
+def _new_code(db: Session, owner: RecordOwner, code: str | None) -> str:
+    """The copy's code while no step has it, otherwise a new one."""
+    if code and db.scalar(select(WorkflowStep.id).where(owner.holds(WorkflowStep), WorkflowStep.unique_code == code)) is None:
+        return code
+    return generate_unique_code(db, owner.code_owner, STEP_ARTEFACT_TYPE, STEP_CODE_PREFIX)
+
+
+def _apply_fields(db: Session, owner: RecordOwner, actor: User, workflow: Workflow, content: dict[str, Any]) -> None:
+    source_id = uuid.UUID(content["derived_from_workflow_id"]) if content["derived_from_workflow_id"] else None
+    if source_id is not None and source_id != workflow.derived_from_workflow_id:
+        source = db.get(Workflow, source_id)
+        if source is None or source.id == workflow.id or not records.may_derive_from(db, owner, actor, source):
+            source_id = None
+    workflow.derived_from_workflow_id = source_id
+    workflow.title = content["title"]
+    workflow.purpose = carried_pictures(db, PICTURES, workflow.id, content["purpose"])
+    workflow.description = carried_pictures(db, PICTURES, workflow.id, content["description"])
+    workflow.perspective = content["perspective"]
+
+
+def _apply(
+    db: Session, owner: RecordOwner, actor: User, workflow: Workflow, content: dict[str, Any], keep: set[uuid.UUID],
+) -> _Applied:
+    """Makes the workflow's fields, diagrams, lanes, steps and connections those of `content`, except that the steps in
+    `keep` stay. The caller holds the workflow's lock."""
+    applied = _Applied()
+    _apply_fields(db, owner, actor, workflow, content)
+    current = records.diagrams_of(db, workflow.id)
+    diagrams = {d.id: d for d in current}
+    names = {d.id: d.name for d in current}
+    ids = list(diagrams)
+    steps = {
+        s.id: s for s in db.scalars(
+            select(WorkflowStep).where(WorkflowStep.diagram_id.in_(ids)).order_by(WorkflowStep.position, WorkflowStep.id)
+        )
+    }
+    lanes = {
+        lane.id: lane for lane in db.scalars(
+            select(WorkflowLane).where(WorkflowLane.diagram_id.in_(ids)).order_by(WorkflowLane.position, WorkflowLane.id)
+        )
+    }
+    for flow in db.scalars(select(WorkflowFlow).where(WorkflowFlow.diagram_id.in_(ids)).order_by(WorkflowFlow.id)):
+        db.delete(flow)
+    # Names are unique within the workflow, so every diagram gives its name up before any takes one.
+    for diagram in current:
+        diagram.name = f"~{diagram.id}"
+    db.flush()
+
+    wanted = {uuid.UUID(d["id"]) for d in content["diagrams"]}
+    kept_diagrams = {s.diagram_id for s in steps.values() if s.id in keep}
+    for diagram in current:
+        if diagram.id in wanted or diagram.id in kept_diagrams:
+            continue
+        for step in [s for s in steps.values() if s.diagram_id == diagram.id]:
+            if step.removed_at is None:
+                applied.removed += 1
+                _step_event(db, owner, actor, step, "deleted")
+            records.forget_record(db, STEP_ARTEFACT_TYPE, step.id)
+            del steps[step.id]
+        db.delete(diagram)
+        del diagrams[diagram.id]
+    db.flush()
+
+    taken: set[str] = set()
+    held_steps: set[uuid.UUID] = set()
+    held_lanes: set[uuid.UUID] = set()
+    for position, entry in enumerate(content["diagrams"]):
+        diagram_id = uuid.UUID(entry["id"])
+        found = diagrams.get(diagram_id)
+        values = {"name": entry["name"], "kind": entry["kind"], "position": position, "is_primary": entry["is_primary"]}
+        if found is None:
+            found = WorkflowDiagram(id=diagram_id, workflow_id=workflow.id, **values)
+            db.add(found)
+            diagrams[diagram_id] = found
+        else:
+            _set(found, **values)
+            found.row_version += 1
+        taken.add(entry["name"].lower())
+        db.flush()
+        for lane_entry in entry["lanes"]:
+            lane_id = uuid.UUID(lane_entry["id"])
+            held_lanes.add(lane_id)
+            lane_values = {key: lane_entry[key] for key in ("name", "kind", "position")}
+            lane = lanes.get(lane_id)
+            if lane is None:
+                db.add(WorkflowLane(id=lane_id, diagram_id=diagram_id, **lane_values))
+            else:
+                _set(lane, diagram_id=diagram_id, **lane_values)
+        db.flush()
+        for step_entry in entry["steps"]:
+            step_id = uuid.UUID(step_entry["id"])
+            held_steps.add(step_id)
+            step_values = {
+                "name": step_entry["name"], "description": step_entry["description"],
+                "step_type": step_entry["step_type"], "position": step_entry["position"],
+                "lane_id": uuid.UUID(step_entry["lane_id"]) if step_entry["lane_id"] else None,
+            }
+            existing = steps.get(step_id)
+            if existing is None:
+                created = WorkflowStep(
+                    id=step_id, diagram_id=diagram_id, **owner.columns,
+                    unique_code=_new_code(db, owner, step_entry["code"]),
+                    creator_id=uuid.UUID(step_entry["creator_id"]),
+                    created_at=datetime.fromisoformat(step_entry["created_at"]), **step_values,
+                )
+                db.add(created)
+                db.flush()
+                applied.revived += 1
+                _step_event(db, owner, actor, created, "restored")
+                continue
+            revived = existing.removed_at is not None
+            changed = _set(existing, diagram_id=diagram_id, removed_at=None, **step_values)
+            if changed:
+                existing.row_version += 1
+            if revived:
+                applied.revived += 1
+                _step_event(db, owner, actor, existing, "restored")
+            elif changed:
+                _step_event(db, owner, actor, existing, "updated")
+        db.flush()
+
+    for step in list(steps.values()):
+        if step.id in held_steps or step.removed_at is not None or step.id in keep:
+            continue
+        applied.removed += 1
+        _step_event(db, owner, actor, step, "deleted")
+        _remove_step(db, step)
+
+    # Diagrams the copy does not hold stay only for the steps kept in them, after the restored ones.
+    extra = [d for d in current if d.id in kept_diagrams and d.id not in wanted]
+    for offset, diagram in enumerate(extra):
+        diagram.name = _free_name(names[diagram.id], taken)
+        taken.add(diagram.name.lower())
+        diagram.position = len(content["diagrams"]) + offset
+        diagram.is_primary = False
+        diagram.row_version += 1
+    held_counts = {uuid.UUID(d["id"]): len(d["steps"]) for d in content["diagrams"]}
+    for diagram_id in diagrams:
+        remaining = sorted(
+            (s for s in steps.values() if s.diagram_id == diagram_id and s.id in keep),
+            key=lambda s: (s.position, str(s.id)),
+        )
+        for offset, step in enumerate(remaining):
+            step.position = held_counts.get(diagram_id, 0) + offset
+    for lane in lanes.values():
+        if lane.id not in held_lanes and lane.diagram_id in wanted and lane.diagram_id in diagrams:
+            db.delete(lane)
+    db.flush()
+    if diagrams and not any(d.is_primary for d in diagrams.values()):
+        min(diagrams.values(), key=lambda d: d.position).is_primary = True
+    for entry in content["diagrams"]:
+        for flow in entry["flows"]:
+            db.add(WorkflowFlow(
+                diagram_id=uuid.UUID(entry["id"]), source_step_id=uuid.UUID(flow["source_step_id"]),
+                target_step_id=uuid.UUID(flow["target_step_id"]), flow_kind=flow["flow_kind"], label=flow["label"],
+            ))
+    db.flush()
+    return applied
+
+
+def _event(db: Session, owner: RecordOwner, actor: User, workflow: Workflow, action: str, **detail: Any) -> None:
+    log_event(
+        db, entity_type=WORKFLOW_ARTEFACT_TYPE, entity_id=workflow.id, action=action, actor_id=actor.id,
+        detail=detail, **owner.place,
+    )
+
+
+def restore_version(
+    db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, version_id: uuid.UUID, *, row_version: int,
+    linked_steps: LinkedSteps | None = None,
+) -> Workflow:
+    """Makes a version's content the workflow's draft content. The caller commits.
+
+    Args:
+        linked_steps: What to do with steps that have links or comments and are not in the version.
+
+    Raises:
+        RuleError: 404 if the workflow or version is absent; 409 for a stale `row_version`.
+        StepsInUse: Such steps exist and `linked_steps` was not given.
+        HTTPException: 403.
+    """
+    workflow = _locked(db, owner, actor, workflow_id, row_version)
+    version = db.scalar(select(WorkflowVersion).where(
+        WorkflowVersion.id == version_id, WorkflowVersion.workflow_id == workflow.id,
+    ))
+    if version is None:
+        raise RuleError("Version not found.", 404)
+    used = _linked_and_absent(db, workflow, version.content)
+    if used and linked_steps is None:
+        raise StepsInUse(used, "Restore again, choosing whether to keep or delete them.")
+    versions.keep(db, workflow, actor.id, VersionEvent.BEFORE_RESTORE)
+    transitions.reopen_for_change(db, owner, actor, workflow)
+    workflow.status = WorkflowStatus.DRAFT.value
+    applied = _apply(
+        db, owner, actor, workflow, version.content, {i for i, _ in used} if linked_steps == "keep" else set(),
+    )
+    workflow.row_version += 1
+    workflow.updated_at = datetime.now(UTC)
+    _event(
+        db, owner, actor, workflow, "version_restored", version_no=version.version_no, steps_revived=applied.revived,
+        steps_removed=applied.removed,
+    )
+    db.flush()
+    return workflow
+
+
+def discard_revision(
+    db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, *, row_version: int,
+    delete_links: bool = False,
+) -> Workflow:
+    """Returns a workflow being revised to the version still served, as active. The caller commits.
+
+    Args:
+        delete_links: Confirms the loss of the links of steps added or kept only by the revision.
+
+    Raises:
+        RuleError: 404 if absent; 409 for a stale `row_version` or when no revision is pending.
+        StepsInUse: Steps of the revision have links or comments and `delete_links` is false.
+        HTTPException: 403.
+    """
+    workflow = _locked(db, owner, actor, workflow_id, row_version)
+    version = db.get(WorkflowVersion, workflow.active_version_id) if workflow.active_version_id else None
+    if version is None:
+        raise RuleError("This workflow has no revision to discard.", 409)
+    if not delete_links:
+        used = _linked_and_absent(db, workflow, version.content)
+        if used:
+            raise StepsInUse(used, "Discard again, choosing to remove their links, to continue.")
+    versions.keep(db, workflow, actor.id, VersionEvent.DISCARDED)
+    applied = _apply(db, owner, actor, workflow, version.content, set())
+    workflow.status = WorkflowStatus.ACTIVE.value
+    workflow.active_version_id = None
+    workflow.row_version += 1
+    workflow.updated_at = datetime.now(UTC)
+    _event(
+        db, owner, actor, workflow, "revision_discarded", version_no=version.version_no,
+        steps_revived=applied.revived, steps_removed=applied.removed,
+    )
+    db.flush()
+    return workflow

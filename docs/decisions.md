@@ -11064,6 +11064,7 @@ Plan: [platform-review-2026-10-plan.md](plans/completed/platform-review-2026-10-
   | Risk | identified, assessed, ... | no draft state; acceptance needs `risk_acceptor` | No: no draft |
   | Action | an outcome status, no draft | not applicable | No: no draft |
   | Engagement | none | not applicable | No: no lifecycle |
+  | Workflow (Workflow Capture) | draft, in review, active, archived | the author's own right while approval is not required; the Workflow Approver where it is | **Applies only where approval is not required** |
 
   The button is therefore on the Persona, Stakeholder, Stakeholder-from-user and Need create forms only. Never a bypass: the create endpoints already run `require_*_manage` before the transition, and that is the same function the `/activate` endpoints run (verified in all five routers: org persona, project persona, org stakeholder, project stakeholder, project need).
 - **Not done, on purpose.** The MCP `create_*` tools take no `activate` (an assistant calls `activate_*` as a second tool); adding it would widen the tool surface and the generated skill reference for no stated need. Group membership is set after a Stakeholder is created (a separate call, already so), so "all or nothing" covers the record and its activation, not its groups.
@@ -22950,3 +22951,49 @@ Both stories fail without their fix. The three affected spec files' failing test
 - *Mail tests failed on a host run.* `mailhog` resolves only inside the Compose network, and an invitation is sent within the request. The test setup now uses the published catcher on `localhost` when the name does not resolve (Decided by: Agent); the 68 mail-sending tests pass on the host.
 - *One failure not identified.* A full run stopped early in Phase 2 showed one failure whose name was lost with its log. Every test file that run had reached passes in the run above.
 - *Rules adopted by the rebase.* The organisation workflow list uses `FilteredList` and the selected-step badge `BadgeList`; the plan gains the phase that verifies MCP tools with an AI client.
+
+## Module 16 (Workflow Capture) Phase 3: lifecycle, approval and version history (2026-12-07)
+
+**Built.** A workflow moves between Draft, In review, Active and Archived through the governance engine; approval is a setting with an organisation default and a project choice; copies of the whole workflow are kept and can be restored; an active workflow under revision still serves its last active version. `workflows.active_version_id`, `workflow_versions` and `workflow_approval_settings` were added to the unreleased migration 0220, so a local database already at 0220 is reset.
+
+**Answers to questions (Decided by: User).**
+
+- **Self-approval follows the platform rule.** The creator may approve (marked Self-approved) unless approval separation is turned on. This replaces the plan's "the author cannot approve their own workflow".
+- **Setting.** An organisation default with an optional lock ("projects cannot change this"); a nested project follows its nearest parent's choice; with nothing chosen, approval is not required.
+- **What a reader sees during a revision.** By role: authors and approvers see the draft, other readers the active version; anyone in the owning project or organisation can switch. A project reading an organisation workflow gets only the active version.
+- **An edit while In review** is accepted and returns the workflow to Draft.
+
+**Design decisions (Decided by: Agent).**
+
+- An approval policy that names the only people who may approve a workflow makes approval required whatever the setting says, so switching the setting off does not bypass the policy.
+- The path has no optional state. Content is title, purpose, description, perspective, diagrams, lanes, steps and connections; changing the owner, tags, links, places, comments or attachments does not reopen an active workflow.
+- A copy is kept at each requested move (not at the one that starts a revision, whose content is the activation copy), on Save version, before a restore and on discard.
+- The person returning a submission they did not make gives a comment.
+- Writes lock the workflow, then the diagram, then the step.
+- Restoring needs the right to change both workflows and steps. A step the version lacks that has links or comments is kept or deleted as the caller chooses; the refusal is structured (`code`, `message`, `steps`), and the same shape answers a delete refused for that reason. Discard offers deletion only. A deleted step is revived or recreated with its code and creation time.
+- A workflow that is serving a version cannot be deleted; it is archived.
+- The record header's status badge is replaced by the lifecycle track; the Versions card is the module's own table.
+- Lists, search, link labels and record-list files read the live rows; the served copy is used by the record page and step reads. Callers (Phase 9) and reports (Phase 11) read the served copy when they are built. Nothing here is restricted from an organisation member, who may switch to the draft.
+- Save and activate is accepted by the create endpoint; the button arrives with the create form (Phase 4).
+- **Bundles.** A project or organisation import keeps a workflow's status and served version under the platform's imported-approval rule; where an organisation does not accept imported approval state, workflows arrive as drafts. Imported version content is read as untrusted input. The demonstration and template paths that keep history also keep comments, step creators and the archived state.
+- **Write ceilings rose** (create 56, edit 50 for a workflow), because the response now resolves the setting and the moves offered. The version list is held flat by its own test. No `write_steps` performance scenario: transitions and restores are not repeated in bulk.
+- Core gained two public functions for any module: `approval_separation.forget_approval_mark` and `markdown_images.carried_pictures` (a restored text shows the alternative text of a picture the record no longer holds).
+- Nested projects: the approval setting inherits as above. Time: past instants in UTC only. Users and groups: approval is held through roles and approval policies, which accept groups.
+
+**Security review (identify, verify, remediate; access control, approval, audit, tenant isolation, bundle import).**
+
+- *Identify:* new transition, version, restore, discard and setting routes; ways round the approval gate (create with activate, switching the setting off, import, template copy); approval of content changed after submission; another owner's versions; untrusted version content in a bundle.
+- *Verify:* tests in `app/modules/workflow_capture/tests/test_workflow_capture_lifecycle.py` and `test_workflow_capture_bundles.py` show that only those who manage the project or an organisation administrator change the setting; activation is refused to an author where approval is required, including through create; approval separation applies; an edit during review withdraws the submission and a stale `row_version` is refused; versions and restore need the right to change the workflow; a project cannot read the draft of an organisation workflow's revision; hand-edited bundle versions are truncated and their unknown values replaced; imported approval state follows the organisation's setting. The approval gate is covered by `tests/test_approval_separation.py`.
+- *Remediate:* none outstanding. Audit events carry states, ids and version numbers, never content or comments.
+- The access control and risk assessment policies are updated.
+
+**Documentation website.** The lifecycles and export and import pages describe the feature; the module's own pages are Phase 13.
+
+**Defects found by the full backend run and fixed.** These date from the registration of the module's records; no full run had completed since.
+
+- *"Addresses" was widened for other modules.* Seeds sharing a name merge their source and target lists separately, so the module's further targets let a Decision or an enhancement request address a Requirement or a Stakeholder Need. Workflows and steps now share the type for Pain Points and Risks only; Requirements are linked with "Implements" and "Changes", other records with "Related to" (**Decided by: User**, 2026-12-08, over a separate workflow link type and over storing allowed source and target pairs). `docs/modules.md` states the merge rule.
+- *An existing organisation's "Addresses" refused workflows*, because seeds only create missing types. Migration 0220 adds the two sources to a restricted type of that name, including one an administrator has narrowed, as migration 0074 did for Risks (Decided by: Agent).
+- *Activity wording was missing* for the module's history actions. Core gained `TierAModuleDefinition.activityActionLabels`, so a module words its own actions without editing the core map (Decided by: Agent).
+- The creatable-types fixture, the reviewed list of direct link readers (the module only removes a deleted step's links or asks whether it has any, and names no far record) and the approval-gate coverage test now include the module.
+
+**Verification.** The full backend suite gave 11,511 passed, 23 skipped and 10 failed; the ten are the defects above, and every file holding one passes after the fixes, as do the module, link type, schema, registry-wide scaling, write ceiling, dataset and template tests. `mypy`, `ruff` and the repository check scripts report nothing. Frontend: type-check, lint, production build and 6,348 Storybook and unit tests pass. Browser: the 8 Workflow Capture tests pass against a freshly migrated and seeded stack, and both seed scripts run. The other browser specifications and the pipeline jobs run in the local CI phase. The five SSO specifications fail when Keycloak and the MCP server are not running and pass with both.

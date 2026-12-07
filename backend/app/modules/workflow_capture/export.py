@@ -5,12 +5,15 @@ Contributes workflows to the project and organisation bundles through `ModulePro
 `ModuleOrgBundleHooks`.
 
 Responsibilities:
-- Export each workflow with its owner, diagrams, lanes, steps, flows, attachments, tags, places, external references and
-  comments; the project bundle also carries the links among these records and requirements.
-- Import them with new codes, and give a template's copy fresh drafts without comments.
+- Export each workflow with its owner, diagrams, lanes, steps, flows, versions, attachments, tags, places, external
+  references and comments; the project bundle also carries the links among these records and requirements.
+- Carry the approval setting: the project's own choice, and the organisation's default and lock.
+- Import them with new codes, and give a template's copy fresh drafts without comments or versions.
 
 Design decisions:
-- Deleted steps do not travel.
+- Deleted steps travel only inside versions.
+- A workflow's state travels with it. Where the organisation does not keep imported approval state, every workflow
+  arrives as a draft with no version served.
 - Cross-references travel as bundle-local refs; codes are information only. A "derived from" source outside the bundle is
   re-resolved to the organisation's workflow of the same title when exactly one exists, and otherwise left empty with a
   warning. A source in another project travels with no title or code: the person exporting may not be able to open it.
@@ -18,13 +21,12 @@ Design decisions:
   step or flow end that does not resolve is dropped. Long text is checked by the Markdown write hook.
 - Organisation workflows travel in `export_files` and `import_records`, because their records carry attachments.
 
-Dependencies: this module's models; core `services.bundle_common`, `bundle_links`, `bundle_comments`, `tags`,
+Dependencies: this module's models, `approval` and `export_versions`; core `services.bundle_common`, `bundle_links`, `bundle_comments`, `tags`,
 `placements`, `external_references`, `principals`, `sequences`, `template_reset`.
 """
 
 from __future__ import annotations
 
-import enum
 import uuid
 from collections.abc import Sequence
 from datetime import datetime
@@ -37,6 +39,7 @@ from app.models.file import FileAsset
 from app.models.organization import Organization
 from app.models.project import Project
 from app.models.user import User
+from app.modules.workflow_capture import approval
 from app.modules.workflow_capture._shared import RecordOwner
 from app.modules.workflow_capture.constants import (
     NAME_MAX,
@@ -46,6 +49,15 @@ from app.modules.workflow_capture.constants import (
     WORKFLOW_CODE_PREFIX,
 )
 from app.modules.workflow_capture.enums import DiagramKind, FlowKind, LaneKind, Perspective, StepType, WorkflowStatus
+from app.modules.workflow_capture.export_versions import (
+    ImportedRecords,
+    export_versions,
+    import_versions,
+    reset_versions,
+)
+from app.modules.workflow_capture.export_versions import bundle_name as _name
+from app.modules.workflow_capture.export_versions import bundle_position as _position
+from app.modules.workflow_capture.export_versions import bundle_value as _value
 from app.modules.workflow_capture.models import (
     Workflow,
     WorkflowDiagram,
@@ -68,11 +80,13 @@ from app.services.placements import prime_record_placements, record_placements, 
 from app.services.principals import principal_columns_from_bundle, principal_to_bundle
 from app.services.sequences import generate_unique_code
 from app.services.tags import prime_record_tag_names, record_tag_names, restore_record_tags
-from app.services.template_reset import fresh_drafts
+from app.services.template_reset import fresh_drafts, keeping_history, keeps_history
 
 PROJECT_KEY = "workflows"
 LINKS_KEY = "workflow_links"
 ORG_KEY = "org_workflows"
+APPROVAL_KEY = "workflow_approval"
+ORG_APPROVAL_KEY = "org_workflow_approval"
 
 _Child = TypeVar("_Child", WorkflowDiagram, WorkflowLane, WorkflowStep, WorkflowFlow)
 
@@ -168,7 +182,7 @@ def _export_workflows(
 
     def diagram_entry(diagram: WorkflowDiagram) -> dict[str, Any]:
         return {
-            "name": diagram.name, "kind": diagram.kind, "position": diagram.position, "is_primary": diagram.is_primary,
+            "ref": str(diagram.id), "name": diagram.name, "kind": diagram.kind, "position": diagram.position, "is_primary": diagram.is_primary,
             "lanes": [
                 {"ref": lane_refs[lane.id], "name": lane.name, "kind": lane.kind, "position": lane.position}
                 for lane in lanes_by.get(diagram.id, [])
@@ -184,6 +198,7 @@ def _export_workflows(
             ],
         }
 
+    history = export_versions(db, workflows, refs=refs, step_refs=step_refs, lane_refs=lane_refs)
     entries = [
         {
             "ref": w.unique_code, "title": w.title, "purpose": w.purpose, "description": w.description,
@@ -191,26 +206,11 @@ def _export_workflows(
             "derived_from": source(w), "owner": principal_to_bundle(db, w.owner_type, w.owner_id),
             **common(w, WORKFLOW_ARTEFACT_TYPE), **comments.get(w.id, {}),
             "attachments": export_file_links(db, WorkflowFile, "workflow_id", w.id, assets),
-            "diagrams": [diagram_entry(d) for d in diagrams_by.get(w.id, [])],
+            "diagrams": [diagram_entry(d) for d in diagrams_by.get(w.id, [])], **history[w.id],
         }
         for w in workflows
     ]
     return entries, refs, step_refs
-
-
-def _name(value: Any, default: str) -> str:
-    """A name from a bundle: trimmed and cut to the column, `default` when blank."""
-    return (str(value or "").strip() or default)[:NAME_MAX]
-
-
-def _value(enum_class: type[enum.Enum], value: Any, default: str) -> str:
-    """An enum value from a bundle, `default` when it is not one."""
-    return value if value in {member.value for member in enum_class} else default
-
-
-def _position(value: Any) -> int:
-    """A non-negative position from a bundle."""
-    return value if isinstance(value, int) and value >= 0 else 0
 
 
 class _Importer:
@@ -226,8 +226,10 @@ class _Importer:
         self.warnings = warnings
         self.files = file_bytes_by_ref
         self.current_user = current_user
-        self.workflow_ids: dict[str, uuid.UUID] = {}
+        self.records = ImportedRecords()
+        self.workflow_ids = self.records.workflows
         self.step_ids: dict[str, uuid.UUID] = {}
+        self.imported: list[tuple[Workflow, dict[str, Any]]] = []
 
     def _creator(self, entry: dict[str, Any], context: str) -> uuid.UUID:
         found = self.users.resolve(entry.get("created_by_email"), required=True, context=f"{context} creator")
@@ -276,6 +278,7 @@ class _Importer:
         self.db.add(workflow)
         self.db.flush()
         self.workflow_ids[str(entry.get("ref"))] = workflow.id
+        self.imported.append((workflow, entry))
         import_file_links(
             self.db, organization_id=owner.organization_id, file_model=WorkflowFile, fk="workflow_id",
             record_id=workflow.id, entries=entry.get("attachments") or [], file_bytes_by_ref=self.files,
@@ -304,6 +307,7 @@ class _Importer:
         )
         self.db.add(diagram)
         self.db.flush()
+        self.records.diagrams[str(entry.get("ref"))] = diagram.id
         lanes: dict[str, uuid.UUID] = {}
         for lane_entry in entry.get("lanes") or []:
             lane = WorkflowLane(
@@ -314,6 +318,7 @@ class _Importer:
             self.db.add(lane)
             self.db.flush()
             lanes[str(lane_entry.get("ref"))] = lane.id
+        self.records.lanes.update(lanes)
         own_steps: dict[str, uuid.UUID] = {}
         for step_entry in entry.get("steps") or []:
             step_context = f"Step {step_entry.get('ref')}"
@@ -329,6 +334,7 @@ class _Importer:
             self.db.add(step)
             self.db.flush()
             own_steps[str(step_entry.get("ref"))] = step.id
+            self.records.steps[str(step_entry.get("ref"))] = (step.id, step.unique_code)
             self._extras(STEP_ARTEFACT_TYPE, step.id, step_entry, creator_id, step_context)
         self.step_ids.update(own_steps)
         for flow_entry in entry.get("flows") or []:
@@ -343,6 +349,13 @@ class _Importer:
                 label=str(flow_entry.get("label") or "")[:NAME_MAX],
             ))
         self.db.flush()
+
+    def versions(self) -> None:
+        """Recreates each imported workflow's versions, once every record of the bundle exists."""
+        for workflow, entry in self.imported:
+            import_versions(
+                self.db, workflow, entry, self.records, self.users, f"Workflow {entry.get('ref')}", self.current_user,
+            )
 
     def sources(self, entries: Sequence[dict[str, Any]]) -> None:
         """Sets each imported workflow's "derived from", once every workflow of the bundle exists."""
@@ -382,14 +395,18 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
     ))
     entries, refs, step_refs = _export_workflows(db, workflows, assets, project_owned=True)
     links = export_artefact_links(db, project, {WORKFLOW_ARTEFACT_TYPE: refs, STEP_ARTEFACT_TYPE: step_refs})
-    return {PROJECT_KEY: entries, LINKS_KEY: links}, assets
+    return {
+        PROJECT_KEY: entries, LINKS_KEY: links, APPROVAL_KEY: approval.export_project_choice(db, project),
+    }, assets
 
 
 def import_project_data(
     db: Session, project: Project, data: dict[str, Any], file_bytes_by_ref: dict[str, bytes], current_user: User,
     users: UserResolver, warnings: BundleImportWarnings,
 ) -> None:
-    """`ModuleProjectBundleHooks.import_`: recreates the project's workflows, numbered afresh, and their links."""
+    """`ModuleProjectBundleHooks.import_`: restores the approval choice and recreates the project's workflows, numbered
+    afresh, with their versions and links."""
+    approval.import_project_choice(db, project, data.get(APPROVAL_KEY))
     entries = data.get(PROJECT_KEY) or []
     if not entries:
         return
@@ -397,6 +414,7 @@ def import_project_data(
     for entry in entries:
         importer.workflow(entry)
     importer.sources(entries)
+    importer.versions()
     import_artefact_links(
         db, project, data.get(LINKS_KEY) or [],
         {WORKFLOW_ARTEFACT_TYPE: importer.workflow_ids, STEP_ARTEFACT_TYPE: importer.step_ids}, current_user, users,
@@ -405,11 +423,23 @@ def import_project_data(
     db.flush()
 
 
-def reset_for_template(data: dict[str, Any]) -> None:
-    """`ModuleProjectBundleHooks.template_reset`: starter workflows become fresh drafts without comments; archived ones
-    are left out."""
-    entries = data.get(PROJECT_KEY) or []
+def _to_drafts(entries: list[dict[str, Any]]) -> None:
+    """Returns workflow entries to drafts with nothing approved, as `fresh_drafts` does."""
     fresh_drafts(entries, status=WorkflowStatus.DRAFT.value)
+    for entry in entries:
+        # Archiving is not an approval, so a reset that keeps history keeps it.
+        if entry.get("is_archived"):
+            entry["status"] = WorkflowStatus.ARCHIVED.value
+        reset_versions(entry, keep_history=keeps_history())
+
+
+def reset_for_template(data: dict[str, Any]) -> None:
+    """`ModuleProjectBundleHooks.template_reset`: starter workflows become fresh drafts without comments or versions;
+    archived ones are left out."""
+    entries = data.get(PROJECT_KEY) or []
+    _to_drafts(entries)
+    if keeps_history():
+        return
     strip_comments(entries)
     steps = [step for entry in entries for diagram in entry.get("diagrams", []) for step in diagram.get("steps", [])]
     strip_comments(steps)
@@ -421,9 +451,9 @@ def reset_for_template(data: dict[str, Any]) -> None:
 
 
 def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
-    """`ModuleOrgBundleHooks.export`: nothing here; the organisation's workflows carry files, so `export_org_files`
-    writes them."""
-    return {}
+    """`ModuleOrgBundleHooks.export`: the approval default. The organisation's workflows carry files, so
+    `export_org_files` writes them."""
+    return {ORG_APPROVAL_KEY: approval.export_organization_default(db, org)}
 
 
 def export_org_files(db: Session, org: Organization, assets: dict[uuid.UUID, FileAsset]) -> dict[str, Any]:
@@ -439,7 +469,8 @@ def import_org_data(
     db: Session, org: Organization, data: dict[str, Any], users: UserResolver, warnings: BundleImportWarnings,
     resolutions: dict[str, str] | None,
 ) -> None:
-    """`ModuleOrgBundleHooks.import_`: nothing here; see `import_org_records`."""
+    """`ModuleOrgBundleHooks.import_`: the approval default; for the workflows see `import_org_records`."""
+    approval.import_organization_default(db, org, data.get(ORG_APPROVAL_KEY))
 
 
 def import_org_records(
@@ -457,7 +488,12 @@ def import_org_records(
         entries.append(entry)
     if not entries:
         return
+    if not org.allow_imported_approval_state:
+        with keeping_history():
+            _to_drafts(entries)
+        warnings.add("This organisation does not keep imported approval state: imported workflows are drafts.")
     importer = _Importer(db, RecordOwner.of_organization(org), users, warnings, file_bytes_by_ref, current_user)
     for entry in entries:
         importer.workflow(entry)
     importer.sources(entries)
+    importer.versions()

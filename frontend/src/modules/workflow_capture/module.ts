@@ -9,9 +9,10 @@
  * - `globalRoutes`: the organisation's workflow and step addresses, which no single project's modules could gate.
  * - `artefactPaths` / `orgArtefactPaths` / `artefactListPaths`: where links and search results open.
  * - `orgResourceSections`: the organisation's own workflows.
+ * - `projectAdminSections` / `orgAdminSections`: whether workflows need approval.
  *
- * There is no `entityAccentColor` (no list mixes these records with another kind), `linkedRecordCreators` (neither type
- * is created from the Links panel) or settings section.
+ * There is no `entityAccentColor` (no list mixes these records with another kind) or `linkedRecordCreators` (neither type
+ * is created from the Links panel).
  */
 import { createElement } from "react";
 
@@ -20,6 +21,8 @@ import type { TierAModuleDefinition } from "../types";
 import { ORG_WORKFLOWS_SECTION_KEY } from "./sections";
 import { WORKFLOW_STATUS_LABEL } from "./types";
 
+const OrgWorkflowApprovalPanel = lazyComponent(() => import("./WorkflowApprovalPanel"), "OrgWorkflowApprovalPanel");
+const ProjectWorkflowApprovalPanel = lazyComponent(() => import("./WorkflowApprovalPanel"), "ProjectWorkflowApprovalPanel");
 const OrgWorkflowsPanel = lazyComponent(() => import("./OrgWorkflowsPanel"), "OrgWorkflowsPanel");
 const ProjectWorkflowsPage = lazyComponent(() => import("./ProjectWorkflowsPage"), "ProjectWorkflowsPage");
 const StepRedirect = lazyComponent(() => import("./StepRedirect"), "StepRedirect");
@@ -30,6 +33,22 @@ const orgBase = (organizationId: string) => `/orgs/${organizationId}/modules/wor
 
 export const moduleDefinition: TierAModuleDefinition = {
   key: "workflow_capture",
+  activityActionLabels: {
+    diagram_added: "added a diagram",
+    diagram_updated: "updated a diagram",
+    diagram_deleted: "deleted a diagram",
+    lane_added: "added a lane",
+    lane_updated: "updated a lane",
+    lane_deleted: "deleted a lane",
+    flow_added: "added a connection",
+    flow_updated: "updated a connection",
+    flow_deleted: "deleted a connection",
+    reopened: "started a revision",
+    returned_to_draft: "returned to draft",
+    reinstated: "reinstated",
+    revision_discarded: "discarded a revision",
+    version_restored: "restored a version",
+  },
   artefactPaths: {
     workflow: (projectId, id) => `${projectBase(projectId)}/${id}`,
     workflow_step: (projectId, id) => `${projectBase(projectId)}/steps/${id}`,
@@ -52,6 +71,21 @@ export const moduleDefinition: TierAModuleDefinition = {
   globalRoutes: [
     { path: "/orgs/:organizationId/modules/workflow_capture/workflows/:workflowId", element: createElement(WorkflowDetailPage) },
     { path: "/orgs/:organizationId/modules/workflow_capture/steps/:stepId", element: createElement(StepRedirect) },
+  ],
+  orgAdminSections: [
+    {
+      key: "workflow-capture-approval",
+      label: "Workflow Approval",
+      render: ({ orgId }) => createElement(OrgWorkflowApprovalPanel, { orgId }),
+    },
+  ],
+  projectAdminSections: [
+    {
+      key: "workflow-capture-approval",
+      label: "Workflow Approval",
+      subComponent: "workflow",
+      render: ({ projectId }) => createElement(ProjectWorkflowApprovalPanel, { projectId }),
+    },
   ],
   orgResourceSections: [
     {

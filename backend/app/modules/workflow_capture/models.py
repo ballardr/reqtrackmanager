@@ -10,12 +10,15 @@ The module's tables:
 - `WorkflowLane` — a pool or lane of a diagram.
 - `WorkflowFlow` — a directed connection between two steps of one diagram.
 - `WorkflowFile` — a file attached to a workflow.
+- `WorkflowVersion` — an immutable copy of a workflow with its diagrams, taken at each lifecycle move or on request.
+- `WorkflowApprovalSetting` — whether a workflow needs approval, for the organisation or one project.
 
 Design decisions:
 - A workflow and each of its steps is owned by exactly one of a project or an organisation (a CHECK). A step repeats its
   workflow's owner so its code is unique per owner and it can be found without a join.
 - A step is soft-deleted (`removed_at`), so its code is never given to another step.
 - `row_version` is an optimistic counter a save quotes; changing what a diagram holds advances the diagram's.
+- `active_version_id` is set only while an active workflow is being revised: it names the version still served.
 
 Dependencies: core `projects`, `organizations`, `users` and `file_assets`.
 """
@@ -24,12 +27,25 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Any
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.lookup_cache import RequestCached
 from app.models.base import TimestampMixin, UUIDPKMixin
 from app.models.principal import principal_check_constraint, principal_id_column, principal_type_column
 from app.modules.workflow_capture.constants import NAME_MAX
@@ -47,6 +63,7 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
         perspective: A `Perspective` value.
         derived_from_workflow_id: The workflow this one was drawn up from, or `None`.
         status: A `WorkflowStatus` value.
+        active_version_id: While an active workflow is being revised, the version still served; otherwise `None`.
         owner_type / owner_id: Optional principal (a user or a group) accountable for the workflow.
         row_version: Optimistic counter, starting at 1.
         creator_id: Who created the record.
@@ -78,6 +95,11 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
         UUID(as_uuid=True), ForeignKey("workflows.id", ondelete="SET NULL"), nullable=True, index=True
     )
     status: Mapped[str] = mapped_column(String(16), default="draft", server_default="draft")
+    active_version_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("workflow_versions.id", ondelete="SET NULL", use_alter=True, name="fk_workflows_active_version"),
+        nullable=True,
+    )
     owner_type: Mapped[str | None] = principal_type_column(nullable=True)
     owner_id: Mapped[uuid.UUID | None] = principal_id_column(nullable=True)
     row_version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
@@ -213,3 +235,59 @@ class WorkflowFile(UUIDPKMixin, Base):
     )
     linked_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class WorkflowVersion(UUIDPKMixin, Base):
+    """An immutable copy of a workflow's content.
+
+    Attributes:
+        workflow_id: The workflow.
+        version_no: Number within the workflow, from 1.
+        event: A `VersionEvent` value: what caused the copy.
+        comment: The note given with it.
+        content: The fields, diagrams, lanes, steps and connections as they stood (`versions.content_of`).
+        created_by / created_at: Who caused it, and when (UTC).
+    """
+
+    __tablename__ = "workflow_versions"
+    __table_args__ = (UniqueConstraint("workflow_id", "version_no", name="uq_workflow_versions_workflow_number"),)
+
+    workflow_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workflows.id", ondelete="CASCADE"), index=True
+    )
+    version_no: Mapped[int] = mapped_column(Integer)
+    event: Mapped[str] = mapped_column(String(24))
+    comment: Mapped[str] = mapped_column(Text, default="", server_default="")
+    content: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class WorkflowApprovalSetting(UUIDPKMixin, TimestampMixin, RequestCached, Base):
+    """Whether workflows need approval. A row exists only where someone chose.
+
+    Attributes:
+        organization_id: The owning organisation.
+        project_id: The project, or `None` for the organisation's default.
+        approval_required: The choice.
+        locked: On the organisation's row only: projects cannot choose otherwise.
+    """
+
+    __tablename__ = "workflow_approval_settings"
+    __table_args__ = (
+        Index(
+            "uq_workflow_approval_settings_org", "organization_id", unique=True,
+            postgresql_where=text("project_id IS NULL"),
+        ),
+        Index("uq_workflow_approval_settings_project", "project_id", unique=True),
+        CheckConstraint("project_id IS NULL OR NOT locked", name="ck_workflow_approval_settings_lock_is_org"),
+    )
+
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), index=True
+    )
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=True
+    )
+    approval_required: Mapped[bool] = mapped_column(Boolean)
+    locked: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")

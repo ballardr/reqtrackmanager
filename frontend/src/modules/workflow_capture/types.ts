@@ -22,6 +22,33 @@ export const WORKFLOW_STATUS_LABEL: Record<WorkflowStatus, string> = {
   draft: "Draft", in_review: "In review", active: "Active", archived: "Archived",
 };
 
+export const WORKFLOW_STATUS_DESCRIPTION: Record<WorkflowStatus, string> = {
+  draft: "Being written.",
+  in_review: "Submitted and waiting for an approver.",
+  active: "Agreed and in use. A change to it starts a draft revision.",
+  archived: "Kept for the record and no longer used.",
+};
+
+export type VersionEvent =
+  | "saved" | "submitted" | "withdrawn" | "returned" | "activated" | "archived" | "reinstated" | "before_restore"
+  | "discarded";
+
+export const VERSION_EVENT_LABEL: Record<VersionEvent, string> = {
+  saved: "Saved", submitted: "Submitted for review", withdrawn: "Withdrawn", returned: "Returned to draft",
+  activated: "Activated", archived: "Archived", reinstated: "Reinstated", before_restore: "Before a restore",
+  discarded: "Discarded revision",
+};
+
+/** Where a project's approval setting comes from. */
+export type ApprovalSource = "project" | "parent_project" | "organization" | "default" | "policy";
+
+export const APPROVAL_SOURCE_LABEL: Record<ApprovalSource, string> = {
+  project: "this project", parent_project: "the parent project", organization: "the organisation",
+  default: "the default", policy: "the approval policy",
+};
+
+export const APPROVAL_REQUIRED_LABEL = { required: "Approval required", not_required: "Approval not required" } as const;
+
 export const WORKFLOW_STATUS_TONE: Record<WorkflowStatus, "info" | "accent" | "muted"> = {
   draft: "info", in_review: "info", active: "accent", archived: "muted",
 };
@@ -67,6 +94,8 @@ export interface Workflow extends ProjectScopedRow {
   perspective: Perspective;
   derived_from: WorkflowRef | null;
   status: WorkflowStatus;
+  /** An active version is still served while a draft revision of it is being written. */
+  has_pending_revision: boolean;
   owner: Principal | null;
   diagram_count: number;
   step_count: number;
@@ -124,8 +153,54 @@ export interface Diagram {
   flows: Flow[];
 }
 
+export type RevisionView = "draft" | "active";
+
 export interface WorkflowDetail extends Workflow {
   diagrams: Diagram[];
+  approval_required: boolean;
+  /** The states the viewer may move the workflow to. */
+  allowed_next_statuses: WorkflowStatus[];
+  /** Returning the workflow to draft needs a comment: someone else submitted it. */
+  return_needs_comment: boolean;
+  revision: { active_version_no: number; showing: RevisionView } | null;
+}
+
+export interface WorkflowVersion {
+  id: string;
+  version_no: number;
+  event: VersionEvent;
+  comment: string;
+  created_by: Principal;
+  created_at: string;
+  /** The version still served while a revision is pending. */
+  is_active: boolean;
+}
+
+export interface WorkflowVersionDetail extends WorkflowVersion {
+  title: string;
+  purpose: string;
+  description: string;
+  perspective: Perspective;
+  diagrams: Diagram[];
+}
+
+export interface Capabilities {
+  manage_workflows: boolean;
+  approve_workflows: boolean;
+  approval_required: boolean;
+}
+
+export interface ProjectApprovalSettings {
+  approval_required: boolean;
+  source: ApprovalSource;
+  own_approval_required: boolean | null;
+  organization_default: boolean;
+  locked: boolean;
+}
+
+export interface OrgApprovalSettings {
+  approval_required: boolean;
+  locked: boolean;
 }
 
 /** The fields `ScopedRecordCode` reads to qualify a code owned by the organisation. */

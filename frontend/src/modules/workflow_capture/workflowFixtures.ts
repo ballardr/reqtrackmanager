@@ -7,7 +7,7 @@ import { fn } from "storybook/test";
 
 import { buildGraph } from "../../testing/artefactLinksFixtures";
 import type { WorkflowApi } from "./api";
-import type { Diagram, Step, Workflow, WorkflowDetail } from "./types";
+import type { Diagram, Step, Workflow, WorkflowDetail, WorkflowVersion, WorkflowVersionDetail } from "./types";
 
 export const PROJECT_ID = "project-1";
 export const ORG_ID = "org-1";
@@ -17,7 +17,7 @@ export function buildWorkflow(overrides: Partial<Workflow> = {}): Workflow {
   return {
     id: WORKFLOW_ID, project_id: PROJECT_ID, organization_id: null, unique_code: "WFL-001", title: "Inspect a wind turbine",
     purpose: "Record the condition of the blades.", description: "The **pilot** flies a fixed pattern.",
-    perspective: "current", derived_from: null, status: "draft",
+    perspective: "current", derived_from: null, status: "draft", has_pending_revision: false,
     owner: { type: "org_group", id: "group-1", label: "Field team", member_count: 3, exists: true },
     diagram_count: 1, step_count: 2, row_version: 1, created_at: "2026-11-01T09:00:00Z", updated_at: "2026-11-02T09:00:00Z",
     ...overrides,
@@ -48,7 +48,25 @@ export function buildDiagram(overrides: Partial<Diagram> = {}): Diagram {
 }
 
 export function buildDetail(overrides: Partial<WorkflowDetail> = {}): WorkflowDetail {
-  return { ...buildWorkflow(), diagrams: [buildDiagram()], ...overrides };
+  return {
+    ...buildWorkflow(), diagrams: [buildDiagram()], approval_required: false, allowed_next_statuses: ["active", "archived"],
+    return_needs_comment: false, revision: null, ...overrides,
+  };
+}
+
+export function buildVersion(overrides: Partial<WorkflowVersion> = {}): WorkflowVersion {
+  return {
+    id: "version-1", version_no: 1, event: "activated", comment: "First agreed version",
+    created_by: { type: "user", id: "user-1", label: "Avery Quinn", member_count: null, exists: true },
+    created_at: "2026-11-02T09:00:00Z", is_active: false, ...overrides,
+  };
+}
+
+export function buildVersionDetail(overrides: Partial<WorkflowVersionDetail> = {}): WorkflowVersionDetail {
+  return {
+    ...buildVersion(), title: "Inspect a wind turbine", purpose: "Record the condition of the blades.", description: "",
+    perspective: "current", diagrams: [buildDiagram()], ...overrides,
+  };
 }
 
 export const WORKFLOWS: Workflow[] = [
@@ -66,7 +84,13 @@ export function fakeWorkflowApi(overrides: Partial<WorkflowApi> = {}): WorkflowA
     list: fn(async () => WORKFLOWS),
     get: fn(async () => buildDetail()),
     step: fn(async () => buildStep({ id: "step-2" })),
-    capabilities: fn(async () => ({ manage_workflows: true })),
+    capabilities: fn(async () => ({ manage_workflows: true, approve_workflows: false, approval_required: false })),
+    transition: fn(async () => buildDetail()),
+    versions: fn(async () => []),
+    version: fn(async () => buildVersionDetail()),
+    saveVersion: fn(async () => buildVersionDetail()),
+    restoreVersion: fn(async () => buildDetail()),
+    discardRevision: fn(async () => buildDetail()),
     files: fn(async () => []),
     uploadFile: fn(async (_scope, _id, file: File) => ({
       id: "file-9", filename: file.name, content_type: file.type, size_bytes: file.size, uploaded_by: "user-1",

@@ -525,6 +525,23 @@ flowchart LR
 
 Read left to right: the owner holds workflows, a workflow holds diagrams and files, and a diagram holds the rest. The dotted edge is the core link system. The only core extensions the module needed are generic: `ModuleOrgBundleHooks.import_records` (organisation records that carry files) and attachment kits without module comment tables.
 
+A workflow becomes active directly or, where approval is required, through review. Each move keeps an immutable copy of the whole workflow. Editing an active workflow starts a draft revision while the copy taken at activation is still served.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Draft
+    Draft --> InReview: submit (approval required)
+    Draft --> Active: activate (no approval)
+    InReview --> Active: approve
+    InReview --> Draft: return, withdraw or edit
+    Active --> Draft: edit, serving the active copy
+    Draft --> Archived: archive
+    InReview --> Archived: archive
+    Active --> Archived: archive
+    Archived --> Draft: reinstate
+    InReview: In review
+```
+
 ```mermaid
 flowchart TB
     REC["Records: elements, ports, connections<br/>(visibility.py is the only path to another owner's element)"]

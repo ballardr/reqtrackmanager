@@ -6,13 +6,15 @@ project's and the organisation's workflows, given how the router finds the owner
 can be widened to related projects and filtered by tags and places) and are added separately.
 
 Responsibilities:
-- Declare the routes and translate `records.RuleError` to its HTTP status.
+- Declare the routes and translate `errors.RuleError` to its HTTP status.
 - Apply the list filters (`filter_workflows`, `filter_steps`) the lists and the record-table export share, so a file
   holds exactly what the page shows.
 
 RBAC: reading needs membership and the sub-component (`require_project_subcomponent_enabled` or
 `require_org_subcomponent_enabled`); every change also needs `_shared.require_author`. A project reads its
-organisation's workflows but every write finds its record through the owner in the URL, so they are read-only there.
+organisation's workflows but every write finds its record through the owner in the URL, so they are read-only there, and
+so are its versions. A move between states has its own rules (`transitions`); restoring and discarding need both manage
+permissions (`restore`).
 """
 
 from __future__ import annotations
@@ -28,7 +30,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.file import FileAsset
 from app.models.user import User
-from app.modules.workflow_capture import records
+from app.modules.workflow_capture import approval, records, restore, transitions, views
 from app.modules.workflow_capture._shared import (
     RecordOwner,
     may_author,
@@ -47,21 +49,28 @@ from app.modules.workflow_capture.constants import (
     WORKFLOW_SUBCOMPONENT_KEY,
 )
 from app.modules.workflow_capture.enums import Perspective, StepType, WorkflowStatus
+from app.modules.workflow_capture.errors import RuleError, StepsInUse
 from app.modules.workflow_capture.models import Workflow, WorkflowStep
 from app.modules.workflow_capture.schemas import (
     CapabilitiesOut,
     DiagramCreate,
     DiagramOut,
     DiagramUpdate,
+    DiscardRevisionRequest,
     FlowCreate,
     FlowOut,
     FlowUpdate,
     LaneCreate,
     LaneOut,
     LaneUpdate,
+    RestoreRequest,
     StepCreate,
     StepOut,
     StepUpdate,
+    TransitionRequest,
+    VersionDetailOut,
+    VersionOut,
+    VersionSave,
     WorkflowCreate,
     WorkflowDetailOut,
     WorkflowOut,
@@ -106,10 +115,14 @@ def organization_context(
 
 
 def as_http(call: Callable[[], _T]) -> _T:
-    """Runs `call`, answering a `records.RuleError` with the HTTP status it carries."""
+    """Runs `call`, answering an `errors.RuleError` with the HTTP status it carries. A refusal because steps have links or
+    comments also names them, so a page can ask what to do with them."""
     try:
         return call()
-    except records.RuleError as exc:
+    except StepsInUse as exc:
+        detail = {"code": "steps_in_use", "message": str(exc), "steps": [code for _, code in exc.steps]}
+        raise HTTPException(exc.status_code, detail) from exc
+    except RuleError as exc:
         raise HTTPException(exc.status_code, str(exc)) from exc
 
 
@@ -154,8 +167,11 @@ def add_record_routes(router: APIRouter, context: Callable[..., Context]) -> Non
     def step_author(db: Session, ctx: Context) -> None:
         require_author(db, ctx.user, ctx.owner, STEP_MANAGE_PERMISSION)
 
-    def detail(db: Session, ctx: Context, workflow_id: uuid.UUID) -> WorkflowDetailOut:
-        return records.workflow_detail(db, ctx.user, as_http(lambda: records.read_workflow(db, ctx.owner, workflow_id)))
+    def detail(
+        db: Session, ctx: Context, workflow_id: uuid.UUID, view: views.View | None = None,
+    ) -> WorkflowDetailOut:
+        workflow = as_http(lambda: records.read_workflow(db, ctx.owner, workflow_id))
+        return views.workflow_detail(db, ctx.user, ctx.owner, workflow, view)
 
     def diagram_out(db: Session, ctx: Context, workflow_id: uuid.UUID, diagram_id: uuid.UUID) -> DiagramOut:
         workflow = as_http(lambda: records.get_workflow(db, ctx.owner, workflow_id))
@@ -167,22 +183,34 @@ def add_record_routes(router: APIRouter, context: Callable[..., Context]) -> Non
     @router.get("/capabilities", response_model=CapabilitiesOut)
     def get_capabilities(ctx: Context = Depends(context), db: Session = Depends(get_db)):
         """What the caller may change here, for screens that show an action only to someone it will work for."""
-        return CapabilitiesOut(manage_workflows=may_author(db, ctx.user, ctx.owner, WORKFLOW_MANAGE_PERMISSION))
+        return CapabilitiesOut(
+            manage_workflows=may_author(db, ctx.user, ctx.owner, WORKFLOW_MANAGE_PERMISSION),
+            approve_workflows=approval.may_approve(db, ctx.user, ctx.owner),
+            approval_required=approval.resolve(db, ctx.owner).required,
+        )
 
     # --- Workflows ---------------------------------------------------------
 
     @router.post("/workflows", response_model=WorkflowDetailOut, status_code=status.HTTP_201_CREATED)
     def create_workflow(payload: WorkflowCreate, ctx: Context = Depends(context), db: Session = Depends(get_db)):
-        """Creates a draft workflow."""
+        """Creates a draft workflow, activated in the same request when asked and no approval is required."""
         workflow_author(db, ctx)
         workflow = as_http(lambda: records.create_workflow(db, ctx.owner, ctx.user, payload))
+        if payload.activate:
+            as_http(lambda: transitions.transition(
+                db, ctx.owner, ctx.user, workflow.id, WorkflowStatus.ACTIVE.value, row_version=workflow.row_version,
+            ))
         db.commit()
-        return records.workflow_detail(db, ctx.user, workflow)
+        return detail(db, ctx, workflow.id)
 
     @router.get("/workflows/{workflow_id}", response_model=WorkflowDetailOut)
-    def get_workflow(workflow_id: uuid.UUID, ctx: Context = Depends(context), db: Session = Depends(get_db)):
-        """One workflow with its diagrams, lanes, steps and flows."""
-        return detail(db, ctx, workflow_id)
+    def get_workflow(
+        workflow_id: uuid.UUID, view: views.View | None = None, ctx: Context = Depends(context),
+        db: Session = Depends(get_db),
+    ):
+        """One workflow with its diagrams, lanes, steps and flows. While a revision is pending, `view` chooses the
+        draft or the version still served."""
+        return detail(db, ctx, workflow_id, view)
 
     @router.put("/workflows/{workflow_id}", response_model=WorkflowDetailOut)
     def update_workflow(
@@ -202,6 +230,73 @@ def add_record_routes(router: APIRouter, context: Callable[..., Context]) -> Non
         workflow_author(db, ctx)
         as_http(lambda: records.delete_workflow(db, ctx.owner, ctx.user, workflow_id, delete_links=delete_links))
         db.commit()
+
+    # --- States and versions -----------------------------------------------
+
+    @router.post("/workflows/{workflow_id}/transition", response_model=WorkflowDetailOut)
+    def transition_workflow(
+        workflow_id: uuid.UUID, payload: TransitionRequest, ctx: Context = Depends(context),
+        db: Session = Depends(get_db),
+    ):
+        """Moves a workflow to another state. Who may make each move is decided by the move."""
+        as_http(lambda: transitions.transition(
+            db, ctx.owner, ctx.user, workflow_id, payload.to.value, row_version=payload.row_version,
+            comment=payload.comment,
+        ))
+        db.commit()
+        return detail(db, ctx, workflow_id)
+
+    @router.get("/workflows/{workflow_id}/versions", response_model=list[VersionOut])
+    def list_versions(workflow_id: uuid.UUID, ctx: Context = Depends(context), db: Session = Depends(get_db)):
+        """The kept versions of one of the owner's workflows, newest first."""
+        return views.version_rows(db, as_http(lambda: records.get_workflow(db, ctx.owner, workflow_id)))
+
+    @router.post(
+        "/workflows/{workflow_id}/versions", response_model=VersionDetailOut, status_code=status.HTTP_201_CREATED,
+    )
+    def save_version(
+        workflow_id: uuid.UUID, payload: VersionSave, ctx: Context = Depends(context), db: Session = Depends(get_db),
+    ):
+        """Keeps a version of the workflow as it stands."""
+        workflow_author(db, ctx)
+        version_id = as_http(lambda: transitions.save_version(db, ctx.owner, ctx.user, workflow_id, payload.comment))
+        db.commit()
+        workflow = as_http(lambda: records.get_workflow(db, ctx.owner, workflow_id))
+        return views.version_detail(db, workflow, version_id)
+
+    @router.get("/workflows/{workflow_id}/versions/{version_id}", response_model=VersionDetailOut)
+    def get_version(
+        workflow_id: uuid.UUID, version_id: uuid.UUID, ctx: Context = Depends(context), db: Session = Depends(get_db),
+    ):
+        """One kept version with its content."""
+        workflow = as_http(lambda: records.get_workflow(db, ctx.owner, workflow_id))
+        return as_http(lambda: views.version_detail(db, workflow, version_id))
+
+    @router.post("/workflows/{workflow_id}/versions/{version_id}/restore", response_model=WorkflowDetailOut)
+    def restore_version(
+        workflow_id: uuid.UUID, version_id: uuid.UUID, payload: RestoreRequest, ctx: Context = Depends(context),
+        db: Session = Depends(get_db),
+    ):
+        """Makes a version's content the draft. 409 while a step it lacks has links or comments and `linked_steps` is
+        not given."""
+        as_http(lambda: restore.restore_version(
+            db, ctx.owner, ctx.user, workflow_id, version_id, row_version=payload.row_version,
+            linked_steps=payload.linked_steps,
+        ))
+        db.commit()
+        return detail(db, ctx, workflow_id)
+
+    @router.post("/workflows/{workflow_id}/discard-revision", response_model=WorkflowDetailOut)
+    def discard_revision(
+        workflow_id: uuid.UUID, payload: DiscardRevisionRequest, ctx: Context = Depends(context),
+        db: Session = Depends(get_db),
+    ):
+        """Returns a workflow being revised to the version still served."""
+        as_http(lambda: restore.discard_revision(
+            db, ctx.owner, ctx.user, workflow_id, row_version=payload.row_version, delete_links=payload.delete_links,
+        ))
+        db.commit()
+        return detail(db, ctx, workflow_id)
 
     # --- Diagrams ----------------------------------------------------------
 
@@ -293,7 +388,8 @@ def add_record_routes(router: APIRouter, context: Callable[..., Context]) -> Non
     @router.get("/steps/{step_id}", response_model=StepOut)
     def get_step(step_id: uuid.UUID, ctx: Context = Depends(context), db: Session = Depends(get_db)):
         """One step."""
-        return step_out(db, as_http(lambda: records.read_step(db, ctx.owner, step_id)))
+        step = as_http(lambda: records.read_step(db, ctx.owner, step_id))
+        return as_http(lambda: views.step_view(db, ctx.owner, step))
 
     @router.put("/steps/{step_id}", response_model=StepOut)
     def update_step(step_id: uuid.UUID, payload: StepUpdate, ctx: Context = Depends(context), db: Session = Depends(get_db)):

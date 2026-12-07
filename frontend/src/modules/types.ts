@@ -328,6 +328,10 @@ export interface TierAModuleDefinition {
    * (`useEntityAccentColor(moduleKey)`), since a module contributes one entity kind. Omitted for a module with no
    * entity shown in a mixed list (falls back to neutral grey). */
   entityAccentColor?: { light: string; dark: string };
+  /** The wording of this module's own activity actions in a history ("added a diagram"), keyed by the action the server
+   * records, so no raw key reaches the Event column. Registered by `modules/registry.ts`; omitted for a module whose
+   * actions are all core ones. */
+  activityActionLabels?: Record<string, string>;
   /** Where each of this module's artefact types has its detail page, keyed by the backend's artefact-type string (e.g.
    * `"pain_point"`), so another module's relationship list can link to a record it does not own
    * (`modules/artefactPaths.ts`, the frontend counterpart of the backend's `artefact_summary_providers`). Omitted for a
