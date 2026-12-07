@@ -257,6 +257,22 @@ export const DraggingTheBodyMovesAndEscapeCancels: Story = {
   },
 };
 
+/** Escape pressed while a bar is held, before the pointer reaches another day, is not a click either. */
+export const EscapeBeforeTheDayChangesDoesNotOpenTheDates: Story = {
+  play: async ({ canvasElement, args }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Drag to change dates" }));
+    const target = bar(canvasElement, "t:c1:s1")!;
+    const start = centre(canvasElement.querySelector<HTMLElement>('[data-day="2026-11-04"]')!);
+    pointer("pointerdown", start.x, start.y, target);
+    await waitFor(() => expect(canvasElement.querySelector('.dc-bar[data-dragging="move"]')).not.toBeNull());
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await waitFor(() => expect(canvasElement.querySelector("[data-dragging]")).toBeNull());
+    pointer("pointerup", start.x, start.y, window);
+    target.click(); // the click the browser raises for that release
+    await expect(args.datesEditor.open).not.toHaveBeenCalled();
+  },
+};
+
 const shapeOf = (box: Element) => {
   const rect = (selector: string) => {
     const r = box.querySelector(selector)!.getBoundingClientRect();

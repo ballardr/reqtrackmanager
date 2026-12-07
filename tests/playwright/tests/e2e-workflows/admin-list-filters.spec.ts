@@ -62,7 +62,8 @@ test.describe("a list with no room for a side card", () => {
     expect(created.ok()).toBe(true);
     const group = await created.json();
     try {
-      await selectOrgAdminGroup(page, "Groups");
+      // The page read its groups when it loaded, so the new group needs a fresh load.
+      await page.goto(`/orgs/${orgId}/admin/groups`);
       await expectFilterLayout(page, "bar");
       await expect(page.getByPlaceholder("Search by name")).toBeVisible();
       await expect(page.getByRole("button", { name: /^Filters/ })).toHaveCount(0);

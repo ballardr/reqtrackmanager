@@ -84,3 +84,18 @@ export const DismissingWithChangesAsksFirst: Story = {
     await expect(api.put).not.toHaveBeenCalled();
   },
 };
+
+/** Escape that arrives as soon as a change is drawn, before any further task runs, still finds the dialog unsaved. */
+export const EscapeStraightAfterAChangeAsksFirst: Story = {
+  beforeEach: () => { mockServer(layout("own", [widget("a", "file_count")])); },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Edit overview default" }));
+    const dialog = await within(document.body).findByRole("dialog", { name: "Default overview" });
+    const hide = await within(dialog).findByRole("button", { name: "Hide Files" });
+    // No focus on the button: its tooltip would draw again and hide the gap the test is for.
+    hide.click();
+    await Promise.resolve(); // React draws the click in a microtask
+    document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await expect(await within(document.body).findByRole("dialog", { name: /Discard/ })).toBeInTheDocument();
+  },
+};

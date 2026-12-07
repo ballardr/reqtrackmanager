@@ -132,8 +132,8 @@ export function DeliveryCalendar({
     const escape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.stopPropagation();
-      // Releasing the button after an abandoned drag is not a click on the bar.
-      if (dragRef.current?.moved) {
+      // Releasing the button after an abandoned press is not a click on the bar, whether or not it reached another day.
+      if (dragRef.current) {
         window.addEventListener("pointerup", () => {
           suppressClick.current = true;
           setTimeout(() => { suppressClick.current = false; }, 0);
