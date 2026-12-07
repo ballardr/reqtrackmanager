@@ -1,12 +1,12 @@
 # Platform Review, December 2026: Plan
 
-**Status:** planned 2026-11-30, awaiting the User's review. Work starts in December 2026, from `main`, after the traceability branch has merged. **Delivery:** one plan, one pull request (**Decided by: User**). **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
+**Status:** complete 2026-12-08. Planned 2026-11-30; worked in December 2026. **Delivery:** one plan, one pull request (**Decided by: User**). **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
 
 Scope: diagram editing (text input, auto placement, line anchors, peeking), navigation consistency, the wording of workflow statuses, the Delivery status tables, the MCP server's defects and missing stage, phase, ordering, action and configuration tools, member handles, member role visibility, delegated group managers and group change history.
 
 ## Status / Resume Here
 
-38 / 39 phases complete.
+39 / 39 phases complete.
 
 | # | Phase | Notes | Status |
 | --- | --- | --- | --- |
@@ -48,7 +48,7 @@ Scope: diagram editing (text input, auto placement, line anchors, peeking), navi
 | R10 | Review: calendar view on the Project status page | A third view beside Table and Timeline; design questions first | [x] |
 | 21 | Website content | After the review | [x] |
 | S | Security review | | [x] |
-| C | Local CI test review | Before the pull request is created | [ ] |
+| C | Local CI test review | Before the pull request is created | [x] |
 
 ```mermaid
 flowchart LR
@@ -701,7 +701,7 @@ Possible causes, none yet verified:
 
 - **Why / risk:** a red pipeline found after the pull request.
 - **Outcome:** every job in `.github/workflows/` run locally; failures fixed; skipped jobs listed with reasons.
-- **Status:** started 2026-12-07. The User stopped the long local runs (backend suite, Storybook, images, Playwright) and let the pull request's pipeline run them; the static checks, build, scans and the first pipeline failures are fixed (`docs/decisions.md`, "Platform review December 2026, Phase C"). Closes when the pipeline is green.
+- **Status:** started 2026-12-07. The User stopped the long local runs (backend suite, Storybook, images, Playwright) and let the pull request's pipeline run them; the static checks, build, scans and the first pipeline failures are fixed (`docs/decisions.md`, "Platform review December 2026, Phase C"). The User closed the phase and the plan on 2026-12-08 (**Decided by: User**); pipeline failures that remain on the pull request are fixed as they are found.
 
 ## Standing checklist per phase
 

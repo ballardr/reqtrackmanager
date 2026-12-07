@@ -132,6 +132,13 @@ export function DeliveryCalendar({
     const escape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.stopPropagation();
+      // Releasing the button after an abandoned drag is not a click on the bar.
+      if (dragRef.current?.moved) {
+        window.addEventListener("pointerup", () => {
+          suppressClick.current = true;
+          setTimeout(() => { suppressClick.current = false; }, 0);
+        }, { once: true });
+      }
       abandon();
     };
     window.addEventListener("pointermove", move);

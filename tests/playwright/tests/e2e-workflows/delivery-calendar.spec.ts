@@ -150,6 +150,9 @@ test.describe("project status calendar view", () => {
       await page.keyboard.press("Escape");
       await page.mouse.up();
       await expect(page.locator(".dc-bar[data-dragging]")).toHaveCount(0);
+      // The pointer rests on the bar, whose details open on hover and cover the switch: leave the bar first.
+      await page.mouse.move(0, 0);
+      await expect(page.getByRole("tooltip")).toHaveCount(0);
       await page.getByRole("button", { name: "Drag to change dates" }).click();
       await bar.focus();
       await page.keyboard.press("Enter");

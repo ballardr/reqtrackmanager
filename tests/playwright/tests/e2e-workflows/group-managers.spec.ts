@@ -94,7 +94,7 @@ test.describe("Group managers", () => {
       await page.getByRole("table", { name: "Groups I manage" }).getByRole("link", { name: new RegExp(`^${directoryName}`) }).first().click();
       const panel = page.getByRole("region", { name: `${directoryName} details` });
       await expect(panel.getByText(/come from the organisation's directory/)).toBeVisible();
-      await expect(panel.getByText(residentName)).toBeVisible();
+      await expect(panel.getByText(residentName, { exact: true })).toBeVisible();
       await expect(panel.getByRole("button", { name: `Remove ${residentName}` })).toHaveCount(0);
       await expect(panel.getByPlaceholder("Type a name or email to add…")).toHaveCount(0);
       await panel.getByRole("link", { name: /Groups I manage$/ }).click();

@@ -20,6 +20,12 @@ export const FOCUSABLE_SELECTOR =
 /** The open dialogs, the last opened last; only the last is "topmost". */
 const openDialogs: RefObject<HTMLElement | null>[] = [];
 
+/**
+ * The Escape presses a dialog has already closed for. Closing re-renders between one dialog's listener and the next, so
+ * a second dialog would otherwise find itself topmost and close for the same press.
+ */
+const closedFor = new WeakSet<KeyboardEvent>();
+
 /** @param active The focused element. @returns True when nothing in the page holds the focus. */
 function focusIsLost(active: Element | null): boolean {
   return active === null || active === document.body;
@@ -47,9 +53,10 @@ export function useDialogA11y(dialogRef: RefObject<HTMLElement | null>, onClose:
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
         const dialog = dialogRef.current;
-        if (!dialog) return;
+        if (!dialog || closedFor.has(e)) return;
         const topmostWithLostFocus = focusIsLost(document.activeElement) && openDialogs[openDialogs.length - 1] === dialogRef;
         if (!dialog.contains(document.activeElement) && !topmostWithLostFocus) return;
+        closedFor.add(e);
         onClose();
         return;
       }

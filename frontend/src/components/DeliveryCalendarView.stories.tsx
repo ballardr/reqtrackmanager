@@ -235,7 +235,7 @@ export const DraggingAnEdgeChangesTheEnd: Story = {
   },
 };
 
-/** Dragging the body moves the whole range, and Escape abandons a drag without saving. */
+/** Dragging the body moves the whole range, and Escape abandons a drag without saving or opening the dates. */
 export const DraggingTheBodyMovesAndEscapeCancels: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
@@ -250,7 +250,10 @@ export const DraggingTheBodyMovesAndEscapeCancels: Story = {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     await waitFor(() => expect(canvasElement.querySelector("[data-dragging]")).toBeNull());
     pointer("pointerup", over.x, over.y, window);
+    target.click(); // the release that follows an abandoned drag is not a click on the bar
     await expect(args.datesEditor.apply).not.toHaveBeenCalled();
+    await expect(args.datesEditor.open).not.toHaveBeenCalled();
+    await expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   },
 };
 

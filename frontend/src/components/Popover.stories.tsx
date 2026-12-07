@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useRef, useState } from "react";
-import { expect, fn, userEvent, within } from "storybook/test";
+import { useEffect, useRef, useState } from "react";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
+import { Modal } from "./Modal";
 import { Popover } from "./Popover";
 
 /** `Popover` takes a live `anchorRef` to position against and has no header chrome, so every story drives it
@@ -93,6 +94,45 @@ export const ClosesOnEscapeAfterTheFocusedControlIsDisabled: Story = {
     await expect(change).toBeDisabled();
     await userEvent.keyboard("{Escape}");
     await expect(args.onClose).toHaveBeenCalledOnce();
+  },
+};
+
+/**
+ * One Escape closes only the innermost dialog. The outer dialog re-registers its key listener when its parent
+ * re-renders, so it can run after the inner one's close has restored focus into it; it must still leave the press alone.
+ */
+export const EscapeClosesOnlyTheInnermostDialog: Story = {
+  render: ({ onClose }) => {
+    function Harness() {
+      const innerAnchor = useRef<HTMLButtonElement>(null);
+      const [outerOpen, setOuterOpen] = useState(true);
+      const [innerOpen, setInnerOpen] = useState(false);
+      const [, setRenders] = useState(0);
+      useEffect(() => { setRenders((n) => n + 1); }, [innerOpen]);
+      return (
+        <div style={{ padding: "4rem" }}>
+          {outerOpen && (
+            <Modal title="Outer" onClose={() => { setOuterOpen(false); onClose(); }}>
+              <button ref={innerAnchor} type="button" onClick={() => setInnerOpen(true)}>Inner</button>
+              {innerOpen && (
+                <Popover anchorRef={innerAnchor} title="Inner" onClose={() => setInnerOpen(false)}>
+                  <button type="button">Inside</button>
+                </Popover>
+              )}
+            </Modal>
+          )}
+        </div>
+      );
+    }
+    return <Harness />;
+  },
+  play: async ({ args }) => {
+    await userEvent.click(await within(document.body).findByRole("button", { name: "Inner" }));
+    await within(document.body).findByRole("button", { name: "Inside" });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(within(document.body).queryByRole("button", { name: "Inside" })).not.toBeInTheDocument());
+    await expect(args.onClose).not.toHaveBeenCalled();
+    await expect(within(document.body).getByRole("dialog", { name: "Outer" })).toBeInTheDocument();
   },
 };
 

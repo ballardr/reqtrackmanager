@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 
 import { expect, type APIRequestContext, type Page, test } from "@playwright/test";
 
-import { deleteOrgOnCleanup, installCleanupHook, loginAs, PASSWORD, searchReportSetup, selectProjectAdminGroup, closeDialogWithoutSaving, openDesignerTextView } from "./helpers";
+import { deleteOrgOnCleanup, installCleanupHook, loginAs, PASSWORD, searchReportSetup, selectProjectAdminGroup, closeDialogWithoutSaving, openDesignerTextView, withFilters } from "./helpers";
 import { chooseReport, listReports, openReportPicker, reportPickerButton } from "./reportPicker";
 
 const API = "http://localhost:8000/api/v1";
@@ -345,11 +345,11 @@ test.describe("Report picker, folders and placements", () => {
       await expect(item(filed)).toBeVisible();
       await expect(item(plain)).toHaveCount(0);
       await search.fill(rows);
-      await page.getByLabel("Type").first().selectOption("Tables");
+      await withFilters(page, async () => { await page.getByLabel("Type", { exact: true }).selectOption("Tables"); });
       await expect(item(rows)).toBeVisible();
-      await page.getByLabel("Type").first().selectOption("Packs");
+      await withFilters(page, async () => { await page.getByLabel("Type", { exact: true }).selectOption("Packs"); });
       await expect(item(rows)).toHaveCount(0);
-      await page.getByLabel("Type").first().selectOption("Any");
+      await withFilters(page, async () => { await page.getByLabel("Type", { exact: true }).selectOption("Any"); });
       await search.fill("zzzz-nothing");
       await expect(page.getByText("Nothing matches these filters.")).toBeVisible();
       await search.fill("");

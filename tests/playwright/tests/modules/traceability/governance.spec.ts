@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { expect, test } from "@playwright/test";
 
 import {
-  installCleanupHook, loginAs, logout, PASSWORD, SERVER_ADMIN_LOGIN, selectOrgAdminGroup, selectProjectAdminGroup, selectServerManagementGroup,
+  installCleanupHook, loginAs, logout, openProjectGroupPage, PASSWORD, SERVER_ADMIN_LOGIN, selectOrgAdminGroup, selectProjectAdminGroup, selectServerManagementGroup,
 } from "../../e2e-workflows/helpers";
 import { API_BASE_URL, setUpOrg } from "../stakeholders/helpers";
 
@@ -455,8 +455,7 @@ test.describe("Required groups", () => {
       await row.getByText("By policy", { exact: true }).hover();
       await expect(page.getByRole("tooltip")).toContainText(`Required by ${profileName}.`);
       await expect(row.getByRole("button", { name: "Safety team's roles" })).toHaveCount(0);
-      await row.getByText("Safety team", { exact: true }).click();
-      const panel = page.getByRole("dialog", { name: /Safety team/ });
+      const panel = await openProjectGroupPage(page, "Safety team");
       await expect(panel.getByText("By policy", { exact: true })).toBeVisible();
       await expect(panel.getByRole("button", { name: /Delete group/ })).toHaveCount(0);
 

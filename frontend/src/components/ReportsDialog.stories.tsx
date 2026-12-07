@@ -110,3 +110,16 @@ export const OffersReportPacksForAnOrganisation: Story = {
     await expect(picker.getByRole("button", { name: /^Handover pack/ })).toBeInTheDocument();
   },
 };
+
+/** Escape after opening a folder (the clicked button is replaced, so focus is on the page) closes the picker and leaves the Reports dialog open. */
+export const EscapeClosesOnlyThePicker: Story = {
+  play: async () => {
+    const dialog = within(await screen.findByRole("dialog", { name: "Reports" }));
+    await userEvent.click(await dialog.findByRole("button", { name: "Report: Requirements report" }));
+    const picker = within(await screen.findByRole("dialog", { name: "Choose a report" }));
+    await userEvent.click(picker.getByRole("button", { name: "Expand Fixture Module" }));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Choose a report" })).not.toBeInTheDocument());
+    await expect(screen.getByRole("dialog", { name: "Reports" })).toBeInTheDocument();
+  },
+};

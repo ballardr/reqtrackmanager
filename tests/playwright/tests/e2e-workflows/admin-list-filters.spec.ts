@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { ensureExpanded, expectFilterLayout, loginAs, ORG_NAMES, PERSONAS, selectOrgAdminGroup, withFilters } from "./helpers";
+import { apiLogin, ensureExpanded, expectFilterLayout, loginAs, ORG_NAMES, PERSONAS, selectOrgAdminGroup, withFilters } from "./helpers";
 
 /**
  * Job to be done: an administrator narrows a long list (organisation Users, Groups) with the same filter layout at every
@@ -51,13 +51,25 @@ test.describe("a list with no room for a side card", () => {
     });
   });
 
-  test("a list whose only filter is the search keeps its toolbar", async ({ page }) => {
+  test("a list whose only filter is the search keeps its toolbar", async ({ page, request }) => {
     await openOrgUsers(page);
-    await selectOrgAdminGroup(page, "Groups");
-    await expectFilterLayout(page, "bar");
-    await expect(page.getByPlaceholder("Search by name")).toBeVisible();
-    await expect(page.getByRole("button", { name: /^Filters/ })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "New group" })).toBeVisible();
+    // An organisation with no group shows an empty state, not the table whose layout is checked: the test makes its own group.
+    const orgId = new URL(page.url()).pathname.split("/")[2];
+    const headers = { Authorization: `Bearer ${(await apiLogin(request, PERSONAS.orgAdminAlphaBeta.email)).access_token}` };
+    const created = await request.post(`http://localhost:8000/api/v1/orgs/${orgId}/groups`, {
+      headers, data: { name: `Toolbar group ${Date.now()}` },
+    });
+    expect(created.ok()).toBe(true);
+    const group = await created.json();
+    try {
+      await selectOrgAdminGroup(page, "Groups");
+      await expectFilterLayout(page, "bar");
+      await expect(page.getByPlaceholder("Search by name")).toBeVisible();
+      await expect(page.getByRole("button", { name: /^Filters/ })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "New group" })).toBeVisible();
+    } finally {
+      await request.delete(`http://localhost:8000/api/v1/orgs/${orgId}/groups/${group.id}`, { headers });
+    }
   });
 });
 
