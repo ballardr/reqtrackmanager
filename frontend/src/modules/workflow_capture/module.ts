@@ -4,8 +4,8 @@
  * The Workflow Capture module's frontend registration, the mirror of `backend/app/modules/workflow_capture/module.py`'s
  * `MODULE_DEFINITION`. `frontend/src/modules/registry.ts` discovers this file.
  *
- * - `routes` (project): the workflow list (the backend's navigation entry), a workflow's page and a step's address,
- *   which opens its workflow.
+ * - `routes` (project): the workflow list (the backend's navigation entry), a workflow's page, its BPMN diagrams' editor
+ *   and a step's address, which opens its workflow.
  * - `globalRoutes`: the organisation's workflow and step addresses, which no single project's modules could gate.
  * - `artefactPaths` / `orgArtefactPaths` / `artefactListPaths`: where links and search results open.
  * - `orgResourceSections`: the organisation's own workflows.
@@ -24,6 +24,7 @@ import { WORKFLOW_STATUS_LABEL } from "./types";
 const OrgWorkflowApprovalPanel = lazyComponent(() => import("./WorkflowApprovalPanel"), "OrgWorkflowApprovalPanel");
 const ProjectWorkflowApprovalPanel = lazyComponent(() => import("./WorkflowApprovalPanel"), "ProjectWorkflowApprovalPanel");
 const OrgWorkflowsPanel = lazyComponent(() => import("./OrgWorkflowsPanel"), "OrgWorkflowsPanel");
+const BpmnEditorPage = lazyComponent(() => import("./BpmnEditorPage"), "BpmnEditorPage");
 const ProjectWorkflowsPage = lazyComponent(() => import("./ProjectWorkflowsPage"), "ProjectWorkflowsPage");
 const StepRedirect = lazyComponent(() => import("./StepRedirect"), "StepRedirect");
 const WorkflowDetailPage = lazyComponent(() => import("./WorkflowDetailPage"), "WorkflowDetailPage");
@@ -38,6 +39,7 @@ export const moduleDefinition: TierAModuleDefinition = {
     diagram_added: "added a diagram",
     diagram_updated: "updated a diagram",
     diagram_deleted: "deleted a diagram",
+    diagram_drawn: "saved a diagram",
     lane_added: "added a lane",
     lane_updated: "updated a lane",
     lane_deleted: "deleted a lane",
@@ -71,10 +73,12 @@ export const moduleDefinition: TierAModuleDefinition = {
     { path: "/projects/:projectId/modules/workflow_capture", element: createElement(ProjectWorkflowsPage) },
     { path: "/projects/:projectId/modules/workflow_capture/:workflowId", element: createElement(WorkflowDetailPage) },
     { path: "/projects/:projectId/modules/workflow_capture/steps/:stepId", element: createElement(StepRedirect) },
+    { path: "/projects/:projectId/modules/workflow_capture/:workflowId/diagrams/:diagramId", element: createElement(BpmnEditorPage) },
   ],
   globalRoutes: [
     { path: "/orgs/:organizationId/modules/workflow_capture/workflows/:workflowId", element: createElement(WorkflowDetailPage) },
     { path: "/orgs/:organizationId/modules/workflow_capture/steps/:stepId", element: createElement(StepRedirect) },
+    { path: "/orgs/:organizationId/modules/workflow_capture/workflows/:workflowId/diagrams/:diagramId", element: createElement(BpmnEditorPage) },
   ],
   orgAdminSections: [
     {

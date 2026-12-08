@@ -46,6 +46,27 @@ export const StepsLanesAndConnections: Story = {
   },
 };
 
+/** A BPMN diagram links to its drawing, marks a step that is not on it and has no lanes. */
+export const OfABpmnDiagram: Story = {
+  args: {
+    diagram: buildDiagram({
+      kind: "bpmn", lanes: [], flows: [],
+      steps: [
+        buildStep({ diagram_element_id: "Task_1", lane_id: null, lane_name: null }),
+        buildStep({ id: "step-2", unique_code: "STP-002", name: "Fly the pattern", lane_id: null, lane_name: null, diagram_element_id: null }),
+      ],
+    }),
+    drawingPath: "/drawing",
+    editing: editing(),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("link", { name: "Open diagram" })).toHaveAttribute("href", "/drawing");
+    await expect(canvas.getAllByText("Not on the diagram")).toHaveLength(1);
+    await expect(canvas.queryByRole("heading", { name: /^Lanes/ })).not.toBeInTheDocument();
+  },
+};
+
 export const MarksTheSelectedStep: Story = {
   args: { highlightStepId: "step-2" },
   play: async ({ canvasElement }) => {
@@ -78,7 +99,7 @@ export const LongText: Story = {
             })),
             flows: [{
               id: "flow-1", source_step_id: "step-1", target_step_id: "step-2", flow_kind: "sequence",
-              label: long ? STRESS_TEXT.word : "Agreed",
+              label: long ? STRESS_TEXT.word : "Agreed", diagram_element_id: null,
             }],
           })}
         />

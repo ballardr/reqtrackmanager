@@ -28,6 +28,21 @@ export const WORKFLOW_HELP = {
   flowKind:
     "Sequence: the next step.\nMessage: information passed between participants.\nAssociation: a note or data object belongs to a step.\nFailure: the route taken when the first step fails.",
   flowLabel: "Words on the connection, such as the condition under which this path is taken.",
+  diagramKind:
+    "Written: an ordered outline of steps in words.\nBPMN: a process drawing in BPMN 2.0 notation, whose elements are the steps.\nThe kind is chosen when the diagram is created.",
+  bpmnAdd: "Adds a BPMN element at the next free position. An entry can also be dragged onto the drawing.",
+  bpmnSelection:
+    "The element or connection being changed. Choose it on the drawing or in the list. With the drawing focused, the arrow keys move the selected element and Delete removes it.",
+  bpmnName: "The words on the element, which are also the step's name. An event or gateway may be left unnamed; its step then takes the type's name.",
+  bpmnConnect:
+    "Draws a connection from this element to the one chosen: a sequence connection between steps, or an association with an annotation or data object.",
+  bpmnSnap: "On: an element that is moved lands on the grid.\nOff: it stays where it is dropped.\nHold Shift while dragging to reverse this once.",
+  bpmnUnplaced:
+    "Steps of this diagram that are not drawn, usually because their element was removed while they had links or comments. Place puts one back on the drawing.",
+  bpmnLinkedSteps:
+    "Keep them: the steps stay in the outline, not on the drawing, with their links and comments.\nDelete them and their links: the steps are removed and their codes are not used again.",
+  bpmnDiagramOutline:
+    "The steps of one BPMN diagram, in the same order as the outline records them. Changing a step here changes its element on the drawing.",
   revisionView:
     "Draft revision: the content being written.\nActive version: the content that is still in use.",
   approvalProject:

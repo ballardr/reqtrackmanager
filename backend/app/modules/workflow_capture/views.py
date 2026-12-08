@@ -6,6 +6,7 @@ What a reader is shown of a workflow: its state and content, and its kept versio
 Responsibilities:
 - `workflow_detail`: the live content, or the version still served while an active workflow is being revised.
 - `step_view`: one step, from the same content.
+- `drawing_view`: one BPMN diagram with its document, from the same content.
 - `version_rows` and `version_detail`: the kept copies.
 
 Design decisions:
@@ -15,7 +16,7 @@ Design decisions:
 - The record's state, code, owner and tags are always the live ones: only content differs between the two views.
 - Lists, search and link labels read the live rows.
 
-Dependencies: `records`, `versions`, `transitions`, `approval`; core `services.principals`.
+Dependencies: `records`, `versions`, `transitions`, `approval`, `bpmn_write`; core `services.principals`.
 """
 
 from __future__ import annotations
@@ -24,17 +25,19 @@ import uuid
 from typing import Literal
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, undefer
 
 from app.models.principal import PrincipalType
 from app.models.user import User
-from app.modules.workflow_capture import approval, records, transitions, versions
+from app.modules.workflow_capture import approval, bpmn_write, records, transitions, versions
 from app.modules.workflow_capture._shared import RecordOwner, may_author
 from app.modules.workflow_capture.constants import WORKFLOW_MANAGE_PERMISSION
+from app.modules.workflow_capture.enums import DiagramKind
 from app.modules.workflow_capture.errors import RuleError
 from app.modules.workflow_capture.models import Workflow, WorkflowDiagram, WorkflowStep, WorkflowVersion
 from app.modules.workflow_capture.schemas import (
     DiagramOut,
+    DrawingOut,
     RevisionOut,
     StepOut,
     VersionDetailOut,
@@ -57,6 +60,46 @@ def _owns(owner: RecordOwner, record: Workflow) -> bool:
 def _served(db: Session, workflow: Workflow) -> WorkflowVersion | None:
     """The version still served while a revision is pending, or `None`."""
     return db.get(WorkflowVersion, workflow.active_version_id) if workflow.active_version_id else None
+
+
+def _showing(
+    db: Session, user: User, owner: RecordOwner, workflow: Workflow, served: WorkflowVersion, view: View | None,
+) -> View:
+    """Which content a reader is shown while `served` is still served."""
+    if not _owns(owner, workflow):
+        return "active"
+    if view is not None:
+        return view
+    involved = may_author(db, user, owner, WORKFLOW_MANAGE_PERMISSION) or approval.may_approve(db, user, owner)
+    return "draft" if involved else "active"
+
+
+def drawing_view(
+    db: Session, user: User, owner: RecordOwner, workflow: Workflow, diagram_id: uuid.UUID, view: View | None = None,
+) -> DrawingOut:
+    """One BPMN diagram with its document, from the content `workflow_detail` shows the same reader.
+
+    Raises:
+        RuleError: 404 for a diagram that content does not hold; 400 for a diagram of another kind.
+    """
+    served = _served(db, workflow)
+    if served is not None and _showing(db, user, owner, workflow, served, view) == "active":
+        shaped = next((d for d in versions.shape(workflow, served) if d.id == diagram_id), None)
+        document = next(
+            (d["diagram_xml"] for d in served.content["diagrams"] if d["id"] == str(diagram_id)), None,
+        )
+    else:
+        row = db.scalar(
+            select(WorkflowDiagram).options(undefer(WorkflowDiagram.diagram_xml))
+            .where(WorkflowDiagram.id == diagram_id, WorkflowDiagram.workflow_id == workflow.id)
+        )
+        shaped = next((d for d in records.diagram_outs(db, workflow) if d.id == diagram_id), None) if row else None
+        document = row.diagram_xml if row else None
+    if shaped is None:
+        raise RuleError("Diagram not found.", 404)
+    if shaped.kind != DiagramKind.BPMN.value:
+        raise RuleError("Only a BPMN diagram has a drawing.", 400)
+    return DrawingOut(diagram=shaped, xml=document or bpmn_write.empty_document())
 
 
 def workflow_detail(
@@ -86,8 +129,7 @@ def workflow_detail(
     if served is not None:
         showing: View = "active"
         if own:
-            involved = may_author(db, user, owner, WORKFLOW_MANAGE_PERMISSION) or approval.may_approve(db, user, owner)
-            showing = view or ("draft" if involved else "active")
+            showing = _showing(db, user, owner, workflow, served, view)
             revision = RevisionOut(active_version_no=served.version_no, showing=showing)
         if showing == "active":
             content = served.content

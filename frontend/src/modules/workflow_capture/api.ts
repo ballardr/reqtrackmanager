@@ -10,7 +10,7 @@ import { appendScopeParam, type ScopeListFilters } from "../../api/projectScope"
 import { appendTagParams, type TagListFilters } from "../../api/tags";
 import type { FileAsset } from "../../api/types";
 import type {
-  Capabilities, Diagram, Flow, FlowValues, Lane, LaneValues, OrgApprovalSettings, Perspective, ProjectApprovalSettings,
+  Capabilities, Diagram, DiagramKind, Drawing, DrawingSave, Flow, FlowValues, Lane, LaneValues, OrgApprovalSettings, Perspective, ProjectApprovalSettings,
   RevisionView, Step, StepValues, Workflow, WorkflowDetail, WorkflowStatus, WorkflowValues, WorkflowVersion,
   WorkflowVersionDetail,
 } from "./types";
@@ -58,10 +58,14 @@ export const workflowApi = {
   remove(scope: WorkflowScope, workflowId: string, deleteLinks = false) {
     return api.delete<void>(`${base(scope)}/workflows/${workflowId}${deleteLinks ? "?delete_links=true" : ""}`);
   },
-  addDiagram(scope: WorkflowScope, workflowId: string, name: string, isPrimary = false) {
-    return api.post<Diagram>(`${base(scope)}/workflows/${workflowId}/diagrams`, {
-      name, kind: "written", is_primary: isPrimary,
-    });
+  addDiagram(scope: WorkflowScope, workflowId: string, name: string, isPrimary = false, kind: DiagramKind = "written") {
+    return api.post<Diagram>(`${base(scope)}/workflows/${workflowId}/diagrams`, { name, kind, is_primary: isPrimary });
+  },
+  drawing(scope: WorkflowScope, workflowId: string, diagramId: string, view?: RevisionView) {
+    return api.get<Drawing>(`${diagramPath(scope, workflowId, diagramId)}/bpmn${view ? `?view=${view}` : ""}`);
+  },
+  saveDrawing(scope: WorkflowScope, workflowId: string, diagramId: string, values: DrawingSave) {
+    return api.put<Drawing>(`${diagramPath(scope, workflowId, diagramId)}/bpmn`, values);
   },
   updateDiagram(
     scope: WorkflowScope, workflowId: string, diagramId: string, rowVersion: number,

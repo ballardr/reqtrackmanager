@@ -18,11 +18,12 @@ Design decisions:
   re-resolved to the organisation's workflow of the same title when exactly one exists, and otherwise left empty with a
   warning. A source in another project travels with no title or code: the person exporting may not be able to open it.
 - A bundle is untrusted input: names are truncated to their column, an unknown enum value takes the default, and a lane,
-  step or flow end that does not resolve is dropped. Long text is checked by the Markdown write hook.
+  step or flow end that does not resolve is dropped. Long text is checked by the Markdown write hook. A BPMN document is
+  parsed as untrusted and made to agree with the steps and flows that arrive with it.
 - Organisation workflows travel in `export_files` and `import_records`, because their records carry attachments.
 
-Dependencies: this module's models, `approval` and `export_versions`; core `services.bundle_common`, `bundle_links`, `bundle_comments`, `tags`,
-`placements`, `external_references`, `principals`, `sequences`, `template_reset`.
+Dependencies: this module's models, `approval`, `bpmn_write` and `export_versions`; core `services.bundle_common`, `bundle_links`,
+`bundle_comments`, `tags`, `placements`, `external_references`, `principals`, `sequences`, `template_reset`.
 """
 
 from __future__ import annotations
@@ -33,7 +34,7 @@ from datetime import datetime
 from typing import Any, TypeVar
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, undefer
 
 from app.models.file import FileAsset
 from app.models.organization import Organization
@@ -41,6 +42,8 @@ from app.models.project import Project
 from app.models.user import User
 from app.modules.workflow_capture import approval
 from app.modules.workflow_capture._shared import RecordOwner
+from app.modules.workflow_capture.bpmn_write import CarriedFlow, CarriedStep, carried_drawing
+from app.modules.workflow_capture.bpmn_xml import TAG_BY_TYPE
 from app.modules.workflow_capture.constants import (
     NAME_MAX,
     STEP_ARTEFACT_TYPE,
@@ -55,6 +58,8 @@ from app.modules.workflow_capture.export_versions import (
     import_versions,
     reset_versions,
 )
+from app.modules.workflow_capture.export_versions import bundle_document as _document
+from app.modules.workflow_capture.export_versions import bundle_element_id as _element_id
 from app.modules.workflow_capture.export_versions import bundle_name as _name
 from app.modules.workflow_capture.export_versions import bundle_position as _position
 from app.modules.workflow_capture.export_versions import bundle_value as _value
@@ -117,7 +122,8 @@ def _export_workflows(
     if not ids:
         return [], {}, {}
     diagrams = list(db.scalars(
-        select(WorkflowDiagram).where(WorkflowDiagram.workflow_id.in_(ids))
+        select(WorkflowDiagram).options(undefer(WorkflowDiagram.diagram_xml))
+        .where(WorkflowDiagram.workflow_id.in_(ids))
         .order_by(WorkflowDiagram.position, WorkflowDiagram.created_at, WorkflowDiagram.id)
     ))
     diagram_ids = [d.id for d in diagrams]
@@ -177,12 +183,14 @@ def _export_workflows(
         return {
             "ref": step.unique_code, "name": step.name, "description": step.description, "step_type": step.step_type,
             "position": step.position, "lane_ref": lane_refs.get(step.lane_id) if step.lane_id else None,
+            "element_id": step.diagram_element_id,
             **common(step, STEP_ARTEFACT_TYPE), **step_comments.get(step.id, {}),
         }
 
     def diagram_entry(diagram: WorkflowDiagram) -> dict[str, Any]:
         return {
-            "ref": str(diagram.id), "name": diagram.name, "kind": diagram.kind, "position": diagram.position, "is_primary": diagram.is_primary,
+            "ref": str(diagram.id), "name": diagram.name, "kind": diagram.kind, "position": diagram.position,
+            "is_primary": diagram.is_primary, "diagram_xml": diagram.diagram_xml,
             "lanes": [
                 {"ref": lane_refs[lane.id], "name": lane.name, "kind": lane.kind, "position": lane.position}
                 for lane in lanes_by.get(diagram.id, [])
@@ -191,7 +199,7 @@ def _export_workflows(
             "flows": [
                 {
                     "source": step_refs[f.source_step_id], "target": step_refs[f.target_step_id], "flow_kind": f.flow_kind,
-                    "label": f.label,
+                    "label": f.label, "element_id": f.diagram_element_id,
                 }
                 for f in flows_by.get(diagram.id, [])
                 if f.source_step_id in step_refs and f.target_step_id in step_refs
@@ -300,7 +308,7 @@ class _Importer:
     def _diagram(
         self, workflow: Workflow, entry: dict[str, Any], name: str, is_primary: bool, context: str,
     ) -> None:
-        """Creates one diagram with its lanes, steps and flows."""
+        """Creates one diagram with its lanes, steps, flows and, for a BPMN diagram, its drawing."""
         diagram = WorkflowDiagram(
             workflow_id=workflow.id, name=name, kind=_value(DiagramKind, entry.get("kind"), DiagramKind.WRITTEN.value),
             position=_position(entry.get("position")), is_primary=is_primary,
@@ -308,6 +316,63 @@ class _Importer:
         self.db.add(diagram)
         self.db.flush()
         self.records.diagrams[str(entry.get("ref"))] = diagram.id
+        drawn = diagram.kind == DiagramKind.BPMN.value
+        lanes = {} if drawn else self._lanes(diagram, entry)
+        own_steps: dict[str, int] = {}
+        steps: list[WorkflowStep] = []
+        carried_steps: list[CarriedStep] = []
+        for step_entry in entry.get("steps") or []:
+            step_context = f"Step {step_entry.get('ref')}"
+            creator_id = self._creator(step_entry, step_context)
+            step_type = _value(StepType, step_entry.get("step_type"), StepType.TASK.value)
+            step = WorkflowStep(
+                diagram_id=diagram.id, **self.owner.columns,
+                unique_code=generate_unique_code(self.db, self.owner.code_owner, STEP_ARTEFACT_TYPE, STEP_CODE_PREFIX),
+                name=_name(step_entry.get("name"), "Step"), description=str(step_entry.get("description") or ""),
+                step_type=step_type if not drawn or step_type in TAG_BY_TYPE else StepType.TASK.value,
+                position=_position(step_entry.get("position")), lane_id=lanes.get(str(step_entry.get("lane_ref"))),
+                creator_id=creator_id,
+            )
+            self.db.add(step)
+            self.db.flush()
+            own_steps[str(step_entry.get("ref"))] = len(steps)
+            steps.append(step)
+            carried_steps.append(CarriedStep(_element_id(step_entry), step.step_type, step.name))
+            self.step_ids[str(step_entry.get("ref"))] = step.id
+            self.records.steps[str(step_entry.get("ref"))] = (step.id, step.unique_code)
+            self._extras(STEP_ARTEFACT_TYPE, step.id, step_entry, creator_id, step_context)
+        carried_flows: list[CarriedFlow] = []
+        for flow_entry in entry.get("flows") or []:
+            source = own_steps.get(str(flow_entry.get("source")))
+            target = own_steps.get(str(flow_entry.get("target")))
+            if source is None or target is None:
+                self.warnings.add(f"{context}: a flow with an end that is not in its diagram was left out.")
+                continue
+            carried_flows.append(CarriedFlow(
+                _element_id(flow_entry), source, target,
+                _value(FlowKind, flow_entry.get("flow_kind"), FlowKind.SEQUENCE.value),
+                str(flow_entry.get("label") or "")[:NAME_MAX],
+            ))
+        flow_elements: list[str | None] = [None] * len(carried_flows)
+        if drawn:
+            carried = carried_drawing(_document(entry), carried_steps, carried_flows)
+            if carried.unreadable:
+                self.warnings.add(f"{context}: the drawing of {name!r} could not be read, so its steps are not on it.")
+            diagram.diagram_xml, flow_elements = carried.xml, carried.flows
+            for step, element_id in zip(steps, carried.steps, strict=True):
+                step.diagram_element_id = element_id
+        for flow, element_id in zip(carried_flows, flow_elements, strict=True):
+            if drawn and element_id is None:
+                self.warnings.add(f"{context}: a flow that the drawing of {name!r} cannot hold was left out.")
+                continue
+            self.db.add(WorkflowFlow(
+                diagram_id=diagram.id, source_step_id=steps[flow.source].id, target_step_id=steps[flow.target].id,
+                flow_kind=flow.kind, label=flow.label, diagram_element_id=element_id,
+            ))
+        self.db.flush()
+
+    def _lanes(self, diagram: WorkflowDiagram, entry: dict[str, Any]) -> dict[str, uuid.UUID]:
+        """Creates a diagram's lanes and returns `{bundle ref: id}`."""
         lanes: dict[str, uuid.UUID] = {}
         for lane_entry in entry.get("lanes") or []:
             lane = WorkflowLane(
@@ -319,36 +384,7 @@ class _Importer:
             self.db.flush()
             lanes[str(lane_entry.get("ref"))] = lane.id
         self.records.lanes.update(lanes)
-        own_steps: dict[str, uuid.UUID] = {}
-        for step_entry in entry.get("steps") or []:
-            step_context = f"Step {step_entry.get('ref')}"
-            creator_id = self._creator(step_entry, step_context)
-            step = WorkflowStep(
-                diagram_id=diagram.id, **self.owner.columns,
-                unique_code=generate_unique_code(self.db, self.owner.code_owner, STEP_ARTEFACT_TYPE, STEP_CODE_PREFIX),
-                name=_name(step_entry.get("name"), "Step"), description=str(step_entry.get("description") or ""),
-                step_type=_value(StepType, step_entry.get("step_type"), StepType.TASK.value),
-                position=_position(step_entry.get("position")), lane_id=lanes.get(str(step_entry.get("lane_ref"))),
-                creator_id=creator_id,
-            )
-            self.db.add(step)
-            self.db.flush()
-            own_steps[str(step_entry.get("ref"))] = step.id
-            self.records.steps[str(step_entry.get("ref"))] = (step.id, step.unique_code)
-            self._extras(STEP_ARTEFACT_TYPE, step.id, step_entry, creator_id, step_context)
-        self.step_ids.update(own_steps)
-        for flow_entry in entry.get("flows") or []:
-            source = own_steps.get(str(flow_entry.get("source")))
-            target = own_steps.get(str(flow_entry.get("target")))
-            if source is None or target is None:
-                self.warnings.add(f"{context}: a flow with an end that is not in its diagram was left out.")
-                continue
-            self.db.add(WorkflowFlow(
-                diagram_id=diagram.id, source_step_id=source, target_step_id=target,
-                flow_kind=_value(FlowKind, flow_entry.get("flow_kind"), FlowKind.SEQUENCE.value),
-                label=str(flow_entry.get("label") or "")[:NAME_MAX],
-            ))
-        self.db.flush()
+        return lanes
 
     def versions(self) -> None:
         """Recreates each imported workflow's versions, once every record of the bundle exists."""

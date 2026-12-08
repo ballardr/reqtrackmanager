@@ -142,6 +142,9 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
     return asset;
   };
   const stepFilters = new URLSearchParams({ workflow_id: workflow.id }).toString();
+  const workflowPath = scope.kind === "project"
+    ? `/projects/${scope.projectId}/modules/workflow_capture/${workflow.id}`
+    : `/orgs/${scope.organizationId}/modules/workflow_capture/workflows/${workflow.id}`;
   const back = scope.kind === "project"
     ? { to: `/projects/${scope.projectId}/modules/workflow_capture`, label: "Workflows" }
     : { to: orgResourcesPath(scope.organizationId, ORG_WORKFLOWS_SECTION_KEY), label: "Workflows" };
@@ -238,8 +241,8 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
       {form === "diagram" && (
         <DiagramFormModal
           suggestedName={workflow.diagrams.length === 0 ? "Outline" : ""} error={formError} onCancel={() => setForm(null)}
-          onSave={(name, isPrimary) => void saveForm(
-            () => client.addDiagram(scope, workflow.id, name, isPrimary), "Diagram added.",
+          onSave={(name, isPrimary, kind) => void saveForm(
+            () => client.addDiagram(scope, workflow.id, name, isPrimary, kind), "Diagram added.",
           )}
         />
       )}
@@ -311,6 +314,7 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
         <WorkflowOutline
           key={diagram.id} diagram={diagram} diagramCount={workflow.diagrams.length} projectId={projectId}
           editing={outlineEditing} highlightStepId={openStep ?? lastStep} openStepId={openStep} onOpenStep={showStep}
+          drawingPath={`${workflowPath}/diagrams/${diagram.id}${view ? `?view=${view}` : ""}`}
         />
       ))}
 

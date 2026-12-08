@@ -1,6 +1,6 @@
 # Module 16 — Workflow Capture (BPMN and Service Blueprints) — Plan
 
-**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), diagram drawing decided 2026-12-08 (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; Phase 3 (lifecycle, approval and versions) built 2026-12-07; Phase 4 (written outline editor) built 2026-12-08. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
+**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), diagram drawing decided 2026-12-08 (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; Phase 3 (lifecycle, approval and versions) built 2026-12-07; Phase 4 (written outline editor) and Phase 5 (BPMN editor core) built 2026-12-08. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
 
 **Source:** user request 2026-10-22 (**Decided by: User**): a module to document how stakeholders use a system, so workflows can be linked to pain points and requirements. A workflow can be written, drawn, or both. The drawing uses standard BPMN 2.0 styling and each activity/step is linkable. The module also captures service blueprint diagrams. Each workflow has title, purpose and description.
 
@@ -10,7 +10,7 @@
 
 ## Status / Resume Here
 
-4 / 17 phases complete (Phase 0, the sign-off, is not counted). 29 decisions recorded, none open (section 6). Next: Phase 5 (see the phase notes for what it inherits).
+5 / 17 phases complete (Phase 0, the sign-off, is not counted). 29 decisions recorded, none open (section 6). Next: Phase 6 (see the phase notes for what it inherits).
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -19,7 +19,7 @@
 | 2 | Tables and migration, workflow, diagram and step records: project and organisation API, codes, links, search, tags, attachments, audit, bundle sections, template classification, probes and generators, read-only screens | [x] Complete (2026-12-07), see Phase 2 notes |
 | 3 | Lifecycle, approval setting (organisation default, project override) and version history | [x] Complete (2026-12-07), see Phase 3 notes |
 | 4 | Written form: narrative plus ordered step outline (accessible baseline) | [x] Complete (2026-12-08), see Phase 4 notes |
-| 5 | BPMN editor core: shared `GraphCanvas` (React Flow), BPMN shapes, palette, step sync | [ ] |
+| 5 | BPMN editor core: shared `GraphCanvas` (React Flow), BPMN shapes, palette, step sync | [x] Complete (2026-12-08), see Phase 5 notes |
 | 6 | BPMN XML import/export, lanes and pools, edge routing, auto-layout, server SVG drawing with SVG and PNG download | [ ] |
 | 7 | Flow validation: failure paths, default failure mode, Check workflow, activation gate | [ ] |
 | 8 | Service blueprint designer and viewer | [ ] |
@@ -355,6 +355,17 @@ Built: create, edit and delete of a workflow, the outline editor on its page (di
 - **Phase 10:** the step panel (tags, components, links, comments) exists; what remains is lane actors and the reverse lists.
 - **Phase 10a:** "Derived from" records a source only; Derive proposal copies the content.
 - **Phase 12:** `workflow-capture.spec.ts` covers writing, linking a step and deleting with links.
+
+## Phase 5 notes (2026-12-08)
+
+Built: the BPMN editor page, the drawing read and save endpoints, and write-through from the outline, restore and bundles. The shared canvas is adequate, so the `@maxgraph/core` fallback is not taken. Account, decisions and security review in `docs/decisions.md` ("Module 16 (Workflow Capture) Phase 5").
+
+**What later phases inherit:**
+
+- **Phase 6:** `bpmn_xml.py` and `bpmnXml.ts` are the server and browser readers, held together by `bpmnCases.json`; extend the cases with the samples from other tools. BPMN diagrams have no lanes or message flows yet. `bpmn-moddle` drops an other-namespace element placed outside `extensionElements`, so import reports or relocates it. A connection's end points are chosen by the canvas, not read from the document's waypoints (only the points between them are). "Convert to BPMN" and the lane `diagram_element_id` are still to build.
+- **Phase 7:** the editor and the connection rules offer `sequence` and `association`; `failure` is added to both.
+- **Phase 9:** a call activity is drawn but calls nothing.
+- **Phase 12:** `workflow-capture.spec.ts` covers drawing, saving, removing a commented step and a stale save.
 
 ## 6. Phase 0 sign-off
 

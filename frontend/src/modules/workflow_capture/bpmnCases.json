@@ -1,0 +1,282 @@
+{
+  "documents": [
+    {
+      "name": "every element and connection",
+      "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<bpmn:definitions xmlns:bpmn=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" xmlns:bpmndi=\"http://www.omg.org/spec/BPMN/20100524/DI\" xmlns:dc=\"http://www.omg.org/spec/DD/20100524/DC\" xmlns:di=\"http://www.omg.org/spec/DD/20100524/DI\" id=\"Definitions_1\" targetNamespace=\"http://bpmn.io/schema/bpmn\"><bpmn:process id=\"Process_1\" isExecutable=\"false\"><bpmn:startEvent id=\"Start_1\" name=\"Order needed\"><bpmn:outgoing>Flow_1</bpmn:outgoing></bpmn:startEvent><bpmn:userTask id=\"Task_1\" name=\"Raise the order\"><bpmn:incoming>Flow_1</bpmn:incoming><bpmn:outgoing>Flow_2</bpmn:outgoing><bpmn:property id=\"Property_1\" name=\"__targetRef_placeholder\" /><bpmn:dataInputAssociation id=\"In_1\"><bpmn:sourceRef>Data_1</bpmn:sourceRef><bpmn:targetRef>Property_1</bpmn:targetRef></bpmn:dataInputAssociation><bpmn:dataOutputAssociation id=\"Out_1\"><bpmn:targetRef>Data_1</bpmn:targetRef></bpmn:dataOutputAssociation></bpmn:userTask><bpmn:exclusiveGateway id=\"Gateway_1\"><bpmn:incoming>Flow_2</bpmn:incoming><bpmn:outgoing>Flow_3</bpmn:outgoing></bpmn:exclusiveGateway><bpmn:endEvent id=\"End_1\" name=\"Ordered\"><bpmn:incoming>Flow_3</bpmn:incoming></bpmn:endEvent><bpmn:dataObjectReference id=\"Data_1\" name=\"Price list\" dataObjectRef=\"DataObject_1\" /><bpmn:dataObject id=\"DataObject_1\" /><bpmn:sequenceFlow id=\"Flow_1\" sourceRef=\"Start_1\" targetRef=\"Task_1\" /><bpmn:sequenceFlow id=\"Flow_2\" sourceRef=\"Task_1\" targetRef=\"Gateway_1\" /><bpmn:sequenceFlow id=\"Flow_3\" name=\"Approved\" sourceRef=\"Gateway_1\" targetRef=\"End_1\" /><bpmn:textAnnotation id=\"Note_1\"><bpmn:text>Twice a week</bpmn:text></bpmn:textAnnotation><bpmn:association id=\"Association_1\" sourceRef=\"Note_1\" targetRef=\"Task_1\" /></bpmn:process><bpmndi:BPMNDiagram id=\"BPMNDiagram_1\"><bpmndi:BPMNPlane id=\"BPMNPlane_1\" bpmnElement=\"Process_1\"><bpmndi:BPMNShape id=\"Start_1_di\" bpmnElement=\"Start_1\"><dc:Bounds x=\"100\" y=\"122\" width=\"36\" height=\"36\" /></bpmndi:BPMNShape><bpmndi:BPMNShape id=\"Task_1_di\" bpmnElement=\"Task_1\"><dc:Bounds x=\"200\" y=\"100\" width=\"120\" height=\"80\" /></bpmndi:BPMNShape><bpmndi:BPMNShape id=\"Gateway_1_di\" bpmnElement=\"Gateway_1\"><dc:Bounds x=\"380\" y=\"115\" width=\"50\" height=\"50\" /></bpmndi:BPMNShape><bpmndi:BPMNShape id=\"End_1_di\" bpmnElement=\"End_1\"><dc:Bounds x=\"500\" y=\"122\" width=\"36\" height=\"36\" /></bpmndi:BPMNShape><bpmndi:BPMNShape id=\"Data_1_di\" bpmnElement=\"Data_1\"><dc:Bounds x=\"240\" y=\"240\" width=\"36\" height=\"50\" /></bpmndi:BPMNShape><bpmndi:BPMNShape id=\"Note_1_di\" bpmnElement=\"Note_1\"><dc:Bounds x=\"200\" y=\"20\" width=\"140\" height=\"50\" /></bpmndi:BPMNShape><bpmndi:BPMNEdge id=\"Flow_1_di\" bpmnElement=\"Flow_1\"><di:waypoint x=\"136\" y=\"140\" /><di:waypoint x=\"200\" y=\"140\" /></bpmndi:BPMNEdge><bpmndi:BPMNEdge id=\"Flow_2_di\" bpmnElement=\"Flow_2\"><di:waypoint x=\"320\" y=\"140\" /><di:waypoint x=\"380\" y=\"140\" /></bpmndi:BPMNEdge><bpmndi:BPMNEdge id=\"Flow_3_di\" bpmnElement=\"Flow_3\"><di:waypoint x=\"430\" y=\"140\" /><di:waypoint x=\"500\" y=\"140\" /></bpmndi:BPMNEdge><bpmndi:BPMNEdge id=\"In_1_di\" bpmnElement=\"In_1\"><di:waypoint x=\"258\" y=\"240\" /><di:waypoint x=\"258\" y=\"180\" /></bpmndi:BPMNEdge><bpmndi:BPMNEdge id=\"Out_1_di\" bpmnElement=\"Out_1\"><di:waypoint x=\"270\" y=\"180\" /><di:waypoint x=\"270\" y=\"240\" /></bpmndi:BPMNEdge><bpmndi:BPMNEdge id=\"Association_1_di\" bpmnElement=\"Association_1\"><di:waypoint x=\"270\" y=\"70\" /><di:waypoint x=\"260\" y=\"100\" /></bpmndi:BPMNEdge></bpmndi:BPMNPlane></bpmndi:BPMNDiagram></bpmn:definitions>",
+      "nodes": [
+        {
+          "id": "Start_1",
+          "type": "start_event",
+          "name": "Order needed"
+        },
+        {
+          "id": "Task_1",
+          "type": "user_task",
+          "name": "Raise the order"
+        },
+        {
+          "id": "Gateway_1",
+          "type": "exclusive_gateway",
+          "name": ""
+        },
+        {
+          "id": "End_1",
+          "type": "end_event",
+          "name": "Ordered"
+        },
+        {
+          "id": "Data_1",
+          "type": "data_object",
+          "name": "Price list"
+        },
+        {
+          "id": "Note_1",
+          "type": "annotation",
+          "name": "Twice a week"
+        }
+      ],
+      "links": [
+        {
+          "id": "Flow_1",
+          "kind": "sequence",
+          "source": "Start_1",
+          "target": "Task_1",
+          "label": ""
+        },
+        {
+          "id": "Flow_2",
+          "kind": "sequence",
+          "source": "Task_1",
+          "target": "Gateway_1",
+          "label": ""
+        },
+        {
+          "id": "Flow_3",
+          "kind": "sequence",
+          "source": "Gateway_1",
+          "target": "End_1",
+          "label": "Approved"
+        },
+        {
+          "id": "Association_1",
+          "kind": "association",
+          "source": "Note_1",
+          "target": "Task_1",
+          "label": ""
+        },
+        {
+          "id": "In_1",
+          "kind": "association",
+          "source": "Data_1",
+          "target": "Task_1",
+          "label": ""
+        },
+        {
+          "id": "Out_1",
+          "kind": "association",
+          "source": "Task_1",
+          "target": "Data_1",
+          "label": ""
+        }
+      ]
+    },
+    {
+      "name": "content that is kept and not drawn",
+      "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<bpmn:definitions xmlns:bpmn=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" xmlns:bpmndi=\"http://www.omg.org/spec/BPMN/20100524/DI\" xmlns:dc=\"http://www.omg.org/spec/DD/20100524/DC\" xmlns:di=\"http://www.omg.org/spec/DD/20100524/DI\" xmlns:x=\"urn:example\" id=\"Definitions_1\" targetNamespace=\"http://bpmn.io/schema/bpmn\"><bpmn:process id=\"Process_1\" isExecutable=\"false\"><bpmn:task id=\"Task_1\" name=\"Check\"><bpmn:documentation>How to check.</bpmn:documentation><bpmn:extensionElements><x:colour value=\"red\" /></bpmn:extensionElements></bpmn:task><bpmn:complexGateway id=\"Complex_1\" name=\"Not drawn here\" /><bpmn:subProcess id=\"Sub_1\" name=\"Pay\"><bpmn:task id=\"Inner_1\" name=\"Inside\" /></bpmn:subProcess><bpmn:boundaryEvent id=\"Boundary_1\" attachedToRef=\"Task_1\" /><bpmn:intermediateCatchEvent id=\"Catch_1\" name=\"Reply received\" /><bpmn:sequenceFlow id=\"Flow_1\" sourceRef=\"Task_1\" targetRef=\"Complex_1\" /></bpmn:process><bpmndi:BPMNDiagram id=\"BPMNDiagram_1\"><bpmndi:BPMNPlane id=\"BPMNPlane_1\" bpmnElement=\"Process_1\"><bpmndi:BPMNShape id=\"Task_1_di\" bpmnElement=\"Task_1\"><dc:Bounds x=\"100\" y=\"100\" width=\"120\" height=\"80\" /></bpmndi:BPMNShape><bpmndi:BPMNShape id=\"Complex_1_di\" bpmnElement=\"Complex_1\"><dc:Bounds x=\"300\" y=\"115\" width=\"50\" height=\"50\" /></bpmndi:BPMNShape><bpmndi:BPMNShape id=\"Sub_1_di\" bpmnElement=\"Sub_1\"><dc:Bounds x=\"420\" y=\"100\" width=\"120\" height=\"80\" /></bpmndi:BPMNShape><bpmndi:BPMNShape id=\"Catch_1_di\" bpmnElement=\"Catch_1\"><dc:Bounds x=\"600\" y=\"122\" width=\"36\" height=\"36\" /></bpmndi:BPMNShape></bpmndi:BPMNPlane></bpmndi:BPMNDiagram></bpmn:definitions>",
+      "nodes": [
+        {
+          "id": "Task_1",
+          "type": "task",
+          "name": "Check"
+        },
+        {
+          "id": "Sub_1",
+          "type": "sub_process",
+          "name": "Pay"
+        },
+        {
+          "id": "Catch_1",
+          "type": "intermediate_event",
+          "name": "Reply received"
+        }
+      ],
+      "links": []
+    },
+    {
+      "name": "line breaks and no name",
+      "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<bpmn:definitions xmlns:bpmn=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" xmlns:bpmndi=\"http://www.omg.org/spec/BPMN/20100524/DI\" xmlns:dc=\"http://www.omg.org/spec/DD/20100524/DC\" xmlns:di=\"http://www.omg.org/spec/DD/20100524/DI\" id=\"Definitions_1\" targetNamespace=\"http://bpmn.io/schema/bpmn\"><bpmn:process id=\"Process_1\" isExecutable=\"false\"><bpmn:task id=\"Task_1\" name=\"Raise&#10;the   order\" /><bpmn:endEvent id=\"End_1\" /></bpmn:process><bpmndi:BPMNDiagram id=\"BPMNDiagram_1\"><bpmndi:BPMNPlane id=\"BPMNPlane_1\" bpmnElement=\"Process_1\"><bpmndi:BPMNShape id=\"Task_1_di\" bpmnElement=\"Task_1\"><dc:Bounds x=\"100\" y=\"100\" width=\"120\" height=\"80\" /></bpmndi:BPMNShape><bpmndi:BPMNShape id=\"End_1_di\" bpmnElement=\"End_1\"><dc:Bounds x=\"300\" y=\"122\" width=\"36\" height=\"36\" /></bpmndi:BPMNShape></bpmndi:BPMNPlane></bpmndi:BPMNDiagram></bpmn:definitions>",
+      "nodes": [
+        {
+          "id": "Task_1",
+          "type": "task",
+          "name": "Raise the order"
+        },
+        {
+          "id": "End_1",
+          "type": "end_event",
+          "name": ""
+        }
+      ],
+      "links": []
+    }
+  ],
+  "rules": [
+    [
+      "sequence",
+      "task",
+      "end_event",
+      "",
+      true
+    ],
+    [
+      "sequence",
+      "exclusive_gateway",
+      "task",
+      "Yes",
+      true
+    ],
+    [
+      "sequence",
+      "annotation",
+      "task",
+      "",
+      false
+    ],
+    [
+      "sequence",
+      "task",
+      "data_object",
+      "",
+      false
+    ],
+    [
+      "association",
+      "annotation",
+      "task",
+      "",
+      true
+    ],
+    [
+      "association",
+      "start_event",
+      "annotation",
+      "",
+      true
+    ],
+    [
+      "association",
+      "data_object",
+      "task",
+      "",
+      true
+    ],
+    [
+      "association",
+      "sub_process",
+      "data_object",
+      "",
+      true
+    ],
+    [
+      "association",
+      "data_object",
+      "end_event",
+      "",
+      false
+    ],
+    [
+      "association",
+      "task",
+      "task",
+      "",
+      false
+    ],
+    [
+      "association",
+      "annotation",
+      "task",
+      "Words",
+      false
+    ],
+    [
+      "message",
+      "task",
+      "task",
+      "",
+      false
+    ],
+    [
+      "failure",
+      "task",
+      "task",
+      "",
+      false
+    ]
+  ],
+  "sizes": {
+    "task": [
+      120,
+      80
+    ],
+    "user_task": [
+      120,
+      80
+    ],
+    "service_task": [
+      120,
+      80
+    ],
+    "manual_task": [
+      120,
+      80
+    ],
+    "send_task": [
+      120,
+      80
+    ],
+    "receive_task": [
+      120,
+      80
+    ],
+    "call_activity": [
+      120,
+      80
+    ],
+    "sub_process": [
+      120,
+      80
+    ],
+    "start_event": [
+      36,
+      36
+    ],
+    "intermediate_event": [
+      36,
+      36
+    ],
+    "end_event": [
+      36,
+      36
+    ],
+    "exclusive_gateway": [
+      50,
+      50
+    ],
+    "parallel_gateway": [
+      50,
+      50
+    ],
+    "inclusive_gateway": [
+      50,
+      50
+    ],
+    "data_object": [
+      36,
+      50
+    ],
+    "annotation": [
+      140,
+      50
+    ]
+  }
+}

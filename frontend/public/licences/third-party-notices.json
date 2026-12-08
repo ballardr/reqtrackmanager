@@ -9093,6 +9093,22 @@
   },
   {
    "components": [
+    "frontend"
+   ],
+   "direct": true,
+   "ecosystem": "npm",
+   "licence": "MIT",
+   "licence_source": "metadata",
+   "link": "https://www.npmjs.com/package/bpmn-moddle/v/10.4.0",
+   "name": "bpmn-moddle",
+   "review": "none",
+   "texts": [
+    "96b2dbf1d59a"
+   ],
+   "version": "10.4.0"
+  },
+  {
+   "components": [
     "docs"
    ],
    "direct": false,
@@ -17886,6 +17902,22 @@
   },
   {
    "components": [
+    "frontend"
+   ],
+   "direct": false,
+   "ecosystem": "npm",
+   "licence": "MIT",
+   "licence_source": "metadata",
+   "link": "https://www.npmjs.com/package/min-dash/v/5.1.0",
+   "name": "min-dash",
+   "review": "none",
+   "texts": [
+    "43b8e7d37def"
+   ],
+   "version": "5.1.0"
+  },
+  {
+   "components": [
     "docs"
    ],
    "direct": false,
@@ -17963,6 +17995,38 @@
     "9068a8782d2f"
    ],
    "version": "5.10.1"
+  },
+  {
+   "components": [
+    "frontend"
+   ],
+   "direct": false,
+   "ecosystem": "npm",
+   "licence": "MIT",
+   "licence_source": "metadata",
+   "link": "https://www.npmjs.com/package/moddle/v/8.2.1",
+   "name": "moddle",
+   "review": "none",
+   "texts": [
+    "3a5bbbee7f3b"
+   ],
+   "version": "8.2.1"
+  },
+  {
+   "components": [
+    "frontend"
+   ],
+   "direct": false,
+   "ecosystem": "npm",
+   "licence": "MIT",
+   "licence_source": "metadata",
+   "link": "https://www.npmjs.com/package/moddle-xml/v/13.0.0",
+   "name": "moddle-xml",
+   "review": "none",
+   "texts": [
+    "3a5bbbee7f3b"
+   ],
+   "version": "13.0.0"
   },
   {
    "components": [
@@ -21743,6 +21807,22 @@
    ],
    "direct": false,
    "ecosystem": "npm",
+   "licence": "MIT",
+   "licence_source": "metadata",
+   "link": "https://www.npmjs.com/package/saxen/v/11.2.0",
+   "name": "saxen",
+   "review": "none",
+   "texts": [
+    "dbda1f03cbd1"
+   ],
+   "version": "11.2.0"
+  },
+  {
+   "components": [
+    "frontend"
+   ],
+   "direct": false,
+   "ecosystem": "npm",
    "licence": "ISC",
    "licence_source": "metadata",
    "link": "https://www.npmjs.com/package/saxes/v/6.0.0",
@@ -25127,13 +25207,13 @@
    "ecosystem": "python",
    "licence": "BSD-3-Clause",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/httpcore2/2.18.0/",
+   "link": "https://pypi.org/project/httpcore2/2.18.1/",
    "name": "httpcore2",
    "review": "none",
    "texts": [
     "c4df125c807b"
    ],
-   "version": "2.18.0"
+   "version": "2.18.1"
   },
   {
    "components": [
@@ -25209,13 +25289,13 @@
    "ecosystem": "python",
    "licence": "BSD-3-Clause",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/httpx2/2.18.0/",
+   "link": "https://pypi.org/project/httpx2/2.18.1/",
    "name": "httpx2",
    "review": "none",
    "texts": [
     "7e7d6dbaf7fe"
    ],
-   "version": "2.18.0"
+   "version": "2.18.1"
   },
   {
    "components": [
@@ -26754,8 +26834,7 @@
   },
   {
    "components": [
-    "backend",
-    "mcp-server"
+    "backend"
    ],
    "direct": true,
    "ecosystem": "python",
@@ -26768,6 +26847,22 @@
     "efe1acf3e62f"
    ],
    "version": "0.55.0"
+  },
+  {
+   "components": [
+    "mcp-server"
+   ],
+   "direct": false,
+   "ecosystem": "python",
+   "licence": "BSD-3-Clause",
+   "licence_source": "metadata",
+   "link": "https://pypi.org/project/uvicorn/0.56.0/",
+   "name": "uvicorn",
+   "review": "none",
+   "texts": [
+    "efe1acf3e62f"
+   ],
+   "version": "0.56.0"
   },
   {
    "components": [

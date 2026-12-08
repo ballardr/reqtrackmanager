@@ -11,13 +11,15 @@ Design decisions:
 - The content as it stands is kept as a copy before it is replaced, so either action can be reversed.
 - Diagrams, lanes and steps are matched by id: one that was deleted comes back with its id and code. A code is never
   given to another step.
+- A BPMN diagram's drawing comes back with its rows. A step that stays although the copy does not hold it is no longer
+  on the drawing.
 - A step the copy does not hold is deleted with its links. Where such a step has links or comments, the person chooses.
   A restore may keep those steps (they are placed after the restored ones); discarding may not, because that would put
   content nobody approved into the active workflow.
 - A picture that is not among the workflow's attachments is replaced by its alternative text, and a source workflow
   that may not be used is cleared.
 
-Dependencies: `records`, `transitions`, `versions`; core `services.markdown_images`, `relationships`, `audit`.
+Dependencies: `bpmn_write`, `records`, `transitions`, `versions`; core `services.markdown_images`, `relationships`, `audit`.
 """
 
 from __future__ import annotations
@@ -31,7 +33,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.user import User
-from app.modules.workflow_capture import records, transitions, versions
+from app.modules.workflow_capture import bpmn_write, records, transitions, versions
 from app.modules.workflow_capture._shared import RecordOwner, require_author
 from app.modules.workflow_capture.constants import (
     NAME_MAX,
@@ -158,7 +160,7 @@ def _apply(
     `keep` stay. The caller holds the workflow's lock."""
     applied = _Applied()
     _apply_fields(db, owner, actor, workflow, content)
-    current = records.diagrams_of(db, workflow.id)
+    current = records.diagrams_of(db, workflow.id, drawings=True)
     diagrams = {d.id: d for d in current}
     names = {d.id: d.name for d in current}
     ids = list(diagrams)
@@ -200,7 +202,10 @@ def _apply(
     for position, entry in enumerate(content["diagrams"]):
         diagram_id = uuid.UUID(entry["id"])
         found = diagrams.get(diagram_id)
-        values = {"name": entry["name"], "kind": entry["kind"], "position": position, "is_primary": entry["is_primary"]}
+        values = {
+            "name": entry["name"], "kind": entry["kind"], "position": position, "is_primary": entry["is_primary"],
+            "diagram_xml": entry["diagram_xml"],
+        }
         if found is None:
             found = WorkflowDiagram(id=diagram_id, workflow_id=workflow.id, **values)
             db.add(found)
@@ -227,6 +232,7 @@ def _apply(
                 "name": step_entry["name"], "description": step_entry["description"],
                 "step_type": step_entry["step_type"], "position": step_entry["position"],
                 "lane_id": uuid.UUID(step_entry["lane_id"]) if step_entry["lane_id"] else None,
+                "diagram_element_id": step_entry["element_id"],
             }
             existing = steps.get(step_id)
             if existing is None:
@@ -267,6 +273,7 @@ def _apply(
         diagram.position = len(content["diagrams"]) + offset
         diagram.is_primary = False
         diagram.row_version += 1
+        bpmn_write.start_drawing(diagram)
     held_counts = {uuid.UUID(d["id"]): len(d["steps"]) for d in content["diagrams"]}
     for diagram_id in diagrams:
         remaining = sorted(
@@ -275,6 +282,8 @@ def _apply(
         )
         for offset, step in enumerate(remaining):
             step.position = held_counts.get(diagram_id, 0) + offset
+            if step.id not in held_steps:
+                step.diagram_element_id = None
     for lane in lanes.values():
         if lane.id not in held_lanes and lane.diagram_id in wanted and lane.diagram_id in diagrams:
             db.delete(lane)
@@ -286,6 +295,7 @@ def _apply(
             db.add(WorkflowFlow(
                 diagram_id=uuid.UUID(entry["id"]), source_step_id=uuid.UUID(flow["source_step_id"]),
                 target_step_id=uuid.UUID(flow["target_step_id"]), flow_kind=flow["flow_kind"], label=flow["label"],
+                diagram_element_id=flow["element_id"],
             ))
     db.flush()
     return applied

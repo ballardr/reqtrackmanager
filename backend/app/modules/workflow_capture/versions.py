@@ -4,7 +4,7 @@ Module: modules.workflow_capture.versions
 The immutable copies of a workflow: building one from the live rows, keeping it, and reading it back.
 
 Responsibilities:
-- `content_of`: a workflow's fields, diagrams, lanes, steps and connections as plain values.
+- `content_of`: a workflow's fields, diagrams (with their drawings), lanes, steps and connections as plain values.
 - `keep`: stores a copy with the next number; `activation_version`: the copy of the content now active.
 - `shape`: a copy as the API shapes the live workflow has, so a page draws either the same way.
 
@@ -24,7 +24,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, undefer
 
 from app.modules.workflow_capture.enums import VersionEvent
 from app.modules.workflow_capture.models import (
@@ -42,7 +42,8 @@ def content_of(db: Session, workflow: Workflow) -> dict[str, Any]:
     """The workflow's content as it stands, in a fixed number of statements. Deleted steps are not part of it."""
     db.flush()
     diagrams = list(db.scalars(
-        select(WorkflowDiagram).where(WorkflowDiagram.workflow_id == workflow.id)
+        select(WorkflowDiagram).options(undefer(WorkflowDiagram.diagram_xml))
+        .where(WorkflowDiagram.workflow_id == workflow.id)
         .order_by(WorkflowDiagram.position, WorkflowDiagram.created_at, WorkflowDiagram.id)
     ))
     ids = [d.id for d in diagrams]
@@ -66,6 +67,7 @@ def content_of(db: Session, workflow: Workflow) -> dict[str, Any]:
         "diagrams": [
             {
                 "id": str(d.id), "name": d.name, "kind": d.kind, "position": d.position, "is_primary": d.is_primary,
+                "diagram_xml": d.diagram_xml,
                 "lanes": [
                     {"id": str(lane.id), "name": lane.name, "kind": lane.kind, "position": lane.position}
                     for lane in lanes if lane.diagram_id == d.id
@@ -75,7 +77,7 @@ def content_of(db: Session, workflow: Workflow) -> dict[str, Any]:
                         "id": str(s.id), "code": s.unique_code, "name": s.name, "description": s.description,
                         "step_type": s.step_type, "position": s.position,
                         "lane_id": str(s.lane_id) if s.lane_id else None, "creator_id": str(s.creator_id),
-                        "created_at": s.created_at.isoformat(),
+                        "created_at": s.created_at.isoformat(), "element_id": s.diagram_element_id,
                     }
                     for s in steps if s.diagram_id == d.id
                 ],
@@ -83,7 +85,7 @@ def content_of(db: Session, workflow: Workflow) -> dict[str, Any]:
                     (
                         {
                             "source_step_id": str(f.source_step_id), "target_step_id": str(f.target_step_id),
-                            "flow_kind": f.flow_kind, "label": f.label,
+                            "flow_kind": f.flow_kind, "label": f.label, "element_id": f.diagram_element_id,
                         }
                         for f in flows if f.diagram_id == d.id
                     ),
@@ -160,6 +162,7 @@ def shape(workflow: Workflow, version: WorkflowVersion) -> list[DiagramOut]:
                     lane_name=lane_names.get(s["lane_id"]), diagram_id=diagram_id, diagram_name=d["name"],
                     workflow_id=workflow.id, workflow_code=workflow.unique_code, workflow_title=content["title"],
                     row_version=0, created_at=datetime.fromisoformat(s["created_at"]), updated_at=version.created_at,
+                    diagram_element_id=s["element_id"],
                 )
                 for s in d["steps"]
             ],
@@ -167,7 +170,7 @@ def shape(workflow: Workflow, version: WorkflowVersion) -> list[DiagramOut]:
                 FlowOut(
                     id=uuid.uuid5(version.id, f"{d['id']}:{number}"),
                     source_step_id=uuid.UUID(f["source_step_id"]), target_step_id=uuid.UUID(f["target_step_id"]),
-                    flow_kind=f["flow_kind"], label=f["label"],
+                    flow_kind=f["flow_kind"], label=f["label"], diagram_element_id=f["element_id"],
                 )
                 for number, f in enumerate(d["flows"])
             ],

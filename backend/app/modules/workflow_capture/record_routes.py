@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.file import FileAsset
 from app.models.user import User
-from app.modules.workflow_capture import approval, records, restore, transitions, views
+from app.modules.workflow_capture import approval, bpmn_save, records, restore, transitions, views
 from app.modules.workflow_capture._shared import (
     RecordOwner,
     may_author,
@@ -57,6 +57,8 @@ from app.modules.workflow_capture.schemas import (
     DiagramOut,
     DiagramUpdate,
     DiscardRevisionRequest,
+    DrawingOut,
+    DrawingSave,
     FlowCreate,
     FlowOut,
     FlowUpdate,
@@ -333,6 +335,38 @@ def add_record_routes(router: APIRouter, context: Callable[..., Context]) -> Non
             db, ctx.owner, ctx.user, workflow_id, diagram_id, delete_links=delete_links,
         ))
         db.commit()
+
+    # --- Drawings ----------------------------------------------------------
+
+    def drawing(
+        db: Session, ctx: Context, workflow_id: uuid.UUID, diagram_id: uuid.UUID, view: views.View | None,
+    ) -> DrawingOut:
+        workflow = as_http(lambda: records.read_workflow(db, ctx.owner, workflow_id))
+        return as_http(lambda: views.drawing_view(db, ctx.user, ctx.owner, workflow, diagram_id, view))
+
+    @router.get("/workflows/{workflow_id}/diagrams/{diagram_id}/bpmn", response_model=DrawingOut)
+    def get_drawing(
+        workflow_id: uuid.UUID, diagram_id: uuid.UUID, view: views.View | None = None, ctx: Context = Depends(context),
+        db: Session = Depends(get_db),
+    ):
+        """A BPMN diagram with its BPMN 2.0 document. `view` chooses as it does for the workflow."""
+        return drawing(db, ctx, workflow_id, diagram_id, view)
+
+    @router.put("/workflows/{workflow_id}/diagrams/{diagram_id}/bpmn", response_model=DrawingOut)
+    def save_drawing(
+        workflow_id: uuid.UUID, diagram_id: uuid.UUID, payload: DrawingSave, ctx: Context = Depends(context),
+        db: Session = Depends(get_db),
+    ):
+        """Stores a BPMN diagram's document; its steps and connections are made to match. The body quotes the diagram's
+        `row_version` (409 if stale). 409 while a step that has links or comments is no longer drawn and `linked_steps`
+        is not given. Changing any step also needs the right to manage steps."""
+        workflow_author(db, ctx)
+        as_http(lambda: bpmn_save.save_drawing(
+            db, ctx.owner, ctx.user, workflow_id, diagram_id, payload,
+            require_step_author=lambda: step_author(db, ctx),
+        ))
+        db.commit()
+        return drawing(db, ctx, workflow_id, diagram_id, "draft")
 
     # --- Lanes -------------------------------------------------------------
 

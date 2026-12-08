@@ -835,6 +835,9 @@ _REVIEWED_LINK_READERS = {
         "follows cross-level links only while cross-project traceability is on; a screen or file names a far record only "
         "through ArtefactResolver, and a count follows cross_project.view_for"
     ),
+    "modules/workflow_capture/bpmn_save.py": (
+        "removes the links of a step a drawing save deletes, cross-level included; names no far record"
+    ),
     "modules/workflow_capture/records.py": (
         "removes a deleted record's links, cross-level included, and asks whether a step has any; names no far record"
     ),

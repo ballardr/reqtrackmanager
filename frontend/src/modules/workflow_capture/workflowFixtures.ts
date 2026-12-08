@@ -8,7 +8,11 @@ import { fn, spyOn } from "storybook/test";
 import { api } from "../../api/client";
 import { buildGraph } from "../../testing/artefactLinksFixtures";
 import type { WorkflowApi, WorkflowScope } from "./api";
-import type { Diagram, Step, Workflow, WorkflowDetail, WorkflowVersion, WorkflowVersionDetail } from "./types";
+import cases from "./bpmnCases.json";
+import {
+  STEP_TYPE_LABEL, type Diagram, type Drawing, type FlowKind, type Step, type StepType, type Workflow, type WorkflowDetail,
+  type WorkflowVersion, type WorkflowVersionDetail,
+} from "./types";
 
 export const PROJECT_ID = "project-1";
 export const ORG_ID = "org-1";
@@ -30,7 +34,7 @@ export function buildStep(overrides: Partial<Step> = {}): Step {
     id: "step-1", project_id: PROJECT_ID, organization_id: null, unique_code: "STP-001", name: "Plan the flight",
     description: "", step_type: "user_task", position: 0, lane_id: "lane-1", lane_name: "Pilot", diagram_id: "diagram-1",
     diagram_name: "Outline", workflow_id: WORKFLOW_ID, workflow_code: "WFL-001", workflow_title: "Inspect a wind turbine",
-    row_version: 1, created_at: "2026-11-01T09:00:00Z", updated_at: "2026-11-01T09:00:00Z",
+    diagram_element_id: null, row_version: 1, created_at: "2026-11-01T09:00:00Z", updated_at: "2026-11-01T09:00:00Z",
     ...overrides,
   };
 }
@@ -43,8 +47,33 @@ export function buildDiagram(overrides: Partial<Diagram> = {}): Diagram {
       buildStep(),
       buildStep({ id: "step-2", unique_code: "STP-002", name: "Fly the pattern", step_type: "manual_task", position: 1 }),
     ],
-    flows: [{ id: "flow-1", source_step_id: "step-1", target_step_id: "step-2", flow_kind: "sequence", label: "Plan agreed" }],
+    flows: [{
+      id: "flow-1", source_step_id: "step-1", target_step_id: "step-2", flow_kind: "sequence", label: "Plan agreed",
+      diagram_element_id: null,
+    }],
     ...overrides,
+  };
+}
+
+/** A BPMN diagram with its document: the first of the shared cases, each element with its step. */
+export function buildDrawing(overrides: Partial<Diagram> = {}): Drawing {
+  const found = cases.documents[0];
+  const steps = found.nodes.map((node, position) => buildStep({
+    id: `step-${node.id}`, unique_code: `STP-00${position + 1}`, name: node.name || STEP_TYPE_LABEL[node.type as StepType],
+    step_type: node.type as StepType, position, lane_id: null, lane_name: null, diagram_id: "diagram-bpmn",
+    diagram_name: "Process", diagram_element_id: node.id,
+  }));
+  const stepOf = (element: string) => `step-${element}`;
+  return {
+    xml: found.xml,
+    diagram: buildDiagram({
+      id: "diagram-bpmn", name: "Process", kind: "bpmn", lanes: [], steps,
+      flows: found.links.map((link) => ({
+        id: `flow-${link.id}`, source_step_id: stepOf(link.source), target_step_id: stepOf(link.target),
+        flow_kind: link.kind as FlowKind, label: link.label, diagram_element_id: link.id,
+      })),
+      ...overrides,
+    }),
   };
 }
 
@@ -102,6 +131,8 @@ export function fakeWorkflowApi(overrides: Partial<WorkflowApi> = {}): WorkflowA
     addDiagram: fn(async () => buildDiagram({ id: "diagram-2", name: "Exceptions", steps: [], flows: [] })),
     updateDiagram: fn(async () => buildDiagram()),
     removeDiagram: fn(async () => undefined),
+    drawing: fn(async () => buildDrawing()),
+    saveDrawing: fn(async (_scope, _workflow, _diagram, values) => ({ ...buildDrawing({ row_version: 4 }), xml: values.xml })),
     addLane: fn(async () => ({ id: "lane-2", name: "Reviewer", kind: "lane" as const, position: 1 })),
     updateLane: fn(async () => ({ id: "lane-1", name: "Pilot", kind: "lane" as const, position: 0 })),
     removeLane: fn(async () => undefined),

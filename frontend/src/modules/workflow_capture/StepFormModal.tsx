@@ -69,11 +69,13 @@ export function StepFormModal({
             onChange={(value) => set("step_type", value as StepType)}
             options={offered.map((value) => ({ value, label: STEP_TYPE_LABEL[value] }))}
           />
-          <LabeledSelect
-            label="Lane" help={WORKFLOW_HELP.stepLane} placeholder="No lane" value={values.lane_id ?? ""}
-            onChange={(value) => set("lane_id", value || null)}
-            options={diagram.lanes.map((lane) => ({ value: lane.id, label: lane.name }))}
-          />
+          {diagram.kind !== "bpmn" && (
+            <LabeledSelect
+              label="Lane" help={WORKFLOW_HELP.stepLane} placeholder="No lane" value={values.lane_id ?? ""}
+              onChange={(value) => set("lane_id", value || null)}
+              options={diagram.lanes.map((lane) => ({ value: lane.id, label: lane.name }))}
+            />
+          )}
           <FormGridFull>
             <MarkdownImageSourceContext.Provider value={null}>
               <TextAreaField

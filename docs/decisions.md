@@ -23045,3 +23045,46 @@ Both stories fail without their fix. The three affected spec files' failing test
 
 - **Screens draw in the browser; files and reports use a server drawing** (**Decided by: User**). The editor and read-only views use the shared `GraphCanvas`; SVG and PNG downloads and report pictures come from a server SVG renderer, kept in step by shared test cases, as System Architecture does. Showing the server SVG on screen was not chosen: the editor would still need to match it, and it would need its own selection, keyboard handling and dark theme.
 - The BPMN renderer is built with the XML and layout phase and the blueprint renderer with the blueprint designer. Report pictures need no core change: `Image.svg` carries them.
+
+## Module 16 (Workflow Capture) Phase 5: the BPMN editor (2026-12-08)
+
+**Built.** A diagram can be created as BPMN. It opens in an editor on its own page with the shared `GraphCanvas`, a menu of BPMN elements (activities, events, gateways, data object, annotation), a selection panel that is also the keyboard route, undo and redo, and Save. The document is stored on the diagram and the steps and connections are its projection; outline, step, restore and bundle writes keep the two in agreement. `workflow_diagrams.diagram_xml` and `diagram_element_id` on steps and connections were added to the unreleased migration 0220, so a local database already at 0220 is reset.
+
+**Answers to questions (Decided by: User).**
+
+- `bpmn-moddle` (MIT) reads and writes the document in the browser, as planned. The server reads it with `lxml`.
+- The editor is a page of its own, reached by **Open diagram** on the workflow page.
+
+**Design decisions (Decided by: Agent).**
+
+- **Save is explicit**, with undo and redo in the browser, so one version of a diagram is one deliberate change. A newer save on the server is offered as a reload and is never overwritten. Leaving with unsaved changes raises the browser's own warning only.
+- **A step and its element are one thing while the element id matches.** A rename keeps code and links, a move changes no step, and an element that returns revives its deleted step. A step that is not on the drawing has no element id and can be placed again.
+- **Removing the element of a step with links or comments** is refused until the person keeps the step (off the drawing) or deletes it with its links.
+- **Names.** The document holds a name with single spaces, and names are compared that way. An element without a name gives its step the type's label; events and gateways may stay unnamed.
+- **Connections.** Sequence and association only; the kind follows from the two ends. A data object connects to tasks and sub-processes; an association has no label. Message flows arrive with pools, and failure flows with flow validation. Two connections between the same elements are accepted, as BPMN permits.
+- **No lanes** on a BPMN diagram until lanes and pools are drawn.
+- **Content that is not projected is kept**: documentation, extension elements, attributes of other namespaces, other BPMN elements and the inside of a sub-process. An element of another namespace placed outside `extensionElements`, which the BPMN schema does not permit, survives the server but not an editor save; file import (next phase) has to report or relocate it.
+- **Permissions.** A save needs the right to change workflows, and the right to change steps only when it changes a step. The editor is editable only with both, because almost every edit it offers changes a step.
+- **Outside writes.** Where a restored or imported document and its rows disagree, the rows win, because they hold the records that are linked to. A document that cannot be read is replaced by an empty one with a warning, and its steps are kept off the drawing.
+- **The canvas has no list view**; the written outline on the workflow page is that view.
+- `DetailCard` takes `context`, words only a screen reader hears, as `HeadedSection` does.
+- **Performance.** Reading and re-saving a drawing cost the same number of statements however many steps it has (held by a test); the list and record pages do not load the document. The dataset generator writes written diagrams only, and no `write_steps` scenario is added: a drawing is saved by a person, not repeated in bulk.
+- **Dependencies.** `bpmn-moddle` 10.4.0 with `moddle`, `moddle-xml`, `min-dash` and `saxen`, all MIT; the third-party notices are regenerated.
+- Time, users and groups, nested projects: no new time field, person reference or definition table.
+
+**The canvas is adequate; the `@maxgraph/core` fallback is not taken** (Decided by: Agent). The shared canvas draws the BPMN shapes, selects, moves, connects, routes through points, snaps and works from the keyboard with no change to the canvas itself. What the notation still needs (pools and lanes, orthogonal routing, automatic layout) is built over the same canvas in the next phase.
+
+**Security review (identify, verify, remediate; untrusted input, access control, audit, tenant isolation, bundle import).**
+
+- *Identify:* a hostile document (external entity, entity expansion, size, element count, connections the notation forbids); markup in a name reaching the page; the document appearing in logs, URLs or audit events; the two new routes reaching another project's or organisation's diagram; a step and its evidence lost as a side effect of a save; one editor overwriting another; element ids and documents from a bundle.
+- *Verify:* tests in `app/modules/workflow_capture/tests/test_workflow_capture_bpmn.py` show that unsafe and disallowed documents are refused, that saving needs the author role and reading needs membership, that an organisation drawing is read-only in a project and shows the active version, that a stale save is refused and an unchanged one writes nothing, that a linked step is not removed without a choice, that the audit event holds ids and counts only, and that a hand-edited bundle document is made to agree with its rows. The document travels in request and response bodies only. Names are drawn as plain text by the canvas, and the shape images hold no text.
+- *Remediate:* none outstanding. No new permission, secret or personal-data field.
+- No SOC 2 policy changes: the routes use the existing workflow and step permissions.
+
+**Documentation website.** The module's pages are Phase 13; the existing export and lifecycle pages remain accurate. README and the solution architecture describe the editor.
+
+**Found by the full backend run and fixed.** `bpmn_save.py` reads artefact links to remove those of a step a save deletes. It was reviewed against cross-level links (it removes them, as deleting a step does, and names no far record) and added to `_REVIEWED_LINK_READERS`. The same review replaced one query per removed step with one query for all of them.
+
+**A browser run that failed on the host, not in the product.** The first run after rebuilding the images failed 8 of 32 tests with reset connections: backend worker processes ended with `Bus error` during the first 12 seconds (19 times, one in the password check), and file storage refused writes because the Docker disk was 98% full. After `docker builder prune` (71% used), two fresh backend starts and 48 test runs had no crash and no failure. The full disk is the probable cause of the crashes; they could not be reproduced once it had space.
+
+**Verification.** The full backend suite gave 11,544 passed, 23 skipped and 1 failed (the reviewed-reader list above; that file, the module's tests and the demonstration seed test pass after the change). `mypy`, `ruff` and the repository check scripts report nothing. Frontend: type-check, lint, production build and 6,403 Storybook and unit tests pass. Browser: the 16 Workflow Capture tests pass, and again when each is repeated. The other browser specifications and the pipeline jobs run in the local CI phase.

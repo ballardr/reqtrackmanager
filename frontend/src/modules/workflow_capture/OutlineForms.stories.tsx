@@ -4,7 +4,7 @@ import { expect, fn, userEvent, within } from "storybook/test";
 import { requiredCaptions } from "../../testing/requiredMarkers";
 import { buildUser, withRouter, withStatefulAuth } from "../../testing/storybook-helpers";
 import { DiagramFormModal, FlowFormModal, LaneFormModal } from "./OutlineForms";
-import { buildDiagram } from "./workflowFixtures";
+import { buildDiagram, buildStep } from "./workflowFixtures";
 
 /** The diagram, lane and connection forms of the outline: their required fields and what they save. */
 const meta: Meta = {
@@ -26,7 +26,18 @@ export const NewDiagram: Story = {
     await expect(requiredCaptions(document.body)).toEqual(["Name"]);
     await userEvent.type(form.getByRole("textbox", { name: "Diagram name" }), "Exceptions");
     await userEvent.click(form.getByRole("button", { name: "Save" }));
-    await expect(saved).toHaveBeenLastCalledWith("Exceptions", false);
+    await expect(saved).toHaveBeenLastCalledWith("Exceptions", false, "written");
+  },
+};
+
+export const NewBpmnDiagram: Story = {
+  render: () => <DiagramFormModal onCancel={fn()} onSave={saved} />,
+  play: async () => {
+    const form = await dialog("New diagram");
+    await userEvent.type(form.getByRole("textbox", { name: "Diagram name" }), "Process");
+    await userEvent.selectOptions(form.getByRole("combobox", { name: "Kind" }), "bpmn");
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    await expect(saved).toHaveBeenLastCalledWith("Process", false, "bpmn");
   },
 };
 
@@ -63,5 +74,29 @@ export const NewConnection: Story = {
     await expect(saved).toHaveBeenLastCalledWith(
       { source_step_id: "step-1", target_step_id: "step-2", flow_kind: "failure", label: "" },
     );
+  },
+};
+
+/** A BPMN diagram's connection joins what is on the drawing, as a sequence or an association. */
+export const NewBpmnConnection: Story = {
+  render: () => (
+    <FlowFormModal
+      diagram={buildDiagram({
+        kind: "bpmn",
+        steps: [
+          buildStep({ diagram_element_id: "Task_1" }),
+          buildStep({ id: "step-2", unique_code: "STP-002", name: "Fly the pattern", diagram_element_id: null }),
+        ],
+      })}
+      onCancel={fn()} onSave={saved}
+    />
+  ),
+  play: async () => {
+    const form = await dialog("New connection");
+    const from = within(form.getByRole("combobox", { name: "From step" }));
+    await expect(from.getByRole("option", { name: /Plan the flight/ })).toBeInTheDocument();
+    await expect(from.queryByRole("option", { name: /Fly the pattern/ })).not.toBeInTheDocument();
+    const kinds = within(form.getByRole("combobox", { name: "Kind" })).getAllByRole("option");
+    await expect(kinds.map((option) => (option as HTMLOptionElement).value)).toEqual(["sequence", "association"]);
   },
 };

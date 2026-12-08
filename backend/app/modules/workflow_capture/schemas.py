@@ -18,10 +18,11 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
+from app.modules.workflow_capture.bpmn_xml import MAX_ID, MAX_NODES, MAX_XML_BYTES
 from app.modules.workflow_capture.constants import COMMENT_MAX, NAME_MAX, TEXT_MAX
 from app.modules.workflow_capture.enums import (
     DiagramKind,
@@ -133,6 +134,19 @@ class FlowUpdate(BaseModel):
     label: str | None = Field(default=None, max_length=NAME_MAX)
 
 
+class DrawingSave(BaseModel):
+    """The whole drawing of a BPMN diagram, quoting the diagram's `row_version`.
+
+    `linked_steps` says what happens to steps with links or comments whose element the drawing does not hold. `placed`
+    names the elements that stand for steps which were not on the drawing, as `{element id: step id}`.
+    """
+
+    row_version: int
+    xml: str = Field(min_length=1, max_length=MAX_XML_BYTES)
+    linked_steps: Literal["delete", "keep"] | None = None
+    placed: dict[Annotated[str, Field(max_length=MAX_ID)], uuid.UUID] = Field(default_factory=dict, max_length=MAX_NODES)
+
+
 class WorkflowRef(BaseModel):
     """Another workflow named by a record. `locked` means the caller cannot open it, so only its id is given."""
 
@@ -183,6 +197,7 @@ class FlowOut(BaseModel):
     target_step_id: uuid.UUID
     flow_kind: str
     label: str
+    diagram_element_id: str | None = None
 
 
 class StepOut(ProjectScopedRow):
@@ -198,6 +213,7 @@ class StepOut(ProjectScopedRow):
     position: int
     lane_id: uuid.UUID | None
     lane_name: str | None = None
+    diagram_element_id: str | None = None
     diagram_id: uuid.UUID
     diagram_name: str
     workflow_id: uuid.UUID
@@ -221,6 +237,13 @@ class DiagramOut(BaseModel):
     lanes: list[LaneOut] = Field(default_factory=list)
     steps: list[StepOut] = Field(default_factory=list)
     flows: list[FlowOut] = Field(default_factory=list)
+
+
+class DrawingOut(BaseModel):
+    """A BPMN diagram with its document. `row_version` of the diagram is 0 for the version still served."""
+
+    diagram: DiagramOut
+    xml: str
 
 
 class RevisionOut(BaseModel):

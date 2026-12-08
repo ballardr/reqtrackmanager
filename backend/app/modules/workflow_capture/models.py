@@ -17,6 +17,9 @@ Design decisions:
 - A workflow and each of its steps is owned by exactly one of a project or an organisation (a CHECK). A step repeats its
   workflow's owner so its code is unique per owner and it can be found without a join.
 - A step is soft-deleted (`removed_at`), so its code is never given to another step.
+- A BPMN diagram's `diagram_xml` is its drawing, and its steps and flows are a projection of it, matched by
+  `diagram_element_id` (`bpmn_save`, `bpmn_write`). A step with no element id is not on the drawing. The document is
+  loaded only where it is used.
 - `row_version` is an optimistic counter a save quotes; changing what a diagram holds advances the diagram's.
 - `active_version_id` is set only while an active workflow is being revised: it names the version still served.
 
@@ -115,6 +118,7 @@ class WorkflowDiagram(UUIDPKMixin, TimestampMixin, Base):
         kind: A `DiagramKind` value.
         position: Order among the workflow's diagrams.
         is_primary: Whether it is the diagram shown first; at most one per workflow.
+        diagram_xml: The BPMN 2.0 document of a BPMN diagram, or `None` for another kind.
         row_version: Optimistic counter, advanced by every change to the diagram or what it holds.
     """
 
@@ -128,6 +132,7 @@ class WorkflowDiagram(UUIDPKMixin, TimestampMixin, Base):
     kind: Mapped[str] = mapped_column(String(24), default="written", server_default="written")
     position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     is_primary: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    diagram_xml: Mapped[str | None] = mapped_column(Text, nullable=True, deferred=True)
     row_version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
 
 
@@ -162,6 +167,7 @@ class WorkflowStep(UUIDPKMixin, TimestampMixin, Base):
         step_type: A `StepType` value.
         position: Order in the diagram's outline.
         lane_id: The lane it sits in, or `None`.
+        diagram_element_id: Its element in the diagram's BPMN document, or `None` when it is not on a drawing.
         removed_at: When it was deleted (UTC), or `None` while it is part of the diagram.
         row_version: Optimistic counter, starting at 1.
         creator_id: Who created the record.
@@ -191,6 +197,7 @@ class WorkflowStep(UUIDPKMixin, TimestampMixin, Base):
     lane_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("workflow_lanes.id", ondelete="SET NULL"), nullable=True, index=True
     )
+    diagram_element_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     row_version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     creator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
@@ -204,6 +211,7 @@ class WorkflowFlow(UUIDPKMixin, TimestampMixin, Base):
         source_step_id / target_step_id: The ends.
         flow_kind: A `FlowKind` value.
         label: Words on the connection, such as a gateway's condition.
+        diagram_element_id: Its element in the diagram's BPMN document, or `None` on a diagram that has none.
     """
 
     __tablename__ = "workflow_flows"
@@ -219,6 +227,7 @@ class WorkflowFlow(UUIDPKMixin, TimestampMixin, Base):
     )
     flow_kind: Mapped[str] = mapped_column(String(16), default="sequence", server_default="sequence")
     label: Mapped[str] = mapped_column(String(NAME_MAX), default="", server_default="")
+    diagram_element_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
 
 class WorkflowFile(UUIDPKMixin, Base):

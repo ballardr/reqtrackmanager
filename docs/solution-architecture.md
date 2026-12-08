@@ -512,7 +512,7 @@ flowchart LR
 
 **Workflow Capture (Module 16 — records).** A first-party module, `workflow_capture` (`backend/app/modules/workflow_capture/`), records how work is done. A workflow (`WFL-nnn`) is owned by a project or by the organisation and holds diagrams; a diagram holds lanes, steps (`STP-nnn`) and the connections between them. A step is a record of its own, so it can be linked, tagged, placed, commented on and searched. Both scopes are served by one set of routes parameterised by the owner. A project reads its organisation's workflows and never changes them.
 
-The workflow page is the editor of the written outline: steps, lanes and connections are changed in dialogs and ordered through menus, so no action needs a pointer, and a step opens in a side panel with its tags, links and comments. The screens add `written` diagrams only; each write goes through the same endpoint an API client uses, which holds the permission check, the row version and the reopening of an approved workflow.
+The workflow page is the editor of the written outline: steps, lanes and connections are changed in dialogs and ordered through menus, so no action needs a pointer, and a step opens in a side panel with its tags, links and comments. The screens add `written` and `bpmn` diagrams; each write goes through the same endpoint an API client uses, which holds the permission check, the row version and the reopening of an approved workflow.
 
 ```mermaid
 flowchart LR
@@ -526,6 +526,19 @@ flowchart LR
 ```
 
 Read left to right: the owner holds workflows, a workflow holds diagrams and files, and a diagram holds the rest. The dotted edge is the core link system. The only core extensions the module needed are generic: `ModuleOrgBundleHooks.import_records` (organisation records that carry files) and attachment kits without module comment tables.
+
+A BPMN diagram stores its BPMN 2.0 document, and its steps and connections are a projection of it. The editor page draws on the shared `GraphCanvas`, reads and writes the document in the browser (`bpmn-moddle`) and saves it whole; the server reads it as untrusted input (`lxml`, no DTD or entities, size and element limits) and changes the rows in the same transaction.
+
+```mermaid
+flowchart LR
+    Editor["BPMN editor\nGraphCanvas and bpmn-moddle"] -- "save: document and row version" --> API["Drawing endpoint"]
+    Outline["Outline, step and import writes"] --> Rows["Steps and connections"]
+    API --> Doc["Diagram document"]
+    API --> Rows
+    Rows -- "write-through" --> Doc
+```
+
+Read left to right: the editor sends the whole document, which sets both the document and the rows; a change made to the rows elsewhere is written into the document. A step keeps its code and links while its element id matches, and one with links or comments is never removed without the person's choice. Shared cases (`bpmnCases.json`) hold the browser and server readers together.
 
 A workflow becomes active directly or, where approval is required, through review. Each move keeps an immutable copy of the whole workflow. Editing an active workflow starts a draft revision while the copy taken at activation is still served.
 

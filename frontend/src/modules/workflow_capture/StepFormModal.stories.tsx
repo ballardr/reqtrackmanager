@@ -53,3 +53,13 @@ export const InAServiceBlueprint: Story = {
     await expect(form.getByRole("combobox", { name: "Type" })).toHaveValue("blueprint_step");
   },
 };
+
+/** A BPMN diagram has no lanes. */
+export const InABpmnDiagram: Story = {
+  args: { diagram: buildDiagram({ kind: "bpmn", lanes: [] }) },
+  play: async () => {
+    const form = await dialog("New step");
+    await expect(form.getByRole("combobox", { name: "Type" })).toBeInTheDocument();
+    await expect(form.queryByRole("combobox", { name: "Lane" })).not.toBeInTheDocument();
+  },
+};

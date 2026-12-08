@@ -1,8 +1,8 @@
 /**
  * Module: modules/workflow_capture/OutlineForms
  *
- * The short dialogs of a diagram's outline: a diagram (name and whether it is primary), a lane (name and kind) and a
- * connection (its two steps, kind and label). Each creates, or edits when `initial` is passed, with the same fields.
+ * The short dialogs of a diagram's outline: a diagram (name, kind when it is created, and whether it is primary), a lane
+ * (name and kind) and a connection (its two steps, kind and label). Each creates, or edits when `initial` is passed, with the same fields.
  */
 import { useState } from "react";
 
@@ -15,14 +15,14 @@ import { labelOptions } from "../../utils/labelOptions";
 import { useWorkflowCode } from "./useWorkflowCode";
 import { WORKFLOW_HELP } from "./help";
 import {
-  FLOW_KIND_LABEL, LANE_KIND_LABEL, NAME_MAX, type Diagram, type Flow, type FlowKind, type FlowValues, type Lane,
-  type LaneKind, type LaneValues,
+  DIAGRAM_KIND_LABEL, FLOW_KIND_LABEL, LANE_KIND_LABEL, NAME_MAX, type Diagram, type DiagramKind, type Flow, type FlowKind,
+  type FlowValues, type Lane, type LaneKind, type LaneValues,
 } from "./types";
 
 /**
  * @param initial The diagram being edited; omit to create.
  * @param suggestedName The name a new diagram starts with.
- * @param onSave Called with the name and whether the diagram is to be the primary one.
+ * @param onSave Called with the name, whether the diagram is to be the primary one, and its kind.
  */
 export function DiagramFormModal({
   initial, suggestedName = "", error, onCancel, onSave,
@@ -31,19 +31,27 @@ export function DiagramFormModal({
   suggestedName?: string;
   error?: string | null;
   onCancel: () => void;
-  onSave: (name: string, isPrimary: boolean) => void;
+  onSave: (name: string, isPrimary: boolean, kind: DiagramKind) => void;
 }) {
   const [name, setName] = useState(initial?.name ?? suggestedName);
+  const [kind, setKind] = useState<DiagramKind>(initial?.kind ?? "written");
   const [primary, setPrimary] = useState(initial?.is_primary ?? false);
   return (
     <Modal title={initial ? "Edit diagram" : "New diagram"} onClose={onCancel}>
       <div className="stack">
         <TextField helpNotNeeded required label="Name" ariaLabel="Diagram name" value={name} onChange={setName} inputProps={{ maxLength: NAME_MAX }} />
+        {!initial && (
+          <LabeledSelect
+            label="Kind" help={WORKFLOW_HELP.diagramKind} placeholder={null} value={kind}
+            onChange={(value) => setKind(value === "bpmn" ? "bpmn" : "written")}
+            options={(["written", "bpmn"] as const).map((value) => ({ value, label: DIAGRAM_KIND_LABEL[value] }))}
+          />
+        )}
         <CheckboxField
           label="Primary diagram" help={WORKFLOW_HELP.diagramPrimary} checked={primary} onChange={setPrimary}
           disabled={initial?.is_primary}
         />
-        <FormActions error={error} onCancel={onCancel} saveDisabled={name.trim() === ""} onSave={() => onSave(name, primary)} />
+        <FormActions error={error} onCancel={onCancel} saveDisabled={name.trim() === ""} onSave={() => onSave(name, primary, kind)} />
       </div>
     </Modal>
   );
@@ -96,7 +104,11 @@ export function FlowFormModal({
     source_step_id: initial?.source_step_id ?? fromStepId ?? "", target_step_id: initial?.target_step_id ?? "",
     flow_kind: initial?.flow_kind ?? "sequence", label: initial?.label ?? "",
   });
-  const steps = diagram.steps.map((s) => ({ value: s.id, label: `${code(s.unique_code)} ${s.name}` }));
+  const drawn = diagram.kind === "bpmn";
+  // A BPMN connection joins what is on the drawing, with the kinds the notation has here.
+  const steps = diagram.steps.filter((s) => !drawn || s.diagram_element_id)
+    .map((s) => ({ value: s.id, label: `${code(s.unique_code)} ${s.name}` }));
+  const kinds = labelOptions(FLOW_KIND_LABEL).filter((o) => !drawn || o.value === "sequence" || o.value === "association");
   return (
     <Modal title={initial ? "Edit connection" : "New connection"} onClose={onCancel}>
       <div className="stack">
@@ -115,7 +127,7 @@ export function FlowFormModal({
           </FormGridFull>
           <LabeledSelect
             label="Kind" help={WORKFLOW_HELP.flowKind} placeholder={null} value={values.flow_kind}
-            onChange={(kind) => setValues({ ...values, flow_kind: kind as FlowKind })} options={labelOptions(FLOW_KIND_LABEL)}
+            onChange={(kind) => setValues({ ...values, flow_kind: kind as FlowKind })} options={kinds}
           />
           <TextField
             label="Label" help={WORKFLOW_HELP.flowLabel} value={values.label}

@@ -23,9 +23,10 @@ Design decisions:
   a project's workflow) from the organisation's; the organisation's own only from the organisation's. A source the
   caller cannot open is shown as a locked reference.
 - Events on a workflow's diagrams, lanes and flows are logged against the workflow, so its history shows them.
+- A change to the steps or flows of a BPMN diagram is made to its document in the same transaction (`bpmn_write`).
 
-Dependencies: `_shared`, `transitions`, `errors`, core `services.sequences`, `principals`, `relationships`, `tags`, `placements`, `record_comments`,
-`external_references`, `files`, `project_hierarchy`, `link_nesting`, `audit`.
+Dependencies: `_shared`, `bpmn_write`, `transitions`, `errors`, core `services.sequences`, `principals`, `relationships`, `tags`, `placements`,
+`record_comments`, `external_references`, `files`, `project_hierarchy`, `link_nesting`, `audit`.
 """
 
 from __future__ import annotations
@@ -37,13 +38,13 @@ from typing import Any, TypeVar
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, undefer
 
 from app.models.file import FileAsset
 from app.models.record_comment import RecordComment
 from app.models.user import User
 from app.modules.registry import is_module_subcomponent_enabled
-from app.modules.workflow_capture import transitions
+from app.modules.workflow_capture import bpmn_write, transitions
 from app.modules.workflow_capture._shared import RecordOwner, organization_workflows_enabled, visible_to
 from app.modules.workflow_capture.constants import (
     STEP_ARTEFACT_TYPE,
@@ -208,12 +209,13 @@ def list_steps(
     return list(db.scalars(query.order_by(WorkflowStep.unique_code, WorkflowStep.id)))
 
 
-def diagrams_of(db: Session, workflow_id: uuid.UUID) -> list[WorkflowDiagram]:
-    """A workflow's diagrams in order."""
-    return list(db.scalars(
+def diagrams_of(db: Session, workflow_id: uuid.UUID, *, drawings: bool = False) -> list[WorkflowDiagram]:
+    """A workflow's diagrams in order, with their documents when `drawings` is set."""
+    query = (
         select(WorkflowDiagram).where(WorkflowDiagram.workflow_id == workflow_id)
         .order_by(WorkflowDiagram.position, WorkflowDiagram.created_at, WorkflowDiagram.id)
-    ))
+    )
+    return list(db.scalars(query.options(undefer(WorkflowDiagram.diagram_xml)) if drawings else query))
 
 
 def _steps_of_diagram(db: Session, diagram_id: uuid.UUID) -> list[WorkflowStep]:
@@ -235,7 +237,7 @@ def _lanes_of_diagram(db: Session, diagram_id: uuid.UUID) -> list[WorkflowLane]:
 # --- Shared checks ---------------------------------------------------------
 
 
-def _check_version(record: Workflow | WorkflowDiagram | WorkflowStep, row_version: int) -> None:
+def check_version(record: Workflow | WorkflowDiagram | WorkflowStep, row_version: int) -> None:
     """Raises `VersionConflict` unless `row_version` is the record's current one."""
     if record.row_version != row_version:
         raise VersionConflict()
@@ -259,12 +261,12 @@ def _audit(
     )
 
 
-def _audit_workflow(db: Session, workflow: Workflow, action: str, actor: User, owner: RecordOwner, **detail: Any) -> None:
+def audit_workflow(db: Session, workflow: Workflow, action: str, actor: User, owner: RecordOwner, **detail: Any) -> None:
     """An audit event on a workflow."""
     _audit(db, entity_type=WORKFLOW_ARTEFACT_TYPE, record_id=workflow.id, action=action, actor=actor, owner=owner, **detail)
 
 
-def _audit_step(db: Session, step: WorkflowStep, action: str, actor: User, owner: RecordOwner, **detail: Any) -> None:
+def audit_step(db: Session, step: WorkflowStep, action: str, actor: User, owner: RecordOwner, **detail: Any) -> None:
     """An audit event on a step."""
     _audit(db, entity_type=STEP_ARTEFACT_TYPE, record_id=step.id, action=action, actor=actor, owner=owner, **detail)
 
@@ -282,7 +284,7 @@ def _changed(record: Any, changes: dict[str, Any]) -> list[str]:
     return names
 
 
-def _touch_diagram(workflow: Workflow, diagram: WorkflowDiagram) -> None:
+def touch_diagram(workflow: Workflow, diagram: WorkflowDiagram) -> None:
     """Marks a change to what a diagram holds."""
     diagram.row_version += 1
     workflow.updated_at = datetime.now(UTC)
@@ -363,7 +365,7 @@ def create_workflow(db: Session, owner: RecordOwner, actor: User, payload: Workf
     )
     db.add(workflow)
     db.flush()
-    _audit_workflow(db, workflow, "created", actor, owner)
+    audit_workflow(db, workflow, "created", actor, owner)
     return workflow
 
 
@@ -376,7 +378,7 @@ def update_workflow(
         RuleError: 404 if absent; 409 for a stale `row_version`; 400 for an invalid value.
     """
     workflow = get_workflow(db, owner, workflow_id, lock=True)
-    _check_version(workflow, payload.row_version)
+    check_version(workflow, payload.row_version)
     given = payload.model_fields_set
     changes: dict[str, Any] = {}
     if payload.title is not None:
@@ -403,7 +405,7 @@ def update_workflow(
     changed = _changed(workflow, changes)
     if changed:
         workflow.row_version += 1
-        _audit_workflow(db, workflow, "updated", actor, owner, fields=sorted(changed))
+        audit_workflow(db, workflow, "updated", actor, owner, fields=sorted(changed))
     db.flush()
     return workflow
 
@@ -484,7 +486,7 @@ def delete_workflow(
         db.flush()
         if asset is not None:
             delete_file(db, asset)
-    _audit_workflow(db, workflow, "deleted", actor, owner, steps=step_count, files=len(links))
+    audit_workflow(db, workflow, "deleted", actor, owner, steps=step_count, files=len(links))
     db.delete(workflow)
     db.flush()
 
@@ -526,12 +528,13 @@ def add_diagram(
     name = _clean_diagram_name(db, workflow.id, payload.name, None)
     transitions.reopen_for_change(db, owner, actor, workflow)
     diagram = WorkflowDiagram(workflow_id=workflow.id, name=name, kind=payload.kind.value, position=len(existing))
+    bpmn_write.start_drawing(diagram)
     db.add(diagram)
     db.flush()
     if payload.is_primary or not existing:
         _make_primary(db, diagram)
     workflow.updated_at = datetime.now(UTC)
-    _audit_workflow(db, workflow, "diagram_added", actor, owner, diagram_id=str(diagram.id), kind=diagram.kind)
+    audit_workflow(db, workflow, "diagram_added", actor, owner, diagram_id=str(diagram.id), kind=diagram.kind)
     db.flush()
     return diagram
 
@@ -546,7 +549,7 @@ def update_diagram(
     """
     workflow = get_workflow(db, owner, workflow_id, lock=True)
     diagram = get_diagram(db, workflow, diagram_id, lock=True)
-    _check_version(diagram, payload.row_version)
+    check_version(diagram, payload.row_version)
     changed: list[str] = []
     name = None if payload.name is None else _clean_diagram_name(db, workflow.id, payload.name, diagram.id)
     if (
@@ -567,8 +570,8 @@ def update_diagram(
             diagram.is_primary = False
         changed.append("is_primary")
     if changed:
-        _touch_diagram(workflow, diagram)
-        _audit_workflow(db, workflow, "diagram_updated", actor, owner, diagram_id=str(diagram.id), fields=sorted(changed))
+        touch_diagram(workflow, diagram)
+        audit_workflow(db, workflow, "diagram_updated", actor, owner, diagram_id=str(diagram.id), fields=sorted(changed))
     db.flush()
     return diagram
 
@@ -588,7 +591,7 @@ def delete_diagram(
     transitions.reopen_for_change(db, owner, actor, workflow)
     step_count = _forget_steps(db, [diagram.id], delete_links=delete_links)
     was_primary = diagram.is_primary
-    _audit_workflow(db, workflow, "diagram_deleted", actor, owner, diagram_id=str(diagram.id), steps=step_count)
+    audit_workflow(db, workflow, "diagram_deleted", actor, owner, diagram_id=str(diagram.id), steps=step_count)
     db.delete(diagram)
     db.flush()
     remaining = diagrams_of(db, workflow.id)
@@ -600,7 +603,7 @@ def delete_diagram(
     db.flush()
 
 
-def _open_diagram(
+def open_diagram(
     db: Session, owner: RecordOwner, workflow_id: uuid.UUID, diagram_id: uuid.UUID,
 ) -> tuple[Workflow, WorkflowDiagram]:
     """The owner's workflow and one of its diagrams, both locked for a change to what the diagram holds."""
@@ -631,7 +634,8 @@ def add_lane(
     Raises:
         RuleError: 404 if absent; 400 for a blank name.
     """
-    workflow, diagram = _open_diagram(db, owner, workflow_id, diagram_id)
+    workflow, diagram = open_diagram(db, owner, workflow_id, diagram_id)
+    bpmn_write.refuse_lanes(diagram)
     name = payload.name.strip()
     if not name:
         raise RuleError("A name is required.", 400)
@@ -641,8 +645,8 @@ def add_lane(
     )
     db.add(lane)
     db.flush()
-    _touch_diagram(workflow, diagram)
-    _audit_workflow(db, workflow, "lane_added", actor, owner, diagram_id=str(diagram.id), lane_id=str(lane.id))
+    touch_diagram(workflow, diagram)
+    audit_workflow(db, workflow, "lane_added", actor, owner, diagram_id=str(diagram.id), lane_id=str(lane.id))
     db.flush()
     return lane
 
@@ -656,7 +660,7 @@ def update_lane(
     Raises:
         RuleError: 404 if absent; 400 for a blank name.
     """
-    workflow, diagram = _open_diagram(db, owner, workflow_id, diagram_id)
+    workflow, diagram = open_diagram(db, owner, workflow_id, diagram_id)
     lane = _get_lane(db, diagram, lane_id)
     changes: dict[str, Any] = {}
     if payload.name is not None:
@@ -672,8 +676,8 @@ def update_lane(
         _place(_lanes_of_diagram(db, diagram.id), lane, payload.position)
         changed.append("position")
     if changed:
-        _touch_diagram(workflow, diagram)
-        _audit_workflow(db, workflow, "lane_updated", actor, owner, lane_id=str(lane.id), fields=sorted(changed))
+        touch_diagram(workflow, diagram)
+        audit_workflow(db, workflow, "lane_updated", actor, owner, lane_id=str(lane.id), fields=sorted(changed))
     db.flush()
     return lane
 
@@ -686,15 +690,15 @@ def delete_lane(
     Raises:
         RuleError: 404 if absent.
     """
-    workflow, diagram = _open_diagram(db, owner, workflow_id, diagram_id)
+    workflow, diagram = open_diagram(db, owner, workflow_id, diagram_id)
     lane = _get_lane(db, diagram, lane_id)
     transitions.reopen_for_change(db, owner, actor, workflow)
-    _audit_workflow(db, workflow, "lane_deleted", actor, owner, diagram_id=str(diagram.id), lane_id=str(lane.id))
+    audit_workflow(db, workflow, "lane_deleted", actor, owner, diagram_id=str(diagram.id), lane_id=str(lane.id))
     db.delete(lane)
     db.flush()
     for position, other in enumerate(_lanes_of_diagram(db, diagram.id)):
         other.position = position
-    _touch_diagram(workflow, diagram)
+    touch_diagram(workflow, diagram)
     db.flush()
 
 
@@ -709,7 +713,7 @@ def add_step(
     Raises:
         RuleError: 404 if the workflow, diagram or lane is absent; 400 for a blank name.
     """
-    workflow, diagram = _open_diagram(db, owner, workflow_id, diagram_id)
+    workflow, diagram = open_diagram(db, owner, workflow_id, diagram_id)
     name = payload.name.strip()
     if not name:
         raise RuleError("A name is required.", 400)
@@ -723,12 +727,13 @@ def add_step(
         name=name, description=payload.description, step_type=payload.step_type.value, position=len(existing),
         lane_id=payload.lane_id, creator_id=actor.id,
     )
+    bpmn_write.draw_step(diagram, step)
     db.add(step)
     db.flush()
     if payload.position is not None and payload.position < len(existing):
         _place([*existing, step], step, payload.position)
-    _touch_diagram(workflow, diagram)
-    _audit_step(db, step, "created", actor, owner, workflow_id=str(workflow.id), diagram_id=str(diagram.id))
+    touch_diagram(workflow, diagram)
+    audit_step(db, step, "created", actor, owner, workflow_id=str(workflow.id), diagram_id=str(diagram.id))
     db.flush()
     return step
 
@@ -749,7 +754,7 @@ def _locked_step(
     ).first()
     if found is None:
         raise RuleError("Step not found.", 404)
-    workflow, diagram = _open_diagram(db, owner, found[0], found[1])
+    workflow, diagram = open_diagram(db, owner, found[0], found[1])
     return workflow, diagram, get_step(db, owner, step_id, lock=True)
 
 
@@ -762,7 +767,7 @@ def update_step(
         RuleError: 404 if absent; 409 for a stale `row_version`; 400 for an invalid value.
     """
     workflow, diagram, step = _locked_step(db, owner, step_id)
-    _check_version(step, payload.row_version)
+    check_version(step, payload.row_version)
     changes: dict[str, Any] = {}
     if payload.name is not None:
         if not payload.name.strip():
@@ -779,13 +784,15 @@ def update_step(
     if _differing(step, changes) or (payload.position is not None and payload.position != step.position):
         transitions.reopen_for_change(db, owner, actor, workflow)
     changed = _changed(step, changes)
+    if {"name", "step_type"} & set(changed):
+        bpmn_write.redraw_step(diagram, step)
     if payload.position is not None and payload.position != step.position:
         _place(_steps_of_diagram(db, diagram.id), step, payload.position)
         changed.append("position")
     if changed:
         step.row_version += 1
-        _touch_diagram(workflow, diagram)
-        _audit_step(db, step, "updated", actor, owner, fields=sorted(changed))
+        touch_diagram(workflow, diagram)
+        audit_step(db, step, "updated", actor, owner, fields=sorted(changed))
     db.flush()
     return step
 
@@ -815,13 +822,14 @@ def delete_step(
     ))
     for flow in flows:
         db.delete(flow)
+    bpmn_write.erase_step(diagram, step)
     step.removed_at = datetime.now(UTC)
     step.row_version += 1
     db.flush()
     for position, other in enumerate(_steps_of_diagram(db, diagram.id)):
         other.position = position
-    _touch_diagram(workflow, diagram)
-    _audit_step(db, step, "deleted", actor, owner, links=len(links), flows=len(flows))
+    touch_diagram(workflow, diagram)
+    audit_step(db, step, "deleted", actor, owner, links=len(links), flows=len(flows))
     db.flush()
 
 
@@ -840,17 +848,18 @@ def _get_flow(db: Session, diagram: WorkflowDiagram, flow_id: uuid.UUID) -> Work
     return flow
 
 
-def _check_ends(db: Session, diagram: WorkflowDiagram, ends: set[uuid.UUID]) -> None:
-    """Rejects an end of a flow that is not a live step of `diagram`.
+def _check_ends(db: Session, diagram: WorkflowDiagram, ends: set[uuid.UUID]) -> dict[uuid.UUID, WorkflowStep]:
+    """The steps at the ends of a flow, by id.
 
     Raises:
-        RuleError: 400.
+        RuleError: 400 if an end is not a live step of `diagram`.
     """
-    found = set(db.scalars(select(WorkflowStep.id).where(
+    found = {step.id: step for step in db.scalars(select(WorkflowStep).where(
         WorkflowStep.id.in_(ends), WorkflowStep.diagram_id == diagram.id, WorkflowStep.removed_at.is_(None),
-    )))
-    if found != ends:
+    ).order_by(WorkflowStep.id))}
+    if set(found) != ends:
         raise RuleError("Both ends of a flow must be steps of the same diagram.", 400)
+    return found
 
 
 def add_flow(
@@ -861,17 +870,18 @@ def add_flow(
     Raises:
         RuleError: 404 if the workflow or diagram is absent; 400 if an end is not a step of the diagram.
     """
-    workflow, diagram = _open_diagram(db, owner, workflow_id, diagram_id)
-    _check_ends(db, diagram, {payload.source_step_id, payload.target_step_id})
+    workflow, diagram = open_diagram(db, owner, workflow_id, diagram_id)
+    ends = _check_ends(db, diagram, {payload.source_step_id, payload.target_step_id})
     transitions.reopen_for_change(db, owner, actor, workflow)
     flow = WorkflowFlow(
         diagram_id=diagram.id, source_step_id=payload.source_step_id, target_step_id=payload.target_step_id,
         flow_kind=payload.flow_kind.value, label=payload.label.strip(),
     )
+    bpmn_write.draw_flow(diagram, flow, ends[payload.source_step_id], ends[payload.target_step_id])
     db.add(flow)
     db.flush()
-    _touch_diagram(workflow, diagram)
-    _audit_workflow(db, workflow, "flow_added", actor, owner, diagram_id=str(diagram.id), flow_id=str(flow.id))
+    touch_diagram(workflow, diagram)
+    audit_workflow(db, workflow, "flow_added", actor, owner, diagram_id=str(diagram.id), flow_id=str(flow.id))
     db.flush()
     return flow
 
@@ -885,7 +895,7 @@ def update_flow(
     Raises:
         RuleError: 404 if absent; 400 if an end is not a step of the diagram.
     """
-    workflow, diagram = _open_diagram(db, owner, workflow_id, diagram_id)
+    workflow, diagram = open_diagram(db, owner, workflow_id, diagram_id)
     flow = _get_flow(db, diagram, flow_id)
     changes: dict[str, Any] = {}
     if payload.source_step_id is not None:
@@ -904,8 +914,11 @@ def update_flow(
         transitions.reopen_for_change(db, owner, actor, workflow)
     changed = _changed(flow, changes)
     if changed:
-        _touch_diagram(workflow, diagram)
-        _audit_workflow(db, workflow, "flow_updated", actor, owner, flow_id=str(flow.id), fields=sorted(changed))
+        if bpmn_write.is_drawn(diagram):
+            ends = _check_ends(db, diagram, {flow.source_step_id, flow.target_step_id})
+            bpmn_write.redraw_flow(diagram, flow, ends[flow.source_step_id], ends[flow.target_step_id])
+        touch_diagram(workflow, diagram)
+        audit_workflow(db, workflow, "flow_updated", actor, owner, flow_id=str(flow.id), fields=sorted(changed))
     db.flush()
     return flow
 
@@ -918,12 +931,13 @@ def delete_flow(
     Raises:
         RuleError: 404 if absent.
     """
-    workflow, diagram = _open_diagram(db, owner, workflow_id, diagram_id)
+    workflow, diagram = open_diagram(db, owner, workflow_id, diagram_id)
     flow = _get_flow(db, diagram, flow_id)
     transitions.reopen_for_change(db, owner, actor, workflow)
-    _audit_workflow(db, workflow, "flow_deleted", actor, owner, diagram_id=str(diagram.id), flow_id=str(flow.id))
+    audit_workflow(db, workflow, "flow_deleted", actor, owner, diagram_id=str(diagram.id), flow_id=str(flow.id))
+    bpmn_write.erase_flow(diagram, flow)
     db.delete(flow)
-    _touch_diagram(workflow, diagram)
+    touch_diagram(workflow, diagram)
     db.flush()
 
 
@@ -1011,7 +1025,8 @@ def step_outs(db: Session, steps: Sequence[WorkflowStep]) -> list[StepOut]:
         out.append(StepOut(
             id=step.id, project_id=step.project_id, organization_id=step.organization_id, unique_code=step.unique_code,
             name=step.name, description=step.description, step_type=step.step_type, position=step.position,
-            lane_id=step.lane_id, lane_name=lanes.get(step.lane_id) if step.lane_id else None, diagram_id=diagram.id,
+            lane_id=step.lane_id, lane_name=lanes.get(step.lane_id) if step.lane_id else None,
+            diagram_element_id=step.diagram_element_id, diagram_id=diagram.id,
             diagram_name=diagram.name, workflow_id=workflow.id, workflow_code=workflow.unique_code,
             workflow_title=workflow.title, row_version=step.row_version, created_at=step.created_at,
             updated_at=step.updated_at,
@@ -1028,7 +1043,7 @@ def flow_out(flow: WorkflowFlow) -> FlowOut:
     """The API shape of a flow."""
     return FlowOut(
         id=flow.id, source_step_id=flow.source_step_id, target_step_id=flow.target_step_id, flow_kind=flow.flow_kind,
-        label=flow.label,
+        label=flow.label, diagram_element_id=flow.diagram_element_id,
     )
 
 

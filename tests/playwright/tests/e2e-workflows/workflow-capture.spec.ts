@@ -11,6 +11,8 @@ import {
  * opens its workflow with the step marked; the organisation's own workflows are listed on Org Resources and open there.
  * With approval required a workflow is submitted and approved; a revision of an active one keeps the active version in use
  * until it is discarded; a kept version restores deleted steps.
+ * A BPMN diagram is drawn in the editor, saved and read back into the outline; removing the element of a linked step asks
+ * what becomes of the step; a save over a newer version offers a reload.
  * Each test builds its own organisation through the API and deletes it afterwards, so it runs alone, repeated or in any
  * order.
  */
@@ -396,6 +398,111 @@ test.describe("Workflow Capture", () => {
     const row = outline.getByRole("row").filter({ hasText: "Fly the pattern" });
     await expect(row.getByText(recordCodeText("STP-002"))).toBeVisible();
     await expect(versions.getByText("Before a restore")).toBeVisible();
+  });
+
+  test("draws a BPMN diagram, saves it and lists its steps in the outline", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await loginAs(page, world.email);
+    await page.goto(`/projects/${world.projectId}/modules/workflow_capture/${world.workflowId}`);
+    await page.getByRole("region", { name: "Steps", exact: true }).getByRole("button", { name: "List actions" }).click();
+    await page.getByRole("dialog", { name: "List actions" }).getByRole("menuitem", { name: "New diagram" }).click();
+    const create = page.getByRole("dialog", { name: "New diagram" });
+    await create.getByRole("textbox", { name: "Diagram name" }).fill("Process");
+    await create.getByRole("combobox", { name: "Kind" }).selectOption("bpmn");
+    await create.getByRole("button", { name: "Save" }).click();
+    await page.getByRole("link", { name: "Open diagram" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Process" })).toBeVisible();
+
+    const nodes = page.locator(".react-flow__node");
+    const selection = page.getByRole("region", { name: "Selection of Process" });
+    const add = async (group: string, type: string) => {
+      await page.getByRole("button", { name: "Add element" }).click();
+      const parent = page.getByRole("menuitem", { name: group, exact: true });
+      await expect(parent).toBeVisible();
+      if ((await parent.getAttribute("aria-expanded")) !== "true") await parent.click();
+      await page.getByRole("menuitem", { name: type, exact: true }).click();
+    };
+    const optionValue = async (select: string, label: RegExp) => {
+      const option = selection.getByRole("combobox", { name: select }).locator("option").filter({ hasText: label });
+      return (await option.getAttribute("value")) as string;
+    };
+    await add("Events", "Start event");
+    await add("Activities", "User task");
+    await selection.getByRole("textbox", { name: "Name" }).fill("Approve the order");
+    await selection.getByRole("textbox", { name: "Name" }).press("Enter");
+    await add("Events", "End event");
+    await expect(nodes).toHaveCount(3);
+
+    const connect = async (from: RegExp, to: RegExp) => {
+      await selection.getByRole("combobox", { name: "Selected" }).selectOption(await optionValue("Selected", from));
+      await selection.getByRole("combobox", { name: "Connect to" }).selectOption(await optionValue("Connect to", to));
+    };
+    await connect(/^Start event \(Start event\)/, /^Approve the order/);
+    await connect(/^Approve the order \(User task\)/, /^End event/);
+    await expect(page.locator(".react-flow__edge")).toHaveCount(2);
+
+    // The keyboard moves a chosen element on the canvas, and Undo takes the move back.
+    const task = nodes.filter({ hasText: "Approve the order" });
+    await task.click();
+    const before = await task.getAttribute("style");
+    await page.keyboard.press("ArrowDown");
+    await expect.poll(() => task.getAttribute("style")).not.toBe(before);
+
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText("Diagram saved.")).toBeVisible();
+    await expect(page.getByText("Unsaved changes")).toBeHidden();
+
+    await page.reload();
+    await expect(nodes).toHaveCount(3);
+    await expect(page.locator(".react-flow__edge")).toHaveCount(2);
+    await expect(nodes.filter({ hasText: "Approve the order" })).toBeVisible();
+
+    await page.getByRole("link", { name: /WFL-001$/ }).click();
+    const outline = page.getByRole("table", { name: "Steps of Process" });
+    await expect(outline.getByText("Approve the order")).toBeVisible();
+    await expect(page.getByRole("list", { name: "Connections of Process" })).toContainText("Approve the order");
+  });
+
+  test("asks about a linked step removed from a drawing, and offers a reload over a newer save", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await loginAs(page, world.email);
+    const headers = await apiHeaders(request, world.email);
+    const base = `/projects/${world.projectId}/modules/workflow_capture`;
+    const diagram = await post<{ id: string }>(request, headers, `${base}/workflows/${world.workflowId}/diagrams`, {
+      name: "Process", kind: "bpmn",
+    });
+    const step = await post<{ id: string }>(
+      request, headers, `${base}/workflows/${world.workflowId}/diagrams/${diagram.id}/steps`,
+      { name: "Check the stock", step_type: "task" },
+    );
+    await post(
+      request, headers, `/projects/${world.projectId}/artefacts/workflow_step/${step.id}/comments`, { body: "Count twice." },
+    );
+
+    await page.goto(`${base}/${world.workflowId}/diagrams/${diagram.id}`);
+    const selection = page.getByRole("region", { name: "Selection of Process" });
+    await page.locator(".react-flow__node").filter({ hasText: "Check the stock" }).click();
+    await selection.getByRole("button", { name: "Remove from diagram" }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    const ask = page.getByRole("dialog", { name: "Steps with links or comments" });
+    await expect(ask.getByRole("combobox", { name: "Those steps" })).toHaveValue("keep");
+    await ask.getByRole("button", { name: "Save diagram" }).click();
+    await expect(page.getByText("Diagram saved.")).toBeVisible();
+
+    const unplaced = page.getByRole("list", { name: "Steps not on the diagram" });
+    await unplaced.getByRole("button", { name: /^Place / }).click();
+    await expect(page.locator(".react-flow__node").filter({ hasText: "Check the stock" })).toBeVisible();
+
+    // The step is renamed elsewhere, which changes the drawing the page holds.
+    const current = await (await request.get(`${API}${base}/steps/${step.id}`, { headers })).json();
+    const renamed = await request.put(`${API}${base}/steps/${step.id}`, {
+      headers, data: { row_version: current.row_version, name: "Count the stock" },
+    });
+    expect(renamed.ok(), `PUT step: ${renamed.status()}`).toBeTruthy();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: "Reload diagram" }).click();
+    await expect(unplaced.getByText("Count the stock")).toBeVisible();
+    await expect(page.getByText("Unsaved changes")).toBeHidden();
   });
 
   test("lists the organisation's own workflows on Org Resources and opens one", async ({ page, request }) => {

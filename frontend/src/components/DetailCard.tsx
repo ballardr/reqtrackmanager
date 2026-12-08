@@ -20,6 +20,7 @@ import { FieldHelp } from "./FieldHelp";
 
 /**
  * @param heading The card's name for assistive technology and the visible heading (default "Details").
+ * @param context Words added to the card's name that only a screen reader hears, telling apart cards a view repeats ("of Outline").
  * @param title Visible heading text when it should say more than the card's name, e.g. the selected item (the card stays named `heading`).
  * @param help Plain-language help for a heading that names a domain term; drawn as a `(?)` after the heading.
  * @param action A control on the heading's line, e.g. an `AddPopoverButton`.
@@ -29,16 +30,16 @@ import { FieldHelp } from "./FieldHelp";
  * @param children The card's content.
  */
 export function DetailCard({
-  heading = "Details", title, help, action, onKeyDown, maxHeight, children,
+  heading = "Details", context, title, help, action, onKeyDown, maxHeight, children,
 }: {
-  heading?: string; title?: ReactNode; help?: string; action?: ReactNode; onKeyDown?: KeyboardEventHandler<HTMLElement>; rank?: DetailRank; maxHeight?: number; children: ReactNode;
+  heading?: string; context?: string; title?: ReactNode; help?: string; action?: ReactNode; onKeyDown?: KeyboardEventHandler<HTMLElement>; rank?: DetailRank; maxHeight?: number; children: ReactNode;
 }) {
   const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
   const shown = title ?? heading;
   return (
     <DetailCardActionsContext.Provider value={actionsSlot}>
     <section
-      className={maxHeight === undefined ? "card stack" : "card stack detail-card--scrolls"} aria-label={heading} onKeyDown={onKeyDown}
+      className={maxHeight === undefined ? "card stack" : "card stack detail-card--scrolls"} aria-label={context ? `${heading} ${context}` : heading} onKeyDown={onKeyDown}
       style={maxHeight === undefined ? undefined : { maxHeight }}
     >
       <div className="row detail-card__head">

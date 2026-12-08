@@ -127,6 +127,8 @@ export interface Flow {
   target_step_id: string;
   flow_kind: FlowKind;
   label: string;
+  /** The element of a BPMN diagram's document that draws it. */
+  diagram_element_id: string | null;
 }
 
 export interface Step extends ProjectScopedRow {
@@ -145,6 +147,8 @@ export interface Step extends ProjectScopedRow {
   workflow_id: string;
   workflow_code: string;
   workflow_title: string;
+  /** The element of a BPMN diagram's document that draws the step; null when it is not on the drawing. */
+  diagram_element_id: string | null;
   row_version: number;
   created_at: string;
   updated_at: string;
@@ -164,6 +168,21 @@ export interface Diagram {
 }
 
 export type RevisionView = "draft" | "active";
+
+/** A BPMN diagram with its BPMN 2.0 document. */
+export interface Drawing {
+  diagram: Diagram;
+  xml: string;
+}
+
+export interface DrawingSave {
+  row_version: number;
+  xml: string;
+  /** What happens to steps with links or comments that are no longer drawn. */
+  linked_steps: "keep" | "delete" | null;
+  /** `{element id: step id}` of steps put back on the drawing. */
+  placed: Record<string, string>;
+}
 
 export interface WorkflowDetail extends Workflow {
   diagrams: Diagram[];

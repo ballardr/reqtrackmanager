@@ -1,7 +1,8 @@
 """Tests that the demonstration seed's workflows show the module at work.
 
 The seed function runs against the real API: the current workflow has its written outline with a described step and a
-labelled failure connection, the proposed one names it as its source, and the linked step shows both of its links.
+labelled failure connection and a BPMN diagram with every step drawn, the proposed one names it as its source, and the
+linked step shows both of its links.
 """
 
 from __future__ import annotations
@@ -48,6 +49,18 @@ def _get(seeded, path: str):
     return response.json()
 
 
+def test_the_current_workflow_has_a_bpmn_diagram_with_every_step_drawn(seeded):
+    workflows = {w["title"]: w for w in _get(seeded, f"{seeded['base']}/workflows")}
+    current_url = f"{seeded['base']}/workflows/{workflows['Inspect a wind turbine']['id']}"
+    diagram = next(d for d in _get(seeded, current_url)["diagrams"] if d["kind"] == "bpmn")
+
+    drawing = _get(seeded, f"{current_url}/diagrams/{diagram['id']}/bpmn")
+
+    assert len(diagram["steps"]) == 7
+    assert all(f'id="{step["diagram_element_id"]}"' in drawing["xml"] for step in diagram["steps"])
+    assert sorted(f["label"] for f in diagram["flows"] if f["label"]) == ["No", "Yes"]
+
+
 def test_the_current_workflow_shows_a_described_step_and_a_failure_connection(seeded):
     workflows = {w["title"]: w for w in _get(seeded, f"{seeded['base']}/workflows")}
     current = _get(seeded, f"{seeded['base']}/workflows/{workflows['Inspect a wind turbine']['id']}")
@@ -58,4 +71,4 @@ def test_the_current_workflow_shows_a_described_step_and_a_failure_connection(se
     assert [step["name"] for step in diagram["steps"] if step["description"]] == ["Transfer the pictures from the memory card"]
     assert [(f["flow_kind"], f["label"]) for f in diagram["flows"] if f["label"]] == [("failure", "Pictures unusable")]
     assert proposed["derived_from"]["id"] == current["id"]
-    assert seeded["counts"] == {"workflows": 2, "organization_workflows": 1, "steps": 11}
+    assert seeded["counts"] == {"workflows": 2, "organization_workflows": 1, "steps": 18}

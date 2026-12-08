@@ -15,9 +15,9 @@ Design decisions:
 - A person travels as an email address. A source workflow outside the bundle is not carried in a version.
 - A bundle is untrusted input: the content is rebuilt field by field, names are cut to length, unknown enum values take
   the default and a connection or lane that does not resolve is dropped. A picture the imported workflow does not hold
-  becomes its alternative text.
+  becomes its alternative text. A BPMN document is made to agree with the steps and flows of its copy.
 
-Dependencies: this module's models; core `services.bundle_common`, `markdown_images`.
+Dependencies: this module's models and `bpmn_write`; core `services.bundle_common`, `markdown_images`.
 """
 
 from __future__ import annotations
@@ -33,6 +33,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.user import User
+from app.modules.workflow_capture.bpmn_write import CarriedFlow, CarriedStep, carried_drawing
+from app.modules.workflow_capture.bpmn_xml import MAX_ID, TAG_BY_TYPE
 from app.modules.workflow_capture.constants import COMMENT_MAX, NAME_MAX, TEXT_MAX
 from app.modules.workflow_capture.enums import (
     DiagramKind,
@@ -64,6 +66,18 @@ def bundle_position(value: Any) -> int:
     return value if isinstance(value, int) and value >= 0 else 0
 
 
+def bundle_element_id(entry: Mapping[str, Any]) -> str | None:
+    """The drawing element a bundle entry claims, or `None`."""
+    found = entry.get("element_id")
+    return found if isinstance(found, str) and 0 < len(found) <= MAX_ID else None
+
+
+def bundle_document(entry: Mapping[str, Any]) -> str | None:
+    """The BPMN document of a bundle's diagram entry, unread and untrusted."""
+    found = entry.get("diagram_xml")
+    return found if isinstance(found, str) and found else None
+
+
 def export_versions(
     db: Session, workflows: Sequence[Workflow], *, refs: Mapping[uuid.UUID, str], step_refs: Mapping[uuid.UUID, str],
     lane_refs: Mapping[uuid.UUID, str],
@@ -90,7 +104,7 @@ def export_versions(
             own_lanes = {lane["id"]: lane_refs.get(uuid.UUID(lane["id"])) or lane["id"] for lane in d["lanes"]}
             diagrams.append({
                 "ref": d["id"], "name": d["name"], "kind": d["kind"], "position": d["position"],
-                "is_primary": d["is_primary"],
+                "is_primary": d["is_primary"], "diagram_xml": d["diagram_xml"],
                 "lanes": [
                     {"ref": own_lanes[lane["id"]], "name": lane["name"], "kind": lane["kind"], "position": lane["position"]}
                     for lane in d["lanes"]
@@ -101,13 +115,14 @@ def export_versions(
                         "step_type": s["step_type"], "position": s["position"],
                         "lane_ref": own_lanes.get(s["lane_id"]) if s["lane_id"] else None,
                         "created_by_email": emails.get(s["creator_id"]), "created_at": s["created_at"],
+                        "element_id": s["element_id"],
                     }
                     for s in d["steps"]
                 ],
                 "flows": [
                     {
                         "source": own_steps[f["source_step_id"]], "target": own_steps[f["target_step_id"]],
-                        "flow_kind": f["flow_kind"], "label": f["label"],
+                        "flow_kind": f["flow_kind"], "label": f["label"], "element_id": f["element_id"],
                     }
                     for f in d["flows"]
                     if f["source_step_id"] in own_steps and f["target_step_id"] in own_steps
@@ -193,45 +208,67 @@ def import_versions(
             names.add(name.casefold())
             is_primary = bool(d.get("is_primary")) and not primary_taken
             primary_taken = primary_taken or is_primary
-            lanes = {str(lane.get("ref")): resolved("lane", records.lanes, lane.get("ref")) for lane in d.get("lanes") or []}
-            step_ids: dict[str, str] = {}
-            steps = []
+            kind = bundle_value(DiagramKind, d.get("kind"), DiagramKind.WRITTEN.value)
+            drawn = kind == DiagramKind.BPMN.value
+            own_lanes = [] if drawn else list(d.get("lanes") or [])
+            lanes = {str(lane.get("ref")): resolved("lane", records.lanes, lane.get("ref")) for lane in own_lanes}
+            numbers_of: dict[str, int] = {}
+            steps: list[dict[str, Any]] = []
+            carried_steps: list[CarriedStep] = []
             for position, s in enumerate(d.get("steps") or []):
                 ref = str(s.get("ref"))
                 live = records.steps.get(ref)
                 step_id, code = live if live else (resolved("step", {}, ref), None)
-                step_ids[ref] = str(step_id)
+                numbers_of[ref] = len(steps)
                 lane_id = lanes.get(str(s.get("lane_ref")))
-                steps.append({
-                    "id": str(step_id), "code": code, "name": bundle_name(s.get("name"), "Step"),
-                    "description": _text(s.get("description")),
-                    "step_type": bundle_value(StepType, s.get("step_type"), StepType.TASK.value), "position": position,
-                    "lane_id": str(lane_id) if lane_id else None,
+                step_type = bundle_value(StepType, s.get("step_type"), StepType.TASK.value)
+                if drawn and step_type not in TAG_BY_TYPE:
+                    step_type = StepType.TASK.value
+                step_name = bundle_name(s.get("name"), "Step")
+                step = {
+                    "id": str(step_id), "code": code, "name": step_name,
+                    "description": _text(s.get("description")), "step_type": step_type,
+                    "position": position, "lane_id": str(lane_id) if lane_id else None,
                     "creator_id": person(s.get("created_by_email"), "step creator"),
-                    "created_at": _time(s.get("created_at")).isoformat(),
-                })
+                    "created_at": _time(s.get("created_at")).isoformat(), "element_id": None,
+                }
+                steps.append(step)
+                carried_steps.append(CarriedStep(bundle_element_id(s), step_type, step_name))
+            carried_flows = [
+                CarriedFlow(
+                    bundle_element_id(f), numbers_of[str(f.get("source"))], numbers_of[str(f.get("target"))],
+                    bundle_value(FlowKind, f.get("flow_kind"), FlowKind.SEQUENCE.value),
+                    str(f.get("label") or "")[:NAME_MAX],
+                )
+                for f in d.get("flows") or []
+                if str(f.get("source")) in numbers_of and str(f.get("target")) in numbers_of
+            ]
+            document: str | None = None
+            flow_elements: list[str | None] = [None] * len(carried_flows)
+            if drawn:
+                carried = carried_drawing(bundle_document(d), carried_steps, carried_flows)
+                document, flow_elements = carried.xml, carried.flows
+                for step, element_id in zip(steps, carried.steps, strict=True):
+                    step["element_id"] = element_id
             diagrams.append({
-                "id": str(resolved("diagram", records.diagrams, d.get("ref"))), "name": name,
-                "kind": bundle_value(DiagramKind, d.get("kind"), DiagramKind.WRITTEN.value),
-                "position": number - 1, "is_primary": is_primary,
+                "id": str(resolved("diagram", records.diagrams, d.get("ref"))), "name": name, "kind": kind,
+                "position": number - 1, "is_primary": is_primary, "diagram_xml": document,
                 "lanes": [
                     {
                         "id": str(lanes[str(lane.get("ref"))]), "name": bundle_name(lane.get("name"), "Lane"),
                         "kind": bundle_value(LaneKind, lane.get("kind"), LaneKind.LANE.value),
                         "position": bundle_position(lane.get("position")),
                     }
-                    for lane in d.get("lanes") or []
+                    for lane in own_lanes
                 ],
                 "steps": steps,
                 "flows": [
                     {
-                        "source_step_id": step_ids[str(f.get("source"))],
-                        "target_step_id": step_ids[str(f.get("target"))],
-                        "flow_kind": bundle_value(FlowKind, f.get("flow_kind"), FlowKind.SEQUENCE.value),
-                        "label": str(f.get("label") or "")[:NAME_MAX],
+                        "source_step_id": steps[f.source]["id"], "target_step_id": steps[f.target]["id"],
+                        "flow_kind": f.kind, "label": f.label, "element_id": element_id,
                     }
-                    for f in d.get("flows") or []
-                    if str(f.get("source")) in step_ids and str(f.get("target")) in step_ids
+                    for f, element_id in zip(carried_flows, flow_elements, strict=True)
+                    if element_id is not None or not drawn
                 ],
             })
         source = records.workflows.get(str(stored.get("derived_from_ref")))

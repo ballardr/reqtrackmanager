@@ -8,17 +8,20 @@
  * Responsibilities:
  * - Add, edit, reorder and delete steps, lanes and connections, and rename, reorder or delete the diagram.
  * - Open a step beside the page (`StepPanel`); mark the step an address names.
+ * - Lead to the drawing of a BPMN diagram, and mark a step that is not on it.
  *
  * Design decisions:
  * - Steps are moved only while the table is in outline order: moving a row of a re-sorted table would not move it where
  *   it appears to go.
  * - Changing steps and changing the rest are separate permissions, so each set of controls follows its own.
+ * - A BPMN diagram has no lanes here. A change made in its outline is drawn by the server.
  * - Every change reloads the workflow, which carries the new versions the next change quotes.
  *
  * External dependencies: the module's API, `DirectoryTable`, `useCommitQuickLinks`, `useCommitTags`.
  */
 import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 
 import type { CollectedLink } from "../../api/artefactLinks";
 import { ActionMenu, type ActionMenuItem } from "../../components/ActionMenu";
@@ -88,9 +91,10 @@ type Dialog =
  * @param highlightStepId A step to mark and bring into view, if it is in this diagram.
  * @param openStepId A step to show beside the page, if it is in this diagram.
  * @param onOpenStep Opens a step beside the page, or closes it with `null`.
+ * @param drawingPath The address of the diagram's drawing, for a BPMN diagram.
  */
 export function WorkflowOutline({
-  diagram, diagramCount = 1, projectId, editing, highlightStepId, openStepId, onOpenStep,
+  diagram, diagramCount = 1, projectId, editing, highlightStepId, openStepId, onOpenStep, drawingPath,
 }: {
   diagram: Diagram;
   diagramCount?: number;
@@ -99,7 +103,9 @@ export function WorkflowOutline({
   highlightStepId?: string | null;
   openStepId?: string | null;
   onOpenStep?: (stepId: string | null) => void;
+  drawingPath?: string;
 }) {
+  const drawn = diagram.kind === "bpmn";
   const listSort = useListSort("workflow_outline", STEP_SORT_KEYS, "order", true);
   const marked = useRef<HTMLSpanElement>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -198,7 +204,10 @@ export function WorkflowOutline({
       render: (s) => (
         <span ref={s.id === highlightStepId ? marked : undefined} className="stack" style={{ gap: "var(--space-1)" }}>
           <CellText lines={2}>{s.name}</CellText>
-          <BadgeList>{s.id === highlightStepId && <Badge tone="accent">Selected step</Badge>}</BadgeList>
+          <BadgeList>
+            {s.id === highlightStepId && <Badge tone="accent">Selected step</Badge>}
+            {drawn && !s.diagram_element_id && <Badge tone="warning">Not on the diagram</Badge>}
+          </BadgeList>
         </span>
       ),
     },
@@ -333,11 +342,12 @@ export function WorkflowOutline({
   return (
     <DetailCard
       heading={diagram.name}
-      help={WORKFLOW_HELP.outline}
+      help={drawn ? WORKFLOW_HELP.bpmnDiagramOutline : WORKFLOW_HELP.outline}
       action={
         <span className="row" style={{ gap: "var(--space-2)", alignItems: "center", flexWrap: "wrap" }}>
           <Badge tone="muted">{DIAGRAM_KIND_LABEL[diagram.kind]}</Badge>
           {diagram.is_primary && diagramCount > 1 && <Badge tone="muted">Primary</Badge>}
+          {drawn && drawingPath && <Link className="btn" to={drawingPath}>Open diagram</Link>}
           {stepsEditable && (
             <button type="button" className="btn" onClick={() => open({ kind: "step" })}>
               <Plus aria-hidden="true" /> New step
@@ -359,7 +369,7 @@ export function WorkflowOutline({
         placements={projectId ? { projectId, artefactType: "workflow_step", rowId: (s) => s.id } : undefined}
         emptyState={<p className="text-muted">This diagram has no steps.</p>}
       />
-      {(diagram.lanes.length > 0 || structure) && (
+      {(diagram.lanes.length > 0 || (structure && !drawn)) && (
         <HeadedSection title="Lanes" context={`of ${diagram.name}`} help={WORKFLOW_HELP.stepLane} actions={structure ? addButton("New lane", { kind: "lane" }) : undefined}>
           {diagram.lanes.length === 0 ? (
             <p className="text-muted" style={{ margin: 0 }}>This diagram has no lanes.</p>

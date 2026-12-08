@@ -69,6 +69,7 @@ def upgrade() -> None:
             kind VARCHAR(24) NOT NULL DEFAULT 'written',
             position INTEGER NOT NULL DEFAULT 0,
             is_primary BOOLEAN NOT NULL DEFAULT FALSE,
+            diagram_xml TEXT,
             row_version INTEGER NOT NULL DEFAULT 1,
             CONSTRAINT uq_workflow_diagrams_workflow_name UNIQUE (workflow_id, name)
         )
@@ -97,6 +98,7 @@ def upgrade() -> None:
             step_type VARCHAR(32) NOT NULL DEFAULT 'task',
             position INTEGER NOT NULL DEFAULT 0,
             lane_id UUID REFERENCES workflow_lanes(id) ON DELETE SET NULL,
+            diagram_element_id VARCHAR(255),
             removed_at TIMESTAMPTZ,
             row_version INTEGER NOT NULL DEFAULT 1,
             creator_id UUID NOT NULL REFERENCES users(id),
@@ -114,7 +116,8 @@ def upgrade() -> None:
             source_step_id UUID NOT NULL REFERENCES workflow_steps(id) ON DELETE CASCADE,
             target_step_id UUID NOT NULL REFERENCES workflow_steps(id) ON DELETE CASCADE,
             flow_kind VARCHAR(16) NOT NULL DEFAULT 'sequence',
-            label VARCHAR(200) NOT NULL DEFAULT ''
+            label VARCHAR(200) NOT NULL DEFAULT '',
+            diagram_element_id VARCHAR(255)
         )
         """
     )
