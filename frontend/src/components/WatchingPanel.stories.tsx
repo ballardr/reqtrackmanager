@@ -6,6 +6,7 @@ import type { OrgGroup, OrgUser, Principal } from "../api/types";
 import { buildUser, withRouter, withStatefulAuth, withToast } from "../testing/storybook-helpers";
 import { DetailLayout } from "./DetailLayout";
 import { useWatchingTab } from "../hooks/useWatchingTab";
+import { clickThatCloses } from "../testing/clickThatCloses";
 
 const RECORD = "/api/v1/projects/project-1/requirements/req-1";
 
@@ -87,7 +88,7 @@ export const ManagerAddsAGroup: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Add watching user or group" }));
     const body = within(canvasElement.ownerDocument.body);
     await userEvent.type(await body.findByRole("combobox", { name: "Add watching user or group" }), "safety");
-    await userEvent.click(await body.findByText("Safety Board"));
+    clickThatCloses(await body.findByText("Safety Board"));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${RECORD}/watchers`, { principal: { type: "org_group", id: "group-2" } }));
     await waitFor(() => expect(canvas.getByRole("tab", { name: "Watching (1)" })).toBeInTheDocument());
   },
@@ -105,7 +106,7 @@ export const ManagerAddsAUser: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Add watching user or group" }));
     const body = within(canvasElement.ownerDocument.body);
     await userEvent.type(await body.findByRole("combobox", { name: "Add watching user or group" }), "sam");
-    await userEvent.click(await body.findByText("Sam Rivera"));
+    clickThatCloses(await body.findByText("Sam Rivera"));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${RECORD}/watchers`, { principal: { type: "user", id: "user-3" } }));
   },
 };

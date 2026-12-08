@@ -8,6 +8,7 @@ import { withToast } from "../../testing/storybook-helpers";
 import { expectTooltip, reasonTarget } from "../../testing/tooltips";
 import { StandardMembersSection } from "./StandardMembersSection";
 import type { ComplianceStandard, ComplianceStandardMembers } from "./types";
+import { clickThatCloses } from "../../testing/clickThatCloses";
 
 const ORG_ID = "org-1";
 
@@ -234,7 +235,7 @@ export const AddMemberViaSearch: Story = {
     const popover = within(document.body).getByRole("dialog", { name: "Add a member" });
     await userEvent.type(within(popover).getByPlaceholderText("Search people or groups…"), "Jo");
     const option = await within(document.body).findByRole("option", { name: /Jo Newcomer/ });
-    await userEvent.click(option);
+    clickThatCloses(option);
 
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(
       `/api/v1/orgs/${ORG_ID}/modules/compliance/standards/${STANDARD.id}/members/user-3/roles`,
@@ -253,7 +254,7 @@ export const AddGroupViaSearch: Story = {
     await userEvent.selectOptions(within(popover).getByLabelText("Role"), "standards_manager");
     await userEvent.type(within(popover).getByPlaceholderText("Search people or groups…"), "Security");
     const option = await within(document.body).findByRole("option", { name: /Security Reviewers/ });
-    await userEvent.click(option);
+    clickThatCloses(option);
 
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(
       `/api/v1/orgs/${ORG_ID}/modules/compliance/standards/${STANDARD.id}/group-roles`,

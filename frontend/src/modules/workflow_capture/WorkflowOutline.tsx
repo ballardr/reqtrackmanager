@@ -8,7 +8,8 @@
  * Responsibilities:
  * - Add, edit, reorder and delete steps, lanes and connections, and rename, reorder or delete the diagram.
  * - Open a step beside the page (`StepPanel`); mark the step an address names.
- * - Lead to the drawing of a BPMN diagram, and mark a step that is not on it.
+ * - Lead to the drawing of a BPMN diagram, offer its files, and mark a step that is not on it.
+ * - Convert a written diagram to BPMN.
  *
  * Design decisions:
  * - Steps are moved only while the table is in outline order: moving a row of a re-sorted table would not move it where
@@ -41,6 +42,8 @@ import { useListSort } from "../../hooks/useListSort";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
 import { markdownPlainText } from "../../utils/markdownPlain";
 import { sortRows } from "../../utils/sortRows";
+import { exportItems, type ExportFormat } from "./bpmnExport";
+import { ConvertDiagramModal } from "./DiagramInterchange";
 import { useWorkflowCode } from "./useWorkflowCode";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import { WORKFLOW_HELP } from "./help";
@@ -79,6 +82,7 @@ export interface OutlineEditing {
 
 type Dialog =
   | { kind: "diagram" }
+  | { kind: "convert" }
   | { kind: "step"; step?: Step; position?: number }
   | { kind: "lane"; lane?: Lane }
   | { kind: "flow"; flow?: Flow; fromStepId?: string };
@@ -92,9 +96,10 @@ type Dialog =
  * @param openStepId A step to show beside the page, if it is in this diagram.
  * @param onOpenStep Opens a step beside the page, or closes it with `null`.
  * @param drawingPath The address of the diagram's drawing, for a BPMN diagram.
+ * @param onExport Downloads a file of a BPMN diagram; omit where none can be made.
  */
 export function WorkflowOutline({
-  diagram, diagramCount = 1, projectId, editing, highlightStepId, openStepId, onOpenStep, drawingPath,
+  diagram, diagramCount = 1, projectId, editing, highlightStepId, openStepId, onOpenStep, drawingPath, onExport,
 }: {
   diagram: Diagram;
   diagramCount?: number;
@@ -104,6 +109,7 @@ export function WorkflowOutline({
   openStepId?: string | null;
   onOpenStep?: (stepId: string | null) => void;
   drawingPath?: string;
+  onExport?: (format: ExportFormat) => void;
 }) {
   const drawn = diagram.kind === "bpmn";
   const listSort = useListSort("workflow_outline", STEP_SORT_KEYS, "order", true);
@@ -225,6 +231,7 @@ export function WorkflowOutline({
   const shown = useOptionalColumns("workflow_outline", columns);
 
   const diagramMenu: ActionMenuItem[] = [];
+  const files = drawn && onExport ? exportItems(onExport, undefined, "Export") : [];
   if (editing && structure) {
     const { client, scope, workflowId } = editing;
     const change = (changes: { position?: number; is_primary?: boolean }) =>
@@ -235,7 +242,9 @@ export function WorkflowOutline({
     if (diagram.position < diagramCount - 1) {
       diagramMenu.push({ label: "Move diagram down", onSelect: () => change({ position: diagram.position + 1 }) });
     }
-    diagramMenu.push({
+    // A conversion changes steps as well as the diagram.
+    if (!drawn && stepsEditable) diagramMenu.push({ label: "Convert to BPMN", onSelect: () => open({ kind: "convert" }) });
+    diagramMenu.push(...files, {
       label: "Delete diagram", danger: true,
       onSelect: () => remove.ask({
         title: "Delete this diagram?", confirmLabel: "Delete diagram", done: "Diagram deleted.",
@@ -244,6 +253,8 @@ export function WorkflowOutline({
         after: editing.onChanged,
       }),
     });
+  } else {
+    diagramMenu.push(...files);
   }
 
   function laneMenu(current: OutlineEditing, lane: Lane, index: number): ActionMenuItem[] {
@@ -293,6 +304,18 @@ export function WorkflowOutline({
             () => client.updateDiagram(scope, workflowId, diagram.id, diagram.row_version, { name, is_primary: isPrimary }),
             "Diagram saved.",
           )}
+        />
+      );
+    }
+    if (shownDialog.kind === "convert") {
+      return (
+        <ConvertDiagramModal
+          client={client} scope={scope} workflowId={workflowId} diagram={diagram} onClose={cancel}
+          onConverted={() => {
+            setDialog(null);
+            showToast("Diagram converted to BPMN.");
+            current.onChanged();
+          }}
         />
       );
     }

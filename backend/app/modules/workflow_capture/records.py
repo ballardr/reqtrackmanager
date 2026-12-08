@@ -614,6 +614,19 @@ def open_diagram(
 # --- Lanes -----------------------------------------------------------------
 
 
+def _follow_drawing(
+    db: Session, diagram: WorkflowDiagram, lanes: Sequence[WorkflowLane], steps: Sequence[WorkflowStep] | None = None,
+) -> None:
+    """On a BPMN diagram, makes the lane rows and the lane of the steps those the drawing shows."""
+    if not bpmn_write.is_drawn(diagram):
+        return
+    db.flush()
+    bpmn_write.project_lanes(
+        db, diagram, bpmn_write.document_of(diagram), lanes,
+        _steps_of_diagram(db, diagram.id) if steps is None else steps,
+    )
+
+
 def _get_lane(db: Session, diagram: WorkflowDiagram, lane_id: uuid.UUID) -> WorkflowLane:
     """A lane of `diagram`.
 
@@ -635,16 +648,16 @@ def add_lane(
         RuleError: 404 if absent; 400 for a blank name.
     """
     workflow, diagram = open_diagram(db, owner, workflow_id, diagram_id)
-    bpmn_write.refuse_lanes(diagram)
     name = payload.name.strip()
     if not name:
         raise RuleError("A name is required.", 400)
     transitions.reopen_for_change(db, owner, actor, workflow)
-    lane = WorkflowLane(
-        diagram_id=diagram.id, name=name, kind=payload.kind.value, position=len(_lanes_of_diagram(db, diagram.id)),
-    )
+    existing = _lanes_of_diagram(db, diagram.id)
+    lane = WorkflowLane(diagram_id=diagram.id, name=name, kind=payload.kind.value, position=len(existing))
+    bpmn_write.draw_lane(diagram, lane)
     db.add(lane)
     db.flush()
+    _follow_drawing(db, diagram, [*existing, lane])
     touch_diagram(workflow, diagram)
     audit_workflow(db, workflow, "lane_added", actor, owner, diagram_id=str(diagram.id), lane_id=str(lane.id))
     db.flush()
@@ -658,7 +671,8 @@ def update_lane(
     """Renames, retypes or reorders a lane. The caller commits.
 
     Raises:
-        RuleError: 404 if absent; 400 for a blank name.
+        RuleError: 404 if absent; 400 for a blank name, a change of kind on a BPMN diagram, or a move the drawing does not
+            allow.
     """
     workflow, diagram = open_diagram(db, owner, workflow_id, diagram_id)
     lane = _get_lane(db, diagram, lane_id)
@@ -668,12 +682,22 @@ def update_lane(
             raise RuleError("A name is required.", 400)
         changes["name"] = payload.name.strip()
     if payload.kind is not None:
+        if bpmn_write.is_drawn(diagram) and payload.kind.value != lane.kind:
+            raise RuleError("On a BPMN diagram a pool cannot become a lane, or a lane a pool.", 400)
         changes["kind"] = payload.kind.value
     if _differing(lane, changes) or (payload.position is not None and payload.position != lane.position):
         transitions.reopen_for_change(db, owner, actor, workflow)
     changed = _changed(lane, changes)
+    if "name" in changed:
+        bpmn_write.redraw_lane(diagram, lane)
     if payload.position is not None and payload.position != lane.position:
-        _place(_lanes_of_diagram(db, diagram.id), lane, payload.position)
+        lanes = _lanes_of_diagram(db, diagram.id)
+        if bpmn_write.is_drawn(diagram):
+            other = lanes[min(payload.position, len(lanes) - 1)]
+            bpmn_write.reorder_lane(diagram, lane, other)
+            _follow_drawing(db, diagram, lanes)
+        else:
+            _place(lanes, lane, payload.position)
         changed.append("position")
     if changed:
         touch_diagram(workflow, diagram)
@@ -685,19 +709,25 @@ def update_lane(
 def delete_lane(
     db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, diagram_id: uuid.UUID, lane_id: uuid.UUID,
 ) -> None:
-    """Deletes a lane; its steps stay, in no lane. The caller commits.
+    """Deletes a lane; its steps stay, in no lane, or on a BPMN diagram in the lane or pool that takes its room. The caller
+    commits.
 
     Raises:
-        RuleError: 404 if absent.
+        RuleError: 404 if absent; 400 for a pool of a BPMN diagram that has steps in it and is not the only one.
     """
     workflow, diagram = open_diagram(db, owner, workflow_id, diagram_id)
     lane = _get_lane(db, diagram, lane_id)
     transitions.reopen_for_change(db, owner, actor, workflow)
     audit_workflow(db, workflow, "lane_deleted", actor, owner, diagram_id=str(diagram.id), lane_id=str(lane.id))
-    db.delete(lane)
-    db.flush()
-    for position, other in enumerate(_lanes_of_diagram(db, diagram.id)):
-        other.position = position
+    if bpmn_write.is_drawn(diagram):
+        existing = _lanes_of_diagram(db, diagram.id)
+        bpmn_write.erase_lane(diagram, lane)
+        _follow_drawing(db, diagram, existing)
+    else:
+        db.delete(lane)
+        db.flush()
+        for position, other in enumerate(_lanes_of_diagram(db, diagram.id)):
+            other.position = position
     touch_diagram(workflow, diagram)
     db.flush()
 
@@ -717,8 +747,7 @@ def add_step(
     name = payload.name.strip()
     if not name:
         raise RuleError("A name is required.", 400)
-    if payload.lane_id is not None:
-        _get_lane(db, diagram, payload.lane_id)
+    lane = _get_lane(db, diagram, payload.lane_id) if payload.lane_id is not None else None
     existing = _steps_of_diagram(db, diagram.id)
     transitions.reopen_for_change(db, owner, actor, workflow)
     step = WorkflowStep(
@@ -727,9 +756,11 @@ def add_step(
         name=name, description=payload.description, step_type=payload.step_type.value, position=len(existing),
         lane_id=payload.lane_id, creator_id=actor.id,
     )
-    bpmn_write.draw_step(diagram, step)
+    bpmn_write.draw_step(diagram, step, lane)
     db.add(step)
     db.flush()
+    if bpmn_write.is_drawn(diagram):
+        _follow_drawing(db, diagram, _lanes_of_diagram(db, diagram.id), [step])
     if payload.position is not None and payload.position < len(existing):
         _place([*existing, step], step, payload.position)
     touch_diagram(workflow, diagram)
@@ -777,15 +808,24 @@ def update_step(
         changes["description"] = payload.description
     if payload.step_type is not None:
         changes["step_type"] = payload.step_type.value
+    lane: WorkflowLane | None = None
     if "lane_id" in payload.model_fields_set:
         if payload.lane_id is not None:
-            _get_lane(db, diagram, payload.lane_id)
+            lane = _get_lane(db, diagram, payload.lane_id)
         changes["lane_id"] = payload.lane_id
     if _differing(step, changes) or (payload.position is not None and payload.position != step.position):
         transitions.reopen_for_change(db, owner, actor, workflow)
     changed = _changed(step, changes)
     if {"name", "step_type"} & set(changed):
         bpmn_write.redraw_step(diagram, step)
+    if "lane_id" in changed and bpmn_write.is_drawn(diagram) and step.diagram_element_id is not None:
+        for element_id, kind in bpmn_write.move_step(diagram, step, lane).items():
+            for flow in db.scalars(select(WorkflowFlow).where(
+                WorkflowFlow.diagram_id == diagram.id, WorkflowFlow.diagram_element_id == element_id,
+            ).order_by(WorkflowFlow.id)):
+                flow.flow_kind = kind
+        db.flush()
+        _follow_drawing(db, diagram, _lanes_of_diagram(db, diagram.id), [step])
     if payload.position is not None and payload.position != step.position:
         _place(_steps_of_diagram(db, diagram.id), step, payload.position)
         changed.append("position")
@@ -1036,7 +1076,9 @@ def step_outs(db: Session, steps: Sequence[WorkflowStep]) -> list[StepOut]:
 
 def lane_out(lane: WorkflowLane) -> LaneOut:
     """The API shape of a lane."""
-    return LaneOut(id=lane.id, name=lane.name, kind=lane.kind, position=lane.position)
+    return LaneOut(
+        id=lane.id, name=lane.name, kind=lane.kind, position=lane.position, diagram_element_id=lane.diagram_element_id,
+    )
 
 
 def flow_out(flow: WorkflowFlow) -> FlowOut:

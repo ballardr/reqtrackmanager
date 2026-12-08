@@ -69,7 +69,10 @@ def content_of(db: Session, workflow: Workflow) -> dict[str, Any]:
                 "id": str(d.id), "name": d.name, "kind": d.kind, "position": d.position, "is_primary": d.is_primary,
                 "diagram_xml": d.diagram_xml,
                 "lanes": [
-                    {"id": str(lane.id), "name": lane.name, "kind": lane.kind, "position": lane.position}
+                    {
+                        "id": str(lane.id), "name": lane.name, "kind": lane.kind, "position": lane.position,
+                        "element_id": lane.diagram_element_id,
+                    }
                     for lane in lanes if lane.diagram_id == d.id
                 ],
                 "steps": [
@@ -151,7 +154,10 @@ def shape(workflow: Workflow, version: WorkflowVersion) -> list[DiagramOut]:
             id=diagram_id, workflow_id=workflow.id, name=d["name"], kind=d["kind"], position=d["position"],
             is_primary=d["is_primary"], row_version=0,
             lanes=[
-                LaneOut(id=uuid.UUID(lane["id"]), name=lane["name"], kind=lane["kind"], position=lane["position"])
+                LaneOut(
+                    id=uuid.UUID(lane["id"]), name=lane["name"], kind=lane["kind"], position=lane["position"],
+                    diagram_element_id=lane["element_id"],
+                )
                 for lane in d["lanes"]
             ],
             steps=[

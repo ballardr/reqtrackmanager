@@ -82,7 +82,8 @@ def upgrade() -> None:
             diagram_id UUID NOT NULL REFERENCES workflow_diagrams(id) ON DELETE CASCADE,
             name VARCHAR(200) NOT NULL,
             kind VARCHAR(16) NOT NULL DEFAULT 'lane',
-            position INTEGER NOT NULL DEFAULT 0
+            position INTEGER NOT NULL DEFAULT 0,
+            diagram_element_id VARCHAR(255)
         )
         """
     )

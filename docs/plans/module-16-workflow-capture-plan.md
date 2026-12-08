@@ -1,6 +1,6 @@
 # Module 16 — Workflow Capture (BPMN and Service Blueprints) — Plan
 
-**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), diagram drawing decided 2026-12-08 (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; Phase 3 (lifecycle, approval and versions) built 2026-12-07; Phase 4 (written outline editor) and Phase 5 (BPMN editor core) built 2026-12-08. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
+**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), diagram drawing decided 2026-12-08 (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; Phase 3 (lifecycle, approval and versions) built 2026-12-07; Phase 4 (written outline editor), Phase 5 (BPMN editor core) and Phase 6 (BPMN files, pools and layout) built 2026-12-08. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
 
 **Source:** user request 2026-10-22 (**Decided by: User**): a module to document how stakeholders use a system, so workflows can be linked to pain points and requirements. A workflow can be written, drawn, or both. The drawing uses standard BPMN 2.0 styling and each activity/step is linkable. The module also captures service blueprint diagrams. Each workflow has title, purpose and description.
 
@@ -10,7 +10,7 @@
 
 ## Status / Resume Here
 
-5 / 17 phases complete (Phase 0, the sign-off, is not counted). 29 decisions recorded, none open (section 6). Next: Phase 6 (see the phase notes for what it inherits).
+6 / 17 phases complete (Phase 0, the sign-off, is not counted). 29 decisions recorded, none open (section 6). Next: Phase 7 (see the phase notes for what it inherits).
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -20,7 +20,7 @@
 | 3 | Lifecycle, approval setting (organisation default, project override) and version history | [x] Complete (2026-12-07), see Phase 3 notes |
 | 4 | Written form: narrative plus ordered step outline (accessible baseline) | [x] Complete (2026-12-08), see Phase 4 notes |
 | 5 | BPMN editor core: shared `GraphCanvas` (React Flow), BPMN shapes, palette, step sync | [x] Complete (2026-12-08), see Phase 5 notes |
-| 6 | BPMN XML import/export, lanes and pools, edge routing, auto-layout, server SVG drawing with SVG and PNG download | [ ] |
+| 6 | BPMN XML import/export, lanes and pools, edge routing, auto-layout, server SVG drawing with SVG and PNG download | [x] Complete (2026-12-08), see Phase 6 notes |
 | 7 | Flow validation: failure paths, default failure mode, Check workflow, activation gate | [ ] |
 | 8 | Service blueprint designer and viewer | [ ] |
 | 9 | Reuse: call a diagram from another workflow (organisation, project, project tree); publish a project workflow to the organisation | [ ] |
@@ -366,6 +366,18 @@ Built: the BPMN editor page, the drawing read and save endpoints, and write-thro
 - **Phase 7:** the editor and the connection rules offer `sequence` and `association`; `failure` is added to both.
 - **Phase 9:** a call activity is drawn but calls nothing.
 - **Phase 12:** `workflow-capture.spec.ts` covers drawing, saving, removing a commented step and a stale save.
+
+## Phase 6 notes (2026-12-08)
+
+Built: pools and lanes, routing, automatic layout, import, conversion from the written form, and BPMN, SVG and PNG download. `bpmn-auto-layout` is not used; the layout is the module's own. Account, decisions and security review in `docs/decisions.md` ("Module 16 (Workflow Capture) Phase 6").
+
+**What later phases inherit:**
+
+- **Phase 7:** add `failure` to the editor, the connection rules (server and browser) and `bpmnConvert.ts`, which lists failure connections as ones it cannot draw; draw it in `bpmn_svg.py` and add a case to `bpmnDrawingCases.json`.
+- **Phase 9:** a call activity is drawn but calls nothing.
+- **Phase 11:** reports draw a diagram with `render_drawing`.
+- **Phase 12:** `workflow-capture.spec.ts` covers import, the three downloads, pools and lanes, resizing, Arrange and conversion; the demonstration seed has one pool with two lanes.
+- **Phase 13:** the website pages describe import (what is not carried over), conversion (what is removed) and download.
 
 ## 6. Phase 0 sign-off
 

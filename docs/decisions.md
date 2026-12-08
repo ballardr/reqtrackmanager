@@ -23088,3 +23088,46 @@ Both stories fail without their fix. The three affected spec files' failing test
 **A browser run that failed on the host, not in the product.** The first run after rebuilding the images failed 8 of 32 tests with reset connections: backend worker processes ended with `Bus error` during the first 12 seconds (19 times, one in the password check), and file storage refused writes because the Docker disk was 98% full. After `docker builder prune` (71% used), two fresh backend starts and 48 test runs had no crash and no failure. The full disk is the probable cause of the crashes; they could not be reproduced once it had space.
 
 **Verification.** The full backend suite gave 11,544 passed, 23 skipped and 1 failed (the reviewed-reader list above; that file, the module's tests and the demonstration seed test pass after the change). `mypy`, `ruff` and the repository check scripts report nothing. Frontend: type-check, lint, production build and 6,403 Storybook and unit tests pass. Browser: the 16 Workflow Capture tests pass, and again when each is repeated. The other browser specifications and the pipeline jobs run in the local CI phase.
+
+## Module 16 (Workflow Capture) Phase 6: BPMN files, pools and lanes, routing and layout (2026-12-08)
+
+**Built.** A BPMN diagram has pools and lanes with resizing, right-angled routing, message connections and an Arrange action. A BPMN 2.0 file can be imported, a written diagram can be converted to BPMN, and a diagram downloads as BPMN, SVG or PNG. Script and business rule tasks, transactions, ad-hoc sub-processes and event-based and complex gateways are step types. The server draws the SVG; `bpmnDrawingCases.json` holds the shapes, routes and label wrapping that the server and the browser are both tested against. `workflow_lanes.diagram_element_id` was added to the unreleased migration 0220, so a local database already at 0220 is reset.
+
+**Answers to questions (Decided by: User).**
+
+- Automatic layout is the module's own, aware of pools and lanes, in the browser on the installed `@dagrejs/dagre`. `bpmn-auto-layout` is not added.
+- The further BPMN variants are step types of their own.
+
+**Design decisions (Decided by: Agent).**
+
+- **Rule breaks.** A save or conversion that introduces a connection the notation forbids is refused. One that arrives in an imported file is kept in the document and is not listed as a connection.
+- **Content of other tools.** An element of another namespace outside `extensionElements` is moved into it. A BPMN element outside the supported set is drawn as a grey box that can be moved and removed; a boundary event follows its activity, and the inside of a sub-process is not drawn and moves with it. A long annotation is shortened to the step name limit; the document keeps the whole text.
+- **Pools and lanes.** On a diagram with pools every element is in one. An element is dragged within its pool only; **Pool or lane** in the selection panel moves it elsewhere. Lanes are added and reordered in left-to-right pools. A pool is removed only when it is the only one or holds nothing. Alt with an arrow key resizes. The outline can add, rename and remove lanes of a BPMN diagram, and the server applies the editor's rules to the document.
+- **Bundles.** A pool or lane of an arriving document that has no row is given one, and an arriving row the document does not draw is added to it.
+- **Layout.** Arrange needs no confirmation, since it can be undone. A connection is routed again when only one of its ends moves; a label placed beside a shape moves with it.
+- **Import.** The browser reads the file in its declared encoding, refuses one over 1 MB and lays out a document that has no shapes. A declaration of a type or entity is passed on unchanged so that the server refuses it. Import needs the rights to change workflows and steps.
+- **Conversion** is always confirmed. The version before it is kept. A connection the notation cannot draw (a failure connection, until flow validation) is listed and removed, never turned into another kind. Lanes before any pool go into a pool named after the diagram, and outline order decides the layout where no connection does.
+- **Download.** The PNG is made in the browser from the server's SVG, so the server gains no image renderer. Export is unavailable while the editor has unsaved changes.
+- **Shared canvas.** `GraphCanvas` gains generic props for a container's title side, movability, per-node resizing, nodes with no attach points, line dash patterns, end decorations and exact end points. Resize handles are drawn above attach points: an attach point in a corner otherwise takes the pointer from the handle.
+- **Dependencies.** None added.
+- Time, users and groups, nested projects: no new time field, person reference or definition table.
+
+**Security review (identify, verify, remediate; untrusted files, access control, audit, tenant isolation, bundle import).**
+
+- *Identify:* a hostile or oversized file (external entity, entity expansion, element, node and container counts); markup in a name reaching the drawing; a download executing in the application's origin; another project's or organisation's diagram being read or exported; the document appearing in logs, URLs or audit events; the browser's preparation of a file being unbounded.
+- *Verify:* tests in `app/modules/workflow_capture/tests/` show that unsafe and oversized documents are refused; that markup stays text, the drawing holds only shape and text elements with no handler or link attributes and passes the SVG sanitiser; that import, conversion and download keep the workflow's permissions and tenant boundaries; and that a download is audited as `records_exported` with ids and format only. A download is served as an attachment with `nosniff`. The browser arranges a file only up to the server's node limit.
+- *Remediate:* none outstanding. No new permission, secret or personal-data field.
+- No SOC 2 policy changes: the routes use the existing workflow and step permissions and audit pattern.
+
+**Documentation website.** The module's pages are Phase 13; the existing export and lifecycle pages remain accurate. README, the solution architecture and the modules guide describe the new behaviour.
+
+**Found during the phase and fixed.** A pool could not be resized with the pointer, because an attach point covered the resize handle; the same applied to any resizable box on the shared canvas.
+
+**Warnings printed by the story suite, found and fixed (Decided by: Agent).** The run printed about 100 messages from older stories, none of them failures.
+
+- *Updates outside `act`:* Storybook runs each `userEvent` event in a synchronous `act` scope, and the focus returned when a dialog or popover closes landed while that scope unwound. The click or key that closes one is now a DOM event (`testing/clickThatCloses.ts`), and its result is awaited. React reports some of these once per file, so each fix could uncover the next.
+- *Unmatched addresses:* the shared story router shows nothing at an address a page navigates to, instead of reporting no route.
+- *An input losing its value:* a story answered the prefix suggestion with the component list.
+- *Errors a story provokes on purpose* (a colliding section, a broken remote, the harness's own rejection events) are captured by that story and asserted where they are its subject; any other error still prints.
+
+**Verification.** The full backend suite gave 11,558 passed and 23 skipped. `mypy`, `ruff` and the repository check scripts report nothing. Frontend: type-check, lint, production build and 6,430 Storybook and unit tests pass, with no warnings printed. Browser: the 19 Workflow Capture tests pass, and again when each is repeated three times. The other browser specifications and the pipeline jobs run in the local CI phase.

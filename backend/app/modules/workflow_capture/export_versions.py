@@ -33,7 +33,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.user import User
-from app.modules.workflow_capture.bpmn_write import CarriedFlow, CarriedStep, carried_drawing
+from app.modules.workflow_capture.bpmn_write import CarriedFlow, CarriedLane, CarriedStep, carried_drawing
 from app.modules.workflow_capture.bpmn_xml import MAX_ID, TAG_BY_TYPE
 from app.modules.workflow_capture.constants import COMMENT_MAX, NAME_MAX, TEXT_MAX
 from app.modules.workflow_capture.enums import (
@@ -106,7 +106,10 @@ def export_versions(
                 "ref": d["id"], "name": d["name"], "kind": d["kind"], "position": d["position"],
                 "is_primary": d["is_primary"], "diagram_xml": d["diagram_xml"],
                 "lanes": [
-                    {"ref": own_lanes[lane["id"]], "name": lane["name"], "kind": lane["kind"], "position": lane["position"]}
+                    {
+                        "ref": own_lanes[lane["id"]], "name": lane["name"], "kind": lane["kind"],
+                        "position": lane["position"], "element_id": lane["element_id"],
+                    }
                     for lane in d["lanes"]
                 ],
                 "steps": [
@@ -210,8 +213,9 @@ def import_versions(
             primary_taken = primary_taken or is_primary
             kind = bundle_value(DiagramKind, d.get("kind"), DiagramKind.WRITTEN.value)
             drawn = kind == DiagramKind.BPMN.value
-            own_lanes = [] if drawn else list(d.get("lanes") or [])
+            own_lanes = list(d.get("lanes") or [])
             lanes = {str(lane.get("ref")): resolved("lane", records.lanes, lane.get("ref")) for lane in own_lanes}
+            lane_numbers = {str(lane.get("ref")): number for number, lane in enumerate(own_lanes)}
             numbers_of: dict[str, int] = {}
             steps: list[dict[str, Any]] = []
             carried_steps: list[CarriedStep] = []
@@ -233,7 +237,9 @@ def import_versions(
                     "created_at": _time(s.get("created_at")).isoformat(), "element_id": None,
                 }
                 steps.append(step)
-                carried_steps.append(CarriedStep(bundle_element_id(s), step_type, step_name))
+                carried_steps.append(CarriedStep(
+                    bundle_element_id(s), step_type, step_name, lane_numbers.get(str(s.get("lane_ref"))),
+                ))
             carried_flows = [
                 CarriedFlow(
                     bundle_element_id(f), numbers_of[str(f.get("source"))], numbers_of[str(f.get("target"))],
@@ -245,22 +251,37 @@ def import_versions(
             ]
             document: str | None = None
             flow_elements: list[str | None] = [None] * len(carried_flows)
+            kept_lanes = [
+                {
+                    "id": str(lanes[str(lane.get("ref"))]), "name": bundle_name(lane.get("name"), "Lane"),
+                    "kind": bundle_value(LaneKind, lane.get("kind"), LaneKind.LANE.value),
+                    "position": bundle_position(lane.get("position")), "element_id": None,
+                }
+                for lane in own_lanes
+            ]
             if drawn:
-                carried = carried_drawing(bundle_document(d), carried_steps, carried_flows)
+                carried = carried_drawing(bundle_document(d), carried_steps, carried_flows, [
+                    CarriedLane(bundle_element_id(lane), str(kept["kind"]), str(kept["name"]))
+                    for lane, kept in zip(own_lanes, kept_lanes, strict=True)
+                ])
                 document, flow_elements = carried.xml, carried.flows
                 for step, element_id in zip(steps, carried.steps, strict=True):
                     step["element_id"] = element_id
+                kept_lanes = [
+                    {
+                        "id": kept_lanes[found.source]["id"] if found.source is not None
+                        else str(uuid.uuid5(workflow.id, found.element_id)),
+                        "name": found.name, "kind": found.kind, "position": position, "element_id": found.element_id,
+                    }
+                    for position, found in enumerate(carried.lanes)
+                ]
+                for step, lane_number in zip(steps, carried.step_lanes, strict=True):
+                    if lane_number is not None:
+                        step["lane_id"] = kept_lanes[lane_number]["id"]
             diagrams.append({
                 "id": str(resolved("diagram", records.diagrams, d.get("ref"))), "name": name, "kind": kind,
                 "position": number - 1, "is_primary": is_primary, "diagram_xml": document,
-                "lanes": [
-                    {
-                        "id": str(lanes[str(lane.get("ref"))]), "name": bundle_name(lane.get("name"), "Lane"),
-                        "kind": bundle_value(LaneKind, lane.get("kind"), LaneKind.LANE.value),
-                        "position": bundle_position(lane.get("position")),
-                    }
-                    for lane in own_lanes
-                ],
+                "lanes": kept_lanes,
                 "steps": steps,
                 "flows": [
                     {

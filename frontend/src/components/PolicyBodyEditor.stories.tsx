@@ -3,6 +3,7 @@ import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { buildPolicyBody } from "../testing/storybook-helpers";
 import { PolicyBodyEditor } from "./PolicyBodyEditor";
+import { clickThatCloses, pressThatCloses } from "../testing/clickThatCloses";
 
 /** The document the editor reported last. */
 function lastReported(onChange: unknown): string {
@@ -66,7 +67,7 @@ export const RefusesUnsafeLinkAddresses: Story = {
     await expect(canvas.getByText("Enter an address starting with https://, http:// or mailto:.")).toBeInTheDocument();
     await userEvent.clear(address);
     await userEvent.type(address, "https://example.org/policy");
-    await userEvent.click(canvas.getByRole("button", { name: "Apply link" }));
+    clickThatCloses(canvas.getByRole("button", { name: "Apply link" }));
     await waitFor(() => expect(lastReported(args.onChange)).toContain("https://example.org/policy"));
     await expect(canvas.getByRole("button", { name: "Remove link" })).toBeInTheDocument();
     await expect(lastReported(args.onChange)).toContain("Existing text.");
@@ -80,7 +81,9 @@ export const LinkWithNoSelectionInsertsTheAddress: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole("textbox", { name: "Policy text" }));
     await userEvent.click(canvas.getByRole("button", { name: "Link" }));
-    await userEvent.type(canvas.getByRole("textbox", { name: "Web address" }), "mailto:privacy@example.org{Enter}");
+    const address = canvas.getByRole("textbox", { name: "Web address" });
+    await userEvent.type(address, "mailto:privacy@example.org");
+    pressThatCloses("Enter", address);
     await waitFor(() => expect(lastReported(args.onChange)).toContain('"text":"mailto:privacy@example.org"'));
     await expect(lastReported(args.onChange)).toContain('"href":"mailto:privacy@example.org"');
   },

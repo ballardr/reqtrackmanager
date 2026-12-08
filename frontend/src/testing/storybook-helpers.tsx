@@ -658,12 +658,14 @@ export function withTerminology(terminology: Record<string, string> = {}): Decor
  * `routePath` (e.g. `/projects/:projectId/requirements/:requirementId`)
  * for pages that read `useParams` — defaults to a catch-all for pages that
  * only need `useNavigate`/`<Link>` to work, not real param extraction.
+ * Any other address, where a page navigates on leaving, shows nothing.
  */
 export function withRouter(initialPath: string, routePath = "*"): Decorator {
   return (Story) => (
     <MemoryRouter initialEntries={[initialPath]}>
       <Routes>
         <Route path={routePath} element={<Story />} />
+        {routePath !== "*" && <Route path="*" element={<></>} />}
       </Routes>
     </MemoryRouter>
   );

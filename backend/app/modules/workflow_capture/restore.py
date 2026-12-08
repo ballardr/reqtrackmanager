@@ -219,6 +219,7 @@ def _apply(
             lane_id = uuid.UUID(lane_entry["id"])
             held_lanes.add(lane_id)
             lane_values = {key: lane_entry[key] for key in ("name", "kind", "position")}
+            lane_values["diagram_element_id"] = lane_entry["element_id"]
             lane = lanes.get(lane_id)
             if lane is None:
                 db.add(WorkflowLane(id=lane_id, diagram_id=diagram_id, **lane_values))

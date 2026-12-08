@@ -42,7 +42,7 @@ from app.models.project import Project
 from app.models.user import User
 from app.modules.workflow_capture import approval
 from app.modules.workflow_capture._shared import RecordOwner
-from app.modules.workflow_capture.bpmn_write import CarriedFlow, CarriedStep, carried_drawing
+from app.modules.workflow_capture.bpmn_write import Carried, CarriedFlow, CarriedLane, CarriedStep, carried_drawing
 from app.modules.workflow_capture.bpmn_xml import TAG_BY_TYPE
 from app.modules.workflow_capture.constants import (
     NAME_MAX,
@@ -192,7 +192,10 @@ def _export_workflows(
             "ref": str(diagram.id), "name": diagram.name, "kind": diagram.kind, "position": diagram.position,
             "is_primary": diagram.is_primary, "diagram_xml": diagram.diagram_xml,
             "lanes": [
-                {"ref": lane_refs[lane.id], "name": lane.name, "kind": lane.kind, "position": lane.position}
+                {
+                    "ref": lane_refs[lane.id], "name": lane.name, "kind": lane.kind, "position": lane.position,
+                    "element_id": lane.diagram_element_id,
+                }
                 for lane in lanes_by.get(diagram.id, [])
             ],
             "steps": [step_entry(step) for step in steps_by.get(diagram.id, [])],
@@ -317,6 +320,8 @@ class _Importer:
         self.db.flush()
         self.records.diagrams[str(entry.get("ref"))] = diagram.id
         drawn = diagram.kind == DiagramKind.BPMN.value
+        lane_entries = list(entry.get("lanes") or [])
+        lane_numbers = {str(found.get("ref")): number for number, found in enumerate(lane_entries)}
         lanes = {} if drawn else self._lanes(diagram, entry)
         own_steps: dict[str, int] = {}
         steps: list[WorkflowStep] = []
@@ -337,7 +342,9 @@ class _Importer:
             self.db.flush()
             own_steps[str(step_entry.get("ref"))] = len(steps)
             steps.append(step)
-            carried_steps.append(CarriedStep(_element_id(step_entry), step.step_type, step.name))
+            carried_steps.append(CarriedStep(
+                _element_id(step_entry), step.step_type, step.name, lane_numbers.get(str(step_entry.get("lane_ref"))),
+            ))
             self.step_ids[str(step_entry.get("ref"))] = step.id
             self.records.steps[str(step_entry.get("ref"))] = (step.id, step.unique_code)
             self._extras(STEP_ARTEFACT_TYPE, step.id, step_entry, creator_id, step_context)
@@ -355,12 +362,19 @@ class _Importer:
             ))
         flow_elements: list[str | None] = [None] * len(carried_flows)
         if drawn:
-            carried = carried_drawing(_document(entry), carried_steps, carried_flows)
+            carried = carried_drawing(_document(entry), carried_steps, carried_flows, [
+                CarriedLane(
+                    _element_id(found), _value(LaneKind, found.get("kind"), LaneKind.LANE.value),
+                    _name(found.get("name"), "Lane"),
+                )
+                for found in lane_entries
+            ])
             if carried.unreadable:
                 self.warnings.add(f"{context}: the drawing of {name!r} could not be read, so its steps are not on it.")
             diagram.diagram_xml, flow_elements = carried.xml, carried.flows
             for step, element_id in zip(steps, carried.steps, strict=True):
                 step.diagram_element_id = element_id
+            self._drawn_lanes(diagram, carried, lane_entries, steps)
         for flow, element_id in zip(carried_flows, flow_elements, strict=True):
             if drawn and element_id is None:
                 self.warnings.add(f"{context}: a flow that the drawing of {name!r} cannot hold was left out.")
@@ -370,6 +384,25 @@ class _Importer:
                 flow_kind=flow.kind, label=flow.label, diagram_element_id=element_id,
             ))
         self.db.flush()
+
+    def _drawn_lanes(
+        self, diagram: WorkflowDiagram, carried: Carried, entries: list[dict[str, Any]], steps: list[WorkflowStep],
+    ) -> None:
+        """Creates the lane rows of a BPMN diagram from what its drawing shows, and puts its steps in them."""
+        rows = []
+        for position, found in enumerate(carried.lanes):
+            lane = WorkflowLane(
+                diagram_id=diagram.id, name=found.name[:NAME_MAX], kind=found.kind, position=position,
+                diagram_element_id=found.element_id,
+            )
+            self.db.add(lane)
+            self.db.flush()
+            rows.append(lane)
+            if found.source is not None:
+                self.records.lanes[str(entries[found.source].get("ref"))] = lane.id
+        for step, number in zip(steps, carried.step_lanes, strict=True):
+            if number is not None:
+                step.lane_id = rows[number].id
 
     def _lanes(self, diagram: WorkflowDiagram, entry: dict[str, Any]) -> dict[str, uuid.UUID]:
         """Creates a diagram's lanes and returns `{bundle ref: id}`."""

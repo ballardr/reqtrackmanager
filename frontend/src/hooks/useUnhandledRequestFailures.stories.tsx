@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useRef, useState } from "react";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { ApiError, NETWORK_FAILURE_MESSAGE, REQUEST_TIMEOUT_MESSAGE } from "../api/client";
 import { withToast } from "../testing/storybook-helpers";
@@ -45,7 +45,18 @@ function Harness() {
 /**
  * The notice for a request failure no page handled: the reason once, with Reload, instead of a spinner that never ends.
  */
-const meta: Meta<typeof Harness> = { title: "Hooks/useUnhandledRequestFailures", component: Harness, decorators: [withToast()] };
+const meta: Meta<typeof Harness> = {
+  title: "Hooks/useUnhandledRequestFailures",
+  component: Harness,
+  decorators: [withToast()],
+  beforeEach: () => {
+    // The test runner prints a window event the page listens for itself; these are the harness's own synthetic ones.
+    const original = console.error;
+    spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+      if (!(args[0] instanceof PromiseRejectionEvent && !args[0].isTrusted)) original(...args);
+    });
+  },
+};
 export default meta;
 
 type Story = StoryObj<typeof Harness>;

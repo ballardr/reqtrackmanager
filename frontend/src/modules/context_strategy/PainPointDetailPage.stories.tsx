@@ -12,6 +12,7 @@ import { chooseRecordAction, recordActionNames } from "../../testing/recordActio
 import { currentLifecycleStep } from "../../testing/lifecycleTrack";
 import type { ProjectLifecycle } from "../../api/lifecycles";
 import { buildPainPointLifecycle, buildProjectLifecycles, PAIN_POINT_SKIPS } from "../../testing/lifecycleFixtures";
+import { clickThatCloses } from "../../testing/clickThatCloses";
 
 const PROJECT_ID = "project-1";
 const PAIN_POINT_ID = "pain-point-1";
@@ -309,7 +310,7 @@ export const OwnerCanBeAssigned: Story = {
     const picker = within(within(document.body).getByRole("dialog", { name: "Assign: Pain Point owner" }));
     await userEvent.type(picker.getByLabelText("Pain Point owner"), "Jamie");
     await waitFor(() => picker.getByText(/Jamie Lee/));
-    await userEvent.click(picker.getByText(/Jamie Lee/));
+    clickThatCloses(picker.getByText(/Jamie Lee/));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(
       `/api/v1/projects/${PROJECT_ID}/modules/context_strategy/pain-points/${PAIN_POINT_ID}`,
       expect.objectContaining({ owner: { type: "user", id: "user-2" } })
@@ -329,7 +330,7 @@ export const OwnerCanBeAnOrgGroup: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Assign: Pain Point owner" }));
     const picker = within(within(document.body).getByRole("dialog", { name: "Assign: Pain Point owner" }));
     await userEvent.type(picker.getByLabelText("Pain Point owner"), "platform");
-    await userEvent.click(await picker.findByText("Platform Architecture"));
+    clickThatCloses(await picker.findByText("Platform Architecture"));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(
       `/api/v1/projects/${PROJECT_ID}/modules/context_strategy/pain-points/${PAIN_POINT_ID}`,
       expect.objectContaining({ owner: { type: "org_group", id: "group-1" } })
@@ -350,7 +351,7 @@ export const OwnerCanBeAProjectGroup: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Assign: Pain Point owner" }));
     const picker = within(within(document.body).getByRole("dialog", { name: "Assign: Pain Point owner" }));
     await userEvent.type(picker.getByLabelText("Pain Point owner"), "release");
-    await userEvent.click(await picker.findByText("Release board"));
+    clickThatCloses(await picker.findByText("Release board"));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(
       `/api/v1/projects/${PROJECT_ID}/modules/context_strategy/pain-points/${PAIN_POINT_ID}`,
       expect.objectContaining({ owner: { type: "project_group", id: "pgroup-1" } })

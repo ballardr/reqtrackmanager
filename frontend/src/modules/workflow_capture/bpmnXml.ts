@@ -5,8 +5,9 @@
  * `bpmn-moddle`.
  *
  * Responsibilities:
- * - `readDrawing`: the elements and connections a document draws, with their places.
+ * - `readDrawing`: the pools, lanes, elements and connections a document draws, with their places.
  * - `writeDrawing`: the original document changed to draw the model.
+ * - `lacksShapes`: whether a document says what a process is and nothing about where it is drawn.
  *
  * Design decisions:
  * - A model is written into the document it was read from, so content the editor does not draw (other BPMN elements,
@@ -14,22 +15,27 @@
  *   an unmoved connection keeps its route.
  * - The elements projected are those the server projects (`backend/app/modules/workflow_capture/bpmn_xml.py`): the
  *   direct contents of a process or collaboration. `bpmnCases.json` holds documents both readers are tested against.
+ * - The content of a sub-process is not shown; it moves with the sub-process.
  *
  * External dependencies: `bpmn-moddle` (MIT).
  */
 import { BpmnModdle, type ModdleElement } from "bpmn-moddle";
 
 import {
-  ACTIVITY_TYPES, BPMN_SIZES, freePosition, type BpmnEdge, type BpmnEdgeKind, type BpmnModel, type BpmnNode,
-  type BpmnStepType, type Point,
+  ACTIVITY_TYPES, BPMN_SIZES, centreOf, containerAt, freePosition, routeFor, type BpmnContainer, type BpmnEdge,
+  type BpmnEdgeKind, type BpmnModel, type BpmnNode, type BpmnOther, type BpmnStepType, type Box, type Point,
 } from "./bpmnModel";
+import { POOL_SIZE, orderContainers } from "./bpmnPools";
 
 const ELEMENT_BY_TYPE: Record<BpmnStepType, string> = {
   task: "bpmn:Task", user_task: "bpmn:UserTask", service_task: "bpmn:ServiceTask", manual_task: "bpmn:ManualTask",
-  send_task: "bpmn:SendTask", receive_task: "bpmn:ReceiveTask", start_event: "bpmn:StartEvent",
+  send_task: "bpmn:SendTask", receive_task: "bpmn:ReceiveTask", script_task: "bpmn:ScriptTask",
+  business_rule_task: "bpmn:BusinessRuleTask", start_event: "bpmn:StartEvent",
   intermediate_event: "bpmn:IntermediateThrowEvent", end_event: "bpmn:EndEvent",
   exclusive_gateway: "bpmn:ExclusiveGateway", parallel_gateway: "bpmn:ParallelGateway",
-  inclusive_gateway: "bpmn:InclusiveGateway", call_activity: "bpmn:CallActivity", sub_process: "bpmn:SubProcess",
+  inclusive_gateway: "bpmn:InclusiveGateway", event_based_gateway: "bpmn:EventBasedGateway",
+  complex_gateway: "bpmn:ComplexGateway", call_activity: "bpmn:CallActivity", sub_process: "bpmn:SubProcess",
+  transaction: "bpmn:Transaction", adhoc_sub_process: "bpmn:AdHocSubProcess",
   data_object: "bpmn:DataObjectReference", annotation: "bpmn:TextAnnotation",
 };
 const TYPE_BY_ELEMENT = new Map<string, BpmnStepType>([
@@ -57,6 +63,14 @@ function setName(element: ModdleElement, name: string): void {
   element.set(element.$type === "bpmn:TextAnnotation" ? "text" : "name", name || undefined);
 }
 
+const rootsOf = (definitions: ModdleElement, type: string) => list(definitions, "rootElements").filter((e) => e.$type === type);
+const collaborationOf = (definitions: ModdleElement): ModdleElement | undefined => rootsOf(definitions, "bpmn:Collaboration")[0];
+const participantsOf = (definitions: ModdleElement): ModdleElement[] => {
+  const found = collaborationOf(definitions);
+  return found ? list(found, "participants").filter((p) => p.id) : [];
+};
+const processOf = (participant: ModdleElement) => participant.get<ModdleElement | undefined>("processRef");
+
 function containersOf(definitions: ModdleElement): ModdleElement[] {
   return list(definitions, "rootElements").filter((e) => e.$type === "bpmn:Process" || e.$type === "bpmn:Collaboration");
 }
@@ -74,15 +88,24 @@ interface Held {
   siblings: ModdleElement[];
 }
 
-function nodesOf(definitions: ModdleElement): Map<string, Held & { type: BpmnStepType }> {
-  const found = new Map<string, Held & { type: BpmnStepType }>();
+/** Every element directly in a process or collaboration, by id. */
+function directOf(definitions: ModdleElement): Map<string, Held> {
+  const found = new Map<string, Held>();
   for (const container of containersOf(definitions)) {
     for (const siblings of collectionsOf(container)) {
       for (const element of siblings) {
-        const type = TYPE_BY_ELEMENT.get(element.$type);
-        if (type && element.id) found.set(element.id, { element, siblings, type });
+        if (element.id) found.set(element.id, { element, siblings });
       }
     }
+  }
+  return found;
+}
+
+function nodesOf(definitions: ModdleElement): Map<string, Held & { type: BpmnStepType }> {
+  const found = new Map<string, Held & { type: BpmnStepType }>();
+  for (const [id, held] of directOf(definitions)) {
+    const type = TYPE_BY_ELEMENT.get(held.element.$type);
+    if (type) found.set(id, { ...held, type });
   }
   return found;
 }
@@ -93,36 +116,62 @@ interface HeldEdge extends Held {
   target: string | undefined;
 }
 
+const KIND_BY_ELEMENT: Record<string, BpmnEdgeKind> = {
+  "bpmn:SequenceFlow": "sequence", "bpmn:MessageFlow": "message", "bpmn:Association": "association",
+};
+
 /** Every connection of the document, including those that reach something the editor does not draw. */
 function edgesOf(definitions: ModdleElement): Map<string, HeldEdge> {
   const found = new Map<string, HeldEdge>();
   const ref = (element: ModdleElement, property: string) => element.get<ModdleElement | undefined>(property)?.id;
-  for (const container of containersOf(definitions)) {
-    for (const siblings of collectionsOf(container)) {
-      for (const element of siblings) {
-        const kind = element.$type === "bpmn:SequenceFlow" ? "sequence" : element.$type === "bpmn:Association" ? "association" : null;
-        if (kind && element.id) {
-          found.set(element.id, { element, siblings, kind, source: ref(element, "sourceRef"), target: ref(element, "targetRef") });
-        }
-      }
-    }
+  const direct = directOf(definitions);
+  for (const [id, { element, siblings }] of direct) {
+    const kind = KIND_BY_ELEMENT[element.$type];
+    if (kind) found.set(id, { element, siblings, kind, source: ref(element, "sourceRef"), target: ref(element, "targetRef") });
   }
-  for (const [nodeId, node] of nodesOf(definitions)) {
-    if (!ACTIVITY_TYPES.includes(node.type)) continue;
-    for (const element of list(node.element, "dataInputAssociations")) {
+  for (const [nodeId, { element: activity }] of direct) {
+    const type = TYPE_BY_ELEMENT.get(activity.$type);
+    if (!type || !ACTIVITY_TYPES.includes(type)) continue;
+    for (const element of list(activity, "dataInputAssociations")) {
       const source = element.get<ModdleElement[] | undefined>("sourceRef")?.[0]?.id;
       if (element.id) {
-        found.set(element.id, { element, siblings: list(node.element, "dataInputAssociations"), kind: "association", source, target: nodeId });
+        found.set(element.id, { element, siblings: list(activity, "dataInputAssociations"), kind: "association", source, target: nodeId });
       }
     }
-    for (const element of list(node.element, "dataOutputAssociations")) {
+    for (const element of list(activity, "dataOutputAssociations")) {
       if (element.id) {
         found.set(element.id, {
-          element, siblings: list(node.element, "dataOutputAssociations"), kind: "association", source: nodeId,
+          element, siblings: list(activity, "dataOutputAssociations"), kind: "association", source: nodeId,
           target: ref(element, "targetRef"),
         });
       }
     }
+  }
+  return found;
+}
+
+interface HeldLane {
+  element: ModdleElement;
+  /** The lane it sits in. */
+  parent: ModdleElement | null;
+  /** The lane set that holds it. */
+  set: ModdleElement;
+  process: ModdleElement;
+}
+
+function lanesOf(definitions: ModdleElement): Map<string, HeldLane> {
+  const found = new Map<string, HeldLane>();
+  for (const process of rootsOf(definitions, "bpmn:Process")) {
+    const walk = (sets: ModdleElement[], parent: ModdleElement | null) => {
+      for (const set of sets) {
+        for (const lane of list(set, "lanes")) {
+          if (lane.id) found.set(lane.id, { element: lane, parent, set, process });
+          const child = lane.get<ModdleElement | undefined>("childLaneSet");
+          if (child) walk([child], lane);
+        }
+      }
+    };
+    walk(list(process, "laneSets"), null);
   }
   return found;
 }
@@ -143,7 +192,7 @@ function drawingOf(definitions: ModdleElement): Map<string, ModdleElement> {
   return found;
 }
 
-function boundsOf(shape: ModdleElement | undefined): { x: number; y: number; width: number; height: number } | null {
+function boundsOf(shape: ModdleElement | undefined): Box | null {
   const bounds = shape?.get<ModdleElement | undefined>("bounds");
   if (!bounds) return null;
   const value = (property: string) => Math.round(Number(bounds.get(property)) || 0);
@@ -151,28 +200,97 @@ function boundsOf(shape: ModdleElement | undefined): { x: number; y: number; wid
 }
 
 function waypointsOf(edge: ModdleElement | undefined): Point[] {
-  if (!edge) return [];
+  if (!edge || edge.$type !== "bpmndi:BPMNEdge") return [];
   return list(edge, "waypoint").map((p) => ({ x: Math.round(Number(p.get("x")) || 0), y: Math.round(Number(p.get("y")) || 0) }));
+}
+
+/** The pool that shows an element's process. */
+function poolOfElement(definitions: ModdleElement, element: ModdleElement): string | null {
+  const process = element.$parent;
+  if (process?.$type !== "bpmn:Process") return null;
+  return participantsOf(definitions).find((p) => processOf(p) === process)?.id ?? null;
+}
+
+function containerModel(definitions: ModdleElement, drawing: Map<string, ModdleElement>): BpmnContainer[] {
+  const found: BpmnContainer[] = [];
+  const horizontal = (id: string) => drawing.get(id)?.get<boolean | undefined>("isHorizontal") !== false;
+  let foot = 80;
+  for (const participant of participantsOf(definitions)) {
+    const id = participant.id!;
+    const box = boundsOf(drawing.get(id)) ?? { x: 130, y: foot, ...POOL_SIZE };
+    foot = Math.max(foot, box.y + box.height + 40);
+    found.push({ id, kind: "pool", name: normalised(participant.name) || "Pool", parent: null, pool: id, horizontal: horizontal(id), ...box });
+  }
+  for (const [id, { element, parent, process }] of lanesOf(definitions)) {
+    const pool = participantsOf(definitions).find((p) => processOf(p) === process)?.id ?? null;
+    const holder = found.find((c) => c.id === (parent?.id ?? pool));
+    const box = boundsOf(drawing.get(id))
+      ?? (holder ? { x: holder.x + 30, y: holder.y, width: holder.width - 30, height: holder.height } : { x: 130, y: foot, ...POOL_SIZE });
+    found.push({
+      id, kind: "lane", name: normalised(element.name) || "Lane", parent: parent?.id ?? pool, pool,
+      horizontal: horizontal(id), ...box,
+    });
+  }
+  return orderContainers(found);
+}
+
+/** `{flow node id: deepest lane that names it}`. */
+function referencedLanes(definitions: ModdleElement): Map<string, string> {
+  const found = new Map<string, string>();
+  for (const [laneId, { element }] of lanesOf(definitions)) {
+    for (const node of list(element, "flowNodeRef")) {
+      if (node?.id) found.set(node.id, laneId);
+    }
+  }
+  return found;
 }
 
 function modelOf(definitions: ModdleElement): BpmnModel {
   const drawing = drawingOf(definitions);
-  const nodes: BpmnNode[] = [];
+  const model: BpmnModel = { nodes: [], edges: [], containers: containerModel(definitions, drawing), others: [], placed: {} };
+  const referenced = referencedLanes(definitions);
   for (const [id, { element, type }] of nodesOf(definitions)) {
     const size = BPMN_SIZES[type];
-    const bounds = boundsOf(drawing.get(id)) ?? { ...freePosition(nodes, size), ...size };
-    nodes.push({ id, type, name: nameOf(element), ...bounds });
+    const bounds = boundsOf(drawing.get(id)) ?? { ...freePosition(model.nodes, size), ...size };
+    const pool = poolOfElement(definitions, element);
+    let container: string | null = referenced.get(id) ?? null;
+    // An annotation or data object is no flow node, so a lane holds it by where it is drawn.
+    if (!container && (type === "annotation" || type === "data_object") && drawing.has(id)) {
+      const inProcess = element.$parent?.$type === "bpmn:Process";
+      container = containerAt(model, centreOf(bounds), inProcess ? pool : undefined)?.id ?? null;
+    }
+    model.nodes.push({ id, type, name: nameOf(element), ...bounds, container: container ?? pool });
   }
-  const known = new Set(nodes.map((n) => n.id));
-  const edges: BpmnEdge[] = [];
+
+  const drawn = new Set([...model.nodes.map((n) => n.id), ...model.containers.map((c) => c.id)]);
+  for (const [id, { element }] of directOf(definitions)) {
+    const box = boundsOf(drawing.get(id));
+    if (!box || drawn.has(id)) continue;
+    const inProcess = element.$parent?.$type === "bpmn:Process";
+    const tag = element.$type.replace("bpmn:", "");
+    const other: BpmnOther = {
+      id, tag: tag.charAt(0).toLowerCase() + tag.slice(1), name: normalised(element.name),
+      attachedTo: element.get<ModdleElement | undefined>("attachedToRef")?.id ?? null,
+      container: inProcess ? poolOfElement(definitions, element) : containerAt(model, centreOf(box))?.pool ?? null,
+      ...box,
+    };
+    model.others.push(other);
+  }
+
+  const known = new Set([
+    ...model.nodes.map((n) => n.id), ...model.containers.filter((c) => c.kind === "pool").map((c) => c.id),
+    ...model.others.map((o) => o.id),
+  ]);
   for (const [id, held] of edgesOf(definitions)) {
     if (!held.source || !held.target || !known.has(held.source) || !known.has(held.target)) continue;
-    edges.push({
+    const edge: BpmnEdge = {
       id, kind: held.kind, source: held.source, target: held.target, label: normalised(held.element.name),
-      points: waypointsOf(drawing.get(id)).slice(1, -1),
-    });
+      points: waypointsOf(drawing.get(id)),
+    };
+    if (edge.points.length < 2) edge.points = routeFor(model, edge);
+    model.edges.push(edge);
   }
-  return { nodes, edges, placed: {} };
+  return model;
 }
 
 async function parse(xml: string): Promise<{ moddle: BpmnModdle; definitions: ModdleElement }> {
@@ -190,30 +308,26 @@ export async function readDrawing(xml: string): Promise<BpmnModel> {
   return modelOf((await parse(xml)).definitions);
 }
 
-/** The middles of the sides of two boxes that face the next point of the line between them. */
-function endOf(box: BpmnNode, towards: Point): Point {
-  const cx = box.x + box.width / 2;
-  const cy = box.y + box.height / 2;
-  if (Math.abs(towards.x - cx) >= Math.abs(towards.y - cy)) {
-    return { x: Math.round(towards.x >= cx ? box.x + box.width : box.x), y: Math.round(cy) };
-  }
-  return { x: Math.round(cx), y: Math.round(towards.y >= cy ? box.y + box.height : box.y) };
+/**
+ * @param xml A BPMN 2.0 document.
+ * @returns True when it has steps and none of them has a place.
+ * @throws When the text is not a BPMN document.
+ */
+export async function lacksShapes(xml: string): Promise<boolean> {
+  const { definitions } = await parse(xml);
+  const nodes = [...nodesOf(definitions).keys()];
+  const drawing = drawingOf(definitions);
+  return nodes.length > 0 && nodes.every((id) => !drawing.has(id));
 }
-
-const centreOf = (box: BpmnNode): Point => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
 
 /** Changes one parsed document so that it draws a model. */
 class Writer {
-  private readonly process: ModdleElement;
-  private readonly plane: ModdleElement;
   private readonly moddle: BpmnModdle;
   private readonly definitions: ModdleElement;
 
   constructor(moddle: BpmnModdle, definitions: ModdleElement) {
     this.moddle = moddle;
     this.definitions = definitions;
-    this.process = this.findProcess();
-    this.plane = this.findPlane();
   }
 
   private create(type: string, attributes: Record<string, unknown>, parent: ModdleElement): ModdleElement {
@@ -228,16 +342,22 @@ class Writer {
     return element;
   }
 
-  private findProcess(): ModdleElement {
-    return list(this.definitions, "rootElements").find((e) => e.$type === "bpmn:Process")
+  private newId(prefix: string): string {
+    const bytes = crypto.getRandomValues(new Uint8Array(6));
+    return `${prefix}_${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+  }
+
+  private mainProcess(): ModdleElement {
+    return rootsOf(this.definitions, "bpmn:Process")[0]
       ?? this.add(this.definitions, "rootElements", "bpmn:Process", { id: "Process_1", isExecutable: false });
   }
 
-  private findPlane(): ModdleElement {
+  private plane(): ModdleElement {
     const found = planeOf(this.definitions);
     if (found) return found;
     const diagram = this.add(this.definitions, "diagrams", "bpmndi:BPMNDiagram", { id: "BPMNDiagram_1" });
-    const plane = this.create("bpmndi:BPMNPlane", { id: "BPMNPlane_1", bpmnElement: this.process }, diagram);
+    const shown = collaborationOf(this.definitions) ?? this.mainProcess();
+    const plane = this.create("bpmndi:BPMNPlane", { id: "BPMNPlane_1", bpmnElement: shown }, diagram);
     diagram.set("plane", plane);
     return plane;
   }
@@ -249,11 +369,11 @@ class Writer {
 
   private dropDrawing(elementId: string): void {
     const part = drawingOf(this.definitions).get(elementId);
-    if (part) this.drop(list(this.plane, "planeElement"), part);
+    if (part) this.drop(list(this.plane(), "planeElement"), part);
   }
 
   /** Removes a connection with its line and every reference to it. */
-  removeEdge(id: string): void {
+  private removeEdge(id: string): void {
     const held = edgesOf(this.definitions).get(id);
     if (!held) return;
     const { element, siblings } = held;
@@ -263,33 +383,42 @@ class Writer {
       if (activity && placeholder?.name === PLACEHOLDER) this.drop(list(activity, "properties"), placeholder);
     }
     this.drop(siblings, element);
-    for (const node of nodesOf(this.definitions).values()) {
-      if (node.type === "data_object" || node.type === "annotation") continue;
-      for (const property of ["incoming", "outgoing"]) this.drop(list(node.element, property), element);
+    for (const { element: node } of directOf(this.definitions).values()) {
+      if (!TYPE_BY_ELEMENT.has(node.$type) && node.$type !== "bpmn:BoundaryEvent") continue;
+      if (node.$type === "bpmn:TextAnnotation" || node.$type === "bpmn:DataObjectReference") continue;
+      for (const property of ["incoming", "outgoing"]) this.drop(list(node, property), element);
     }
     this.dropDrawing(id);
   }
 
-  private removeNode(id: string): void {
-    const node = nodesOf(this.definitions).get(id);
-    if (!node) return;
+  private dropFromLanes(id: string): void {
+    for (const { element } of lanesOf(this.definitions).values()) {
+      const refs = list(element, "flowNodeRef");
+      for (let at = refs.length - 1; at >= 0; at -= 1) {
+        if (refs[at]?.id === id) refs.splice(at, 1);
+      }
+    }
+  }
+
+  /** Removes an element with the connections and lane references that name it. */
+  private removeElement(id: string): void {
+    const held = directOf(this.definitions).get(id);
+    if (!held) return;
     for (const [edgeId, edge] of edgesOf(this.definitions)) {
       if (edge.source === id || edge.target === id) this.removeEdge(edgeId);
     }
     // A boundary event cannot stay without the activity it is attached to.
-    const attached = node.siblings.filter(
+    for (const boundary of this.attachedTo(id)) this.removeElement(boundary.id!);
+    this.dropFromLanes(id);
+    this.dropDataObject(held.element);
+    this.dropDrawing(id);
+    this.drop(held.siblings, held.element);
+  }
+
+  private attachedTo(id: string): ModdleElement[] {
+    return [...directOf(this.definitions).values()].map((h) => h.element).filter(
       (e) => e.$type === "bpmn:BoundaryEvent" && e.get<ModdleElement | undefined>("attachedToRef")?.id === id,
     );
-    for (const boundary of attached) {
-      for (const [edgeId, edge] of edgesOf(this.definitions)) {
-        if (edge.source === boundary.id || edge.target === boundary.id) this.removeEdge(edgeId);
-      }
-      this.dropDrawing(boundary.id!);
-      this.drop(node.siblings, boundary);
-    }
-    this.dropDataObject(node.element);
-    this.dropDrawing(id);
-    this.drop(node.siblings, node.element);
   }
 
   private dropDataObject(element: ModdleElement): void {
@@ -303,11 +432,127 @@ class Writer {
     if (!shared && data.$parent) this.drop(list(data.$parent, "flowElements"), data);
   }
 
-  private createNode(node: BpmnNode): void {
+  // --- Pools and lanes ---------------------------------------------------
+
+  private processOfPool(poolId: string): ModdleElement {
+    const participant = participantsOf(this.definitions).find((p) => p.id === poolId)!;
+    const found = processOf(participant);
+    if (found) return found;
+    const process = this.add(this.definitions, "rootElements", "bpmn:Process", { id: this.newId("Process"), isExecutable: false });
+    participant.set("processRef", process);
+    return process;
+  }
+
+  private addPool(pool: BpmnContainer): void {
+    let collaboration = collaborationOf(this.definitions);
+    let process: ModdleElement;
+    if (!collaboration) {
+      process = this.mainProcess();
+      const plane = this.plane();
+      collaboration = this.create("bpmn:Collaboration", { id: this.newId("Collaboration") }, this.definitions);
+      const roots = list(this.definitions, "rootElements");
+      roots.splice(roots.indexOf(process), 0, collaboration);
+      plane.set("bpmnElement", collaboration);
+    } else {
+      process = this.add(this.definitions, "rootElements", "bpmn:Process", { id: this.newId("Process"), isExecutable: false });
+    }
+    this.add(collaboration, "participants", "bpmn:Participant", { id: pool.id, name: pool.name, processRef: process });
+  }
+
+  private addLane(lane: BpmnContainer): void {
+    let set: ModdleElement;
+    const parent = lane.parent && lane.parent !== lane.pool ? lanesOf(this.definitions).get(lane.parent)?.element : undefined;
+    if (parent) {
+      let child = parent.get<ModdleElement | undefined>("childLaneSet");
+      if (!child) {
+        child = this.create("bpmn:LaneSet", { id: this.newId("LaneSet") }, parent);
+        parent.set("childLaneSet", child);
+      }
+      set = child;
+    } else {
+      const process = lane.pool ? this.processOfPool(lane.pool) : this.mainProcess();
+      set = list(process, "laneSets")[0] ?? this.add(process, "laneSets", "bpmn:LaneSet", { id: this.newId("LaneSet") });
+    }
+    this.add(set, "lanes", "bpmn:Lane", { id: lane.id, name: lane.name });
+  }
+
+  private removeLane(id: string): void {
+    const held = lanesOf(this.definitions).get(id);
+    if (!held) return;
+    this.drop(list(held.set, "lanes"), held.element);
+    if (list(held.set, "lanes").length === 0) {
+      if (held.parent) held.parent.set("childLaneSet", undefined);
+      else this.drop(list(held.process, "laneSets"), held.set);
+    }
+    this.dropDrawing(id);
+  }
+
+  private removePool(id: string): void {
+    const collaboration = collaborationOf(this.definitions);
+    const participant = participantsOf(this.definitions).find((p) => p.id === id);
+    if (!collaboration || !participant) return;
+    const alone = participantsOf(this.definitions).length === 1;
+    const process = processOf(participant);
+    this.drop(list(collaboration, "participants"), participant);
+    this.dropDrawing(id);
+    if (!alone && process) this.drop(list(this.definitions, "rootElements"), process);
+    if (alone) {
+      const main = process ?? this.mainProcess();
+      for (const artifact of [...list(collaboration, "artifacts")]) {
+        artifact.$parent = main;
+        list(main, "artifacts").push(artifact);
+      }
+      this.drop(list(this.definitions, "rootElements"), collaboration);
+      this.plane().set("bpmnElement", main);
+    }
+  }
+
+  private place(element: ModdleElement, box: Box, extra: Record<string, unknown> = {}): ModdleElement {
+    const shape = drawingOf(this.definitions).get(element.id!)
+      ?? this.add(this.plane(), "planeElement", "bpmndi:BPMNShape", { id: `${element.id}_di`, bpmnElement: element, ...extra });
+    const current = boundsOf(shape);
+    const { x, y, width, height } = box;
+    if (current && current.x === x && current.y === y && current.width === width && current.height === height) return shape;
+    shape.set("bounds", this.create("dc:Bounds", { x, y, width, height }, shape));
+    // A label placed beside the shape moves with it.
+    const label = shape.get<ModdleElement | undefined>("label")?.get<ModdleElement | undefined>("bounds");
+    if (current && label) {
+      label.set("x", Number(label.get("x")) + x - current.x);
+      label.set("y", Number(label.get("y")) + y - current.y);
+    }
+    return shape;
+  }
+
+  /** Moves the shapes and lines of everything inside an element. */
+  private moveInner(element: ModdleElement, dx: number, dy: number): void {
+    if (!dx && !dy) return;
+    const drawing = drawingOf(this.definitions);
+    const walk = (parent: ModdleElement) => {
+      for (const property of ["flowElements", "artifacts"]) {
+        for (const child of (parent as unknown as Record<string, ModdleElement[] | undefined>)[property] ?? []) {
+          const part = child.id ? drawing.get(child.id) : undefined;
+          const box = boundsOf(part);
+          if (box) this.place(child, { ...box, x: box.x + dx, y: box.y + dy });
+          else if (part) {
+            for (const point of list(part, "waypoint")) {
+              point.set("x", Number(point.get("x")) + dx);
+              point.set("y", Number(point.get("y")) + dy);
+            }
+          }
+          walk(child);
+        }
+      }
+    };
+    walk(element);
+  }
+
+  // --- Elements -----------------------------------------------------------
+
+  private createNode(node: BpmnNode, process: ModdleElement): void {
     const type = ELEMENT_BY_TYPE[node.type];
     const element = node.type === "annotation"
-      ? this.add(this.process, "artifacts", type, { id: node.id })
-      : this.add(this.process, "flowElements", type, { id: node.id });
+      ? this.add(process, "artifacts", type, { id: node.id })
+      : this.add(process, "flowElements", type, { id: node.id });
     setName(element, node.name);
     if (node.type === "data_object") this.giveData(element);
   }
@@ -315,6 +560,18 @@ class Writer {
   private giveData(element: ModdleElement): void {
     const data = this.add(element.$parent!, "flowElements", "bpmn:DataObject", { id: `DataObject_${element.id}` });
     element.set("dataObjectRef", data);
+  }
+
+  /** Moves an element held by a process into another one. */
+  private moveTo(element: ModdleElement, process: ModdleElement): void {
+    const from = element.$parent;
+    if (!from || from === process || from.$type !== "bpmn:Process") return;
+    const property = list(from, "artifacts").includes(element) ? "artifacts" : "flowElements";
+    this.drop(list(from, property), element);
+    element.$parent = process;
+    list(process, property).push(element);
+    const data = element.$type === "bpmn:DataObjectReference" ? element.get<ModdleElement | undefined>("dataObjectRef") : undefined;
+    if (data) this.moveTo(data, process);
   }
 
   /** Replaces an element with one of another type under the same id, so references to it stay true. */
@@ -334,95 +591,130 @@ class Writer {
     this.dropDataObject(element);
     siblings.splice(siblings.indexOf(element), 1, next);
     if (type === "data_object") this.giveData(next);
-    const shape = drawingOf(this.definitions).get(element.id!);
-    shape?.set("bpmnElement", next);
+    drawingOf(this.definitions).get(element.id!)?.set("bpmnElement", next);
+    for (const { element: lane } of lanesOf(this.definitions).values()) {
+      const refs = list(lane, "flowNodeRef");
+      const at = refs.indexOf(element);
+      if (at >= 0) refs.splice(at, 1, next);
+    }
+    for (const boundary of this.attachedTo(element.id!)) boundary.set("attachedToRef", next);
+    for (const edge of edgesOf(this.definitions).values()) {
+      for (const property of ["sourceRef", "targetRef"]) {
+        if (edge.element.get(property) === element) edge.element.set(property, next);
+      }
+    }
     return next;
   }
 
-  private place(element: ModdleElement, node: BpmnNode): void {
-    const shape = drawingOf(this.definitions).get(node.id)
-      ?? this.add(this.plane, "planeElement", "bpmndi:BPMNShape", { id: `${node.id}_di`, bpmnElement: element });
-    const current = boundsOf(shape);
-    const { x, y, width, height } = node;
-    if (current && current.x === x && current.y === y && current.width === width && current.height === height) return;
-    shape.set("bounds", this.create("dc:Bounds", { x, y, width, height }, shape));
+  private writeNode(node: BpmnNode, model: BpmnModel, before: BpmnModel): void {
+    const pool = model.containers.find((c) => c.id === node.container)?.pool ?? null;
+    const process = () => (pool ? this.processOfPool(pool) : this.mainProcess());
+    const held = nodesOf(this.definitions).get(node.id);
+    if (!held) this.createNode(node, process());
+    let element = held ? held.element : nodesOf(this.definitions).get(node.id)!.element;
+    if (held && held.type !== node.type) element = this.retype(held, node.type);
+    const old = before.nodes.find((n) => n.id === node.id);
+    if (old && old.name !== node.name) setName(element, node.name);
+    if (!old || old.container !== node.container) {
+      if (pool && element.$parent?.$type === "bpmn:Process") {
+        this.moveTo(element, process());
+        for (const boundary of this.attachedTo(node.id)) this.moveTo(boundary, process());
+      }
+      this.dropFromLanes(node.id);
+      const lane = lanesOf(this.definitions).get(node.container ?? "")?.element;
+      // Only a flow node is named by a lane.
+      if (lane && node.type !== "annotation" && node.type !== "data_object") list(lane, "flowNodeRef").push(element);
+    }
+    this.place(element, node);
+    if (old) this.moveInner(element, node.x - old.x, node.y - old.y);
   }
 
-  private createEdge(edge: BpmnEdge, types: Map<string, BpmnStepType>): void {
-    const nodes = nodesOf(this.definitions);
-    const source = nodes.get(edge.source)!.element;
-    const target = nodes.get(edge.target)!.element;
-    const from = types.get(edge.source)!;
-    const to = types.get(edge.target)!;
-    if (edge.kind === "sequence") {
+  // --- Connections --------------------------------------------------------
+
+  private createEdge(edge: BpmnEdge): void {
+    const element = (id: string) => directOf(this.definitions).get(id)?.element
+      ?? participantsOf(this.definitions).find((p) => p.id === id)!;
+    const source = element(edge.source);
+    const target = element(edge.target);
+    const from = TYPE_BY_ELEMENT.get(source.$type);
+    const to = TYPE_BY_ELEMENT.get(target.$type);
+    if (edge.kind === "message") {
+      this.add(collaborationOf(this.definitions)!, "messageFlows", "bpmn:MessageFlow", {
+        id: edge.id, sourceRef: source, targetRef: target,
+      });
+    } else if (edge.kind === "sequence") {
       const flow = this.add(source.$parent!, "flowElements", "bpmn:SequenceFlow", { id: edge.id, sourceRef: source, targetRef: target });
       list(source, "outgoing").push(flow);
       list(target, "incoming").push(flow);
-    } else if (from === "data_object" && ACTIVITY_TYPES.includes(to)) {
+    } else if (from === "data_object" && to && ACTIVITY_TYPES.includes(to)) {
       // The schema requires a target; a placeholder property of the activity stands for it, as other tools write it.
       const placeholder = this.add(target, "properties", "bpmn:Property", { id: `Property_${edge.id}`, name: PLACEHOLDER });
       this.add(target, "dataInputAssociations", "bpmn:DataInputAssociation", { id: edge.id, sourceRef: [source], targetRef: placeholder });
-    } else if (to === "data_object" && ACTIVITY_TYPES.includes(from)) {
+    } else if (to === "data_object" && from && ACTIVITY_TYPES.includes(from)) {
       this.add(source, "dataOutputAssociations", "bpmn:DataOutputAssociation", { id: edge.id, targetRef: target });
     } else {
-      this.add(this.process, "artifacts", "bpmn:Association", { id: edge.id, sourceRef: source, targetRef: target });
+      const holder = source.$parent?.$type === "bpmn:Process" ? source.$parent : this.mainProcess();
+      this.add(holder, "artifacts", "bpmn:Association", { id: edge.id, sourceRef: source, targetRef: target });
     }
   }
 
-  private route(edge: BpmnEdge, from: BpmnNode, to: BpmnNode): void {
+  private writeEdge(edge: BpmnEdge, old: BpmnEdge | undefined): void {
+    const present = edgesOf(this.definitions).has(edge.id);
+    if (!present) this.createEdge(edge);
     const element = edgesOf(this.definitions).get(edge.id)!.element;
-    const line = drawingOf(this.definitions).get(edge.id)
-      ?? this.add(this.plane, "planeElement", "bpmndi:BPMNEdge", { id: `${edge.id}_di`, bpmnElement: element });
-    const points = [
-      endOf(from, edge.points[0] ?? centreOf(to)), ...edge.points,
-      endOf(to, edge.points[edge.points.length - 1] ?? centreOf(from)),
-    ];
-    line.set("waypoint", points.map((p) => this.create("dc:Point", { x: p.x, y: p.y }, line)));
+    if (edge.kind !== "association" && (!present || old?.label !== edge.label)) element.set("name", edge.label || undefined);
+    if (edge.kind === "sequence") {
+      const source = element.get<ModdleElement>("sourceRef");
+      if (source.$parent && element.$parent !== source.$parent) this.moveTo(element, source.$parent);
+    }
+    const drawn = drawingOf(this.definitions).get(edge.id);
+    if (drawn && JSON.stringify(old?.points) === JSON.stringify(edge.points)) return;
+    const line = drawn ?? this.add(this.plane(), "planeElement", "bpmndi:BPMNEdge", { id: `${edge.id}_di`, bpmnElement: element });
+    line.set("waypoint", edge.points.map((p) => this.create("dc:Point", { x: p.x, y: p.y }, line)));
   }
 
   write(model: BpmnModel): void {
     const before = modelOf(this.definitions);
-    const wantedNodes = new Set(model.nodes.map((n) => n.id));
-    const wantedEdges = new Map(model.edges.map((e) => [e.id, e]));
+    const edges = new Map(model.edges.map((e) => [e.id, e]));
     for (const edge of before.edges) {
-      const wanted = wantedEdges.get(edge.id);
+      const wanted = edges.get(edge.id);
       if (!wanted || wanted.source !== edge.source || wanted.target !== edge.target || wanted.kind !== edge.kind) {
         this.removeEdge(edge.id);
       }
     }
-    for (const node of before.nodes) {
-      if (!wantedNodes.has(node.id)) this.removeNode(node.id);
+    const kept = new Set([...model.nodes, ...model.others, ...model.containers].map((item) => item.id));
+    for (const item of [...before.nodes, ...before.others]) {
+      if (!kept.has(item.id)) this.removeElement(item.id);
     }
 
-    for (const node of model.nodes) {
-      const held = nodesOf(this.definitions).get(node.id);
-      if (!held) this.createNode(node);
-      let element = held ? held.element : nodesOf(this.definitions).get(node.id)!.element;
-      if (held && held.type !== node.type) element = this.retype(held, node.type);
-      const old = before.nodes.find((n) => n.id === node.id);
-      if (old && old.name !== node.name) setName(element, node.name);
-      this.place(element, node);
+    const existing = new Set(before.containers.map((c) => c.id));
+    for (const container of model.containers) {
+      if (existing.has(container.id)) continue;
+      if (container.kind === "pool") this.addPool(container);
+      else this.addLane(container);
+    }
+    for (const node of model.nodes) this.writeNode(node, model, before);
+    for (const old of before.containers) {
+      if (kept.has(old.id)) continue;
+      if (old.kind === "lane") this.removeLane(old.id);
+      else this.removePool(old.id);
     }
 
-    const types = new Map(model.nodes.map((n) => [n.id, n.type]));
-    const boxes = new Map(model.nodes.map((n) => [n.id, n]));
-    const oldBoxes = new Map(before.nodes.map((n) => [n.id, n]));
-    const moved = (id: string) => {
-      const old = oldBoxes.get(id);
-      const now = boxes.get(id)!;
-      return !old || old.x !== now.x || old.y !== now.y || old.width !== now.width || old.height !== now.height;
-    };
-    for (const edge of model.edges) {
-      const old = before.edges.find((e) => e.id === edge.id);
-      const present = edgesOf(this.definitions).has(edge.id);
-      if (!present) this.createEdge(edge, types);
-      const element = edgesOf(this.definitions).get(edge.id)!.element;
-      if (edge.kind === "sequence" && (!present || old?.label !== edge.label)) element.set("name", edge.label || undefined);
-      const rerouted = JSON.stringify(old?.points) !== JSON.stringify(edge.points);
-      if (!present || rerouted || moved(edge.source) || moved(edge.target)) {
-        this.route(edge, boxes.get(edge.source)!, boxes.get(edge.target)!);
-      }
+    for (const container of model.containers) {
+      const element = container.kind === "pool"
+        ? participantsOf(this.definitions).find((p) => p.id === container.id)!
+        : lanesOf(this.definitions).get(container.id)!.element;
+      const old = before.containers.find((c) => c.id === container.id);
+      if (old && old.name !== container.name) element.set("name", container.name);
+      const shape = this.place(element, container, { isHorizontal: container.horizontal });
+      if (old && old.horizontal !== container.horizontal) shape.set("isHorizontal", container.horizontal);
     }
+    for (const other of model.others) {
+      const old = before.others.find((o) => o.id === other.id);
+      const held = directOf(this.definitions).get(other.id);
+      if (held && old && (old.x !== other.x || old.y !== other.y)) this.place(held.element, other);
+    }
+    for (const edge of model.edges) this.writeEdge(edge, before.edges.find((e) => e.id === edge.id));
   }
 }
 

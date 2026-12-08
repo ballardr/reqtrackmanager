@@ -6,6 +6,7 @@ import { buildFileAsset } from "../testing/storybook-helpers";
 import type { FileAsset } from "../api/types";
 import { MarkdownImageSourceProvider } from "./MarkdownImageSource";
 import { VisualMarkdownEditor } from "./VisualMarkdownEditor";
+import { clickThatCloses } from "../testing/clickThatCloses";
 
 /** The Visual view of a Markdown field: formatted editing that stores Markdown. */
 const meta: Meta = { title: "Components/VisualMarkdownEditor" };
@@ -240,7 +241,9 @@ export const ADrawnEquationIsKeptExactlyAsStoredAndChangedInThePanel: Story = {
     const input = await page.findByRole("textbox", { name: "TeX" });
     await expect(input).toHaveValue("g_1");
     await userEvent.clear(input);
-    await userEvent.type(input, "g_2{Enter}");
+    await userEvent.type(input, "g_2");
+    // What Enter does in a form: a click on its submit button.
+    clickThatCloses(input.closest("form")!.querySelector<HTMLButtonElement>('button[type="submit"]')!);
     await waitFor(() => expect(stored(canvas)).toHaveTextContent("The gain is \\(g_2\\) at **all** times."));
   },
 };
@@ -256,7 +259,7 @@ export const TheEquationButtonsInsertAnEquationAtTheCursor: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: "Inline equation" }));
     await userEvent.type(await page.findByRole("textbox", { name: "TeX" }), "a_1 + b_2");
     await waitFor(() => expect(page.getByTestId("math-preview").querySelector(".katex")).not.toBeNull());
-    await userEvent.click(page.getByRole("button", { name: "Insert" }));
+    clickThatCloses(page.getByRole("button", { name: "Insert" }));
     await waitFor(() => expect(stored(canvas)).toHaveTextContent("Result: \\(a_1 + b_2\\)"));
     await waitFor(() => expect(box.querySelector(".math-text")).not.toBeNull());
   },
@@ -292,7 +295,7 @@ export const ThePictureButtonInsertsAPictureAsAParagraphOfItsOwn: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: "Picture" }));
     await userEvent.click(await page.findByRole("button", { name: "Picture plot.png" }));
     await userEvent.type(await page.findByRole("textbox", { name: "Alternative text" }), "A plot");
-    await userEvent.click(page.getByRole("button", { name: "Insert" }));
+    clickThatCloses(page.getByRole("button", { name: "Insert" }));
     await waitFor(() => expect(stored(canvas).textContent).toBe(`Intro\n\n![A plot](attachment:${PLOT.id})`));
   },
 };

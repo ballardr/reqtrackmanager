@@ -109,7 +109,8 @@ _ACTIVITY_ACTION_KINDS = {
     **dict.fromkeys(
         (
             "diagram_added", "diagram_updated", "diagram_deleted", "lane_added", "lane_updated", "lane_deleted",
-            "flow_added", "flow_updated", "flow_deleted", "version_restored",
+            "flow_added", "flow_updated", "flow_deleted", "version_restored", "diagram_drawn", "diagram_converted",
+            "diagram_imported",
         ),
         "edited",
     ),

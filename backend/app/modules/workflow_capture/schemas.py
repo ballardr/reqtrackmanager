@@ -22,7 +22,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
-from app.modules.workflow_capture.bpmn_xml import MAX_ID, MAX_NODES, MAX_XML_BYTES
+from app.modules.workflow_capture.bpmn_xml import MAX_CONTAINERS, MAX_ID, MAX_NODES, MAX_XML_BYTES
 from app.modules.workflow_capture.constants import COMMENT_MAX, NAME_MAX, TEXT_MAX
 from app.modules.workflow_capture.enums import (
     DiagramKind,
@@ -147,6 +147,25 @@ class DrawingSave(BaseModel):
     placed: dict[Annotated[str, Field(max_length=MAX_ID)], uuid.UUID] = Field(default_factory=dict, max_length=MAX_NODES)
 
 
+class DrawingConvert(BaseModel):
+    """The drawing made of a written diagram, quoting the diagram's `row_version`. `placed` and `placed_lanes` name the
+    elements that stand for its steps and lanes, as `{element id: row id}`."""
+
+    row_version: int
+    xml: str = Field(min_length=1, max_length=MAX_XML_BYTES)
+    placed: dict[Annotated[str, Field(max_length=MAX_ID)], uuid.UUID] = Field(default_factory=dict, max_length=MAX_NODES)
+    placed_lanes: dict[Annotated[str, Field(max_length=MAX_ID)], uuid.UUID] = Field(
+        default_factory=dict, max_length=MAX_CONTAINERS,
+    )
+
+
+class DrawingImport(BaseModel):
+    """A BPMN 2.0 document to add as a new diagram."""
+
+    name: str = _NAME
+    xml: str = Field(min_length=1, max_length=MAX_XML_BYTES)
+
+
 class WorkflowRef(BaseModel):
     """Another workflow named by a record. `locked` means the caller cannot open it, so only its id is given."""
 
@@ -187,6 +206,7 @@ class LaneOut(BaseModel):
     name: str
     kind: str
     position: int
+    diagram_element_id: str | None = None
 
 
 class FlowOut(BaseModel):
@@ -240,10 +260,12 @@ class DiagramOut(BaseModel):
 
 
 class DrawingOut(BaseModel):
-    """A BPMN diagram with its document. `row_version` of the diagram is 0 for the version still served."""
+    """A BPMN diagram with its document. `row_version` of the diagram is 0 for the version still served. `warnings` says
+    what an import could not carry over."""
 
     diagram: DiagramOut
     xml: str
+    warnings: list[str] = Field(default_factory=list)
 
 
 class RevisionOut(BaseModel):

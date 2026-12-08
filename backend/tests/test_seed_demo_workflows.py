@@ -59,6 +59,13 @@ def test_the_current_workflow_has_a_bpmn_diagram_with_every_step_drawn(seeded):
     assert len(diagram["steps"]) == 7
     assert all(f'id="{step["diagram_element_id"]}"' in drawing["xml"] for step in diagram["steps"])
     assert sorted(f["label"] for f in diagram["flows"] if f["label"]) == ["No", "Yes"]
+    assert [(lane["kind"], lane["name"]) for lane in diagram["lanes"]] == [
+        ("pool", "Inspection team"), ("lane", "Analyst"), ("lane", "Pilot"),
+    ]
+    in_lane = {step["name"]: step["lane_name"] for step in diagram["steps"]}
+    assert (in_lane["Check the pictures"], in_lane["Fly the blade again"], in_lane["Picture set"]) == (
+        "Analyst", "Pilot", "Analyst",
+    )
 
 
 def test_the_current_workflow_shows_a_described_step_and_a_failure_connection(seeded):

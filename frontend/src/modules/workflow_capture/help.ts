@@ -22,7 +22,7 @@ export const WORKFLOW_HELP = {
     "The primary diagram is listed first, and a step imported with no diagram named is added to it. A workflow has one primary diagram; to change it, mark another one.",
   stepDescription: "What happens in this step, who is involved and what it needs. Shown in the outline.",
   stepType:
-    "What the step is, after BPMN 2.0.\nTask: work of no particular kind.\nUser task: work a person does using a system.\nService task: work a system does on its own.\nManual task: work a person does without a system.\nSend task: a message is sent.\nReceive task: a message is waited for.\nStart event: what starts the workflow.\nIntermediate event: something that happens part way.\nEnd event: how the workflow ends.\nExclusive gateway: one of several paths is taken.\nParallel gateway: every path is taken.\nInclusive gateway: one or more paths are taken.\nCall activity: another workflow is carried out.\nSub-process: a group of steps treated as one.\nData object: information used or produced.\nAnnotation: a note.\nBlueprint step: a cell of a service blueprint.",
+    "What the step is, after BPMN 2.0.\nTask: work of no particular kind.\nUser task: work a person does using a system.\nService task: work a system does on its own.\nManual task: work a person does without a system.\nSend task: a message is sent.\nReceive task: a message is waited for.\nScript task: a script the system runs.\nBusiness rule task: a decision taken by stated rules.\nStart event: what starts the workflow.\nIntermediate event: something that happens part way.\nEnd event: how the workflow ends.\nExclusive gateway: one of several paths is taken.\nParallel gateway: every path is taken.\nInclusive gateway: one or more paths are taken.\nEvent-based gateway: the path depends on which event happens first.\nComplex gateway: a path rule the other gateways cannot express.\nCall activity: another workflow is carried out.\nSub-process: a group of steps treated as one.\nTransaction: steps that all succeed or are all undone.\nAd-hoc sub-process: steps carried out in no fixed order.\nData object: information used or produced.\nAnnotation: a note.\nBlueprint step: a cell of a service blueprint.",
   stepLane: "The pool or lane the step sits in, usually the role or system that carries it out. Lanes are added on the diagram.",
   laneKind: "Pool: a participant in the workflow, such as an organisation.\nLane: a role or system within it.",
   flowKind:
@@ -30,12 +30,20 @@ export const WORKFLOW_HELP = {
   flowLabel: "Words on the connection, such as the condition under which this path is taken.",
   diagramKind:
     "Written: an ordered outline of steps in words.\nBPMN: a process drawing in BPMN 2.0 notation, whose elements are the steps.\nThe kind is chosen when the diagram is created.",
-  bpmnAdd: "Adds a BPMN element at the next free position. An entry can also be dragged onto the drawing.",
+  bpmnAdd:
+    "Adds a BPMN element at the next free position, or a pool or lane. An element can also be dragged onto the drawing.\nPool: a participant, such as an organisation. The first pool takes in what is drawn.\nLane: a role or system within the selected pool.",
   bpmnSelection:
-    "The element or connection being changed. Choose it on the drawing or in the list. With the drawing focused, the arrow keys move the selected element and Delete removes it.",
+    "The pool, lane, element or connection being changed. Choose it on the drawing or in the list. With the drawing focused, the arrow keys move the selected element or pool, Alt with an arrow key resizes a pool or lane, and Delete removes the selection.",
   bpmnName: "The words on the element, which are also the step's name. An event or gateway may be left unnamed; its step then takes the type's name.",
   bpmnConnect:
-    "Draws a connection from this element to the one chosen: a sequence connection between steps, or an association with an annotation or data object.",
+    "Draws a connection from here to the one chosen.\nSequence: between steps of one pool.\nMessage: between two pools.\nAssociation: with an annotation or data object.",
+  bpmnContainer:
+    "The pool or lane the element is in, usually the role or system that carries out the step. Moving it to another pool turns its connections between sequence and message connections.",
+  bpmnArrange:
+    "Lays the drawing out again from left to right, keeping every element in its pool and lane and routing every connection afresh. Undo restores the earlier layout.",
+  bpmnImportFile:
+    "A BPMN 2.0 file (.bpmn or .xml) of at most 1 MB, such as one exported by another modelling tool. A file with no layout is laid out automatically.",
+  bpmnContainerName: "The name written on the pool or lane, usually an organisation, a role or a system.",
   bpmnSnap: "On: an element that is moved lands on the grid.\nOff: it stays where it is dropped.\nHold Shift while dragging to reverse this once.",
   bpmnUnplaced:
     "Steps of this diagram that are not drawn, usually because their element was removed while they had links or comments. Place puts one back on the drawing.",

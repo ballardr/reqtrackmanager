@@ -10,7 +10,7 @@ import { appendScopeParam, type ScopeListFilters } from "../../api/projectScope"
 import { appendTagParams, type TagListFilters } from "../../api/tags";
 import type { FileAsset } from "../../api/types";
 import type {
-  Capabilities, Diagram, DiagramKind, Drawing, DrawingSave, Flow, FlowValues, Lane, LaneValues, OrgApprovalSettings, Perspective, ProjectApprovalSettings,
+  Capabilities, Diagram, DiagramFileFormat, DiagramKind, Drawing, DrawingConvert, DrawingSave, Flow, FlowValues, Lane, LaneValues, OrgApprovalSettings, Perspective, ProjectApprovalSettings,
   RevisionView, Step, StepValues, Workflow, WorkflowDetail, WorkflowStatus, WorkflowValues, WorkflowVersion,
   WorkflowVersionDetail,
 } from "./types";
@@ -66,6 +66,18 @@ export const workflowApi = {
   },
   saveDrawing(scope: WorkflowScope, workflowId: string, diagramId: string, values: DrawingSave) {
     return api.put<Drawing>(`${diagramPath(scope, workflowId, diagramId)}/bpmn`, values);
+  },
+  importDiagram(scope: WorkflowScope, workflowId: string, name: string, xml: string) {
+    return api.post<Drawing>(`${base(scope)}/workflows/${workflowId}/diagrams/import`, { name, xml });
+  },
+  convertDiagram(scope: WorkflowScope, workflowId: string, diagramId: string, values: DrawingConvert) {
+    return api.post<Drawing>(`${diagramPath(scope, workflowId, diagramId)}/convert`, values);
+  },
+  diagramFile(
+    scope: WorkflowScope, workflowId: string, diagramId: string, format: DiagramFileFormat, view?: RevisionView,
+  ) {
+    const query = new URLSearchParams({ format, ...(view ? { view } : {}) });
+    return api.getForBlob(`${diagramPath(scope, workflowId, diagramId)}/file?${query.toString()}`);
   },
   updateDiagram(
     scope: WorkflowScope, workflowId: string, diagramId: string, rowVersion: number,

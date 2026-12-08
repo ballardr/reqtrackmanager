@@ -11,10 +11,11 @@ export type WorkflowStatus = "draft" | "in_review" | "active" | "archived";
 export type Perspective = "current" | "proposed";
 export type DiagramKind = "written" | "bpmn" | "service_blueprint";
 export type StepType =
-  | "task" | "user_task" | "service_task" | "manual_task" | "send_task" | "receive_task"
-  | "start_event" | "intermediate_event" | "end_event"
-  | "exclusive_gateway" | "parallel_gateway" | "inclusive_gateway"
-  | "call_activity" | "sub_process" | "data_object" | "annotation" | "blueprint_step";
+  | "task" | "user_task" | "service_task" | "manual_task" | "send_task" | "receive_task" | "script_task"
+  | "business_rule_task" | "start_event" | "intermediate_event" | "end_event"
+  | "exclusive_gateway" | "parallel_gateway" | "inclusive_gateway" | "event_based_gateway" | "complex_gateway"
+  | "call_activity" | "sub_process" | "transaction" | "adhoc_sub_process" | "data_object" | "annotation"
+  | "blueprint_step";
 export type LaneKind = "pool" | "lane";
 export type FlowKind = "sequence" | "message" | "association" | "failure";
 
@@ -31,12 +32,12 @@ export const WORKFLOW_STATUS_DESCRIPTION: Record<WorkflowStatus, string> = {
 
 export type VersionEvent =
   | "saved" | "submitted" | "withdrawn" | "returned" | "activated" | "archived" | "reinstated" | "before_restore"
-  | "discarded";
+  | "discarded" | "before_conversion";
 
 export const VERSION_EVENT_LABEL: Record<VersionEvent, string> = {
   saved: "Saved", submitted: "Submitted for review", withdrawn: "Withdrawn", returned: "Returned to draft",
   activated: "Activated", archived: "Archived", reinstated: "Reinstated", before_restore: "Before a restore",
-  discarded: "Discarded revision",
+  discarded: "Discarded revision", before_conversion: "Before conversion to BPMN",
 };
 
 /** Where a project's approval setting comes from. */
@@ -61,9 +62,11 @@ export const DIAGRAM_KIND_LABEL: Record<DiagramKind, string> = {
 
 export const STEP_TYPE_LABEL: Record<StepType, string> = {
   task: "Task", user_task: "User task", service_task: "Service task", manual_task: "Manual task", send_task: "Send task",
-  receive_task: "Receive task", start_event: "Start event", intermediate_event: "Intermediate event",
-  end_event: "End event", exclusive_gateway: "Exclusive gateway", parallel_gateway: "Parallel gateway",
-  inclusive_gateway: "Inclusive gateway", call_activity: "Call activity", sub_process: "Sub-process",
+  receive_task: "Receive task", script_task: "Script task", business_rule_task: "Business rule task",
+  start_event: "Start event", intermediate_event: "Intermediate event", end_event: "End event",
+  exclusive_gateway: "Exclusive gateway", parallel_gateway: "Parallel gateway", inclusive_gateway: "Inclusive gateway",
+  event_based_gateway: "Event-based gateway", complex_gateway: "Complex gateway", call_activity: "Call activity",
+  sub_process: "Sub-process", transaction: "Transaction", adhoc_sub_process: "Ad-hoc sub-process",
   data_object: "Data object", annotation: "Annotation", blueprint_step: "Blueprint step",
 };
 
@@ -119,6 +122,8 @@ export interface Lane {
   name: string;
   kind: LaneKind;
   position: number;
+  /** The element of a BPMN diagram's document that draws it. */
+  diagram_element_id: string | null;
 }
 
 export interface Flow {
@@ -173,7 +178,22 @@ export type RevisionView = "draft" | "active";
 export interface Drawing {
   diagram: Diagram;
   xml: string;
+  /** What an import could not carry over. */
+  warnings?: string[];
 }
+
+/** The drawing made of a written diagram, with the elements that stand for its steps and lanes. */
+export interface DrawingConvert {
+  row_version: number;
+  xml: string;
+  /** `{element id: step id}`. */
+  placed: Record<string, string>;
+  /** `{element id: lane id}`. */
+  placed_lanes: Record<string, string>;
+}
+
+/** The files a BPMN diagram downloads as from the server. */
+export type DiagramFileFormat = "bpmn" | "svg";
 
 export interface DrawingSave {
   row_version: number;

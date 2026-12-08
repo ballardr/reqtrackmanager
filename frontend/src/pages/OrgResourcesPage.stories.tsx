@@ -103,6 +103,13 @@ const meta: Meta<typeof OrgResourcesPage> = {
   component: OrgResourcesPage,
   // Routes first so the signed-in context wraps every route, not only the page under test.
   decorators: [withRoutes, withStatefulAuth(buildUser({ id: "user-1", is_server_admin: false }))],
+  beforeEach: () => {
+    // The fixtures declare one section twice on purpose, so every story provokes its report; any other error still shows.
+    const original = console.error;
+    spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+      if (!String(args[0]).startsWith('Org Resources section "fixture-plain"')) original(...args);
+    });
+  },
 };
 export default meta;
 
@@ -138,14 +145,12 @@ export const TheSwitcherOffersSiblingOrganisations: Story = {
 
 /** A section declared twice is offered once, by the first module; the second is ignored, not shadowing it. */
 export const ADuplicateSectionKeyIsIgnored: Story = {
-  beforeEach: () => {
-    mockApis();
-    spyOn(console, "error").mockImplementation(() => undefined);
-  },
+  beforeEach: () => mockApis(),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByRole("link", { name: "Fixture records" });
     await expect(canvas.queryByRole("link", { name: "Duplicate records" })).not.toBeInTheDocument();
+    await expect(console.error).toHaveBeenCalledWith(expect.stringContaining('section "fixture-plain"'));
   },
 };
 

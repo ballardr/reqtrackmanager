@@ -48,6 +48,7 @@ import { buildLayoutSummary } from "../testing/reportLayoutFixtures";
 import { buildUsage, buildVocabulary } from "../testing/tagsFixtures";
 import { gridLayoutViolations } from "../testing/gridStability";
 import { ProjectAdminPage } from "./ProjectAdminPage";
+import { clickThatCloses } from "../testing/clickThatCloses";
 
 const PROJECT_ID = "project-1";
 
@@ -1245,10 +1246,10 @@ export const MembersTabAddMemberAutocompleteMatchesProjectGroup: Story = {
     const groupOption = await within(dialog).findByRole("option", { name: /Stakeholders/ });
     await expect(groupOption).toHaveTextContent("Project group");
 
-    await userEvent.click(groupOption);
+    clickThatCloses(groupOption);
     // No grant call yet — the modal is now on its second step.
     expect(api.post).not.toHaveBeenCalled();
-    const secondStepDialog = within(document.body).getByRole("dialog", { name: 'Add to "Stakeholders"' });
+    const secondStepDialog = await within(document.body).findByRole("dialog", { name: 'Add to "Stakeholders"' });
 
     await userEvent.type(
       within(secondStepDialog).getByPlaceholderText("Type a name to add, or an email to invite…"), "amy"
@@ -1260,8 +1261,8 @@ export const MembersTabAddMemberAutocompleteMatchesProjectGroup: Story = {
     ).toHaveValue("amy");
 
     // "Back" returns to the first step without adding anything.
-    await userEvent.click(within(secondStepDialog).getByRole("button", { name: "Back" }));
-    await expect(within(document.body).getByRole("dialog", { name: "Add member" })).toBeInTheDocument();
+    clickThatCloses(within(secondStepDialog).getByRole("button", { name: "Back" }));
+    await expect(await within(document.body).findByRole("dialog", { name: "Add member" })).toBeInTheDocument();
     expect(api.post).not.toHaveBeenCalled();
   },
 };

@@ -1,5 +1,5 @@
 import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
@@ -245,5 +245,33 @@ export const ActiveWorkflowSaysAChangeStartsARevision: Story = {
     await expect(
       await within(canvasElement).findByText(/A change to the content starts a draft revision/),
     ).toBeInTheDocument();
+  },
+};
+
+/** A BPMN file is imported from the steps' actions menu, and a BPMN diagram's files from its own. */
+export const ImportsAndExportsDiagrams: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: () => {
+    mockSharedReads();
+    // The file is asked for, not saved to the machine running the test.
+    spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+  },
+  args: {
+    client: fakeWorkflowApi({
+      get: async () => buildDetail({ diagrams: [buildDiagram({ id: "diagram-bpmn", name: "Process", kind: "bpmn", lanes: [] })] }),
+    }),
+  },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    await userEvent.click(await canvas.findByRole("button", { name: "Diagram actions for Process" }));
+    await expect(body.getByRole("menuitem", { name: "Export" })).toHaveAttribute("aria-expanded", "true");
+    await userEvent.click(await body.findByRole("menuitem", { name: "BPMN file" }));
+    await waitFor(() => expect(args.client?.diagramFile).toHaveBeenCalledWith(
+      expect.anything(), WORKFLOW_ID, "diagram-bpmn", "bpmn", undefined,
+    ));
+    await userEvent.click(canvas.getByRole("button", { name: "List actions" }));
+    await userEvent.click(body.getByRole("menuitem", { name: "Import BPMN file" }));
+    await expect(await body.findByRole("dialog", { name: "Import BPMN file" })).toBeInTheDocument();
   },
 };

@@ -67,6 +67,30 @@ export const OfABpmnDiagram: Story = {
   },
 };
 
+export const ExportsABpmnDiagram: Story = {
+  args: { diagram: buildDiagram({ kind: "bpmn", lanes: [] }), onExport: fn() },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Diagram actions for Outline" }));
+    const body = within(document.body);
+    await expect(body.getByRole("menuitem", { name: "Export" })).toHaveAttribute("aria-expanded", "true");
+    await userEvent.click(await body.findByRole("menuitem", { name: "PNG picture" }));
+    await expect(args.onExport).toHaveBeenCalledWith("png");
+  },
+};
+
+export const OffersConversionOfAWrittenDiagram: Story = {
+  args: { editing: editing(), onExport: fn() },
+  play: async ({ canvasElement }) => {
+    await choose(canvasElement, "Diagram actions for Outline", "Convert to BPMN");
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Convert to BPMN" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Close" }));
+    // Only a BPMN diagram has files.
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Diagram actions for Outline" }));
+    await expect(within(document.body).queryByRole("menuitem", { name: "Export" })).not.toBeInTheDocument();
+  },
+};
+
 export const MarksTheSelectedStep: Story = {
   args: { highlightStepId: "step-2" },
   play: async ({ canvasElement }) => {
@@ -92,7 +116,7 @@ export const LongText: Story = {
           editing={editing()}
           diagram={buildDiagram({
             id: long ? "diagram-long" : "diagram-short", name: long ? "Long text outline" : "Outline",
-            lanes: [{ id: "lane-1", name: long ? STRESS_TEXT.word : "Pilot", kind: "lane", position: 0 }],
+            lanes: [{ id: "lane-1", name: long ? STRESS_TEXT.word : "Pilot", kind: "lane", position: 0, diagram_element_id: null }],
             steps: [1, 2].map((n) => buildStep({
               id: `step-${n}`, unique_code: `STP-00${n}`, position: n - 1,
               name: long ? STRESS_TEXT.name : "Plan", lane_name: long ? STRESS_TEXT.word : "Pilot",

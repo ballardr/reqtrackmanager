@@ -8,7 +8,7 @@
  * pending.
  *
  * Responsibilities:
- * - Edit and delete the workflow, add diagrams, and give each diagram's outline what it needs to be edited.
+ * - Edit and delete the workflow, add or import diagrams, download a BPMN diagram, and give each diagram's outline what it needs to be edited.
  *
  * Design decisions:
  * - An organisation's workflow opened from a project is read-only (the server serves no project write for it) and shows no
@@ -46,6 +46,8 @@ import { useRecordOwnerCode } from "../../hooks/useOrganizationCode";
 import { orgResourcesPath } from "../orgResources";
 import { useWorkflowCode } from "./useWorkflowCode";
 import { workflowApi, type WorkflowApi, type WorkflowScope } from "./api";
+import { useDiagramDownload } from "./bpmnExport";
+import { ImportDiagramModal } from "./DiagramInterchange";
 import { WORKFLOW_HELP } from "./help";
 import { DiagramFormModal } from "./OutlineForms";
 import { ORG_WORKFLOWS_SECTION_KEY } from "./sections";
@@ -88,7 +90,7 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
   const [workflow, setWorkflow] = useState<WorkflowDetail | null>(null);
   const [files, setFiles] = useState<FileAsset[]>([]);
   const [capabilities, setCapabilities] = useState<Capabilities>(NO_RIGHTS);
-  const [form, setForm] = useState<"workflow" | "diagram" | null>(null);
+  const [form, setForm] = useState<"workflow" | "diagram" | "import" | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [lastStep, setLastStep] = useState<string | null>(null);
   const { showToast } = useToast();
@@ -99,6 +101,7 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
   const ownerCode = useRecordOwnerCode(workflow ? codeRecord(workflow) : {});
   const code = useWorkflowCode(workflow?.organization_id);
   const deletion = useConfirmedDelete(workflow?.organization_id);
+  const { download } = useDiagramDownload(client, scope, workflowId, view);
   // A change is possible only through the workflow's own owner: a project cannot change the organisation's workflow.
   const own = workflow !== null && (scope.kind === "org" || workflow.project_id !== null);
   const canManage = capabilities.manage_workflows;
@@ -163,7 +166,7 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
     setLastStep(stepId ?? openStep);
     setParams(changed, { replace: true });
   };
-  const openForm = (next: "workflow" | "diagram") => {
+  const openForm = (next: "workflow" | "diagram" | "import") => {
     setFormError(null);
     setForm(next);
   };
@@ -246,6 +249,16 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
           )}
         />
       )}
+      {form === "import" && (
+        <ImportDiagramModal
+          client={client} scope={scope} workflowId={workflow.id} onClose={() => setForm(null)}
+          drawingPath={(diagramId) => `${workflowPath}/diagrams/${diagramId}`}
+          onImported={() => {
+            showToast("Diagram imported.");
+            reload();
+          }}
+        />
+      )}
       {changeNotice && <InlineMessage tone="warning">{changeNotice}</InlineMessage>}
 
       {workflow.revision && (
@@ -288,7 +301,15 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
         heading="Steps"
         action={
           <ListActionsMenu>
-            {editsStructure && <ListMenuItems items={[{ label: "New diagram", onSelect: () => openForm("diagram") }]} />}
+            {editsStructure && (
+              <ListMenuItems
+                items={[
+                  { label: "New diagram", onSelect: () => openForm("diagram") },
+                  // An imported file brings its steps with it.
+                  ...(editsSteps ? [{ label: "Import BPMN file", onSelect: () => openForm("import") }] : []),
+                ]}
+              />
+            )}
             <ListActions
               {...(scope.kind === "project" ? { projectId: scope.projectId } : { organizationId: scope.organizationId })}
               recordType="workflow_step" filters={stepFilters} onImported={reload}
@@ -315,6 +336,7 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
           key={diagram.id} diagram={diagram} diagramCount={workflow.diagrams.length} projectId={projectId}
           editing={outlineEditing} highlightStepId={openStep ?? lastStep} openStepId={openStep} onOpenStep={showStep}
           drawingPath={`${workflowPath}/diagrams/${diagram.id}${view ? `?view=${view}` : ""}`}
+          onExport={(format) => void download(diagram, code(workflow.unique_code), format)}
         />
       ))}
 

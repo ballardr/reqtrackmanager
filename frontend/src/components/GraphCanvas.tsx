@@ -151,6 +151,21 @@ export interface GraphCanvasNode {
    */
   container?: boolean;
   /**
+   * Where a container's name goes: `top` (default) in a strip across the top, or `left` down the left side, read from
+   * bottom to top, with square corners (a swimlane). `titleRule` draws a line between a left title and the body.
+   */
+  titleSide?: "top" | "left";
+  titleRule?: boolean;
+  /**
+   * False for a node a person cannot drag. It is then not confined to its parent either, so a resize may pass the
+   * parent's edge (the consumer grows the parent).
+   */
+  movable?: boolean;
+  /** Offers or withholds resize handles on this node, whatever the canvas's `resizable` says. */
+  resizable?: boolean;
+  /** False for a node no line can start or end at: it has no attach points, which would cover what is under them. */
+  connectable?: boolean;
+  /**
    * The id of the node this one sits inside. Positions stay absolute canvas units whatever the nesting. The child is
    * drawn above its parent and cannot be dragged outside it; moving the parent moves the children, and
    * `onNodesMove` reports the parent and every node inside. An unknown id, the node's own id and a parent loop are
@@ -228,6 +243,19 @@ export interface GraphCanvasEdge {
   label?: string;
   /** Draws the line dashed (a bridged or rolled-up connection). */
   dashed?: boolean;
+  /** An SVG dash pattern in place of the usual one ("2 3" for a dotted line). */
+  dashPattern?: string;
+  /** A hollow circle at the source end. */
+  startDecoration?: "circle";
+  /** A hollow arrow head at the target end in place of the filled one. */
+  endDecoration?: "open-arrow";
+  /**
+   * The exact position in canvas units where the line leaves the source and meets the target, for a consumer that keeps
+   * a whole path (a diagram read from a file). It replaces the attach point of that end and moves with the box while it
+   * is dragged.
+   */
+  sourceAt?: LinePoint;
+  targetAt?: LinePoint;
   /** A CSS colour for the line. */
   color?: string;
   /** Arrow heads: toward the target (default), at both ends, or none. */

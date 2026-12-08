@@ -144,6 +144,7 @@ class WorkflowLane(UUIDPKMixin, TimestampMixin, Base):
         name: Display name.
         kind: A `LaneKind` value.
         position: Order among the diagram's lanes.
+        diagram_element_id: Its pool or lane in the diagram's BPMN document, or `None` on a diagram that has none.
     """
 
     __tablename__ = "workflow_lanes"
@@ -154,6 +155,7 @@ class WorkflowLane(UUIDPKMixin, TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(NAME_MAX))
     kind: Mapped[str] = mapped_column(String(16), default="lane", server_default="lane")
     position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    diagram_element_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
 
 class WorkflowStep(UUIDPKMixin, TimestampMixin, Base):

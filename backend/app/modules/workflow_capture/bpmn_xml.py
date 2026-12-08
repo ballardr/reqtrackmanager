@@ -5,20 +5,27 @@ The BPMN 2.0 document of a diagram: reading it safely, saying which steps and co
 
 Responsibilities:
 - `BpmnDocument.from_text`: parse an untrusted document within size and element limits.
-- `nodes` and `links`: what the document draws, which the step and flow rows are a projection of.
+- `nodes`, `links` and `containers`: the steps, connections, pools and lanes the document draws, which the step, flow and
+  lane rows are a projection of.
+- `others` and `connections`: everything else the plane draws, for the drawing.
 - `add_node`, `update_node`, `remove_node`, `add_link`, `update_link`, `remove_link`: the same changes the written outline
-  makes, including the shapes and edges that place them.
+  makes, including the shapes and edges that place them (`bpmn_lanes` changes pools and lanes).
 - `link_problem`: which connections BPMN 2.0 notation allows between two kinds of element.
+- `relocate_foreign`: moves elements of other namespaces where the schema permits them, so every editor keeps them.
 
 Design decisions:
 - A document with a DTD or an entity declaration is refused before it is parsed, and the parser resolves no entity and
   reads no network resource.
 - The tree is changed in place, so an element this module does not know about is kept as it is.
 - Flow nodes are the direct children of a process (or collaboration): what is inside a sub-process is kept and not
-  projected.
-- An element with no name is projected under its type's label, because a step always has a name.
+  projected, and moves with it.
+- An element with no name is projected under its type's label, because a step always has a name. An annotation's text is
+  prose, so its step takes the start of a long one.
+- A pool is a participant and a lane a lane of a process. A flow node is in the deepest lane that names it, else in its
+  process's pool; a note or data object, which no lane names, is in the lane its shape sits in.
+- Lanes beside each other are ordered by where they are drawn.
 
-External dependencies: `lxml`. The browser editor writes the same document with `bpmn-moddle`
+External dependencies: `lxml`, `bpmn_routing`. The browser editor writes the same document with `bpmn-moddle`
 (`frontend/src/modules/workflow_capture/bpmnXml.ts`); `bpmnCases.json` there holds documents both are tested against.
 """
 
@@ -31,6 +38,7 @@ from typing import Any
 
 from lxml import etree
 
+from app.modules.workflow_capture.bpmn_routing import Box, route
 from app.modules.workflow_capture.constants import NAME_MAX
 from app.modules.workflow_capture.enums import FLOW_KIND_LABEL, STEP_TYPE_LABEL, FlowKind, StepType
 
@@ -39,6 +47,7 @@ MAX_XML_BYTES = 1_000_000
 MAX_ELEMENTS = 20_000
 MAX_NODES = 500
 MAX_LINKS = 1_000
+MAX_CONTAINERS = 100
 #: Longest element id, which is the length of the column that holds it.
 MAX_ID = 255
 
@@ -50,10 +59,13 @@ TARGET_NAMESPACE = "http://bpmn.io/schema/bpmn"
 
 TAG_BY_TYPE: dict[str, str] = {
     "task": "task", "user_task": "userTask", "service_task": "serviceTask", "manual_task": "manualTask",
-    "send_task": "sendTask", "receive_task": "receiveTask", "start_event": "startEvent",
+    "send_task": "sendTask", "receive_task": "receiveTask", "script_task": "scriptTask",
+    "business_rule_task": "businessRuleTask", "start_event": "startEvent",
     "intermediate_event": "intermediateThrowEvent", "end_event": "endEvent",
     "exclusive_gateway": "exclusiveGateway", "parallel_gateway": "parallelGateway",
-    "inclusive_gateway": "inclusiveGateway", "call_activity": "callActivity", "sub_process": "subProcess",
+    "inclusive_gateway": "inclusiveGateway", "event_based_gateway": "eventBasedGateway",
+    "complex_gateway": "complexGateway", "call_activity": "callActivity", "sub_process": "subProcess",
+    "transaction": "transaction", "adhoc_sub_process": "adHocSubProcess",
     "data_object": "dataObjectReference", "annotation": "textAnnotation",
 }
 TYPE_BY_TAG: dict[str, str] = {tag: step_type for step_type, tag in TAG_BY_TYPE.items()} | {
@@ -61,9 +73,21 @@ TYPE_BY_TAG: dict[str, str] = {tag: step_type for step_type, tag in TAG_BY_TYPE.
 }
 
 ACTIVITIES = frozenset({
-    "task", "user_task", "service_task", "manual_task", "send_task", "receive_task", "call_activity", "sub_process",
+    "task", "user_task", "service_task", "manual_task", "send_task", "receive_task", "script_task",
+    "business_rule_task", "call_activity", "sub_process", "transaction", "adhoc_sub_process",
 })
 EVENTS = frozenset({"start_event", "intermediate_event", "end_event"})
+GATEWAYS = frozenset({
+    "exclusive_gateway", "parallel_gateway", "inclusive_gateway", "event_based_gateway", "complex_gateway",
+})
+#: The kinds of end that are not steps: a pool, and an element this module draws as it is without projecting it.
+POOL_END = "pool"
+OTHER_END = "other"
+#: Attributes only some types have, dropped when an element's type changes.
+_TYPE_ATTRIBUTES = (
+    "scriptFormat", "implementation", "eventGatewayType", "instantiate", "activationCondition", "method", "protocol",
+    "ordering", "cancelRemainingInstances", "triggeredByEvent", "calledElement", "operationRef", "messageRef",
+)
 _ARTIFACT_TAGS = frozenset({"association", "textAnnotation", "group"})
 #: What an activity holds ahead of its data associations, in the order the schema requires.
 _BEFORE_DATA = ("documentation", "extensionElements", "auditing", "monitoring", "categoryValueRef", "incoming",
@@ -78,7 +102,7 @@ _KEPT_CHILDREN = frozenset({
 SIZES: dict[str, tuple[int, int]] = {
     **{step_type: (120, 80) for step_type in ACTIVITIES},
     **{step_type: (36, 36) for step_type in EVENTS},
-    "exclusive_gateway": (50, 50), "parallel_gateway": (50, 50), "inclusive_gateway": (50, 50),
+    **{step_type: (50, 50) for step_type in GATEWAYS},
     "data_object": (36, 50), "annotation": (140, 50),
 }
 _ORIGIN = (160, 120)
@@ -99,6 +123,28 @@ class Node:
     id: str
     step_type: str
     name: str
+    #: The pool or lane it is in, by element id.
+    lane: str | None = None
+
+
+@dataclass(frozen=True)
+class Container:
+    """A pool or lane the document draws. `parent` is the lane or pool a lane sits in; `pool` is its pool, if any."""
+
+    id: str
+    kind: str
+    name: str
+    parent: str | None = None
+    pool: str | None = None
+
+
+@dataclass(frozen=True)
+class Other:
+    """A shape of the drawing that is no step, pool or lane, kept as it is."""
+
+    id: str
+    tag: str
+    name: str
 
 
 @dataclass(frozen=True)
@@ -112,12 +158,22 @@ class Link:
     label: str
 
 
-def link_problem(kind: str, source_type: str, target_type: str, label: str = "") -> str | None:
-    """Why BPMN notation does not allow this connection, or `None` when it does."""
+def link_problem(kind: str, source_type: str, target_type: str, label: str = "", *, same_pool: bool = True) -> str | None:
+    """Why BPMN notation does not allow this connection, or `None` when it does. An end is a step type, `pool`, or `other`."""
     ends = {source_type, target_type}
     if kind == FlowKind.SEQUENCE.value:
         if ends & {"annotation", "data_object"}:
             return "An annotation or data object is joined with an association, not a sequence connection."
+        if POOL_END in ends or not same_pool:
+            return "A sequence connection cannot leave its pool."
+        return None
+    if kind == FlowKind.MESSAGE.value:
+        if same_pool:
+            return "A message connection joins two different pools."
+        if ends & {"annotation", "data_object"} or ends & GATEWAYS:
+            return "A message connection joins activities, events and pools."
+        if source_type == "start_event" or target_type == "end_event":
+            return "A start event sends no message and an end event receives none."
         return None
     if kind == FlowKind.ASSOCIATION.value:
         if label:
@@ -160,6 +216,15 @@ def _number(value: str | None) -> float:
 
 def _format(value: float) -> str:
     return str(round(value))
+
+
+def _spaced(text: str | None) -> str:
+    """Text as one line with single spaces."""
+    return " ".join((text or "").split())
+
+
+def _inside(point: tuple[float, float], box: Box) -> bool:
+    return box[0] <= point[0] <= box[0] + box[2] and box[1] <= point[1] <= box[1] + box[3]
 
 
 class BpmnDocument:
@@ -224,10 +289,53 @@ class BpmnDocument:
         """The document as XML text."""
         return '<?xml version="1.0" encoding="UTF-8"?>\n' + etree.tostring(self.root, encoding="unicode")
 
+    def relocate_foreign(self) -> int:
+        """Moves each element of another namespace that sits directly in a BPMN element into its `extensionElements`,
+        where the schema permits it. Returns how many could not be moved, because they sit at the top of the document."""
+        bpmn_elements = [e for e in self.root.iter() if _local(e) is not None and _local(e) != "extensionElements"]
+        left = 0
+        for element in bpmn_elements:
+            foreign = [
+                child for child in element
+                if isinstance(child.tag, str) and not child.tag.startswith((f"{{{BPMN}}}", f"{{{BPMNDI}}}"))
+            ]
+            if not foreign:
+                continue
+            if element is self.root:
+                left += len(foreign)
+                continue
+            holder = element.find(_q("extensionElements"))
+            if holder is None:
+                holder = etree.Element(_q("extensionElements"))
+                _insert_after(element, holder, ("documentation",))
+            for child in foreign:
+                holder.append(child)
+        return left
+
     # --- Finding -----------------------------------------------------------
 
     def _containers(self) -> list[Any]:
         return [child for child in self.root if _local(child) in ("process", "collaboration")]
+
+    def processes(self) -> list[Any]:
+        """The process elements."""
+        return [child for child in self.root if _local(child) == "process"]
+
+    def collaboration(self) -> Any:
+        """The collaboration element, or `None`."""
+        return self.root.find(_q("collaboration"))
+
+    def participants(self) -> list[Any]:
+        """The pools' elements, in document order."""
+        found = self.collaboration()
+        return [] if found is None else [c for c in found if _local(c) == "participant" and c.get("id")]
+
+    def process_by_id(self, process_id: str | None) -> Any:
+        return next((p for p in self.processes() if p.get("id") == process_id), None)
+
+    def pool_of_process(self, process_id: str | None) -> str | None:
+        """The id of the pool that shows a process, or `None`."""
+        return next((p.get("id") for p in self.participants() if p.get("processRef") == process_id), None)
 
     def _process(self) -> Any:
         found = self.root.find(_q("process"))
@@ -240,6 +348,20 @@ class BpmnDocument:
                 diagram.addprevious(found)
         return found
 
+    def new_process(self) -> Any:
+        """Adds an empty process."""
+        process = etree.Element(_q("process"), id=_new_id("Process"), isExecutable="false")
+        diagram = self.root.find(_q("BPMNDiagram", BPMNDI))
+        if diagram is None:
+            self.root.append(process)
+        else:
+            diagram.addprevious(process)
+        return process
+
+    def plane(self) -> Any:
+        """The plane of the first drawing."""
+        return self._plane()
+
     def _plane(self) -> Any:
         plane = self.root.find(f"{_q('BPMNDiagram', BPMNDI)}/{_q('BPMNPlane', BPMNDI)}")
         if plane is not None:
@@ -249,6 +371,54 @@ class BpmnDocument:
         return etree.SubElement(
             diagram, _q("BPMNPlane", BPMNDI), id=_new_id("BPMNPlane"), bpmnElement=process.get("id"),
         )
+
+    @staticmethod
+    def new_id(prefix: str) -> str:
+        """A new element id with a readable prefix."""
+        return _new_id(prefix)
+
+    def main_process(self) -> Any:
+        """The first process, created when the document has none."""
+        return self._process()
+
+    def node_elements(self) -> list[tuple[Any, str]]:
+        """`(element, step type)` of every step."""
+        return list(self._node_elements())
+
+    def move_to_process(self, element: Any, process: Any) -> None:
+        """Moves a step, and the data object it refers to, into another process."""
+        data_id = element.get("dataObjectRef")
+        if data_id is not None:
+            for found in self.processes():
+                for child in list(found):
+                    if _local(child) == "dataObject" and child.get("id") == data_id:
+                        self._insert_flow_element(process, child)
+        if _local(element) == "textAnnotation":
+            process.append(element)
+        else:
+            self._insert_flow_element(process, element)
+
+    def change_flow_kind(self, element_id: str, kind: str) -> None:
+        """Makes a sequence connection a message connection or the reverse, keeping its id and label."""
+        element, current, source, target = next(f for f in self._link_elements() if f[0].get("id") == element_id)
+        if current == kind:
+            return
+        element.tag = _q("messageFlow" if kind == "message" else "sequenceFlow")
+        element.getparent().remove(element)
+        ends = {e.get("id"): e for e, _ in self._node_elements()}
+        if kind == "message":
+            for end in ends.values():
+                for child in list(end):
+                    if _local(child) in ("incoming", "outgoing") and (child.text or "").strip() == element_id:
+                        end.remove(child)
+            for child in list(element):
+                if _local(child) == "conditionExpression":
+                    element.remove(child)
+            _insert_after(self.collaboration(), element, ("documentation", "extensionElements", "participant", "messageFlow"))
+        else:
+            self._insert_flow_element(ends[source].getparent(), element)
+            _add_reference(ends[source], "outgoing", element_id)
+            _add_reference(ends[target], "incoming", element_id)
 
     def _node_elements(self) -> Iterator[tuple[Any, str]]:
         for container in self._containers():
@@ -272,18 +442,130 @@ class BpmnDocument:
             return element.findtext(_q("text")) or ""
         return element.get("name") or ""
 
+    @staticmethod
+    def size_of(step_type: str) -> tuple[int, int]:
+        """The size an element of a type is drawn at when it is new."""
+        return SIZES[step_type]
+
+    def annotation_text(self, element: Any) -> str:
+        return self._name_of(element, "annotation")
+
+    def projected_name(self, element: Any, step_type: str) -> str:
+        """The name a step takes from its element."""
+        name = _spaced(self._name_of(element, step_type))
+        if step_type == "annotation":
+            name = name[:NAME_MAX].rstrip()
+        return name or default_name(step_type)
+
+    def _lane_sets(self, process: Any) -> Iterator[tuple[Any, Any]]:
+        """`(lane, lane it sits in or None)` of a process, each lane ahead of those inside it, siblings as drawn."""
+
+        def walk(holder: Any, parent: Any) -> Iterator[tuple[Any, Any]]:
+            lanes = [
+                lane for found in holder if _local(found) in ("laneSet", "childLaneSet")
+                for lane in found if _local(lane) == "lane" and lane.get("id")
+            ]
+            boxes = {lane.get("id"): self.bounds(lane.get("id")) for lane in lanes}
+
+            def place(lane: Any) -> tuple[float, float]:
+                box = boxes[lane.get("id")]
+                return (box[1], box[0]) if box else (0.0, 0.0)
+
+            for lane in sorted(lanes, key=place):
+                yield lane, parent
+                yield from walk(lane, lane)
+
+        yield from walk(process, None)
+
+    def containers(self) -> list[Container]:
+        """The pools and lanes the document draws: each pool followed by its lanes, then lanes of a process that no pool
+        shows.
+
+        Raises:
+            BpmnError: There are too many, or a name is too long.
+        """
+        found: list[Container] = []
+        shown: set[str] = set()
+
+        def lanes_of(process: Any, pool: str | None) -> None:
+            if process is None:
+                return
+            for lane, parent in self._lane_sets(process):
+                found.append(Container(
+                    lane.get("id"), "lane", _spaced(lane.get("name")) or "Lane",
+                    parent.get("id") if parent is not None else pool, pool,
+                ))
+
+        for participant in self.participants():
+            pool = participant.get("id")
+            found.append(Container(pool, "pool", _spaced(participant.get("name")) or "Pool", None, pool))
+            reference = participant.get("processRef")
+            if reference and reference not in shown:
+                shown.add(reference)
+                lanes_of(self.process_by_id(reference), pool)
+        for process in self.processes():
+            if process.get("id") not in shown:
+                lanes_of(process, None)
+        if len(found) > MAX_CONTAINERS:
+            raise BpmnError(f"A diagram holds at most {MAX_CONTAINERS} pools and lanes.")
+        if any(len(c.name) > NAME_MAX for c in found):
+            raise BpmnError(f"A pool or lane name on the diagram is longer than {NAME_MAX} characters.")
+        return found
+
+    def lane_element(self, lane_id: str) -> Any:
+        """The element of a lane, or `None`."""
+        return next(
+            (lane for process in self.processes() for lane, _ in self._lane_sets(process) if lane.get("id") == lane_id),
+            None,
+        )
+
+    def _referenced_lanes(self) -> dict[str, str]:
+        """`{flow node id: deepest lane that names it}`."""
+        found: dict[str, str] = {}
+        for process in self.processes():
+            for lane, _ in self._lane_sets(process):
+                for child in lane:
+                    if _local(child) == "flowNodeRef" and child.text:
+                        found[child.text.strip()] = lane.get("id")
+        return found
+
+    def _lanes_of_elements(self) -> dict[str, str | None]:
+        """`{element id of a step: the pool or lane it is in}`."""
+        containers = self.containers()
+        referenced = self._referenced_lanes()
+        boxes = [(c, self.bounds(c.id)) for c in containers]
+        found: dict[str, str | None] = {}
+        for element, step_type in self._node_elements():
+            element_id = element.get("id")
+            parent = element.getparent()
+            pool = self.pool_of_process(parent.get("id")) if _local(parent) == "process" else None
+            lane = referenced.get(element_id)
+            if lane is None and step_type in ("annotation", "data_object"):
+                box = self.bounds(element_id)
+                if box is not None:
+                    middle = (box[0] + box[2] / 2, box[1] + box[3] / 2)
+                    holding = [
+                        c for c, area in boxes
+                        if area is not None and _inside(middle, area) and (_local(parent) != "process" or c.pool == pool)
+                    ]
+                    # The last of them is the deepest, a lane being listed after what holds it.
+                    lane = holding[-1].id if holding else None
+            found[element_id] = lane or pool
+        return found
+
     def nodes(self) -> list[Node]:
         """The steps the document draws, in document order.
 
         Raises:
             BpmnError: There are too many, or a name is too long.
         """
+        lanes = self._lanes_of_elements()
         found = []
         for element, step_type in self._node_elements():
-            name = " ".join(self._name_of(element, step_type).split())
+            name = self.projected_name(element, step_type)
             if len(name) > NAME_MAX:
                 raise BpmnError(f"A name on the diagram is longer than {NAME_MAX} characters.")
-            found.append(Node(element.get("id"), step_type, name or default_name(step_type)))
+            found.append(Node(element.get("id"), step_type, name, lanes[element.get("id")]))
         if len(found) > MAX_NODES:
             raise BpmnError(f"A diagram holds at most {MAX_NODES} steps.")
         return found
@@ -306,31 +588,92 @@ class BpmnDocument:
                 elif tag == "dataOutputAssociation":
                     yield child, "association", element.get("id"), (child.findtext(_q("targetRef")) or "").strip()
 
-    def links(self) -> list[Link]:
-        """The connections between steps the document draws.
+    def connections(self) -> list[Link]:
+        """Every connection of the document, whatever its ends are.
 
         Raises:
             BpmnError: There are too many, or a label is too long.
         """
-        nodes = self.node_types()
         found = []
         for element, kind, source, target in self._link_elements():
-            if source not in nodes or target not in nodes:
-                continue
-            label = " ".join((element.get("name") or "").split())
+            label = _spaced(element.get("name"))
             if len(label) > NAME_MAX:
                 raise BpmnError(f"A label on the diagram is longer than {NAME_MAX} characters.")
             found.append(Link(element.get("id"), kind, source, target, label))
-        if len(found) > MAX_LINKS:
-            raise BpmnError(f"A diagram holds at most {MAX_LINKS} connections.")
+            if len(found) > MAX_LINKS:
+                raise BpmnError(f"A diagram holds at most {MAX_LINKS} connections.")
         return found
+
+    def links(self) -> list[Link]:
+        """The connections between steps the document draws.
+
+        Raises:
+            BpmnError: As `connections`.
+        """
+        nodes = self.node_types()
+        return [link for link in self.connections() if link.source in nodes and link.target in nodes]
+
+    def pool_of(self, element_id: str) -> str | None:
+        """The pool an end is in: itself for a pool, else its process's, or the process id where no pool shows it."""
+        if any(p.get("id") == element_id for p in self.participants()):
+            return element_id
+        element = next((e for e, _ in self._node_elements() if e.get("id") == element_id), None)
+        if element is None:
+            return None
+        parent = element.getparent()
+        if _local(parent) != "process":
+            return None
+        return self.pool_of_process(parent.get("id")) or (None if self.participants() else parent.get("id"))
+
+    def end_type(self, element_id: str) -> str:
+        """What a connection's end is: a step type, `pool` or `other`."""
+        found = self.node_types().get(element_id)
+        if found is not None:
+            return found
+        return POOL_END if any(p.get("id") == element_id for p in self.participants()) else OTHER_END
+
+    def same_pool(self, source: str, target: str) -> bool:
+        if not self.participants():
+            return True
+        return self.pool_of(source) == self.pool_of(target)
+
+    def problem(self, kind: str, source: str, target: str, label: str = "") -> str | None:
+        """Why the notation does not allow this connection between two elements of the document, or `None`."""
+        return link_problem(
+            kind, self.end_type(source), self.end_type(target), label, same_pool=self.same_pool(source, target),
+        )
+
+    def broken_links(self) -> dict[str, str]:
+        """`{connection id: why}` for each connection between steps the notation does not allow."""
+        found = {}
+        for link in self.links():
+            problem = self.problem(link.kind, link.source, link.target, link.label)
+            if problem is not None:
+                found[link.id] = problem
+        return found
+
+    def others(self) -> list[Other]:
+        """The shapes of the plane that are no step, pool or lane: a boundary event, a data store, a group."""
+        drawn = set(self.node_types()) | {c.id for c in self.containers()}
+        direct = {
+            child.get("id"): child for container in self._containers() for child in container
+            if child.get("id") and _local(child) is not None
+        }
+        found = []
+        for shape in self._plane():
+            element_id = shape.get("bpmnElement")
+            element = direct.get(element_id)
+            if element is None or element_id in drawn or shape.find(_q("Bounds", DC)) is None:
+                continue
+            found.append(Other(element_id, _local(element) or "", _spaced(element.get("name"))))
+        return found[:MAX_NODES]
 
     # --- Shapes and edges --------------------------------------------------
 
     def _di_of(self, element_id: str) -> list[Any]:
         return [child for child in self._plane() if child.get("bpmnElement") == element_id]
 
-    def bounds(self, element_id: str) -> tuple[float, float, float, float] | None:
+    def bounds(self, element_id: str) -> Box | None:
         """`(x, y, width, height)` of an element's shape, or `None` when it has none."""
         for shape in self._di_of(element_id):
             box = shape.find(_q("Bounds", DC))
@@ -340,9 +683,59 @@ class BpmnDocument:
                 )
         return None
 
-    def _free_position(self, width: int, height: int) -> tuple[float, float]:
-        """Where a new shape goes: right of the rightmost one of the lowest row, or on a new row when that is far from
-        the start."""
+    def is_horizontal(self, element_id: str) -> bool:
+        """Whether a pool or lane reads from left to right, which it does unless its shape says otherwise."""
+        return all(shape.get("isHorizontal") != "false" for shape in self._di_of(element_id))
+
+    def set_bounds(self, element_id: str, box: Box) -> None:
+        """Places an element's shape, adding one if it has none. A label placed beside the shape moves with it."""
+        shape = next((s for s in self._di_of(element_id) if s.find(_q("Bounds", DC)) is not None), None)
+        if shape is None:
+            self._add_shape(element_id, box)
+            return
+        bounds = shape.find(_q("Bounds", DC))
+        dx, dy = box[0] - _number(bounds.get("x")), box[1] - _number(bounds.get("y"))
+        for key, value in zip(("x", "y", "width", "height"), box, strict=True):
+            bounds.set(key, _format(value))
+        label = shape.find(f"{_q('BPMNLabel', BPMNDI)}/{_q('Bounds', DC)}")
+        if label is not None and (dx or dy):
+            label.set("x", _format(_number(label.get("x")) + dx))
+            label.set("y", _format(_number(label.get("y")) + dy))
+
+    def waypoints(self, element_id: str) -> list[tuple[float, float]]:
+        for edge in self._di_of(element_id):
+            return [(_number(p.get("x")), _number(p.get("y"))) for p in edge.findall(_q("waypoint", DI))]
+        return []
+
+    def set_waypoints(self, element_id: str, points: list[tuple[int, int]] | list[tuple[float, float]]) -> None:
+        """Gives a connection its path, adding its edge if it has none."""
+        edge = next(iter(self._di_of(element_id)), None)
+        if edge is None:
+            edge = etree.SubElement(self._plane(), _q("BPMNEdge", BPMNDI), id=f"{element_id}_di", bpmnElement=element_id)
+        for found in edge.findall(_q("waypoint", DI)):
+            edge.remove(found)
+        for position, (x, y) in enumerate(points):
+            point = etree.Element(_q("waypoint", DI), x=_format(x), y=_format(y))
+            edge.insert(position, point)
+
+    def route_of(self, kind: str, source: str, target: str) -> list[tuple[int, int]]:
+        """The path a connection between two drawn elements takes."""
+        a, b = self.bounds(source) or (0, 0, 0, 0), self.bounds(target) or (0, 0, 0, 0)
+        return route(
+            a, b, kind, source_gateway=self.end_type(source) in GATEWAYS,
+            target_gateway=self.end_type(target) in GATEWAYS, source_pool=self.end_type(source) == POOL_END,
+            target_pool=self.end_type(target) == POOL_END,
+        )
+
+    def reroute(self, element_ids: set[str]) -> None:
+        """Routes again every drawn connection that touches one of the elements."""
+        for link in self.connections():
+            if {link.source, link.target} & element_ids and self._di_of(link.id):
+                self.set_waypoints(link.id, self.route_of(link.kind, link.source, link.target))
+
+    def free_position(self, width: int, height: int) -> tuple[float, float]:
+        """Where a new shape goes on a diagram without pools: right of the rightmost one of the lowest row, or on a new row
+        when that is far from the start."""
         boxes = [found for found in (self.bounds(i) for i in self.node_types()) if found is not None]
         if not boxes:
             return _ORIGIN
@@ -352,21 +745,27 @@ class BpmnDocument:
             return min(b[0] for b in boxes), max(b[1] + b[3] for b in boxes) + _GAP
         return x, last[1] + last[3] / 2 - height / 2
 
-    def _add_shape(self, element_id: str, box: tuple[float, float, float, float]) -> None:
+    def _add_shape(self, element_id: str, box: Box) -> None:
         shape = etree.SubElement(self._plane(), _q("BPMNShape", BPMNDI), id=f"{element_id}_di", bpmnElement=element_id)
         bounds = etree.SubElement(shape, _q("Bounds", DC))
         for key, value in zip(("x", "y", "width", "height"), box, strict=True):
             bounds.set(key, _format(value))
 
-    def _add_edge(self, element_id: str, source: str, target: str) -> None:
-        edge = etree.SubElement(self._plane(), _q("BPMNEdge", BPMNDI), id=f"{element_id}_di", bpmnElement=element_id)
-        a, b = self.bounds(source) or (0, 0, 0, 0), self.bounds(target) or (0, 0, 0, 0)
-        for x, y in _facing_points(a, b):
-            etree.SubElement(edge, _q("waypoint", DI), x=_format(x), y=_format(y))
+    def add_container_shape(self, element_id: str, box: Box) -> None:
+        """A shape for a pool or lane, which says that it reads from left to right."""
+        self._add_shape(element_id, box)
+        self._di_of(element_id)[0].set("isHorizontal", "true")
 
-    def _remove_di(self, element_id: str) -> None:
+    def remove_di(self, element_id: str) -> None:
         for found in self._di_of(element_id):
             found.getparent().remove(found)
+
+    def inner_ids(self, element_id: str) -> list[str]:
+        """The ids of everything inside an element, such as the content of a sub-process."""
+        element = next((e for e, _ in self._node_elements() if e.get("id") == element_id), None)
+        if element is None:
+            return []
+        return [e.get("id") for e in element.iter() if e is not element and isinstance(e.tag, str) and e.get("id")]
 
     # --- Changing nodes ----------------------------------------------------
 
@@ -403,8 +802,11 @@ class BpmnDocument:
                 if _local(child) == "dataObject" and child.get("id") == data_id:
                     container.remove(child)
 
-    def add_node(self, step_type: str, name: str) -> str:
-        """Draws a new step and returns its element id.
+    def add_node(
+        self, step_type: str, name: str, *, process_id: str | None = None, at: tuple[float, float] | None = None,
+    ) -> str:
+        """Draws a new step and returns its element id. `process_id` and `at` (its top left corner) say where it goes on a
+        diagram with pools (`bpmn_lanes.add_step_node`).
 
         Raises:
             BpmnError: The type has no BPMN element, or the diagram is full.
@@ -414,10 +816,12 @@ class BpmnDocument:
         if len(self.node_types()) >= MAX_NODES:
             raise BpmnError(f"A diagram holds at most {MAX_NODES} steps.")
         width, height = SIZES[step_type]
-        x, y = self._free_position(width, height)
+        x, y = at or self.free_position(width, height)
         element_id = _new_id(TAG_BY_TYPE[step_type][0].upper() + TAG_BY_TYPE[step_type][1:])
         element = etree.Element(_q(TAG_BY_TYPE[step_type]), id=element_id)
-        process = self._process()
+        process = self.process_by_id(process_id)
+        if process is None:
+            process = self._process()
         if step_type == "annotation":
             process.append(element)
         else:
@@ -448,7 +852,10 @@ class BpmnDocument:
         types = self.node_types() | {element_id: new}
         for link in self.links():
             if element_id in (link.source, link.target):
-                problem = link_problem(link.kind, types[link.source], types[link.target], link.label)
+                problem = link_problem(
+                    link.kind, types[link.source], types[link.target], link.label,
+                    same_pool=self.same_pool(link.source, link.target),
+                )
                 if problem is not None:
                     raise BpmnError(f"{problem} Remove that connection first.")
         if any(TYPE_BY_TAG.get(_local(child) or "") for child in element):
@@ -460,6 +867,8 @@ class BpmnDocument:
             if _local(child) is not None and _local(child) not in _KEPT_CHILDREN:
                 element.remove(child)
         element.attrib.pop("name", None)
+        for attribute in _TYPE_ATTRIBUTES:
+            element.attrib.pop(attribute, None)
         element.tag = _q(TAG_BY_TYPE[new])
         self._set_name(element, new, name)
         if new == "data_object":
@@ -467,7 +876,7 @@ class BpmnDocument:
         box = self.bounds(element_id)
         if box is not None and SIZES[old] != SIZES[new]:
             width, height = SIZES[new]
-            self._remove_di(element_id)
+            self.remove_di(element_id)
             self._add_shape(element_id, (box[0] + (box[2] - width) / 2, box[1] + (box[3] - height) / 2, width, height))
 
     def remove_node(self, element_id: str) -> None:
@@ -482,11 +891,22 @@ class BpmnDocument:
         for container in self._containers():
             for child in list(container):
                 if _local(child) == "boundaryEvent" and child.get("attachedToRef") == element_id:
-                    self._remove_di(child.get("id"))
+                    self.remove_di(child.get("id"))
                     container.remove(child)
         self._drop_data_object(found)
-        self._remove_di(element_id)
+        for inner in self.inner_ids(element_id):
+            self.remove_di(inner)
+        self.remove_lane_references(element_id)
+        self.remove_di(element_id)
         found.getparent().remove(found)
+
+    def remove_lane_references(self, element_id: str) -> None:
+        """Takes an element out of every lane that names it."""
+        for process in self.processes():
+            for lane, _ in self._lane_sets(process):
+                for child in list(lane):
+                    if _local(child) == "flowNodeRef" and (child.text or "").strip() == element_id:
+                        lane.remove(child)
 
     # --- Changing connections ----------------------------------------------
 
@@ -499,7 +919,7 @@ class BpmnDocument:
         types = self.node_types()
         if source not in types or target not in types:
             raise BpmnError("Both ends of a connection must be on the diagram.")
-        problem = link_problem(kind, types[source], types[target], label)
+        problem = self.problem(kind, source, target, label)
         if problem is not None:
             raise BpmnError(problem)
         if len(self.links()) >= MAX_LINKS:
@@ -513,12 +933,19 @@ class BpmnDocument:
             self._insert_flow_element(source_element.getparent(), element)
             _add_reference(source_element, "outgoing", element_id)
             _add_reference(target_element, "incoming", element_id)
+        elif kind == FlowKind.MESSAGE.value:
+            element_id = _new_id("Flow")
+            element = etree.Element(_q("messageFlow"), id=element_id, sourceRef=source, targetRef=target)
+            if label:
+                element.set("name", label)
+            _insert_after(self.collaboration(), element, ("documentation", "extensionElements", "participant", "messageFlow"))
         elif StepType.DATA_OBJECT.value in (types[source], types[target]) and {types[source], types[target]} & ACTIVITIES:
             element_id = self._add_data_association(source_element, types[source], target_element)
         else:
             element_id = _new_id("Association")
-            etree.SubElement(self._process(), _q("association"), id=element_id, sourceRef=source, targetRef=target)
-        self._add_edge(element_id, source, target)
+            process = source_element.getparent()
+            etree.SubElement(process, _q("association"), id=element_id, sourceRef=source, targetRef=target)
+        self.set_waypoints(element_id, self.route_of(kind, source, target))
         return element_id
 
     def _add_data_association(self, source: Any, source_type: str, target: Any) -> str:
@@ -548,21 +975,17 @@ class BpmnDocument:
         found = next((link for link in self.links() if link.id == element_id), None)
         if found is None:
             raise BpmnError("The diagram has no such connection.")
-        if (found.kind, found.source, found.target) != (kind, source, target):
-            types = self.node_types()
-            problem = (
-                "Both ends of a connection must be on the diagram."
-                if source not in types or target not in types
-                else link_problem(kind, types[source], types[target], label)
-            )
-            if problem is not None:
-                raise BpmnError(problem)
-            self.remove_link(element_id)
-            return self.add_link(kind, source, target, label)
         types = self.node_types()
-        problem = link_problem(kind, types[source], types[target], label)
+        problem = (
+            "Both ends of a connection must be on the diagram."
+            if source not in types or target not in types
+            else self.problem(kind, source, target, label)
+        )
         if problem is not None:
             raise BpmnError(problem)
+        if (found.kind, found.source, found.target) != (kind, source, target):
+            self.remove_link(element_id)
+            return self.add_link(kind, source, target, label)
         element = next(e for e, *_ in self._link_elements() if e.get("id") == element_id)
         if label:
             element.set("name", label)
@@ -586,7 +1009,7 @@ class BpmnDocument:
             for child in list(element):
                 if _local(child) in ("incoming", "outgoing") and (child.text or "").strip() == element_id:
                     element.remove(child)
-        self._remove_di(element_id)
+        self.remove_di(element_id)
 
 
 def _insert_after(parent: Any, element: Any, earlier: tuple[str, ...]) -> None:
@@ -604,13 +1027,3 @@ def _add_reference(element: Any, tag: str, flow_id: str) -> None:
     reference.text = flow_id
     earlier = ("documentation", "extensionElements", "auditing", "monitoring", "categoryValueRef", "incoming")
     _insert_after(element, reference, (*earlier, "outgoing") if tag == "outgoing" else earlier)
-
-
-def _facing_points(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> list[tuple[float, float]]:
-    """The ends of a straight line between two boxes: the middles of the sides that face each other."""
-    ax, ay, bx, by = a[0] + a[2] / 2, a[1] + a[3] / 2, b[0] + b[2] / 2, b[1] + b[3] / 2
-    if abs(bx - ax) >= abs(by - ay):
-        right = bx >= ax
-        return [(a[0] + a[2] if right else a[0], ay), (b[0] if right else b[0] + b[2], by)]
-    down = by >= ay
-    return [(ax, a[1] + a[3] if down else a[1]), (bx, b[1] if down else b[1] + b[3])]

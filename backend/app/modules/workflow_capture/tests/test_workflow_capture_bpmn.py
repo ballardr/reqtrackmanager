@@ -294,18 +294,18 @@ def test_content_the_product_does_not_project_stays_in_the_document(client, admi
     xml = (
         '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:x="urn:other" id="d">'
         '<process id="p"><task id="t" name="Known"><extensionElements><x:colour value="red"/></extensionElements></task>'
-        '<complexGateway id="g" name="Not projected"/></process></definitions>'
+        '<implicitThrowEvent id="g" name="Not projected"/></process></definitions>'
     )
     saved = _saved(client, token, base, shown, xml)
     assert list(_steps(saved)) == ["Known"]
-    assert "complexGateway" in saved["xml"] and 'value="red"' in saved["xml"]
+    assert "implicitThrowEvent" in saved["xml"] and 'value="red"' in saved["xml"]
     renamed = client.put(
         f"{base}/steps/{_steps(saved)['Known']['id']}", json={"row_version": 1, "name": "Renamed"},
         headers=auth_headers(token),
     )
     assert renamed.status_code == 200, renamed.text
     after = _get(client, token, base, workflow["id"], diagram["id"])
-    assert "complexGateway" in after["xml"] and 'value="red"' in after["xml"] and 'name="Renamed"' in after["xml"]
+    assert "implicitThrowEvent" in after["xml"] and 'value="red"' in after["xml"] and 'name="Renamed"' in after["xml"]
 
 
 # --- The rows to the drawing -------------------------------------------------
@@ -342,8 +342,6 @@ def test_changes_made_in_the_outline_are_drawn(client, admin_token):
     drawn = _document(_get(client, token, base, workflow["id"], diagram["id"]))
     assert [n.name for n in drawn.nodes()] == ["Authorise"] and drawn.links() == []
 
-    lane = client.post(f"{diagram_url}/lanes", json={"name": "Buyer"}, headers=headers)
-    assert lane.status_code == 400
     third = add_step(client, token, base, workflow["id"], diagram["id"], "Pay")
     message = client.post(
         f"{diagram_url}/flows",
@@ -494,11 +492,15 @@ def test_a_hand_edited_drawing_in_a_bundle_is_made_to_agree_with_its_rows(client
         diagram = data["workflows"][0]["diagrams"][0]
         diagram["diagram_xml"] = diagram["diagram_xml"].replace("</bpmn:process>", '<bpmn:task id="stray"/></bpmn:process>')
         diagram["steps"][1]["name"] = "Renamed in the file"
-        diagram["lanes"] = [{"ref": "l1", "name": "Not allowed"}]
+        diagram["lanes"] = [{"ref": "l1", "name": "Only in the file"}]
 
     copy_base, copy = _imported(client, token, org["id"], _rewritten(export.content, extra_element), "BPMN Agree Copy")
     drawing = _get(client, token, copy_base, copy["id"], copy["diagrams"][0]["id"])
-    assert "stray" not in drawing["xml"] and drawing["diagram"]["lanes"] == []
+    assert "stray" not in drawing["xml"]
+    # A lane the file lists and the drawing lacks is drawn, in a pool.
+    lanes = drawing["diagram"]["lanes"]
+    assert [(lane["kind"], lane["name"]) for lane in lanes] == [("pool", "Pool"), ("lane", "Only in the file")]
+    assert {lane["diagram_element_id"] for lane in lanes} == {c.id for c in _document(drawing).containers()}
     assert [n.name for n in _document(drawing).nodes()] == ["Start", "Renamed in the file", "Approve"]
 
     def unreadable(data: dict) -> None:

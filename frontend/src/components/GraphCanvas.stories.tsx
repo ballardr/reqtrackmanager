@@ -2213,3 +2213,103 @@ export const AResizedBoxIsMeasuredAgain: Story = {
     await waitFor(() => expect(lineEnds(canvasElement, "e1")[0]).toBeCloseTo(before + 60, 0));
   },
 };
+
+/** A swimlane: a container titled down its left side, with a lane inside that does not move on its own. */
+const SWIMLANE: GraphCanvasNode[] = [
+  { id: "pool", label: "Supplier", x: 0, y: 0, width: 520, height: 220, container: true, titleSide: "left", titleRule: true, resizable: true },
+  { id: "lane", label: "Dispatch", x: 30, y: 0, width: 490, height: 220, container: true, titleSide: "left", movable: false, resizable: true, connectable: false, parentId: "pool" },
+  { id: "a", label: "Pick the order", x: 80, y: 80, width: 140, height: 60 },
+  { id: "b", label: "Send the order", x: 340, y: 80, width: 140, height: 60 },
+];
+
+/** Where a line's drawn path starts and ends, in the canvas's own coordinates. */
+function exactEnds(root: HTMLElement, id: string): { x: number; y: number }[] {
+  const path = root.querySelector<SVGPathElement>(`.react-flow__edge[data-id="${id}"] .react-flow__edge-path`);
+  if (!path) return [];
+  return [0, path.getTotalLength()].map((at) => {
+    const point = path.getPointAtLength(at);
+    return { x: Math.round(point.x), y: Math.round(point.y) };
+  });
+}
+
+export const SwimlanesAndLineStyles: Story = {
+  render: () => (
+    <GraphCanvas
+      nodes={SWIMLANE}
+      edges={[{
+        id: "m", source: "a", target: "b", label: "Order", dashPattern: "6 4", startDecoration: "circle",
+        endDecoration: "open-arrow", sourceAt: { x: 220, y: 100 }, targetAt: { x: 340, y: 100 },
+      }]}
+      ariaLabel="Dispatch lanes" showViewToggle={false} onNodesResize={fn()}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const pool = await canvas.findByLabelText("Supplier, node");
+    await expect(pool.closest(".react-flow__node")?.querySelector(".graph-node-title-left.graph-node-title-rule")).not.toBeNull();
+    const lane = (await canvas.findByLabelText("Dispatch, node")).closest(".react-flow__node")!;
+    await expect(lane.classList.contains("draggable")).toBe(false);
+    // A line given exact ends starts and finishes there, with its own marks and dashes.
+    await waitFor(() => expect(exactEnds(canvasElement, "m")).toEqual([{ x: 220, y: 100 }, { x: 340, y: 100 }]));
+    const path = canvasElement.querySelector<SVGPathElement>('.react-flow__edge[data-id="m"] .react-flow__edge-path')!;
+    await expect(path.style.strokeDasharray).toBe("6, 4");
+    await expect(path.getAttribute("marker-start")).toContain("circle");
+    await expect(path.getAttribute("marker-end")).toContain("open");
+  },
+};
+
+/** One node of a canvas that is not otherwise resizable can be resized, from the keyboard as well. */
+export const ResizesOnlyTheNodeThatAllowsIt: Story = {
+  args: { onNodesResize: fn() },
+  render: (args) => (
+    <GraphCanvas
+      nodes={[{ ...SWIMLANE[0], height: 160 }, { id: "plain", label: "Plain", x: 0, y: 240 }]}
+      edges={[]} ariaLabel="One resizable" showViewToggle={false} onNodesResize={args.onNodesResize}
+      selected={{ kind: "node", id: "pool" }} onSelect={fn()}
+    />
+  ),
+  play: async ({ canvasElement, args }) => {
+    const pool = await within(canvasElement).findByLabelText("Supplier, node");
+    pool.focus();
+    await userEvent.keyboard("{Alt>}{ArrowRight}{/Alt}");
+    await waitFor(() => expect(args.onNodesResize).toHaveBeenCalledWith([expect.objectContaining({ id: "pool", width: 530 })]));
+  },
+};
+
+/** A container's long name stays on one line inside its title band. */
+export const LongContainerNames: Story = {
+  render: () => (
+    <GraphCanvas
+      nodes={SWIMLANE.map((n) => (n.container ? { ...n, label: "Anextremelylongunbrokencontainernamethatgoesonandon".repeat(3) } : n))}
+      edges={[]} ariaLabel="Long lane names" showViewToggle={false}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByLabelText("Pick the order, node");
+    for (const title of canvasElement.querySelectorAll<HTMLElement>(".graph-node-title")) {
+      const node = title.closest(".react-flow__node")!.getBoundingClientRect();
+      const box = title.getBoundingClientRect();
+      await expect(box.right).toBeLessThanOrEqual(node.right + 1);
+      await expect(box.bottom).toBeLessThanOrEqual(node.bottom + 1);
+    }
+  },
+};
+
+/** The corner of a selected container resizes it, with a lane inside reaching the same corner. */
+export const TheResizeCornerIsNotCovered: Story = {
+  render: () => (
+    <GraphCanvas
+      nodes={SWIMLANE.slice(0, 2)} edges={[]} ariaLabel="Corner" showViewToggle={false} onNodesResize={fn()}
+      selected={{ kind: "node", id: "pool" }} onSelect={fn()}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByLabelText("Supplier, node");
+    await expect(canvasElement.querySelectorAll('.react-flow__node[data-id="lane"] .react-flow__handle')).toHaveLength(0);
+    await waitFor(async () => {
+      const corner = canvasElement.querySelector(".react-flow__resize-control.handle.bottom.right")!.getBoundingClientRect();
+      const at = { x: corner.x + corner.width / 2, y: corner.y + corner.height / 2 };
+      await expect(document.elementFromPoint(at.x, at.y)?.className).toContain("react-flow__resize-control");
+    });
+  },
+};

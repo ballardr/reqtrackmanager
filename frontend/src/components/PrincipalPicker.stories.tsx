@@ -4,6 +4,7 @@ import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 import { api } from "../api/client";
 import type { OrgGroup, OrgUser, Principal, ProjectGroup } from "../api/types";
 import { PrincipalPicker } from "./PrincipalPicker";
+import { clickThatCloses } from "../testing/clickThatCloses";
 
 const fewUsers: OrgUser[] = [
   {
@@ -107,7 +108,7 @@ export const CompactAssignsFromAPopover: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Assign: Owner" }));
     const popover = within(within(document.body).getByRole("dialog", { name: "Assign: Owner" }));
     await userEvent.type(popover.getByRole("combobox", { name: "Owner" }), "jamie");
-    await userEvent.click(popover.getByText("Jamie Lee"));
+    clickThatCloses(popover.getByText("Jamie Lee"));
     await expect(args.onChange).toHaveBeenCalledWith({ type: "user", id: "u2" });
     await waitFor(() => expect(within(document.body).queryByRole("dialog")).not.toBeInTheDocument());
   },

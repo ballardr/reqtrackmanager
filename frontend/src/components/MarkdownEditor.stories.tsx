@@ -6,6 +6,7 @@ import { chooseMarkdownView, markdownViewState } from "../testing/markdownViews"
 import { buildFileAsset } from "../testing/storybook-helpers";
 import { MarkdownEditor } from "./MarkdownEditor";
 import { MarkdownImageSourceProvider } from "./MarkdownImageSource";
+import { clickThatCloses } from "../testing/clickThatCloses";
 
 const VIEW_KEY = "reqtrack.markdownEditorView";
 
@@ -222,7 +223,7 @@ export const InlineEquationButtonOpensAPanelWithALivePreview: Story = {
     await userEvent.clear(input);
     await userEvent.type(input, "\\pi r^2");
     await waitFor(() => expect(page.getByTestId("math-preview").querySelector(".katex")).not.toBeNull());
-    await userEvent.click(page.getByRole("button", { name: "Insert" }));
+    clickThatCloses(page.getByRole("button", { name: "Insert" }));
     await waitFor(() => expect(canvas.getByTestId("stored")).toHaveTextContent("The area is \\(\\pi r^2\\) here"));
     await waitFor(() => expect(page.queryByTestId("math-preview")).toBeNull());
   },
@@ -249,7 +250,10 @@ export const EquationBlockIsInsertedAsItsOwnParagraph: Story = {
     area.focus();
     area.setSelectionRange(5, 5);
     await userEvent.click(await canvas.findByRole("button", { name: "Equation block" }));
-    await userEvent.type(await page.findByRole("textbox", { name: "TeX" }), "x_1 + y_2{Enter}");
+    const tex = await page.findByRole("textbox", { name: "TeX" });
+    await userEvent.type(tex, "x_1 + y_2");
+    // What Enter does in a form: a click on its submit button.
+    clickThatCloses(tex.closest("form")!.querySelector<HTMLButtonElement>('button[type="submit"]')!);
     await waitFor(() => expect(area.value).toBe("Intro\n\n$$x_1 + y_2$$\n\n text"));
   },
 };
@@ -552,8 +556,8 @@ export const ThePictureButtonInsertsAnAttachmentInTheWriteView: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: "Picture" }));
     await userEvent.click(await page.findByRole("button", { name: "Picture plot.png" }));
     await userEvent.type(await page.findByRole("textbox", { name: "Alternative text" }), "A plot");
-    await userEvent.click(page.getByRole("button", { name: "Insert" }));
-    await expect(canvas.getByTestId("stored").textContent).toBe(`Intro\n\n![A plot](attachment:${PLOT.id})`);
+    clickThatCloses(page.getByRole("button", { name: "Insert" }));
+    await waitFor(() => expect(canvas.getByTestId("stored").textContent).toBe(`Intro\n\n![A plot](attachment:${PLOT.id})`));
   },
 };
 

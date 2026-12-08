@@ -1,0 +1,63 @@
+"""
+Module: modules.workflow_capture.tests.test_workflow_capture_drawing_cases
+
+The server routes connections, draws shapes and wraps labels as the browser editor does, checked against the cases file
+the frontend's stories also run. The backend image holds only `backend/`, so inside it the file is not there and these
+tests are skipped.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from app.modules.workflow_capture.bpmn_routing import route
+from app.modules.workflow_capture.bpmn_shapes import label_of, other_title, shape_svg, wrap_label
+from app.modules.workflow_capture.bpmn_xml import SIZES
+
+_CASES = (
+    Path(__file__).resolve().parents[5] / "frontend" / "src" / "modules" / "workflow_capture" / "bpmnDrawingCases.json"
+)
+
+pytestmark = pytest.mark.skipif(not _CASES.is_file(), reason="the repository's frontend files are not visible")
+
+#: The cases name a connection's ends as the browser does.
+_ENDS = {
+    "sourceGateway": "source_gateway", "targetGateway": "target_gateway", "sourcePool": "source_pool",
+    "targetPool": "target_pool",
+}
+
+
+def _cases() -> dict:
+    return json.loads(_CASES.read_text())
+
+
+def test_connections_take_the_shared_paths():
+    for case in _cases()["routes"]:
+        ends = {_ENDS[name]: value for name, value in case["ends"].items()}
+        points = route(tuple(case["a"]), tuple(case["b"]), case["kind"], **ends)
+        assert [list(point) for point in points] == case["points"], case["name"]
+
+
+def test_every_type_is_drawn_as_the_browser_draws_it():
+    cases = _cases()["shapes"]
+    assert {case["type"] for case in cases} == set(SIZES)
+    for case in cases:
+        assert shape_svg(case["type"], case["width"], case["height"]) == case["svg"], case["type"]
+
+
+def test_labels_are_wrapped_and_placed_alike():
+    cases = _cases()
+    for case in cases["wraps"]:
+        assert wrap_label(case["text"], case["perLine"], case["lines"]) == case["wrapped"], case["text"]
+    for case in cases["labels"]:
+        lines, block = label_of(case["type"], case["name"], case["width"], case["height"])
+        assert lines == case["lines"], case["type"]
+        found = None if block is None else {
+            "x": block.x, "y": block.y, "width": block.width, "height": block.height, "align": block.align,
+        }
+        assert found == case["block"], case["type"]
+    for case in cases["otherTitles"]:
+        assert other_title(case["tag"], case["name"]) == case["title"]

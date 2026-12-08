@@ -220,6 +220,14 @@
   text-align: right;
 }
 
+/* The corners of a selected box resize it: its resize handles lie above the attach points there, and are large enough to
+   take hold of where a box inside covers a quarter of them. */
+.graph-canvas .react-flow__resize-control.handle {
+  z-index: 5;
+  width: 9px;
+  height: 9px;
+}
+
 /* Connection handles show only while editing is allowed. */
 .graph-canvas-readonly .react-flow__handle {
   visibility: hidden;
@@ -428,6 +436,32 @@
   width: 100%;
   min-height: 24px;
   justify-content: center;
+}
+
+/* A swimlane: square corners, with the name down a band on the left, read from bottom to top. */
+.graph-node-title-left {
+  flex-direction: row;
+  align-items: stretch;
+  padding: 0;
+  border-radius: 0;
+}
+
+.graph-node-title-left .graph-node-text {
+  box-sizing: border-box;
+  flex: 0 0 30px;
+  width: 30px;
+  min-height: 0;
+  overflow: hidden;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-size: 0.75rem;
+  line-height: 14px;
+  overflow-wrap: anywhere;
+}
+
+/* The block is turned half way round, so its left border is drawn on the body's side. */
+.graph-node-title-rule .graph-node-text {
+  border-left: 1px solid var(--color-border);
 }
 
 /* Badges: small buttons inside a node's top left corner, beside (not inside) the clipped box so a resize cannot cut them. They

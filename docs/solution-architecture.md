@@ -540,6 +540,20 @@ flowchart LR
 
 Read left to right: the editor sends the whole document, which sets both the document and the rows; a change made to the rows elsewhere is written into the document. A step keeps its code and links while its element id matches, and one with links or comments is never removed without the person's choice. Shared cases (`bpmnCases.json`) hold the browser and server readers together.
 
+A diagram also arrives from a file or from the written form, and leaves as a file or a picture.
+
+```mermaid
+flowchart LR
+    File["BPMN 2.0 file"] -- "prepare, then import" --> API["Drawing endpoints"]
+    Written["Written diagram"] -- "lay out, then convert" --> API
+    API --> Doc["Diagram document"]
+    Doc -- "download" --> BPMN["BPMN file"]
+    Doc -- "server drawing" --> SVG["SVG file"]
+    SVG -- "rasterised in the browser" --> PNG["PNG file"]
+```
+
+Read left to right: both ways in end at the same validation and projection as a save. The server draws the SVG itself, with shapes, routes and label wrapping held to the browser's by `bpmnDrawingCases.json`. Layout runs in the browser and respects pools and lanes. Content the module does not support stays in the document.
+
 A workflow becomes active directly or, where approval is required, through review. Each move keeps an immutable copy of the whole workflow. Editing an active workflow starts a draft revision while the copy taken at activation is still served.
 
 ```mermaid

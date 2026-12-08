@@ -4,8 +4,8 @@
  * One BPMN diagram of a workflow as a routed page, for a project
  * (`/projects/:projectId/modules/workflow_capture/:workflowId/diagrams/:diagramId`) or the organisation
  * (`/orgs/:organizationId/modules/workflow_capture/workflows/:workflowId/diagrams/:diagramId`): the canvas, the menu of
- * BPMN elements, the selection panel, undo and redo, and Save. `?view=draft|active` chooses the content shown while a
- * revision is pending.
+ * BPMN elements, pools and lanes, the selection panel, undo and redo, automatic layout, export and Save.
+ * `?view=draft|active` chooses the content shown while a revision is pending.
  *
  * Design decisions:
  * - Changes are held in the browser and stored by Save, which quotes the diagram's version: a newer save on the server
@@ -13,10 +13,12 @@
  * - Removing an element changes nothing stored until Save; where its step has links or comments, Save asks whether to
  *   keep the step off the drawing or delete it with its links.
  * - Keyboard operation: an element is added from the menu, chosen on the canvas or in the selection panel, moved with the
- *   arrow keys, connected and renamed in the panel, and removed with Delete.
+ *   arrow keys (a pool or lane resized with Alt and an arrow key), connected and renamed in the panel, and removed with
+ *   Delete.
+ * - An export is of the saved diagram, so it is unavailable while there are unsaved changes.
  * - The drawing of an organisation's workflow is read-only inside a project, and so is a version still being served.
  *
- * External dependencies: the shared `GraphCanvas`, `useBpmnEditor`, `StepPanel`.
+ * External dependencies: the shared `GraphCanvas`, `useBpmnEditor`, `bpmnArrange`, `bpmnExport`, `StepPanel`.
  */
 import { useEffect, useMemo, useState, type DragEvent } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
@@ -36,14 +38,18 @@ import { MenuButton } from "../../components/MenuButton";
 import { PageTitle } from "../../components/PageTitle";
 import { Spinner } from "../../components/Spinner";
 import { ToggleButton } from "../../components/ToggleButton";
+import { Tooltip } from "../../components/Tooltip";
 import { useToast } from "../../context/ToastContext";
 import { useFillViewportHeight } from "../../hooks/useFillViewportHeight";
 import { useSnapToGrid } from "../../hooks/useSnapToGrid";
 import { workflowApi, type WorkflowApi, type WorkflowScope } from "./api";
+import { arrange } from "./bpmnArrange";
+import { exportItems, useDiagramDownload, type ExportFormat } from "./bpmnExport";
 import {
-  BPMN_TYPE_GROUPS, BPMN_TYPES, MAX_NODES, addNode, connect, labelEdge, moveNodes, placeStep, removeEdge, removeNode,
-  renameNode, retypeNode, routeEdge, type BpmnStepType, type Point,
+  BPMN_TYPE_GROUPS, BPMN_TYPES, MAX_NODES, addNode, connect, labelEdge, moveNodes, placeStep, poolOf, removeEdge,
+  removeNode, renameNode, resetRoute, retypeNode, routeEdge, type BpmnModel, type BpmnStepType, type Point,
 } from "./bpmnModel";
+import { addLane, addPool, moveLane, moveToContainer, removeContainer, renameContainer, resizeContainer } from "./bpmnPools";
 import { BpmnSelectionPanel } from "./BpmnSelectionPanel";
 import { canvasEdges, canvasNodes } from "./bpmnShapes";
 import { WORKFLOW_HELP } from "./help";
@@ -82,6 +88,7 @@ export function BpmnEditorPage({ client = workflowApi }: { client?: WorkflowApi 
   const [choosing, setChoosing] = useState<string[] | null>(null);
   const [linkedSteps, setLinkedSteps] = useState<"keep" | "delete">("keep");
   const [conflict, setConflict] = useState(false);
+  const { download, downloading } = useDiagramDownload(client, scope, workflowId, view);
   const nodes = useMemo(() => (model ? canvasNodes(model) : []), [model]);
   const edges = useMemo(() => (model ? canvasEdges(model) : []), [model]);
 
@@ -133,10 +140,57 @@ export function BpmnEditorPage({ client = workflowApi }: { client?: WorkflowApi 
     setSelection({ kind: "edge", id: joined.id });
   }
 
-  function remove(target: GraphCanvasSelection) {
-    editor.edit((m) => (target.kind === "node" ? removeNode(m, target.id) : removeEdge(m, target.id)));
-    setSelection(null);
+  /** Applies a change that the drawing may refuse, and selects what it made. */
+  function apply(changed: { model: BpmnModel; problem: string | null }, select?: string | null) {
+    if (changed.problem) {
+      showToast(changed.problem, "error");
+      return;
+    }
+    editor.edit(() => changed.model);
+    if (select !== undefined) setSelection(select ? { kind: "node", id: select } : null);
   }
+
+  function remove(target: GraphCanvasSelection) {
+    if (!model) return;
+    if (target.kind !== "node") {
+      editor.edit((m) => removeEdge(m, target.id));
+      setSelection(null);
+    } else if (model.containers.some((c) => c.id === target.id)) {
+      apply(removeContainer(model, target.id), null);
+    } else {
+      editor.edit((m) => removeNode(m, target.id));
+      setSelection(null);
+    }
+  }
+
+  function newPool() {
+    if (!model || !drawing) return;
+    const count = model.containers.filter((c) => c.kind === "pool").length;
+    const added = addPool(model, count === 0 ? drawing.diagram.name : `Pool ${count + 1}`);
+    apply(added, added.id);
+  }
+
+  /** Adds a lane to `poolId`, else to the selected pool, else to the last one, adding a pool where there is none. */
+  function newLane(poolId?: string) {
+    if (!model || !drawing) return;
+    let base = model;
+    let pool = poolId ?? (selection ? poolOf(model, selection.id) : null)
+      ?? [...model.containers].reverse().find((c) => c.kind === "pool")?.id;
+    if (!pool) {
+      const added = addPool(model, drawing.diagram.name);
+      if (!added.id) {
+        apply(added);
+        return;
+      }
+      base = added.model;
+      pool = added.id;
+    }
+    const count = base.containers.filter((c) => c.kind === "lane").length;
+    const added = addLane(base, pool, `Lane ${count + 1}`);
+    apply(added, added.id);
+  }
+
+  const exportDiagram = (format: ExportFormat) => void download(diagram, code(workflow.unique_code), format);
 
   async function save(choice?: "keep" | "delete") {
     setChoosing(null);
@@ -154,16 +208,20 @@ export function BpmnEditorPage({ client = workflowApi }: { client?: WorkflowApi 
     }
   }
 
-  const addItems: ActionMenuItem[] = BPMN_TYPE_GROUPS.flatMap(({ group, types }) => types.map((type) => ({
-    label: STEP_TYPE_LABEL[type],
-    key: type,
-    group,
-    onSelect: () => add(type),
-    onDragStart: (event: DragEvent<HTMLButtonElement>) => {
-      event.dataTransfer.setData(GRAPH_DROP_MIME, DRAG_PREFIX + type);
-      event.dataTransfer.effectAllowed = "copy";
-    },
-  })));
+  const addItems: ActionMenuItem[] = [
+    ...BPMN_TYPE_GROUPS.flatMap(({ group, types }) => types.map((type) => ({
+      label: STEP_TYPE_LABEL[type],
+      key: type,
+      group,
+      onSelect: () => add(type),
+      onDragStart: (event: DragEvent<HTMLButtonElement>) => {
+        event.dataTransfer.setData(GRAPH_DROP_MIME, DRAG_PREFIX + type);
+        event.dataTransfer.effectAllowed = "copy";
+      },
+    }))),
+    { label: "Pool", key: "pool", group: "Pools and lanes", onSelect: newPool },
+    { label: "Lane", key: "lane", group: "Pools and lanes", onSelect: () => newLane() },
+  ];
 
   return (
     <div className="stack">
@@ -196,12 +254,24 @@ export function BpmnEditorPage({ client = workflowApi }: { client?: WorkflowApi 
               {editor.saving ? "Saving…" : "Save"}
             </button>
             <MenuButton label="Add element" size="sm" help={WORKFLOW_HELP.bpmnAdd} items={addItems} openGroupsOnHover />
+            <Tooltip label={WORKFLOW_HELP.bpmnArrange} wrap>
+              <button
+                type="button" className="btn btn-sm" disabled={model.nodes.length === 0}
+                onClick={() => editor.edit(arrange)}
+              >
+                Arrange
+              </button>
+            </Tooltip>
             <EditHistoryButtons editable canUndo={editor.canUndo} canRedo={editor.canRedo} undo={editor.undo} redo={editor.redo} />
             <ToggleButton label="Snap to grid" iconOnly={false} pressed={snap.on} onClick={() => snap.setOn(!snap.on)} help={WORKFLOW_HELP.bpmnSnap}>
               Snap to grid
             </ToggleButton>
           </>
         )}
+        <MenuButton
+          label="Export" size="sm" disabled={downloading}
+          items={exportItems(exportDiagram, dirty ? "Save first" : undefined)}
+        />
       </div>
       <div className="row" style={{ gap: "var(--space-4)", alignItems: "flex-start", flexWrap: "wrap" }}>
         <div ref={setCanvasBox} style={{ flex: "1 1 32rem", minWidth: 0 }}>
@@ -213,6 +283,9 @@ export function BpmnEditorPage({ client = workflowApi }: { client?: WorkflowApi 
             selected={selection}
             onSelect={setSelection}
             onNodesMove={(moves) => editor.edit((m) => moveNodes(m, moves))}
+            onNodesResize={editable ? (changes) => editor.edit(
+              (m) => changes.reduce((next, change) => resizeContainer(next, change.id, change), m),
+            ) : undefined}
             onConnect={join}
             onDelete={editable ? remove : undefined}
             onEdgePointsChange={(id, points) => editor.edit((m) => routeEdge(m, id, points))}
@@ -235,7 +308,13 @@ export function BpmnEditorPage({ client = workflowApi }: { client?: WorkflowApi 
             codeOf={code}
             diagramName={diagram.name}
             onSelect={setSelection}
-            onRename={(id, name) => editor.edit((m) => renameNode(m, id, name))}
+            onRename={(id, name) => editor.edit((m) => (
+              m.containers.some((c) => c.id === id) ? renameContainer(m, id, name) : renameNode(m, id, name)
+            ))}
+            onPlaceIn={(id, containerId) => apply(moveToContainer(model, id, containerId))}
+            onAddLane={newLane}
+            onMoveLane={(id, direction) => editor.edit((m) => moveLane(m, id, direction))}
+            onResetRoute={(id) => editor.edit((m) => resetRoute(m, id))}
             onRetype={(id, type) => {
               const changed = retypeNode(model, id, type);
               if (changed.problem) showToast(changed.problem, "error");

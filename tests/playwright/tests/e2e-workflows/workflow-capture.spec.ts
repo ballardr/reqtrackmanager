@@ -13,6 +13,8 @@ import {
  * until it is discarded; a kept version restores deleted steps.
  * A BPMN diagram is drawn in the editor, saved and read back into the outline; removing the element of a linked step asks
  * what becomes of the step; a save over a newer version offers a reload.
+ * A BPMN file with pools is imported and downloaded as BPMN, SVG and PNG; a pool and lanes are added, resized and saved; a
+ * written outline is converted to BPMN with its codes kept.
  * Each test builds its own organisation through the API and deletes it afterwards, so it runs alone, repeated or in any
  * order.
  */
@@ -69,6 +71,22 @@ async function buildWorld(request: APIRequestContext): Promise<World> {
     orgWorkflowId: shared.id,
   };
 }
+
+/** A BPMN file with two pools, a lane, a message flow and no layout, as a tool that records only the process writes it. */
+const BPMN_FILE = `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" id="Definitions_1" targetNamespace="http://example.com">
+  <collaboration id="Collaboration_1">
+    <participant id="Shop" name="Shop" processRef="Process_shop"/>
+    <participant id="Supplier" name="Supplier"/>
+    <messageFlow id="Message_1" sourceRef="Send" targetRef="Supplier"/>
+  </collaboration>
+  <process id="Process_shop">
+    <laneSet id="Lanes_1"><lane id="Buyer" name="Buyer"><flowNodeRef>Start</flowNodeRef><flowNodeRef>Send</flowNodeRef></lane></laneSet>
+    <startEvent id="Start" name="Stock low"/>
+    <sendTask id="Send" name="Send the order"/>
+    <sequenceFlow id="Flow_1" sourceRef="Start" targetRef="Send"/>
+  </process>
+</definitions>`;
 
 test.describe("Workflow Capture", () => {
   installCleanupHook();
@@ -503,6 +521,117 @@ test.describe("Workflow Capture", () => {
     await page.getByRole("button", { name: "Reload diagram" }).click();
     await expect(unplaced.getByText("Count the stock")).toBeVisible();
     await expect(page.getByText("Unsaved changes")).toBeHidden();
+  });
+
+  test("imports a BPMN file and downloads the diagram as BPMN, SVG and PNG", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await loginAs(page, world.email);
+    await page.goto(`/projects/${world.projectId}/modules/workflow_capture/${world.workflowId}`);
+    await page.getByRole("region", { name: "Steps", exact: true }).getByRole("button", { name: "List actions" }).click();
+    await page.getByRole("dialog", { name: "List actions" }).getByRole("menuitem", { name: "Import BPMN file" }).click();
+    const dialog = page.getByRole("dialog", { name: "Import BPMN file" });
+    await dialog.getByLabel(/^File/).setInputFiles({
+      name: "Ordering.bpmn", mimeType: "application/xml", buffer: Buffer.from(BPMN_FILE),
+    });
+    await expect(dialog.getByRole("textbox", { name: "Diagram name" })).toHaveValue("Ordering");
+    await dialog.getByRole("button", { name: "Import" }).click();
+    await expect(page.getByText("Diagram imported.")).toBeVisible();
+    await expect(page.getByRole("table", { name: "Steps of Ordering" }).getByText("Send the order")).toBeVisible();
+    await expect(page.getByRole("list", { name: "Lanes of Ordering" })).toContainText("Buyer");
+
+    await page.getByRole("region", { name: "Ordering" }).getByRole("link", { name: "Open diagram" }).click();
+    // Two pools, one lane and two steps, laid out although the file gave no places.
+    await expect(page.locator(".react-flow__node")).toHaveCount(5);
+    await expect(page.locator(".react-flow__edge")).toHaveCount(2);
+
+    const exported = async (format: string) => {
+      await page.getByRole("button", { name: "Export", exact: true }).click();
+      const download = page.waitForEvent("download");
+      await page.getByRole("menuitem", { name: `Export ${format}` }).click();
+      const file = await download;
+      const chunks: Buffer[] = [];
+      for await (const chunk of await file.createReadStream()) chunks.push(chunk as Buffer);
+      return { name: file.suggestedFilename(), content: Buffer.concat(chunks) };
+    };
+    const bpmn = await exported("BPMN file");
+    expect(bpmn.name).toMatch(/Ordering\.bpmn$/);
+    expect(bpmn.content.toString()).toContain("BPMNShape");
+    const svg = await exported("SVG picture");
+    expect(svg.content.toString()).toContain("Send the");
+    const png = await exported("PNG picture");
+    expect(png.name).toMatch(/Ordering\.png$/);
+    expect(png.content.subarray(1, 4).toString()).toBe("PNG");
+  });
+
+  test("adds a pool and lanes to a drawing, resizes the pool and saves them", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await loginAs(page, world.email);
+    const headers = await apiHeaders(request, world.email);
+    const base = `/projects/${world.projectId}/modules/workflow_capture`;
+    const diagram = await post<{ id: string }>(request, headers, `${base}/workflows/${world.workflowId}/diagrams`, {
+      name: "Process", kind: "bpmn",
+    });
+    await post(
+      request, headers, `${base}/workflows/${world.workflowId}/diagrams/${diagram.id}/steps`,
+      { name: "Check the stock", step_type: "task" },
+    );
+    await page.goto(`${base}/${world.workflowId}/diagrams/${diagram.id}`);
+    const selection = page.getByRole("region", { name: "Selection of Process" });
+    const nodes = page.locator(".react-flow__node");
+    await expect(nodes).toHaveCount(1);
+    await page.getByRole("button", { name: "Add element" }).click();
+    await page.getByRole("menuitem", { name: "Pools and lanes", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Pool", exact: true }).click();
+    await selection.getByRole("textbox", { name: "Name" }).fill("Warehouse");
+    await selection.getByRole("textbox", { name: "Name" }).press("Enter");
+    await selection.getByRole("button", { name: "Add lane" }).click();
+    await expect(nodes).toHaveCount(3);
+
+    // The pool is resized by dragging a corner of the chosen pool.
+    const selected = selection.getByRole("combobox", { name: "Selected" });
+    const poolValue = await selected.locator("option").filter({ hasText: /^Warehouse \(Pool\)/ }).getAttribute("value");
+    await selected.selectOption(poolValue as string);
+    const pool = nodes.filter({ has: page.locator(".graph-node-title-rule") });
+    // A pool is wider than the opening view, so the whole drawing is brought into view first.
+    await page.locator(".react-flow__controls-fitview").click();
+    await expect.poll(async () => {
+      const box = (await pool.boundingBox())!;
+      const view = (await page.locator(".react-flow").boundingBox())!;
+      return box.x + box.width <= view.x + view.width;
+    }).toBe(true);
+    const before = (await pool.boundingBox())!;
+    const handle = pool.locator(".react-flow__resize-control.handle.bottom.right");
+    const grip = (await handle.boundingBox())!;
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(grip.x + 120, grip.y + 60, { steps: 8 });
+    await page.mouse.up();
+    await expect.poll(async () => (await pool.boundingBox())!.width).toBeGreaterThan(before.width + 40);
+
+    await page.getByRole("button", { name: "Arrange" }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText("Diagram saved.")).toBeVisible();
+    await page.reload();
+    await expect(nodes).toHaveCount(3);
+    await page.getByRole("link", { name: /WFL-001$/ }).click();
+    await expect(page.getByRole("list", { name: "Lanes of Process" })).toContainText("Warehouse");
+    await expect(page.getByRole("table", { name: "Steps of Process" }).getByText("Check the stock")).toBeVisible();
+  });
+
+  test("converts a written outline to a BPMN diagram, keeping its steps", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await loginAs(page, world.email);
+    await page.goto(`/projects/${world.projectId}/modules/workflow_capture/${world.workflowId}`);
+    await page.getByRole("button", { name: "Diagram actions for Outline" }).click();
+    await page.getByRole("menuitem", { name: "Convert to BPMN" }).click();
+    await page.getByRole("dialog", { name: "Convert to BPMN" }).getByRole("button", { name: "Convert" }).click();
+    await expect(page.getByText("Diagram converted to BPMN.")).toBeVisible();
+    const outline = page.getByRole("table", { name: "Steps of Outline" });
+    await expect(outline.getByText(recordCodeText("STP-002"))).toBeVisible();
+    await expect(outline.getByText("Not on the diagram")).toHaveCount(0);
+    await page.getByRole("region", { name: "Outline" }).getByRole("link", { name: "Open diagram" }).click();
+    await expect(page.locator(".react-flow__node")).toHaveCount(2);
+    await expect(page.locator(".react-flow__node").filter({ hasText: "Fly the pattern" })).toBeVisible();
   });
 
   test("lists the organisation's own workflows on Org Resources and opens one", async ({ page, request }) => {

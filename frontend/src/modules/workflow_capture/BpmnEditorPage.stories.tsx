@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { ApiError } from "../../api/client";
 import { STRESS_TEXT, expectStressStable } from "../../testing/stressFixtures";
@@ -60,13 +60,15 @@ export const EditsAndSaves: Story = {
   args: { client: fakeWorkflowApi() },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
-    await canvas.findByRole("button", { name: "Add element" });
+    await waitFor(() => expect(canvasElement.querySelectorAll(".react-flow__node")).toHaveLength(6));
     await add(canvasElement, "Activities", "Service task");
     await expect(canvas.getByRole("combobox", { name: "Type" })).toHaveValue("service_task");
     const name = canvas.getByRole("textbox", { name: "Name" });
     await userEvent.clear(name);
-    await userEvent.type(name, "Send the order{Enter}");
-    await expect(canvas.getByText("Unsaved changes")).toBeInTheDocument();
+    await userEvent.type(name, "Send the order");
+    // Committed outside the event's act scope, which the canvas's later measuring passes would otherwise warn about.
+    name.blur();
+    await waitFor(() => expect(canvas.getByText("Unsaved changes")).toBeInTheDocument());
 
     await choose(canvasElement, /^Ordered \(End event\)/);
     const target = canvas.getByRole("combobox", { name: "Connect to" });
@@ -153,6 +155,37 @@ export const PlacesAStepThatIsNotDrawn: Story = {
   },
 };
 
+/** A pool and a lane from the element menu, Arrange, and a file once the diagram is saved. */
+export const AddsPoolsAndExports: Story = {
+  args: { client: fakeWorkflowApi() },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    // The file is asked for, not saved to the machine running the test.
+    spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    await waitFor(() => expect(canvasElement.querySelectorAll(".react-flow__node")).toHaveLength(6));
+    await add(canvasElement, "Pools and lanes", "Pool");
+    await expect(canvas.getByRole("button", { name: "Remove pool" })).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Add lane" }));
+    await expect(canvas.getByRole("button", { name: "Remove lane" })).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Arrange" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Export" }));
+    await expect(await body.findByRole("menuitem", { name: /Export BPMN file/ })).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(args.client?.saveDrawing).toHaveBeenCalledWith(
+      expect.anything(), WORKFLOW_ID, "diagram-bpmn",
+      expect.objectContaining({ xml: expect.stringContaining("bpmn:participant") }),
+    ));
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Save" })).toBeDisabled());
+    await userEvent.click(canvas.getByRole("button", { name: "Export" }));
+    await userEvent.click(await body.findByRole("menuitem", { name: "Export SVG picture" }));
+    await waitFor(() => expect(args.client?.diagramFile).toHaveBeenCalledWith(
+      expect.anything(), WORKFLOW_ID, "diagram-bpmn", "svg", undefined,
+    ));
+  },
+};
+
 export const ReadOnly: Story = {
   args: {
     client: fakeWorkflowApi({
@@ -164,6 +197,8 @@ export const ReadOnly: Story = {
     await expect(await canvas.findByText("Read-only")).toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: "Add element" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Arrange" })).not.toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "Export" })).toBeEnabled();
     await choose(canvasElement, /^Raise the order \(User task\)/);
     await expect(canvas.queryByRole("textbox", { name: "Name" })).not.toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: "Open step" })).toBeInTheDocument();

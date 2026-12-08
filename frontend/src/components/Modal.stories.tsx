@@ -6,6 +6,7 @@ import { FormActions } from "./FormActions";
 import { Modal } from "./Modal";
 import { Popover } from "./Popover";
 import { ResultActions } from "./ResultActions";
+import { clickThatCloses, pressThatCloses } from "../testing/clickThatCloses";
 
 const meta: Meta<typeof Modal> = {
   title: "Components/Modal",
@@ -170,10 +171,10 @@ export const EscapeAsksThenDiscardCloses: Story = {
   play: async ({ args }) => {
     const body = within(document.body);
     await userEvent.type(body.getByLabelText("Title"), "x");
-    await userEvent.keyboard("{Escape}");
+    pressThatCloses("Escape");
     await expect(await body.findByText("Discard unsaved changes?")).toBeInTheDocument();
     await expect(args.onClose).not.toHaveBeenCalled();
-    await userEvent.click(body.getByRole("button", { name: "Discard changes" }));
+    clickThatCloses(body.getByRole("button", { name: "Discard changes" }));
     await expect(args.onClose).toHaveBeenCalledOnce();
   },
 };

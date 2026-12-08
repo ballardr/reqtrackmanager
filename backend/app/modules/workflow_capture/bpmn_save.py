@@ -1,10 +1,14 @@
 """
 Module: modules.workflow_capture.bpmn_save
 
-Saving the drawing of a BPMN diagram: storing its document and making the diagram's steps and flows match it.
+Saving the drawing of a BPMN diagram: storing its document and making the diagram's pools, lanes, steps and flows match
+it.
 
 Responsibilities:
-- `save_drawing`: validate the document, then create, update and delete steps and flows to match, in one transaction.
+- `save_drawing`: validate the document, then create, update and delete lanes, steps and flows to match, in one
+  transaction.
+- `convert_diagram`: turn a written diagram into a BPMN diagram with the drawing the caller made of it.
+- `import_diagram`: add a BPMN diagram from a document made elsewhere.
 
 Design decisions:
 - An element and a step are the same thing while the element id matches: a rename keeps the step's code and links, a move
@@ -13,10 +17,14 @@ Design decisions:
   with its links, or keep it as a step that is not on the drawing (integrity: a recorded link is evidence that must not
   disappear as a side effect of tidying a diagram).
 - The document is parsed with `bpmn_xml`, which treats it as untrusted, and is stored as that parser writes it.
+- A connection the notation does not allow is refused when a save introduces it. One that arrived with an imported
+  document stays in the document and has no row, so a file from another tool is never rejected for it.
+- A conversion keeps a version first, so the written diagram can be restored.
 - Rows are read in bulk and compared once; a save that changes nothing writes nothing.
 - Audit events hold ids and counts, never the document or the words in it.
 
-Dependencies: `bpmn_xml`, `records`, `transitions`, `errors`; core `services.relationships`, `sequences`.
+Dependencies: `bpmn_xml`, `bpmn_write`, `records`, `transitions`, `versions`, `errors`; core `services.relationships`,
+`sequences`.
 """
 
 from __future__ import annotations
@@ -30,14 +38,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.user import User
-from app.modules.workflow_capture import records, transitions
+from app.modules.workflow_capture import bpmn_write, records, transitions, versions
 from app.modules.workflow_capture._shared import RecordOwner
-from app.modules.workflow_capture.bpmn_xml import BpmnDocument, BpmnError, Link, Node, link_problem
+from app.modules.workflow_capture.bpmn_xml import BpmnDocument, BpmnError, Container, Link, Node
 from app.modules.workflow_capture.constants import STEP_ARTEFACT_TYPE, STEP_CODE_PREFIX
-from app.modules.workflow_capture.enums import DiagramKind
+from app.modules.workflow_capture.enums import DiagramKind, VersionEvent
 from app.modules.workflow_capture.errors import RuleError, StepsInUse
-from app.modules.workflow_capture.models import WorkflowDiagram, WorkflowFlow, WorkflowStep
-from app.modules.workflow_capture.schemas import DrawingSave
+from app.modules.workflow_capture.models import Workflow, WorkflowDiagram, WorkflowFlow, WorkflowLane, WorkflowStep
+from app.modules.workflow_capture.schemas import DiagramCreate, DrawingConvert, DrawingSave
 from app.services.relationships import delete_link, get_links_touching_many
 from app.services.sequences import generate_unique_code
 
@@ -60,41 +68,73 @@ class _Plan:
         return bool(self.create or self.revive or self.update or self.place or self.remove or self.unplace)
 
 
-def _read(xml: str) -> tuple[BpmnDocument, list[Node], list[Link]]:
+@dataclass(frozen=True)
+class _Reading:
+    """A document with what it draws; `links` are those that become flows."""
+
+    document: BpmnDocument
+    nodes: list[Node]
+    links: list[Link]
+    containers: list[Container]
+    broken: dict[str, str]
+
+
+def _parse(xml: str) -> _Reading:
     """The document with what it draws.
 
     Raises:
-        RuleError: 400 for a document or a connection that is refused.
+        RuleError: 400 for a document that is refused.
     """
     try:
         document = BpmnDocument.from_text(xml)
-        nodes, links = document.nodes(), document.links()
+        nodes, links, containers = document.nodes(), document.links(), document.containers()
+        broken = document.broken_links()
     except BpmnError as exc:
         raise RuleError(str(exc), 400) from exc
-    types = {node.id: node.step_type for node in nodes}
-    for link in links:
-        problem = link_problem(link.kind, types[link.source], types[link.target], link.label)
-        if problem is not None:
+    return _Reading(document, nodes, [link for link in links if link.id not in broken], containers, broken)
+
+
+def _refuse_new_breaks(reading: _Reading, stored: str | None) -> None:
+    """Refuses a connection the notation does not allow, unless the stored document already had it broken.
+
+    Raises:
+        RuleError: 400.
+    """
+    if not reading.broken:
+        return
+    tolerated: set[str] = set()
+    if stored:
+        try:
+            tolerated = set(BpmnDocument.from_text(stored).broken_links())
+        except BpmnError:
+            tolerated = set()
+    for link_id, problem in reading.broken.items():
+        if link_id not in tolerated:
             raise RuleError(problem, 400)
-    return document, nodes, links
 
 
-def _changed_fields(step: WorkflowStep, node: Node) -> list[str]:
-    """Which of a step's name and type the element changes. A document holds a name with single spaces."""
+def _changed_fields(step: WorkflowStep, node: Node, lane_of: dict[uuid.UUID, str | None]) -> list[str]:
+    """Which of a step's name, type and lane the element changes. A document holds a name with single spaces. `lane_of`
+    gives each lane row's element."""
     return [
         *(["name"] if " ".join(step.name.split()) != node.name else []),
         *(["step_type"] if step.step_type != node.step_type else []),
+        *(["lane_id"] if (lane_of.get(step.lane_id) if step.lane_id else None) != node.lane else []),
     ]
 
 
-def _take(step: WorkflowStep, node: Node) -> None:
+def _take(step: WorkflowStep, node: Node, lanes: dict[str, WorkflowLane]) -> None:
     """Gives a step what its element says."""
-    for name in _changed_fields(step, node):
-        setattr(step, name, getattr(node, name))
+    if " ".join(step.name.split()) != node.name:
+        step.name = node.name
+    step.step_type = node.step_type
+    lane_id = lanes[node.lane].id if node.lane else None
+    if step.lane_id != lane_id:
+        step.lane_id = lane_id
 
 
 def _plan(
-    db: Session, steps: list[WorkflowStep], nodes: list[Node], payload: DrawingSave,
+    db: Session, steps: list[WorkflowStep], nodes: list[Node], payload: DrawingSave, lane_of: dict[uuid.UUID, str | None],
 ) -> _Plan:
     """Compares the diagram's steps with the document.
 
@@ -121,7 +161,7 @@ def _plan(
             plan.place.append((placed[node.id], node))
         elif node.id in live:
             plan.matched[node.id] = live[node.id]
-            if _changed_fields(live[node.id], node):
+            if _changed_fields(live[node.id], node, lane_of):
                 plan.update.append((live[node.id], node))
         elif node.id in removed:
             plan.revive.append((removed[node.id], node))
@@ -143,6 +183,7 @@ def _plan(
 
 def _apply_steps(
     db: Session, owner: RecordOwner, actor: User, diagram: WorkflowDiagram, steps: list[WorkflowStep], plan: _Plan,
+    lanes: dict[str, WorkflowLane], lane_of: dict[uuid.UUID, str | None],
 ) -> dict[str, WorkflowStep]:
     """Carries out the plan and returns `{element id: step}` of everything now on the drawing."""
     on_drawing = dict(plan.matched)
@@ -157,12 +198,12 @@ def _apply_steps(
         step.row_version += 1
         records.audit_step(db, step, "updated", actor, owner, fields=["diagram_element_id"])
     for step, node in plan.update:
-        fields = _changed_fields(step, node)
-        _take(step, node)
+        fields = _changed_fields(step, node, lane_of)
+        _take(step, node, lanes)
         step.row_version += 1
         records.audit_step(db, step, "updated", actor, owner, fields=fields)
     for step, node in plan.place:
-        _take(step, node)
+        _take(step, node, lanes)
         step.diagram_element_id = node.id
         step.row_version += 1
         on_drawing[node.id] = step
@@ -170,7 +211,7 @@ def _apply_steps(
 
     present = [s for s in steps if s.removed_at is None]
     for step, node in plan.revive:
-        _take(step, node)
+        _take(step, node, lanes)
         step.removed_at = None
         step.row_version += 1
         present.append(step)
@@ -181,7 +222,7 @@ def _apply_steps(
             diagram_id=diagram.id, **owner.columns,
             unique_code=generate_unique_code(db, owner.code_owner, STEP_ARTEFACT_TYPE, STEP_CODE_PREFIX),
             name=node.name, step_type=node.step_type, diagram_element_id=node.id, position=len(present),
-            creator_id=actor.id,
+            lane_id=lanes[node.lane].id if node.lane else None, creator_id=actor.id,
         )
         db.add(step)
         db.flush()
@@ -221,27 +262,20 @@ def _flow_changes(
     return delete, change, add
 
 
-def save_drawing(
-    db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, diagram_id: uuid.UUID, payload: DrawingSave,
-    *, require_step_author: Callable[[], None],
+def _lane_changes(rows: list[WorkflowLane], containers: list[Container]) -> int:
+    """How many pools and lanes the document adds, removes, renames or reorders."""
+    held = {row.diagram_element_id: (row.name, row.kind, row.position) for row in rows if row.diagram_element_id}
+    wanted = {c.id: (c.name, c.kind, position) for position, c in enumerate(containers)}
+    unplaced = sum(1 for row in rows if not row.diagram_element_id)
+    return unplaced + sum(1 for key in held.keys() | wanted.keys() if held.get(key) != wanted.get(key))
+
+
+def _store(
+    db: Session, owner: RecordOwner, actor: User, workflow: Workflow, diagram: WorkflowDiagram, reading: _Reading,
+    payload: DrawingSave, *, require_step_author: Callable[[], None], action: str = "diagram_drawn",
 ) -> None:
-    """Stores a BPMN diagram's document and makes its steps and flows match. The caller commits.
-
-    Args:
-        require_step_author: Called, before anything is written, when the save would change any step.
-
-    Raises:
-        RuleError: 404 if absent; 409 for a stale `row_version`; 400 for a refused document or a diagram of another kind.
-        StepsInUse: Steps with links or comments would go and `linked_steps` was not given.
-        HTTPException: 403.
-    """
-    workflow, diagram = records.open_diagram(db, owner, workflow_id, diagram_id)
-    if diagram.kind != DiagramKind.BPMN.value:
-        raise RuleError("Only a BPMN diagram has a drawing.", 400)
-    records.check_version(diagram, payload.row_version)
-    document, nodes, links = _read(payload.xml)
-    text = document.to_text()
-
+    """Makes the diagram's rows match a document that has been read, and stores it. The caller holds the diagram's lock."""
+    text = reading.document.to_text()
     steps = list(db.scalars(
         select(WorkflowStep).where(WorkflowStep.diagram_id == diagram.id)
         .order_by(WorkflowStep.position, WorkflowStep.created_at, WorkflowStep.id)
@@ -250,16 +284,23 @@ def save_drawing(
         select(WorkflowFlow).where(WorkflowFlow.diagram_id == diagram.id)
         .order_by(WorkflowFlow.created_at, WorkflowFlow.id)
     ))
-    plan = _plan(db, steps, nodes, payload)
+    rows = list(db.scalars(
+        select(WorkflowLane).where(WorkflowLane.diagram_id == diagram.id)
+        .order_by(WorkflowLane.position, WorkflowLane.created_at, WorkflowLane.id)
+    ))
+    lane_of = {row.id: row.diagram_element_id for row in rows}
+    plan = _plan(db, steps, reading.nodes, payload, lane_of)
     if plan.changes_steps:
         require_step_author()
-    delete, change, add = _flow_changes(flows, links, plan.matched)
-    if not (plan.changes_steps or delete or change or add or text != diagram.diagram_xml):
+    lane_changes = _lane_changes(rows, reading.containers)
+    delete, change, add = _flow_changes(flows, reading.links, plan.matched)
+    if not (plan.changes_steps or lane_changes or delete or change or add or text != diagram.diagram_xml):
         return
 
     transitions.reopen_for_change(db, owner, actor, workflow)
-    on_drawing = _apply_steps(db, owner, actor, diagram, steps, plan)
-    delete, change, add = _flow_changes(flows, links, on_drawing)
+    lanes = bpmn_write.project_lanes(db, diagram, reading.document, rows, [])
+    on_drawing = _apply_steps(db, owner, actor, diagram, steps, plan, lanes, lane_of)
+    delete, change, add = _flow_changes(flows, reading.links, on_drawing)
     for flow in delete:
         db.delete(flow)
     for flow, link in change:
@@ -274,9 +315,106 @@ def save_drawing(
     diagram.diagram_xml = text
     records.touch_diagram(workflow, diagram)
     records.audit_workflow(
-        db, workflow, "diagram_drawn", actor, owner, diagram_id=str(diagram.id),
+        db, workflow, action, actor, owner, diagram_id=str(diagram.id),
         steps_added=len(plan.create) + len(plan.revive), steps_removed=len(plan.remove),
         steps_changed=len(plan.update) + len(plan.place) + len(plan.unplace),
-        connections_changed=len(delete) + len(change) + len(add), size=len(text),
+        connections_changed=len(delete) + len(change) + len(add), lanes_changed=lane_changes, size=len(text),
     )
     db.flush()
+
+
+def save_drawing(
+    db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, diagram_id: uuid.UUID, payload: DrawingSave,
+    *, require_step_author: Callable[[], None],
+) -> None:
+    """Stores a BPMN diagram's document and makes its lanes, steps and flows match. The caller commits.
+
+    Args:
+        require_step_author: Called, before anything is written, when the save would change any step.
+
+    Raises:
+        RuleError: 404 if absent; 409 for a stale `row_version`; 400 for a refused document or a diagram of another kind.
+        StepsInUse: Steps with links or comments would go and `linked_steps` was not given.
+        HTTPException: 403.
+    """
+    workflow, diagram = records.open_diagram(db, owner, workflow_id, diagram_id)
+    if diagram.kind != DiagramKind.BPMN.value:
+        raise RuleError("Only a BPMN diagram has a drawing.", 400)
+    records.check_version(diagram, payload.row_version)
+    reading = _parse(payload.xml)
+    _refuse_new_breaks(reading, diagram.diagram_xml)
+    _store(db, owner, actor, workflow, diagram, reading, payload, require_step_author=require_step_author)
+
+
+def convert_diagram(
+    db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, diagram_id: uuid.UUID, payload: DrawingConvert,
+) -> None:
+    """Makes a written diagram a BPMN diagram with the given drawing. `placed` and `placed_lanes` say which elements stand
+    for which of the diagram's steps and lanes. A connection the drawing does not hold is removed. The caller commits.
+
+    Raises:
+        RuleError: 404 if absent; 409 for a stale `row_version`; 400 for a diagram that is not written, a refused document
+            or a lane that cannot be paired.
+    """
+    workflow, diagram = records.open_diagram(db, owner, workflow_id, diagram_id)
+    if diagram.kind != DiagramKind.WRITTEN.value:
+        raise RuleError("Only a written diagram can be converted to BPMN.", 400)
+    records.check_version(diagram, payload.row_version)
+    reading = _parse(payload.xml)
+    _refuse_new_breaks(reading, None)
+    rows = {row.id: row for row in db.scalars(
+        select(WorkflowLane).where(WorkflowLane.diagram_id == diagram.id).order_by(WorkflowLane.id)
+    )}
+    containers = {c.id: c.kind for c in reading.containers}
+    paired = list(payload.placed_lanes.values())
+    if len(set(paired)) != len(paired) or any(
+        element_id not in containers or lane_id not in rows for element_id, lane_id in payload.placed_lanes.items()
+    ):
+        raise RuleError("A lane cannot be placed on that element.", 400)
+    versions.keep(db, workflow, actor.id, VersionEvent.BEFORE_CONVERSION)
+    transitions.reopen_for_change(db, owner, actor, workflow)
+    diagram.kind = DiagramKind.BPMN.value
+    diagram.diagram_xml = None
+    for element_id, lane_id in payload.placed_lanes.items():
+        rows[lane_id].diagram_element_id = element_id
+    db.flush()
+    _store(
+        db, owner, actor, workflow, diagram, reading,
+        DrawingSave(row_version=diagram.row_version, xml=payload.xml, placed=payload.placed),
+        require_step_author=lambda: None, action="diagram_converted",
+    )
+
+
+def import_diagram(
+    db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, name: str, xml: str,
+) -> tuple[uuid.UUID, list[str]]:
+    """Adds a BPMN diagram from a document made elsewhere, creating its lanes, steps and flows. The caller commits.
+
+    Returns:
+        The diagram's id, and what the import could not carry over, in words that hold no content of the document.
+
+    Raises:
+        RuleError: 404 if the workflow is absent; 400 for a refused document or a repeated name.
+    """
+    reading = _parse(xml)
+    try:
+        left = reading.document.relocate_foreign()
+        others = len(reading.document.others())
+    except BpmnError as exc:
+        raise RuleError(str(exc), 400) from exc
+    diagram = records.add_diagram(db, owner, actor, workflow_id, DiagramCreate(name=name, kind=DiagramKind.BPMN))
+    workflow = records.get_workflow(db, owner, workflow_id)
+    diagram.diagram_xml = None
+    _store(
+        db, owner, actor, workflow, diagram, reading, DrawingSave(row_version=diagram.row_version, xml=xml),
+        require_step_author=lambda: None, action="diagram_imported",
+    )
+    warnings = []
+    if reading.broken:
+        warnings.append(f"{len(reading.broken)} connections the notation does not allow stay in the file and are not "
+                        "listed as connections.")
+    if others:
+        warnings.append(f"{others} elements outside the supported set are drawn in grey and are not steps.")
+    if left:
+        warnings.append(f"{left} elements of other namespaces at the top of the file may be lost on the next save.")
+    return diagram.id, warnings

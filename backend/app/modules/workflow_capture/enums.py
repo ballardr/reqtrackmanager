@@ -48,14 +48,20 @@ class StepType(str, enum.Enum):
     MANUAL_TASK = "manual_task"
     SEND_TASK = "send_task"
     RECEIVE_TASK = "receive_task"
+    SCRIPT_TASK = "script_task"
+    BUSINESS_RULE_TASK = "business_rule_task"
     START_EVENT = "start_event"
     INTERMEDIATE_EVENT = "intermediate_event"
     END_EVENT = "end_event"
     EXCLUSIVE_GATEWAY = "exclusive_gateway"
     PARALLEL_GATEWAY = "parallel_gateway"
     INCLUSIVE_GATEWAY = "inclusive_gateway"
+    EVENT_BASED_GATEWAY = "event_based_gateway"
+    COMPLEX_GATEWAY = "complex_gateway"
     CALL_ACTIVITY = "call_activity"
     SUB_PROCESS = "sub_process"
+    TRANSACTION = "transaction"
+    ADHOC_SUB_PROCESS = "adhoc_sub_process"
     DATA_OBJECT = "data_object"
     ANNOTATION = "annotation"
     BLUEPRINT_STEP = "blueprint_step"
@@ -88,13 +94,14 @@ class VersionEvent(str, enum.Enum):
     ARCHIVED = "archived"
     REINSTATED = "reinstated"
     BEFORE_RESTORE = "before_restore"
+    BEFORE_CONVERSION = "before_conversion"
     DISCARDED = "discarded"
 
 
 VERSION_EVENT_LABEL: dict[str, str] = {
     "saved": "Saved", "submitted": "Submitted for review", "withdrawn": "Withdrawn", "returned": "Returned to draft",
     "activated": "Activated", "archived": "Archived", "reinstated": "Reinstated", "before_restore": "Before a restore",
-    "discarded": "Discarded revision",
+    "before_conversion": "Before conversion to BPMN", "discarded": "Discarded revision",
 }
 WORKFLOW_STATUS_LABEL: dict[str, str] = {
     "draft": "Draft", "in_review": "In review", "active": "Active", "archived": "Archived",
@@ -103,10 +110,13 @@ PERSPECTIVE_LABEL: dict[str, str] = {"current": "Current", "proposed": "Proposed
 DIAGRAM_KIND_LABEL: dict[str, str] = {"written": "Written", "bpmn": "BPMN", "service_blueprint": "Service blueprint"}
 STEP_TYPE_LABEL: dict[str, str] = {
     "task": "Task", "user_task": "User task", "service_task": "Service task", "manual_task": "Manual task",
-    "send_task": "Send task", "receive_task": "Receive task", "start_event": "Start event",
+    "send_task": "Send task", "receive_task": "Receive task", "script_task": "Script task",
+    "business_rule_task": "Business rule task", "start_event": "Start event",
     "intermediate_event": "Intermediate event", "end_event": "End event", "exclusive_gateway": "Exclusive gateway",
-    "parallel_gateway": "Parallel gateway", "inclusive_gateway": "Inclusive gateway", "call_activity": "Call activity",
-    "sub_process": "Sub-process", "data_object": "Data object", "annotation": "Annotation",
+    "parallel_gateway": "Parallel gateway", "inclusive_gateway": "Inclusive gateway",
+    "event_based_gateway": "Event-based gateway", "complex_gateway": "Complex gateway", "call_activity": "Call activity",
+    "sub_process": "Sub-process", "transaction": "Transaction", "adhoc_sub_process": "Ad-hoc sub-process",
+    "data_object": "Data object", "annotation": "Annotation",
     "blueprint_step": "Blueprint step",
 }
 LANE_KIND_LABEL: dict[str, str] = {"pool": "Pool", "lane": "Lane"}

@@ -54,6 +54,7 @@ function mockRequirementsListApis(
     if (path.endsWith("/my-roles")) return { roles: myRoles === "manager" ? ["project_manager"] : ["member"] };
     if (path.includes("/artefacts/")) return finderReply(path, opts.linkOptions ?? [], opts.candidates ?? []);
     if (path.includes("archived=false")) return [buildProjectListItem({ id: PROJECT_ID, my_roles: myRoles === "manager" ? ["project_manager"] : ["member"] })];
+    if (path.includes("/suggest-prefix")) return { prefix: "" };
     if (path.includes("/components")) return comps;
     if (path.includes("/categories")) return cats;
     if (path.endsWith("/stage-workflows")) return [buildStageWorkflow()];

@@ -3302,26 +3302,38 @@ def seed_architecture(headers: dict, org_id: str, project_id: str) -> dict[str, 
 
 
 def _unusable_pictures_bpmn() -> str:
-    """A laid-out BPMN document: pictures are checked, and a blade is flown again where they cannot be used."""
+    """A laid-out BPMN document with a pool of two lanes: the analyst checks the pictures, and the pilot flies a blade again
+    where they cannot be used."""
     # element id, BPMN element, name, left, top, width, height
     nodes = (
-        ("Start_1", "startEvent", "Pictures received", 80, 102, 36, 36),
+        ("Start_1", "startEvent", "Pictures received", 120, 102, 36, 36),
         ("Task_check", "userTask", "Check the pictures", 180, 80, 120, 80),
         ("Gateway_1", "exclusiveGateway", "Pictures usable?", 365, 95, 50, 50),
-        ("Task_fly", "manualTask", "Fly the blade again", 520, 170, 120, 80),
+        ("Task_fly", "manualTask", "Fly the blade again", 520, 195, 120, 80),
         ("End_1", "endEvent", "Review can start", 520, 30, 36, 36),
-        ("End_2", "endEvent", "Blade flown again", 710, 192, 36, 36),
-        ("Data_1", "dataObjectReference", "Picture set", 222, 220, 36, 50),
+        ("End_2", "endEvent", "Blade flown again", 710, 217, 36, 36),
+        ("Data_1", "dataObjectReference", "Picture set", 130, 15, 36, 50),
+    )
+    # element id, name, top, height, the flow nodes it names
+    lanes = (
+        ("Lane_analyst", "Analyst", 0, 180, ("Start_1", "Task_check", "Gateway_1", "End_1")),
+        ("Lane_pilot", "Pilot", 180, 120, ("Task_fly", "End_2")),
     )
     # element id, source, target, label, waypoints
     flows = (
-        ("Flow_1", "Start_1", "Task_check", "", ((116, 120), (180, 120))),
+        ("Flow_1", "Start_1", "Task_check", "", ((156, 120), (180, 120))),
         ("Flow_2", "Task_check", "Gateway_1", "", ((300, 120), (365, 120))),
-        ("Flow_3", "Gateway_1", "Task_fly", "No", ((415, 120), (520, 210))),
+        ("Flow_3", "Gateway_1", "Task_fly", "No", ((415, 120), (520, 235))),
         ("Flow_4", "Gateway_1", "End_1", "Yes", ((390, 95), (520, 48))),
-        ("Flow_5", "Task_fly", "End_2", "", ((640, 210), (710, 210))),
+        ("Flow_5", "Task_fly", "End_2", "", ((640, 235), (710, 235))),
     )
-    process = "".join(f'<bpmn:{tag} id="{i}" name="{name}" />' for i, tag, name, *_ in nodes if i != "Data_1")
+    process = '<bpmn:laneSet id="LaneSet_1">' + "".join(
+        f'<bpmn:lane id="{i}" name="{name}">'
+        + "".join(f"<bpmn:flowNodeRef>{node}</bpmn:flowNodeRef>" for node in members)
+        + "</bpmn:lane>"
+        for i, name, _, _, members in lanes
+    ) + "</bpmn:laneSet>"
+    process += "".join(f'<bpmn:{tag} id="{i}" name="{name}" />' for i, tag, name, *_ in nodes if i != "Data_1")
     process += '<bpmn:dataObject id="DataObject_1" /><bpmn:dataObjectReference id="Data_1" name="Picture set" dataObjectRef="DataObject_1" />'
     process += "".join(
         f'<bpmn:sequenceFlow id="{i}" name="{label}" sourceRef="{source}" targetRef="{target}" />'
@@ -3333,26 +3345,34 @@ def _unusable_pictures_bpmn() -> str:
         "</bpmndi:BPMNShape>"
         for i, _, _, x, y, w, h in nodes
     )
+    containers = (("Participant_1", 30, 0, 770, 300), *((i, 60, top, 740, height) for i, _, top, height, _ in lanes))
+    shapes = "".join(
+        f'<bpmndi:BPMNShape id="{i}_di" bpmnElement="{i}" isHorizontal="true">'
+        f'<dc:Bounds x="{x}" y="{y}" width="{w}" height="{h}" /></bpmndi:BPMNShape>'
+        for i, x, y, w, h in containers
+    ) + shapes
     edges = "".join(
         f'<bpmndi:BPMNEdge id="{i}_di" bpmnElement="{i}">'
         + "".join(f'<di:waypoint x="{x}" y="{y}" />' for x, y in points)
         + "</bpmndi:BPMNEdge>"
-        for i, points in (*((f[0], f[4]) for f in flows), ("Association_1", ((240, 220), (240, 160))))
+        for i, points in (*((f[0], f[4]) for f in flows), ("Association_1", ((166, 45), (210, 80))))
     )
     return (
         '<?xml version="1.0" encoding="UTF-8"?>'
         '<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" '
         'xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" '
         'xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn">'
+        '<bpmn:collaboration id="Collaboration_1">'
+        '<bpmn:participant id="Participant_1" name="Inspection team" processRef="Process_1" /></bpmn:collaboration>'
         f'<bpmn:process id="Process_1" isExecutable="false">{process}</bpmn:process>'
-        '<bpmndi:BPMNDiagram id="Diagram_1"><bpmndi:BPMNPlane id="Plane_1" bpmnElement="Process_1">'
+        '<bpmndi:BPMNDiagram id="Diagram_1"><bpmndi:BPMNPlane id="Plane_1" bpmnElement="Collaboration_1">'
         f"{shapes}{edges}</bpmndi:BPMNPlane></bpmndi:BPMNDiagram></bpmn:definitions>"
     )
 
 
 def seed_workflows(headers: dict, org_id: str, project_id: str, pain_point_id: str, requirement_id: str) -> dict[str, int]:
     """Seeds Workflow Capture: a current Falcon-3 inspection workflow written as a lane and step outline with a second,
-    BPMN diagram, a proposed workflow derived from it, an organisation workflow, and links from a step to a Pain Point
+    BPMN diagram of a pool and two lanes, a proposed workflow derived from it, an organisation workflow, and links from a step to a Pain Point
     and a requirement, with a step description, a labelled failure connection, an attachment and a comment. The current
     workflow is active with a revision pending, the organisation's is active and the proposed one stays a draft. Returns
     the number of project workflows, organisation workflows and project steps."""

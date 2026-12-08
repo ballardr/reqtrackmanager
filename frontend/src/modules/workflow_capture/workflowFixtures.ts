@@ -42,7 +42,7 @@ export function buildStep(overrides: Partial<Step> = {}): Step {
 export function buildDiagram(overrides: Partial<Diagram> = {}): Diagram {
   return {
     id: "diagram-1", workflow_id: WORKFLOW_ID, name: "Outline", kind: "written", position: 0, is_primary: true, row_version: 3,
-    lanes: [{ id: "lane-1", name: "Pilot", kind: "lane", position: 0 }],
+    lanes: [{ id: "lane-1", name: "Pilot", kind: "lane", position: 0, diagram_element_id: null }],
     steps: [
       buildStep(),
       buildStep({ id: "step-2", unique_code: "STP-002", name: "Fly the pattern", step_type: "manual_task", position: 1 }),
@@ -133,8 +133,11 @@ export function fakeWorkflowApi(overrides: Partial<WorkflowApi> = {}): WorkflowA
     removeDiagram: fn(async () => undefined),
     drawing: fn(async () => buildDrawing()),
     saveDrawing: fn(async (_scope, _workflow, _diagram, values) => ({ ...buildDrawing({ row_version: 4 }), xml: values.xml })),
-    addLane: fn(async () => ({ id: "lane-2", name: "Reviewer", kind: "lane" as const, position: 1 })),
-    updateLane: fn(async () => ({ id: "lane-1", name: "Pilot", kind: "lane" as const, position: 0 })),
+    importDiagram: fn(async () => ({ ...buildDrawing({ id: "diagram-3", name: "Imported" }), warnings: [] })),
+    convertDiagram: fn(async () => buildDrawing({ id: "diagram-1", name: "Outline" })),
+    diagramFile: fn(async () => new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>'], { type: "image/svg+xml" })),
+    addLane: fn(async () => ({ id: "lane-2", name: "Reviewer", kind: "lane" as const, position: 1, diagram_element_id: null })),
+    updateLane: fn(async () => ({ id: "lane-1", name: "Pilot", kind: "lane" as const, position: 0, diagram_element_id: null })),
     removeLane: fn(async () => undefined),
     addStep: fn(async () => buildStep({ id: "step-3", unique_code: "STP-003" })),
     updateStep: fn(async () => buildStep()),

@@ -10,6 +10,7 @@ import { PersonaDetailPage } from "./PersonaDetailPage";
 import type { Persona } from "./types";
 import { chooseRecordAction, recordActionNames } from "../../testing/recordActions";
 import { currentLifecycleStep } from "../../testing/lifecycleTrack";
+import { clickThatCloses } from "../../testing/clickThatCloses";
 
 const PROJECT_ID = "project-1";
 const PERSONA_ID = "persona-1";
@@ -239,7 +240,7 @@ export const OrgPersonaCanBeHiddenFromTheProject: Story = {
     await waitFor(() => expect(canvas.getByTestId("project-visibility")).toHaveTextContent("Visible"));
     await userEvent.click(canvas.getByRole("button", { name: "Hide from this project" }));
     const dialog = within(within(document.body).getByRole("dialog", { name: "Hide Field Technician from this project?" }));
-    await userEvent.click(dialog.getByRole("button", { name: "Hide" }));
+    clickThatCloses(dialog.getByRole("button", { name: "Hide" }));
     await waitFor(() =>
       expect(api.put).toHaveBeenCalledWith(`${PROJECT_BASE}/personas/${PERSONA_ID}/visibility`, { hidden: true }),
     );
@@ -280,7 +281,7 @@ export const OwnerCanBeAssigned: Story = {
     const picker = within(within(document.body).getByRole("dialog", { name: "Assign: Persona owner" }));
     await userEvent.type(picker.getByLabelText("Persona owner"), "Jamie");
     await waitFor(() => picker.getByText(/Jamie Lee/));
-    await userEvent.click(picker.getByText(/Jamie Lee/));
+    clickThatCloses(picker.getByText(/Jamie Lee/));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${PROJECT_BASE}/personas/${PERSONA_ID}`, { owner: { type: "user", id: "user-2" } }));
   },
 };
@@ -297,7 +298,7 @@ export const OwnerCanBeAnOrgGroup: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Assign: Persona owner" }));
     const picker = within(within(document.body).getByRole("dialog", { name: "Assign: Persona owner" }));
     await userEvent.type(picker.getByLabelText("Persona owner"), "platform");
-    await userEvent.click(await picker.findByText("Platform Architecture"));
+    clickThatCloses(await picker.findByText("Platform Architecture"));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${PROJECT_BASE}/personas/${PERSONA_ID}`, { owner: { type: "org_group", id: "group-1" } }));
     await waitFor(() => expect(canvas.getByText("Organisation group, 3 members")).toBeInTheDocument());
   },
@@ -315,7 +316,7 @@ export const ChampionCanBeAProjectGroup: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Assign: Persona champion" }));
     const picker = within(within(document.body).getByRole("dialog", { name: "Assign: Persona champion" }));
     await userEvent.type(picker.getByLabelText("Persona champion"), "release");
-    await userEvent.click(await picker.findByText("Release board"));
+    clickThatCloses(await picker.findByText("Release board"));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${PROJECT_BASE}/personas/${PERSONA_ID}`, { champion: { type: "project_group", id: "pgroup-1" } }));
   },
 };

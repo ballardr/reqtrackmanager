@@ -40,6 +40,8 @@ export const moduleDefinition: TierAModuleDefinition = {
     diagram_updated: "updated a diagram",
     diagram_deleted: "deleted a diagram",
     diagram_drawn: "saved a diagram",
+    diagram_converted: "converted a diagram to BPMN",
+    diagram_imported: "imported a diagram",
     lane_added: "added a lane",
     lane_updated: "updated a lane",
     lane_deleted: "deleted a lane",

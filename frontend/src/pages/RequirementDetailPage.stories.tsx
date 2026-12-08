@@ -30,6 +30,7 @@ import { chooseRecordAction, recordActionNames } from "../testing/recordActions"
 import { buildAlias, buildAliasSettings, buildAliasTree } from "../testing/requirementAliasFixtures";
 import type { ApprovalStatus } from "../api/approvalSeparation";
 import { RequirementDetailPage } from "./RequirementDetailPage";
+import { clickThatCloses } from "../testing/clickThatCloses";
 
 const PROJECT_ID = "project-1";
 const REQUIREMENT_ID = "requirement-1";
@@ -358,7 +359,7 @@ export const ArchivingConfirmsAndShowsToast: Story = {
     await chooseRecordAction(canvas, "Requirement", "Archive");
 
     const dialog = within(document.body).getByRole("dialog", { name: "Archive this requirement?" });
-    await userEvent.click(within(dialog).getByRole("button", { name: "Archive" }));
+    clickThatCloses(within(dialog).getByRole("button", { name: "Archive" }));
 
     await waitFor(() =>
       expect(api.delete).toHaveBeenCalledWith(`/api/v1/projects/${PROJECT_ID}/requirements/${REQUIREMENT_ID}`)

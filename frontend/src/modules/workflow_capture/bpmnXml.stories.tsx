@@ -1,13 +1,17 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
 
+import { arrange } from "./bpmnArrange";
 import {
-  BPMN_SIZES, EMPTY_MODEL, addNode, connect, labelEdge, linkProblem, moveNodes, removeNode, renameNode, retypeNode,
-  routeEdge, type BpmnModel, type BpmnStepType,
+  BPMN_SIZES, EMPTY_MODEL, addNode, centreOf, connect, holds, labelEdge, linkProblem, moveNodes, removeNode, renameNode,
+  retypeNode, routeEdge, type BpmnModel, type BpmnStepType,
 } from "./bpmnModel";
 import cases from "./bpmnCases.json";
-import { canvasEdges, canvasNodes, wrapLabel } from "./bpmnShapes";
-import { readDrawing, writeDrawing } from "./bpmnXml";
+import {
+  addLane, addPool, lanesIn, moveLane, moveToContainer, removeContainer, resizeContainer,
+} from "./bpmnPools";
+import { canvasEdges, canvasNodes } from "./bpmnShapes";
+import { lacksShapes, readDrawing, writeDrawing } from "./bpmnXml";
 import type { FlowKind, StepType } from "./types";
 
 /** The BPMN document rules, which have no screen of their own: each story's play is a test. */
@@ -33,16 +37,19 @@ export const ReadsTheSharedDocuments: Story = {
   play: async () => {
     for (const found of cases.documents) {
       const model = await readDrawing(found.xml);
-      await expect(drawn(model)).toEqual({ nodes: byId(found.nodes), links: byId(found.links) });
+      // A connection to something that is not a step is drawn, and is not one of the diagram's recorded connections.
+      const steps = { ...model, edges: model.edges.filter((e) => model.others.every((o) => o.id !== e.source && o.id !== e.target)) };
+      await expect(drawn(steps)).toEqual({ nodes: byId(found.nodes), links: byId(found.links) });
     }
   },
 };
 
 export const FollowsTheSharedRules: Story = {
   play: async () => {
-    for (const [kind, source, target, label, allowed] of cases.rules as [FlowKind, StepType, StepType, string, boolean][]) {
-      await expect([kind, source, target, label, linkProblem(kind, source, target, label) === null])
-        .toEqual([kind, source, target, label, allowed]);
+    type Rule = [FlowKind, StepType | "pool", StepType | "pool", string, boolean, boolean?];
+    for (const [kind, source, target, label, allowed, samePool = true] of cases.rules as Rule[]) {
+      await expect([kind, source, target, label, samePool, linkProblem(kind, source, target, label, samePool) === null])
+        .toEqual([kind, source, target, label, samePool, allowed]);
     }
     await expect(Object.fromEntries(Object.entries(BPMN_SIZES).map(([type, size]) => [type, [size.width, size.height]])))
       .toEqual(cases.sizes);
@@ -58,7 +65,7 @@ export const WritingAnUnchangedDrawingKeepsEverything: Story = {
     }
     const kept = cases.documents[1].xml;
     const written = await writeDrawing(kept, await readDrawing(kept));
-    for (const text of ["complexGateway", "How to check.", 'value="red"', "Inner_1", "boundaryEvent", "Flow_1"]) {
+    for (const text of ["implicitThrowEvent", "How to check.", 'value="red"', "Inner_1", "boundaryEvent", "Flow_1"]) {
       await expect(written).toContain(text);
     }
     // A name written over two lines by another tool stays so until it is changed.
@@ -88,7 +95,7 @@ export const WritesEveryKindOfChange: Story = {
     const again = await readDrawing(written);
     await expect(drawn(again)).toEqual(drawn(model));
     await expect(byId(again.nodes)).toEqual(byId(model.nodes));
-    await expect(again.edges.find((e) => e.id === "Flow_2")?.points).toEqual([{ x: 350, y: 60 }]);
+    await expect(again.edges.find((e) => e.id === "Flow_2")?.points.slice(1, -1)).toEqual([{ x: 350, y: 60 }]);
     await expect(written).toContain("__targetRef_placeholder");
   },
 };
@@ -125,8 +132,6 @@ export const EditRules: Story = {
     await expect(connect(model, "Data_1", "End_1").problem).toContain("An association joins");
     const noted = connect(model, "Note_1", "End_1").model.edges;
     await expect(noted[noted.length - 1]?.kind).toBe("association");
-    await expect(wrapLabel("one two three four", 8, 2)).toEqual(["one two", "three…"]);
-    await expect(wrapLabel("x".repeat(20), 8, 5)).toEqual(["xxxxxxxx", "xxxxxxxx", "xxxx"]);
     const types = new Set(canvasNodes(model).map((n) => n.marker));
     await expect([...types]).toEqual([true]);
     await expect(canvasEdges(model).find((e) => e.id === "Association_1")?.direction).toBe("none");
@@ -134,5 +139,113 @@ export const EditRules: Story = {
     const unnamed: BpmnStepType = "exclusive_gateway";
     await expect(canvasNodes(model).find((n) => n.id === "Gateway_1")?.label).toBe("Exclusive gateway");
     await expect(model.nodes.find((n) => n.id === "Gateway_1")?.type).toBe(unnamed);
+  },
+};
+
+/** What a drawing holds, in an order that does not depend on the document's. */
+const whole = (model: BpmnModel) => ({
+  nodes: byId(model.nodes), edges: byId(model.edges), containers: byId(model.containers), others: byId(model.others),
+});
+
+/** Writes a model into a document and checks that reading it gives the model back. */
+async function roundTrip(xml: string, model: BpmnModel): Promise<string> {
+  const written = await writeDrawing(xml, model);
+  await expect(whole(await readDrawing(written))).toEqual(whole(model));
+  return written;
+}
+
+const EMPTY_DOCUMENT = '<?xml version="1.0" encoding="UTF-8"?><bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" id="d" targetNamespace="x" />';
+
+export const ReadsAndKeepsSamplesFromOtherTools: Story = {
+  play: async () => {
+    for (const sample of cases.samples) {
+      const model = await readDrawing(sample.xml);
+      const lane = (id: string | null) => (model.containers.find((c) => c.id === id)?.kind === "lane" ? id : null);
+      await expect(byId(model.nodes).map((n) => ({ id: n.id, type: n.type, name: n.name, lane: lane(n.container) })))
+        .toEqual(byId(sample.nodes as { id: string; type: string; name: string; lane: string | null }[]));
+      await expect(byId(model.containers).map(({ id, kind, name, parent }) => ({ id, kind, name, parent })))
+        .toEqual(byId(sample.containers as { id: string; kind: string; name: string; parent: string | null }[]));
+      await expect(drawn(model).links).toEqual(byId(sample.links));
+      await expect(byId(model.others).map(({ id, tag, name }) => ({ id, tag, name }))).toEqual(byId(sample.others));
+      const written = await roundTrip(sample.xml, model);
+      for (const kept of sample.kept) await expect(written).toContain(kept);
+    }
+  },
+};
+
+/** Pools, lanes and a message connection, made from nothing, written and read back. */
+export const WritesPoolsAndLanes: Story = {
+  play: async () => {
+    const order = addNode(EMPTY_MODEL, "task", undefined, "Order");
+    const receive = addNode(order.model, "receive_task", undefined, "Receive");
+    let model = connect(receive.model, order.id, receive.id).model;
+    const shop = addPool(model, "Shop");
+    const buyer = addLane(shop.model, shop.id!, "Buyer");
+    const clerk = addLane(buyer.model, shop.id!, "Clerk");
+    const supplier = addPool(clerk.model, "Supplier");
+    model = supplier.model;
+    await expect(model.nodes.map((n) => n.container)).toEqual([buyer.id, buyer.id]);
+    let written = await roundTrip(EMPTY_DOCUMENT, model);
+
+    // Moving a step to the other pool turns its sequence connection into a message connection under the same id.
+    const moved = moveToContainer(model, receive.id, supplier.id!);
+    await expect(moved.problem).toBeNull();
+    await expect(moved.model.edges.map((e) => [e.id, e.kind])).toEqual([[model.edges[0].id, "message"]]);
+    written = await roundTrip(written, moved.model);
+    await expect(written).toContain("bpmn:messageFlow");
+
+    model = moveLane(moved.model, clerk.id!, -1);
+    await expect(lanesIn(model, shop.id!).map((c) => c.id)).toEqual([clerk.id, buyer.id]);
+    model = resizeContainer(model, shop.id!, { ...model.containers.find((c) => c.id === shop.id)!, width: 900 });
+    await expect(model.containers.filter((c) => c.pool === shop.id).map((c) => c.x + c.width))
+      .toEqual(Array(3).fill(model.containers[0].x + 900));
+    written = await roundTrip(written, model);
+
+    // A pool that holds a step stays while there is another pool.
+    await expect(removeContainer(model, supplier.id!).problem).toContain("Move or delete the steps");
+    model = removeContainer(model, clerk.id!).model;
+    written = await roundTrip(written, model);
+    model = removeContainer(removeNode(model, receive.id), supplier.id!).model;
+    written = await roundTrip(written, model);
+    model = removeContainer(model, shop.id!).model;
+    written = await roundTrip(written, model);
+    await expect(written).not.toContain("collaboration");
+  },
+};
+
+export const ArrangesWithoutChangingLanes: Story = {
+  play: async () => {
+    const sample = cases.samples[0];
+    // The same document with no shapes at all, as a tool that records only the process writes it.
+    const bare = sample.xml.replace(/<(\w+):BPMNDiagram[\s\S]*<\/\1:BPMNDiagram>/, "");
+    await expect(await lacksShapes(bare)).toBe(true);
+    await expect(await lacksShapes(sample.xml)).toBe(false);
+    const read = await readDrawing(bare);
+    const model = arrange(read);
+    await expect(model.nodes.map((n) => [n.id, n.container])).toEqual(read.nodes.map((n) => [n.id, n.container]));
+    for (const node of model.nodes) {
+      const holder = model.containers.find((c) => c.id === node.container)!;
+      await expect([node.id, holds(holder, centreOf(node))]).toEqual([node.id, true]);
+    }
+    const [start, check] = ["Start", "Check"].map((id) => model.nodes.find((n) => n.id === id)!);
+    await expect(check.x).toBeGreaterThan(start.x + start.width);
+    const pools = model.containers.filter((c) => c.kind === "pool");
+    await expect(pools[1].y).toBeGreaterThan(pools[0].y + pools[0].height);
+    const written = await writeDrawing(bare, model);
+    await expect(await lacksShapes(written)).toBe(false);
+    await expect(drawn(await readDrawing(written))).toEqual(drawn(model));
+  },
+};
+
+export const DrawsPoolsAndConnectionKinds: Story = {
+  play: async () => {
+    const model = await readDrawing(cases.samples[0].xml);
+    const nodes = canvasNodes(model);
+    const lane = nodes.find((n) => n.id === "Buyer")!;
+    await expect([lane.container, lane.movable, lane.resizable, lane.parentId]).toEqual([true, false, true, "Shop"]);
+    await expect(nodes.find((n) => n.id === "Check")?.parentId).toBe("Shop");
+    await expect(nodes.find((n) => n.id === "Late")?.label).toBe("Two days (Boundary event), not a step");
+    const message = canvasEdges(model).find((e) => e.id === "Order_msg")!;
+    await expect([message.startDecoration, message.endDecoration, message.dashPattern]).toEqual(["circle", "open-arrow", "6 4"]);
   },
 };
