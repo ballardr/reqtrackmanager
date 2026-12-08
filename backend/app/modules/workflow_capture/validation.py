@@ -19,6 +19,7 @@ Design decisions:
 - A diagram with two or more pools holds one process in each pool, and each process has its own start and end. A pool
   with no step is a participant shown from outside and is not checked.
 - Annotations and data objects take no part in the flow.
+- A service blueprint is not a process: it asks only that every step has its place on the grid, a lane and a stage.
 - A BPMN diagram also follows paths its rows do not hold (a timer or message boundary event, a link event), and an event
   sub-process or compensation activity stands alone; these are read from the document.
 - A message names records by their name only and never repeats a description.
@@ -200,9 +201,11 @@ def check(content: Mapping[str, Any], *, content_rule: str) -> list[Problem]:
         if not steps:
             found.append(Problem(no_empty, "empty_diagram", f'Diagram "{diagram["name"]}" has no steps.', diagram["id"]))
         elif blueprint:
-            found.extend(
-                _about(s, diagram, "no_lane", "is not in a lane.") for s in steps if s["lane_id"] is None
-            )
+            for step in steps:
+                if step["lane_id"] is None:
+                    found.append(_about(step, diagram, "no_lane", "is not in a lane."))
+                if step["stage_id"] is None:
+                    found.append(_about(step, diagram, "no_stage", "is not in a stage."))
         else:
             found.extend(_check_process_diagram(diagram, steps, has_default=has_default, handler=handler))
     return found

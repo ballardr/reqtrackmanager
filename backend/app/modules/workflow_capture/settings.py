@@ -44,10 +44,14 @@ from app.services.project_hierarchy import get_project_chain_ids
 APPROVAL_REQUIRED = "approval_required"
 #: What diagrams a workflow needs before it may be submitted or activated.
 CONTENT_RULE = "content_rule"
+#: Whether a change made during a review is flagged and counts its editor as a submitter.
+REVIEW_GUARD = "review_guard"
+_FLAGS = (APPROVAL_REQUIRED, REVIEW_GUARD)
 
 VALUES: dict[str, frozenset[str]] = {
     APPROVAL_REQUIRED: frozenset({"true", "false"}),
     CONTENT_RULE: frozenset(rule.value for rule in ContentRule),
+    REVIEW_GUARD: frozenset({"true", "false"}),
 }
 
 Source = Literal["project", "parent_project", "organization", "default"]
@@ -111,7 +115,7 @@ def resolve(db: Session, owner: RecordOwner, key: str) -> ResolvedSetting:
 
 
 def _detail(key: str, value: str | None, locked: bool | None = None) -> dict[str, Any]:
-    shown: Any = value == "true" if key == APPROVAL_REQUIRED and value is not None else value
+    shown: Any = value == "true" if key in _FLAGS and value is not None else value
     return {key: shown} if locked is None else {key: shown, "locked": locked}
 
 

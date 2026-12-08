@@ -1,8 +1,8 @@
 """
 Module: modules.workflow_capture.settings_routes
 
-The endpoints for the module's settings, on both routers: whether workflows need approval and what diagrams a workflow
-needs before it may be submitted or activated.
+The endpoints for the module's settings, on both routers: whether workflows need approval, what diagrams a workflow
+needs before it may be submitted or activated and whether changes made during a review are guarded.
 
 RBAC: any project member reads a project's setting and any organisation member the default, behind the module's gates.
 Changing a project's choice needs the right to manage the project's settings; changing the organisation's default or its
@@ -32,10 +32,14 @@ from app.modules.workflow_capture.schemas import (
     OrgApprovalSettingsUpdate,
     OrgContentSettingsOut,
     OrgContentSettingsUpdate,
+    OrgReviewSettingsOut,
+    OrgReviewSettingsUpdate,
     ProjectApprovalSettingsOut,
     ProjectApprovalSettingsUpdate,
     ProjectContentSettingsOut,
     ProjectContentSettingsUpdate,
+    ProjectReviewSettingsOut,
+    ProjectReviewSettingsUpdate,
 )
 from app.services.rbac import (
     require_org_module_enabled,
@@ -46,6 +50,7 @@ from app.services.rbac import (
 
 _PATH = "/approval-settings"
 _CONTENT_PATH = "/content-settings"
+_REVIEW_PATH = "/review-settings"
 _project_member = require_project_subcomponent_enabled(WORKFLOW_CAPTURE_MODULE_KEY, WORKFLOW_SUBCOMPONENT_KEY)
 _org_member = require_org_module_enabled(WORKFLOW_CAPTURE_MODULE_KEY)
 
@@ -81,6 +86,20 @@ def _org_content(db: Session, owner: RecordOwner) -> OrgContentSettingsOut:
     return OrgContentSettingsOut(content_rule=_rule(resolved.value), locked=resolved.locked)
 
 
+def _project_review(db: Session, owner: RecordOwner) -> ProjectReviewSettingsOut:
+    resolved = settings.resolve(db, owner, settings.REVIEW_GUARD)
+    return ProjectReviewSettingsOut(
+        review_guard=resolved.value == "true", source=resolved.source,
+        own_review_guard=None if resolved.own is None else resolved.own == "true",
+        organization_default=resolved.organization_value == "true", locked=resolved.locked,
+    )
+
+
+def _org_review(db: Session, owner: RecordOwner) -> OrgReviewSettingsOut:
+    resolved = settings.resolve(db, owner, settings.REVIEW_GUARD)
+    return OrgReviewSettingsOut(review_guard=resolved.value == "true", locked=resolved.locked)
+
+
 def add_project_settings_routes(router: APIRouter) -> None:
     """Adds the project's settings."""
 
@@ -102,6 +121,25 @@ def add_project_settings_routes(router: APIRouter) -> None:
         settings.set_project(db, project, settings.CONTENT_RULE, value, actor_id=current_user.id)
         db.commit()
         return _project_content(db, project_owner(db, project_id))
+
+    @router.get(_REVIEW_PATH, response_model=ProjectReviewSettingsOut)
+    def get_project_review_settings(
+        project_id: uuid.UUID, _: User = Depends(_project_member), db: Session = Depends(get_db),
+    ):
+        """Whether changes made during a review are guarded in the project, and where that comes from."""
+        return _project_review(db, project_owner(db, project_id))
+
+    @router.put(_REVIEW_PATH, response_model=ProjectReviewSettingsOut)
+    def update_project_review_settings(
+        project_id: uuid.UUID, payload: ProjectReviewSettingsUpdate, current_user: User = Depends(_project_member),
+        project: Project = Depends(require_project_manage), db: Session = Depends(get_db),
+    ):
+        """Sets the project's own choice, or clears it (null) so the project inherits; child projects with no choice of
+        their own follow it. 409 while the organisation's default is locked."""
+        value = None if payload.review_guard is None else str(payload.review_guard).lower()
+        settings.set_project(db, project, settings.REVIEW_GUARD, value, actor_id=current_user.id)
+        db.commit()
+        return _project_review(db, project_owner(db, project_id))
 
     @router.get(_PATH, response_model=ProjectApprovalSettingsOut)
     def get_project_approval_settings(
@@ -146,6 +184,28 @@ def add_organization_settings_routes(router: APIRouter) -> None:
         )
         db.commit()
         return _org_content(db, owner)
+
+    @router.get(_REVIEW_PATH, response_model=OrgReviewSettingsOut)
+    def get_org_review_settings(
+        organization_id: uuid.UUID, _: User = Depends(_org_member), db: Session = Depends(get_db),
+    ):
+        """Whether the organisation guards reviews by default and whether projects are bound by it."""
+        return _org_review(db, organization_owner(db, organization_id))
+
+    @router.put(_REVIEW_PATH, response_model=OrgReviewSettingsOut)
+    def update_org_review_settings(
+        organization_id: uuid.UUID, payload: OrgReviewSettingsUpdate, _: User = Depends(_org_member),
+        current_user: User = Depends(require_org_role(OrgRole.ORG_ADMIN)), db: Session = Depends(get_db),
+    ):
+        """Sets the organisation's review guard and its lock. Needs an organisation administrator."""
+        owner = organization_owner(db, organization_id)
+        assert owner.organization is not None
+        settings.set_organization(
+            db, owner.organization, settings.REVIEW_GUARD, str(payload.review_guard).lower(), locked=payload.locked,
+            actor_id=current_user.id,
+        )
+        db.commit()
+        return _org_review(db, owner)
 
     @router.get(_PATH, response_model=OrgApprovalSettingsOut)
     def get_org_approval_settings(

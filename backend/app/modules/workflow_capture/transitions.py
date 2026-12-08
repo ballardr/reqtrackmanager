@@ -6,19 +6,22 @@ Moving a workflow through its states, including the move a change to its content
 Responsibilities:
 - `transition`: one requested move, with its permission, approval and comment rules, its copy and its audit event.
 - `reopen_for_change`: what a change to the content does first: an active workflow becomes a draft revision whose last
-  active copy is still served, and a submission under review is withdrawn.
+  active copy is still served, and a workflow under review stays there with the change recorded against its editor.
 - `permitted_moves`: the moves a person is offered.
 
 Design decisions:
-- An edit is always accepted and moves the workflow back to Draft, so an approver can never approve content that has
-  changed since it was submitted: every move advances `row_version`, which the approval quotes.
+- An edit is always accepted. Under review it advances `row_version`, which an approval quotes, so an approval of a page
+  read before the change is refused and the approver reads the content again.
+- A project may guard its reviews (`settings.REVIEW_GUARD`, off by default): the workflow is then shown as changed since
+  submission, and whoever changed it during the review counts as its submitter for approval separation. The editors are
+  recorded whatever the setting, so turning the guard on covers a review already open.
 - Submitting and activating run the flow check, whatever the route to them, after the person's right to make the move.
 - A copy is kept at each requested move except the one that starts a revision, whose content is the activation copy.
 - Whether the creator may approve is the platform's approval separation setting; the person who submitted the workflow
   counts as a submitter beside its creator.
 - The person returning a submission they did not make gives a comment, so the author learns why.
 
-Dependencies: `lifecycles`, `approval`, `validation`, `versions`; core `services.lifecycles`, `approval_separation`, `audit`.
+Dependencies: `lifecycles`, `approval`, `settings`, `validation`, `versions`; core `services.lifecycles`, `approval_separation`, `audit`.
 """
 
 from __future__ import annotations
@@ -31,7 +34,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.user import User
-from app.modules.workflow_capture import approval, lifecycles, validation, versions
+from app.modules.workflow_capture import approval, lifecycles, settings, validation, versions
 from app.modules.workflow_capture._shared import RecordOwner, may_author, require_author
 from app.modules.workflow_capture.constants import COMMENT_MAX, WORKFLOW_ARTEFACT_TYPE, WORKFLOW_MANAGE_PERMISSION
 from app.modules.workflow_capture.enums import VersionEvent, WorkflowStatus
@@ -70,8 +73,9 @@ def _locked(db: Session, owner: RecordOwner, workflow_id: uuid.UUID, row_version
 
 
 def _moved(workflow: Workflow, state: str) -> None:
-    """Puts the workflow in `state` and advances its version."""
+    """Puts the workflow in `state`, forgets who changed it during a review and advances its version."""
     workflow.status = state
+    workflow.review_editor_ids = []
     workflow.row_version += 1
     workflow.updated_at = datetime.now(UTC)
 
@@ -79,8 +83,8 @@ def _moved(workflow: Workflow, state: str) -> None:
 def reopen_for_change(db: Session, owner: RecordOwner, actor: User, workflow: Workflow) -> None:
     """Call before changing a workflow's content, with the workflow row locked. The caller commits.
 
-    An active workflow becomes a draft and keeps serving its active copy; one in review returns to draft; a draft or an
-    archived workflow is unchanged.
+    An active workflow becomes a draft and keeps serving its active copy. One in review stays in review: its version
+    advances and the actor is recorded as having changed it. A draft or an archived workflow is unchanged.
     """
     if workflow.status == _ACTIVE:
         version = versions.activation_version(db, workflow, actor.id)
@@ -88,8 +92,17 @@ def reopen_for_change(db: Session, owner: RecordOwner, actor: User, workflow: Wo
         _moved(workflow, _DRAFT)
         _audit(db, owner, workflow, "reopened", actor, version_no=version.version_no)
     elif workflow.status == _IN_REVIEW:
-        _moved(workflow, _DRAFT)
-        _audit(db, owner, workflow, "returned_to_draft", actor, reason="edited")
+        editor = str(actor.id)
+        if editor not in workflow.review_editor_ids:
+            workflow.review_editor_ids = [*workflow.review_editor_ids, editor]
+            _audit(db, owner, workflow, "changed_in_review", actor)
+        workflow.row_version += 1
+        workflow.updated_at = datetime.now(UTC)
+
+
+def review_guarded(db: Session, owner: RecordOwner) -> bool:
+    """Whether changes made during a review are guarded for the owner's workflows."""
+    return settings.resolve(db, owner, settings.REVIEW_GUARD).value == "true"
 
 
 def submitter_of(db: Session, workflow: Workflow) -> uuid.UUID | None:
@@ -150,7 +163,9 @@ def transition(
         approval.require_approver(db, actor, owner)
         enforce_record_approval(
             db, user=actor, artefact_type=WORKFLOW_ARTEFACT_TYPE, record=workflow, comment=comment or None,
-            submitter=actor.id == submitter,
+            submitter=actor.id == submitter or (
+                str(actor.id) in workflow.review_editor_ids and review_guarded(db, owner)
+            ),
         )
     elif current == _IN_REVIEW and target == _DRAFT:
         if not approval.may_approve(db, actor, owner):

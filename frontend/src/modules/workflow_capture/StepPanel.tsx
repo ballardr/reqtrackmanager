@@ -1,7 +1,7 @@
 /**
  * Module: modules/workflow_capture/StepPanel
  *
- * One step beside its workflow's page: its type, lane and description, and in a project its tags, places, links and
+ * One step beside its workflow's page: its type, lane, stage and description, and in a project its tags, places, links and
  * comments. A step has no page of its own, so this is where its address leads.
  *
  * Design decisions:
@@ -67,6 +67,11 @@ export function StepPanel({
           <RecordFieldGroup label="Lane" help={WORKFLOW_HELP.stepLane}>
             <span style={{ overflowWrap: "anywhere" }}>{step.lane_name ?? "No lane"}</span>
           </RecordFieldGroup>
+          {step.step_type === "blueprint_step" && (
+            <RecordFieldGroup label="Stage" help={WORKFLOW_HELP.blueprintStepStage}>
+              <span style={{ overflowWrap: "anywhere" }}>{step.stage_name ?? "No stage"}</span>
+            </RecordFieldGroup>
+          )}
         </div>
         {step.description ? <MarkdownView text={step.description} /> : <p className="text-muted" style={{ margin: 0 }}>No description.</p>}
         {projectId && <ArtefactLinksPanel compact projectId={projectId} artefactType="workflow_step" artefactId={step.id} />}

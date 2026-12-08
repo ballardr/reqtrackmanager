@@ -11,13 +11,10 @@
  *   an error boundary event on it.
  * - Escape in a field returns the focus to the selected item on the canvas.
  *
- * External dependencies: `DetailCard`, `TextField`, `LabeledSelect`.
+ * External dependencies: `DetailCard`, `CommitField`, `LabeledSelect`.
  */
-import { useState } from "react";
-
 import type { GraphCanvasSelection } from "../../components/GraphCanvas";
 import { DetailCard } from "../../components/DetailCard";
-import { TextField } from "../../components/FormFields";
 import { LabeledSelect } from "../../components/LabeledSelect";
 import { returnFocusToCanvas } from "../../utils/canvasFocus";
 import {
@@ -25,27 +22,9 @@ import {
 } from "./bpmnModel";
 import { lanesIn } from "./bpmnPools";
 import { containerTitle } from "./bpmnShapes";
+import { CommitField } from "./CommitFields";
 import { WORKFLOW_HELP } from "./help";
-import { LANE_KIND_LABEL, NAME_MAX, STEP_TYPE_LABEL, type Step } from "./types";
-
-/** A one-line field that reports its value once, on leaving it or pressing Enter. Remounted for each subject. */
-function CommitField({
-  label, value, onCommit, help, required = false,
-}: { label: string; value: string; onCommit: (value: string) => void; help: string; required?: boolean }) {
-  const [draft, setDraft] = useState(value);
-  const commit = () => {
-    const next = draft.trim();
-    // A required name that has been emptied returns to what it was.
-    if (required && !next) setDraft(value);
-    else if (next !== value) onCommit(next);
-  };
-  return (
-    <TextField
-      help={help} label={label} value={draft} onChange={setDraft} required={required}
-      inputProps={{ maxLength: NAME_MAX, onBlur: commit, onKeyDown: (e) => { if (e.key === "Enter") commit(); } }}
-    />
-  );
-}
+import { LANE_KIND_LABEL, STEP_TYPE_LABEL, type Step } from "./types";
 
 export interface SelectionActions {
   onSelect: (selection: GraphCanvasSelection | null) => void;
@@ -150,7 +129,7 @@ export function BpmnSelectionPanel({
           {step && <p className="text-muted" style={{ margin: 0 }}>Step {codeOf(step.unique_code)}</p>}
           {editable ? (
             <>
-              <CommitField key={`name:${node.id}:${node.name}`} label="Name" value={node.name} onCommit={(name) => onRename(node.id, name)} help={WORKFLOW_HELP.bpmnName} />
+              <CommitField key={`name:${node.id}`} label="Name" value={node.name} onCommit={(name) => onRename(node.id, name)} help={WORKFLOW_HELP.bpmnName} />
               <LabeledSelect
                 label="Type" help={WORKFLOW_HELP.stepType} placeholder={null} value={node.type}
                 onChange={(type) => onRetype(node.id, type as BpmnStepType)}
@@ -172,7 +151,7 @@ export function BpmnSelectionPanel({
       )}
       {container && (editable ? (
         <CommitField
-          key={`container:${container.id}:${container.name}`} label="Name" required value={container.name}
+          key={`container:${container.id}`} label="Name" required value={container.name}
           onCommit={(name) => onRename(container.id, name)} help={WORKFLOW_HELP.bpmnContainerName}
         />
       ) : (
@@ -195,7 +174,7 @@ export function BpmnSelectionPanel({
         <>
           <p style={{ margin: 0, overflowWrap: "anywhere" }}>{edgeTitle(model, edge)}</p>
           {editable && edge.kind !== "association" && (
-            <CommitField key={`label:${edge.id}:${edge.label}`} label="Label" value={edge.label} onCommit={(label) => onLabel(edge.id, label)} help={WORKFLOW_HELP.flowLabel} />
+            <CommitField key={`label:${edge.id}`} label="Label" value={edge.label} onCommit={(label) => onLabel(edge.id, label)} help={WORKFLOW_HELP.flowLabel} />
           )}
         </>
       )}

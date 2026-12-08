@@ -7,7 +7,8 @@ The module's tables:
 - `WorkflowDiagram` — one of a workflow's views of itself: a written outline, a BPMN diagram or a service blueprint.
 - `WorkflowStep` — an activity, event, gateway or note of a diagram (`STP-nnn`): a record in its own right, so it can be
   linked, tagged, placed, commented on and searched.
-- `WorkflowLane` — a pool or lane of a diagram.
+- `WorkflowLane` — a pool or lane of a diagram; on a service blueprint, a row.
+- `WorkflowStage` — a column of a service blueprint.
 - `WorkflowFlow` — a directed connection between two steps of one diagram.
 - `WorkflowFile` — a file attached to a workflow.
 - `WorkflowVersion` — an immutable copy of a workflow with its diagrams, taken at each lifecycle move or on request.
@@ -20,6 +21,8 @@ Design decisions:
 - A BPMN diagram's `diagram_xml` is its drawing, and its steps and flows are a projection of it, matched by
   `diagram_element_id` (`bpmn_save`, `bpmn_write`). A step with no element id is not on the drawing. The document is
   loaded only where it is used.
+- A service blueprint is a grid: a step sits where its lane (the row) and its stage (the column) cross. A blueprint lane
+  belongs to one of five areas, which fix where the three lines of the blueprint are drawn.
 - `row_version` is an optimistic counter a save quotes; changing what a diagram holds advances the diagram's.
 - `active_version_id` is set only while an active workflow is being revised: it names the version still served.
 - A step is soft-deleted, so whatever deletes the step named by `default_failure_step_id` clears that column too.
@@ -72,6 +75,7 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
         active_version_id: While an active workflow is being revised, the version still served; otherwise `None`.
         owner_type / owner_id: Optional principal (a user or a group) accountable for the workflow.
         row_version: Optimistic counter, starting at 1.
+        review_editor_ids: Ids of the users who changed the workflow during the review it is in.
         creator_id: Who created the record.
     """
 
@@ -118,6 +122,7 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
     owner_type: Mapped[str | None] = principal_type_column(nullable=True)
     owner_id: Mapped[uuid.UUID | None] = principal_id_column(nullable=True)
     row_version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    review_editor_ids: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
     creator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
 
 
@@ -155,6 +160,7 @@ class WorkflowLane(UUIDPKMixin, TimestampMixin, Base):
         diagram_id: The diagram.
         name: Display name.
         kind: A `LaneKind` value.
+        area: On a service blueprint, the `BlueprintArea` the row belongs to; otherwise `None`.
         position: Order among the diagram's lanes.
         diagram_element_id: Its pool or lane in the diagram's BPMN document, or `None` on a diagram that has none.
     """
@@ -166,8 +172,27 @@ class WorkflowLane(UUIDPKMixin, TimestampMixin, Base):
     )
     name: Mapped[str] = mapped_column(String(NAME_MAX))
     kind: Mapped[str] = mapped_column(String(16), default="lane", server_default="lane")
+    area: Mapped[str | None] = mapped_column(String(32), nullable=True)
     position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     diagram_element_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
+
+class WorkflowStage(UUIDPKMixin, TimestampMixin, Base):
+    """A column of a service blueprint: one stage of what happens, in order.
+
+    Attributes:
+        diagram_id: The service blueprint.
+        name: Display name.
+        position: Order among the diagram's stages.
+    """
+
+    __tablename__ = "workflow_stages"
+
+    diagram_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workflow_diagrams.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(NAME_MAX))
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
 class WorkflowStep(UUIDPKMixin, TimestampMixin, Base):
@@ -181,9 +206,11 @@ class WorkflowStep(UUIDPKMixin, TimestampMixin, Base):
         step_type: A `StepType` value.
         position: Order in the diagram's outline.
         lane_id: The lane it sits in, or `None`.
+        stage_id: On a service blueprint, the stage (column) it sits in, or `None`.
         diagram_element_id: Its element in the diagram's BPMN document, or `None` when it is not on a drawing.
         removed_at: When it was deleted (UTC), or `None` while it is part of the diagram.
         row_version: Optimistic counter, starting at 1.
+        review_editor_ids: Ids of the users who changed the workflow during the review it is in.
         creator_id: Who created the record.
     """
 
@@ -210,6 +237,9 @@ class WorkflowStep(UUIDPKMixin, TimestampMixin, Base):
     position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     lane_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("workflow_lanes.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    stage_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workflow_stages.id", ondelete="SET NULL"), nullable=True, index=True
     )
     diagram_element_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

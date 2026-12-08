@@ -2,7 +2,7 @@
 Module: modules.workflow_capture.configuration
 
 The Workflow Capture settings a project reads through `GET /projects/{id}/configuration`: whether its workflows need
-approval, and what diagrams a workflow needs before it may be activated.
+approval, what diagrams a workflow needs before it may be activated and whether changes during a review are guarded.
 
 Dependencies: `approval`, `settings`, `validation`, `modules.seams`.
 """
@@ -32,6 +32,12 @@ def _flow_check(scope: ConfigurationScope) -> dict[str, Any]:
     }
 
 
+def _review_guard(scope: ConfigurationScope) -> dict[str, Any]:
+    """Whether a change made during a review is guarded, and where that comes from."""
+    found = settings.resolve(scope.db, RecordOwner.of_project(scope.project), settings.REVIEW_GUARD)
+    return {"review_guard": found.value == "true", "source": found.source}
+
+
 CONFIGURATION_SECTIONS: tuple[ConfigurationSection, ...] = (
     ConfigurationSection(
         key="flow_check", name="Workflow flow check",
@@ -42,5 +48,10 @@ CONFIGURATION_SECTIONS: tuple[ConfigurationSection, ...] = (
         key="approval", name="Workflow approval",
         description="Whether a workflow needs approval before it becomes active.",
         access="view", read=_approval, sub_component=WORKFLOW_SUBCOMPONENT_KEY,
+    ),
+    ConfigurationSection(
+        key="review_guard", name="Workflow review guard",
+        description="Whether a change made during a review is flagged and stops its editor approving it.",
+        access="view", read=_review_guard, sub_component=WORKFLOW_SUBCOMPONENT_KEY,
     ),
 )

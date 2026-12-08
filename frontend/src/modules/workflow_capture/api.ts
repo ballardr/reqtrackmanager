@@ -10,9 +10,10 @@ import { appendScopeParam, type ScopeListFilters } from "../../api/projectScope"
 import { appendTagParams, type TagListFilters } from "../../api/tags";
 import type { FileAsset } from "../../api/types";
 import type {
-  Capabilities, ContentRule, Diagram, DiagramFileFormat, DiagramKind, Drawing, DrawingConvert, DrawingSave,
+  Blueprint, BlueprintSave, Capabilities, ContentRule, Diagram, DiagramFileFormat, DiagramKind, Drawing, DrawingConvert, DrawingSave,
   Flow, FlowCheck, FlowValues, Lane, LaneValues, OrgApprovalSettings, OrgContentSettings, Perspective,
-  ProjectApprovalSettings, ProjectContentSettings, RevisionView, Step, StepValues, Workflow, WorkflowDetail,
+  OrgReviewSettings, ProjectApprovalSettings, ProjectContentSettings, ProjectReviewSettings, RevisionView, Stage, Step,
+  StepValues, Workflow, WorkflowDetail,
   WorkflowStatus, WorkflowValues, WorkflowVersion, WorkflowVersionDetail,
 } from "./types";
 
@@ -67,6 +68,24 @@ export const workflowApi = {
   },
   saveDrawing(scope: WorkflowScope, workflowId: string, diagramId: string, values: DrawingSave) {
     return api.put<Drawing>(`${diagramPath(scope, workflowId, diagramId)}/bpmn`, values);
+  },
+  blueprint(scope: WorkflowScope, workflowId: string, diagramId: string, view?: RevisionView) {
+    return api.get<Blueprint>(`${diagramPath(scope, workflowId, diagramId)}/blueprint${view ? `?view=${view}` : ""}`);
+  },
+  saveBlueprint(scope: WorkflowScope, workflowId: string, diagramId: string, values: BlueprintSave) {
+    return api.put<Blueprint>(`${diagramPath(scope, workflowId, diagramId)}/blueprint`, values);
+  },
+  addStage(scope: WorkflowScope, workflowId: string, diagramId: string, name: string) {
+    return api.post<Stage>(`${diagramPath(scope, workflowId, diagramId)}/stages`, { name });
+  },
+  updateStage(
+    scope: WorkflowScope, workflowId: string, diagramId: string, stageId: string,
+    changes: { name?: string; position?: number },
+  ) {
+    return api.put<Stage>(`${diagramPath(scope, workflowId, diagramId)}/stages/${stageId}`, changes);
+  },
+  removeStage(scope: WorkflowScope, workflowId: string, diagramId: string, stageId: string) {
+    return api.delete<void>(`${diagramPath(scope, workflowId, diagramId)}/stages/${stageId}`);
   },
   importDiagram(scope: WorkflowScope, workflowId: string, name: string, xml: string) {
     return api.post<Drawing>(`${base(scope)}/workflows/${workflowId}/diagrams/import`, { name, xml });
@@ -202,3 +221,22 @@ export const workflowContentSettingsApi = {
 };
 
 export type WorkflowContentSettingsApi = typeof workflowContentSettingsApi;
+
+export const workflowReviewSettingsApi = {
+  project(projectId: string) {
+    return api.get<ProjectReviewSettings>(`${base({ kind: "project", projectId })}/review-settings`);
+  },
+  setProject(projectId: string, reviewGuard: boolean | null) {
+    return api.put<ProjectReviewSettings>(`${base({ kind: "project", projectId })}/review-settings`, {
+      review_guard: reviewGuard,
+    });
+  },
+  organization(organizationId: string) {
+    return api.get<OrgReviewSettings>(`${base({ kind: "org", organizationId })}/review-settings`);
+  },
+  setOrganization(organizationId: string, settings: OrgReviewSettings) {
+    return api.put<OrgReviewSettings>(`${base({ kind: "org", organizationId })}/review-settings`, settings);
+  },
+};
+
+export type WorkflowReviewSettingsApi = typeof workflowReviewSettingsApi;

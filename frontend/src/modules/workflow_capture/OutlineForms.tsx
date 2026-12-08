@@ -2,7 +2,8 @@
  * Module: modules/workflow_capture/OutlineForms
  *
  * The short dialogs of a diagram's outline: a diagram (name, kind when it is created, and whether it is primary), a lane
- * (name and kind) and a connection (its two steps, kind and label). Each creates, or edits when `initial` is passed, with the same fields.
+ * (name, and its kind or, on a service blueprint, its area), a stage of a service blueprint (name) and a connection (its
+ * two steps, kind and label). Each creates, or edits when `initial` is passed, with the same fields.
  */
 import { useState } from "react";
 
@@ -12,11 +13,12 @@ import { FormGrid, FormGridFull } from "../../components/FormGrid";
 import { LabeledSelect } from "../../components/LabeledSelect";
 import { Modal } from "../../components/Modal";
 import { labelOptions } from "../../utils/labelOptions";
+import { BLUEPRINT_FLOW_KINDS } from "./blueprintModel";
 import { useWorkflowCode } from "./useWorkflowCode";
 import { WORKFLOW_HELP } from "./help";
 import {
-  DIAGRAM_KIND_LABEL, FLOW_KIND_LABEL, LANE_KIND_LABEL, NAME_MAX, type Diagram, type DiagramKind, type Flow, type FlowKind,
-  type FlowValues, type Lane, type LaneKind, type LaneValues,
+  BLUEPRINT_AREA_LABEL, DIAGRAM_KIND_LABEL, FLOW_KIND_LABEL, LANE_KIND_LABEL, NAME_MAX, type BlueprintArea, type Diagram,
+  type DiagramKind, type Flow, type FlowKind, type FlowValues, type Lane, type LaneKind, type LaneValues, type Stage,
 } from "./types";
 
 /**
@@ -43,8 +45,8 @@ export function DiagramFormModal({
         {!initial && (
           <LabeledSelect
             label="Kind" help={WORKFLOW_HELP.diagramKind} placeholder={null} value={kind}
-            onChange={(value) => setKind(value === "bpmn" ? "bpmn" : "written")}
-            options={(["written", "bpmn"] as const).map((value) => ({ value, label: DIAGRAM_KIND_LABEL[value] }))}
+            onChange={(value) => setKind(value as DiagramKind)}
+            options={labelOptions(DIAGRAM_KIND_LABEL)}
           />
         )}
         <CheckboxField
@@ -57,16 +59,23 @@ export function DiagramFormModal({
   );
 }
 
-/** @param initial The lane being edited; omit to create. */
+/**
+ * @param initial The lane being edited; omit to create.
+ * @param blueprint The lane belongs to a service blueprint, so it has an area and is never a pool.
+ */
 export function LaneFormModal({
-  initial, error, onCancel, onSave,
+  initial, blueprint = false, error, onCancel, onSave,
 }: {
   initial?: Lane;
+  blueprint?: boolean;
   error?: string | null;
   onCancel: () => void;
   onSave: (values: LaneValues) => void;
 }) {
-  const [values, setValues] = useState<LaneValues>({ name: initial?.name ?? "", kind: initial?.kind ?? "lane" });
+  const [values, setValues] = useState<LaneValues>({
+    name: initial?.name ?? "", kind: initial?.kind ?? "lane",
+    ...(blueprint ? { area: initial?.area ?? "customer_actions" } : {}),
+  });
   return (
     <Modal title={initial ? "Edit lane" : "New lane"} onClose={onCancel}>
       <div className="stack">
@@ -74,11 +83,38 @@ export function LaneFormModal({
           helpNotNeeded required label="Name" ariaLabel="Lane name" value={values.name}
           onChange={(name) => setValues({ ...values, name })} inputProps={{ maxLength: NAME_MAX }}
         />
-        <LabeledSelect
-          label="Kind" help={WORKFLOW_HELP.laneKind} placeholder={null} value={values.kind}
-          onChange={(kind) => setValues({ ...values, kind: kind as LaneKind })} options={labelOptions(LANE_KIND_LABEL)}
-        />
+        {blueprint ? (
+          <LabeledSelect
+            label="Area" help={WORKFLOW_HELP.blueprintArea} placeholder={null} value={values.area ?? "customer_actions"}
+            onChange={(area) => setValues({ ...values, area: area as BlueprintArea })} options={labelOptions(BLUEPRINT_AREA_LABEL)}
+          />
+        ) : (
+          <LabeledSelect
+            label="Kind" help={WORKFLOW_HELP.laneKind} placeholder={null} value={values.kind}
+            onChange={(kind) => setValues({ ...values, kind: kind as LaneKind })} options={labelOptions(LANE_KIND_LABEL)}
+          />
+        )}
         <FormActions error={error} onCancel={onCancel} saveDisabled={values.name.trim() === ""} onSave={() => onSave(values)} />
+      </div>
+    </Modal>
+  );
+}
+
+/** @param initial The stage being renamed; omit to create. */
+export function StageFormModal({
+  initial, error, onCancel, onSave,
+}: {
+  initial?: Stage;
+  error?: string | null;
+  onCancel: () => void;
+  onSave: (name: string) => void;
+}) {
+  const [name, setName] = useState(initial?.name ?? "");
+  return (
+    <Modal title={initial ? "Edit stage" : "New stage"} onClose={onCancel}>
+      <div className="stack">
+        <TextField helpNotNeeded required label="Name" ariaLabel="Stage name" value={name} onChange={setName} inputProps={{ maxLength: NAME_MAX }} />
+        <FormActions error={error} onCancel={onCancel} saveDisabled={name.trim() === ""} onSave={() => onSave(name)} />
       </div>
     </Modal>
   );
@@ -108,7 +144,9 @@ export function FlowFormModal({
   // A BPMN connection joins what is on the drawing, with the kinds the notation has here.
   const steps = diagram.steps.filter((s) => !drawn || s.diagram_element_id)
     .map((s) => ({ value: s.id, label: `${code(s.unique_code)} ${s.name}` }));
-  const kinds = labelOptions(FLOW_KIND_LABEL).filter((o) => !drawn || o.value !== "message");
+  const kinds = labelOptions(FLOW_KIND_LABEL).filter((o) => (
+    diagram.kind === "service_blueprint" ? BLUEPRINT_FLOW_KINDS.includes(o.value as FlowKind) : !drawn || o.value !== "message"
+  ));
   return (
     <Modal title={initial ? "Edit connection" : "New connection"} onClose={onCancel}>
       <div className="stack">

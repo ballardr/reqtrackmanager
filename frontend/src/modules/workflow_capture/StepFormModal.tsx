@@ -1,7 +1,7 @@
 /**
  * Module: modules/workflow_capture/StepFormModal
  *
- * The create and edit dialog of a step: name, type, lane and description, and when creating in a project also the
+ * The create and edit dialog of a step: name, type, lane, on a service blueprint stage, and description, and when creating in a project also the
  * quick-link and tag fields. Edit when `initial` is passed.
  *
  * Design decisions:
@@ -46,6 +46,7 @@ export function StepFormModal({
   const [values, setValues] = useState<StepValues>(() => ({
     name: initial?.name ?? "", description: initial?.description ?? "",
     step_type: initial?.step_type ?? types[0], lane_id: initial?.lane_id ?? null,
+    ...(diagram.kind === "service_blueprint" ? { stage_id: initial?.stage_id ?? null } : {}),
   }));
   const [quickLinks, setQuickLinks] = useState<CollectedLink[]>([]);
   const [tags, setTags] = useState<string[]>([]);
@@ -74,6 +75,13 @@ export function StepFormModal({
               label="Lane" help={WORKFLOW_HELP.stepLane} placeholder="No lane" value={values.lane_id ?? ""}
               onChange={(value) => set("lane_id", value || null)}
               options={diagram.lanes.map((lane) => ({ value: lane.id, label: lane.name }))}
+            />
+          )}
+          {diagram.kind === "service_blueprint" && (
+            <LabeledSelect
+              label="Stage" help={WORKFLOW_HELP.blueprintStepStage} placeholder="No stage" value={values.stage_id ?? ""}
+              onChange={(value) => set("stage_id", value || null)}
+              options={diagram.stages.map((stage) => ({ value: stage.id, label: stage.name }))}
             />
           )}
           <FormGridFull>

@@ -47,10 +47,17 @@ export const Editing: Story = {
 };
 
 export const InAServiceBlueprint: Story = {
-  args: { diagram: buildDiagram({ kind: "service_blueprint" }) },
-  play: async () => {
+  args: { diagram: buildDiagram({ kind: "service_blueprint", stages: [{ id: "stage-1", name: "Arrive", position: 0 }] }) },
+  play: async ({ args }) => {
     const form = await dialog("New step");
     await expect(form.getByRole("combobox", { name: "Type" })).toHaveValue("blueprint_step");
+    await userEvent.type(form.getByRole("textbox", { name: "Step name" }), "Walk in");
+    await userEvent.selectOptions(form.getByRole("combobox", { name: "Lane" }), "lane-1");
+    await userEvent.selectOptions(form.getByRole("combobox", { name: "Stage" }), "stage-1");
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    await expect(args.onSave).toHaveBeenCalledWith(
+      { name: "Walk in", description: "", step_type: "blueprint_step", lane_id: "lane-1", stage_id: "stage-1" }, [], [],
+    );
   },
 };
 

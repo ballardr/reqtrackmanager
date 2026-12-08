@@ -3382,13 +3382,61 @@ def _unusable_pictures_bpmn() -> str:
     )
 
 
+def _owners_view_blueprint(headers: dict, workflow_url: str) -> dict[str, str]:
+    """Adds a service blueprint of the inspection as the turbine's owner meets it: a step or more in each area across
+    three stages, joined by connections. Returns `{step name: step id}`."""
+    created = web.post(
+        f"{workflow_url}/diagrams", headers=headers, timeout=30,
+        json={"name": "The owner's view", "kind": "service_blueprint"},
+    )
+    created.raise_for_status()
+    diagram = created.json()
+    url = f"{workflow_url}/diagrams/{diagram['id']}/blueprint"
+    lanes = {lane["area"]: lane for lane in diagram["lanes"]}
+    first_stage = diagram["stages"][0]["id"]
+    stage_refs = {"Book": first_stage, "Inspect": "new:inspect", "Report": "new:report"}
+    placed = (
+        ("Booking confirmation", "physical_evidence", "Book"), ("Book an inspection", "customer_actions", "Book"),
+        ("Confirm the date", "frontstage_actions", "Book"), ("Stop the turbine", "customer_actions", "Inspect"),
+        ("Fly the blades", "frontstage_actions", "Inspect"), ("Check the airspace", "backstage_actions", "Inspect"),
+        ("Wait for the report", "customer_actions", "Report"), ("Read the report", "customer_actions", "Report"),
+        ("Review and write up", "backstage_actions", "Report"), ("Store the pictures", "support_processes", "Report"),
+    )
+    refs = {name: f"new:step-{number}" for number, (name, _, _) in enumerate(placed)}
+    joined = (
+        ("Book an inspection", "Confirm the date", "message"), ("Stop the turbine", "Fly the blades", "sequence"),
+        ("Fly the blades", "Review and write up", "sequence"), ("Review and write up", "Read the report", "message"),
+        ("Review and write up", "Store the pictures", "association"),
+    )
+    saved = web.put(
+        url, headers=headers, timeout=30,
+        json={
+            "row_version": diagram["row_version"],
+            "lanes": [{"ref": lane["id"], "name": lane["name"], "area": lane["area"]} for lane in diagram["lanes"]],
+            "stages": [{"ref": ref, "name": name} for name, ref in stage_refs.items()],
+            "steps": [
+                {"ref": refs[name], "name": name, "lane_ref": lanes[area]["id"], "stage_ref": stage_refs[stage]}
+                for name, area, stage in placed
+            ],
+            "flows": [
+                {"ref": f"new:flow-{number}", "source_ref": refs[source], "target_ref": refs[target], "flow_kind": kind}
+                for number, (source, target, kind) in enumerate(joined)
+            ],
+        },
+    )
+    saved.raise_for_status()
+    return {step["name"]: step["id"] for step in saved.json()["diagram"]["steps"]}
+
+
 def seed_workflows(headers: dict, org_id: str, project_id: str, pain_point_id: str, requirement_id: str) -> dict[str, int]:
     """Seeds Workflow Capture: a current Falcon-3 inspection workflow written as a lane and step outline with a second,
-    BPMN diagram of a pool and two lanes, a proposed workflow derived from it, an organisation workflow, and links from a step to a Pain Point
-    and a requirement, with a step description, a labelled failure connection, an attachment and a comment. The current
+    BPMN diagram of a pool and two lanes and a third, service blueprint diagram marked by the Pain Point and a tag; a
+    proposed workflow derived from it; an organisation workflow; and links from a step to a Pain Point and a
+    requirement, with a step description, a labelled failure connection, an attachment and a comment. The current
     workflow has a default failure mode handled by one of its steps and is active with a revision pending; the
-    organisation's is active; the proposed one stays a draft whose flow check finds failure paths missing. Returns
-    the number of project workflows, organisation workflows and project steps."""
+    organisation's is active; the proposed one stays a draft whose flow check finds failure paths missing. The project
+    guards changes made during a review. Returns the number of project workflows, organisation workflows and project
+    steps."""
     enable_module(headers, org_id, "workflow_capture")
     base = f"{BASE}/projects/{project_id}/modules/workflow_capture"
     org_base = f"{BASE}/orgs/{org_id}/modules/workflow_capture"
@@ -3429,6 +3477,7 @@ def seed_workflows(headers: dict, org_id: str, project_id: str, pain_point_id: s
         f"{base}/workflows/{current['id']}/diagrams/{drawing['id']}/bpmn", headers=headers, timeout=30,
         json={"row_version": drawing["row_version"], "xml": _unusable_pictures_bpmn()},
     ).raise_for_status()
+    blueprint_steps = _owners_view_blueprint(headers, f"{base}/workflows/{current['id']}")
     proposed = post(f"{base}/workflows", {
         "title": "Inspect a wind turbine with automatic upload",
         "purpose": "Give the analyst the pictures during the flight.", "perspective": "proposed",
@@ -3479,6 +3528,11 @@ def seed_workflows(headers: dict, org_id: str, project_id: str, pain_point_id: s
         other_type="workflow_step", other_id=copy_step["id"],
     )
     tag_record(headers, project_id, "workflow_step", copy_step["id"], ["Fail point"])
+    create_artefact_link(
+        headers, project_id, "pain_point", pain_point_id, link_type_id=link_types["Occurs at"],
+        other_type="workflow_step", other_id=blueprint_steps["Wait for the report"],
+    )
+    tag_record(headers, project_id, "workflow_step", blueprint_steps["Read the report"], ["Moment of truth"])
     post(f"{base}/steps/{copy_step['id']}/comments", {"body": "Cards are the usual cause of a late report."})
     uploaded = web.post(
         f"{base}/workflows/{current['id']}/files",
@@ -3501,13 +3555,14 @@ def seed_workflows(headers: dict, org_id: str, project_id: str, pain_point_id: s
 
     activate(org_base, shared["id"])
     activate(base, current["id"])
+    web.put(f"{base}/review-settings", headers=headers, timeout=30, json={"review_guard": True}).raise_for_status()
     planned = web.get(f"{base}/steps/{steps[1]['id']}", headers=headers, timeout=30)
     planned.raise_for_status()
     web.put(
         f"{base}/steps/{steps[1]['id']}", headers=headers, timeout=30,
         json={"row_version": planned.json()["row_version"], "name": "Plan the flight and check the weather"},
     ).raise_for_status()
-    return {"workflows": 2, "organization_workflows": 1, "steps": 18}
+    return {"workflows": 2, "organization_workflows": 1, "steps": 18 + len(blueprint_steps)}
 
 
 def seed_optional_examples(

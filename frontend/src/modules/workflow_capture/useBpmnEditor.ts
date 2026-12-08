@@ -5,47 +5,48 @@
  * saving it.
  *
  * Responsibilities:
- * - Load the diagram with its workflow and what the viewer may change.
+ * - Load the diagram with its workflow and what the viewer may change, restoring unsaved changes kept in this browser.
  * - Record each edit as an undo step, and say whether there is anything to save.
  * - Write the drawing into the document and store it, reporting a refusal as one of: steps that need a choice, a newer
  *   version on the server, or a message.
  *
  * Design decisions:
  * - Edits are held here and stored together, so a run of changes is one version of the diagram and can be undone first.
+ * - Changes made while a save is under way are kept and stored by the next one.
  * - The history is kept across a save: undoing and saving again restores a removed element and, with it, its step.
  * - The step each placed element stands for is sent only while that step is still off the stored drawing.
  *
- * External dependencies: the module's API, `bpmnXml`, `utils/editHistory`.
+ * External dependencies: the module's API, `bpmnXml`, `utils/editHistory`, `utils/editorDrafts`.
  */
 import { useCallback, useEffect, useState } from "react";
 
-import { ApiError } from "../../api/client";
+import { useAuth } from "../../context/AuthContext";
 import { toErrorMessage } from "../../context/ToastContext";
 import {
   commitStep, isDirtyBy, redoStep, startHistoryOf, undoStep, type History,
 } from "../../utils/editHistory";
+import { readEditorDraft, removeEditorDraft } from "../../utils/editorDrafts";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import { modelSignature, type BpmnModel } from "./bpmnModel";
 import { readDrawing, writeDrawing } from "./bpmnXml";
-import { stepsInUse } from "./stepsInUse";
+import {
+  diagramDraftKey, mayEditDiagram, NO_RIGHTS, saveRefusal, type DiagramEditor, type SaveOutcome,
+} from "./diagramEditor";
 import type { Capabilities, Drawing, RevisionView, WorkflowDetail } from "./types";
-
-const NO_RIGHTS: Capabilities = {
-  manage_workflows: false, manage_steps: false, approve_workflows: false, approval_required: false,
-};
-
-export type SaveOutcome =
-  | { kind: "saved" }
-  /** Steps with links or comments are no longer drawn; save again saying what happens to them. */
-  | { kind: "choose"; steps: string[] }
-  | { kind: "conflict" }
-  | { kind: "failed"; message: string };
 
 interface Loaded {
   drawing: Drawing;
   workflow: WorkflowDetail;
   capabilities: Capabilities;
+  /** The version a restored draft was made against, when the stored diagram has moved past it. */
+  staleVersion: number | null;
 }
+
+const isModel = (value: unknown): value is BpmnModel => {
+  const model = value as Partial<BpmnModel> | null;
+  return !!model && Array.isArray(model.nodes) && Array.isArray(model.edges) && Array.isArray(model.containers)
+    && Array.isArray(model.others) && typeof model.placed === "object";
+};
 
 /**
  * @param client The module's API.
@@ -55,6 +56,7 @@ interface Loaded {
 export function useBpmnEditor(
   client: WorkflowApi, scope: WorkflowScope, workflowId: string, diagramId: string, view?: RevisionView,
 ) {
+  const userId = useAuth().user?.id ?? "";
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [history, setHistory] = useState<History<BpmnModel> | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -71,15 +73,22 @@ export function useBpmnEditor(
       .then(async ([drawing, workflow, capabilities]) => {
         const model = await readDrawing(drawing.xml);
         if (!live) return;
-        setLoaded({ drawing, workflow, capabilities });
-        setHistory(startHistoryOf(model));
+        const draft = mayEditDiagram(scope, workflow, capabilities)
+          ? readEditorDraft(userId, diagramDraftKey(diagramId), isModel) : null;
+        const restored = draft && modelSignature(draft.value) !== modelSignature(model) ? draft : null;
+        const started = startHistoryOf(model);
+        setLoaded({
+          drawing, workflow, capabilities,
+          staleVersion: restored && restored.baseVersion !== drawing.diagram.row_version ? restored.baseVersion : null,
+        });
+        setHistory(restored ? commitStep(started, restored.value, modelSignature) : started);
         setLoadError(null);
       })
       .catch((err) => {
         if (live) setLoadError(toErrorMessage(err, "This diagram could not be found, or you do not have access to it."));
       });
     return () => { live = false; };
-  }, [client, scope, workflowId, diagramId, view, refresh]);
+  }, [client, scope, workflowId, diagramId, view, refresh, userId]);
 
   /** Applies a change to the drawing as one undo step; a change that alters nothing adds none. */
   const edit = useCallback((change: (model: BpmnModel) => BpmnModel) => {
@@ -87,8 +96,13 @@ export function useBpmnEditor(
   }, []);
   const undo = useCallback(() => setHistory((h) => (h ? undoStep(h) : h)), []);
   const redo = useCallback(() => setHistory((h) => (h ? redoStep(h) : h)), []);
-  /** Discards unsaved edits and reads the diagram again. */
-  const reload = useCallback(() => setRefresh((n) => n + 1), []);
+  const discard = useCallback(() => setHistory((h) => (h ? commitStep(h, h.saved, modelSignature) : h)), []);
+  const draftKey = loaded && mayEditDiagram(scope, loaded.workflow, loaded.capabilities) ? diagramDraftKey(diagramId) : null;
+  const reload = useCallback(() => {
+    removeEditorDraft(userId, diagramDraftKey(diagramId));
+    setHistory(null);
+    setRefresh((n) => n + 1);
+  }, [userId, diagramId]);
 
   const dirty = history !== null && isDirtyBy(history, modelSignature);
 
@@ -109,26 +123,32 @@ export function useBpmnEditor(
       });
       const next = await readDrawing(stored.xml);
       const workflow = await client.get(scope, workflowId, "draft");
-      setLoaded({ ...loaded, drawing: stored, workflow });
-      setHistory((h) => (h ? { ...h, present: next, saved: next } : h));
+      setLoaded({ ...loaded, drawing: stored, workflow, staleVersion: null });
+      setHistory((h) => {
+        if (!h) return h;
+        const unchanged = modelSignature(h.present) === modelSignature(model);
+        return { ...h, present: unchanged ? next : h.present, saved: next };
+      });
       return { kind: "saved" };
     } catch (err) {
-      const steps = stepsInUse(err);
-      if (steps) return { kind: "choose", steps };
-      if (err instanceof ApiError && err.status === 409) return { kind: "conflict" };
-      return { kind: "failed", message: toErrorMessage(err, "The diagram could not be saved.") };
+      return saveRefusal(err);
     } finally {
       setSaving(false);
     }
   }
 
+  const present = history?.present ?? null;
   return {
     drawing: loaded?.drawing ?? null,
     workflow: loaded?.workflow ?? null,
     capabilities: loaded?.capabilities ?? NO_RIGHTS,
-    model: history?.present ?? null,
+    model: present,
+    signature: present ? modelSignature(present) : "",
+    stale: loaded?.staleVersion != null,
+    baseVersion: loaded?.staleVersion ?? loaded?.drawing.diagram.row_version ?? 0,
+    draftKey: present ? draftKey : null,
     canUndo: (history?.past.length ?? 0) > 0,
     canRedo: (history?.future.length ?? 0) > 0,
-    dirty, loadError, saving, edit, undo, redo, save, reload,
-  };
+    dirty, loadError, saving, edit, undo, redo, discard, save, reload,
+  } satisfies DiagramEditor<BpmnModel> & Record<string, unknown>;
 }

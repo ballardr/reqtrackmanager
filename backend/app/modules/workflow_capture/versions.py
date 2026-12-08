@@ -4,12 +4,13 @@ Module: modules.workflow_capture.versions
 The immutable copies of a workflow: building one from the live rows, keeping it, and reading it back.
 
 Responsibilities:
-- `content_of`: a workflow's fields, diagrams (with their drawings), lanes, steps and connections as plain values.
+- `content_of`: a workflow's fields, diagrams (with their drawings), lanes, stages, steps and
+  connections as plain values.
 - `keep`: stores a copy with the next number; `activation_version`: the copy of the content now active.
 - `shape`: a copy as the API shapes the live workflow has, so a page draws either the same way.
 
 Design decisions:
-- A copy holds the ids of the diagrams, lanes and steps, so a restore can bring the same records back. Connections are
+- A copy holds the ids of the diagrams, lanes, stages and steps, so a restore can bring the same records back. Connections are
   not records and are held without ids. Owners, tags, links, comments and attachments are not content.
 - Values are ordered so that two copies of the same content compare equal.
 - The caller locks the workflow row before `keep`, which makes the numbering safe.
@@ -26,16 +27,17 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, undefer
 
-from app.modules.workflow_capture.enums import VersionEvent
+from app.modules.workflow_capture.enums import DiagramKind, VersionEvent
 from app.modules.workflow_capture.models import (
     Workflow,
     WorkflowDiagram,
     WorkflowFlow,
     WorkflowLane,
+    WorkflowStage,
     WorkflowStep,
     WorkflowVersion,
 )
-from app.modules.workflow_capture.schemas import DiagramOut, FlowOut, LaneOut, StepOut
+from app.modules.workflow_capture.schemas import DiagramOut, FlowOut, LaneOut, StageOut, StepOut
 
 
 def content_of(db: Session, workflow: Workflow) -> dict[str, Any]:
@@ -51,6 +53,11 @@ def content_of(db: Session, workflow: Workflow) -> dict[str, Any]:
         select(WorkflowLane).where(WorkflowLane.diagram_id.in_(ids))
         .order_by(WorkflowLane.position, WorkflowLane.created_at, WorkflowLane.id)
     )) if ids else []
+    blueprints = [d.id for d in diagrams if d.kind == DiagramKind.SERVICE_BLUEPRINT.value]
+    stages = list(db.scalars(
+        select(WorkflowStage).where(WorkflowStage.diagram_id.in_(blueprints))
+        .order_by(WorkflowStage.position, WorkflowStage.created_at, WorkflowStage.id)
+    )) if blueprints else []
     steps = list(db.scalars(
         select(WorkflowStep).where(WorkflowStep.diagram_id.in_(ids), WorkflowStep.removed_at.is_(None))
         .order_by(WorkflowStep.position, WorkflowStep.created_at, WorkflowStep.id)
@@ -72,16 +79,21 @@ def content_of(db: Session, workflow: Workflow) -> dict[str, Any]:
                 "diagram_xml": d.diagram_xml,
                 "lanes": [
                     {
-                        "id": str(lane.id), "name": lane.name, "kind": lane.kind, "position": lane.position,
-                        "element_id": lane.diagram_element_id,
+                        "id": str(lane.id), "name": lane.name, "kind": lane.kind, "area": lane.area,
+                        "position": lane.position, "element_id": lane.diagram_element_id,
                     }
                     for lane in lanes if lane.diagram_id == d.id
+                ],
+                "stages": [
+                    {"id": str(stage.id), "name": stage.name, "position": stage.position}
+                    for stage in stages if stage.diagram_id == d.id
                 ],
                 "steps": [
                     {
                         "id": str(s.id), "code": s.unique_code, "name": s.name, "description": s.description,
                         "step_type": s.step_type, "position": s.position,
-                        "lane_id": str(s.lane_id) if s.lane_id else None, "creator_id": str(s.creator_id),
+                        "lane_id": str(s.lane_id) if s.lane_id else None,
+                        "stage_id": str(s.stage_id) if s.stage_id else None, "creator_id": str(s.creator_id),
                         "created_at": s.created_at.isoformat(), "element_id": s.diagram_element_id,
                     }
                     for s in steps if s.diagram_id == d.id
@@ -151,23 +163,30 @@ def shape(workflow: Workflow, version: WorkflowVersion) -> list[DiagramOut]:
     diagrams = []
     for d in content["diagrams"]:
         lane_names = {lane["id"]: lane["name"] for lane in d["lanes"]}
+        stage_names = {stage["id"]: stage["name"] for stage in d["stages"]}
         diagram_id = uuid.UUID(d["id"])
         diagrams.append(DiagramOut(
             id=diagram_id, workflow_id=workflow.id, name=d["name"], kind=d["kind"], position=d["position"],
             is_primary=d["is_primary"], row_version=0,
             lanes=[
                 LaneOut(
-                    id=uuid.UUID(lane["id"]), name=lane["name"], kind=lane["kind"], position=lane["position"],
-                    diagram_element_id=lane["element_id"],
+                    id=uuid.UUID(lane["id"]), name=lane["name"], kind=lane["kind"], area=lane["area"],
+                    position=lane["position"], diagram_element_id=lane["element_id"],
                 )
                 for lane in d["lanes"]
+            ],
+            stages=[
+                StageOut(id=uuid.UUID(stage["id"]), name=stage["name"], position=stage["position"])
+                for stage in d["stages"]
             ],
             steps=[
                 StepOut(
                     id=uuid.UUID(s["id"]), project_id=workflow.project_id, organization_id=workflow.organization_id,
                     unique_code=s["code"] or "", name=s["name"], description=s["description"], step_type=s["step_type"],
                     position=s["position"], lane_id=uuid.UUID(s["lane_id"]) if s["lane_id"] else None,
-                    lane_name=lane_names.get(s["lane_id"]), diagram_id=diagram_id, diagram_name=d["name"],
+                    lane_name=lane_names.get(s["lane_id"]),
+                    stage_id=uuid.UUID(s["stage_id"]) if s["stage_id"] else None,
+                    stage_name=stage_names.get(s["stage_id"]), diagram_id=diagram_id, diagram_name=d["name"],
                     workflow_id=workflow.id, workflow_code=workflow.unique_code, workflow_title=content["title"],
                     row_version=0, created_at=datetime.fromisoformat(s["created_at"]), updated_at=version.created_at,
                     diagram_element_id=s["element_id"],

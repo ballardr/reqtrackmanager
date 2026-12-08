@@ -4,12 +4,13 @@ Module: modules.workflow_capture.export_versions
 Carries a workflow's kept versions in the project and organisation bundles.
 
 Responsibilities:
-- `export_versions`: each workflow's versions with their content in bundle terms, and which one is still served.
+- `export_versions`: each workflow's versions with their content in bundle terms.
 - `import_versions`: recreates them against the records the import has just written.
 - `reset_versions`: what a template, or an organisation that does not keep imported approval state, leaves of them.
 
 Design decisions:
-- A version names diagrams, lanes and steps by the same refs the live entries use, so an imported version refers to the
+- Which version was being served does not travel: an import serves none.
+- A version names diagrams, lanes, stages and steps by the same refs the live entries use, so an imported version refers to the
   imported records. One that no longer exists keeps a ref of its own and gets a new id on import; a deleted step has no
   code there, so restoring it numbers it afresh.
 - A person travels as an email address. A source workflow outside the bundle is not carried in a version.
@@ -37,13 +38,13 @@ from app.modules.workflow_capture.bpmn_write import CarriedFlow, CarriedLane, Ca
 from app.modules.workflow_capture.bpmn_xml import MAX_ID, TAG_BY_TYPE, link_problem
 from app.modules.workflow_capture.constants import COMMENT_MAX, NAME_MAX, TEXT_MAX
 from app.modules.workflow_capture.enums import (
+    BlueprintArea,
     DiagramKind,
     FlowKind,
     LaneKind,
     Perspective,
     StepType,
     VersionEvent,
-    WorkflowStatus,
 )
 from app.modules.workflow_capture.long_text import PICTURES
 from app.modules.workflow_capture.models import Workflow, WorkflowVersion
@@ -81,9 +82,9 @@ def bundle_document(entry: Mapping[str, Any]) -> str | None:
 
 def export_versions(
     db: Session, workflows: Sequence[Workflow], *, refs: Mapping[uuid.UUID, str], step_refs: Mapping[uuid.UUID, str],
-    lane_refs: Mapping[uuid.UUID, str],
+    lane_refs: Mapping[uuid.UUID, str], stage_refs: Mapping[uuid.UUID, str],
 ) -> dict[uuid.UUID, dict[str, Any]]:
-    """`{workflow id: {"versions": [...], "active_version_no": ...}}` in a fixed number of statements."""
+    """`{workflow id: {"versions": [...]}}` in a fixed number of statements."""
     ids = [w.id for w in workflows]
     kept = list(db.scalars(
         select(WorkflowVersion).where(WorkflowVersion.workflow_id.in_(ids))
@@ -104,22 +105,28 @@ def export_versions(
         for d in stored["diagrams"]:
             own_steps = {s["id"]: step_refs.get(uuid.UUID(s["id"])) or s["code"] or s["id"] for s in d["steps"]}
             own_lanes = {lane["id"]: lane_refs.get(uuid.UUID(lane["id"])) or lane["id"] for lane in d["lanes"]}
+            own_stages = {stage["id"]: stage_refs.get(uuid.UUID(stage["id"])) or stage["id"] for stage in d["stages"]}
             step_ref_of.update(own_steps)
             diagrams.append({
                 "ref": d["id"], "name": d["name"], "kind": d["kind"], "position": d["position"],
                 "is_primary": d["is_primary"], "diagram_xml": d["diagram_xml"],
                 "lanes": [
                     {
-                        "ref": own_lanes[lane["id"]], "name": lane["name"], "kind": lane["kind"],
+                        "ref": own_lanes[lane["id"]], "name": lane["name"], "kind": lane["kind"], "area": lane["area"],
                         "position": lane["position"], "element_id": lane["element_id"],
                     }
                     for lane in d["lanes"]
+                ],
+                "stages": [
+                    {"ref": own_stages[stage["id"]], "name": stage["name"], "position": stage["position"]}
+                    for stage in d["stages"]
                 ],
                 "steps": [
                     {
                         "ref": own_steps[s["id"]], "name": s["name"], "description": s["description"],
                         "step_type": s["step_type"], "position": s["position"],
                         "lane_ref": own_lanes.get(s["lane_id"]) if s["lane_id"] else None,
+                        "stage_ref": own_stages.get(s["stage_id"]) if s["stage_id"] else None,
                         "created_by_email": emails.get(s["creator_id"]), "created_at": s["created_at"],
                         "element_id": s["element_id"],
                     }
@@ -147,21 +154,19 @@ def export_versions(
     by_workflow: dict[uuid.UUID, list[WorkflowVersion]] = {}
     for version in kept:
         by_workflow.setdefault(version.workflow_id, []).append(version)
-    out: dict[uuid.UUID, dict[str, Any]] = {}
-    for workflow in workflows:
-        own = by_workflow.get(workflow.id, [])
-        out[workflow.id] = {
+    return {
+        workflow.id: {
             "versions": [
                 {
                     "version_no": v.version_no, "event": v.event, "comment": v.comment,
                     "created_by_email": emails.get(str(v.created_by)), "created_at": v.created_at.isoformat(),
                     "content": content(v),
                 }
-                for v in own
+                for v in by_workflow.get(workflow.id, [])
             ],
-            "active_version_no": next((v.version_no for v in own if v.id == workflow.active_version_id), None),
         }
-    return out
+        for workflow in workflows
+    }
 
 
 @dataclass
@@ -171,6 +176,7 @@ class ImportedRecords:
     workflows: dict[str, uuid.UUID] = field(default_factory=dict)
     diagrams: dict[str, uuid.UUID] = field(default_factory=dict)
     lanes: dict[str, uuid.UUID] = field(default_factory=dict)
+    stages: dict[str, uuid.UUID] = field(default_factory=dict)
     steps: dict[str, tuple[uuid.UUID, str]] = field(default_factory=dict)
 
 
@@ -191,7 +197,7 @@ def import_versions(
     db: Session, workflow: Workflow, entry: dict[str, Any], records: ImportedRecords, users: UserResolver, context: str,
     current_user: User,
 ) -> None:
-    """Recreates the versions of an imported workflow and points it at the one still served.
+    """Recreates the versions of an imported workflow, as history only.
 
     Call once the workflow's diagrams, steps and attachments are written.
     """
@@ -225,6 +231,11 @@ def import_versions(
             own_lanes = list(d.get("lanes") or [])
             lanes = {str(lane.get("ref")): resolved("lane", records.lanes, lane.get("ref")) for lane in own_lanes}
             lane_numbers = {str(lane.get("ref")): number for number, lane in enumerate(own_lanes)}
+            blueprint = kind == DiagramKind.SERVICE_BLUEPRINT.value
+            own_stages = list(d.get("stages") or []) if blueprint else []
+            stages = {
+                str(stage.get("ref")): resolved("stage", records.stages, stage.get("ref")) for stage in own_stages
+            }
             numbers_of: dict[str, int] = {}
             steps: list[dict[str, Any]] = []
             carried_steps: list[CarriedStep] = []
@@ -234,6 +245,7 @@ def import_versions(
                 step_id, code = live if live else (resolved("step", {}, ref), None)
                 numbers_of[ref] = len(steps)
                 lane_id = lanes.get(str(s.get("lane_ref")))
+                stage_id = stages.get(str(s.get("stage_ref")))
                 step_type = bundle_value(StepType, s.get("step_type"), StepType.TASK.value)
                 if drawn and step_type not in TAG_BY_TYPE:
                     step_type = StepType.TASK.value
@@ -242,6 +254,7 @@ def import_versions(
                     "id": str(step_id), "code": code, "name": step_name,
                     "description": _text(s.get("description")), "step_type": step_type,
                     "position": position, "lane_id": str(lane_id) if lane_id else None,
+                    "stage_id": str(stage_id) if stage_id else None,
                     "creator_id": person(s.get("created_by_email"), "step creator"),
                     "created_at": _time(s.get("created_at")).isoformat(), "element_id": None,
                 }
@@ -265,7 +278,10 @@ def import_versions(
             kept_lanes = [
                 {
                     "id": str(lanes[str(lane.get("ref"))]), "name": bundle_name(lane.get("name"), "Lane"),
-                    "kind": bundle_value(LaneKind, lane.get("kind"), LaneKind.LANE.value),
+                    "kind": LaneKind.LANE.value if blueprint
+                    else bundle_value(LaneKind, lane.get("kind"), LaneKind.LANE.value),
+                    "area": bundle_value(BlueprintArea, lane.get("area"), BlueprintArea.CUSTOMER_ACTIONS.value)
+                    if blueprint else None,
                     "position": bundle_position(lane.get("position")), "element_id": None,
                 }
                 for lane in own_lanes
@@ -282,7 +298,8 @@ def import_versions(
                     {
                         "id": kept_lanes[found.source]["id"] if found.source is not None
                         else str(uuid.uuid5(workflow.id, found.element_id)),
-                        "name": found.name, "kind": found.kind, "position": position, "element_id": found.element_id,
+                        "name": found.name, "kind": found.kind, "area": None, "position": position,
+                        "element_id": found.element_id,
                     }
                     for position, found in enumerate(carried.lanes)
                 ]
@@ -293,6 +310,13 @@ def import_versions(
                 "id": str(resolved("diagram", records.diagrams, d.get("ref"))), "name": name, "kind": kind,
                 "position": number - 1, "is_primary": is_primary, "diagram_xml": document,
                 "lanes": kept_lanes,
+                "stages": [
+                    {
+                        "id": str(stages[str(stage.get("ref"))]), "name": bundle_name(stage.get("name"), "Stage"),
+                        "position": bundle_position(stage.get("position")),
+                    }
+                    for stage in own_stages
+                ],
                 "steps": steps,
                 "flows": [
                     {
@@ -337,17 +361,11 @@ def import_versions(
         db.add(version)
         numbers[number] = version
     db.flush()
-    served = numbers.get(entry.get("active_version_no") or 0)
-    revisable = (WorkflowStatus.DRAFT.value, WorkflowStatus.IN_REVIEW.value)
-    if served is not None and workflow.status in revisable:
-        workflow.active_version_id = served.id
-        db.flush()
 
 
 def reset_versions(entry: dict[str, Any], *, keep_history: bool) -> None:
-    """Removes what a bundle entry says was approved: no version is served, and the history either goes (a template) or
-    no longer records an activation."""
-    entry["active_version_no"] = None
+    """Removes what a bundle entry's history says was approved: it either goes (a template) or no longer records an
+    activation."""
     if not keep_history:
         entry["versions"] = []
         return

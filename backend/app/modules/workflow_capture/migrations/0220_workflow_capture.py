@@ -1,4 +1,4 @@
-"""Workflow Capture: workflows, their diagrams, steps, lanes, flows, attachments, versions and settings
+"""Workflow Capture: workflows, their diagrams, steps, lanes, stages, flows, attachments, versions and settings
 
 Revision ID: 0220
 Revises: 0219
@@ -26,7 +26,7 @@ _OWNER_COLUMNS = (
 )
 _TABLES = (
     "workflow_settings", "workflow_versions", "workflow_files", "workflow_flows", "workflow_steps",
-    "workflow_lanes", "workflow_diagrams", "workflows",
+    "workflow_stages", "workflow_lanes", "workflow_diagrams", "workflows",
 )
 
 
@@ -49,6 +49,7 @@ def upgrade() -> None:
             owner_type VARCHAR(20),
             owner_id UUID,
             row_version INTEGER NOT NULL DEFAULT 1,
+            review_editor_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
             creator_id UUID NOT NULL REFERENCES users(id),
             CONSTRAINT uq_workflows_project_unique_code UNIQUE (project_id, unique_code),
             CONSTRAINT uq_workflows_org_unique_code UNIQUE (organization_id, unique_code),
@@ -84,8 +85,19 @@ def upgrade() -> None:
             diagram_id UUID NOT NULL REFERENCES workflow_diagrams(id) ON DELETE CASCADE,
             name VARCHAR(200) NOT NULL,
             kind VARCHAR(16) NOT NULL DEFAULT 'lane',
+            area VARCHAR(32),
             position INTEGER NOT NULL DEFAULT 0,
             diagram_element_id VARCHAR(255)
+        )
+        """
+    )
+    op.execute(
+        f"""
+        CREATE TABLE IF NOT EXISTS workflow_stages (
+            {_BASE},
+            diagram_id UUID NOT NULL REFERENCES workflow_diagrams(id) ON DELETE CASCADE,
+            name VARCHAR(200) NOT NULL,
+            position INTEGER NOT NULL DEFAULT 0
         )
         """
     )
@@ -101,6 +113,7 @@ def upgrade() -> None:
             step_type VARCHAR(32) NOT NULL DEFAULT 'task',
             position INTEGER NOT NULL DEFAULT 0,
             lane_id UUID REFERENCES workflow_lanes(id) ON DELETE SET NULL,
+            stage_id UUID REFERENCES workflow_stages(id) ON DELETE SET NULL,
             diagram_element_id VARCHAR(255),
             removed_at TIMESTAMPTZ,
             row_version INTEGER NOT NULL DEFAULT 1,
@@ -185,6 +198,7 @@ def upgrade() -> None:
         ("workflows", "default_failure_step_id"),
         ("workflow_diagrams", "workflow_id"), ("workflow_lanes", "diagram_id"), ("workflow_steps", "diagram_id"),
         ("workflow_steps", "project_id"), ("workflow_steps", "organization_id"), ("workflow_steps", "lane_id"),
+        ("workflow_stages", "diagram_id"), ("workflow_steps", "stage_id"),
         ("workflow_flows", "diagram_id"), ("workflow_flows", "source_step_id"), ("workflow_flows", "target_step_id"),
         ("workflow_files", "workflow_id"), ("workflow_files", "file_id"),
     ):

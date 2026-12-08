@@ -22,9 +22,10 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
-from app.modules.workflow_capture.bpmn_xml import MAX_CONTAINERS, MAX_ID, MAX_NODES, MAX_XML_BYTES
+from app.modules.workflow_capture.bpmn_xml import MAX_CONTAINERS, MAX_ID, MAX_LINKS, MAX_NODES, MAX_XML_BYTES
 from app.modules.workflow_capture.constants import COMMENT_MAX, NAME_MAX, TEXT_MAX
 from app.modules.workflow_capture.enums import (
+    BlueprintArea,
     ContentRule,
     DiagramKind,
     FlowKind,
@@ -35,6 +36,11 @@ from app.modules.workflow_capture.enums import (
 )
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.schemas.project_scope import ProjectScopedRow
+
+#: The most stages one service blueprint holds in a save.
+MAX_STAGES = 100
+#: The longest temporary or stored reference a blueprint save names a record by.
+_REF_MAX = 64
 
 _NAME = Field(min_length=1, max_length=NAME_MAX)
 _OPTIONAL_NAME = Field(default=None, min_length=1, max_length=NAME_MAX)
@@ -85,10 +91,12 @@ class DiagramUpdate(BaseModel):
 
 
 class LaneCreate(BaseModel):
-    """A new pool or lane, added after the diagram's existing ones."""
+    """A new pool or lane, added after the diagram's existing ones. A lane of a service blueprint names its area and is
+    added after the existing lanes of that area."""
 
     name: str = _NAME
     kind: LaneKind = LaneKind.LANE
+    area: BlueprintArea | None = None
 
 
 class LaneUpdate(BaseModel):
@@ -96,6 +104,20 @@ class LaneUpdate(BaseModel):
 
     name: str | None = _OPTIONAL_NAME
     kind: LaneKind | None = None
+    area: BlueprintArea | None = None
+    position: int | None = Field(default=None, ge=0)
+
+
+class StageCreate(BaseModel):
+    """A new stage of a service blueprint, added after the existing ones."""
+
+    name: str = _NAME
+
+
+class StageUpdate(BaseModel):
+    """Changes to a stage; an omitted field is unchanged."""
+
+    name: str | None = _OPTIONAL_NAME
     position: int | None = Field(default=None, ge=0)
 
 
@@ -106,6 +128,7 @@ class StepCreate(BaseModel):
     description: str = Field(default="", max_length=TEXT_MAX)
     step_type: StepType = StepType.TASK
     lane_id: uuid.UUID | None = None
+    stage_id: uuid.UUID | None = None
     position: int | None = Field(default=None, ge=0)
 
 
@@ -117,6 +140,7 @@ class StepUpdate(BaseModel):
     description: str | None = Field(default=None, max_length=TEXT_MAX)
     step_type: StepType | None = None
     lane_id: uuid.UUID | None = None
+    stage_id: uuid.UUID | None = None
     position: int | None = Field(default=None, ge=0)
 
 
@@ -170,6 +194,59 @@ class DrawingImport(BaseModel):
     xml: str = Field(min_length=1, max_length=MAX_XML_BYTES)
 
 
+_Ref = Annotated[str, Field(min_length=1, max_length=_REF_MAX)]
+
+
+class BlueprintLaneIn(BaseModel):
+    """A lane of a service blueprint as a save holds it."""
+
+    ref: _Ref
+    name: str = _NAME
+    area: BlueprintArea
+
+
+class BlueprintStageIn(BaseModel):
+    """A stage of a service blueprint as a save holds it."""
+
+    ref: _Ref
+    name: str = _NAME
+
+
+class BlueprintStepIn(BaseModel):
+    """A step of a service blueprint as a save holds it. Without both a lane and a stage it is not on the grid."""
+
+    ref: _Ref
+    name: str = _NAME
+    description: str = Field(default="", max_length=TEXT_MAX)
+    lane_ref: _Ref | None = None
+    stage_ref: _Ref | None = None
+
+
+class BlueprintFlowIn(BaseModel):
+    """A connection of a service blueprint as a save holds it."""
+
+    ref: _Ref
+    source_ref: _Ref
+    target_ref: _Ref
+    flow_kind: FlowKind = FlowKind.SEQUENCE
+    label: str = Field(default="", max_length=NAME_MAX)
+
+
+class BlueprintSave(BaseModel):
+    """The whole of a service blueprint, quoting the diagram's `row_version`.
+
+    A `ref` is the id of a record of the diagram, or any other text for one to be created. The order of each list is the
+    order stored. `linked_steps` says what happens to steps with links or comments that the lists no longer hold.
+    """
+
+    row_version: int
+    lanes: list[BlueprintLaneIn] = Field(default_factory=list, max_length=MAX_CONTAINERS)
+    stages: list[BlueprintStageIn] = Field(default_factory=list, max_length=MAX_STAGES)
+    steps: list[BlueprintStepIn] = Field(default_factory=list, max_length=MAX_NODES)
+    flows: list[BlueprintFlowIn] = Field(default_factory=list, max_length=MAX_LINKS)
+    linked_steps: Literal["delete", "keep"] | None = None
+
+
 class WorkflowRef(BaseModel):
     """Another workflow named by a record. `locked` means the caller cannot open it, so only its id is given."""
 
@@ -211,8 +288,17 @@ class LaneOut(BaseModel):
     id: uuid.UUID
     name: str
     kind: str
+    area: str | None = None
     position: int
     diagram_element_id: str | None = None
+
+
+class StageOut(BaseModel):
+    """A stage of a service blueprint."""
+
+    id: uuid.UUID
+    name: str
+    position: int
 
 
 class FlowOut(BaseModel):
@@ -239,6 +325,8 @@ class StepOut(ProjectScopedRow):
     position: int
     lane_id: uuid.UUID | None
     lane_name: str | None = None
+    stage_id: uuid.UUID | None = None
+    stage_name: str | None = None
     diagram_element_id: str | None = None
     diagram_id: uuid.UUID
     diagram_name: str
@@ -261,8 +349,38 @@ class DiagramOut(BaseModel):
     is_primary: bool
     row_version: int
     lanes: list[LaneOut] = Field(default_factory=list)
+    stages: list[StageOut] = Field(default_factory=list)
     steps: list[StepOut] = Field(default_factory=list)
     flows: list[FlowOut] = Field(default_factory=list)
+
+
+class MarkerRecordOut(BaseModel):
+    """A linked record named on a step."""
+
+    id: uuid.UUID
+    unique_code: str
+    project_id: uuid.UUID | None = None
+    organization_id: uuid.UUID | None = None
+    #: The code of its project, when that is not the project being viewed.
+    from_project_code: str | None = None
+
+
+class MarkerOut(BaseModel):
+    """What marks a step on a service blueprint: the Pain Points it is linked to that the caller may see, and its
+    tags."""
+
+    step_id: uuid.UUID
+    pain_points: list[MarkerRecordOut] = Field(default_factory=list)
+    tags: list[str] = Field(default_factory=list)
+
+
+class BlueprintOut(BaseModel):
+    """A service blueprint with what marks its steps. `row_version` of the diagram is 0 for the version still served.
+    `ids` of a save gives the id of each record it created, by the `ref` the save named it with."""
+
+    diagram: DiagramOut
+    markers: list[MarkerOut] = Field(default_factory=list)
+    ids: dict[str, uuid.UUID] = Field(default_factory=dict)
 
 
 class DrawingOut(BaseModel):
@@ -289,6 +407,9 @@ class WorkflowDetailOut(WorkflowOut):
     allowed_next_statuses: list[str] = Field(default_factory=list)
     return_needs_comment: bool = False
     revision: RevisionOut | None = None
+    #: Whether the review it is in is guarded, and whether it changed since it was submitted (guarded reviews only).
+    review_guarded: bool = False
+    changed_since_submission: bool = False
 
 
 class TransitionRequest(BaseModel):
@@ -375,6 +496,36 @@ class OrgContentSettingsUpdate(BaseModel):
     """The organisation's default and whether projects are bound by it."""
 
     content_rule: ContentRule
+    locked: bool = False
+
+
+class ProjectReviewSettingsOut(BaseModel):
+    """Whether a project's reviews are guarded, and where that comes from."""
+
+    review_guard: bool
+    source: Literal["project", "parent_project", "organization", "default"]
+    own_review_guard: bool | None
+    organization_default: bool
+    locked: bool
+
+
+class ProjectReviewSettingsUpdate(BaseModel):
+    """A project's own choice; null inherits."""
+
+    review_guard: bool | None
+
+
+class OrgReviewSettingsOut(BaseModel):
+    """The organisation's default and whether projects are bound by it."""
+
+    review_guard: bool
+    locked: bool
+
+
+class OrgReviewSettingsUpdate(BaseModel):
+    """The organisation's default and whether projects are bound by it."""
+
+    review_guard: bool
     locked: bool = False
 
 

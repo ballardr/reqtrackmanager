@@ -78,12 +78,12 @@ SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*:", re.I)
 
 def tracked_files() -> list[str]:
     """
-    Lists git-tracked files that this check scans.
+    Lists the files this check scans: those git tracks and new ones it does not ignore.
 
     Returns:
         Repo-relative POSIX paths with a scanned suffix, minus skipped trees.
     """
-    out = subprocess.check_output(["git", "ls-files"], cwd=ROOT, text=True)
+    out = subprocess.check_output(["git", "ls-files", "--cached", "--others", "--exclude-standard"], cwd=ROOT, text=True)
     return [
         f
         for f in out.splitlines()

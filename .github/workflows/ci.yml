@@ -1451,7 +1451,7 @@ jobs:
             inspected="$(docker buildx imagetools inspect "$repo:$GITHUB_SHA")"
             echo "$inspected"
             for platform in linux/amd64 linux/arm64; do
-              echo "$inspected" | grep -q "Platform: *$platform\$" \
+              grep -q "Platform: *$platform\$" <<<"$inspected" \
                 || { echo "::error::$repo:$GITHUB_SHA is missing $platform"; exit 1; }
             done
             echo "::endgroup::"

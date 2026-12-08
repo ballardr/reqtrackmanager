@@ -4,36 +4,34 @@
  * One BPMN diagram of a workflow as a routed page, for a project
  * (`/projects/:projectId/modules/workflow_capture/:workflowId/diagrams/:diagramId`) or the organisation
  * (`/orgs/:organizationId/modules/workflow_capture/workflows/:workflowId/diagrams/:diagramId`): the canvas, the menu of
- * BPMN elements, pools and lanes, the selection panel, undo and redo, automatic layout, export and Save.
+ * BPMN elements, pools and lanes, the selection panel, undo and redo, automatic layout, export and saving.
  * `?view=draft|active` chooses the content shown while a revision is pending.
  *
  * Design decisions:
- * - Changes are held in the browser and stored by Save, which quotes the diagram's version: a newer save on the server
- *   offers a reload instead of being overwritten.
- * - Removing an element changes nothing stored until Save; where its step has links or comments, Save asks whether to
- *   keep the step off the drawing or delete it with its links.
+ * - Changes are held in the browser and stored together, automatically or by Save (`useDiagramSaving`). A save quotes the
+ *   diagram's version: a newer save on the server offers a reload instead of being overwritten.
+ * - Removing an element changes nothing stored until the save; where its step has links or comments, the save asks
+ *   whether to keep the step off the drawing or delete it with its links.
  * - Keyboard operation: an element is added from the menu, chosen on the canvas or in the selection panel, moved with the
  *   arrow keys (a pool or lane resized with Alt and an arrow key), connected and renamed in the panel, and removed with
  *   Delete.
  * - An export is of the saved diagram, so it is unavailable while there are unsaved changes.
  * - The drawing of an organisation's workflow is read-only inside a project, and so is a version still being served.
  *
- * External dependencies: the shared `GraphCanvas`, `useBpmnEditor`, `bpmnArrange`, `bpmnExport`, `StepPanel`.
+ * External dependencies: the shared `GraphCanvas`, `useBpmnEditor`, `DiagramSaving`, `bpmnArrange`, `bpmnExport`,
+ * `StepPanel`.
  */
-import { useEffect, useMemo, useState, type DragEvent } from "react";
+import { useMemo, useState, type DragEvent } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 
 import type { ActionMenuItem } from "../../components/ActionMenu";
 import { BackLink } from "../../components/BackLink";
 import { Badge } from "../../components/Badge";
 import { CellText } from "../../components/CellText";
-import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { EditHistoryButtons } from "../../components/EditHistoryButtons";
 import { GRAPH_DROP_MIME, GraphCanvas, type GraphCanvasSelection } from "../../components/GraphCanvas";
 import { DetailCard } from "../../components/DetailCard";
-import { InlineMessage } from "../../components/InlineMessage";
 import { ItemRow } from "../../components/ItemRow";
-import { LabeledSelect } from "../../components/LabeledSelect";
 import { MenuButton } from "../../components/MenuButton";
 import { PageTitle } from "../../components/PageTitle";
 import { Spinner } from "../../components/Spinner";
@@ -53,10 +51,13 @@ import {
 import { addLane, addPool, moveLane, moveToContainer, removeContainer, renameContainer, resizeContainer } from "./bpmnPools";
 import { BpmnSelectionPanel } from "./BpmnSelectionPanel";
 import { canvasEdges, canvasNodes } from "./bpmnShapes";
+import { mayEditDiagram, revisionViewOf, workflowPathOf } from "./diagramEditor";
+import { DiagramSaveControls, DiagramSaveNotices } from "./DiagramSaving";
 import { WORKFLOW_HELP } from "./help";
 import { StepPanel } from "./StepPanel";
-import { DIAGRAM_KIND_LABEL, STEP_TYPE_LABEL, type RevisionView, type Step } from "./types";
+import { DIAGRAM_KIND_LABEL, STEP_TYPE_LABEL, type Step } from "./types";
 import { useBpmnEditor } from "./useBpmnEditor";
+import { useDiagramSaving } from "./useDiagramSaving";
 import { useWorkflowCode } from "./useWorkflowCode";
 
 /** The smallest canvas height; a shorter window scrolls instead. */
@@ -65,19 +66,22 @@ const CANVAS_MIN_HEIGHT = 360;
 /** What a menu entry dragged onto the canvas carries, ahead of the type. */
 const DRAG_PREFIX = "bpmn:";
 
-/** @param client The API to use; defaults to the live one (a story injects its own). */
-export function BpmnEditorPage({ client = workflowApi }: { client?: WorkflowApi }) {
+/**
+ * @param client The API to use; defaults to the live one (a story injects its own).
+ * @param autoSaveDelayMs How long editing must pause before an automatic save (a story shortens it).
+ */
+export function BpmnEditorPage({ client = workflowApi, autoSaveDelayMs }: { client?: WorkflowApi; autoSaveDelayMs?: number }) {
   const { projectId, organizationId, workflowId = "", diagramId = "" } = useParams<{
     projectId: string; organizationId: string; workflowId: string; diagramId: string;
   }>();
   const [params] = useSearchParams();
-  const requested = params.get("view");
-  const view: RevisionView | undefined = requested === "draft" || requested === "active" ? requested : undefined;
+  const view = revisionViewOf(params.get("view"));
   const scope = useMemo<WorkflowScope>(
     () => (projectId ? { kind: "project", projectId } : { kind: "org", organizationId: organizationId ?? "" }),
     [projectId, organizationId],
   );
   const editor = useBpmnEditor(client, scope, workflowId, diagramId, view);
+  const saving = useDiagramSaving(editor, autoSaveDelayMs);
   const { drawing, workflow, capabilities, model, dirty } = editor;
   const { showToast } = useToast();
   const code = useWorkflowCode(workflow?.organization_id);
@@ -86,31 +90,15 @@ export function BpmnEditorPage({ client = workflowApi }: { client?: WorkflowApi 
   const [canvasBox, setCanvasBox] = useState<HTMLDivElement | null>(null);
   const canvasHeight = useFillViewportHeight(canvasBox, CANVAS_MIN_HEIGHT);
   const [openStep, setOpenStep] = useState<Step | null>(null);
-  const [choosing, setChoosing] = useState<string[] | null>(null);
-  const [linkedSteps, setLinkedSteps] = useState<"keep" | "delete">("keep");
-  const [conflict, setConflict] = useState(false);
   const { download, downloading } = useDiagramDownload(client, scope, workflowId, view);
   const nodes = useMemo(() => (model ? canvasNodes(model) : []), [model]);
   const edges = useMemo(() => (model ? canvasEdges(model) : []), [model]);
-
-  // Unsaved changes are lost on leaving the page, so the browser asks before it closes or reloads.
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
 
   if (editor.loadError) return <p className="text-muted">{editor.loadError}</p>;
   if (!drawing || !workflow || !model) return <Spinner />;
 
   const { diagram } = drawing;
-  // A change is possible only through the workflow's own owner, and never to a version still being served.
-  const own = scope.kind === "org" || workflow.project_id !== null;
-  const editable = own && capabilities.manage_workflows && capabilities.manage_steps && workflow.revision?.showing !== "active";
-  const workflowPath = scope.kind === "project"
-    ? `/projects/${scope.projectId}/modules/workflow_capture/${workflow.id}`
-    : `/orgs/${scope.organizationId}/modules/workflow_capture/workflows/${workflow.id}`;
+  const editable = mayEditDiagram(scope, workflow, capabilities);
 
   const stepOf = (elementId: string) => diagram.steps.find(
     (s) => (s.diagram_element_id === elementId) || s.id === model.placed[elementId],
@@ -193,22 +181,6 @@ export function BpmnEditorPage({ client = workflowApi }: { client?: WorkflowApi 
 
   const exportDiagram = (format: ExportFormat) => void download(diagram, code(workflow.unique_code), format);
 
-  async function save(choice?: "keep" | "delete") {
-    setChoosing(null);
-    const outcome = await editor.save(choice);
-    if (outcome.kind === "saved") {
-      setConflict(false);
-      showToast("Diagram saved.");
-    } else if (outcome.kind === "choose") {
-      setLinkedSteps("keep");
-      setChoosing(outcome.steps);
-    } else if (outcome.kind === "conflict") {
-      setConflict(true);
-    } else {
-      showToast(outcome.message, "error");
-    }
-  }
-
   const addItems: ActionMenuItem[] = [
     ...BPMN_TYPE_GROUPS.flatMap(({ group, types }) => types.map((type) => ({
       label: STEP_TYPE_LABEL[type],
@@ -226,7 +198,7 @@ export function BpmnEditorPage({ client = workflowApi }: { client?: WorkflowApi 
 
   return (
     <div className="stack">
-      <BackLink to={workflowPath} label={code(workflow.unique_code)} />
+      <BackLink to={workflowPathOf(scope, workflow.id)} label={code(workflow.unique_code)} />
       <PageTitle
         title={<span style={{ overflowWrap: "anywhere" }}>{diagram.name}</span>}
         badge={
@@ -238,22 +210,11 @@ export function BpmnEditorPage({ client = workflowApi }: { client?: WorkflowApi 
         }
         subtitle={<CellText lines={2}>{workflow.title}</CellText>}
       />
-      {conflict && (
-        <div className="row" style={{ gap: "var(--space-2)", alignItems: "center", flexWrap: "wrap" }}>
-          <InlineMessage tone="warning">
-            This diagram was changed by someone else. Reloading shows the latest version and discards your unsaved changes.
-          </InlineMessage>
-          <button type="button" className="btn btn-sm" onClick={() => { setConflict(false); setSelection(null); editor.reload(); }}>
-            Reload diagram
-          </button>
-        </div>
-      )}
+      <DiagramSaveNotices saving={saving} codeOf={code} onReload={() => setSelection(null)} />
       <div className="row" role="toolbar" aria-label="Diagram tools" style={{ gap: "var(--space-2)", flexWrap: "wrap" }}>
         {editable && (
           <>
-            <button type="button" className="btn btn-sm btn-primary" disabled={!dirty || editor.saving} onClick={() => void save()}>
-              {editor.saving ? "Saving…" : "Save"}
-            </button>
+            <DiagramSaveControls saving={saving} dirty={dirty} busy={editor.saving} />
             <MenuButton label="Add element" size="sm" help={WORKFLOW_HELP.bpmnAdd} items={addItems} openGroupsOnHover />
             <Tooltip label={WORKFLOW_HELP.bpmnArrange} wrap>
               <button
@@ -357,27 +318,6 @@ export function BpmnEditorPage({ client = workflowApi }: { client?: WorkflowApi 
         </div>
       </div>
       {openStep && <StepPanel step={openStep} projectId={projectId} onClose={() => setOpenStep(null)} />}
-      {choosing && (
-        <ConfirmDialog
-          title="Steps with links or comments"
-          confirmLabel="Save diagram"
-          confirmTone={linkedSteps === "delete" ? "danger" : "primary"}
-          message={
-            <div className="stack">
-              <span>
-                {`These steps are no longer on the diagram and have links or comments: ${choosing.map(code).join(", ")}.`}
-              </span>
-              <LabeledSelect
-                label="Those steps" help={WORKFLOW_HELP.bpmnLinkedSteps} placeholder={null} value={linkedSteps}
-                onChange={(value) => setLinkedSteps(value === "delete" ? "delete" : "keep")}
-                options={[{ value: "keep", label: "Keep them" }, { value: "delete", label: "Delete them and their links" }]}
-              />
-            </div>
-          }
-          onConfirm={() => void save(linkedSteps)}
-          onCancel={() => setChoosing(null)}
-        />
-      )}
     </div>
   );
 }

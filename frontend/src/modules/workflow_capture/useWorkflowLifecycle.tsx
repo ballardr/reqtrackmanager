@@ -43,7 +43,7 @@ interface MoveCopy {
 const MOVES: Record<Move, MoveCopy> = {
   submit: {
     title: "Submit this workflow for review?", confirmLabel: "Submit", done: "Workflow submitted for review.", to: "in_review",
-    intro: "An approver is asked to activate it. A change made during the review returns it to draft.",
+    intro: "An approver is asked to activate it. It stays in review if it is changed meanwhile.",
   },
   approve: {
     title: "Approve this workflow?", confirmLabel: "Approve", done: "Workflow approved.", to: "active",

@@ -4532,12 +4532,19 @@ th:has(> .th-with-action > .th-sort) > .th-with-action {
   padding-bottom: var(--space-1);
 }
 
-/* The draft status, its Save draft and Discard changes buttons and the Autosave switch, in one line before Save new version. */
-.designer-bar__draft {
+/* An editor's save status, the buttons that apply and the Auto-save switch, in one line (`AutoSaveStatus`). */
+.autosave-status {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
+  min-width: 0;
+}
+
+/* A refusal from the server may be long, so the status wraps rather than widening its row. */
+.autosave-status__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .designer-panel {

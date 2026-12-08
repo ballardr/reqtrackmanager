@@ -40,7 +40,7 @@ export const WORKFLOW_HELP = {
     "Sequence: the next step.\nMessage: information passed between participants.\nAssociation: a note or data object belongs to a step.\nFailure: the route taken when the first step fails.",
   flowLabel: "Words on the connection, such as the condition under which this path is taken.",
   diagramKind:
-    "Written: an ordered outline of steps in words.\nBPMN: a process drawing in BPMN 2.0 notation, whose elements are the steps.\nThe kind is chosen when the diagram is created.",
+    "Written: an ordered outline of steps in words.\nBPMN: a process drawing in BPMN 2.0 notation, whose elements are the steps.\nService blueprint: a grid of lanes and stages showing what the customer does and what is done to serve them.\nThe kind is chosen when the diagram is created.",
   bpmnAdd:
     "Adds a BPMN element at the next free position, or a pool or lane. An element can also be dragged onto the drawing.\nPool: a participant, such as an organisation. The first pool takes in what is drawn.\nLane: a role or system within the selected pool.",
   bpmnSelection:
@@ -64,11 +64,34 @@ export const WORKFLOW_HELP = {
     "Keep them: the steps stay in the outline, not on the drawing, with their links and comments.\nDelete them and their links: the steps are removed and their codes are not used again.",
   bpmnDiagramOutline:
     "The steps of one BPMN diagram, in the same order as the outline records them. Changing a step here changes its element on the drawing.",
+  blueprintArea:
+    "The part of the blueprint the lane belongs to. Lanes are kept in this order, and a line is drawn where one part ends and the next begins.\nPhysical evidence: what the customer sees or receives.\nCustomer actions: what the customer does.\nFrontstage actions: what staff or systems do in view of the customer.\nBackstage actions: what they do out of view.\nSupport processes: what the work depends on.",
+  blueprintAdd:
+    "Step: added to the cell of the selected step, or to the first cell.\nLane: a row, added to the part of the selected lane.\nStage: a column, added at the right.",
+  blueprintSelection:
+    "The stage, lane or step being changed. Choose it on the grid or in the list. With a selected step focused on the grid, the arrow keys move it to the next cell (up and down first reorder it within its cell), Delete removes it and Escape clears the selection. A step can also be dragged to another cell.\nA step shows the code of each Pain Point linked to it that you may view, then its tags. Open a step to link a Pain Point or add a tag, such as fail point.",
+  blueprintStepName: "The words in the step's box, which are also the step's name.",
+  blueprintStepLane: "The row the step is in. A step is on the grid when it has both a lane and a stage.",
+  blueprintStepStage: "The column the step is in: where in the course of the service it happens.",
+  blueprintConnect: "Draws a connection from this step to the one chosen.",
+  blueprintLaneName: "The name down the side of the row, usually who or what acts in it.",
+  blueprintStageName: "The name above the column: one part of the service in the order it happens, such as Arrive or Pay.",
+  blueprintUnplaced:
+    "Steps of this diagram that are not on the grid, because they have no lane or no stage. Place puts one in the first cell.",
+  blueprintDiagramOutline:
+    "The steps of one service blueprint, in the order the outline records them, each with its lane and stage. The grid is opened with Open diagram.",
+  autosave:
+    "On: changes are saved a few seconds after you stop editing. On an active workflow the first save starts a draft revision.\nOff: changes are kept as a draft in this browser until you press Save, and Discard changes puts the saved content back.\nThe setting is yours and applies to every diagram.",
   revisionView:
     "Draft revision: the content being written.\nActive version: the content that is still in use.",
   approvalProject:
     "Whether a workflow needs approval before it becomes active.\nInherit: follow the parent project's choice, else the organisation's default.\nApproval required: an author submits a workflow and a Workflow Approver activates it.\nApproval not required: an author activates a workflow directly.\nWhether a person may approve a workflow they created follows the approval separation settings.",
   approvalOrg:
     "Whether workflows need approval before they become active: the setting of the organisation's own workflows and the default of every project.",
+  reviewGuardProject:
+    "What happens when a workflow is changed while it is in review. It stays in review either way, and an approval of a page read before the change is refused.\nInherit: follow the parent project's choice, else the organisation's.\nNot guarded: the content is approved as changed.\nGuarded: the workflow is marked Changed since submission, and where a separate approver is required, whoever changed it cannot approve it.\nChild projects with no choice of their own follow this one.",
+  reviewGuardOrg:
+    "Guards workflows that are changed while in review: the setting of the organisation's own workflows and the default of every project. A guarded workflow is marked Changed since submission, and where a separate approver is required, whoever changed it cannot approve it.",
+  reviewGuardLock: "Projects follow the organisation's review guard and cannot choose their own. Their choices apply again when this is turned off.",
   approvalLock: "Projects follow the organisation's setting and cannot choose their own. Their choices apply again when this is turned off.",
 } as const;

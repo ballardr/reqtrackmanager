@@ -8,12 +8,14 @@
  * pending.
  *
  * Responsibilities:
- * - Edit and delete the workflow, check its flow, add or import diagrams, download a BPMN diagram, and give each diagram's outline what it needs to be edited.
+ * - Edit and delete the workflow, check its flow, add or import diagrams, download a diagram, and give each diagram's outline what it needs to be edited.
  *
  * Design decisions:
  * - An organisation's workflow opened from a project is read-only (the server serves no project write for it) and shows no
  *   versions.
  * - The active version served during a revision is never edited: the controls apply to the draft.
+ * - A workflow in review can be changed and stays in review. Where the review is guarded, it is marked "Changed since
+ *   submission".
  * - Every control follows what the viewer may do; the server checks each change again.
  * - An active workflow the flow check no longer passes is marked "No longer valid"; it stays active.
  */
@@ -49,6 +51,7 @@ import { orgResourcesPath } from "../orgResources";
 import { useWorkflowCode } from "./useWorkflowCode";
 import { workflowApi, type WorkflowApi, type WorkflowScope } from "./api";
 import { useDiagramDownload } from "./bpmnExport";
+import { diagramEditorPath } from "./diagramEditor";
 import { ImportDiagramModal } from "./DiagramInterchange";
 import { FlowCheckCard } from "./FlowCheckCard";
 import { WORKFLOW_HELP } from "./help";
@@ -210,7 +213,10 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
     : undefined;
   const changeNotice = !(editsStructure || editsSteps) ? null
     : workflow.status === "active" ? "A change to the content starts a draft revision; the active version stays in use until the revision is activated."
-      : workflow.status === "in_review" ? "A change to the content returns this workflow to draft and ends the review."
+      : workflow.status === "in_review"
+        ? workflow.review_guarded
+          ? "This workflow is in review. A change is part of the review and marks it as changed since submission; where a separate approver is required, whoever changes it cannot approve it."
+          : "This workflow is in review. A change is part of the review: it is approved as changed."
         : null;
 
   return (
@@ -233,6 +239,7 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
         badges={
           <>
             {workflow.revision && <Badge tone="warning">Revision pending</Badge>}
+            {workflow.changed_since_submission && <Badge tone="warning">Changed since submission</Badge>}
             {workflow.status === "active" && (flow.result?.error_count ?? 0) > 0 && <Badge tone="danger">No longer valid</Badge>}
             <Badge tone="muted">{PERSPECTIVE_LABEL[workflow.perspective]}</Badge>
             {projectId && workflow.organization_id && <Badge tone="muted">Organisation workflow</Badge>}
@@ -357,7 +364,7 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
         <WorkflowOutline
           key={diagram.id} diagram={diagram} diagramCount={workflow.diagrams.length} projectId={projectId}
           editing={outlineEditing} highlightStepId={openStep ?? lastStep} openStepId={openStep} onOpenStep={showStep}
-          drawingPath={`${workflowPath}/diagrams/${diagram.id}${view ? `?view=${view}` : ""}`}
+          drawingPath={diagramEditorPath(workflowPath, diagram, view) ?? undefined}
           onExport={(format) => void download(diagram, code(workflow.unique_code), format)}
         />
       ))}

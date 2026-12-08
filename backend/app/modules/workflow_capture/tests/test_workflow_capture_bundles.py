@@ -67,8 +67,9 @@ def _shape(shown: dict) -> list:
         names = {s["id"]: s["name"] for s in diagram["steps"]}
         out.append((
             diagram["name"], diagram["kind"], diagram["is_primary"],
-            [(lane["name"], lane["kind"]) for lane in diagram["lanes"]],
-            [(s["name"], s["step_type"], s["lane_name"], s["position"]) for s in diagram["steps"]],
+            [(lane["name"], lane["kind"], lane["area"]) for lane in diagram["lanes"]],
+            [(stage["name"], stage["position"]) for stage in diagram["stages"]],
+            [(s["name"], s["step_type"], s["lane_name"], s["stage_name"], s["position"]) for s in diagram["steps"]],
             [(names[f["source_step_id"]], names[f["target_step_id"]], f["flow_kind"], f["label"]) for f in diagram["flows"]],
         ))
     return out
@@ -270,35 +271,40 @@ def _revised(client, token, base: str) -> tuple[dict, str]:
     return workflow, second["unique_code"]
 
 
-def test_a_bundle_carries_versions_the_pending_revision_and_the_approval_choice(client, admin_token):
+def test_a_bundle_carries_versions_and_the_approval_choices_and_serves_nothing(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Bundle Version Co")
     base = project_base(project["id"])
     headers = auth_headers(token)
     _revised(client, token, base)
     chosen = client.put(f"{base}/approval-settings", json={"approval_required": True}, headers=headers)
     assert chosen.status_code == 200, chosen.text
+    assert client.put(f"{base}/review-settings", json={"review_guard": True}, headers=headers).status_code == 200
     export = client.get(f"/api/v1/projects/{project['id']}/export", headers=headers)
     assert export.status_code == 200, export.text
 
     copy = _import_project(client, token, org["id"], export.content, "WF Bundle Version Copy")
     copy_base = project_base(copy["id"])
     assert client.get(f"{copy_base}/approval-settings", headers=headers).json()["own_approval_required"] is True
+    assert client.get(f"{copy_base}/review-settings", headers=headers).json()["own_review_guard"] is True
     listed = client.get(f"{copy_base}/workflows", headers=headers).json()
     imported = listed[0]
-    assert (imported["status"], imported["has_pending_revision"]) == ("draft", True)
-    served = client.get(f"{copy_base}/workflows/{imported['id']}?view=active", headers=headers).json()
-    assert [s["name"] for s in served["diagrams"][0]["steps"]] == ["Raise the order", "Approve the order"]
+    assert (imported["status"], imported["has_pending_revision"]) == ("draft", False)
+    kept = client.get(f"{copy_base}/workflows/{imported['id']}/versions", headers=headers).json()
+    assert [v["event"] for v in kept] == ["activated"]
+    assert kept[0]["is_active"] is False
+    held = client.get(f"{copy_base}/workflows/{imported['id']}/versions/{kept[0]['id']}", headers=headers).json()
+    assert [s["name"] for s in held["diagrams"][0]["steps"]] == ["Raise the order", "Approve the order"]
     # The step both hold is the imported record, under its new code.
     draft = detail(client, token, copy_base, imported["id"])
-    assert served["diagrams"][0]["steps"][0]["id"] == draft["diagrams"][0]["steps"][0]["id"]
-    assert served["diagrams"][0]["steps"][0]["unique_code"] == draft["diagrams"][0]["steps"][0]["unique_code"]
+    assert held["diagrams"][0]["steps"][0]["id"] == draft["diagrams"][0]["steps"][0]["id"]
+    assert held["diagrams"][0]["steps"][0]["unique_code"] == draft["diagrams"][0]["steps"][0]["unique_code"]
 
-    discarded = client.post(
-        f"{copy_base}/workflows/{imported['id']}/discard-revision", json={"row_version": draft["row_version"]},
-        headers=headers,
+    restored = client.post(
+        f"{copy_base}/workflows/{imported['id']}/versions/{kept[0]['id']}/restore",
+        json={"row_version": draft["row_version"]}, headers=headers,
     )
-    assert discarded.status_code == 200, discarded.text
-    steps = discarded.json()["diagrams"][0]["steps"]
+    assert restored.status_code == 200, restored.text
+    steps = restored.json()["diagrams"][0]["steps"]
     assert [s["name"] for s in steps] == ["Raise the order", "Approve the order"]
     assert len({s["unique_code"] for s in steps}) == 2
 
@@ -327,7 +333,7 @@ def test_an_organisation_that_keeps_no_imported_approval_state_gets_drafts(clien
     copy_base = project_base(copy["id"])
     listed = {w["title"]: w for w in client.get(f"{copy_base}/workflows?include_archived=true", headers=headers).json()}
     assert (listed["Revised"]["status"], listed["Revised"]["has_pending_revision"]) == ("draft", False)
-    assert listed["Retired"]["status"] == "archived"
+    assert listed["Retired"]["status"] == "draft"
     kept = client.get(f"{copy_base}/workflows/{listed['Revised']['id']}/versions", headers=headers).json()
     assert [v["event"] for v in kept] == ["saved"]
 
@@ -339,7 +345,6 @@ def test_hand_edited_versions_are_read_as_untrusted_input(client, admin_token):
 
     def damage(data: dict) -> None:
         entry = data["workflows"][0]
-        entry["active_version_no"] = 99
         version = entry["versions"][0]
         version.update(event="blessed", created_at="yesterday", comment="y" * 9000)
         diagram = version["content"]["diagrams"][0]

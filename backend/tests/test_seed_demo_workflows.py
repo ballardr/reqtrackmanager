@@ -1,8 +1,9 @@
 """Tests that the demonstration seed's workflows show the module at work.
 
 The seed function runs against the real API: the current workflow has its written outline with a described step and a
-labelled failure connection and a BPMN diagram with every step drawn, the proposed one names it as its source, the linked
-step shows both of its links, and the flow check passes for the active workflow and not for the proposal.
+labelled failure connection, a BPMN diagram with every step drawn and a service blueprint with marked steps; the
+proposed one names it as its source; the linked step shows both of its links; the project guards changes made during a
+review; and the flow check passes for the active workflow and not for the proposal.
 """
 
 from __future__ import annotations
@@ -82,7 +83,29 @@ def test_the_current_workflow_shows_a_described_step_and_a_failure_connection(se
     assert [step["name"] for step in diagram["steps"] if step["description"]] == ["Transfer the pictures from the memory card"]
     assert [(f["flow_kind"], f["label"]) for f in diagram["flows"] if f["label"]] == [("failure", "Pictures unusable")]
     assert proposed["derived_from"]["id"] == current["id"]
-    assert seeded["counts"] == {"workflows": 2, "organization_workflows": 1, "steps": 18}
+    assert seeded["counts"] == {"workflows": 2, "organization_workflows": 1, "steps": 28}
+
+
+def test_the_current_workflow_has_a_service_blueprint_with_marked_steps(seeded):
+    workflows = {w["title"]: w for w in _get(seeded, f"{seeded['base']}/workflows")}
+    current_url = f"{seeded['base']}/workflows/{workflows['Inspect a wind turbine']['id']}"
+    diagram = next(d for d in _get(seeded, current_url)["diagrams"] if d["kind"] == "service_blueprint")
+
+    shown = _get(seeded, f"{current_url}/diagrams/{diagram['id']}/blueprint")
+
+    assert [stage["name"] for stage in shown["diagram"]["stages"]] == ["Book", "Inspect", "Report"]
+    steps = {step["id"]: step for step in shown["diagram"]["steps"]}
+    assert all(step["lane_id"] and step["stage_id"] for step in steps.values())
+    assert {lane["area"] for lane in shown["diagram"]["lanes"]} == {
+        "physical_evidence", "customer_actions", "frontstage_actions", "backstage_actions", "support_processes",
+    }
+    marked = {steps[m["step_id"]]["name"]: (len(m["pain_points"]), m["tags"]) for m in shown["markers"]}
+    assert marked == {"Wait for the report": (1, []), "Read the report": (0, ["Moment of truth"])}
+
+
+def test_the_project_guards_changes_made_during_a_review(seeded):
+    settings = _get(seeded, f"{seeded['base']}/review-settings")
+    assert (settings["review_guard"], settings["source"]) == (True, "project")
 
 
 def test_the_flow_check_passes_for_the_active_workflow_and_not_for_the_proposal(seeded):

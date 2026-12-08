@@ -5,6 +5,7 @@ import { ApiError } from "../../api/client";
 import { STRESS_TEXT, expectStressStable } from "../../testing/stressFixtures";
 import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { TextStress } from "../../testing/TextStress";
+import { whenPresent } from "../../testing/whenPresent";
 import { BpmnEditorPage } from "./BpmnEditorPage";
 import { buildDetail, buildDrawing, buildStep, fakeWorkflowApi, mockSharedReads, PROJECT_ID, WORKFLOW_ID } from "./workflowFixtures";
 
@@ -17,13 +18,18 @@ const ROUTE = withRouter(
 const meta: Meta<typeof BpmnEditorPage> = {
   title: "Modules/WorkflowCapture/BpmnEditorPage",
   component: BpmnEditorPage,
-  decorators: [ROUTE, withStatefulAuth(buildUser()), withToast()],
+  // Auto-save is off so that each story decides when the drawing is stored; `SavesAutomatically` turns it on.
+  decorators: [ROUTE, withStatefulAuth(buildUser({ ui_preferences: { "editor-autosave": false } })), withToast()],
   beforeEach: mockSharedReads,
   parameters: { a11y: { test: "error" }, layout: "fullscreen" },
 };
 export default meta;
 
 type Story = StoryObj<typeof BpmnEditorPage>;
+
+/** Waits for the canvas to draw its six elements, which on a first, cold drawing can take more than a second. */
+const drawn = (canvasElement: HTMLElement) =>
+  whenPresent(canvasElement, () => (canvasElement.querySelectorAll(".react-flow__node").length === 6 ? true : null));
 
 /** Chooses an element in the selection panel's list, the keyboard route to it. */
 async function choose(canvasElement: HTMLElement, name: RegExp) {
@@ -49,7 +55,7 @@ export const Drawing: Story = {
     await expect(canvas.getByRole("link", { name: /WFL-001/ })).toHaveAttribute(
       "href", `/projects/${PROJECT_ID}/modules/workflow_capture/${WORKFLOW_ID}`,
     );
-    await waitFor(() => expect(canvasElement.querySelectorAll(".react-flow__node")).toHaveLength(6));
+    await drawn(canvasElement);
     await expect(canvas.getByRole("button", { name: "Save" })).toBeDisabled();
     await expect(canvas.getByRole("button", { name: "Undo" })).toBeDisabled();
   },
@@ -60,7 +66,7 @@ export const EditsAndSaves: Story = {
   args: { client: fakeWorkflowApi() },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => expect(canvasElement.querySelectorAll(".react-flow__node")).toHaveLength(6));
+    await drawn(canvasElement);
     await add(canvasElement, "Activities", "Service task");
     await expect(canvas.getByRole("combobox", { name: "Type" })).toHaveValue("service_task");
     const name = canvas.getByRole("textbox", { name: "Name" });
@@ -163,7 +169,7 @@ export const AddsPoolsAndExports: Story = {
     const body = within(document.body);
     // The file is asked for, not saved to the machine running the test.
     spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
-    await waitFor(() => expect(canvasElement.querySelectorAll(".react-flow__node")).toHaveLength(6));
+    await drawn(canvasElement);
     await add(canvasElement, "Pools and lanes", "Pool");
     await expect(canvas.getByRole("button", { name: "Remove pool" })).toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "Add lane" }));
@@ -202,6 +208,22 @@ export const ReadOnly: Story = {
     await choose(canvasElement, /^Raise the order \(User task\)/);
     await expect(canvas.queryByRole("textbox", { name: "Name" })).not.toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: "Open step" })).toBeInTheDocument();
+  },
+};
+
+/** With Auto-save on, a change is stored after a pause without a message each time. */
+export const SavesAutomatically: Story = {
+  decorators: [withStatefulAuth(buildUser({ ui_preferences: { "editor-autosave": true } }))],
+  args: { client: fakeWorkflowApi(), autoSaveDelayMs: 50 },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("button", { name: "Add element" });
+    await add(canvasElement, "Events", "End event");
+    await waitFor(() => expect(args.client?.saveDrawing).toHaveBeenCalledWith(
+      expect.anything(), WORKFLOW_ID, "diagram-bpmn", expect.objectContaining({ row_version: 3 }),
+    ));
+    await waitFor(() => expect(canvas.getByRole("status", { name: "Save status" })).toHaveTextContent(/^Saved /));
+    await expect(within(document.body).queryByText("Diagram saved.")).not.toBeInTheDocument();
   },
 };
 

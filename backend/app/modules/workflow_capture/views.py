@@ -7,6 +7,8 @@ Responsibilities:
 - `workflow_detail`: the live content, or the version still served while an active workflow is being revised.
 - `step_view`: one step, from the same content.
 - `drawing_view`: one BPMN diagram with its document, from the same content.
+- `blueprint_view`: one service blueprint, from the same content.
+- `diagram_view`: one diagram of any kind, from the same content.
 - `flow_check`: the problems of the same content.
 - `version_rows` and `version_detail`: the kept copies.
 
@@ -27,7 +29,7 @@ from dataclasses import asdict
 from typing import Literal
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session, undefer
+from sqlalchemy.orm import Session
 
 from app.models.principal import PrincipalType
 from app.models.user import User
@@ -78,6 +80,39 @@ def _showing(
     return "draft" if involved else "active"
 
 
+def diagram_view(
+    db: Session, user: User, owner: RecordOwner, workflow: Workflow, diagram_id: uuid.UUID, view: View | None = None,
+) -> tuple[DiagramOut, WorkflowVersion | None]:
+    """One diagram from the content `workflow_detail` shows the same reader, and the version it came from (`None` for
+    the live content).
+
+    Raises:
+        RuleError: 404 for a diagram that content does not hold.
+    """
+    served = _served(db, workflow)
+    if served is not None and _showing(db, user, owner, workflow, served, view) != "active":
+        served = None
+    diagrams = records.diagram_outs(db, workflow) if served is None else versions.shape(workflow, served)
+    found = next((d for d in diagrams if d.id == diagram_id), None)
+    if found is None:
+        raise RuleError("Diagram not found.", 404)
+    return found, served
+
+
+def blueprint_view(
+    db: Session, user: User, owner: RecordOwner, workflow: Workflow, diagram_id: uuid.UUID, view: View | None = None,
+) -> DiagramOut:
+    """One service blueprint, as `diagram_view` gives it.
+
+    Raises:
+        RuleError: 404 for a diagram that content does not hold; 400 for a diagram of another kind.
+    """
+    found, _ = diagram_view(db, user, owner, workflow, diagram_id, view)
+    if found.kind != DiagramKind.SERVICE_BLUEPRINT.value:
+        raise RuleError("Only a service blueprint has a grid.", 400)
+    return found
+
+
 def drawing_view(
     db: Session, user: User, owner: RecordOwner, workflow: Workflow, diagram_id: uuid.UUID, view: View | None = None,
 ) -> DrawingOut:
@@ -86,23 +121,18 @@ def drawing_view(
     Raises:
         RuleError: 404 for a diagram that content does not hold; 400 for a diagram of another kind.
     """
-    served = _served(db, workflow)
-    if served is not None and _showing(db, user, owner, workflow, served, view) == "active":
-        shaped = next((d for d in versions.shape(workflow, served) if d.id == diagram_id), None)
+    shaped, served = diagram_view(db, user, owner, workflow, diagram_id, view)
+    if shaped.kind != DiagramKind.BPMN.value:
+        raise RuleError("Only a BPMN diagram has a drawing.", 400)
+    if served is not None:
         document = next(
             (d["diagram_xml"] for d in served.content["diagrams"] if d["id"] == str(diagram_id)), None,
         )
     else:
-        row = db.scalar(
-            select(WorkflowDiagram).options(undefer(WorkflowDiagram.diagram_xml))
+        document = db.scalar(
+            select(WorkflowDiagram.diagram_xml)
             .where(WorkflowDiagram.id == diagram_id, WorkflowDiagram.workflow_id == workflow.id)
         )
-        shaped = next((d for d in records.diagram_outs(db, workflow) if d.id == diagram_id), None) if row else None
-        document = row.diagram_xml if row else None
-    if shaped is None:
-        raise RuleError("Diagram not found.", 404)
-    if shaped.kind != DiagramKind.BPMN.value:
-        raise RuleError("Only a BPMN diagram has a drawing.", 400)
     return DrawingOut(diagram=shaped, xml=document or bpmn_write.empty_document())
 
 
@@ -121,12 +151,15 @@ def workflow_detail(
     approval_required = False
     return_needs_comment = False
     moves: list[str] = []
+    guarded = changed = False
     if own:
         resolved = approval.resolve(db, owner)
         approval_required = resolved.required
         moves = transitions.permitted_moves(db, user, owner, workflow, resolved)
         if workflow.status == "in_review":
             return_needs_comment = transitions.submitter_of(db, workflow) != user.id
+            guarded = transitions.review_guarded(db, owner)
+            changed = guarded and bool(workflow.review_editor_ids)
     revision: RevisionOut | None = None
     diagrams: list[DiagramOut] | None = None
     changes: dict[str, object] = {}
@@ -154,7 +187,7 @@ def workflow_detail(
         **{**base.model_dump(), **changes},
         diagrams=records.diagram_outs(db, workflow) if diagrams is None else diagrams,
         approval_required=approval_required, allowed_next_statuses=moves, return_needs_comment=return_needs_comment,
-        revision=revision,
+        revision=revision, review_guarded=guarded, changed_since_submission=changed,
     )
 
 

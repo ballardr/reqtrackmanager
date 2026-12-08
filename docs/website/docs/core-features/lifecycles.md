@@ -99,6 +99,7 @@ A workflow (Workflow Capture) is Draft, In review, Active or Archived. Whether i
 ```mermaid
 flowchart LR
     D["Draft"] -->|"approval required"| R["In review"] -->|"approver"| A["Active"]
+    R -->|"edit"| R
     D -->|"approval not required"| A
     A -->|"edit"| V["Draft revision<br/>(active version still in use)"]
     V -->|"discard revision"| A
@@ -107,7 +108,9 @@ flowchart LR
 - Submitting and activating run the **flow check** and are refused while it reports an error. Each activity needs a failure connection, or the workflow needs a **default failure mode**; a connected process needs one start event, an end event and no unreachable or unfinished step. **Check workflow** lists the problems at any time, and editing is never refused.
 - **Diagrams needed to activate**, on the same **Workflow Settings** pages, decides whether a missing or empty diagram is a warning or an error.
 - An active workflow that a later rule refuses stays Active and is marked **No longer valid**.
-- Editing a workflow that is In review returns it to Draft.
+- A workflow that is In review can still be changed and stays In review, so it is approved as it then stands. An approval made from a page opened before the change is refused until the page is reloaded.
+- **Changes during review**, on the same **Workflow Settings** pages, can guard this. With the guard, a changed workflow shows **Changed since submission**, and where a separate approver is required, nobody who changed it during the review may approve it. The copy made at submission is on the **Versions** card. A project with no choice of its own follows its parent project, then the organisation, which may stop projects choosing; the guard is off until chosen.
+- An imported workflow always arrives as Draft.
 - While an active workflow is revised, authors and approvers see the draft and other readers the active version; both can be chosen on the page. A project viewing an organisation workflow sees the active version.
 - The **Versions** card keeps a copy for each move and each **Save version**. **Restore** returns the content to a copy as a draft.
 

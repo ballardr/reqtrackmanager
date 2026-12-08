@@ -41,6 +41,7 @@ Covers all data processed, stored, or transmitted by ReqTrackManager.
 8. **Confidential data disposal is covered separately** in [data-retention-and-disposal-policy.md](data-retention-and-disposal-policy.md) (C1.2).
 9. **Confidentiality commitments to customers** (contractual promises about how their data is handled) must be reflected accurately by this classification scheme — if a customer contract promises something this policy or the underlying system doesn't actually do, that's a compliance gap to close, not a discrepancy to paper over. **[Company must reconcile actual customer contract language against this policy.]**
 10. **The MCP server (`mcp-server/`) is an additional retrieval path for Confidential requirement content, not an exception to isolation control #1** — it authenticates and authorizes every request exactly the same way the REST API does (by forwarding the caller's own token), so the isolation boundary above still holds for it. What's new is *where the data goes after retrieval*: if an organization connects a third-party AI platform to it, Confidential content now also flows to that platform's infrastructure. That's a data-flow/subprocessor question (see [vendor-and-subprocessor-management-policy.md](vendor-and-subprocessor-management-policy.md) item 6), not an isolation-control gap — the access-control boundary itself is unchanged.
+11. **Unsaved editor work held in a browser is Confidential content on the user's device.** The diagram editors keep unsaved changes in the browser's local storage so that a reload or an expired session does not lose them (`frontend/src/utils/editorDrafts.ts`). A draft holds only content its author was editing, is keyed to that user, is removed once saved or discarded, and **Sign out** removes every draft in the browser. A session that expires or a tab that is closed leaves the draft in place until the author returns or someone signs out there, so it is protected by the device and browser profile in that interval.
 
 ## Diagram: tenant data isolation
 
@@ -74,6 +75,7 @@ flowchart LR
 
 1. ~~OIDC client secrets are stored in the primary database without application-layer encryption~~ — **resolved.** Every Restricted-classified secret column (`oidc_client_secret`, `smtp_password`, `totp_secret`) is now encrypted at the application layer. See [encryption-and-key-management-policy.md](encryption-and-key-management-policy.md).
 2. **No formal reconciliation against actual customer contract language** has been performed — the classification scheme reflects the system's technical behavior, not a review of specific promises made to customers.
+3. **Browser drafts are not encrypted by the application** and outlive an expired session (handling requirement 11). On a shared computer the user must sign out.
 
 ## Related Documents
 

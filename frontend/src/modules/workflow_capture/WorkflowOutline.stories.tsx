@@ -6,7 +6,7 @@ import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testin
 import { expectStressStable, STRESS_TEXT } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
 import { WorkflowOutline } from "./WorkflowOutline";
-import { buildDiagram, buildStep, fakeWorkflowApi, WORKFLOW_ID } from "./workflowFixtures";
+import { buildBlueprint, buildDiagram, buildStep, fakeWorkflowApi, WORKFLOW_ID } from "./workflowFixtures";
 
 /** The written outline of a diagram, read-only and as its editor. */
 const meta: Meta<typeof WorkflowOutline> = {
@@ -107,6 +107,30 @@ export const NoSteps: Story = {
   },
 };
 
+/** A service blueprint lists its stages, marks a step off the grid and exports pictures only. */
+export const OfAServiceBlueprint: Story = {
+  args: { diagram: buildBlueprint().diagram, drawingPath: "/blueprint", editing: editing(), onExport: fn() },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    await expect(canvas.getByRole("link", { name: "Open diagram" })).toHaveAttribute("href", "/blueprint");
+    await expect(canvas.getAllByText("Not on the grid")).toHaveLength(1);
+    await expect(canvas.getByRole("heading", { name: /^Stages/ })).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Diagram actions for Visit" }));
+    await expect(body.queryByRole("menuitem", { name: "Convert to BPMN" })).not.toBeInTheDocument();
+    await expect(body.queryByRole("menuitem", { name: /BPMN XML/ })).not.toBeInTheDocument();
+    await userEvent.click(await body.findByRole("menuitem", { name: "SVG picture" }));
+    await expect(args.onExport).toHaveBeenCalledWith("svg");
+    await userEvent.click(canvas.getByRole("button", { name: "New stage" }));
+    const form = within(await body.findByRole("dialog", { name: "New stage" }));
+    await userEvent.type(form.getByRole("textbox", { name: "Stage name" }), "Leave");
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(args.editing!.client.addStage).toHaveBeenCalledWith(SCOPE, WORKFLOW_ID, "diagram-blueprint", "Leave"));
+    await choose(canvasElement, "Actions for stage Arrive", "Move right");
+    await waitFor(() => expect(args.editing!.client.updateStage).toHaveBeenCalled());
+  },
+};
+
 export const LongText: Story = {
   render: () => (
     <TextStress
@@ -116,7 +140,7 @@ export const LongText: Story = {
           editing={editing()}
           diagram={buildDiagram({
             id: long ? "diagram-long" : "diagram-short", name: long ? "Long text outline" : "Outline",
-            lanes: [{ id: "lane-1", name: long ? STRESS_TEXT.word : "Pilot", kind: "lane", position: 0, diagram_element_id: null }],
+            lanes: [{ id: "lane-1", name: long ? STRESS_TEXT.word : "Pilot", kind: "lane", position: 0, diagram_element_id: null, area: null }],
             steps: [1, 2].map((n) => buildStep({
               id: `step-${n}`, unique_code: `STP-00${n}`, position: n - 1,
               name: long ? STRESS_TEXT.name : "Plan", lane_name: long ? STRESS_TEXT.word : "Pilot",
@@ -125,6 +149,8 @@ export const LongText: Story = {
               id: "flow-1", source_step_id: "step-1", target_step_id: "step-2", flow_kind: "sequence",
               label: long ? STRESS_TEXT.word : "Agreed", diagram_element_id: null,
             }],
+            kind: "service_blueprint",
+            stages: [1, 2].map((n) => ({ id: `stage-${n}`, name: long ? STRESS_TEXT.name : "Arrive", position: n - 1 })),
           })}
         />
       )}

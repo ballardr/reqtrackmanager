@@ -131,6 +131,42 @@ export const SubmittingForReview: Story = {
   },
 };
 
+/** A change during an unguarded review is approved as changed; nothing marks it. */
+export const InReviewCanBeChanged: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: mockSharedReads,
+  args: {
+    client: fakeWorkflowApi({
+      get: async () => buildDetail({ status: "in_review", approval_required: true, allowed_next_statuses: ["active", "draft"] }),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText(/it is approved as changed/)).toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "New step" })).toBeInTheDocument();
+    await expect(canvas.queryByText("Changed since submission")).not.toBeInTheDocument();
+  },
+};
+
+/** With the review guard, a workflow changed during its review says so, and the notice says who may not approve. */
+export const GuardedReviewShowsAChange: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: mockSharedReads,
+  args: {
+    client: fakeWorkflowApi({
+      get: async () => buildDetail({
+        status: "in_review", approval_required: true, allowed_next_statuses: ["active", "draft"],
+        review_guarded: true, changed_since_submission: true,
+      }),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText("Changed since submission")).toBeInTheDocument();
+    await expect(canvas.getByText(/whoever changes it cannot approve it/)).toBeInTheDocument();
+  },
+};
+
 /** Returning another person's submission needs a comment. */
 export const ReturningNeedsAComment: Story = {
   decorators: [PROJECT_ROUTE],

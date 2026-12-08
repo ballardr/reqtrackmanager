@@ -147,12 +147,12 @@ class CommentBlock:
 
 def tracked_files() -> list[str]:
     """
-    Lists git-tracked files this check scans.
+    Lists the files this check scans: those git tracks and new ones it does not ignore.
 
     Returns:
         Repo-relative POSIX paths with a scanned suffix or name, minus skipped trees and this check itself.
     """
-    out = subprocess.check_output(["git", "ls-files"], cwd=ROOT, text=True)
+    out = subprocess.check_output(["git", "ls-files", "--cached", "--others", "--exclude-standard"], cwd=ROOT, text=True)
     return [f for f in out.splitlines() if is_scanned(f)]
 
 

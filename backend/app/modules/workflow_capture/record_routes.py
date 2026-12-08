@@ -65,6 +65,9 @@ from app.modules.workflow_capture.schemas import (
     LaneOut,
     LaneUpdate,
     RestoreRequest,
+    StageCreate,
+    StageOut,
+    StageUpdate,
     StepCreate,
     StepOut,
     StepUpdate,
@@ -383,6 +386,44 @@ def add_record_routes(router: APIRouter, context: Callable[..., Context]) -> Non
         """Deletes a lane; its steps stay."""
         workflow_author(db, ctx)
         as_http(lambda: records.delete_lane(db, ctx.owner, ctx.user, workflow_id, diagram_id, lane_id))
+        db.commit()
+
+    # --- Stages ------------------------------------------------------------
+
+    stages = "/workflows/{workflow_id}/diagrams/{diagram_id}/stages"
+
+    @router.post(stages, response_model=StageOut, status_code=status.HTTP_201_CREATED)
+    def add_stage(
+        workflow_id: uuid.UUID, diagram_id: uuid.UUID, payload: StageCreate, ctx: Context = Depends(context),
+        db: Session = Depends(get_db),
+    ):
+        """Adds a stage to a service blueprint."""
+        workflow_author(db, ctx)
+        stage = as_http(lambda: records.add_stage(db, ctx.owner, ctx.user, workflow_id, diagram_id, payload))
+        db.commit()
+        return records.stage_out(stage)
+
+    @router.put(f"{stages}/{{stage_id}}", response_model=StageOut)
+    def update_stage(
+        workflow_id: uuid.UUID, diagram_id: uuid.UUID, stage_id: uuid.UUID, payload: StageUpdate,
+        ctx: Context = Depends(context), db: Session = Depends(get_db),
+    ):
+        """Renames or reorders a stage."""
+        workflow_author(db, ctx)
+        stage = as_http(lambda: records.update_stage(
+            db, ctx.owner, ctx.user, workflow_id, diagram_id, stage_id, payload,
+        ))
+        db.commit()
+        return records.stage_out(stage)
+
+    @router.delete(f"{stages}/{{stage_id}}", status_code=status.HTTP_204_NO_CONTENT)
+    def delete_stage(
+        workflow_id: uuid.UUID, diagram_id: uuid.UUID, stage_id: uuid.UUID, ctx: Context = Depends(context),
+        db: Session = Depends(get_db),
+    ):
+        """Deletes a stage; its steps stay."""
+        workflow_author(db, ctx)
+        as_http(lambda: records.delete_stage(db, ctx.owner, ctx.user, workflow_id, diagram_id, stage_id))
         db.commit()
 
     # --- Steps -------------------------------------------------------------

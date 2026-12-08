@@ -17,6 +17,14 @@ export type StepType =
   | "call_activity" | "sub_process" | "transaction" | "adhoc_sub_process" | "data_object" | "annotation"
   | "blueprint_step";
 export type LaneKind = "pool" | "lane";
+/** Which part of a service blueprint a lane belongs to, from the top of the grid to the bottom. */
+export type BlueprintArea =
+  | "physical_evidence" | "customer_actions" | "frontstage_actions" | "backstage_actions" | "support_processes";
+
+export const BLUEPRINT_AREA_LABEL: Record<BlueprintArea, string> = {
+  physical_evidence: "Physical evidence", customer_actions: "Customer actions", frontstage_actions: "Frontstage actions",
+  backstage_actions: "Backstage actions", support_processes: "Support processes",
+};
 export type FlowKind = "sequence" | "message" | "association" | "failure";
 
 export const WORKFLOW_STATUS_LABEL: Record<WorkflowStatus, string> = {
@@ -155,6 +163,15 @@ export interface Lane {
   position: number;
   /** The element of a BPMN diagram's document that draws it. */
   diagram_element_id: string | null;
+  /** The part of a service blueprint the lane is in; null on any other diagram. */
+  area: BlueprintArea | null;
+}
+
+/** A named column of a service blueprint. */
+export interface Stage {
+  id: string;
+  name: string;
+  position: number;
 }
 
 export interface Flow {
@@ -178,6 +195,9 @@ export interface Step extends ProjectScopedRow {
   position: number;
   lane_id: string | null;
   lane_name: string | null;
+  /** The column of a service blueprint the step is in. */
+  stage_id: string | null;
+  stage_name: string | null;
   diagram_id: string;
   diagram_name: string;
   workflow_id: string;
@@ -199,8 +219,43 @@ export interface Diagram {
   is_primary: boolean;
   row_version: number;
   lanes: Lane[];
+  stages: Stage[];
   steps: Step[];
   flows: Flow[];
+}
+
+/** A linked record named on a step of a service blueprint. */
+export interface MarkerRecord {
+  id: string;
+  unique_code: string;
+  project_id: string | null;
+  organization_id: string | null;
+  /** Its project's code, when that is not the project being viewed. */
+  from_project_code?: string | null;
+}
+
+/** What marks a step on a service blueprint. */
+export interface Marker {
+  step_id: string;
+  pain_points: MarkerRecord[];
+  tags: string[];
+}
+
+export interface Blueprint {
+  diagram: Diagram;
+  markers: Marker[];
+  /** The id of each record a save created, by the `ref` the save named it with. */
+  ids: Record<string, string>;
+}
+
+/** The whole of a service blueprint. A `ref` is a record's id, or any other text for one to be created. */
+export interface BlueprintSave {
+  row_version: number;
+  lanes: { ref: string; name: string; area: BlueprintArea }[];
+  stages: { ref: string; name: string }[];
+  steps: { ref: string; name: string; description: string; lane_ref: string | null; stage_ref: string | null }[];
+  flows: { ref: string; source_ref: string; target_ref: string; flow_kind: FlowKind; label: string }[];
+  linked_steps: "keep" | "delete" | null;
 }
 
 export type RevisionView = "draft" | "active";
@@ -243,6 +298,9 @@ export interface WorkflowDetail extends Workflow {
   /** Returning the workflow to draft needs a comment: someone else submitted it. */
   return_needs_comment: boolean;
   revision: { active_version_no: number; showing: RevisionView } | null;
+  /** The review it is in is guarded, and (guarded reviews only) it changed since it was submitted. */
+  review_guarded: boolean;
+  changed_since_submission: boolean;
 }
 
 export interface WorkflowVersion {
@@ -282,11 +340,14 @@ export interface StepValues {
   description: string;
   step_type: StepType;
   lane_id: string | null;
+  stage_id?: string | null;
 }
 
 export interface LaneValues {
   name: string;
   kind: LaneKind;
+  /** Required for a lane of a service blueprint, absent on any other diagram. */
+  area?: BlueprintArea;
 }
 
 export interface FlowValues {
@@ -315,6 +376,21 @@ export interface OrgApprovalSettings {
   approval_required: boolean;
   locked: boolean;
 }
+
+export interface ProjectReviewSettings {
+  review_guard: boolean;
+  source: ApprovalSource;
+  own_review_guard: boolean | null;
+  organization_default: boolean;
+  locked: boolean;
+}
+
+export interface OrgReviewSettings {
+  review_guard: boolean;
+  locked: boolean;
+}
+
+export const REVIEW_GUARD_LABEL = { guarded: "Guarded", not_guarded: "Not guarded" } as const;
 
 export interface ProjectContentSettings {
   content_rule: ContentRule;

@@ -215,6 +215,10 @@ A group of fields that belong together has **one Save** beneath the group (`Sett
 
 A **lone toggle, a per-row control or a file** is not a group and acts at once with a toast (Principle 7); a file cannot be staged, so a picture uploads when chosen. A lone select whose change affects who may use the product or what every organisation may use keeps a Save (public sign-up) or asks first with a Tier 1 confirmation (the default module entitlement policy). The same applies at every tier: server administration, organisation administration and project settings.
 
+## Pattern: editor auto-save
+
+An editor that holds changes until they are stored (a diagram, a layout) saves them automatically once editing pauses, and each person can turn that off. It shows one `AutoSaveStatus` (`frontend/src/components/AutoSaveStatus.tsx`): a status line saying where the work is, never a toast for each automatic save, any button that applies now, and the **Auto-save** switch. A new editor uses `useEditorAutoSave` (`frontend/src/hooks/useEditorAutoSave.ts`), which also keeps unsaved changes as a browser draft (`utils/editorDrafts`) removed at Sign out. A draft behind the stored version is shown, never saved over it. **Save** stays available in both positions; **Discard changes** appears with Auto-save off and asks first.
+
 ## Pattern: headed settings group
 
 A page, tab or dialog that holds more than one group of related settings draws each group as a **`HeadedSection`** (`frontend/src/components/HeadedSection.tsx`), never a hand-written `<section>` with an `<h3>`: a heading row (the title, an optional `(?)` for what the group covers, an optional pill for where its value comes from, and the group's actions on the right), then the body. A rule separates one group from the next, so a reader sees which fields belong together and what one Save covers. The heading is one step below the card title (`h3`, or `h4` through `level={4}` for a group inside a group); a title that names a required group is marked with `required`.

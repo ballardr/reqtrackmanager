@@ -9,7 +9,7 @@ Responsibilities:
 
 Design decisions:
 - The content as it stands is kept as a copy before it is replaced, so either action can be reversed.
-- Diagrams, lanes and steps are matched by id: one that was deleted comes back with its id and code. A code is never
+- Diagrams, lanes, stages and steps are matched by id: one that was deleted comes back with its id and code. A code is never
   given to another step.
 - A BPMN diagram's drawing comes back with its rows. A step that stays although the copy does not hold it is no longer
   on the drawing.
@@ -51,6 +51,7 @@ from app.modules.workflow_capture.models import (
     WorkflowDiagram,
     WorkflowFlow,
     WorkflowLane,
+    WorkflowStage,
     WorkflowStep,
     WorkflowVersion,
 )
@@ -161,8 +162,8 @@ def _apply_fields(db: Session, owner: RecordOwner, actor: User, workflow: Workfl
 def _apply(
     db: Session, owner: RecordOwner, actor: User, workflow: Workflow, content: dict[str, Any], keep: set[uuid.UUID],
 ) -> _Applied:
-    """Makes the workflow's fields, diagrams, lanes, steps and connections those of `content`, except that the steps in
-    `keep` stay. The caller holds the workflow's lock."""
+    """Makes the workflow's fields, diagrams, lanes, stages, steps and connections those of `content`, except that the
+    steps in `keep` stay. The caller holds the workflow's lock."""
     applied = _Applied()
     _apply_fields(db, owner, actor, workflow, content)
     current = records.diagrams_of(db, workflow.id, drawings=True)
@@ -178,6 +179,14 @@ def _apply(
         lane.id: lane for lane in db.scalars(
             select(WorkflowLane).where(WorkflowLane.diagram_id.in_(ids)).order_by(WorkflowLane.position, WorkflowLane.id)
         )
+    }
+    # Only a service blueprint has stages, and a diagram's kind never becomes or stops being one.
+    blueprint_ids = [d.id for d in current if records.is_blueprint(d)]
+    stages = {
+        stage.id: stage for stage in (db.scalars(
+            select(WorkflowStage).where(WorkflowStage.diagram_id.in_(blueprint_ids))
+            .order_by(WorkflowStage.position, WorkflowStage.id)
+        ) if blueprint_ids else ())
     }
     for flow in db.scalars(select(WorkflowFlow).where(WorkflowFlow.diagram_id.in_(ids)).order_by(WorkflowFlow.id)):
         db.delete(flow)
@@ -204,6 +213,7 @@ def _apply(
     taken: set[str] = set()
     held_steps: set[uuid.UUID] = set()
     held_lanes: set[uuid.UUID] = set()
+    held_stages: set[uuid.UUID] = set()
     for position, entry in enumerate(content["diagrams"]):
         diagram_id = uuid.UUID(entry["id"])
         found = diagrams.get(diagram_id)
@@ -223,13 +233,22 @@ def _apply(
         for lane_entry in entry["lanes"]:
             lane_id = uuid.UUID(lane_entry["id"])
             held_lanes.add(lane_id)
-            lane_values = {key: lane_entry[key] for key in ("name", "kind", "position")}
+            lane_values = {key: lane_entry[key] for key in ("name", "kind", "area", "position")}
             lane_values["diagram_element_id"] = lane_entry["element_id"]
             lane = lanes.get(lane_id)
             if lane is None:
                 db.add(WorkflowLane(id=lane_id, diagram_id=diagram_id, **lane_values))
             else:
                 _set(lane, diagram_id=diagram_id, **lane_values)
+        for stage_entry in entry["stages"]:
+            stage_id = uuid.UUID(stage_entry["id"])
+            held_stages.add(stage_id)
+            stage_values = {key: stage_entry[key] for key in ("name", "position")}
+            stage = stages.get(stage_id)
+            if stage is None:
+                db.add(WorkflowStage(id=stage_id, diagram_id=diagram_id, **stage_values))
+            else:
+                _set(stage, diagram_id=diagram_id, **stage_values)
         db.flush()
         for step_entry in entry["steps"]:
             step_id = uuid.UUID(step_entry["id"])
@@ -238,6 +257,7 @@ def _apply(
                 "name": step_entry["name"], "description": step_entry["description"],
                 "step_type": step_entry["step_type"], "position": step_entry["position"],
                 "lane_id": uuid.UUID(step_entry["lane_id"]) if step_entry["lane_id"] else None,
+                "stage_id": uuid.UUID(step_entry["stage_id"]) if step_entry["stage_id"] else None,
                 "diagram_element_id": step_entry["element_id"],
             }
             existing = steps.get(step_id)
@@ -293,6 +313,9 @@ def _apply(
     for lane in lanes.values():
         if lane.id not in held_lanes and lane.diagram_id in wanted and lane.diagram_id in diagrams:
             db.delete(lane)
+    for stage in stages.values():
+        if stage.id not in held_stages and stage.diagram_id in wanted and stage.diagram_id in diagrams:
+            db.delete(stage)
     db.flush()
     if diagrams and not any(d.is_primary for d in diagrams.values()):
         min(diagrams.values(), key=lambda d: d.position).is_primary = True
@@ -382,6 +405,7 @@ def discard_revision(
     applied = _apply(db, owner, actor, workflow, version.content, set())
     workflow.status = WorkflowStatus.ACTIVE.value
     workflow.active_version_id = None
+    workflow.review_editor_ids = []
     workflow.row_version += 1
     workflow.updated_at = datetime.now(UTC)
     _event(

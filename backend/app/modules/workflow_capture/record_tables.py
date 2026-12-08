@@ -10,7 +10,8 @@ Responsibilities:
 
 Design decisions:
 - A workflow's status is exported and never imported: moving a workflow is a lifecycle action, not a file's cell.
-- A step is placed by its workflow's code and its diagram's name; an import creates it there. A blank diagram means the
+- A step is placed by its workflow's code and its diagram's name; an import creates it there. Its lane, and on a service
+  blueprint its stage, are named. A blank diagram means the
   workflow's primary one, created as a written diagram named "Outline" when the workflow has none. An update never moves
   a step to another workflow or diagram.
 - A source workflow of another owner is written qualified by that owner's code.
@@ -62,7 +63,7 @@ from app.modules.workflow_capture.enums import (
     WorkflowStatus,
 )
 from app.modules.workflow_capture.errors import RuleError
-from app.modules.workflow_capture.models import Workflow, WorkflowDiagram, WorkflowLane, WorkflowStep
+from app.modules.workflow_capture.models import Workflow, WorkflowDiagram, WorkflowLane, WorkflowStage, WorkflowStep
 from app.modules.workflow_capture.record_routes import filter_steps, filter_workflows
 from app.modules.workflow_capture.schemas import DiagramCreate, StepCreate, StepUpdate, WorkflowCreate, WorkflowUpdate
 from app.services import tags as tag_service
@@ -382,6 +383,7 @@ class _StepPrepared:
     tags: dict[uuid.UUID, list[str]]
     diagrams: dict[uuid.UUID, tuple[str, str]]
     lanes: dict[uuid.UUID, str]
+    stages: dict[uuid.UUID, str]
 
 
 def _prepare_steps(db: Session, scope: Scope, rows: list[WorkflowStep]) -> _StepPrepared:
@@ -399,8 +401,13 @@ def _prepare_steps(db: Session, scope: Scope, rows: list[WorkflowStep]) -> _Step
     lanes = {
         lane.id: lane.name for lane in db.scalars(select(WorkflowLane).where(WorkflowLane.id.in_(lane_ids)))
     } if lane_ids else {}
+    stage_ids = {r.stage_id for r in rows if r.stage_id}
+    stages = {
+        stage.id: stage.name for stage in db.scalars(select(WorkflowStage).where(WorkflowStage.id.in_(stage_ids)))
+    } if stage_ids else {}
     return _StepPrepared(
         tags=tag_service.tag_names_for_records(db, STEP_ARTEFACT_TYPE, ids) if ids else {}, diagrams=diagrams, lanes=lanes,
+        stages=stages,
     )
 
 
@@ -432,6 +439,7 @@ def _step_columns(db: Session, scope: Scope) -> list[RecordColumn]:
         RecordColumn("workflow", "Workflow", lambda t, r: t.diagrams[r.diagram_id][0], text_parser, required=True),
         RecordColumn("diagram", "Diagram", lambda t, r: t.diagrams[r.diagram_id][1], text_parser),
         RecordColumn("lane", "Lane", lambda t, r: t.lanes.get(r.lane_id, "") if r.lane_id else "", text_parser),
+        RecordColumn("stage", "Stage", lambda t, r: t.stages.get(r.stage_id, "") if r.stage_id else "", text_parser),
         RecordColumn("position", "Position", lambda t, r: str(r.position + 1), int_parser("Position"), kind="number"),
         _tags_column(),
     ]
@@ -472,6 +480,22 @@ def _lane_id(ctx: RecordImportContext, diagram_id: uuid.UUID, name: str) -> uuid
     return lanes[name.casefold()]
 
 
+def _stage_id(ctx: RecordImportContext, diagram_id: uuid.UUID, name: str) -> uuid.UUID | None:
+    """The stage of the diagram with this name; blank means no stage.
+
+    Raises:
+        RecordCellError: The diagram has no such stage.
+    """
+    if not name:
+        return None
+    stages = cached_lookup(ctx, f"stages:{diagram_id}", lambda: {
+        stage.name.casefold(): stage.id for stage in records.stages_of_diagram(ctx.db, diagram_id)
+    })
+    if name.casefold() not in stages:
+        raise RecordCellError(f"The diagram has no stage named '{name}'.")
+    return stages[name.casefold()]
+
+
 def _create_step(ctx: RecordImportContext, values: Mapping[str, Any]) -> WorkflowStep:
     if not values.get("workflow"):
         raise RecordCellError("A workflow code is required.")
@@ -482,6 +506,7 @@ def _create_step(ctx: RecordImportContext, values: Mapping[str, Any]) -> Workflo
     payload = _payload(StepCreate, {
         "name": values.get("name", ""), "description": values.get("description", ""),
         "step_type": values.get("step_type") or StepType.TASK, "lane_id": _lane_id(ctx, diagram_id, values.get("lane", "")),
+        "stage_id": _stage_id(ctx, diagram_id, values.get("stage", "")),
         "position": max(position - 1, 0) if position is not None else None,
     })
     return _rule(lambda: records.add_step(ctx.db, _owner_of(ctx), ctx.user, workflow.id, diagram_id, payload))
@@ -496,6 +521,8 @@ def _update_step(ctx: RecordImportContext, step: WorkflowStep, values: Mapping[s
     fields: dict[str, Any] = {key: values[key] for key in ("name", "description", "step_type") if key in values}
     if "lane" in values:
         fields["lane_id"] = _lane_id(ctx, step.diagram_id, values["lane"])
+    if "stage" in values:
+        fields["stage_id"] = _stage_id(ctx, step.diagram_id, values["stage"])
     if values.get("position") is not None:
         fields["position"] = max(values["position"] - 1, 0)
     if not fields:

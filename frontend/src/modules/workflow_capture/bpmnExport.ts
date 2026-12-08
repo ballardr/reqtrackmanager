@@ -1,11 +1,11 @@
 /**
  * Module: modules/workflow_capture/bpmnExport
  *
- * Downloading a BPMN diagram as a BPMN file, an SVG picture or a PNG picture.
+ * Downloading a diagram as a picture (SVG or PNG), and a BPMN diagram as a BPMN file as well.
  *
  * Responsibilities:
  * - `useDiagramDownload`: fetch and save one file of a diagram, saying why when it fails.
- * - `exportItems`: the rows that offer the three files in a menu.
+ * - `exportItems`: the rows that offer the files in a menu.
  *
  * Design decisions:
  * - A file is of the saved diagram and comes from the server, which records the download; a PNG is the server's SVG
@@ -34,9 +34,15 @@ export function diagramFileName(code: string, name: string, extension: string): 
   return `${Array.from(stem).slice(0, 120).join("")}.${extension}`;
 }
 
-/** The menu rows that offer a diagram's files; `unavailable` says why none can be made at present. */
-export function exportItems(onSelect: (format: ExportFormat) => void, unavailable?: string, group?: string): ActionMenuItem[] {
-  return (Object.keys(EXPORT_FORMAT_LABEL) as ExportFormat[]).map((format) => ({
+/**
+ * The menu rows that offer a diagram's files; `unavailable` says why none can be made at present, and `formats` limits
+ * them to those a kind of diagram has.
+ */
+export function exportItems(
+  onSelect: (format: ExportFormat) => void, unavailable?: string, group?: string,
+  formats: readonly ExportFormat[] = Object.keys(EXPORT_FORMAT_LABEL) as ExportFormat[],
+): ActionMenuItem[] {
+  return formats.map((format) => ({
     key: `export-${format}`,
     label: group ? EXPORT_FORMAT_LABEL[format] : `Export ${EXPORT_FORMAT_LABEL[format]}`,
     group,

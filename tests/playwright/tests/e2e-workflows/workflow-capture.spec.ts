@@ -1,8 +1,9 @@
-import { type APIRequestContext, expect, test } from "@playwright/test";
+import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 
 import { openAddLinkDialog } from "../modules/linksPanel";
 import {
-  apiHeaders, deleteOrgOnCleanup, installCleanupHook, loginAs, PASSWORD, recordCodeText, SERVER_ADMIN_LOGIN,
+  apiHeaders, deleteOrgOnCleanup, expectCurrentStep, installCleanupHook, loginAs, logout, PASSWORD, recordCodeText,
+  SERVER_ADMIN_LOGIN,
 } from "./helpers";
 
 /**
@@ -15,6 +16,9 @@ import {
  * what becomes of the step; a save over a newer version offers a reload.
  * A BPMN file with pools is imported and downloaded as BPMN, SVG and PNG; a pool and lanes are added, resized and saved; a
  * written outline is converted to BPMN with its codes kept.
+ * A service blueprint is filled in from the keyboard, saved automatically and downloaded as SVG and PNG. With Auto-save
+ * off, changes are kept as a draft in the browser, survive a reload and are removed by signing out.
+ * A workflow in review can be changed and stays in review; with the review guard it says it was changed.
  * The flow check names what stops an activation, which succeeds once a default failure mode is recorded; a project's
  * diagram rule marks an active workflow it refuses.
  * Each test builds its own organisation through the API and deletes it afterwards, so it runs alone, repeated or in any
@@ -74,6 +78,39 @@ async function buildWorld(request: APIRequestContext): Promise<World> {
     email, organizationId: org.id, projectId: project.id, workflowId: workflow.id, stepId: second.id,
     orgWorkflowId: shared.id,
   };
+}
+
+/** Turns the viewer's Auto-save off, for a test of what the Save button does. */
+async function saveManually(request: APIRequestContext, email: string): Promise<void> {
+  const response = await request.patch(`${API}/auth/me/preferences`, {
+    headers: await apiHeaders(request, email), data: { ui_preferences: { "editor-autosave": false } },
+  });
+  expect(response.ok(), `PATCH preferences: ${response.status()}`).toBeTruthy();
+}
+
+/** A new service blueprint called "Visit" on the world's workflow: its editor's address and its address in the API. */
+async function addBlueprint(request: APIRequestContext, world: World) {
+  const headers = await apiHeaders(request, world.email);
+  const base = `/projects/${world.projectId}/modules/workflow_capture`;
+  const diagram = await post<{ id: string }>(request, headers, `${base}/workflows/${world.workflowId}/diagrams`, {
+    name: "Visit", kind: "service_blueprint",
+  });
+  return {
+    headers,
+    path: `${base}/${world.workflowId}/blueprints/${diagram.id}`,
+    api: `${API}${base}/workflows/${world.workflowId}/diagrams/${diagram.id}/blueprint`,
+  };
+}
+
+/** Downloads one format from a diagram editor's Export menu. */
+async function exportFile(page: Page, format: string) {
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: `Export ${format}` }).click();
+  const file = await download;
+  const chunks: Buffer[] = [];
+  for await (const chunk of await file.createReadStream()) chunks.push(chunk as Buffer);
+  return { name: file.suggestedFilename(), content: Buffer.concat(chunks) };
 }
 
 /** A BPMN file with two pools, a lane, a message flow and no layout, as a tool that records only the process writes it. */
@@ -424,6 +461,7 @@ test.describe("Workflow Capture", () => {
 
   test("draws a BPMN diagram, saves it and lists its steps in the outline", async ({ page, request }) => {
     const world = await buildWorld(request);
+    await saveManually(request, world.email);
     await loginAs(page, world.email);
     await page.goto(`/projects/${world.projectId}/modules/workflow_capture/${world.workflowId}`);
     await page.getByRole("region", { name: "Steps", exact: true }).getByRole("button", { name: "List actions" }).click();
@@ -472,7 +510,7 @@ test.describe("Workflow Capture", () => {
 
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText("Diagram saved.")).toBeVisible();
-    await expect(page.getByText("Unsaved changes")).toBeHidden();
+    await expect(page.getByText("Unsaved changes", { exact: true })).toBeHidden();
 
     await page.reload();
     await expect(nodes).toHaveCount(3);
@@ -487,6 +525,7 @@ test.describe("Workflow Capture", () => {
 
   test("asks about a linked step removed from a drawing, and offers a reload over a newer save", async ({ page, request }) => {
     const world = await buildWorld(request);
+    await saveManually(request, world.email);
     await loginAs(page, world.email);
     const headers = await apiHeaders(request, world.email);
     const base = `/projects/${world.projectId}/modules/workflow_capture`;
@@ -524,7 +563,7 @@ test.describe("Workflow Capture", () => {
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await page.getByRole("button", { name: "Reload diagram" }).click();
     await expect(unplaced.getByText("Count the stock")).toBeVisible();
-    await expect(page.getByText("Unsaved changes")).toBeHidden();
+    await expect(page.getByText("Unsaved changes", { exact: true })).toBeHidden();
   });
 
   test("imports a BPMN file and downloads the diagram as BPMN, SVG and PNG", async ({ page, request }) => {
@@ -548,27 +587,19 @@ test.describe("Workflow Capture", () => {
     await expect(page.locator(".react-flow__node")).toHaveCount(5);
     await expect(page.locator(".react-flow__edge")).toHaveCount(2);
 
-    const exported = async (format: string) => {
-      await page.getByRole("button", { name: "Export", exact: true }).click();
-      const download = page.waitForEvent("download");
-      await page.getByRole("menuitem", { name: `Export ${format}` }).click();
-      const file = await download;
-      const chunks: Buffer[] = [];
-      for await (const chunk of await file.createReadStream()) chunks.push(chunk as Buffer);
-      return { name: file.suggestedFilename(), content: Buffer.concat(chunks) };
-    };
-    const bpmn = await exported("BPMN file");
+    const bpmn = await exportFile(page, "BPMN file");
     expect(bpmn.name).toMatch(/Ordering\.bpmn$/);
     expect(bpmn.content.toString()).toContain("BPMNShape");
-    const svg = await exported("SVG picture");
+    const svg = await exportFile(page, "SVG picture");
     expect(svg.content.toString()).toContain("Send the");
-    const png = await exported("PNG picture");
+    const png = await exportFile(page, "PNG picture");
     expect(png.name).toMatch(/Ordering\.png$/);
     expect(png.content.subarray(1, 4).toString()).toBe("PNG");
   });
 
   test("adds a pool and lanes to a drawing, resizes the pool and saves them", async ({ page, request }) => {
     const world = await buildWorld(request);
+    await saveManually(request, world.email);
     await loginAs(page, world.email);
     const headers = await apiHeaders(request, world.email);
     const base = `/projects/${world.projectId}/modules/workflow_capture`;
@@ -636,6 +667,103 @@ test.describe("Workflow Capture", () => {
     await page.getByRole("region", { name: "Outline" }).getByRole("link", { name: "Open diagram" }).click();
     await expect(page.locator(".react-flow__node")).toHaveCount(2);
     await expect(page.locator(".react-flow__node").filter({ hasText: "Fly the pattern" })).toBeVisible();
+  });
+
+  test("fills in a service blueprint from the keyboard, saves it automatically and downloads it", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await loginAs(page, world.email);
+    const { path } = await addBlueprint(request, world);
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1, name: "Visit" })).toBeVisible();
+    await expect(page.getByText("Line of visibility")).toBeVisible();
+
+    const selection = page.getByRole("region", { name: "Selection of Visit" });
+    const status = page.getByRole("status", { name: "Save status" });
+    const add = async (what: string) => {
+      await page.getByRole("button", { name: "Add", exact: true }).click();
+      await page.getByRole("menuitem", { name: what, exact: true }).click();
+    };
+    await add("Stage");
+    await selection.getByRole("textbox", { name: "Name" }).fill("Pay");
+    await selection.getByRole("textbox", { name: "Name" }).press("Enter");
+    await selection.getByRole("combobox", { name: "Selected" }).selectOption({ label: "Stage: Stage 1" });
+    await add("Step");
+    await selection.getByRole("textbox", { name: "Name" }).fill("Pick up the order");
+    await selection.getByRole("textbox", { name: "Name" }).press("Enter");
+
+    const step = (place: string) => page.getByRole("button", { name: new RegExp(`Pick up the order, ${place}`) });
+    await step("Physical evidence lane, Stage 1 stage").focus();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowRight");
+    await expect(step("Customer actions lane, Pay stage")).toBeFocused();
+    // An automatic save follows once editing pauses.
+    await expect(status).toHaveText(/^Saved /, { timeout: 15_000 });
+    await expect(page.getByText("Unsaved changes", { exact: true })).toBeHidden();
+    await expect(step("Customer actions lane, Pay stage")).toBeFocused();
+
+    await page.reload();
+    await expect(step("Customer actions lane, Pay stage")).toBeVisible();
+    const svg = await exportFile(page, "SVG picture");
+    expect(svg.name).toMatch(/Visit\.svg$/);
+    expect(svg.content.toString()).toContain("Line of visibility");
+    expect(svg.content.toString()).toContain("Pick up the");
+    const png = await exportFile(page, "PNG picture");
+    expect(png.content.subarray(1, 4).toString()).toBe("PNG");
+
+    await page.getByRole("link", { name: /WFL-001$/ }).click();
+    await expect(page.getByRole("table", { name: "Steps of Visit" }).getByText("Pick up the order")).toBeVisible();
+  });
+
+  test("keeps changes in the browser with Auto-save off, until Save or sign out", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await loginAs(page, world.email);
+    const { headers, path, api } = await addBlueprint(request, world);
+    await page.goto(path);
+    const autosave = page.getByRole("switch", { name: "Auto-save" });
+    await expect(autosave).toBeChecked();
+    const stored = page.waitForResponse((r) => r.url().includes("/auth/me/preferences") && r.ok());
+    await autosave.click();
+    await stored;
+
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Stage", exact: true }).click();
+    await expect(page.getByRole("status", { name: "Save status" })).toHaveText("Unsaved changes kept in this browser");
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Stage Stage 2" })).toBeVisible();
+    await expect(page.getByText("Unsaved changes", { exact: true })).toBeVisible();
+    const before = await (await request.get(api, { headers })).json();
+    expect(before.diagram.stages).toHaveLength(1);
+
+    const drafts = () => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("reqtrack.editorDraft.")).length);
+    expect(await drafts()).toBe(1);
+    await logout(page);
+    await expect.poll(drafts).toBe(0);
+  });
+
+  test("changes a workflow during its review, which stays in review and says so where guarded", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await loginAs(page, world.email);
+    await page.goto(`/projects/${world.projectId}/admin/workflow-capture-settings`);
+    await page.getByRole("combobox", { name: "Approval of workflows" }).selectOption("required");
+    await expect(page.getByTestId("workflow-approval-effective")).toContainText("Approval required, from this project");
+    await page.getByRole("combobox", { name: "Changes during review" }).selectOption("guarded");
+    await expect(page.getByTestId("workflow-review-effective")).toContainText("Guarded, from this project");
+
+    await page.goto(`/projects/${world.projectId}/modules/workflow_capture/${world.workflowId}`);
+    await page.getByRole("button", { name: "Workflow actions" }).click();
+    await page.getByRole("menuitem", { name: "Promote to In review" }).click();
+    await page.getByRole("dialog", { name: "Submit this workflow for review?" }).getByRole("button", { name: "Submit" }).click();
+    await expect(page.getByText("Workflow submitted for review.")).toBeVisible();
+    await expect(page.getByText("Changed since submission", { exact: true })).toBeHidden();
+
+    await page.getByRole("button", { name: named("Actions for", "STP-002") }).click();
+    await page.getByRole("menuitem", { name: "Edit step" }).click();
+    const form = page.getByRole("dialog", { name: named("Edit", "STP-002") });
+    await form.getByRole("textbox", { name: "Step name" }).fill("Fly the new pattern");
+    await form.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(form).toBeHidden();
+    await expect(page.getByText("Changed since submission", { exact: true })).toBeVisible();
+    await expectCurrentStep(page, "In review");
   });
 
   test("stops an activation until the flow check passes", async ({ page, request }) => {

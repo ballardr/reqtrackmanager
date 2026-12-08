@@ -26,11 +26,15 @@ import io
 import re
 import sys
 import tokenize
+from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MARKER = "phase-wording-ok"
 WORD = re.compile(r"\bphases?\b", re.IGNORECASE)
+# No finding is possible in a file without this, so such a file is not parsed.
+MENTION = re.compile("phase", re.IGNORECASE)
 _LITERAL = re.compile(r'"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\\n]|\\.)*\'|`(?:[^`\\]|\\.)*`', re.S)
 _JSX_TEXT = re.compile(r">([^<>{}\n]*)<")
 # A numbered phase of an implementation plan cited in documentation, not a workflow position.
@@ -174,25 +178,28 @@ def violations(root: Path = ROOT) -> list[str]:
     """
     found: list[str] = []
 
-    def add(path: Path, items: list[tuple[int, str]]) -> None:
-        for line, text in items:
+    def add(path: Path, judge: Callable[[str], list[tuple[int, str]]]) -> None:
+        source = path.read_text(encoding="utf-8")
+        if not MENTION.search(source):
+            return
+        for line, text in judge(source):
             found.append(f"{path.relative_to(root).as_posix()}:{line}: {text}")
 
     for path in sorted((root / "frontend" / "src").rglob("*.ts*")):
         if path.suffix in {".ts", ".tsx"}:
-            add(path, frontend_findings(path.read_text(encoding="utf-8")))
+            add(path, frontend_findings)
     for base in ("backend/app", "mcp-server"):
         for path in sorted((root / base).rglob("*.py")):
             rel = path.relative_to(root).as_posix()
             if "/tests/" in rel or "/.venv/" in rel or "/alembic/" in rel or path.name.startswith("test_"):
                 continue
-            add(path, python_findings(path.read_text(encoding="utf-8"), "/" + rel))
+            add(path, partial(python_findings, path="/" + rel))
     docs = [root / name for name in DOC_FILES]
     for tree in DOC_TREES:
         docs += sorted((root / tree).rglob("*.md")) + sorted((root / tree).rglob("*.mdx"))
     for path in docs:
         if path.is_file() and "node_modules" not in path.parts:
-            add(path, markdown_findings(path.read_text(encoding="utf-8")))
+            add(path, markdown_findings)
     return found
 
 

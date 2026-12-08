@@ -2,12 +2,15 @@
 Module: modules.workflow_capture.enums
 
 The module's closed vocabularies and the labels a person sees for them: a workflow's status and perspective, a
-diagram's kind, a step's type, a lane's kind, a flow's kind, what caused a version and what diagrams a workflow needs.
+diagram's kind, a step's type, a lane's kind, a service blueprint's areas and lines, a flow's kind, what caused a
+version and what diagrams a workflow needs.
 
 Design decisions:
 - Stored as plain strings, so adding a value needs no database type change; the API validates against these enums.
 - The step types are the BPMN 2.0 elements used to document a workflow, plus `blueprint_step` for a cell of a service
   blueprint, whose meaning comes from the lane it sits in.
+- A service blueprint's areas are in a fixed order, top to bottom, and its three lines lie between fixed areas, so any
+  number of lanes of one area stays between the same lines.
 """
 
 from __future__ import annotations
@@ -74,6 +77,16 @@ class LaneKind(str, enum.Enum):
     LANE = "lane"
 
 
+class BlueprintArea(str, enum.Enum):
+    """Which part of a service blueprint a lane belongs to, listed from the top of the grid to the bottom."""
+
+    PHYSICAL_EVIDENCE = "physical_evidence"
+    CUSTOMER_ACTIONS = "customer_actions"
+    FRONTSTAGE_ACTIONS = "frontstage_actions"
+    BACKSTAGE_ACTIONS = "backstage_actions"
+    SUPPORT_PROCESSES = "support_processes"
+
+
 class FlowKind(str, enum.Enum):
     """What a directed connection between two steps means."""
 
@@ -132,6 +145,17 @@ STEP_TYPE_LABEL: dict[str, str] = {
     "blueprint_step": "Blueprint step",
 }
 LANE_KIND_LABEL: dict[str, str] = {"pool": "Pool", "lane": "Lane"}
+BLUEPRINT_AREA_LABEL: dict[str, str] = {
+    "physical_evidence": "Physical evidence", "customer_actions": "Customer actions",
+    "frontstage_actions": "Frontstage actions", "backstage_actions": "Backstage actions",
+    "support_processes": "Support processes",
+}
+#: The three lines of a service blueprint, each drawn above the first lane of its area or of an area below it.
+BLUEPRINT_LINES: tuple[tuple[BlueprintArea, str], ...] = (
+    (BlueprintArea.FRONTSTAGE_ACTIONS, "Line of interaction"),
+    (BlueprintArea.BACKSTAGE_ACTIONS, "Line of visibility"),
+    (BlueprintArea.SUPPORT_PROCESSES, "Line of internal interaction"),
+)
 FLOW_KIND_LABEL: dict[str, str] = {
     "sequence": "Sequence", "message": "Message", "association": "Association", "failure": "Failure",
 }

@@ -5,6 +5,7 @@ import type { UiPreferenceValue, User } from "../api/types";
 import { applyUiPreferencePatch } from "./uiPreferencePatch";
 import { AuthContext, type AuthContextValue, type LoginResult } from "./AuthContextValue";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
+import { clearEditorDrafts } from "../utils/editorDrafts";
 import { clearReturnTo, rememberReturnTo } from "../utils/returnTo";
 
 // Login and 2FA verification take their own ceiling: an ordinary read uses the client default (`READ_TIMEOUT_MS`) and a
@@ -81,9 +82,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return result.user;
   }, []);
 
-  // A deliberate sign-out forgets any remembered page: the next person to sign in on this tab is not taken to it.
+  // A deliberate sign-out forgets any remembered page and removes every editor's unsaved draft: the next person to use
+  // this browser is not taken to the page and cannot read the work. An expired session keeps both.
   const logout = useCallback(() => {
     clearReturnTo();
+    clearEditorDrafts();
     setAuthToken(null);
     setUser(null);
   }, []);

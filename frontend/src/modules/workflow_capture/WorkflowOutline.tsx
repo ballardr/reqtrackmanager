@@ -1,14 +1,16 @@
 /**
  * Module: modules/workflow_capture/WorkflowOutline
  *
- * One diagram of a workflow as a card: its steps in order, its lanes and the connections between steps. This is the
+ * One diagram of a workflow as a card: its steps in order, its lanes, on a service blueprint its stages, and the
+ * connections between steps. This is the
  * written form of the diagram and, where the viewer may change it, its editor: everything is reached by keyboard through
  * buttons and menus, with no dragging.
  *
  * Responsibilities:
- * - Add, edit, reorder and delete steps, lanes and connections, and rename, reorder or delete the diagram.
+ * - Add, edit, reorder and delete steps, lanes, stages and connections, and rename, reorder or delete the diagram.
  * - Open a step beside the page (`StepPanel`); mark the step an address names.
- * - Lead to the drawing of a BPMN diagram, offer its files, and mark a step that is not on it.
+ * - Lead to the drawing of a BPMN diagram or the grid of a service blueprint, offer its files, and mark a step that is
+ *   not on it.
  * - Convert a written diagram to BPMN.
  *
  * Design decisions:
@@ -16,6 +18,7 @@
  *   it appears to go.
  * - Changing steps and changing the rest are separate permissions, so each set of controls follows its own.
  * - A BPMN diagram has no lanes here. A change made in its outline is drawn by the server.
+ * - A lane of a service blueprint moves only among the lanes of its area, which are always drawn in area order.
  * - Every change reloads the workflow, which carries the new versions the next change quotes.
  *
  * External dependencies: the module's API, `DirectoryTable`, `useCommitQuickLinks`, `useCommitTags`.
@@ -47,16 +50,16 @@ import { ConvertDiagramModal } from "./DiagramInterchange";
 import { useWorkflowCode } from "./useWorkflowCode";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import { WORKFLOW_HELP } from "./help";
-import { DiagramFormModal, FlowFormModal, LaneFormModal } from "./OutlineForms";
+import { DiagramFormModal, FlowFormModal, LaneFormModal, StageFormModal } from "./OutlineForms";
 import { StepFormModal } from "./StepFormModal";
 import { StepPanel } from "./StepPanel";
 import {
-  DIAGRAM_KIND_LABEL, FLOW_KIND_LABEL, LANE_KIND_LABEL, STEP_TYPE_LABEL, codeRecord, type Diagram, type Flow,
-  type FlowValues, type Lane, type LaneValues, type Step, type StepValues,
+  BLUEPRINT_AREA_LABEL, DIAGRAM_KIND_LABEL, FLOW_KIND_LABEL, LANE_KIND_LABEL, STEP_TYPE_LABEL, codeRecord, type Diagram,
+  type Flow, type FlowValues, type Lane, type LaneValues, type Stage, type Step, type StepValues,
 } from "./types";
 import { useConfirmedDelete } from "./useConfirmedDelete";
 
-const STEP_SORT_KEYS = ["order", "code", "name", "type", "lane", "description"] as const;
+const STEP_SORT_KEYS = ["order", "code", "name", "type", "lane", "stage", "description"] as const;
 
 const stepSortValues = {
   order: (s: Step) => s.position,
@@ -64,6 +67,7 @@ const stepSortValues = {
   name: (s: Step) => s.name,
   type: (s: Step) => STEP_TYPE_LABEL[s.step_type],
   lane: (s: Step) => s.lane_name,
+  stage: (s: Step) => s.stage_name,
   description: (s: Step) => markdownPlainText(s.description),
 };
 
@@ -85,6 +89,7 @@ type Dialog =
   | { kind: "convert" }
   | { kind: "step"; step?: Step; position?: number }
   | { kind: "lane"; lane?: Lane }
+  | { kind: "stage"; stage?: Stage }
   | { kind: "flow"; flow?: Flow; fromStepId?: string };
 
 /**
@@ -95,8 +100,8 @@ type Dialog =
  * @param highlightStepId A step to mark and bring into view, if it is in this diagram.
  * @param openStepId A step to show beside the page, if it is in this diagram.
  * @param onOpenStep Opens a step beside the page, or closes it with `null`.
- * @param drawingPath The address of the diagram's drawing, for a BPMN diagram.
- * @param onExport Downloads a file of a BPMN diagram; omit where none can be made.
+ * @param drawingPath The address of the diagram's editor, for a BPMN diagram or a service blueprint.
+ * @param onExport Downloads a file of such a diagram; omit where none can be made.
  */
 export function WorkflowOutline({
   diagram, diagramCount = 1, projectId, editing, highlightStepId, openStepId, onOpenStep, drawingPath, onExport,
@@ -112,6 +117,8 @@ export function WorkflowOutline({
   onExport?: (format: ExportFormat) => void;
 }) {
   const drawn = diagram.kind === "bpmn";
+  const blueprint = diagram.kind === "service_blueprint";
+  const pictured = drawn || blueprint;
   const listSort = useListSort("workflow_outline", STEP_SORT_KEYS, "order", true);
   const marked = useRef<HTMLSpanElement>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -213,12 +220,17 @@ export function WorkflowOutline({
           <BadgeList>
             {s.id === highlightStepId && <Badge tone="accent">Selected step</Badge>}
             {drawn && !s.diagram_element_id && <Badge tone="warning">Not on the diagram</Badge>}
+            {blueprint && (!s.lane_id || !s.stage_id) && <Badge tone="warning">Not on the grid</Badge>}
           </BadgeList>
         </span>
       ),
     },
     { key: "type", label: "Type", sortable: true, optional: true, render: (s) => STEP_TYPE_LABEL[s.step_type] },
     { key: "lane", label: "Lane", sortable: true, optional: true, render: (s) => <CellText lines={2}>{s.lane_name ?? "—"}</CellText> },
+    ...(blueprint ? [{
+      key: "stage", label: "Stage", sortable: true, optional: true,
+      render: (s: Step) => <CellText lines={2}>{s.stage_name ?? "—"}</CellText>,
+    }] : []),
     {
       key: "description", label: "Description", sortable: true, optional: true,
       render: (s) => (s.description ? <MarkdownSummary text={s.description} lines={2} /> : "—"),
@@ -231,7 +243,8 @@ export function WorkflowOutline({
   const shown = useOptionalColumns("workflow_outline", columns);
 
   const diagramMenu: ActionMenuItem[] = [];
-  const files = drawn && onExport ? exportItems(onExport, undefined, "Export") : [];
+  const files = pictured && onExport
+    ? exportItems(onExport, undefined, "Export", drawn ? ["bpmn", "svg", "png"] : ["svg", "png"]) : [];
   if (editing && structure) {
     const { client, scope, workflowId } = editing;
     const change = (changes: { position?: number; is_primary?: boolean }) =>
@@ -243,12 +256,12 @@ export function WorkflowOutline({
       diagramMenu.push({ label: "Move diagram down", onSelect: () => change({ position: diagram.position + 1 }) });
     }
     // A conversion changes steps as well as the diagram.
-    if (!drawn && stepsEditable) diagramMenu.push({ label: "Convert to BPMN", onSelect: () => open({ kind: "convert" }) });
+    if (diagram.kind === "written" && stepsEditable) diagramMenu.push({ label: "Convert to BPMN", onSelect: () => open({ kind: "convert" }) });
     diagramMenu.push(...files, {
       label: "Delete diagram", danger: true,
       onSelect: () => remove.ask({
         title: "Delete this diagram?", confirmLabel: "Delete diagram", done: "Diagram deleted.",
-        message: `The diagram "${diagram.name}" is removed with its steps, lanes and connections.`,
+        message: `The diagram "${diagram.name}" is removed with its steps, lanes${blueprint ? ", stages" : ""} and connections.`,
         run: (deleteLinks) => client.removeDiagram(scope, workflowId, diagram.id, deleteLinks),
         after: editing.onChanged,
       }),
@@ -261,14 +274,33 @@ export function WorkflowOutline({
     const { client, scope, workflowId, onChanged } = current;
     const move = (position: number) => void apply(() => client.updateLane(scope, workflowId, diagram.id, lane.id, { position }));
     const items: ActionMenuItem[] = [{ label: "Edit lane", onSelect: () => open({ kind: "lane", lane }) }];
-    if (index > 0) items.push({ label: "Move up", onSelect: () => move(index - 1) });
-    if (index < diagram.lanes.length - 1) items.push({ label: "Move down", onSelect: () => move(index + 1) });
+    const beside = (at: number) => diagram.lanes[at] !== undefined && (!blueprint || diagram.lanes[at].area === lane.area);
+    if (beside(index - 1)) items.push({ label: "Move up", onSelect: () => move(index - 1) });
+    if (beside(index + 1)) items.push({ label: "Move down", onSelect: () => move(index + 1) });
     items.push({
       label: "Delete lane", danger: true,
       onSelect: () => remove.ask({
         title: "Delete this lane?", confirmLabel: "Delete lane", done: "Lane deleted.",
         message: `The lane "${lane.name}" is removed. Its steps stay, in no lane.`,
         run: () => client.removeLane(scope, workflowId, diagram.id, lane.id),
+        after: onChanged,
+      }),
+    });
+    return items;
+  }
+
+  function stageMenu(current: OutlineEditing, stage: Stage, index: number): ActionMenuItem[] {
+    const { client, scope, workflowId, onChanged } = current;
+    const move = (position: number) => void apply(() => client.updateStage(scope, workflowId, diagram.id, stage.id, { position }));
+    const items: ActionMenuItem[] = [{ label: "Edit stage", onSelect: () => open({ kind: "stage", stage }) }];
+    if (index > 0) items.push({ label: "Move left", onSelect: () => move(index - 1) });
+    if (index < diagram.stages.length - 1) items.push({ label: "Move right", onSelect: () => move(index + 1) });
+    items.push({
+      label: "Delete stage", danger: true,
+      onSelect: () => remove.ask({
+        title: "Delete this stage?", confirmLabel: "Delete stage", done: "Stage deleted.",
+        message: `The stage "${stage.name}" is removed. Its steps stay, off the grid.`,
+        run: () => client.removeStage(scope, workflowId, diagram.id, stage.id),
         after: onChanged,
       }),
     });
@@ -332,12 +364,26 @@ export function WorkflowOutline({
       const { lane } = shownDialog;
       return (
         <LaneFormModal
-          initial={lane} error={error} onCancel={cancel}
+          initial={lane} blueprint={blueprint} error={error} onCancel={cancel}
           onSave={(values: LaneValues) => void save(
             () => (lane
               ? client.updateLane(scope, workflowId, diagram.id, lane.id, values)
               : client.addLane(scope, workflowId, diagram.id, values)),
             lane ? "Lane saved." : "Lane added.",
+          )}
+        />
+      );
+    }
+    if (shownDialog.kind === "stage") {
+      const { stage } = shownDialog;
+      return (
+        <StageFormModal
+          initial={stage} error={error} onCancel={cancel}
+          onSave={(name) => void save(
+            () => (stage
+              ? client.updateStage(scope, workflowId, diagram.id, stage.id, { name })
+              : client.addStage(scope, workflowId, diagram.id, name)),
+            stage ? "Stage saved." : "Stage added.",
           )}
         />
       );
@@ -365,12 +411,12 @@ export function WorkflowOutline({
   return (
     <DetailCard
       heading={diagram.name}
-      help={drawn ? WORKFLOW_HELP.bpmnDiagramOutline : WORKFLOW_HELP.outline}
+      help={drawn ? WORKFLOW_HELP.bpmnDiagramOutline : blueprint ? WORKFLOW_HELP.blueprintDiagramOutline : WORKFLOW_HELP.outline}
       action={
         <span className="row" style={{ gap: "var(--space-2)", alignItems: "center", flexWrap: "wrap" }}>
           <Badge tone="muted">{DIAGRAM_KIND_LABEL[diagram.kind]}</Badge>
           {diagram.is_primary && diagramCount > 1 && <Badge tone="muted">Primary</Badge>}
-          {drawn && drawingPath && <Link className="btn" to={drawingPath}>Open diagram</Link>}
+          {pictured && drawingPath && <Link className="btn" to={drawingPath}>Open diagram</Link>}
           {stepsEditable && (
             <button type="button" className="btn" onClick={() => open({ kind: "step" })}>
               <Plus aria-hidden="true" /> New step
@@ -393,7 +439,7 @@ export function WorkflowOutline({
         emptyState={<p className="text-muted">This diagram has no steps.</p>}
       />
       {(diagram.lanes.length > 0 || (structure && !drawn)) && (
-        <HeadedSection title="Lanes" context={`of ${diagram.name}`} help={WORKFLOW_HELP.stepLane} actions={structure ? addButton("New lane", { kind: "lane" }) : undefined}>
+        <HeadedSection title="Lanes" context={`of ${diagram.name}`} help={blueprint ? WORKFLOW_HELP.blueprintArea : WORKFLOW_HELP.stepLane} actions={structure ? addButton("New lane", { kind: "lane" }) : undefined}>
           {diagram.lanes.length === 0 ? (
             <p className="text-muted" style={{ margin: 0 }}>This diagram has no lanes.</p>
           ) : (
@@ -405,7 +451,27 @@ export function WorkflowOutline({
                     ? <ActionMenu size="sm" triggerLabel={`Actions for lane ${lane.name}`} items={laneMenu(editing, lane, index)} />
                     : undefined}
                 >
-                  <CellText lines={2}>{`${lane.name} · ${LANE_KIND_LABEL[lane.kind]}`}</CellText>
+                  <CellText lines={2}>{`${lane.name} · ${lane.area ? BLUEPRINT_AREA_LABEL[lane.area] : LANE_KIND_LABEL[lane.kind]}`}</CellText>
+                </ItemRow>
+              ))}
+            </ul>
+          )}
+        </HeadedSection>
+      )}
+      {blueprint && (diagram.stages.length > 0 || structure) && (
+        <HeadedSection title="Stages" context={`of ${diagram.name}`} help={WORKFLOW_HELP.blueprintStepStage} actions={structure ? addButton("New stage", { kind: "stage" }) : undefined}>
+          {diagram.stages.length === 0 ? (
+            <p className="text-muted" style={{ margin: 0 }}>This diagram has no stages.</p>
+          ) : (
+            <ul className="stack" style={{ gap: "var(--space-1)", margin: 0, padding: 0, listStyle: "none" }} aria-label={`Stages of ${diagram.name}`}>
+              {diagram.stages.map((stage, index) => (
+                <ItemRow
+                  as="li" key={stage.id} data-stress-row
+                  actions={editing && structure
+                    ? <ActionMenu size="sm" triggerLabel={`Actions for stage ${stage.name}`} items={stageMenu(editing, stage, index)} />
+                    : undefined}
+                >
+                  <CellText lines={2}>{stage.name}</CellText>
                 </ItemRow>
               ))}
             </ul>

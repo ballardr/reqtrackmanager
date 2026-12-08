@@ -1,7 +1,7 @@
 """
 Module: modules.workflow_capture.records
 
-The rules for workflows, their diagrams, steps, lanes and flows, and the bulk reads behind their API shapes.
+The rules for workflows, their diagrams, steps, lanes, stages and flows, and the bulk reads behind their API shapes.
 
 Responsibilities:
 - Create, edit and delete each of them. Each change validates its references, advances `row_version` where there is one
@@ -26,6 +26,8 @@ Design decisions:
   caller cannot open is shown as a locked reference.
 - Events on a workflow's diagrams, lanes and flows are logged against the workflow, so its history shows them.
 - A change to the steps or flows of a BPMN diagram is made to its document in the same transaction (`bpmn_write`).
+- A new service blueprint starts with one lane for each area and one stage. Its lanes are kept in area order, so the
+  three lines of the blueprint stay between the same areas. Deleting a lane or stage leaves its steps off the grid.
 
 Dependencies: `_shared`, `bpmn_write`, `bpmn_xml` (connection rules), `transitions`, `errors`, core `services.sequences`,
 `principals`, `relationships`, `tags`, `placements`, `record_comments`, `external_references`, `files`,
@@ -58,7 +60,14 @@ from app.modules.workflow_capture.constants import (
     WORKFLOW_CODE_PREFIX,
     WORKFLOW_SUBCOMPONENT_KEY,
 )
-from app.modules.workflow_capture.enums import FlowKind, StepType, WorkflowStatus
+from app.modules.workflow_capture.enums import (
+    BlueprintArea,
+    DiagramKind,
+    FlowKind,
+    LaneKind,
+    StepType,
+    WorkflowStatus,
+)
 from app.modules.workflow_capture.errors import RuleError, StepsInUse, VersionConflict
 from app.modules.workflow_capture.models import (
     Workflow,
@@ -66,6 +75,7 @@ from app.modules.workflow_capture.models import (
     WorkflowFile,
     WorkflowFlow,
     WorkflowLane,
+    WorkflowStage,
     WorkflowStep,
 )
 from app.modules.workflow_capture.schemas import (
@@ -78,6 +88,9 @@ from app.modules.workflow_capture.schemas import (
     LaneCreate,
     LaneOut,
     LaneUpdate,
+    StageCreate,
+    StageOut,
+    StageUpdate,
     StepCreate,
     StepOut,
     StepUpdate,
@@ -109,7 +122,19 @@ _NOT_HANDLERS = frozenset({StepType.START_EVENT.value, StepType.ANNOTATION.value
 #: The fields of a workflow that say who answers for it, not what it says.
 _OWNER_FIELDS = ("owner_type", "owner_id")
 
-_Positioned = TypeVar("_Positioned", WorkflowDiagram, WorkflowLane, WorkflowStep)
+_Positioned = TypeVar("_Positioned", WorkflowDiagram, WorkflowLane, WorkflowStage, WorkflowStep)
+
+#: Each area's place from the top of a service blueprint.
+AREA_ORDER: dict[str | None, int] = {area.value: number for number, area in enumerate(BlueprintArea)}
+#: The lanes a new service blueprint starts with.
+DEFAULT_BLUEPRINT_LANES: tuple[tuple[BlueprintArea, str], ...] = (
+    (BlueprintArea.PHYSICAL_EVIDENCE, "Physical evidence"),
+    (BlueprintArea.CUSTOMER_ACTIONS, "Customer actions"),
+    (BlueprintArea.FRONTSTAGE_ACTIONS, "Frontstage actions"),
+    (BlueprintArea.BACKSTAGE_ACTIONS, "Backstage actions"),
+    (BlueprintArea.SUPPORT_PROCESSES, "Support processes"),
+)
+DEFAULT_STAGE_NAME = "Stage 1"
 
 
 # --- Lookups ---------------------------------------------------------------
@@ -238,6 +263,19 @@ def _lanes_of_diagram(db: Session, diagram_id: uuid.UUID) -> list[WorkflowLane]:
         select(WorkflowLane).where(WorkflowLane.diagram_id == diagram_id)
         .order_by(WorkflowLane.position, WorkflowLane.created_at, WorkflowLane.id)
     ))
+
+
+def stages_of_diagram(db: Session, diagram_id: uuid.UUID) -> list[WorkflowStage]:
+    """A service blueprint's stages in order."""
+    return list(db.scalars(
+        select(WorkflowStage).where(WorkflowStage.diagram_id == diagram_id)
+        .order_by(WorkflowStage.position, WorkflowStage.created_at, WorkflowStage.id)
+    ))
+
+
+def is_blueprint(diagram: WorkflowDiagram) -> bool:
+    """Whether the diagram is a service blueprint."""
+    return diagram.kind == DiagramKind.SERVICE_BLUEPRINT.value
 
 
 # --- Shared checks ---------------------------------------------------------
@@ -593,6 +631,16 @@ def _make_primary(db: Session, diagram: WorkflowDiagram) -> None:
         other.is_primary = other.id == diagram.id
 
 
+def _start_blueprint(db: Session, diagram: WorkflowDiagram) -> None:
+    """Gives a new service blueprint its starting lanes and stage."""
+    for position, (area, name) in enumerate(DEFAULT_BLUEPRINT_LANES):
+        db.add(WorkflowLane(
+            diagram_id=diagram.id, name=name, kind=LaneKind.LANE.value, area=area.value, position=position,
+        ))
+    db.add(WorkflowStage(diagram_id=diagram.id, name=DEFAULT_STAGE_NAME, position=0))
+    db.flush()
+
+
 def add_diagram(
     db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, payload: DiagramCreate,
 ) -> WorkflowDiagram:
@@ -609,6 +657,8 @@ def add_diagram(
     bpmn_write.start_drawing(diagram)
     db.add(diagram)
     db.flush()
+    if is_blueprint(diagram):
+        _start_blueprint(db, diagram)
     if payload.is_primary or not existing:
         _make_primary(db, diagram)
     workflow.updated_at = datetime.now(UTC)
@@ -720,24 +770,52 @@ def _get_lane(db: Session, diagram: WorkflowDiagram, lane_id: uuid.UUID) -> Work
     return lane
 
 
+def _check_area(diagram: WorkflowDiagram, kind: str, area: str | None) -> None:
+    """Rejects an area where there is none to have, and a service blueprint lane without one.
+
+    Raises:
+        RuleError: 400.
+    """
+    if not is_blueprint(diagram):
+        if area is not None:
+            raise RuleError("Only a lane of a service blueprint has an area.", 400)
+        return
+    if kind != LaneKind.LANE.value:
+        raise RuleError("A service blueprint has lanes, not pools.", 400)
+    if area is None:
+        raise RuleError("Choose the area of the service blueprint the lane belongs to.", 400)
+
+
+def order_by_area(lanes: Sequence[WorkflowLane]) -> None:
+    """Numbers a service blueprint's lanes from the top: by area, keeping their order within each."""
+    ordered = sorted(lanes, key=lambda lane: (AREA_ORDER.get(lane.area, 0), lane.position))
+    for position, lane in enumerate(ordered):
+        if lane.position != position:
+            lane.position = position
+
+
 def add_lane(
     db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, diagram_id: uuid.UUID, payload: LaneCreate,
 ) -> WorkflowLane:
-    """Adds a lane after the existing ones. The caller commits.
+    """Adds a lane after the existing ones, on a service blueprint after those of its area. The caller commits.
 
     Raises:
-        RuleError: 404 if absent; 400 for a blank name.
+        RuleError: 404 if absent; 400 for a blank name or a wrong area.
     """
     workflow, diagram = open_diagram(db, owner, workflow_id, diagram_id)
     name = payload.name.strip()
     if not name:
         raise RuleError("A name is required.", 400)
+    area = payload.area.value if payload.area else None
+    _check_area(diagram, payload.kind.value, area)
     transitions.reopen_for_change(db, owner, actor, workflow)
     existing = _lanes_of_diagram(db, diagram.id)
-    lane = WorkflowLane(diagram_id=diagram.id, name=name, kind=payload.kind.value, position=len(existing))
+    lane = WorkflowLane(diagram_id=diagram.id, name=name, kind=payload.kind.value, area=area, position=len(existing))
     bpmn_write.draw_lane(diagram, lane)
     db.add(lane)
     db.flush()
+    if is_blueprint(diagram):
+        order_by_area([*existing, lane])
     _follow_drawing(db, diagram, [*existing, lane])
     touch_diagram(workflow, diagram)
     audit_workflow(db, workflow, "lane_added", actor, owner, diagram_id=str(diagram.id), lane_id=str(lane.id))
@@ -749,11 +827,12 @@ def update_lane(
     db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, diagram_id: uuid.UUID, lane_id: uuid.UUID,
     payload: LaneUpdate,
 ) -> WorkflowLane:
-    """Renames, retypes or reorders a lane. The caller commits.
+    """Renames, retypes or reorders a lane. On a service blueprint a lane moves only within its area; changing the area
+    moves it to that area. The caller commits.
 
     Raises:
-        RuleError: 404 if absent; 400 for a blank name, a change of kind on a BPMN diagram, or a move the drawing does not
-            allow.
+        RuleError: 404 if absent; 400 for a blank name, a wrong area, a change of kind on a BPMN diagram, or a move the
+            drawing does not allow.
     """
     workflow, diagram = open_diagram(db, owner, workflow_id, diagram_id)
     lane = _get_lane(db, diagram, lane_id)
@@ -766,6 +845,9 @@ def update_lane(
         if bpmn_write.is_drawn(diagram) and payload.kind.value != lane.kind:
             raise RuleError("On a BPMN diagram a pool cannot become a lane, or a lane a pool.", 400)
         changes["kind"] = payload.kind.value
+    if payload.area is not None:
+        changes["area"] = payload.area.value
+    _check_area(diagram, changes.get("kind", lane.kind), changes.get("area", lane.area))
     if _differing(lane, changes) or (payload.position is not None and payload.position != lane.position):
         transitions.reopen_for_change(db, owner, actor, workflow)
     changed = _changed(lane, changes)
@@ -780,6 +862,8 @@ def update_lane(
         else:
             _place(lanes, lane, payload.position)
         changed.append("position")
+    if is_blueprint(diagram) and {"area", "position"} & set(changed):
+        order_by_area(_lanes_of_diagram(db, diagram.id))
     if changed:
         touch_diagram(workflow, diagram)
         audit_workflow(db, workflow, "lane_updated", actor, owner, lane_id=str(lane.id), fields=sorted(changed))
@@ -813,6 +897,96 @@ def delete_lane(
     db.flush()
 
 
+# --- Stages ----------------------------------------------------------------
+
+
+def _get_stage(db: Session, diagram: WorkflowDiagram, stage_id: uuid.UUID) -> WorkflowStage:
+    """A stage of `diagram`.
+
+    Raises:
+        RuleError: 404 if the diagram has no such stage.
+    """
+    stage = db.scalar(select(WorkflowStage).where(WorkflowStage.id == stage_id, WorkflowStage.diagram_id == diagram.id))
+    if stage is None:
+        raise RuleError("Stage not found.", 404)
+    return stage
+
+
+def add_stage(
+    db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, diagram_id: uuid.UUID, payload: StageCreate,
+) -> WorkflowStage:
+    """Adds a stage to a service blueprint, after the existing ones. The caller commits.
+
+    Raises:
+        RuleError: 404 if absent; 400 for a blank name or a diagram of another kind.
+    """
+    workflow, diagram = open_diagram(db, owner, workflow_id, diagram_id)
+    name = payload.name.strip()
+    if not name:
+        raise RuleError("A name is required.", 400)
+    if not is_blueprint(diagram):
+        raise RuleError("Only a service blueprint has stages.", 400)
+    transitions.reopen_for_change(db, owner, actor, workflow)
+    stage = WorkflowStage(diagram_id=diagram.id, name=name, position=len(stages_of_diagram(db, diagram.id)))
+    db.add(stage)
+    db.flush()
+    touch_diagram(workflow, diagram)
+    audit_workflow(db, workflow, "stage_added", actor, owner, diagram_id=str(diagram.id), stage_id=str(stage.id))
+    db.flush()
+    return stage
+
+
+def update_stage(
+    db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, diagram_id: uuid.UUID, stage_id: uuid.UUID,
+    payload: StageUpdate,
+) -> WorkflowStage:
+    """Renames or reorders a stage. The caller commits.
+
+    Raises:
+        RuleError: 404 if absent; 400 for a blank name.
+    """
+    workflow, diagram = open_diagram(db, owner, workflow_id, diagram_id)
+    stage = _get_stage(db, diagram, stage_id)
+    changes: dict[str, Any] = {}
+    if payload.name is not None:
+        if not payload.name.strip():
+            raise RuleError("A name is required.", 400)
+        changes["name"] = payload.name.strip()
+    moving = payload.position is not None and payload.position != stage.position
+    if _differing(stage, changes) or moving:
+        transitions.reopen_for_change(db, owner, actor, workflow)
+    changed = _changed(stage, changes)
+    if moving:
+        assert payload.position is not None
+        _place(stages_of_diagram(db, diagram.id), stage, payload.position)
+        changed.append("position")
+    if changed:
+        touch_diagram(workflow, diagram)
+        audit_workflow(db, workflow, "stage_updated", actor, owner, stage_id=str(stage.id), fields=sorted(changed))
+    db.flush()
+    return stage
+
+
+def delete_stage(
+    db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, diagram_id: uuid.UUID, stage_id: uuid.UUID,
+) -> None:
+    """Deletes a stage; its steps stay, in no stage. The caller commits.
+
+    Raises:
+        RuleError: 404 if absent.
+    """
+    workflow, diagram = open_diagram(db, owner, workflow_id, diagram_id)
+    stage = _get_stage(db, diagram, stage_id)
+    transitions.reopen_for_change(db, owner, actor, workflow)
+    audit_workflow(db, workflow, "stage_deleted", actor, owner, diagram_id=str(diagram.id), stage_id=str(stage.id))
+    db.delete(stage)
+    db.flush()
+    for position, other in enumerate(stages_of_diagram(db, diagram.id)):
+        other.position = position
+    touch_diagram(workflow, diagram)
+    db.flush()
+
+
 # --- Steps -----------------------------------------------------------------
 
 
@@ -822,20 +996,22 @@ def add_step(
     """Adds a step. The caller commits.
 
     Raises:
-        RuleError: 404 if the workflow, diagram or lane is absent; 400 for a blank name.
+        RuleError: 404 if the workflow, diagram, lane or stage is absent; 400 for a blank name.
     """
     workflow, diagram = open_diagram(db, owner, workflow_id, diagram_id)
     name = payload.name.strip()
     if not name:
         raise RuleError("A name is required.", 400)
     lane = _get_lane(db, diagram, payload.lane_id) if payload.lane_id is not None else None
+    if payload.stage_id is not None:
+        _get_stage(db, diagram, payload.stage_id)
     existing = _steps_of_diagram(db, diagram.id)
     transitions.reopen_for_change(db, owner, actor, workflow)
     step = WorkflowStep(
         diagram_id=diagram.id, **owner.columns,
         unique_code=generate_unique_code(db, owner.code_owner, STEP_ARTEFACT_TYPE, STEP_CODE_PREFIX),
         name=name, description=payload.description, step_type=payload.step_type.value, position=len(existing),
-        lane_id=payload.lane_id, creator_id=actor.id,
+        lane_id=payload.lane_id, stage_id=payload.stage_id, creator_id=actor.id,
     )
     bpmn_write.draw_step(diagram, step, lane)
     db.add(step)
@@ -894,6 +1070,10 @@ def update_step(
         if payload.lane_id is not None:
             lane = _get_lane(db, diagram, payload.lane_id)
         changes["lane_id"] = payload.lane_id
+    if "stage_id" in payload.model_fields_set:
+        if payload.stage_id is not None:
+            _get_stage(db, diagram, payload.stage_id)
+        changes["stage_id"] = payload.stage_id
     if _differing(step, changes) or (payload.position is not None and payload.position != step.position):
         transitions.reopen_for_change(db, owner, actor, workflow)
     changed = _changed(step, changes)
@@ -1144,7 +1324,8 @@ def workflow_outs(db: Session, user: User, workflows: Sequence[Workflow]) -> lis
 
 
 def step_outs(db: Session, steps: Sequence[WorkflowStep]) -> list[StepOut]:
-    """The API shapes of several steps, each with its lane, diagram and workflow, in a fixed number of statements."""
+    """The API shapes of several steps, each with its lane, stage, diagram and workflow, in a fixed number of
+    statements."""
     if not steps:
         return []
     diagrams = {
@@ -1157,6 +1338,10 @@ def step_outs(db: Session, steps: Sequence[WorkflowStep]) -> list[StepOut]:
     lanes = {
         lane.id: lane.name for lane in db.scalars(select(WorkflowLane).where(WorkflowLane.id.in_(lane_ids)))
     } if lane_ids else {}
+    stage_ids = {s.stage_id for s in steps if s.stage_id}
+    stages = {
+        stage.id: stage.name for stage in db.scalars(select(WorkflowStage).where(WorkflowStage.id.in_(stage_ids)))
+    } if stage_ids else {}
     out = []
     for step in steps:
         diagram = diagrams[step.diagram_id]
@@ -1165,6 +1350,7 @@ def step_outs(db: Session, steps: Sequence[WorkflowStep]) -> list[StepOut]:
             id=step.id, project_id=step.project_id, organization_id=step.organization_id, unique_code=step.unique_code,
             name=step.name, description=step.description, step_type=step.step_type, position=step.position,
             lane_id=step.lane_id, lane_name=lanes.get(step.lane_id) if step.lane_id else None,
+            stage_id=step.stage_id, stage_name=stages.get(step.stage_id) if step.stage_id else None,
             diagram_element_id=step.diagram_element_id, diagram_id=diagram.id,
             diagram_name=diagram.name, workflow_id=workflow.id, workflow_code=workflow.unique_code,
             workflow_title=workflow.title, row_version=step.row_version, created_at=step.created_at,
@@ -1176,8 +1362,14 @@ def step_outs(db: Session, steps: Sequence[WorkflowStep]) -> list[StepOut]:
 def lane_out(lane: WorkflowLane) -> LaneOut:
     """The API shape of a lane."""
     return LaneOut(
-        id=lane.id, name=lane.name, kind=lane.kind, position=lane.position, diagram_element_id=lane.diagram_element_id,
+        id=lane.id, name=lane.name, kind=lane.kind, area=lane.area, position=lane.position,
+        diagram_element_id=lane.diagram_element_id,
     )
+
+
+def stage_out(stage: WorkflowStage) -> StageOut:
+    """The API shape of a stage."""
+    return StageOut(id=stage.id, name=stage.name, position=stage.position)
 
 
 def flow_out(flow: WorkflowFlow) -> FlowOut:
@@ -1189,7 +1381,7 @@ def flow_out(flow: WorkflowFlow) -> FlowOut:
 
 
 def diagram_outs(db: Session, workflow: Workflow) -> list[DiagramOut]:
-    """A workflow's diagrams with their lanes, live steps and flows, in a fixed number of statements."""
+    """A workflow's diagrams with their lanes, stages, live steps and flows, in a fixed number of statements."""
     diagrams = diagrams_of(db, workflow.id)
     if not diagrams:
         return []
@@ -1200,6 +1392,14 @@ def diagram_outs(db: Session, workflow: Workflow) -> list[DiagramOut]:
         .order_by(WorkflowLane.position, WorkflowLane.created_at, WorkflowLane.id)
     ):
         lanes[lane.diagram_id].append(lane_out(lane))
+    stages: dict[uuid.UUID, list[StageOut]] = {i: [] for i in ids}
+    blueprints = [d.id for d in diagrams if is_blueprint(d)]
+    if blueprints:
+        for stage in db.scalars(
+            select(WorkflowStage).where(WorkflowStage.diagram_id.in_(blueprints))
+            .order_by(WorkflowStage.position, WorkflowStage.created_at, WorkflowStage.id)
+        ):
+            stages[stage.diagram_id].append(stage_out(stage))
     steps: dict[uuid.UUID, list[StepOut]] = {i: [] for i in ids}
     rows = list(db.scalars(
         select(WorkflowStep).where(WorkflowStep.diagram_id.in_(ids), WorkflowStep.removed_at.is_(None))
@@ -1215,7 +1415,7 @@ def diagram_outs(db: Session, workflow: Workflow) -> list[DiagramOut]:
     return [
         DiagramOut(
             id=d.id, workflow_id=d.workflow_id, name=d.name, kind=d.kind, position=d.position, is_primary=d.is_primary,
-            row_version=d.row_version, lanes=lanes[d.id], steps=steps[d.id], flows=flows[d.id],
+            row_version=d.row_version, lanes=lanes[d.id], stages=stages[d.id], steps=steps[d.id], flows=flows[d.id],
         )
         for d in diagrams
     ]

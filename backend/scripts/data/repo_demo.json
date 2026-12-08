@@ -11100,6 +11100,12 @@
    "type": "Security"
   },
   {
+   "policy": "data-classification-and-confidentiality-policy",
+   "title": "Browser drafts are not encrypted by the application",
+   "statement": "and outlive an expired session (handling requirement 11). On a shared computer the user must sign out.",
+   "type": "Security"
+  },
+  {
    "policy": "data-retention-and-disposal-policy",
    "title": "No general hard-deletion capability exists for individual user accounts or for content within a still-active organization",
    "statement": "(a single project, a single user's data) — only deactivation/archival at that granularity. *Narrowed 2026-10-05:* a Stakeholder record (a named person's contact information) can now be permanently erased on its own (see Implementation above); *narrowed again 2026-10-13* to include a single Engagement record (a contact log entry and everything attached to it); the gap stays open for user accounts, projects, and every other record type. Organizations themselves are no longer part of this gap: `DELETE /orgs/{id}` performs genuine hard deletion of the org and everything it owns, including object-storage files (see Implementation above and `docs/decisions.md`). If the Company makes a contractual or regulatory commitment to erase an individual user's or project's data without deleting the whole organization, that remains a real functional gap needing the same treatment (cascading row removal + storage-file removal) at a finer grain.",

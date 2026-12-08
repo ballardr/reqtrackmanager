@@ -5,17 +5,16 @@ Contributes workflows to the project and organisation bundles through `ModulePro
 `ModuleOrgBundleHooks`.
 
 Responsibilities:
-- Export each workflow with its owner, default failure mode, diagrams, lanes, steps, flows, versions, attachments, tags, places, external
-  references and comments; the project bundle also carries the links among these records and requirements.
+- Export each workflow with its owner, default failure mode, diagrams, lanes, stages, steps, flows, versions,
+  attachments, tags, places, external references and comments; the project bundle also carries the links among these records and requirements.
 - Carry the module's settings: a project's own choices, and the organisation's values and locks.
 - Import them with new codes, and give a template's copy fresh drafts without comments or versions.
 
 Design decisions:
 - Deleted steps travel only inside versions.
-- A workflow's state travels with it. Where the organisation does not keep imported approval state, every workflow
-  arrives as a draft with no version served.
-- An import activates nothing the flow check refuses: such a workflow arrives as a draft, and a served version with
-  errors is not served, each with a warning.
+- Every imported workflow arrives as a draft with no version served, whatever its state in the file: it is submitted or
+  activated where it arrives, through that place's flow check and approval gate. Its versions travel as history; where
+  the organisation does not keep imported approval state they no longer record an activation.
 - Cross-references travel as bundle-local refs; codes are information only. A "derived from" source outside the bundle is
   re-resolved to the organisation's workflow of the same title when exactly one exists, and otherwise left empty with a
   warning. A source in another project travels with no title or code: the person exporting may not be able to open it.
@@ -24,9 +23,8 @@ Design decisions:
   parsed as untrusted and made to agree with the steps and flows that arrive with it.
 - Organisation workflows travel in `export_files` and `import_records`, because their records carry attachments.
 
-Dependencies: this module's models, `bpmn_write`, `export_versions`, `records`, `settings`, `validation` and
-`versions`; core `services.bundle_common`, `bundle_links`,
-`bundle_comments`, `tags`, `placements`, `external_references`, `principals`, `sequences`, `template_reset`.
+Dependencies: this module's models, `bpmn_write`, `export_versions`, `records` and `settings`; core
+`services.bundle_common`, `bundle_links`, `bundle_comments`, `tags`, `placements`, `external_references`, `principals`, `sequences`, `template_reset`.
 """
 
 from __future__ import annotations
@@ -43,7 +41,7 @@ from app.models.file import FileAsset
 from app.models.organization import Organization
 from app.models.project import Project
 from app.models.user import User
-from app.modules.workflow_capture import records, settings, validation, versions
+from app.modules.workflow_capture import records, settings
 from app.modules.workflow_capture._shared import RecordOwner
 from app.modules.workflow_capture.bpmn_write import Carried, CarriedFlow, CarriedLane, CarriedStep, carried_drawing
 from app.modules.workflow_capture.bpmn_xml import TAG_BY_TYPE
@@ -55,7 +53,15 @@ from app.modules.workflow_capture.constants import (
     WORKFLOW_ARTEFACT_TYPE,
     WORKFLOW_CODE_PREFIX,
 )
-from app.modules.workflow_capture.enums import DiagramKind, FlowKind, LaneKind, Perspective, StepType, WorkflowStatus
+from app.modules.workflow_capture.enums import (
+    BlueprintArea,
+    DiagramKind,
+    FlowKind,
+    LaneKind,
+    Perspective,
+    StepType,
+    WorkflowStatus,
+)
 from app.modules.workflow_capture.export_versions import (
     ImportedRecords,
     export_versions,
@@ -73,8 +79,8 @@ from app.modules.workflow_capture.models import (
     WorkflowFile,
     WorkflowFlow,
     WorkflowLane,
+    WorkflowStage,
     WorkflowStep,
-    WorkflowVersion,
 )
 from app.services.bundle_comments import export_comments, import_comments, strip_comments
 from app.services.bundle_common import (
@@ -97,9 +103,7 @@ LINKS_KEY = "workflow_links"
 ORG_KEY = "org_workflows"
 SETTINGS_KEY = "workflow_settings"
 ORG_SETTINGS_KEY = "org_workflow_settings"
-_APPROVED_STATES = (WorkflowStatus.IN_REVIEW.value, WorkflowStatus.ACTIVE.value)
-
-_Child = TypeVar("_Child", WorkflowDiagram, WorkflowLane, WorkflowStep, WorkflowFlow)
+_Child = TypeVar("_Child", WorkflowDiagram, WorkflowLane, WorkflowStage, WorkflowStep, WorkflowFlow)
 
 
 def _stamp(value: datetime | None) -> str | None:
@@ -137,6 +141,10 @@ def _export_workflows(
         select(WorkflowLane).where(WorkflowLane.diagram_id.in_(diagram_ids))
         .order_by(WorkflowLane.position, WorkflowLane.created_at, WorkflowLane.id)
     ))
+    stages = list(db.scalars(
+        select(WorkflowStage).where(WorkflowStage.diagram_id.in_(diagram_ids))
+        .order_by(WorkflowStage.position, WorkflowStage.created_at, WorkflowStage.id)
+    ))
     steps = list(db.scalars(
         select(WorkflowStep).where(WorkflowStep.diagram_id.in_(diagram_ids), WorkflowStep.removed_at.is_(None))
         .order_by(WorkflowStep.position, WorkflowStep.created_at, WorkflowStep.id)
@@ -148,6 +156,7 @@ def _export_workflows(
     step_refs = {s.id: s.unique_code for s in steps}
     step_ids = list(step_refs)
     lane_refs = {lane.id: f"lane{n}" for n, lane in enumerate(lanes, start=1)}
+    stage_refs = {stage.id: f"stage{n}" for n, stage in enumerate(stages, start=1)}
 
     for artefact_type, record_ids in ((WORKFLOW_ARTEFACT_TYPE, ids), (STEP_ARTEFACT_TYPE, step_ids)):
         prime_record_tag_names(db, artefact_type, record_ids)
@@ -181,6 +190,7 @@ def _export_workflows(
         }
 
     lanes_by = _grouped(lanes, "diagram_id")
+    stages_by = _grouped(stages, "diagram_id")
     steps_by = _grouped(steps, "diagram_id")
     flows_by = _grouped(flows, "diagram_id")
     diagrams_by = _grouped(diagrams, "workflow_id")
@@ -189,6 +199,7 @@ def _export_workflows(
         return {
             "ref": step.unique_code, "name": step.name, "description": step.description, "step_type": step.step_type,
             "position": step.position, "lane_ref": lane_refs.get(step.lane_id) if step.lane_id else None,
+            "stage_ref": stage_refs.get(step.stage_id) if step.stage_id else None,
             "element_id": step.diagram_element_id,
             **common(step, STEP_ARTEFACT_TYPE), **step_comments.get(step.id, {}),
         }
@@ -199,10 +210,14 @@ def _export_workflows(
             "is_primary": diagram.is_primary, "diagram_xml": diagram.diagram_xml,
             "lanes": [
                 {
-                    "ref": lane_refs[lane.id], "name": lane.name, "kind": lane.kind, "position": lane.position,
-                    "element_id": lane.diagram_element_id,
+                    "ref": lane_refs[lane.id], "name": lane.name, "kind": lane.kind, "area": lane.area,
+                    "position": lane.position, "element_id": lane.diagram_element_id,
                 }
                 for lane in lanes_by.get(diagram.id, [])
+            ],
+            "stages": [
+                {"ref": stage_refs[stage.id], "name": stage.name, "position": stage.position}
+                for stage in stages_by.get(diagram.id, [])
             ],
             "steps": [step_entry(step) for step in steps_by.get(diagram.id, [])],
             "flows": [
@@ -215,7 +230,9 @@ def _export_workflows(
             ],
         }
 
-    history = export_versions(db, workflows, refs=refs, step_refs=step_refs, lane_refs=lane_refs)
+    history = export_versions(
+        db, workflows, refs=refs, step_refs=step_refs, lane_refs=lane_refs, stage_refs=stage_refs,
+    )
     entries = [
         {
             "ref": w.unique_code, "title": w.title, "purpose": w.purpose, "description": w.description,
@@ -249,6 +266,8 @@ class _Importer:
         self.workflow_ids = self.records.workflows
         self.step_ids: dict[str, uuid.UUID] = {}
         self.imported: list[tuple[Workflow, dict[str, Any]]] = []
+        #: How many entries were beyond draft in the file.
+        self.returned = 0
 
     def _creator(self, entry: dict[str, Any], context: str) -> uuid.UUID:
         found = self.users.resolve(entry.get("created_by_email"), required=True, context=f"{context} creator")
@@ -289,7 +308,7 @@ class _Importer:
             description=str(entry.get("description") or ""),
             default_failure_description=str(entry.get("default_failure_description") or "")[:TEXT_MAX],
             perspective=_value(Perspective, entry.get("perspective"), Perspective.CURRENT.value),
-            status=_value(WorkflowStatus, entry.get("status"), WorkflowStatus.DRAFT.value), creator_id=creator_id,
+            status=WorkflowStatus.DRAFT.value, creator_id=creator_id,
             **principal_columns_from_bundle(
                 self.db, entry, "owner", organization_id=owner.organization_id, project_id=owner.project_id,
                 users=self.users, warnings=self.warnings, context=f"{context} owner", required=False,
@@ -299,6 +318,8 @@ class _Importer:
         self.db.flush()
         self.workflow_ids[str(entry.get("ref"))] = workflow.id
         self.imported.append((workflow, entry))
+        stated = _value(WorkflowStatus, entry.get("status"), WorkflowStatus.DRAFT.value)
+        self.returned += stated != WorkflowStatus.DRAFT.value
         import_file_links(
             self.db, organization_id=owner.organization_id, file_model=WorkflowFile, fk="workflow_id",
             record_id=workflow.id, entries=entry.get("attachments") or [], file_bytes_by_ref=self.files,
@@ -348,6 +369,7 @@ class _Importer:
         lane_entries = list(entry.get("lanes") or [])
         lane_numbers = {str(found.get("ref")): number for number, found in enumerate(lane_entries)}
         lanes = {} if drawn else self._lanes(diagram, entry)
+        stages = self._stages(diagram, entry)
         own_steps: dict[str, int] = {}
         steps: list[WorkflowStep] = []
         carried_steps: list[CarriedStep] = []
@@ -361,7 +383,7 @@ class _Importer:
                 name=_name(step_entry.get("name"), "Step"), description=str(step_entry.get("description") or ""),
                 step_type=step_type if not drawn or step_type in TAG_BY_TYPE else StepType.TASK.value,
                 position=_position(step_entry.get("position")), lane_id=lanes.get(str(step_entry.get("lane_ref"))),
-                creator_id=creator_id,
+                stage_id=stages.get(str(step_entry.get("stage_ref"))), creator_id=creator_id,
             )
             self.db.add(step)
             self.db.flush()
@@ -437,17 +459,40 @@ class _Importer:
     def _lanes(self, diagram: WorkflowDiagram, entry: dict[str, Any]) -> dict[str, uuid.UUID]:
         """Creates a diagram's lanes and returns `{bundle ref: id}`."""
         lanes: dict[str, uuid.UUID] = {}
+        rows = []
+        blueprint = records.is_blueprint(diagram)
         for lane_entry in entry.get("lanes") or []:
+            kind = _value(LaneKind, lane_entry.get("kind"), LaneKind.LANE.value)
             lane = WorkflowLane(
                 diagram_id=diagram.id, name=_name(lane_entry.get("name"), "Lane"),
-                kind=_value(LaneKind, lane_entry.get("kind"), LaneKind.LANE.value),
+                kind=LaneKind.LANE.value if blueprint else kind,
+                area=_value(BlueprintArea, lane_entry.get("area"), BlueprintArea.CUSTOMER_ACTIONS.value)
+                if blueprint else None,
                 position=_position(lane_entry.get("position")),
             )
             self.db.add(lane)
             self.db.flush()
+            rows.append(lane)
             lanes[str(lane_entry.get("ref"))] = lane.id
+        if blueprint:
+            records.order_by_area(rows)
         self.records.lanes.update(lanes)
         return lanes
+
+    def _stages(self, diagram: WorkflowDiagram, entry: dict[str, Any]) -> dict[str, uuid.UUID]:
+        """Creates a service blueprint's stages and returns `{bundle ref: id}`; another kind of diagram has none."""
+        if not records.is_blueprint(diagram):
+            return {}
+        stages: dict[str, uuid.UUID] = {}
+        for position, stage_entry in enumerate(
+            sorted(entry.get("stages") or [], key=lambda found: _position(found.get("position"))),
+        ):
+            stage = WorkflowStage(diagram_id=diagram.id, name=_name(stage_entry.get("name"), "Stage"), position=position)
+            self.db.add(stage)
+            self.db.flush()
+            stages[str(stage_entry.get("ref"))] = stage.id
+        self.records.stages.update(stages)
+        return stages
 
     def versions(self) -> None:
         """Recreates each imported workflow's versions, once every record of the bundle exists."""
@@ -456,29 +501,13 @@ class _Importer:
                 self.db, workflow, entry, self.records, self.users, f"Workflow {entry.get('ref')}", self.current_user,
             )
 
-    def check(self) -> None:
-        """Returns to draft each workflow the import would leave submitted or active with errors in the flow check, and
-        stops serving a version that has them. Call once the versions are written."""
-        rule = validation.content_rule_for(self.db, self.owner)
-
-        def refused(content: dict[str, Any]) -> bool:
-            return any(p.severity == "error" for p in validation.check(content, content_rule=rule))
-
-        for workflow, entry in self.imported:
-            context = f"Workflow {entry.get('ref')}"
-            if workflow.status in _APPROVED_STATES and refused(versions.content_of(self.db, workflow)):
-                workflow.status = WorkflowStatus.DRAFT.value
-                self.warnings.add(f"{context}: it does not pass the flow check, so it was imported as a draft.")
-            served = (
-                None if workflow.active_version_id is None
-                else self.db.get(WorkflowVersion, workflow.active_version_id)
+    def report_returned(self) -> None:
+        """Says how many workflows were beyond draft in the file."""
+        if self.returned:
+            subject = "1 workflow was" if self.returned == 1 else f"{self.returned} workflows were"
+            self.warnings.add(
+                f"{subject} imported as a draft: an imported workflow is submitted or activated again where it arrives."
             )
-            if served is not None and refused(served.content):
-                workflow.active_version_id = None
-                self.warnings.add(
-                    f"{context}: its active version does not pass the flow check, so only the draft was imported."
-                )
-        self.db.flush()
 
     def sources(self, entries: Sequence[dict[str, Any]]) -> None:
         """Sets each imported workflow's "derived from", once every workflow of the bundle exists."""
@@ -538,7 +567,7 @@ def import_project_data(
         importer.workflow(entry)
     importer.sources(entries)
     importer.versions()
-    importer.check()
+    importer.report_returned()
     import_artefact_links(
         db, project, data.get(LINKS_KEY) or [],
         {WORKFLOW_ARTEFACT_TYPE: importer.workflow_ids, STEP_ARTEFACT_TYPE: importer.step_ids}, current_user, users,
@@ -551,9 +580,6 @@ def _to_drafts(entries: list[dict[str, Any]]) -> None:
     """Returns workflow entries to drafts with nothing approved, as `fresh_drafts` does."""
     fresh_drafts(entries, status=WorkflowStatus.DRAFT.value)
     for entry in entries:
-        # Archiving is not an approval, so a reset that keeps history keeps it.
-        if entry.get("is_archived"):
-            entry["status"] = WorkflowStatus.ARCHIVED.value
         reset_versions(entry, keep_history=keeps_history())
 
 
@@ -613,12 +639,16 @@ def import_org_records(
     if not entries:
         return
     if not org.allow_imported_approval_state:
+        # The count is of the file's own states, so it is taken before the reset changes them.
+        stated = sum(1 for entry in entries if entry.get("status") != WorkflowStatus.DRAFT.value)
         with keeping_history():
             _to_drafts(entries)
-        warnings.add("This organisation does not keep imported approval state: imported workflows are drafts.")
+    else:
+        stated = 0
     importer = _Importer(db, RecordOwner.of_organization(org), users, warnings, file_bytes_by_ref, current_user)
     for entry in entries:
         importer.workflow(entry)
     importer.sources(entries)
     importer.versions()
-    importer.check()
+    importer.returned += stated
+    importer.report_returned()

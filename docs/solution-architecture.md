@@ -512,7 +512,7 @@ flowchart LR
 
 **Workflow Capture (Module 16 — records).** A first-party module, `workflow_capture` (`backend/app/modules/workflow_capture/`), records how work is done. A workflow (`WFL-nnn`) is owned by a project or by the organisation and holds diagrams; a diagram holds lanes, steps (`STP-nnn`) and the connections between them. A step is a record of its own, so it can be linked, tagged, placed, commented on and searched. Both scopes are served by one set of routes parameterised by the owner. A project reads its organisation's workflows and never changes them.
 
-The workflow page is the editor of the written outline: steps, lanes and connections are changed in dialogs and ordered through menus, so no action needs a pointer, and a step opens in a side panel with its tags, links and comments. The screens add `written` and `bpmn` diagrams; each write goes through the same endpoint an API client uses, which holds the permission check, the row version and the reopening of an approved workflow.
+The workflow page is the editor of the written outline: steps, lanes, stages and connections are changed in dialogs and ordered through menus, so no action needs a pointer, and a step opens in a side panel with its tags, links and comments. The screens add `written`, `bpmn` and `service_blueprint` diagrams; each write goes through the same endpoint an API client uses, which holds the permission check, the row version and the reopening of an approved workflow.
 
 ```mermaid
 flowchart LR
@@ -566,7 +566,23 @@ flowchart LR
 
 Read left to right: the three callers share one set of rules, so a page never shows a different answer from the gate. Editing is never refused.
 
-A workflow becomes active directly or, where approval is required, through review. Each move keeps an immutable copy of the whole workflow. Editing an active workflow starts a draft revision while the copy taken at activation is still served.
+A service blueprint is a grid of lanes (each in one of five areas) by named stages, with the lines of interaction, visibility and internal interaction between the areas. It stores rows only; the editor saves the whole grid with the diagram's row version, and moving a step changes its lane and stage, never the record.
+
+```mermaid
+flowchart LR
+    Grid["Blueprint editor"] -- "save: grid and row version" --> API["Blueprint endpoint"]
+    API --> Rows["Lanes, stages, steps, connections"]
+    Rows --> Layout["One layout rule"]
+    Layout --> Screen["Screen (browser)"]
+    Layout --> SVG["SVG download (server)"]
+    SVG --> PNG["PNG (browser)"]
+```
+
+Read left to right: the browser and the server each implement the layout rule, held together by `blueprintDrawingCases.json`. A step is marked with the codes of the linked Pain Points the viewer may see and with its tags, on screen and in the download.
+
+Both diagram editors save automatically by default, after a pause in editing; each person can turn Auto-save off. Unsaved changes are also kept as a draft in the browser (`utils/editorDrafts`), per person and diagram, with the row version they were made against: a draft behind the stored version is shown but never saved over it, and signing out removes every draft.
+
+A workflow becomes active directly or, where approval is required, through review. Each move keeps an immutable copy of the whole workflow. Editing an active workflow starts a draft revision while the copy taken at activation is still served. A workflow in review can be edited and stays in review; each edit advances its row version, so an approval of an out-of-date page is refused. An optional review guard (project, inherited by nested projects, with an organisation default and lock) marks such a workflow **Changed since submission** and, where approval separation applies, stops whoever edited it from approving it.
 
 ```mermaid
 stateDiagram-v2
@@ -574,7 +590,8 @@ stateDiagram-v2
     Draft --> InReview: submit (approval required)
     Draft --> Active: activate (no approval)
     InReview --> Active: approve
-    InReview --> Draft: return, withdraw or edit
+    InReview --> InReview: edit
+    InReview --> Draft: return or withdraw
     Active --> Draft: edit, serving the active copy
     Draft --> Archived: archive
     InReview --> Archived: archive

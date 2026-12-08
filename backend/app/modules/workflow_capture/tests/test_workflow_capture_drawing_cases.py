@@ -1,9 +1,9 @@
 """
 Module: modules.workflow_capture.tests.test_workflow_capture_drawing_cases
 
-The server routes connections, draws shapes and wraps labels as the browser editor does, checked against the cases file
-the frontend's stories also run. The backend image holds only `backend/`, so inside it the file is not there and these
-tests are skipped.
+The server draws what the browser draws: BPMN connections, shapes and labels, and the layout of a service blueprint, each
+checked against a cases file the frontend's stories also run. The backend image holds only `backend/`, so inside it the
+files are not there and these tests are skipped.
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from app.modules.workflow_capture.blueprint_layout import layout
 from app.modules.workflow_capture.bpmn_routing import route
 from app.modules.workflow_capture.bpmn_shapes import (
     error_boundary_svg,
@@ -23,9 +24,9 @@ from app.modules.workflow_capture.bpmn_shapes import (
 )
 from app.modules.workflow_capture.bpmn_xml import SIZES
 
-_CASES = (
-    Path(__file__).resolve().parents[5] / "frontend" / "src" / "modules" / "workflow_capture" / "bpmnDrawingCases.json"
-)
+_MODULE = Path(__file__).resolve().parents[5] / "frontend" / "src" / "modules" / "workflow_capture"
+_CASES = _MODULE / "bpmnDrawingCases.json"
+_BLUEPRINT_CASES = _MODULE / "blueprintDrawingCases.json"
 
 pytestmark = pytest.mark.skipif(not _CASES.is_file(), reason="the repository's frontend files are not visible")
 
@@ -72,3 +73,8 @@ def test_labels_are_wrapped_and_placed_alike():
         assert found == case["block"], case["type"]
     for case in cases["otherTitles"]:
         assert other_title(case["tag"], case["name"]) == case["title"]
+
+
+def test_a_service_blueprint_is_laid_out_as_the_browser_lays_it_out():
+    for case in json.loads(_BLUEPRINT_CASES.read_text())["cases"]:
+        assert layout(case["content"], case["markers"]) == case["layout"], case["name"]

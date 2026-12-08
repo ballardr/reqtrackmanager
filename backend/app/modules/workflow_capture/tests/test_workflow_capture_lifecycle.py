@@ -1,8 +1,8 @@
 """
 Module: modules.workflow_capture.tests.test_workflow_capture_lifecycle
 
-A workflow's states: the approval setting and how it is inherited, who may make each move, the revision of an active
-workflow, kept versions, restore and discard. Each test builds its own organisation.
+A workflow's states: the approval setting and how it is inherited, who may make each move, changes during a review and
+their guard, the revision of an active workflow, kept versions, restore and discard. Each test builds its own organisation.
 """
 
 from __future__ import annotations
@@ -222,17 +222,132 @@ def test_the_creator_approves_unless_separation_is_turned_on(client, admin_token
     assert detail(client, both, base, second["id"])["status"] == "in_review"
 
 
-def test_a_change_during_review_returns_the_workflow_to_draft(client, admin_token):
+def _review_settings(client, token, base: str, **body):
+    """Reads the review guard setting, or writes it when a body is given."""
+    headers = auth_headers(token)
+    if not body:
+        resp = client.get(f"{base}/review-settings", headers=headers)
+    else:
+        resp = client.put(f"{base}/review-settings", json=body, headers=headers)
+    return resp
+
+
+def _separate_approver(client, token, project_id: str) -> None:
+    resp = client.put(
+        f"/api/v1/projects/{project_id}/approval-separation/workflow", json={"separate_approver": True},
+        headers=auth_headers(token),
+    )
+    assert resp.status_code == 200, resp.text
+
+
+def test_a_change_during_review_keeps_the_workflow_in_review(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Review Edit Co")
     base = project_base(project["id"])
     _require_approval(client, token, project["id"])
-    workflow, _, first, _ = built_workflow(client, token, base)
+    workflow, _, first, second = built_workflow(client, token, base)
     submitted = _moved(client, token, base, workflow["id"], "in_review")
+
     _rename_step(client, token, base, first["id"], "Raise a purchase order")
-    assert detail(client, token, base, workflow["id"])["status"] == "draft"
+    _rename_step(client, token, base, second["id"], "Approve the order")
+    shown = detail(client, token, base, workflow["id"])
+    assert shown["status"] == "in_review"
+    assert (shown["review_guarded"], shown["changed_since_submission"]) == (False, False)
+    # An approval of the page read before the change is refused.
     stale = _move(client, token, base, workflow["id"], "active", row_version=submitted["row_version"])
     assert stale.status_code == 409, stale.text
-    assert "returned_to_draft" in _actions(workflow["id"])
+    # One event for each person who changes it, however many changes they make.
+    assert _actions(workflow["id"]).count("changed_in_review") == 1
+    assert "Raise a purchase order" in _names(_moved(client, token, base, workflow["id"], "active"))
+
+
+def test_an_unguarded_review_lets_a_person_approve_what_they_changed(client, admin_token):
+    org, project, token = setup(client, admin_token, "WF Unguarded Co")
+    base = project_base(project["id"])
+    _require_approval(client, token, project["id"])
+    _separate_approver(client, token, project["id"])
+    approver = _person(client, token, org, project, "wf.editing.approver@example.com", "workflow_author",
+                       "workflow_approver")
+    workflow, _, first, _ = built_workflow(client, token, base)
+    _moved(client, token, base, workflow["id"], "in_review")
+    _rename_step(client, approver, base, first["id"], "Raise a purchase order")
+    assert _moved(client, approver, base, workflow["id"], "active")["status"] == "active"
+
+
+def test_a_guarded_review_flags_changes_and_holds_their_editor_to_approval_separation(client, admin_token):
+    org, project, token = setup(client, admin_token, "WF Guarded Co")
+    base = project_base(project["id"])
+    _require_approval(client, token, project["id"])
+    _separate_approver(client, token, project["id"])
+    editor = _person(client, token, org, project, "wf.guard.editor@example.com", "workflow_author",
+                     "workflow_approver")
+    other = _person(client, token, org, project, "wf.guard.other@example.com", "workflow_approver")
+    workflow, _, first, _ = built_workflow(client, token, base)
+    _moved(client, token, base, workflow["id"], "in_review")
+    _rename_step(client, editor, base, first["id"], "Raise a purchase order")
+
+    # Turning the guard on covers a review already open.
+    assert _review_settings(client, token, base, review_guard=True).status_code == 200
+    shown = detail(client, other, base, workflow["id"])
+    assert (shown["review_guarded"], shown["changed_since_submission"]) == (True, True)
+    refused = _move(client, editor, base, workflow["id"], "active")
+    assert refused.status_code == 403, refused.text
+    assert _moved(client, other, base, workflow["id"], "active")["changed_since_submission"] is False
+
+
+def test_a_new_submission_forgets_who_changed_the_last_review(client, admin_token):
+    org, project, token = setup(client, admin_token, "WF Resubmit Co")
+    base = project_base(project["id"])
+    _require_approval(client, token, project["id"])
+    _separate_approver(client, token, project["id"])
+    assert _review_settings(client, token, base, review_guard=True).status_code == 200
+    editor = _person(client, token, org, project, "wf.resubmit@example.com", "workflow_author", "workflow_approver")
+    workflow, _, first, _ = built_workflow(client, token, base)
+    _moved(client, token, base, workflow["id"], "in_review")
+    _rename_step(client, editor, base, first["id"], "Raise a purchase order")
+    _moved(client, token, base, workflow["id"], "draft")
+    assert _moved(client, token, base, workflow["id"], "in_review")["changed_since_submission"] is False
+    assert _moved(client, editor, base, workflow["id"], "active")["status"] == "active"
+
+
+def test_the_review_guard_is_inherited_down_the_project_tree_and_can_be_locked(client, admin_token):
+    org, project, token = setup(client, admin_token, "WF Guard Tree Co")
+    child = client.post(
+        "/api/v1/projects",
+        json={
+            "organization_id": org["id"], "name": "WF Guard Tree Child", "summary": "",
+            "parent_project_id": project["id"],
+        },
+        headers=auth_headers(token),
+    )
+    assert child.status_code == 201, child.text
+    base, child_base = project_base(project["id"]), project_base(child.json()["id"])
+
+    first = _review_settings(client, token, child_base).json()
+    assert (first["review_guard"], first["source"], first["own_review_guard"]) == (False, "default", None)
+    assert _review_settings(client, token, base, review_guard=True).status_code == 200
+    inherited = _review_settings(client, token, child_base).json()
+    assert (inherited["review_guard"], inherited["source"]) == (True, "parent_project")
+    own = _review_settings(client, token, child_base, review_guard=False).json()
+    assert (own["review_guard"], own["source"]) == (False, "project")
+
+    locked = _review_settings(client, token, org_base(org["id"]), review_guard=True, locked=True)
+    assert locked.status_code == 200, locked.text
+    bound = _review_settings(client, token, child_base).json()
+    assert (bound["review_guard"], bound["source"], bound["locked"]) == (True, "organization", True)
+    assert _review_settings(client, token, child_base, review_guard=False).status_code == 409
+
+    sections = client.get(f"/api/v1/projects/{project['id']}/configuration", headers=auth_headers(token))
+    assert sections.status_code == 200, sections.text
+    assert "review_guard" in sections.text
+
+
+def test_only_those_who_manage_the_project_set_its_review_guard(client, admin_token):
+    org, project, token = setup(client, admin_token, "WF Guard Rights Co")
+    base = project_base(project["id"])
+    author = _person(client, token, org, project, "wf.guard.author@example.com", "workflow_author")
+    assert _review_settings(client, author, base).status_code == 200
+    assert _review_settings(client, author, base, review_guard=True).status_code == 403
+    assert _review_settings(client, author, org_base(org["id"]), review_guard=True).status_code == 403
 
 
 # --- Revisions -------------------------------------------------------------

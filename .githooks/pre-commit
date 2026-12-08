@@ -76,8 +76,11 @@ GOVERNED_CORE='^backend/(app/services/lifecycles_core\.py|app/modules/registry\.
 GOVERNED_TERMS='LIFECYCLES|LifecycleDefinition|lifecycles|no_lifecycle|ModuleDefinition|artefact_types|ARTEFACT_TYPE|models_import_path'
 governed_registration_changed() {
   # --no-renames: a rename shows as a delete and an add, so a moved registration file still matches.
-  git diff --cached --no-renames -U0 -- 'backend/app/modules/' |
-    grep -E '^[+-]' | grep -vE '^(\+\+\+|---)' | grep -qE "$GOVERNED_TERMS"
+  # The changed lines are collected before the search: `grep -q` at the end of a pipe ends the writers early on a large
+  # diff, which `pipefail` reports as no match.
+  local changed
+  changed="$(git diff --cached --no-renames -U0 -- 'backend/app/modules/' | grep -E '^[+-]' | grep -vE '^(\+\+\+|---)' || true)"
+  grep -qE "$GOVERNED_TERMS" <<<"$changed"
 }
 if staged_matches "$GOVERNED_CORE" || { staged_matches '^backend/app/modules/' && governed_registration_changed; }; then
   GOVERNED_PYTHON="$(git rev-parse --show-toplevel)/.venv/bin/python"

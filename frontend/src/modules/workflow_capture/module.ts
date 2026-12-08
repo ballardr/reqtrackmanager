@@ -4,12 +4,13 @@
  * The Workflow Capture module's frontend registration, the mirror of `backend/app/modules/workflow_capture/module.py`'s
  * `MODULE_DEFINITION`. `frontend/src/modules/registry.ts` discovers this file.
  *
- * - `routes` (project): the workflow list (the backend's navigation entry), a workflow's page, its BPMN diagrams' editor
- *   and a step's address, which opens its workflow.
+ * - `routes` (project): the workflow list (the backend's navigation entry), a workflow's page, the editors of its BPMN
+ *   diagrams and service blueprints, and a step's address, which opens its workflow.
  * - `globalRoutes`: the organisation's workflow and step addresses, which no single project's modules could gate.
  * - `artefactPaths` / `orgArtefactPaths` / `artefactListPaths`: where links and search results open.
  * - `orgResourceSections`: the organisation's own workflows.
- * - `projectAdminSections` / `orgAdminSections`: whether workflows need approval, and what diagrams they need.
+ * - `projectAdminSections` / `orgAdminSections`: whether workflows need approval, what diagrams they need and whether
+ *   changes during a review are guarded.
  * - `linkedRecordCreators`: "Create new" workflow in another record's Links panel (a step is created in its workflow).
  *
  * There is no `entityAccentColor`: no list mixes these records with another kind.
@@ -23,9 +24,12 @@ import { WORKFLOW_STATUS_LABEL } from "./types";
 
 const OrgWorkflowApprovalPanel = lazyComponent(() => import("./WorkflowApprovalPanel"), "OrgWorkflowApprovalPanel");
 const ProjectWorkflowApprovalPanel = lazyComponent(() => import("./WorkflowApprovalPanel"), "ProjectWorkflowApprovalPanel");
+const OrgWorkflowReviewPanel = lazyComponent(() => import("./WorkflowReviewPanel"), "OrgWorkflowReviewPanel");
+const ProjectWorkflowReviewPanel = lazyComponent(() => import("./WorkflowReviewPanel"), "ProjectWorkflowReviewPanel");
 const OrgWorkflowContentPanel = lazyComponent(() => import("./WorkflowContentPanel"), "OrgWorkflowContentPanel");
 const ProjectWorkflowContentPanel = lazyComponent(() => import("./WorkflowContentPanel"), "ProjectWorkflowContentPanel");
 const OrgWorkflowsPanel = lazyComponent(() => import("./OrgWorkflowsPanel"), "OrgWorkflowsPanel");
+const BlueprintEditorPage = lazyComponent(() => import("./BlueprintEditorPage"), "BlueprintEditorPage");
 const BpmnEditorPage = lazyComponent(() => import("./BpmnEditorPage"), "BpmnEditorPage");
 const ProjectWorkflowsPage = lazyComponent(() => import("./ProjectWorkflowsPage"), "ProjectWorkflowsPage");
 const StepRedirect = lazyComponent(() => import("./StepRedirect"), "StepRedirect");
@@ -50,6 +54,10 @@ export const moduleDefinition: TierAModuleDefinition = {
     flow_added: "added a connection",
     flow_updated: "updated a connection",
     flow_deleted: "deleted a connection",
+    stage_added: "added a stage",
+    stage_updated: "updated a stage",
+    stage_deleted: "deleted a stage",
+    changed_in_review: "changed it during review",
     reopened: "started a revision",
     returned_to_draft: "returned to draft",
     reinstated: "reinstated",
@@ -78,11 +86,13 @@ export const moduleDefinition: TierAModuleDefinition = {
     { path: "/projects/:projectId/modules/workflow_capture/:workflowId", element: createElement(WorkflowDetailPage) },
     { path: "/projects/:projectId/modules/workflow_capture/steps/:stepId", element: createElement(StepRedirect) },
     { path: "/projects/:projectId/modules/workflow_capture/:workflowId/diagrams/:diagramId", element: createElement(BpmnEditorPage) },
+    { path: "/projects/:projectId/modules/workflow_capture/:workflowId/blueprints/:diagramId", element: createElement(BlueprintEditorPage) },
   ],
   globalRoutes: [
     { path: "/orgs/:organizationId/modules/workflow_capture/workflows/:workflowId", element: createElement(WorkflowDetailPage) },
     { path: "/orgs/:organizationId/modules/workflow_capture/steps/:stepId", element: createElement(StepRedirect) },
     { path: "/orgs/:organizationId/modules/workflow_capture/workflows/:workflowId/diagrams/:diagramId", element: createElement(BpmnEditorPage) },
+    { path: "/orgs/:organizationId/modules/workflow_capture/workflows/:workflowId/blueprints/:diagramId", element: createElement(BlueprintEditorPage) },
   ],
   orgAdminSections: [
     {
@@ -90,7 +100,8 @@ export const moduleDefinition: TierAModuleDefinition = {
       label: "Workflow Settings",
       render: ({ orgId }) => createElement(
         "div", { className: "stack" },
-        createElement(OrgWorkflowApprovalPanel, { orgId }), createElement(OrgWorkflowContentPanel, { orgId }),
+        createElement(OrgWorkflowApprovalPanel, { orgId }), createElement(OrgWorkflowReviewPanel, { orgId }),
+        createElement(OrgWorkflowContentPanel, { orgId }),
       ),
     },
   ],
@@ -101,7 +112,8 @@ export const moduleDefinition: TierAModuleDefinition = {
       subComponent: "workflow",
       render: ({ projectId }) => createElement(
         "div", { className: "stack" },
-        createElement(ProjectWorkflowApprovalPanel, { projectId }), createElement(ProjectWorkflowContentPanel, { projectId }),
+        createElement(ProjectWorkflowApprovalPanel, { projectId }), createElement(ProjectWorkflowReviewPanel, { projectId }),
+        createElement(ProjectWorkflowContentPanel, { projectId }),
       ),
     },
   ],

@@ -35,8 +35,13 @@ from tests.conftest import auth_headers
 # --- The rules ---------------------------------------------------------------
 
 
-def _step(key: str, step_type: str = "task", lane: str | None = None, element: str | None = None) -> dict[str, Any]:
-    return {"id": key, "code": key.upper(), "name": key, "step_type": step_type, "lane_id": lane, "element_id": element}
+def _step(
+    key: str, step_type: str = "task", lane: str | None = None, element: str | None = None, stage: str | None = None,
+) -> dict[str, Any]:
+    return {
+        "id": key, "code": key.upper(), "name": key, "step_type": step_type, "lane_id": lane, "stage_id": stage,
+        "element_id": element,
+    }
 
 
 def _flow(source: str, target: str, kind: str = "sequence", label: str = "") -> dict[str, Any]:
@@ -148,12 +153,15 @@ def test_each_pool_with_steps_is_a_process_of_its_own():
     ]
 
 
-def test_a_blueprint_asks_only_that_its_steps_are_in_lanes():
+def test_a_blueprint_asks_only_that_each_step_has_a_lane_and_a_stage():
     diagram = _diagram(
-        [_step("a", "blueprint_step"), _step("b", "blueprint_step", "lane")], kind="service_blueprint",
-        lanes=[{"id": "lane", "kind": "frontstage", "name": "Front"}],
+        [
+            _step("a", "blueprint_step"), _step("b", "blueprint_step", "lane"),
+            _step("c", "blueprint_step", "lane", stage="stage"),
+        ],
+        kind="service_blueprint", lanes=[{"id": "lane", "kind": "lane", "name": "Front"}],
     )
-    assert _found(_content(diagram)) == [("no_lane", "a")]
+    assert _found(_content(diagram)) == [("no_lane", "a"), ("no_stage", "a"), ("no_stage", "b")]
 
 
 def test_missing_and_empty_diagrams_follow_the_rule():
@@ -475,7 +483,7 @@ def test_a_bundle_carries_the_default_failure_mode_its_handler_and_the_diagram_r
     (imported,) = client.get(f"{copy_base}/workflows", headers=headers).json()
     shown = detail(client, token, copy_base, imported["id"])
     steps = {s["name"]: s["id"] for s in shown["diagrams"][0]["steps"]}
-    assert shown["status"] == "active"
+    assert shown["status"] == "draft"
     assert shown["default_failure_description"] == "Tell the requester."
     assert shown["default_failure_step_id"] == steps[second["name"]]
     (version,) = client.get(f"{copy_base}/workflows/{imported['id']}/versions", headers=headers).json()
@@ -483,39 +491,22 @@ def test_a_bundle_carries_the_default_failure_mode_its_handler_and_the_diagram_r
     assert kept["default_failure_step_id"] == steps[second["name"]]
 
 
-@pytest.mark.parametrize("status", ["active", "in_review"])
-def test_an_import_that_fails_the_flow_check_arrives_as_a_draft(client, admin_token, status):
-    org, project, token = setup(client, admin_token, f"WF Import Check {status} Co")
+@pytest.mark.parametrize("status", ["active", "in_review", "archived", "draft"])
+def test_every_imported_workflow_arrives_as_a_draft(client, admin_token, status):
+    org, project, token = setup(client, admin_token, f"WF Import State {status} Co")
     base = project_base(project["id"])
     workflow, *_ = built_workflow(client, token, base)
     assert _move(client, token, base, workflow["id"], "active").status_code == 200
 
-    def damage(data: dict) -> None:
-        data["workflows"][0].update(status=status, default_failure_description="")
+    def stated(data: dict) -> None:
+        data["workflows"][0]["status"] = status
 
-    bundle = _rewritten(_export(client, token, project["id"]), damage)
-    copy_id, warnings = _import(client, token, org["id"], bundle, f"WF Import Check {status} Copy")
-    (imported,) = client.get(f"{project_base(copy_id)}/workflows", headers=auth_headers(token)).json()
-    assert imported["status"] == "draft"
-    assert any("does not pass the flow check" in warning for warning in warnings), warnings
-
-
-def test_an_imported_active_version_that_fails_the_check_is_not_served(client, admin_token):
-    org, project, token = setup(client, admin_token, "WF Import Served Co")
-    base = project_base(project["id"])
-    workflow, _, first, _ = built_workflow(client, token, base)
-    assert _move(client, token, base, workflow["id"], "active").status_code == 200
-    assert _update(client, token, base, workflow["id"], title="Revised").status_code == 200
-
-    def damage(data: dict) -> None:
-        for version in data["workflows"][0]["versions"]:
-            version["content"]["default_failure_description"] = ""
-
-    bundle = _rewritten(_export(client, token, project["id"]), damage)
-    copy_id, warnings = _import(client, token, org["id"], bundle, "WF Import Served Copy")
+    bundle = _rewritten(_export(client, token, project["id"]), stated)
+    copy_id, warnings = _import(client, token, org["id"], bundle, f"WF Import State {status} Copy")
     (imported,) = client.get(f"{project_base(copy_id)}/workflows", headers=auth_headers(token)).json()
     assert (imported["status"], imported["has_pending_revision"]) == ("draft", False)
-    assert any("active version does not pass" in warning for warning in warnings), warnings
+    told = [warning for warning in warnings if "imported as a draft" in warning]
+    assert len(told) == (0 if status == "draft" else 1), warnings
 
 
 def test_a_bundle_cannot_bring_a_failure_path_or_handler_that_is_not_allowed(client, admin_token):

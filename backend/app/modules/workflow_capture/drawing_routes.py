@@ -2,7 +2,8 @@
 Module: modules.workflow_capture.drawing_routes
 
 The endpoints of a BPMN diagram's drawing, registered on both routers by `add_drawing_routes`: reading and saving the
-document, importing one as a new diagram, converting a written diagram, and downloading a diagram as BPMN or SVG.
+document, importing one as a new diagram, converting a written diagram, and downloading a diagram (a BPMN diagram as
+BPMN or SVG, a service blueprint as SVG).
 
 RBAC: reading and downloading need what reading the workflow needs; saving needs the right to manage workflows, and the
 right to manage steps when a step changes; importing and converting need both.
@@ -10,9 +11,10 @@ right to manage steps when a step changes; importing and converting need both.
 Design decisions:
 - The document travels in request and response bodies only, never in a URL, a log or an audit event.
 - A download is audited as an export (`records_exported`) with the record type and format, committed before the file is
-  returned, and shows the same content the page shows the caller (the version still served during a revision).
+  returned, and shows the same content the page shows the caller (the version still served during a revision). A service
+  blueprint's file names only the Pain Points the person downloading may view.
 
-Dependencies: `record_routes`, `bpmn_save`, `bpmn_svg`, `views`; core `services.audit`, `services.downloads`.
+Dependencies: `record_routes`, `bpmn_save`, `bpmn_svg`, `blueprint_svg`, `blueprint_markers`, `views`; core `services.audit`, `services.downloads`.
 """
 
 from __future__ import annotations
@@ -25,8 +27,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.modules.workflow_capture import bpmn_save, records, views
+from app.modules.workflow_capture import blueprint_markers, bpmn_save, records, views
 from app.modules.workflow_capture._shared import require_author
+from app.modules.workflow_capture.blueprint_svg import render_blueprint
 from app.modules.workflow_capture.bpmn_svg import render_drawing
 from app.modules.workflow_capture.bpmn_xml import BpmnDocument, BpmnError
 from app.modules.workflow_capture.constants import (
@@ -34,6 +37,7 @@ from app.modules.workflow_capture.constants import (
     WORKFLOW_ARTEFACT_TYPE,
     WORKFLOW_MANAGE_PERMISSION,
 )
+from app.modules.workflow_capture.enums import DiagramKind
 from app.modules.workflow_capture.record_routes import Context, as_http
 from app.modules.workflow_capture.schemas import DrawingConvert, DrawingImport, DrawingOut, DrawingSave
 from app.services.audit import log_event
@@ -107,20 +111,39 @@ def add_drawing_routes(router: APIRouter, context: Callable[..., Context]) -> No
         found = drawing(db, ctx, workflow_id, diagram_id, "draft")
         return found.model_copy(update={"warnings": warnings})
 
+    def picture_of(
+        db: Session, ctx: Context, workflow_id: uuid.UUID, diagram_id: uuid.UUID, view: views.View | None,
+        file_format: str,
+    ) -> tuple[str, str]:
+        """`(diagram name, file content)` of a download.
+
+        Raises:
+            HTTPException: 404 for a diagram the content does not hold; 400 for a format its kind does not have.
+        """
+        workflow = as_http(lambda: records.read_workflow(db, ctx.owner, workflow_id))
+        found, _ = as_http(lambda: views.diagram_view(db, ctx.user, ctx.owner, workflow, diagram_id, view))
+        if found.kind == DiagramKind.SERVICE_BLUEPRINT.value:
+            if file_format != "svg":
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, "A service blueprint downloads as SVG only.")
+            markers = blueprint_markers.markers_of(db, ctx.user, ctx.owner, [step.id for step in found.steps])
+            words = blueprint_markers.marker_words(db, ctx.owner, markers)
+            return found.name, render_blueprint(found.model_dump(mode="json"), words)
+        document = drawing(db, ctx, workflow_id, diagram_id, view).xml
+        if file_format != "svg":
+            return found.name, document
+        try:
+            return found.name, render_drawing(BpmnDocument.from_text(document))
+        except BpmnError as exc:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
     @router.get(base + "/file")
     def download_diagram(
         workflow_id: uuid.UUID, diagram_id: uuid.UUID, file_format: Literal["bpmn", "svg"] = Query("bpmn", alias="format"),
         view: views.View | None = None, ctx: Context = Depends(context), db: Session = Depends(get_db),
     ):
-        """The diagram as a BPMN 2.0 file or an SVG picture. The download is audited as an export."""
-        found = drawing(db, ctx, workflow_id, diagram_id, view)
-        if file_format == "svg":
-            try:
-                content = render_drawing(BpmnDocument.from_text(found.xml))
-            except BpmnError as exc:
-                raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
-        else:
-            content = found.xml
+        """A BPMN diagram as a BPMN 2.0 file or an SVG picture, or a service blueprint as an SVG picture. The download is
+        audited as an export."""
+        name, content = picture_of(db, ctx, workflow_id, diagram_id, view, file_format)
         log_event(
             db, action="records_exported", actor_id=ctx.user.id,
             entity_type="project" if ctx.owner.project is not None else "organization",
@@ -135,7 +158,7 @@ def add_drawing_routes(router: APIRouter, context: Callable[..., Context]) -> No
         return Response(
             content=content.encode("utf-8"), media_type=_MEDIA[file_format],
             headers={
-                "Content-Disposition": content_disposition("attachment", f"{found.diagram.name}.{file_format}"),
+                "Content-Disposition": content_disposition("attachment", f"{name}.{file_format}"),
                 "X-Content-Type-Options": "nosniff",
             },
         )

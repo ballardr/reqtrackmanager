@@ -3,10 +3,10 @@ import { expect, fn, userEvent, within } from "storybook/test";
 
 import { requiredCaptions } from "../../testing/requiredMarkers";
 import { buildUser, withRouter, withStatefulAuth } from "../../testing/storybook-helpers";
-import { DiagramFormModal, FlowFormModal, LaneFormModal } from "./OutlineForms";
+import { DiagramFormModal, FlowFormModal, LaneFormModal, StageFormModal } from "./OutlineForms";
 import { buildDiagram, buildStep } from "./workflowFixtures";
 
-/** The diagram, lane and connection forms of the outline: their required fields and what they save. */
+/** The diagram, lane, stage and connection forms of the outline: their required fields and what they save. */
 const meta: Meta = {
   title: "Modules/WorkflowCapture/OutlineForms",
   decorators: [withStatefulAuth(buildUser()), withRouter("/")],
@@ -98,5 +98,40 @@ export const NewBpmnConnection: Story = {
     await expect(from.queryByRole("option", { name: /Fly the pattern/ })).not.toBeInTheDocument();
     const kinds = within(form.getByRole("combobox", { name: "Kind" })).getAllByRole("option");
     await expect(kinds.map((option) => (option as HTMLOptionElement).value)).toEqual(["sequence", "association", "failure"]);
+  },
+};
+
+export const NewBlueprintLane: Story = {
+  render: () => <LaneFormModal blueprint onCancel={fn()} onSave={saved} />,
+  play: async () => {
+    const form = await dialog("New lane");
+    await expect(requiredCaptions(document.body)).toEqual(["Name"]);
+    await expect(form.queryByRole("combobox", { name: "Kind" })).not.toBeInTheDocument();
+    await userEvent.type(form.getByRole("textbox", { name: "Lane name" }), "Kitchen");
+    await userEvent.selectOptions(form.getByRole("combobox", { name: "Area" }), "backstage_actions");
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    await expect(saved).toHaveBeenLastCalledWith({ name: "Kitchen", kind: "lane", area: "backstage_actions" });
+  },
+};
+
+export const NewStage: Story = {
+  render: () => <StageFormModal onCancel={fn()} onSave={saved} />,
+  play: async () => {
+    const form = await dialog("New stage");
+    await expect(requiredCaptions(document.body)).toEqual(["Name"]);
+    await expect(form.getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.type(form.getByRole("textbox", { name: "Stage name" }), "Leave");
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    await expect(saved).toHaveBeenLastCalledWith("Leave");
+  },
+};
+
+/** A blueprint's connections have no failure kind. */
+export const NewBlueprintConnection: Story = {
+  render: () => <FlowFormModal diagram={buildDiagram({ kind: "service_blueprint" })} onCancel={fn()} onSave={saved} />,
+  play: async () => {
+    const form = await dialog("New connection");
+    const kinds = within(form.getByRole("combobox", { name: "Kind" })).getAllByRole("option");
+    await expect(kinds.map((option) => (option as HTMLOptionElement).value)).toEqual(["sequence", "message", "association"]);
   },
 };

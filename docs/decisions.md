@@ -23170,3 +23170,62 @@ Both stories fail without their fix. The three affected spec files' failing test
 
 **Verification.** The full backend suite gave 11,593 passed, 23 skipped and one failure: activating a workflow ran one statement over its write ceiling, because the approval and diagram settings were read separately. They are now read in one statement, and the workflow tests, write ceilings and scaling shapes were run again and passed. `mypy`, `ruff` and the repository check scripts report nothing. Frontend: type-check, lint, production build and 6,442 Storybook and unit tests pass. Browser: the 21 Workflow Capture tests pass, each repeated three times, against a temporary database. The other browser specifications and the pipeline jobs run in the local CI phase.
 
+
+## Module 16 (Workflow Capture) Phase 8: service blueprints, automatic saving and changes during review (2026-12-08)
+
+**Built.** A service blueprint diagram: a grid of lanes (each in one of five areas) by named stages, the lines of interaction, visibility and internal interaction, connections, and steps marked with linked Pain Point codes and tags. An editor that works from the keyboard or by dragging, the same grid in the written outline, and SVG and PNG download. Both diagram editors save automatically or by **Save**, and keep unsaved changes in the browser. A workflow in review can be changed, with an optional review guard. `workflow_stages`, `workflow_steps.stage_id`, `workflow_lanes.area` and `workflows.review_editor_ids` are in the unreleased migration 0220, so a local database already at 0220 is downgraded to 0219 and upgraded.
+
+**Answers to questions (Decided by: User).**
+
+- **Lines.** Each lane belongs to an area, and the three lines are drawn between areas.
+- **Saving.** Auto-save, which each person can turn off; with it off, changes are kept as a draft in the browser until **Save**. It applies to the blueprint and BPMN editors, is on by default and is one setting per person. On an Active workflow the first save starts a draft revision.
+- **Browser drafts** are removed by Sign out.
+- **Markers** (Pain Point codes and tags) appear on screen and in downloads.
+- **Imports.** Every imported workflow arrives as Draft. This replaces the Phase 7 reading that changed only a failing workflow.
+- **Changes during review** (replaces the Phase 3 answer that an edit returns the workflow to Draft). The whole workflow (diagrams, written outline, steps and fields) can be changed and stays In review. No guard by default; a project can turn one on, and nested projects follow it. With the guard, the approver sees **Changed since submission**, the submitted copy is kept, and where approval separation applies, a person who changed it during the review cannot approve it.
+
+**Design decisions (Decided by: Agent).**
+
+- An edit during review advances the workflow's `row_version` whether guarded or not, so an approval of content the approver did not load is refused.
+- Editors are recorded whatever the guard setting, so turning the guard on covers a review already open. A new submission or any other move forgets them. They are not carried in bundles, because an import arrives as Draft.
+- The review guard has an organisation default and lock, like the module's other settings; organisation workflows use the organisation's.
+- A blueprint has its own route and stores rows only. The editor saves the whole grid in one request; a step keeps its code and links when moved, and one with links or comments is never removed without the person's choice.
+- The layout is implemented in the browser and the server and held together by `blueprintDrawingCases.json`. A step shows only the Pain Points the viewer may see; a Pain Point of another project carries that project's code.
+- A removed lane or stage leaves its steps in the diagram, off the grid. The flow check asks a blueprint only that each step has a lane and a stage.
+- A draft records the version it was made against; one behind the stored diagram is shown, never saved over it. Auto-save pauses while there is a conflict, an unanswered question about linked steps or refused content, saves what is waiting when the editor is left, and **Save** stays available.
+- Sign out removes every draft in the browser, whoever made it. An expired session keeps them.
+- The preference and draft mechanism is core (`useEditorAutoSave`, `editorDrafts`, `AutoSaveStatus`), for any later editor. System Architecture's diagram editors have no auto-save and are unchanged.
+- Time: no new time field. Users and groups: `review_editor_ids` records the signed-in person who edited; a group does not edit. Nested projects: the review guard follows the parent project.
+
+**Security review (identify, verify, remediate; approval gate, authorisation, tenant isolation, audit, bundle import, client storage).**
+
+- *Identify:* approval of content changed after submission, or by the person who changed it; a stale approval; a marker naming a Pain Point the viewer may not see; another diagram's or owner's records taken over by a grid save; markup in names reaching the SVG; imported content arriving Active; Confidential content left in a browser.
+- *Verify:* `test_workflow_capture_lifecycle.py` covers staying in review, the 409 for a stale approval, the guard's refusal of an editor, its inheritance, lock, rights and audit; `test_workflow_capture_blueprint.py` covers rights, foreign ids, linked-step refusal, marker visibility and escaping; `test_workflow_capture_bundles.py` covers imports arriving as Draft. The browser test covers drafts being removed at Sign out.
+- *Remediate:* none outstanding. **Accepted weakening, on the user's instruction:** with the guard off, a person who changes a workflow during review may approve it where they did not submit it, so approval separation covers the submitter and creator only. Browser drafts are unencrypted and outlive an expired session; recorded as a known gap in the data classification policy. The access control, data classification and data retention policies are updated.
+
+**Found during the phase and fixed.**
+
+- A change made to a BPMN drawing while it was being saved was overwritten by the saved content.
+- In both diagram editors, pressing Enter in a name or label field rebuilt the field and lost keyboard focus.
+- A blueprint marker for another project's Pain Point failed with a server error.
+
+**Documentation website.** The lifecycle and export and import pages are updated; the module's own pages are Phase 13.
+
+**Verification.** The full backend suite gave 11,618 passed, 23 skipped and 3 failed: discarding a revision ran one statement over its write ceiling, because stages were read for a workflow with no blueprint (they are now read only for a blueprint), and the demonstration fixture generated from the policies needed regenerating for the new known gap. Those tests, the scaling shapes and the module's tests then passed (219). `mypy`, `ruff` and the repository check scripts report nothing. Frontend: type-check, lint, production build and 6,482 Storybook and unit tests pass. Browser: the 24 Workflow Capture tests pass, and twice over, against a temporary database; the 22 report layout draft and designer tests, which share the saving status component, pass. The other browser specifications and the pipeline jobs run in the local CI phase.
+
+
+## Module 16 (Workflow Capture): linking scope and lane actors (2026-12-08)
+
+**Decided by: User.**
+
+- The "Appears in workflows" list covers every record type, not a chosen few, and combines links with lane actors.
+- A lane actor may be a Persona, Stakeholder, Stakeholder Group, architecture element, user, organisation group or project group. This replaces the earlier agent decision that users and groups do not apply to lane actors.
+
+## Pre-commit hook: duration and a skipped check (2026-12-08)
+
+**Decided by: Agent.**
+
+- `check_status_wording.py` parses only files that mention the word, since no other file can produce a finding (136 of about 3,700). Its run falls from 8 to 12 seconds to about 1.5, with the same scope.
+- The governed-records trigger piped into `grep -q` under `pipefail`. On a large diff the writers ended early and the check was silently skipped. The changed lines are now collected first, with a test at both ends of a large diff. The same pattern is removed from the restore self-check and the image manifest step.
+- The comment-style and documentation-link checks also scan new files that git does not yet track, so a finding appears before the file is staged.
+- The governed-records check takes 6 to 7 seconds (it imports the whole backend registry) and stays sequential.

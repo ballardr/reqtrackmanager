@@ -42,6 +42,15 @@ export const ReadOnlyForTheOrganisation: Story = {
   },
 };
 
+/** A service blueprint's step also names its stage. */
+export const OfAServiceBlueprint: Story = {
+  args: { step: buildStep({ step_type: "blueprint_step", stage_id: "stage-1", stage_name: "Arrive" }) },
+  play: async () => {
+    const shown = await panel();
+    await expect(shown.getByText("Arrive")).toBeInTheDocument();
+  },
+};
+
 export const LongText: Story = {
   args: { step: buildStep({ name: STRESS_TEXT.word, lane_name: STRESS_TEXT.word, description: "" }) },
   play: async () => {

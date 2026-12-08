@@ -10,8 +10,8 @@ import { buildGraph } from "../../testing/artefactLinksFixtures";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import cases from "./bpmnCases.json";
 import {
-  STEP_TYPE_LABEL, type Diagram, type Drawing, type FlowKind, type Step, type StepType, type Workflow, type WorkflowDetail,
-  type WorkflowVersion, type WorkflowVersionDetail,
+  BLUEPRINT_AREA_LABEL, STEP_TYPE_LABEL, type Blueprint, type BlueprintArea, type BlueprintSave, type Diagram, type Drawing,
+  type FlowKind, type Step, type StepType, type Workflow, type WorkflowDetail, type WorkflowVersion, type WorkflowVersionDetail,
 } from "./types";
 
 export const PROJECT_ID = "project-1";
@@ -33,7 +33,8 @@ export function buildWorkflow(overrides: Partial<Workflow> = {}): Workflow {
 export function buildStep(overrides: Partial<Step> = {}): Step {
   return {
     id: "step-1", project_id: PROJECT_ID, organization_id: null, unique_code: "STP-001", name: "Plan the flight",
-    description: "", step_type: "user_task", position: 0, lane_id: "lane-1", lane_name: "Pilot", diagram_id: "diagram-1",
+    description: "", step_type: "user_task", position: 0, lane_id: "lane-1", lane_name: "Pilot", stage_id: null, stage_name: null,
+    diagram_id: "diagram-1",
     diagram_name: "Outline", workflow_id: WORKFLOW_ID, workflow_code: "WFL-001", workflow_title: "Inspect a wind turbine",
     diagram_element_id: null, row_version: 1, created_at: "2026-11-01T09:00:00Z", updated_at: "2026-11-01T09:00:00Z",
     ...overrides,
@@ -43,7 +44,8 @@ export function buildStep(overrides: Partial<Step> = {}): Step {
 export function buildDiagram(overrides: Partial<Diagram> = {}): Diagram {
   return {
     id: "diagram-1", workflow_id: WORKFLOW_ID, name: "Outline", kind: "written", position: 0, is_primary: true, row_version: 3,
-    lanes: [{ id: "lane-1", name: "Pilot", kind: "lane", position: 0, diagram_element_id: null }],
+    lanes: [{ id: "lane-1", name: "Pilot", kind: "lane", position: 0, diagram_element_id: null, area: null }],
+    stages: [],
     steps: [
       buildStep(),
       buildStep({ id: "step-2", unique_code: "STP-002", name: "Fly the pattern", step_type: "manual_task", position: 1 }),
@@ -78,10 +80,71 @@ export function buildDrawing(overrides: Partial<Diagram> = {}): Drawing {
   };
 }
 
+/** A service blueprint of five lanes and three stages: four placed steps, one off the grid, two marked. */
+export function buildBlueprint(overrides: Partial<Diagram> = {}): Blueprint {
+  const areas = Object.entries(BLUEPRINT_AREA_LABEL) as [BlueprintArea, string][];
+  const lanes = areas.map(([area, name], position) => ({
+    id: `lane-${area}`, name, kind: "lane" as const, position, diagram_element_id: null, area,
+  }));
+  const stages = ["Arrive", "Order", "Pay"].map((name, position) => ({ id: `stage-${position + 1}`, name, position }));
+  const step = (number: number, name: string, area: BlueprintArea | null, stage: number | null) => buildStep({
+    id: `step-${number}`, unique_code: `STP-00${number}`, name, step_type: "blueprint_step", position: number - 1,
+    lane_id: area ? `lane-${area}` : null, lane_name: area ? BLUEPRINT_AREA_LABEL[area] : null,
+    stage_id: stage ? `stage-${stage}` : null, stage_name: stage ? stages[stage - 1].name : null,
+    diagram_id: "diagram-blueprint", diagram_name: "Visit",
+  });
+  return {
+    diagram: buildDiagram({
+      id: "diagram-blueprint", name: "Visit", kind: "service_blueprint", row_version: 3, lanes, stages,
+      steps: [
+        step(1, "Walk in", "customer_actions", 1), step(2, "Greet the customer", "frontstage_actions", 1),
+        step(3, "Take the order", "frontstage_actions", 2), step(4, "Prepare the order", "backstage_actions", 2),
+        step(5, "Print a receipt", null, null),
+      ],
+      flows: [
+        { id: "flow-1", source_step_id: "step-1", target_step_id: "step-2", flow_kind: "sequence", label: "", diagram_element_id: null },
+        { id: "flow-2", source_step_id: "step-3", target_step_id: "step-4", flow_kind: "message", label: "Order slip", diagram_element_id: null },
+      ],
+      ...overrides,
+    }),
+    markers: [
+      { step_id: "step-3", pain_points: [{ id: "pain-1", unique_code: "PAI-001", project_id: PROJECT_ID, organization_id: null }], tags: [] },
+      { step_id: "step-4", pain_points: [], tags: ["fail point"] },
+    ],
+    ids: {},
+  };
+}
+
+/** What a save answers with: the content sent, with an id for each new `ref`. */
+export function savedBlueprint(values: BlueprintSave, rowVersion: number): Blueprint {
+  const ids: Record<string, string> = {};
+  const real = (ref: string) => {
+    if (!ref.startsWith("new:")) return ref;
+    ids[ref] ??= `saved-${Object.keys(ids).length + 1}`;
+    return ids[ref];
+  };
+  const base = buildBlueprint();
+  const lanes = values.lanes.map((lane, position) => ({
+    id: real(lane.ref), name: lane.name, area: lane.area, kind: "lane" as const, position, diagram_element_id: null,
+  }));
+  const stages = values.stages.map((stage, position) => ({ id: real(stage.ref), name: stage.name, position }));
+  const steps = values.steps.map((step, position) => buildStep({
+    id: real(step.ref), unique_code: base.diagram.steps.find((s) => s.id === step.ref)?.unique_code ?? `STP-0${position + 10}`,
+    name: step.name, description: step.description, step_type: "blueprint_step", position,
+    lane_id: step.lane_ref && real(step.lane_ref), stage_id: step.stage_ref && real(step.stage_ref),
+    diagram_id: "diagram-blueprint", diagram_name: "Visit",
+  }));
+  const flows = values.flows.map((flow) => ({
+    id: real(flow.ref), source_step_id: real(flow.source_ref), target_step_id: real(flow.target_ref),
+    flow_kind: flow.flow_kind, label: flow.label, diagram_element_id: null,
+  }));
+  return { diagram: { ...base.diagram, row_version: rowVersion, lanes, stages, steps, flows }, markers: base.markers, ids };
+}
+
 export function buildDetail(overrides: Partial<WorkflowDetail> = {}): WorkflowDetail {
   return {
     ...buildWorkflow(), diagrams: [buildDiagram()], approval_required: false, allowed_next_statuses: ["active", "archived"],
-    return_needs_comment: false, revision: null, ...overrides,
+    return_needs_comment: false, revision: null, review_guarded: false, changed_since_submission: false, ...overrides,
   };
 }
 
@@ -138,8 +201,13 @@ export function fakeWorkflowApi(overrides: Partial<WorkflowApi> = {}): WorkflowA
     importDiagram: fn(async () => ({ ...buildDrawing({ id: "diagram-3", name: "Imported" }), warnings: [] })),
     convertDiagram: fn(async () => buildDrawing({ id: "diagram-1", name: "Outline" })),
     diagramFile: fn(async () => new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>'], { type: "image/svg+xml" })),
-    addLane: fn(async () => ({ id: "lane-2", name: "Reviewer", kind: "lane" as const, position: 1, diagram_element_id: null })),
-    updateLane: fn(async () => ({ id: "lane-1", name: "Pilot", kind: "lane" as const, position: 0, diagram_element_id: null })),
+    blueprint: fn(async () => buildBlueprint()),
+    saveBlueprint: fn(async (_scope, _workflow, _diagram, values) => savedBlueprint(values, values.row_version + 1)),
+    addStage: fn(async () => ({ id: "stage-9", name: "Leave", position: 3 })),
+    updateStage: fn(async () => ({ id: "stage-1", name: "Arrive", position: 0 })),
+    removeStage: fn(async () => undefined),
+    addLane: fn(async () => ({ id: "lane-2", name: "Reviewer", kind: "lane" as const, position: 1, diagram_element_id: null, area: null })),
+    updateLane: fn(async () => ({ id: "lane-1", name: "Pilot", kind: "lane" as const, position: 0, diagram_element_id: null, area: null })),
     removeLane: fn(async () => undefined),
     addStep: fn(async () => buildStep({ id: "step-3", unique_code: "STP-003" })),
     updateStep: fn(async () => buildStep()),
