@@ -10,6 +10,7 @@
  *   diagram.
  * - On a drawing with pools every element is in one, so a step in no lane, or directly in a pool that has lanes, is drawn
  *   in the first lane there.
+ * - A failure connection is drawn as an error boundary event on its activity.
  * - A connection the notation cannot draw is reported, never altered into another kind: the person decides whether to
  *   change the outline first.
  * - Steps are laid out in outline order where no connection says what follows what.
@@ -18,8 +19,8 @@
  */
 import { arrange } from "./bpmnArrange";
 import {
-  BPMN_SIZES, linkProblem, newElementId, samePool, type BpmnContainer, type BpmnEdge, type BpmnModel, type BpmnNode,
-  type BpmnStepType,
+  BPMN_SIZES, addFailurePath, labelEdge, linkProblem, newElementId, samePool, type BpmnContainer, type BpmnEdge,
+  type BpmnModel, type BpmnNode, type BpmnStepType,
 } from "./bpmnModel";
 import { LANE_HEIGHT, POOL_SIZE, orderContainers } from "./bpmnPools";
 import type { Diagram } from "./types";
@@ -87,7 +88,7 @@ export function drawingFromOutline(diagram: Diagram): OutlineDrawing {
     return { id, type, name: single(step.name), x: 0, y: 0, ...BPMN_SIZES[type], container };
   });
 
-  const model: BpmnModel = { nodes, edges: [], containers, others: [], placed: {} };
+  let model: BpmnModel = { nodes, edges: [], containers, others: [], placed: {} };
   const left: OutlineDrawing["left"] = [];
   const names = new Map(diagram.steps.map((s) => [s.id, s.name]));
   for (const flow of diagram.flows) {
@@ -95,11 +96,18 @@ export function drawingFromOutline(diagram: Diagram): OutlineDrawing {
     const target = nodes.find((n) => n.id === ofStep.get(flow.target_step_id));
     if (!source || !target) continue;
     const label = single(flow.label);
+    const leave = (problem: string) => left.push({
+      id: flow.id, title: `${names.get(flow.source_step_id)} → ${names.get(flow.target_step_id)}`, problem,
+    });
+    if (flow.flow_kind === "failure") {
+      const added = addFailurePath(model, source.id, target.id);
+      if (added.id) model = labelEdge(added.model, added.id, label);
+      else leave(added.problem ?? "");
+      continue;
+    }
     const problem = linkProblem(flow.flow_kind, source.type, target.type, label, samePool(model, source.id, target.id));
-    if (problem || flow.flow_kind === "failure") {
-      left.push({
-        id: flow.id, title: `${names.get(flow.source_step_id)} → ${names.get(flow.target_step_id)}`, problem: problem ?? "",
-      });
+    if (problem) {
+      leave(problem);
       continue;
     }
     model.edges.push({

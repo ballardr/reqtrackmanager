@@ -3,7 +3,8 @@ Module: modules.workflow_capture.bpmn_shapes
 
 The BPMN 2.0 notation as the server draws it: each element's shape as SVG, and where its label goes.
 
-Responsibilities: `shape_body`/`shape_svg`, `wrap_label`, `label_of`, `other_title`.
+Responsibilities: `shape_body`/`shape_svg`, `error_boundary_body`/`error_boundary_svg`, `wrap_label`, `label_of`,
+`other_title`.
 
 Design decisions:
 - The browser draws the same shapes and wraps labels the same way (`frontend/src/modules/workflow_capture/bpmnShapes.ts`);
@@ -187,13 +188,42 @@ def shape_body(step_type: str, width: float, height: float) -> str:
     return f'<path d="M14 1H1V{number(h - 1)}H14" {_stroke(1.5)}/>'
 
 
+def error_boundary_body(width: float, height: float) -> str:
+    """The markup of an error boundary event: a filled double circle, so the activity's border does not show through,
+    with the outline of a flash."""
+    w, h = max(10, width), max(10, height)
+    cx, cy = w / 2, h / 2
+    radius = min(w, h) / 2
+    d = min(w, h) * 0.18
+    corners = (
+        (-1.3, 1.4), (-0.4, -1.3), (0.4, 0.3), (1.3, -1.4), (0.4, 1.3), (-0.4, -0.3),
+    )
+    flash = "L".join(f"{number(cx + d * x)} {number(cy + d * y)}" for x, y in corners)
+    return (
+        f'<circle cx="{number(cx)}" cy="{number(cy)}" r="{number(radius - 1)}" fill="#ffffff" stroke="{INK}" '
+        f'stroke-width="1.5"/><circle cx="{number(cx)}" cy="{number(cy)}" r="{number(radius - 4)}" {_stroke(1.5)}/>'
+        f'<path d="M{flash}Z" {_stroke(1.2)}/>'
+    )
+
+
+def _document(width: float, height: float, body: str) -> str:
+    """Markup as an SVG document of its own."""
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {number(width)} {number(height)}" '
+        f'width="{number(width)}" height="{number(height)}">{body}</svg>'
+    )
+
+
+def error_boundary_svg(width: float, height: float) -> str:
+    """An error boundary event as an SVG document of its own."""
+    w, h = max(10, width), max(10, height)
+    return _document(w, h, error_boundary_body(w, h))
+
+
 def shape_svg(step_type: str, width: float, height: float) -> str:
     """One element as an SVG document of its own."""
     w, h = max(10, width), max(10, height)
-    return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {number(w)} {number(h)}" width="{number(w)}" '
-        f'height="{number(h)}">{shape_body(step_type, w, h)}</svg>'
-    )
+    return _document(w, h, shape_body(step_type, w, h))
 
 
 @dataclass(frozen=True)

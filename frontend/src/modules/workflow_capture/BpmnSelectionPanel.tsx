@@ -7,7 +7,8 @@
  *
  * Design decisions:
  * - A name or label is applied when the field loses focus or Enter is pressed, so one edit is one undo step.
- * - "Connect to" offers only what the notation allows a connection to.
+ * - "Connect to" offers only what the notation allows a connection to; an activity also has "Failure path to", which draws
+ *   an error boundary event on it.
  * - Escape in a field returns the focus to the selected item on the canvas.
  *
  * External dependencies: `DetailCard`, `TextField`, `LabeledSelect`.
@@ -20,7 +21,7 @@ import { TextField } from "../../components/FormFields";
 import { LabeledSelect } from "../../components/LabeledSelect";
 import { returnFocusToCanvas } from "../../utils/canvasFocus";
 import {
-  BPMN_TYPES, connect, edgeTitle, endTitle, nodeTitle, otherTitle, type BpmnModel, type BpmnStepType,
+  ACTIVITY_TYPES, BPMN_TYPES, addFailurePath, connect, edgeTitle, endTitle, nodeTitle, otherTitle, type BpmnModel, type BpmnStepType,
 } from "./bpmnModel";
 import { lanesIn } from "./bpmnPools";
 import { containerTitle } from "./bpmnShapes";
@@ -51,6 +52,7 @@ export interface SelectionActions {
   onRename: (id: string, name: string) => void;
   onRetype: (id: string, type: BpmnStepType) => void;
   onConnect: (source: string, target: string) => void;
+  onFailurePath: (activity: string, target: string) => void;
   onLabel: (id: string, label: string) => void;
   onRemove: (selection: GraphCanvasSelection) => void;
   /** Moves an element into a pool or lane. */
@@ -71,7 +73,8 @@ export interface SelectionActions {
  * @param diagramName The diagram's name, which completes the card's accessible name.
  */
 export function BpmnSelectionPanel({
-  model, selection, editable, stepOf, codeOf, diagramName, onSelect, onRename, onRetype, onConnect, onLabel, onRemove,
+  model, selection, editable, stepOf, codeOf, diagramName, onSelect, onRename, onRetype, onConnect, onFailurePath, onLabel,
+  onRemove,
   onPlaceIn, onAddLane, onMoveLane, onResetRoute, onOpenStep,
 }: {
   model: BpmnModel;
@@ -90,7 +93,9 @@ export function BpmnSelectionPanel({
   const step = node ? stepOf(node.id) : undefined;
 
   const nodeChoice = (item: BpmnModel["nodes"][number]) => `${nodeTitle(item)} (${STEP_TYPE_LABEL[item.type]})`;
-  const otherChoice = (item: BpmnModel["others"][number]) => `${otherTitle(item.tag, item.name)} (not a step)`;
+  const otherChoice = (item: BpmnModel["others"][number]) => (
+    item.error ? `${endTitle(model, item.id)}, error boundary event` : `${otherTitle(item.tag, item.name)} (not a step)`
+  );
   const choices = [
     ...model.containers.map((c) => ({ value: `node:${c.id}`, label: containerTitle(model, c) })),
     ...model.nodes.map((item) => ({ value: `node:${item.id}`, label: nodeChoice(item) })),
@@ -104,6 +109,11 @@ export function BpmnSelectionPanel({
       ...model.containers.filter((c) => c.kind === "pool").map((c) => ({ value: c.id, label: containerTitle(model, c) })),
       ...model.others.map((item) => ({ value: item.id, label: otherChoice(item) })),
     ].filter((target) => target.value !== subject.id && connect(model, subject.id, target.value).problem === null)
+    : [];
+
+  const failureTargets = node && ACTIVITY_TYPES.includes(node.type)
+    ? model.nodes.filter((item) => addFailurePath(model, node.id, item.id).problem === null)
+      .map((item) => ({ value: item.id, label: nodeChoice(item) }))
     : [];
 
   const siblings = container?.kind === "lane"
@@ -169,9 +179,18 @@ export function BpmnSelectionPanel({
         <p style={{ margin: 0, overflowWrap: "anywhere" }}>{containerTitle(model, container)}</p>
       ))}
       {other && (
-        <p style={{ margin: 0, overflowWrap: "anywhere" }}>{endTitle(model, other.id)} · {otherTitle(other.tag, "")}, not a step</p>
+        <p style={{ margin: 0, overflowWrap: "anywhere" }}>
+          {endTitle(model, other.id)} · {other.error ? "Error boundary event" : `${otherTitle(other.tag, "")}, not a step`}
+        </p>
       )}
       {connectTo}
+      {editable && node && ACTIVITY_TYPES.includes(node.type) && (
+        <LabeledSelect
+          label="Failure path to" help={WORKFLOW_HELP.bpmnFailurePath} placeholder="Choose a step" value=""
+          disabled={failureTargets.length === 0} options={failureTargets}
+          onChange={(target) => { if (target) onFailurePath(node.id, target); }}
+        />
+      )}
       {edge && (
         <>
           <p style={{ margin: 0, overflowWrap: "anywhere" }}>{edgeTitle(model, edge)}</p>

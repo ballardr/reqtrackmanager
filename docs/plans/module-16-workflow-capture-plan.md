@@ -1,6 +1,6 @@
 # Module 16 — Workflow Capture (BPMN and Service Blueprints) — Plan
 
-**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), diagram drawing decided 2026-12-08 (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; Phase 3 (lifecycle, approval and versions) built 2026-12-07; Phase 4 (written outline editor), Phase 5 (BPMN editor core) and Phase 6 (BPMN files, pools and layout) built 2026-12-08. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
+**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), diagram drawing decided 2026-12-08 (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; Phase 3 (lifecycle, approval and versions) built 2026-12-07; Phase 4 (written outline editor), Phase 5 (BPMN editor core), Phase 6 (BPMN files, pools and layout) and Phase 7 (flow validation) built 2026-12-08. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
 
 **Source:** user request 2026-10-22 (**Decided by: User**): a module to document how stakeholders use a system, so workflows can be linked to pain points and requirements. A workflow can be written, drawn, or both. The drawing uses standard BPMN 2.0 styling and each activity/step is linkable. The module also captures service blueprint diagrams. Each workflow has title, purpose and description.
 
@@ -10,7 +10,7 @@
 
 ## Status / Resume Here
 
-6 / 17 phases complete (Phase 0, the sign-off, is not counted). 29 decisions recorded, none open (section 6). Next: Phase 7 (see the phase notes for what it inherits).
+7 / 17 phases complete (Phase 0, the sign-off, is not counted). 33 decisions recorded, none open (section 6). Next: Phase 8 (see the phase notes for what it inherits).
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -21,7 +21,7 @@
 | 4 | Written form: narrative plus ordered step outline (accessible baseline) | [x] Complete (2026-12-08), see Phase 4 notes |
 | 5 | BPMN editor core: shared `GraphCanvas` (React Flow), BPMN shapes, palette, step sync | [x] Complete (2026-12-08), see Phase 5 notes |
 | 6 | BPMN XML import/export, lanes and pools, edge routing, auto-layout, server SVG drawing with SVG and PNG download | [x] Complete (2026-12-08), see Phase 6 notes |
-| 7 | Flow validation: failure paths, default failure mode, Check workflow, activation gate | [ ] |
+| 7 | Flow validation: failure paths, default failure mode, Check workflow, activation gate | [x] Complete (2026-12-08), see Phase 7 notes |
 | 8 | Service blueprint designer and viewer | [ ] |
 | 9 | Reuse: call a diagram from another workflow (organisation, project, project tree); publish a project workflow to the organisation | [ ] |
 | 10 | Linking UI: step links to pain points, requirements, personas; lane actors | [ ] |
@@ -339,7 +339,7 @@ Built: lifecycle, approval setting with lock, versions, restore, discard revisio
 **What later phases inherit:**
 
 - **Phase 4:** the create form offers **Save and activate** only where `capabilities.approval_required` is false (the API accepts `activate`). Every content write goes through `transitions.reopen_for_change`.
-- **Phases 5, 6, 7, 8:** new content columns join `versions.content_of`, `restore._apply` and `export_versions`, or a restore and a bundle lose them. Phase 7's activation guard applies to every route into `active`, restore of the served version included.
+- **Phases 5, 6, 7, 8:** new content columns join `versions.content_of`, `restore._apply` and `export_versions`, or a restore and a bundle lose them. Phase 7's activation guard applies to submitting, activating and import; discarding a revision is not a route into `active` (D31).
 - **Phases 9, 11:** callers and reports read the served version while `active_version_id` is set; lists and search read the live rows.
 - **All phases:** run the full backend suite before closing a phase that changes a registration. Targeted runs missed link type, activity wording and fixture guards for a whole phase.
 - **Phase 10:** *Addresses* reaches Pain Points and Risks only (3.8).
@@ -379,6 +379,19 @@ Built: pools and lanes, routing, automatic layout, import, conversion from the w
 - **Phase 12:** `workflow-capture.spec.ts` covers import, the three downloads, pools and lanes, resizing, Arrange and conversion; the demonstration seed has one pool with two lanes.
 - **Phase 13:** the website pages describe import (what is not carried over), conversion (what is removed) and download.
 
+## Phase 7 notes (2026-12-08)
+
+Built: the flow check (one validator behind the check endpoint, the submit and activate gate and the import), the default failure mode and handler step, failure connections in the outline and as error boundary events on drawings, the diagram rule setting, and tests. Account, decisions and security review in `docs/decisions.md` ("Module 16 (Workflow Capture) Phase 7").
+
+**What later phases inherit:**
+
+- **Phase 8:** `validation.check` asks of a blueprint only that each step is in a lane; add the column rule with `grid_col`.
+- **Phase 9:** add to `validation.check` that a call activity's target exists and is visible, that there are no call cycles, and that a missing start event is a warning in a diagram that is only ever called. Publishing a copy carries `default_failure_description` and the handler step.
+- **Phase 10a:** Derive proposal copies the default failure mode and maps the handler to the new step.
+- **Phase 11:** the MCP tool calls `validation.problems_of`; the "relying on the default failure mode" report lists activities with no failure flow of their own.
+- **Phase 12:** `workflow-capture.spec.ts` covers the refused and then successful activation and the diagram rule.
+- **Phase 13:** the website pages describe the flow check, the default failure mode and the diagram rule.
+
 ## 6. Phase 0 sign-off
 
 **Decided (2026-10-22):**
@@ -414,6 +427,10 @@ Built: pools and lanes, routing, automatic layout, import, conversion from the w
 | D27 | Republish revises the org copy in place as a new version (matched by `publish_key`, 3.3 sync, pre-replace snapshot, lands as draft); "separate copy" stays available | User (versioned republish) / Agent (publish_key, reopen as draft) |
 | D28 | A workflow with a pending revision keeps serving its last active version to callers, reports and read-only views (`active_version_id`); discard revision; same in both approval modes (Agent) | User (serve last active) / Agent (detail) |
 | D29 | Screens draw diagrams in the browser (`GraphCanvas`); SVG and PNG downloads and report pictures come from the server's drawing, kept in step by shared test cases, as System Architecture does (3.10) | User (2026-12-08) |
+| D30 | A written diagram with no sequence connection is read in the order of its outline; the flow rules apply in full once it has one | User (2026-12-08) |
+| D31 | Discarding a revision is not a route into Active, since the served version never changed state, and is not checked | User (2026-12-08) |
+| D32 | An imported workflow that does not pass the flow check arrives as Draft | User (2026-12-08); applying it only to a failing workflow: Agent |
+| D33 | Whether a missing or empty diagram blocks activation is chosen per project | User (2026-12-08); the three values, organisation default and lock: Agent |
 
 Anything found while building is raised with the user, not decided silently.
 

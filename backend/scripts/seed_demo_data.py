@@ -3303,7 +3303,7 @@ def seed_architecture(headers: dict, org_id: str, project_id: str) -> dict[str, 
 
 def _unusable_pictures_bpmn() -> str:
     """A laid-out BPMN document with a pool of two lanes: the analyst checks the pictures, and the pilot flies a blade again
-    where they cannot be used."""
+    where they cannot be used, with an error boundary event for a flight that fails."""
     # element id, BPMN element, name, left, top, width, height
     nodes = (
         ("Start_1", "startEvent", "Pictures received", 120, 102, 36, 36),
@@ -3339,11 +3339,20 @@ def _unusable_pictures_bpmn() -> str:
         f'<bpmn:sequenceFlow id="{i}" name="{label}" sourceRef="{source}" targetRef="{target}" />'
         for i, source, target, label, _ in flows
     )
+    process += (
+        '<bpmn:boundaryEvent id="Boundary_1" name="Flight not possible" attachedToRef="Task_fly">'
+        '<bpmn:errorEventDefinition id="Error_1" /></bpmn:boundaryEvent>'
+        '<bpmn:sequenceFlow id="Flow_6" sourceRef="Boundary_1" targetRef="End_2" />'
+    )
     process += '<bpmn:association id="Association_1" sourceRef="Data_1" targetRef="Task_check" />'
     shapes = "".join(
         f'<bpmndi:BPMNShape id="{i}_di" bpmnElement="{i}"><dc:Bounds x="{x}" y="{y}" width="{w}" height="{h}" />'
         "</bpmndi:BPMNShape>"
         for i, _, _, x, y, w, h in nodes
+    )
+    shapes += (
+        '<bpmndi:BPMNShape id="Boundary_1_di" bpmnElement="Boundary_1">'
+        '<dc:Bounds x="596" y="257" width="36" height="36" /></bpmndi:BPMNShape>'
     )
     containers = (("Participant_1", 30, 0, 770, 300), *((i, 60, top, 740, height) for i, _, top, height, _ in lanes))
     shapes = "".join(
@@ -3355,7 +3364,10 @@ def _unusable_pictures_bpmn() -> str:
         f'<bpmndi:BPMNEdge id="{i}_di" bpmnElement="{i}">'
         + "".join(f'<di:waypoint x="{x}" y="{y}" />' for x, y in points)
         + "</bpmndi:BPMNEdge>"
-        for i, points in (*((f[0], f[4]) for f in flows), ("Association_1", ((166, 45), (210, 80))))
+        for i, points in (
+            *((f[0], f[4]) for f in flows), ("Association_1", ((166, 45), (210, 80))),
+            ("Flow_6", ((614, 293), (728, 293), (728, 253))),
+        )
     )
     return (
         '<?xml version="1.0" encoding="UTF-8"?>'
@@ -3374,7 +3386,8 @@ def seed_workflows(headers: dict, org_id: str, project_id: str, pain_point_id: s
     """Seeds Workflow Capture: a current Falcon-3 inspection workflow written as a lane and step outline with a second,
     BPMN diagram of a pool and two lanes, a proposed workflow derived from it, an organisation workflow, and links from a step to a Pain Point
     and a requirement, with a step description, a labelled failure connection, an attachment and a comment. The current
-    workflow is active with a revision pending, the organisation's is active and the proposed one stays a draft. Returns
+    workflow has a default failure mode handled by one of its steps and is active with a revision pending; the
+    organisation's is active; the proposed one stays a draft whose flow check finds failure paths missing. Returns
     the number of project workflows, organisation workflows and project steps."""
     enable_module(headers, org_id, "workflow_capture")
     base = f"{BASE}/projects/{project_id}/modules/workflow_capture"
@@ -3401,6 +3414,7 @@ def seed_workflows(headers: dict, org_id: str, project_id: str, pain_point_id: s
         "title": "Inspect a wind turbine",
         "purpose": "Record the condition of a turbine's blades without climbing it.",
         "description": "The **pilot** flies a fixed pattern and the *analyst* reviews the pictures the next day.",
+        "default_failure_description": "Stop the work, make the aircraft safe and **plan the flight again**.",
     })
     steps = outline(
         base, current["id"], ("Pilot", "Analyst"),
@@ -3431,6 +3445,7 @@ def seed_workflows(headers: dict, org_id: str, project_id: str, pain_point_id: s
     shared = post(f"{org_base}/workflows", {
         "title": "Report an airworthiness occurrence",
         "purpose": "Tell the authority about an occurrence within the required time.",
+        "default_failure_description": "Telephone the safety manager.",
     })
     outline(
         org_base, shared["id"], ("Reporter",),
@@ -3471,6 +3486,13 @@ def seed_workflows(headers: dict, org_id: str, project_id: str, pain_point_id: s
         timeout=30,
     )
     uploaded.raise_for_status()
+
+    handled = web.get(f"{base}/workflows/{current['id']}", headers=headers, timeout=30)
+    handled.raise_for_status()
+    web.put(
+        f"{base}/workflows/{current['id']}", headers=headers, timeout=30,
+        json={"row_version": handled.json()["row_version"], "default_failure_step_id": steps[1]["id"]},
+    ).raise_for_status()
 
     def activate(root: str, workflow_id: str) -> None:
         found = web.get(f"{root}/workflows/{workflow_id}", headers=headers, timeout=30)

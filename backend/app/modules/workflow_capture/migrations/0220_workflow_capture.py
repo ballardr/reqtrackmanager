@@ -1,4 +1,4 @@
-"""Workflow Capture: workflows, their diagrams, steps, lanes, flows, attachments, versions and approval settings
+"""Workflow Capture: workflows, their diagrams, steps, lanes, flows, attachments, versions and settings
 
 Revision ID: 0220
 Revises: 0219
@@ -25,7 +25,7 @@ _OWNER_COLUMNS = (
     "organization_id UUID REFERENCES organizations(id) ON DELETE CASCADE"
 )
 _TABLES = (
-    "workflow_approval_settings", "workflow_versions", "workflow_files", "workflow_flows", "workflow_steps",
+    "workflow_settings", "workflow_versions", "workflow_files", "workflow_flows", "workflow_steps",
     "workflow_lanes", "workflow_diagrams", "workflows",
 )
 
@@ -41,6 +41,8 @@ def upgrade() -> None:
             purpose TEXT NOT NULL DEFAULT '',
             description TEXT NOT NULL DEFAULT '',
             perspective VARCHAR(16) NOT NULL DEFAULT 'current',
+            default_failure_description TEXT NOT NULL DEFAULT '',
+            default_failure_step_id UUID,
             derived_from_workflow_id UUID REFERENCES workflows(id) ON DELETE SET NULL,
             status VARCHAR(16) NOT NULL DEFAULT 'draft',
             active_version_id UUID,
@@ -154,29 +156,33 @@ def upgrade() -> None:
         "ALTER TABLE workflows ADD CONSTRAINT fk_workflows_active_version FOREIGN KEY (active_version_id) "
         "REFERENCES workflow_versions(id) ON DELETE SET NULL"
     )
+    op.execute("ALTER TABLE workflows DROP CONSTRAINT IF EXISTS fk_workflows_default_failure_step")
+    op.execute(
+        "ALTER TABLE workflows ADD CONSTRAINT fk_workflows_default_failure_step FOREIGN KEY (default_failure_step_id) "
+        "REFERENCES workflow_steps(id) ON DELETE SET NULL"
+    )
     op.execute(
         f"""
-        CREATE TABLE IF NOT EXISTS workflow_approval_settings (
+        CREATE TABLE IF NOT EXISTS workflow_settings (
             {_BASE},
             organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
             project_id UUID REFERENCES projects(id) ON DELETE CASCADE,
-            approval_required BOOLEAN NOT NULL,
+            key VARCHAR(32) NOT NULL,
+            value VARCHAR(32) NOT NULL,
             locked BOOLEAN NOT NULL DEFAULT FALSE,
-            CONSTRAINT ck_workflow_approval_settings_lock_is_org CHECK (project_id IS NULL OR NOT locked)
+            CONSTRAINT ck_workflow_settings_lock_is_org CHECK (project_id IS NULL OR NOT locked)
         )
         """
     )
     op.execute(
-        "CREATE UNIQUE INDEX IF NOT EXISTS uq_workflow_approval_settings_org "
-        "ON workflow_approval_settings (organization_id) WHERE project_id IS NULL"
+        "CREATE UNIQUE INDEX IF NOT EXISTS uq_workflow_settings_org "
+        "ON workflow_settings (organization_id, key) WHERE project_id IS NULL"
     )
-    op.execute(
-        "CREATE UNIQUE INDEX IF NOT EXISTS uq_workflow_approval_settings_project "
-        "ON workflow_approval_settings (project_id)"
-    )
+    op.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_workflow_settings_project ON workflow_settings (project_id, key)")
     for table, column in (
-        ("workflow_versions", "workflow_id"), ("workflow_approval_settings", "organization_id"),
+        ("workflow_versions", "workflow_id"), ("workflow_settings", "organization_id"),
         ("workflows", "project_id"), ("workflows", "organization_id"), ("workflows", "derived_from_workflow_id"),
+        ("workflows", "default_failure_step_id"),
         ("workflow_diagrams", "workflow_id"), ("workflow_lanes", "diagram_id"), ("workflow_steps", "diagram_id"),
         ("workflow_steps", "project_id"), ("workflow_steps", "organization_id"), ("workflow_steps", "lane_id"),
         ("workflow_flows", "diagram_id"), ("workflow_flows", "source_step_id"), ("workflow_flows", "target_step_id"),
@@ -197,5 +203,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.execute("ALTER TABLE IF EXISTS workflows DROP CONSTRAINT IF EXISTS fk_workflows_active_version")
+    op.execute("ALTER TABLE IF EXISTS workflows DROP CONSTRAINT IF EXISTS fk_workflows_default_failure_step")
     for table in _TABLES:
         op.execute(f"DROP TABLE IF EXISTS {table}")

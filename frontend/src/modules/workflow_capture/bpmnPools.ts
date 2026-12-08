@@ -358,6 +358,9 @@ export function moveToContainer(model: BpmnModel, nodeId: string, containerId: s
       continue;
     }
     const same = !hasPools(next) || samePool(next, edge.source, edge.target);
+    if (!same && next.others.some((o) => o.id === edge.source && o.attachedTo !== null)) {
+      return { model, problem: "A failure path cannot leave its pool. Remove that connection first." };
+    }
     const kind = same ? "sequence" : "message";
     const problem = linkProblem(kind, endType(next, edge.source)!, endType(next, edge.target)!, edge.label, same);
     if (problem && kind !== edge.kind) return { model, problem: `${problem} Remove that connection first.` };

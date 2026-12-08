@@ -12,6 +12,17 @@ export const WORKFLOW_HELP = {
   derivedFrom:
     "The workflow this one was drawn up from, recorded as a reference only: nothing is copied from it. It affects the Derived from column of the lists. Typically the current workflow a proposal replaces.",
   owner: "The person or group accountable for keeping this workflow accurate.",
+  defaultFailure:
+    "What happens when a task or sub-process with no failure path of its own fails, such as who is told and what is stopped. With it, no activity needs a failure path before the workflow is activated.",
+  defaultFailureStep:
+    "The step of this workflow that deals with such a failure, if one does. It counts as reachable in the flow check. Available once the default failure mode is described.",
+  flowCheck:
+    "Whether the workflow says what happens at every step, including on failure.\nError: stops the workflow being submitted or activated.\nWarning: worth correcting, and stops nothing.\nA draft is never stopped from being saved.",
+  contentProject:
+    "What diagrams a workflow needs before it may be submitted or activated.\nInherit: follow the parent project's choice, else the organisation's.\nNot required: a missing or empty diagram is a warning.\nNo empty diagrams: a workflow may have no diagram, and each one it has needs a step.\nA diagram with steps required: at least one diagram, and no empty one.",
+  contentOrg:
+    "What diagrams a workflow needs before it may be submitted or activated: the rule of the organisation's own workflows and the default of every project.\nNot required: a missing or empty diagram is a warning.\nNo empty diagrams: a workflow may have no diagram, and each one it has needs a step.\nA diagram with steps required: at least one diagram, and no empty one.",
+  contentLock: "Projects follow the organisation's diagram rule and cannot choose their own. Their choices apply again when this is turned off.",
   outline:
     "The steps of one diagram in order, with the lane each sits in and the connections between them. A written diagram is only this outline.",
   versions:
@@ -37,6 +48,8 @@ export const WORKFLOW_HELP = {
   bpmnName: "The words on the element, which are also the step's name. An event or gateway may be left unnamed; its step then takes the type's name.",
   bpmnConnect:
     "Draws a connection from here to the one chosen.\nSequence: between steps of one pool.\nMessage: between two pools.\nAssociation: with an annotation or data object.",
+  bpmnFailurePath:
+    "Draws the route taken when this task or sub-process fails: an error boundary event on it, connected to the step chosen. An activity needs one before the workflow can be activated, unless the workflow has a default failure mode.",
   bpmnContainer:
     "The pool or lane the element is in, usually the role or system that carries out the step. Moving it to another pool turns its connections between sequence and message connections.",
   bpmnArrange:

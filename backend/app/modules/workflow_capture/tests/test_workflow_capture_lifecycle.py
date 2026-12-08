@@ -121,7 +121,7 @@ def test_the_setting_is_inherited_from_the_organisation_and_parent_and_can_be_lo
     assert _settings(client, token, child_base, approval_required=None).status_code == 200
     assert seen(child_base) == (False, "parent_project")
     assert client.put(f"{child_base}/approval-settings", json={}, headers=headers).status_code == 422
-    assert [e.action for e in audit_events(child["id"]) if e.entity_type == "workflow_approval_setting"] == [
+    assert [e.action for e in audit_events(child["id"]) if e.entity_type == "workflow_setting"] == [
         "updated", "updated",
     ]
 

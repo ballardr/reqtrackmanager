@@ -22,12 +22,15 @@ import type { WorkflowDetail, WorkflowValues } from "./types";
 import { WorkflowFields } from "./WorkflowFields";
 
 const BLANK: WorkflowValues = {
-  title: "", purpose: "", description: "", perspective: "current", derived_from_workflow_id: null, owner: null,
+  title: "", purpose: "", description: "", default_failure_description: "", default_failure_step_id: null,
+  perspective: "current", derived_from_workflow_id: null, owner: null,
 };
 
 function valuesOf(workflow: WorkflowDetail): WorkflowValues {
   return {
     title: workflow.title, purpose: workflow.purpose, description: workflow.description,
+    default_failure_description: workflow.default_failure_description,
+    default_failure_step_id: workflow.default_failure_step_id,
     perspective: workflow.perspective, derived_from_workflow_id: workflow.derived_from?.id ?? null,
     owner: principalRef(workflow.owner),
   };
@@ -58,6 +61,8 @@ export function WorkflowFormModal({
   const [tags, setTags] = useState<string[]>([]);
   const code = useWorkflowCode(initial?.organization_id);
   const valid = values.title.trim() !== "";
+  // A step handles failures only while the default failure mode says what happens.
+  const sent = values.default_failure_description.trim() ? values : { ...values, default_failure_step_id: null };
   const heading = initial
     ? `Edit ${code(initial.unique_code)}`
     : scope.kind === "project" ? "New workflow" : "New organisation workflow";
@@ -74,8 +79,8 @@ export function WorkflowFormModal({
         )}
         <FormActions
           error={error} onCancel={onCancel} saveDisabled={!valid}
-          onSave={() => onSave(values, quickLinks, tags, false)}
-          onSaveAndActivate={!initial && canActivate ? () => onSave(values, quickLinks, tags, true) : undefined}
+          onSave={() => onSave(sent, quickLinks, tags, false)}
+          onSaveAndActivate={!initial && canActivate ? () => onSave(sent, quickLinks, tags, true) : undefined}
         />
       </div>
     </Modal>

@@ -1,8 +1,8 @@
 """Tests that the demonstration seed's workflows show the module at work.
 
 The seed function runs against the real API: the current workflow has its written outline with a described step and a
-labelled failure connection and a BPMN diagram with every step drawn, the proposed one names it as its source, and the
-linked step shows both of its links.
+labelled failure connection and a BPMN diagram with every step drawn, the proposed one names it as its source, the linked
+step shows both of its links, and the flow check passes for the active workflow and not for the proposal.
 """
 
 from __future__ import annotations
@@ -59,6 +59,10 @@ def test_the_current_workflow_has_a_bpmn_diagram_with_every_step_drawn(seeded):
     assert len(diagram["steps"]) == 7
     assert all(f'id="{step["diagram_element_id"]}"' in drawing["xml"] for step in diagram["steps"])
     assert sorted(f["label"] for f in diagram["flows"] if f["label"]) == ["No", "Yes"]
+    names = {step["id"]: step["name"] for step in diagram["steps"]}
+    assert [
+        (names[f["source_step_id"]], names[f["target_step_id"]]) for f in diagram["flows"] if f["flow_kind"] == "failure"
+    ] == [("Fly the blade again", "Blade flown again")]
     assert [(lane["kind"], lane["name"]) for lane in diagram["lanes"]] == [
         ("pool", "Inspection team"), ("lane", "Analyst"), ("lane", "Pilot"),
     ]
@@ -79,3 +83,14 @@ def test_the_current_workflow_shows_a_described_step_and_a_failure_connection(se
     assert [(f["flow_kind"], f["label"]) for f in diagram["flows"] if f["label"]] == [("failure", "Pictures unusable")]
     assert proposed["derived_from"]["id"] == current["id"]
     assert seeded["counts"] == {"workflows": 2, "organization_workflows": 1, "steps": 18}
+
+
+def test_the_flow_check_passes_for_the_active_workflow_and_not_for_the_proposal(seeded):
+    workflows = {w["title"]: w for w in _get(seeded, f"{seeded['base']}/workflows")}
+
+    def errors(title: str) -> set[str]:
+        found = _get(seeded, f"{seeded['base']}/workflows/{workflows[title]['id']}/check")
+        return {p["code"] for p in found["problems"] if p["severity"] == "error"}
+
+    assert errors("Inspect a wind turbine") == set()
+    assert errors("Inspect a wind turbine with automatic upload") == {"no_failure_path"}

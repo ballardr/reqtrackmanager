@@ -9,12 +9,15 @@
  * - Add, rename, retype, move and remove elements; connect them, change and re-route connections; put a step that is not
  *   on the drawing back on it.
  * - Say which connections BPMN notation allows (`linkProblem`) and which pool and lane a thing is in.
+ * - Draw a failure path (`addFailurePath`) and list the connections as the diagram records them (`projectedLinks`).
  *
  * Design decisions:
  * - Pure functions returning new values, so undo and redo keep whole values.
  * - A connection holds every waypoint, both ends included. After a change of places (`settle`) a connection whose ends
  *   moved together moves with them, one with an end that moved or changed size alone is routed again, and any other keeps
  *   its path.
+ * - A failure path is an error boundary event on an activity with a sequence flow leaving it, recorded as one `failure`
+ *   connection from the activity. The event exists for its paths and goes with the last of them.
  * - An element's name may be empty: BPMN draws an unnamed event or gateway with no label, and its step then takes the
  *   type's name.
  * - `linkProblem` and `BPMN_SIZES` are the same rules as `backend/app/modules/workflow_capture/bpmn_xml.py`, and
@@ -23,7 +26,7 @@
  * Dependencies: `bpmnRouting` and this module's types.
  */
 import { route, sideTowards, type Box, type Point } from "./bpmnRouting";
-import { FLOW_KIND_LABEL, STEP_TYPE_LABEL, type FlowKind, type LaneKind, type Step, type StepType } from "./types";
+import { STEP_TYPE_LABEL, type FlowKind, type LaneKind, type Step, type StepType } from "./types";
 
 export type { Box, Point };
 
@@ -64,6 +67,8 @@ export interface BpmnOther extends Box {
   attachedTo: string | null;
   /** Its pool. */
   container: string | null;
+  /** An error boundary event on an activity, which draws failure paths. */
+  error?: true;
 }
 
 export interface BpmnEdge {
@@ -108,6 +113,8 @@ export const BPMN_TYPES: readonly BpmnStepType[] = BPMN_TYPE_GROUPS.flatMap((g) 
 
 const sizes = (types: readonly BpmnStepType[], width: number, height: number) =>
   Object.fromEntries(types.map((type) => [type, { width, height }]));
+
+export const BOUNDARY_SIZE = { width: 36, height: 36 };
 
 /** The size a new element of a type is drawn at. */
 export const BPMN_SIZES = {
@@ -159,13 +166,19 @@ export function linkProblem(
     }
     return null;
   }
-  if (kind === "association") {
-    if (label) return "BPMN gives an association no label.";
-    if (ends.includes("annotation")) return null;
-    if (ends.includes("data_object") && activity) return null;
-    return "An association joins an annotation to a step, or a data object to a task or sub-process.";
+  if (kind === "failure") {
+    if (!ACTIVITY_TYPES.includes(source as BpmnStepType)) return "A failure path starts at a task or sub-process.";
+    if (["annotation", "data_object", "start_event"].includes(target)) {
+      return "A failure path cannot lead to a start event, an annotation or a data object.";
+    }
+    if (ends.includes("pool") || !samePool) return "A failure path cannot leave its pool.";
+    return null;
   }
-  return `A BPMN diagram has no ${FLOW_KIND_LABEL[kind].toLowerCase()} connections.`;
+  // What remains is an association.
+  if (label) return "BPMN gives an association no label.";
+  if (ends.includes("annotation")) return null;
+  if (ends.includes("data_object") && activity) return null;
+  return "An association joins an annotation to a step, or a data object to a task or sub-process.";
 }
 
 /** A new element id with a readable prefix. `getRandomValues` also works on a page served without TLS. */
@@ -198,7 +211,10 @@ export function endTitle(model: BpmnModel, id: string): string {
   const container = model.containers.find((c) => c.id === id);
   if (container) return container.name;
   const other = model.others.find((o) => o.id === id);
-  return other ? otherTitle(other.tag, other.name) : "";
+  if (!other) return "";
+  const host = other.error ? model.nodes.find((n) => n.id === other.attachedTo) : undefined;
+  if (host) return other.name ? `${nodeTitle(host)} (${other.name})` : `${nodeTitle(host)} (on failure)`;
+  return otherTitle(other.tag, other.name);
 }
 
 /** The two ends of a connection in words. */
@@ -236,6 +252,27 @@ export function samePool(model: BpmnModel, source: string, target: string): bool
   return !hasPools(model) || poolOf(model, source) === poolOf(model, target);
 }
 
+/** The activity an error boundary event is on, or `null` for anything else. */
+export function failureHost(model: BpmnModel, id: string): string | null {
+  const found = model.others.find((o) => o.id === id);
+  return found?.error ? found.attachedTo : null;
+}
+
+/** What a connection joins and how, as the diagram records it: one leaving an error boundary event is a failure path. */
+export function recordedLink(model: BpmnModel, edge: BpmnEdge): { kind: FlowKind; source: string; target: string } {
+  const host = edge.kind === "sequence" ? failureHost(model, edge.source) : null;
+  return host ? { kind: "failure", source: host, target: edge.target } : edge;
+}
+
+/** The connections between steps the diagram records, a failure path as a `failure` connection from its activity. */
+export function projectedLinks(model: BpmnModel): { id: string; kind: FlowKind; source: string; target: string; label: string }[] {
+  const nodes = new Set(model.nodes.map((n) => n.id));
+  return model.edges.flatMap((edge) => {
+    const { kind, source, target } = recordedLink(model, edge);
+    return nodes.has(source) && nodes.has(target) ? [{ id: edge.id, kind, source, target, label: edge.label }] : [];
+  });
+}
+
 /** The kind of connection drawn between two things. */
 export function kindBetween(model: BpmnModel, source: string, target: string): BpmnEdgeKind {
   const ends = [endType(model, source), endType(model, target)];
@@ -266,6 +303,7 @@ export function routeFor(model: BpmnModel, edge: Pick<BpmnEdge, "kind" | "source
   const from = endType(model, edge.source);
   const to = endType(model, edge.target);
   return route(a, b, edge.kind, {
+    sourceBoundary: model.others.some((o) => o.id === edge.source && o.attachedTo !== null),
     sourceGateway: GATEWAY_TYPES.includes(from as BpmnStepType),
     targetGateway: GATEWAY_TYPES.includes(to as BpmnStepType),
     sourcePool: from === "pool",
@@ -384,18 +422,27 @@ export function placeStep(model: BpmnModel, step: Step, centre?: Point): { model
   return { id: added.id, model: { ...added.model, placed: { ...added.model.placed, [added.id]: step.id } } };
 }
 
+/** `after` without the error boundary events whose last failure path has gone since `before`. */
+function withoutSpentBoundaries(before: BpmnModel, after: BpmnModel): BpmnModel {
+  const used = (model: BpmnModel) => new Set(model.edges.map((e) => e.source));
+  const had = used(before);
+  const has = used(after);
+  const others = after.others.filter((o) => !o.error || has.has(o.id) || !had.has(o.id));
+  return others.length === after.others.length ? after : { ...after, others };
+}
+
 /** Removes an element, or one that is not a step, with the boundary events on it and every connection that touches them. */
 export function removeNode(model: BpmnModel, id: string): BpmnModel {
   const gone = new Set([id, ...model.others.filter((o) => o.attachedTo === id).map((o) => o.id)]);
   const placed = { ...model.placed };
   delete placed[id];
-  return {
+  return withoutSpentBoundaries(model, {
     ...model,
     nodes: model.nodes.filter((n) => !gone.has(n.id)),
     others: model.others.filter((o) => !gone.has(o.id)),
     edges: model.edges.filter((e) => !gone.has(e.source) && !gone.has(e.target)),
     placed,
-  };
+  });
 }
 
 export function renameNode(model: BpmnModel, id: string, name: string): BpmnModel {
@@ -404,10 +451,14 @@ export function renameNode(model: BpmnModel, id: string, name: string): BpmnMode
 
 /** @returns The drawing with the element's type changed, or why its connections do not allow it. */
 export function retypeNode(model: BpmnModel, id: string, type: BpmnStepType): { model: BpmnModel; problem: string | null } {
+  if (!ACTIVITY_TYPES.includes(type) && model.others.some((o) => o.attachedTo === id)) {
+    return { model, problem: "A boundary event is attached to this step, so it stays a task or sub-process." };
+  }
   const of = (end: string) => (end === id ? type : endType(model, end)!);
   for (const edge of model.edges) {
-    if (edge.source !== id && edge.target !== id) continue;
-    const problem = linkProblem(edge.kind, of(edge.source), of(edge.target), edge.label, samePool(model, edge.source, edge.target));
+    const { kind, source, target } = recordedLink(model, edge);
+    if (source !== id && target !== id) continue;
+    const problem = linkProblem(kind, of(source), of(target), edge.label, samePool(model, source, target));
     if (problem) return { model, problem: `${problem} Remove that connection first.` };
   }
   const nodes = model.nodes.map((n) => {
@@ -460,8 +511,58 @@ export function moveNodes(model: BpmnModel, moves: readonly { id: string; x: num
   return settle(model, moved);
 }
 
+export interface Connected {
+  model: BpmnModel;
+  id: string | null;
+  problem: string | null;
+}
+
+/** Why a failure path cannot run from an activity to a step, or `null` when it can. */
+function failureProblem(model: BpmnModel, activity: string, target: string): string | null {
+  const from = endType(model, activity);
+  const to = endType(model, target);
+  if (!from || !to || to === "other") return "A failure path leads to a step on the diagram.";
+  if (activity === target) return "A failure path leads to another step.";
+  return linkProblem("failure", from, to, "", samePool(model, activity, target));
+}
+
+/** The drawing with a sequence flow from an error boundary event. */
+function joinFromBoundary(model: BpmnModel, boundary: string, target: string): Connected {
+  const id = newElementId("Flow");
+  const ends = { kind: "sequence" as const, source: boundary, target };
+  return { id, problem: null, model: { ...model, edges: [...model.edges, { id, ...ends, label: "", points: routeFor(model, ends) }] } };
+}
+
+/**
+ * Draws a failure path: an error boundary event on the foot of the activity and a connection from it to the target.
+ *
+ * @returns The drawing with the path, and the connection's id, or why it is not allowed.
+ */
+export function addFailurePath(model: BpmnModel, activity: string, target: string): Connected {
+  const problem = failureProblem(model, activity, target);
+  if (problem) return { model, id: null, problem };
+  const host = model.nodes.find((n) => n.id === activity)!;
+  const count = model.others.filter((o) => o.attachedTo === activity).length;
+  const { width, height } = BOUNDARY_SIZE;
+  // Events on one activity sit side by side from its right.
+  const boundary: BpmnOther = {
+    id: newElementId("BoundaryEvent"), tag: "boundaryEvent", name: "", attachedTo: activity, container: poolOf(model, activity),
+    error: true, x: host.x + host.width - width - 8 - (width + 4) * (count % 3), y: host.y + host.height - height / 2,
+    width, height,
+  };
+  return joinFromBoundary({ ...model, others: [...model.others, boundary] }, boundary.id, target);
+}
+
 /** @returns The drawing with a connection from one thing to another, and its id, or why it is not allowed. */
-export function connect(model: BpmnModel, source: string, target: string): { model: BpmnModel; id: string | null; problem: string | null } {
+export function connect(model: BpmnModel, source: string, target: string): Connected {
+  const host = failureHost(model, source);
+  if (host) {
+    const problem = failureProblem(model, host, target);
+    return problem ? { model, id: null, problem } : joinFromBoundary(model, source, target);
+  }
+  if (model.others.some((o) => o.id === target && o.attachedTo !== null)) {
+    return { model, id: null, problem: "A connection cannot lead into a boundary event." };
+  }
   const from = endType(model, source);
   const to = endType(model, target);
   if (!from || !to) return { model, id: null, problem: "Both ends of a connection must be on the diagram." };
@@ -499,7 +600,7 @@ export function resetRoute(model: BpmnModel, id: string): BpmnModel {
 }
 
 export function removeEdge(model: BpmnModel, id: string): BpmnModel {
-  return { ...model, edges: model.edges.filter((e) => e.id !== id) };
+  return withoutSpentBoundaries(model, { ...model, edges: model.edges.filter((e) => e.id !== id) });
 }
 
 /** The part of a drawing a save sends, as comparable text. */

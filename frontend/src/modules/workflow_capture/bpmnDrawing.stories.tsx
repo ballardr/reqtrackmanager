@@ -4,7 +4,7 @@ import { expect } from "storybook/test";
 import cases from "./bpmnDrawingCases.json";
 import { otherTitle, type BpmnStepType } from "./bpmnModel";
 import { route, type Box, type RouteEnds } from "./bpmnRouting";
-import { labelPlace, shapeSvg, wrapLabel } from "./bpmnShapes";
+import { errorBoundarySvg, labelPlace, shapeSvg, wrapLabel } from "./bpmnShapes";
 
 /** The drawing rules the server shares, which have no screen of their own: each story's play is a test. */
 const meta: Meta = {
@@ -30,6 +30,9 @@ export const DrawsShapesAsTheServerDoes: Story = {
   play: async () => {
     for (const found of cases.shapes) {
       await expect(shapeSvg(found.type as BpmnStepType, found.width, found.height)).toBe(found.svg);
+    }
+    for (const found of cases.errorBoundaries) {
+      await expect(errorBoundarySvg(found.width, found.height)).toBe(found.svg);
     }
   },
 };

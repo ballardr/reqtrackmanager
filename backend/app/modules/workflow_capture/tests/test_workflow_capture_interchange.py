@@ -25,6 +25,7 @@ from app.modules.workflow_capture.tests._helpers import (
     create_workflow,
     detail,
     grant_project_role,
+    make_valid,
     org_base,
     project_base,
     setup,
@@ -304,6 +305,7 @@ def test_an_organisation_diagram_downloads_in_a_project_as_the_active_version(cl
     headers = auth_headers(token)
     workflow = create_workflow(client, token, company)
     shown = _import(client, token, company, workflow["id"], _sample_xml()).json()
+    make_valid(client, token, company, workflow["id"])
     activated = client.post(
         f"{company}/workflows/{workflow['id']}/transition",
         json={"to": "active", "row_version": detail(client, token, company, workflow["id"])["row_version"]},

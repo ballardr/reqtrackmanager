@@ -8,7 +8,7 @@ import { STRESS_TEXT } from "../../testing/stressFixtures";
 import cases from "./bpmnCases.json";
 import { drawingFromOutline } from "./bpmnConvert";
 import { drawnForImport, readBpmnFile } from "./bpmnImport";
-import { centreOf, holds } from "./bpmnModel";
+import { centreOf, holds, projectedLinks } from "./bpmnModel";
 import { lacksShapes, readDrawing, writeDrawing } from "./bpmnXml";
 import { ConvertDiagramModal, ImportDiagramModal } from "./DiagramInterchange";
 import type { Diagram, DrawingConvert } from "./types";
@@ -112,7 +112,7 @@ const step = (id: string, name: string, position: number, laneId: string | null)
   id, name, position, lane_id: laneId, unique_code: `STP-00${position + 1}`,
 });
 
-/** Two lanes with no pool, a step in no lane, and a connection BPMN cannot draw. */
+/** Two lanes with no pool, a step in no lane, a failure path, and a connection BPMN cannot draw. */
 function written(name = "Plan the flight"): Diagram {
   return buildDiagram({
     lanes: [
@@ -123,6 +123,7 @@ function written(name = "Plan the flight"): Diagram {
     flows: [
       { id: "f1", source_step_id: "s1", target_step_id: "s2", flow_kind: "sequence", label: "Flown", diagram_element_id: null },
       { id: "f2", source_step_id: "s2", target_step_id: "s1", flow_kind: "failure", label: "", diagram_element_id: null },
+      { id: "f3", source_step_id: "s1", target_step_id: "s3", flow_kind: "association", label: "", diagram_element_id: null },
     ],
   });
 }
@@ -136,8 +137,14 @@ export const DrawsAnOutline: Story = {
     await expect(Object.values(drawing.placed).sort()).toEqual(["s1", "s2", "s3"]);
     await expect(Object.values(drawing.placedLanes).sort()).toEqual(["lane-1", "lane-2"]);
     await expect(drawing.moved).toBe(true);
-    await expect(drawing.left).toEqual([{ id: "f2", title: "Review the footage → Plan the flight", problem: "A BPMN diagram has no failure connections." }]);
-    await expect(model.edges.map((e) => [e.kind, e.label])).toEqual([["sequence", "Flown"]]);
+    await expect(drawing.left).toEqual([{
+      id: "f3", title: "Plan the flight → File the report",
+      problem: "An association joins an annotation to a step, or a data object to a task or sub-process.",
+    }]);
+    await expect(model.edges.map((e) => [e.kind, e.label])).toEqual([["sequence", "Flown"], ["sequence", ""]]);
+    // The failure path is drawn from an error boundary event on its activity.
+    await expect(projectedLinks(model).map((link) => link.kind)).toEqual(["sequence", "failure"]);
+    await expect(model.others.map((o) => o.error)).toEqual([true]);
     for (const node of model.nodes) {
       await expect(holds(model.containers.find((c) => c.id === node.container)!, centreOf(node))).toBe(true);
     }
@@ -157,7 +164,7 @@ export const Converts: Story = {
   args: { client: fakeWorkflowApi(), onImported: fn() },
   play: async ({ args }) => {
     const dialog = within(await within(document.body).findByRole("dialog", { name: "Convert to BPMN" }));
-    await expect(dialog.getByRole("list", { name: "Connections that will be removed" })).toHaveTextContent("no failure connections");
+    await expect(dialog.getByRole("list", { name: "Connections that will be removed" })).toHaveTextContent("An association joins");
     await expect(dialog.getByText("A step in no lane is drawn in the first lane.")).toBeInTheDocument();
     await userEvent.click(dialog.getByRole("button", { name: "Convert" }));
     await waitFor(() => expect(args.client.convertDiagram).toHaveBeenCalled());

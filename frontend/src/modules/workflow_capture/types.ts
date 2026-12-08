@@ -82,6 +82,33 @@ export function stepTypesFor(kind: DiagramKind): StepType[] {
   return kind === "service_blueprint" ? ["blueprint_step"] : all.filter((type) => type !== "blueprint_step");
 }
 
+/** What diagrams a workflow needs before it may be submitted or activated. */
+export type ContentRule = "optional" | "no_empty_diagrams" | "diagram_required";
+
+export const CONTENT_RULE_LABEL: Record<ContentRule, string> = {
+  optional: "Not required", no_empty_diagrams: "No empty diagrams", diagram_required: "A diagram with steps required",
+};
+
+export type FlowSeverity = "error" | "warning";
+
+export const FLOW_SEVERITY_LABEL: Record<FlowSeverity, string> = { error: "Error", warning: "Warning" };
+
+/** One thing the flow check found. */
+export interface FlowProblem {
+  severity: FlowSeverity;
+  code: string;
+  message: string;
+  diagram_id: string | null;
+  step_id: string | null;
+  step_code: string | null;
+}
+
+export interface FlowCheck {
+  error_count: number;
+  warning_count: number;
+  problems: FlowProblem[];
+}
+
 /** The longest name or title, and long text, the API accepts. */
 export const NAME_MAX = 200;
 export const TEXT_MAX = 20000;
@@ -104,6 +131,10 @@ export interface Workflow extends ProjectScopedRow {
   title: string;
   purpose: string;
   description: string;
+  /** What happens when an activity with no failure path of its own fails. */
+  default_failure_description: string;
+  /** The step that handles such a failure. */
+  default_failure_step_id: string | null;
   perspective: Perspective;
   derived_from: WorkflowRef | null;
   status: WorkflowStatus;
@@ -229,6 +260,8 @@ export interface WorkflowVersionDetail extends WorkflowVersion {
   title: string;
   purpose: string;
   description: string;
+  default_failure_description: string;
+  default_failure_step_id: string | null;
   perspective: Perspective;
   diagrams: Diagram[];
 }
@@ -237,6 +270,8 @@ export interface WorkflowValues {
   title: string;
   purpose: string;
   description: string;
+  default_failure_description: string;
+  default_failure_step_id: string | null;
   perspective: Perspective;
   derived_from_workflow_id: string | null;
   owner: PrincipalRef | null;
@@ -278,6 +313,19 @@ export interface ProjectApprovalSettings {
 
 export interface OrgApprovalSettings {
   approval_required: boolean;
+  locked: boolean;
+}
+
+export interface ProjectContentSettings {
+  content_rule: ContentRule;
+  source: ApprovalSource;
+  own_content_rule: ContentRule | null;
+  organization_default: ContentRule;
+  locked: boolean;
+}
+
+export interface OrgContentSettings {
+  content_rule: ContentRule;
   locked: boolean;
 }
 

@@ -94,7 +94,7 @@ An organisation administrator can select **Required for every project** under **
 
 ## Workflows: approval is a setting
 
-A workflow (Workflow Capture) is Draft, In review, Active or Archived. Whether it needs approval is chosen under **Organisation administration, Workflow Approval**, with an option that stops projects from changing it, and under **Project administration, Workflow Approval**. A project with no choice of its own follows its parent project, then the organisation; with nothing chosen, an author activates a workflow directly.
+A workflow (Workflow Capture) is Draft, In review, Active or Archived. Whether it needs approval is chosen under **Organisation administration, Workflow Settings**, with an option that stops projects from changing it, and under **Project administration, Workflow Settings**. A project with no choice of its own follows its parent project, then the organisation; with nothing chosen, an author activates a workflow directly.
 
 ```mermaid
 flowchart LR
@@ -104,6 +104,9 @@ flowchart LR
     V -->|"discard revision"| A
 ```
 
+- Submitting and activating run the **flow check** and are refused while it reports an error. Each activity needs a failure connection, or the workflow needs a **default failure mode**; a connected process needs one start event, an end event and no unreachable or unfinished step. **Check workflow** lists the problems at any time, and editing is never refused.
+- **Diagrams needed to activate**, on the same **Workflow Settings** pages, decides whether a missing or empty diagram is a warning or an error.
+- An active workflow that a later rule refuses stays Active and is marked **No longer valid**.
 - Editing a workflow that is In review returns it to Draft.
 - While an active workflow is revised, authors and approvers see the draft and other readers the active version; both can be chosen on the page. A project viewing an organisation workflow sees the active version.
 - The **Versions** card keeps a copy for each move and each **Save version**. **Restore** returns the content to a copy as a draft.

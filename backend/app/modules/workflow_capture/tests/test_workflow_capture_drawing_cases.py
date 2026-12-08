@@ -14,7 +14,13 @@ from pathlib import Path
 import pytest
 
 from app.modules.workflow_capture.bpmn_routing import route
-from app.modules.workflow_capture.bpmn_shapes import label_of, other_title, shape_svg, wrap_label
+from app.modules.workflow_capture.bpmn_shapes import (
+    error_boundary_svg,
+    label_of,
+    other_title,
+    shape_svg,
+    wrap_label,
+)
 from app.modules.workflow_capture.bpmn_xml import SIZES
 
 _CASES = (
@@ -26,7 +32,7 @@ pytestmark = pytest.mark.skipif(not _CASES.is_file(), reason="the repository's f
 #: The cases name a connection's ends as the browser does.
 _ENDS = {
     "sourceGateway": "source_gateway", "targetGateway": "target_gateway", "sourcePool": "source_pool",
-    "targetPool": "target_pool",
+    "targetPool": "target_pool", "sourceBoundary": "source_boundary",
 }
 
 
@@ -46,6 +52,11 @@ def test_every_type_is_drawn_as_the_browser_draws_it():
     assert {case["type"] for case in cases} == set(SIZES)
     for case in cases:
         assert shape_svg(case["type"], case["width"], case["height"]) == case["svg"], case["type"]
+
+
+def test_an_error_boundary_event_is_drawn_as_the_browser_draws_it():
+    for case in _cases()["errorBoundaries"]:
+        assert error_boundary_svg(case["width"], case["height"]) == case["svg"]
 
 
 def test_labels_are_wrapped_and_placed_alike():

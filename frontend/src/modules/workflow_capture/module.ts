@@ -9,7 +9,7 @@
  * - `globalRoutes`: the organisation's workflow and step addresses, which no single project's modules could gate.
  * - `artefactPaths` / `orgArtefactPaths` / `artefactListPaths`: where links and search results open.
  * - `orgResourceSections`: the organisation's own workflows.
- * - `projectAdminSections` / `orgAdminSections`: whether workflows need approval.
+ * - `projectAdminSections` / `orgAdminSections`: whether workflows need approval, and what diagrams they need.
  * - `linkedRecordCreators`: "Create new" workflow in another record's Links panel (a step is created in its workflow).
  *
  * There is no `entityAccentColor`: no list mixes these records with another kind.
@@ -23,6 +23,8 @@ import { WORKFLOW_STATUS_LABEL } from "./types";
 
 const OrgWorkflowApprovalPanel = lazyComponent(() => import("./WorkflowApprovalPanel"), "OrgWorkflowApprovalPanel");
 const ProjectWorkflowApprovalPanel = lazyComponent(() => import("./WorkflowApprovalPanel"), "ProjectWorkflowApprovalPanel");
+const OrgWorkflowContentPanel = lazyComponent(() => import("./WorkflowContentPanel"), "OrgWorkflowContentPanel");
+const ProjectWorkflowContentPanel = lazyComponent(() => import("./WorkflowContentPanel"), "ProjectWorkflowContentPanel");
 const OrgWorkflowsPanel = lazyComponent(() => import("./OrgWorkflowsPanel"), "OrgWorkflowsPanel");
 const BpmnEditorPage = lazyComponent(() => import("./BpmnEditorPage"), "BpmnEditorPage");
 const ProjectWorkflowsPage = lazyComponent(() => import("./ProjectWorkflowsPage"), "ProjectWorkflowsPage");
@@ -84,17 +86,23 @@ export const moduleDefinition: TierAModuleDefinition = {
   ],
   orgAdminSections: [
     {
-      key: "workflow-capture-approval",
-      label: "Workflow Approval",
-      render: ({ orgId }) => createElement(OrgWorkflowApprovalPanel, { orgId }),
+      key: "workflow-capture-settings",
+      label: "Workflow Settings",
+      render: ({ orgId }) => createElement(
+        "div", { className: "stack" },
+        createElement(OrgWorkflowApprovalPanel, { orgId }), createElement(OrgWorkflowContentPanel, { orgId }),
+      ),
     },
   ],
   projectAdminSections: [
     {
-      key: "workflow-capture-approval",
-      label: "Workflow Approval",
+      key: "workflow-capture-settings",
+      label: "Workflow Settings",
       subComponent: "workflow",
-      render: ({ projectId }) => createElement(ProjectWorkflowApprovalPanel, { projectId }),
+      render: ({ projectId }) => createElement(
+        "div", { className: "stack" },
+        createElement(ProjectWorkflowApprovalPanel, { projectId }), createElement(ProjectWorkflowContentPanel, { projectId }),
+      ),
     },
   ],
   orgResourceSections: [

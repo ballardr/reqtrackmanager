@@ -24,8 +24,8 @@ NAME_MAX = 200
 TEXT_MAX = 20000
 #: Longest note given with a version or a lifecycle move.
 COMMENT_MAX = 2000
-#: The audit entity type of a change to the approval setting.
-APPROVAL_SETTING_ENTITY_TYPE = "workflow_approval_setting"
+#: The audit entity type of a change to one of the module's settings.
+SETTING_ENTITY_TYPE = "workflow_setting"
 
 #: The project's workflows (diagrams, steps and the written outline).
 WORKFLOW_SUBCOMPONENT_KEY = "workflow"

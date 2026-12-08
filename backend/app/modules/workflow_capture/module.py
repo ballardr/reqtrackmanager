@@ -51,10 +51,10 @@ from app.modules.workflow_capture.attachments import (
 from app.modules.workflow_capture.comments import RECORD_COMMENTS
 from app.modules.workflow_capture.configuration import CONFIGURATION_SECTIONS
 from app.modules.workflow_capture.constants import (
-    APPROVAL_SETTING_ENTITY_TYPE,
     ORG_WORKFLOW_APPROVER_ROLE,
     ORG_WORKFLOW_AUTHOR_ROLE,
     ORGANIZATION_WORKFLOWS_SUBCOMPONENT_KEY,
+    SETTING_ENTITY_TYPE,
     STEP_ARTEFACT_TYPE,
     STEP_CODE_PREFIX,
     STEP_MANAGE_PERMISSION,
@@ -192,14 +192,14 @@ MODULE_DEFINITION = ModuleDefinition(
     health_providers=HEALTH_PROVIDERS,
     configuration_sections=CONFIGURATION_SECTIONS,
     activity_action_kinds=_ACTIVITY_ACTION_KINDS,
-    activity_metadata_types={APPROVAL_SETTING_ENTITY_TYPE: "structure"},
+    activity_metadata_types={SETTING_ENTITY_TYPE: "structure"},
     org_bundle_hooks=ModuleOrgBundleHooks(
         export=workflow_export.export_org_data, import_=workflow_export.import_org_data,
         export_files=workflow_export.export_org_files, import_records=workflow_export.import_org_records,
     ),
     project_bundle_hooks=ModuleProjectBundleHooks(
         export=workflow_export.export_project_data, import_=workflow_export.import_project_data,
-        template_configuration_keys=frozenset({workflow_export.APPROVAL_KEY}),
+        template_configuration_keys=frozenset({workflow_export.SETTINGS_KEY}),
         template_record_keys=frozenset({workflow_export.PROJECT_KEY, workflow_export.LINKS_KEY}),
         template_reset=workflow_export.reset_for_template,
     ),

@@ -27,6 +27,7 @@ from app.modules.workflow_capture.tests._helpers import (
     detail,
     grant_project_role,
     link,
+    make_valid,
     org_base,
     project_base,
     setup,
@@ -374,6 +375,8 @@ def test_an_organisation_drawing_is_read_only_in_a_project_and_shows_the_active_
     company = org_base(org["id"])
     shown, ids = _drawn(client, token, company)
     workflow_id, diagram_id = shown["diagram"]["workflow_id"], shown["diagram"]["id"]
+    make_valid(client, token, company, workflow_id)
+    shown = _get(client, token, company, workflow_id, diagram_id)
     activated = client.post(
         f"{company}/workflows/{workflow_id}/transition",
         json={"to": "active", "row_version": detail(client, token, company, workflow_id)["row_version"]},

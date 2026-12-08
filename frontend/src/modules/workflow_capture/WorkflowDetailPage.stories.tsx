@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { ApiError } from "../../api/client";
 import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
+import { STRESS_TEXT } from "../../testing/stressFixtures";
 import { WorkflowDetailPage } from "./WorkflowDetailPage";
 import {
   buildDetail, buildDiagram, buildVersion, fakeWorkflowApi, mockSharedReads, ORG_ID, PROJECT_ID, WORKFLOW_ID,
@@ -273,5 +274,111 @@ export const ImportsAndExportsDiagrams: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "List actions" }));
     await userEvent.click(body.getByRole("menuitem", { name: "Import BPMN file" }));
     await expect(await body.findByRole("dialog", { name: "Import BPMN file" })).toBeInTheDocument();
+  },
+};
+
+/** One error and one warning, each about a step. */
+const REFUSED = {
+  error_count: 1,
+  warning_count: 1,
+  problems: [
+    {
+      severity: "error" as const, code: "no_failure_path", diagram_id: "diagram-1", step_id: "step-2", step_code: "STP-002",
+      message: '"Fly the pattern" has no failure path, and the workflow has no default failure mode.',
+    },
+    {
+      severity: "warning" as const, code: "unlabelled_branch", diagram_id: "diagram-1", step_id: null, step_code: null,
+      message: '"Weather suitable?" has outgoing connections with no label.',
+    },
+  ],
+};
+
+/** Check workflow lists what the check found, and each problem of a step opens that step. */
+export const CheckingTheWorkflow: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: mockSharedReads,
+  args: { client: fakeWorkflowApi({ check: fn(async () => REFUSED) }) },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Check workflow" }));
+    const found = within(await canvas.findByRole("list", { name: "Problems found" }));
+    await expect(found.getAllByRole("listitem")).toHaveLength(2);
+    await expect(canvas.getByText(/1 error, 1 warning\./)).toBeInTheDocument();
+    await expect(args.client?.check).toHaveBeenCalledWith(expect.anything(), WORKFLOW_ID, undefined);
+    await expect(canvas.queryByText("No longer valid")).not.toBeInTheDocument();
+    await userEvent.click(found.getByRole("button", { name: /Open .*STP-002/ }));
+    const panel = await within(document.body).findByRole("dialog");
+    await expect(panel).toHaveTextContent("Fly the pattern");
+    // Closed so that the page, not the page behind a modal panel, is what the accessibility check reads.
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(panel).not.toBeInTheDocument());
+  },
+};
+
+/** A refused activation shows what stopped it, and the workflow stays as it was. */
+export const ActivationRefusedByTheFlowCheck: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: mockSharedReads,
+  args: {
+    client: fakeWorkflowApi({
+      get: fn(async () => buildDetail()),
+      transition: fn(async () => {
+        throw new ApiError(409, "The workflow cannot be activated yet.", { code: "workflow_invalid", ...REFUSED });
+      }),
+    }),
+  },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    await userEvent.click(await canvas.findByRole("button", { name: "Workflow actions" }));
+    await userEvent.click(body.getByRole("menuitem", { name: "Promote to Active" }));
+    const dialog = within(await body.findByRole("dialog", { name: "Activate this workflow?" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Activate" }));
+    await expect(await canvas.findByRole("list", { name: "Problems found" })).toHaveTextContent("has no failure path");
+    await expect(args.client?.get).toHaveBeenCalledTimes(1);
+  },
+};
+
+/** An active workflow that the rules refuse says so beside its title. */
+export const ActiveWorkflowNoLongerValid: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: mockSharedReads,
+  args: {
+    client: fakeWorkflowApi({ get: async () => buildDetail({ status: "active" }), check: async () => REFUSED }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText("No longer valid")).toBeVisible();
+    await expect(canvas.getByRole("list", { name: "Problems found" })).toBeInTheDocument();
+  },
+};
+
+/** The default failure mode and the step that handles it, with a step name too long for one line. */
+export const DefaultFailureMode: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: mockSharedReads,
+  args: {
+    client: fakeWorkflowApi({
+      get: async () => {
+        const diagram = buildDiagram();
+        diagram.steps[1] = { ...diagram.steps[1], name: `${STRESS_TEXT.name} ${STRESS_TEXT.word}` };
+        return buildDetail({
+          diagrams: [diagram], default_failure_description: "Stop and **report** to the site lead.",
+          default_failure_step_id: "step-2",
+        });
+      },
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText("Default failure mode")).toBeInTheDocument();
+    await expect(canvas.getByText("report")).toBeInTheDocument();
+    await expect(canvas.getByText("Failure handled by")).toBeInTheDocument();
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+    await userEvent.click(canvas.getByRole("button", { name: "Edit" }));
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Edit WFL-001" }));
+    await expect(dialog.getByRole("combobox", { name: "Failure handled by" })).toHaveValue("step-2");
+    await userEvent.clear(dialog.getByRole("textbox", { name: "Default failure mode" }));
+    await expect(dialog.getByRole("combobox", { name: "Failure handled by" })).toBeDisabled();
   },
 };

@@ -22,6 +22,7 @@ export function buildWorkflow(overrides: Partial<Workflow> = {}): Workflow {
   return {
     id: WORKFLOW_ID, project_id: PROJECT_ID, organization_id: null, unique_code: "WFL-001", title: "Inspect a wind turbine",
     purpose: "Record the condition of the blades.", description: "The **pilot** flies a fixed pattern.",
+    default_failure_description: "", default_failure_step_id: null,
     perspective: "current", derived_from: null, status: "draft", has_pending_revision: false,
     owner: { type: "org_group", id: "group-1", label: "Field team", member_count: 3, exists: true },
     diagram_count: 1, step_count: 2, row_version: 1, created_at: "2026-11-01T09:00:00Z", updated_at: "2026-11-02T09:00:00Z",
@@ -95,7 +96,8 @@ export function buildVersion(overrides: Partial<WorkflowVersion> = {}): Workflow
 export function buildVersionDetail(overrides: Partial<WorkflowVersionDetail> = {}): WorkflowVersionDetail {
   return {
     ...buildVersion(), title: "Inspect a wind turbine", purpose: "Record the condition of the blades.", description: "",
-    perspective: "current", diagrams: [buildDiagram()], ...overrides,
+    default_failure_description: "", default_failure_step_id: null, perspective: "current", diagrams: [buildDiagram()],
+    ...overrides,
   };
 }
 
@@ -146,6 +148,7 @@ export function fakeWorkflowApi(overrides: Partial<WorkflowApi> = {}): WorkflowA
     updateFlow: fn(async () => buildDiagram().flows[0]),
     removeFlow: fn(async () => undefined),
     transition: fn(async () => buildDetail()),
+    check: fn(async () => ({ error_count: 0, warning_count: 0, problems: [] })),
     versions: fn(async () => []),
     version: fn(async () => buildVersionDetail()),
     saveVersion: fn(async () => buildVersionDetail()),

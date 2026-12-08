@@ -3,8 +3,8 @@ import { expect } from "storybook/test";
 
 import { arrange } from "./bpmnArrange";
 import {
-  BPMN_SIZES, EMPTY_MODEL, addNode, centreOf, connect, holds, labelEdge, linkProblem, moveNodes, removeNode, renameNode,
-  retypeNode, routeEdge, type BpmnModel, type BpmnStepType,
+  BPMN_SIZES, EMPTY_MODEL, addFailurePath, addNode, centreOf, connect, holds, labelEdge, linkProblem, moveNodes,
+  projectedLinks, removeEdge, removeNode, renameNode, retypeNode, routeEdge, type BpmnModel, type BpmnStepType,
 } from "./bpmnModel";
 import cases from "./bpmnCases.json";
 import {
@@ -30,6 +30,13 @@ const drawn = (model: BpmnModel) => ({
   links: byId(model.edges).map(({ id, kind, source, target, label }) => ({ id, kind, source, target, label })),
 });
 
+/** The failure paths of a drawing, by the names of what they join. */
+const failures = (model: BpmnModel) => projectedLinks(model)
+  .filter((link) => link.kind === "failure")
+  .map((link) => [link.source, link.target, link.label]);
+
+const failureDocument = cases.documents[3].xml;
+
 const everything = cases.documents[0].xml;
 
 /** The browser reads each shared document as the server does. */
@@ -38,8 +45,8 @@ export const ReadsTheSharedDocuments: Story = {
     for (const found of cases.documents) {
       const model = await readDrawing(found.xml);
       // A connection to something that is not a step is drawn, and is not one of the diagram's recorded connections.
-      const steps = { ...model, edges: model.edges.filter((e) => model.others.every((o) => o.id !== e.source && o.id !== e.target)) };
-      await expect(drawn(steps)).toEqual({ nodes: byId(found.nodes), links: byId(found.links) });
+      await expect({ nodes: drawn(model).nodes, links: byId(projectedLinks(model)) })
+        .toEqual({ nodes: byId(found.nodes), links: byId(found.links) });
     }
   },
 };
@@ -97,6 +104,41 @@ export const WritesEveryKindOfChange: Story = {
     await expect(byId(again.nodes)).toEqual(byId(model.nodes));
     await expect(again.edges.find((e) => e.id === "Flow_2")?.points.slice(1, -1)).toEqual([{ x: 350, y: 60 }]);
     await expect(written).toContain("__targetRef_placeholder");
+  },
+};
+
+export const DrawsAndRemovesFailurePaths: Story = {
+  play: async () => {
+    const read = await readDrawing(failureDocument);
+    await expect(failures(read)).toEqual([["Task_1", "End_2", "Card declined"]]);
+    await expect(read.others.map((o) => [o.id, o.error ?? false])).toEqual([["Boundary_1", true], ["Boundary_2", false]]);
+
+    const added = addFailurePath(read, "Task_1", "End_1");
+    await expect(added.problem).toBeNull();
+    const written = await writeDrawing(failureDocument, added.model);
+    await expect(written).toContain("errorEventDefinition");
+    const again = await readDrawing(written);
+    await expect(byId(projectedLinks(again))).toEqual(byId(projectedLinks(added.model)));
+    await expect(byId(again.others)).toEqual(byId(added.model.others));
+
+    // The event goes with its last path, and not before.
+    const emptied = removeEdge(added.model, "Flow_2");
+    await expect(emptied.others.some((o) => o.id === "Boundary_1")).toBe(false);
+    await expect(failures(emptied)).toEqual([["Task_1", "End_1", ""]]);
+    const cleared = await writeDrawing(failureDocument, emptied);
+    await expect(cleared).not.toContain("Boundary_1");
+    await expect(cleared).not.toContain("Flow_2");
+    // A removed target takes the event whose only path led there.
+    await expect(removeNode(read, "End_2").others.map((o) => o.id)).toEqual(["Boundary_2"]);
+    await expect(removeNode(read, "Task_1").others).toEqual([]);
+
+    await expect(addFailurePath(read, "End_1", "End_2").problem).toBe("A failure path starts at a task or sub-process.");
+    await expect(addFailurePath(read, "Task_1", "Task_1").problem).toBe("A failure path leads to another step.");
+    await expect(connect(read, "End_1", "Boundary_1").problem).toBe("A connection cannot lead into a boundary event.");
+    await expect(retypeNode(read, "Task_1", "end_event").problem).toContain("stays a task or sub-process");
+    await expect(retypeNode(read, "End_2", "start_event").problem).toContain("cannot lead to a start event");
+    // A second path from the same event is a failure path too.
+    await expect(failures(connect(read, "Boundary_1", "End_1").model)).toContainEqual(["Task_1", "End_1", ""]);
   },
 };
 

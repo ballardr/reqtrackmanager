@@ -8,6 +8,7 @@
  * - Show In review only where approval is required or the workflow is in review.
  * - Offer only the moves the server allows the viewer (`allowed_next_statuses`); the server checks each again.
  * - Offer keeping a version and discarding a pending revision.
+ * - Hand what the flow check found to the page when it refuses a move, which leaves the workflow as it was.
  *
  * External dependencies: `CommentConfirmDialog`, `ConfirmDialog`, `lifecycleSteps`, `useApprovalStatus`'s result.
  */
@@ -22,8 +23,11 @@ import { toErrorMessage, useToast } from "../../context/ToastContext";
 import type { RecordApprovalStatus } from "../../hooks/useApprovalStatus";
 import { useWorkflowCode } from "./useWorkflowCode";
 import type { WorkflowApi, WorkflowScope } from "./api";
+import { flowProblems } from "./flowProblems";
 import { stepsInUse } from "./stepsInUse";
-import { WORKFLOW_STATUS_DESCRIPTION, WORKFLOW_STATUS_LABEL, type WorkflowDetail, type WorkflowStatus } from "./types";
+import {
+  WORKFLOW_STATUS_DESCRIPTION, WORKFLOW_STATUS_LABEL, type FlowProblem, type WorkflowDetail, type WorkflowStatus,
+} from "./types";
 
 type Move = "submit" | "approve" | "activate" | "return" | "withdraw" | "revise" | "reinstate" | "archive" | "save";
 
@@ -83,10 +87,11 @@ const MOVES: Record<Move, MoveCopy> = {
  * @param canManage Whether the viewer may change it.
  * @param approval The record's approval status (`useApprovalStatus`).
  * @param onChanged Reloads the page after a move.
+ * @param onInvalid Shows what the flow check found when it refuses a move.
  * @returns `lifecycle` and `menuRows` for `RecordHeader`, and `dialog`, which the page renders inside its tree.
  */
 export function useWorkflowLifecycle({
-  workflow, client, scope, own, canManage, approval, onChanged,
+  workflow, client, scope, own, canManage, approval, onChanged, onInvalid,
 }: {
   workflow: WorkflowDetail | null;
   client: WorkflowApi;
@@ -95,6 +100,7 @@ export function useWorkflowLifecycle({
   canManage: boolean;
   approval: RecordApprovalStatus;
   onChanged: () => void;
+  onInvalid: (problems: FlowProblem[]) => void;
 }): { lifecycle: LifecycleTrackProps | undefined; menuRows: ActionMenuItem[]; dialog: ReactNode } {
   const { showToast } = useToast();
   const [move, setMove] = useState<Move | null>(null);
@@ -152,6 +158,11 @@ export function useWorkflowLifecycle({
       showToast(copy.done);
     } catch (err) {
       showToast(toErrorMessage(err, "The workflow could not be changed."), "error");
+      const problems = flowProblems(err);
+      if (problems) {
+        onInvalid(problems);
+        return;
+      }
     }
     onChanged();
   }

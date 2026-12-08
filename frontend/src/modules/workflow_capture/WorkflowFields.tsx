@@ -2,7 +2,7 @@
  * Module: modules/workflow_capture/WorkflowFields
  *
  * The fields of a workflow, shared by its create and edit forms: title, perspective, owner, source ("Derived from"),
- * purpose and description.
+ * purpose, description and default failure mode.
  *
  * Responsibilities:
  * - Read the people an owner may be and the workflows this one may name as its source.
@@ -11,6 +11,7 @@
  * - The sources offered follow the server's rule (the owner's workflows, those of parent and child projects the viewer
  *   can open, and for a project the organisation's); the server checks the choice again.
  * - A source that is not in the offered list (one the viewer cannot open) stays selected, so a save does not clear it.
+ * - The step that handles failures is offered when editing, since a new workflow has no steps.
  *
  * Dependencies: the module's API, `PrincipalFormField`, the organisation's member list.
  */
@@ -27,7 +28,9 @@ import { useRecordCode } from "../../hooks/useRecordCode";
 import { labelOptions } from "../../utils/labelOptions";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import { WORKFLOW_HELP } from "./help";
-import { NAME_MAX, PERSPECTIVE_LABEL, TEXT_MAX, type Perspective, type Workflow, type WorkflowValues } from "./types";
+import {
+  NAME_MAX, PERSPECTIVE_LABEL, TEXT_MAX, type Diagram, type Perspective, type Workflow, type WorkflowValues,
+} from "./types";
 
 interface People {
   organizationId: string | undefined;
@@ -81,7 +84,7 @@ function useSources(client: WorkflowApi, scope: WorkflowScope, organizationId: s
  * @param scope The project or organisation the workflow belongs to.
  * @param values The form's values.
  * @param onChange Called with the changed values.
- * @param saved The workflow being edited, for the names of its saved owner and source; omit when creating.
+ * @param saved The workflow being edited, for the names of its saved owner and source and its steps; omit when creating.
  */
 export function WorkflowFields({
   client, scope, values, onChange, saved,
@@ -90,7 +93,7 @@ export function WorkflowFields({
   scope: WorkflowScope;
   values: WorkflowValues;
   onChange: (values: WorkflowValues) => void;
-  saved?: Workflow & { owner: Principal | null };
+  saved?: Workflow & { owner: Principal | null; diagrams: Diagram[] };
 }) {
   const { organizationId, orgUsers } = usePeople(scope);
   const sources = useSources(client, scope, organizationId, saved?.id);
@@ -111,6 +114,14 @@ export function WorkflowFields({
         : "A workflow that is not available to you",
     });
   }
+
+  const handlers = (saved?.diagrams ?? []).flatMap((diagram) => diagram.steps)
+    .filter((step) => !["start_event", "annotation", "data_object"].includes(step.step_type))
+    .map((step) => ({
+      value: step.id,
+      label: `${code(step.unique_code, saved?.organization_id ? organizationCode : saved?.from_project_code)} ${step.name}`,
+    }));
+  const described = values.default_failure_description.trim() !== "";
 
   return (
     <FormGrid minColumn="18rem">
@@ -148,6 +159,21 @@ export function WorkflowFields({
           onChange={(description) => set("description", description)} inputProps={{ maxLength: TEXT_MAX }}
         />
       </FormGridFull>
+      <FormGridFull>
+        <TextAreaField
+          markdown label="Default failure mode" help={WORKFLOW_HELP.defaultFailure} value={values.default_failure_description}
+          onChange={(text) => set("default_failure_description", text)} inputProps={{ maxLength: TEXT_MAX }}
+        />
+      </FormGridFull>
+      {saved && (
+        <FormGridFull>
+          <LabeledSelect
+            label="Failure handled by" help={WORKFLOW_HELP.defaultFailureStep} placeholder="No particular step"
+            value={described ? values.default_failure_step_id ?? "" : ""} disabled={!described || handlers.length === 0}
+            onChange={(value) => set("default_failure_step_id", value || null)} options={handlers}
+          />
+        </FormGridFull>
+      )}
     </FormGrid>
   );
 }

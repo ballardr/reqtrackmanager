@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field
 from app.modules.workflow_capture.bpmn_xml import MAX_CONTAINERS, MAX_ID, MAX_NODES, MAX_XML_BYTES
 from app.modules.workflow_capture.constants import COMMENT_MAX, NAME_MAX, TEXT_MAX
 from app.modules.workflow_capture.enums import (
+    ContentRule,
     DiagramKind,
     FlowKind,
     LaneKind,
@@ -46,6 +47,7 @@ class WorkflowCreate(BaseModel):
     purpose: str = Field(default="", max_length=TEXT_MAX)
     description: str = Field(default="", max_length=TEXT_MAX)
     perspective: Perspective = Perspective.CURRENT
+    default_failure_description: str = Field(default="", max_length=TEXT_MAX)
     derived_from_workflow_id: uuid.UUID | None = None
     owner: PrincipalRef | None = None
     activate: bool = False
@@ -59,6 +61,8 @@ class WorkflowUpdate(BaseModel):
     purpose: str | None = Field(default=None, max_length=TEXT_MAX)
     description: str | None = Field(default=None, max_length=TEXT_MAX)
     perspective: Perspective | None = None
+    default_failure_description: str | None = Field(default=None, max_length=TEXT_MAX)
+    default_failure_step_id: uuid.UUID | None = None
     derived_from_workflow_id: uuid.UUID | None = None
     owner: PrincipalRef | None = None
 
@@ -188,6 +192,8 @@ class WorkflowOut(ProjectScopedRow):
     purpose: str
     description: str
     perspective: str
+    default_failure_description: str = ""
+    default_failure_step_id: uuid.UUID | None = None
     derived_from: WorkflowRef | None = None
     status: str
     has_pending_revision: bool = False
@@ -318,7 +324,58 @@ class VersionDetailOut(VersionOut):
     purpose: str
     description: str
     perspective: str
+    default_failure_description: str = ""
+    default_failure_step_id: uuid.UUID | None = None
     diagrams: list[DiagramOut] = Field(default_factory=list)
+
+
+class FlowProblemOut(BaseModel):
+    """One thing the flow check found. An `error` blocks submitting and activating; a `warning` does not."""
+
+    severity: Literal["error", "warning"]
+    code: str
+    message: str
+    diagram_id: uuid.UUID | None = None
+    step_id: uuid.UUID | None = None
+    step_code: str | None = None
+
+
+class FlowCheckOut(BaseModel):
+    """The result of the flow check."""
+
+    error_count: int
+    warning_count: int
+    problems: list[FlowProblemOut] = Field(default_factory=list)
+
+
+class ProjectContentSettingsOut(BaseModel):
+    """What diagrams a project's workflows need, and where that comes from."""
+
+    content_rule: ContentRule
+    source: Literal["project", "parent_project", "organization", "default"]
+    own_content_rule: ContentRule | None
+    organization_default: ContentRule
+    locked: bool
+
+
+class ProjectContentSettingsUpdate(BaseModel):
+    """A project's own choice; null inherits."""
+
+    content_rule: ContentRule | None
+
+
+class OrgContentSettingsOut(BaseModel):
+    """The organisation's default and whether projects are bound by it."""
+
+    content_rule: ContentRule
+    locked: bool
+
+
+class OrgContentSettingsUpdate(BaseModel):
+    """The organisation's default and whether projects are bound by it."""
+
+    content_rule: ContentRule
+    locked: bool = False
 
 
 class RestoreRequest(BaseModel):

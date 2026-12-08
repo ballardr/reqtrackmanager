@@ -15,6 +15,8 @@
  *   an unmoved connection keeps its route.
  * - The elements projected are those the server projects (`backend/app/modules/workflow_capture/bpmn_xml.py`): the
  *   direct contents of a process or collaboration. `bpmnCases.json` holds documents both readers are tested against.
+ * - An error boundary event on an activity is read as one that draws failure paths, and is placed on its activity when
+ *   the document gives it no shape.
  * - The content of a sub-process is not shown; it moves with the sub-process.
  *
  * External dependencies: `bpmn-moddle` (MIT).
@@ -22,7 +24,7 @@
 import { BpmnModdle, type ModdleElement } from "bpmn-moddle";
 
 import {
-  ACTIVITY_TYPES, BPMN_SIZES, centreOf, containerAt, freePosition, routeFor, type BpmnContainer, type BpmnEdge,
+  ACTIVITY_TYPES, BOUNDARY_SIZE, BPMN_SIZES, centreOf, containerAt, freePosition, routeFor, type BpmnContainer, type BpmnEdge,
   type BpmnEdgeKind, type BpmnModel, type BpmnNode, type BpmnOther, type BpmnStepType, type Box, type Point,
 } from "./bpmnModel";
 import { POOL_SIZE, orderContainers } from "./bpmnPools";
@@ -264,13 +266,21 @@ function modelOf(definitions: ModdleElement): BpmnModel {
 
   const drawn = new Set([...model.nodes.map((n) => n.id), ...model.containers.map((c) => c.id)]);
   for (const [id, { element }] of directOf(definitions)) {
-    const box = boundsOf(drawing.get(id));
-    if (!box || drawn.has(id)) continue;
+    if (drawn.has(id)) continue;
+    const attachedTo = element.get<ModdleElement | undefined>("attachedToRef")?.id ?? null;
+    const host = model.nodes.find((n) => n.id === attachedTo);
+    const error = element.$type === "bpmn:BoundaryEvent" && host !== undefined && ACTIVITY_TYPES.includes(host.type)
+      && list(element, "eventDefinitions").some((definition) => definition.$type === "bpmn:ErrorEventDefinition");
+    const box = boundsOf(drawing.get(id)) ?? (error ? {
+      x: host.x + host.width - BOUNDARY_SIZE.width - 8, y: host.y + host.height - BOUNDARY_SIZE.height / 2, ...BOUNDARY_SIZE,
+    } : undefined);
+    if (!box) continue;
     const inProcess = element.$parent?.$type === "bpmn:Process";
     const tag = element.$type.replace("bpmn:", "");
     const other: BpmnOther = {
       id, tag: tag.charAt(0).toLowerCase() + tag.slice(1), name: normalised(element.name),
-      attachedTo: element.get<ModdleElement | undefined>("attachedToRef")?.id ?? null,
+      attachedTo,
+      ...(error ? { error: true as const } : {}),
       container: inProcess ? poolOfElement(definitions, element) : containerAt(model, centreOf(box))?.pool ?? null,
       ...box,
     };
@@ -629,6 +639,15 @@ class Writer {
     if (old) this.moveInner(element, node.x - old.x, node.y - old.y);
   }
 
+  /** Adds an error boundary event to the process of the activity it is on. */
+  private createBoundary(other: BpmnOther): void {
+    const host = directOf(this.definitions).get(other.attachedTo ?? "")?.element;
+    if (!host) return;
+    const event = this.add(host.$parent!, "flowElements", "bpmn:BoundaryEvent", { id: other.id, attachedToRef: host });
+    setName(event, other.name);
+    this.add(event, "eventDefinitions", "bpmn:ErrorEventDefinition", { id: this.newId("ErrorEventDefinition") });
+  }
+
   // --- Connections --------------------------------------------------------
 
   private createEdge(edge: BpmnEdge): void {
@@ -694,6 +713,9 @@ class Writer {
       else this.addLane(container);
     }
     for (const node of model.nodes) this.writeNode(node, model, before);
+    for (const other of model.others) {
+      if (other.error && !directOf(this.definitions).has(other.id)) this.createBoundary(other);
+    }
     for (const old of before.containers) {
       if (kept.has(old.id)) continue;
       if (old.kind === "lane") this.removeLane(old.id);
@@ -712,7 +734,9 @@ class Writer {
     for (const other of model.others) {
       const old = before.others.find((o) => o.id === other.id);
       const held = directOf(this.definitions).get(other.id);
-      if (held && old && (old.x !== other.x || old.y !== other.y)) this.place(held.element, other);
+      const moved = old !== undefined && (old.x !== other.x || old.y !== other.y);
+      const unplaced = other.error === true && !drawingOf(this.definitions).has(other.id);
+      if (held && (moved || unplaced)) this.place(held.element, other);
     }
     for (const edge of model.edges) this.writeEdge(edge, before.edges.find((e) => e.id === edge.id));
   }

@@ -5,15 +5,17 @@ Contributes workflows to the project and organisation bundles through `ModulePro
 `ModuleOrgBundleHooks`.
 
 Responsibilities:
-- Export each workflow with its owner, diagrams, lanes, steps, flows, versions, attachments, tags, places, external
+- Export each workflow with its owner, default failure mode, diagrams, lanes, steps, flows, versions, attachments, tags, places, external
   references and comments; the project bundle also carries the links among these records and requirements.
-- Carry the approval setting: the project's own choice, and the organisation's default and lock.
+- Carry the module's settings: a project's own choices, and the organisation's values and locks.
 - Import them with new codes, and give a template's copy fresh drafts without comments or versions.
 
 Design decisions:
 - Deleted steps travel only inside versions.
 - A workflow's state travels with it. Where the organisation does not keep imported approval state, every workflow
   arrives as a draft with no version served.
+- An import activates nothing the flow check refuses: such a workflow arrives as a draft, and a served version with
+  errors is not served, each with a warning.
 - Cross-references travel as bundle-local refs; codes are information only. A "derived from" source outside the bundle is
   re-resolved to the organisation's workflow of the same title when exactly one exists, and otherwise left empty with a
   warning. A source in another project travels with no title or code: the person exporting may not be able to open it.
@@ -22,7 +24,8 @@ Design decisions:
   parsed as untrusted and made to agree with the steps and flows that arrive with it.
 - Organisation workflows travel in `export_files` and `import_records`, because their records carry attachments.
 
-Dependencies: this module's models, `approval`, `bpmn_write` and `export_versions`; core `services.bundle_common`, `bundle_links`,
+Dependencies: this module's models, `bpmn_write`, `export_versions`, `records`, `settings`, `validation` and
+`versions`; core `services.bundle_common`, `bundle_links`,
 `bundle_comments`, `tags`, `placements`, `external_references`, `principals`, `sequences`, `template_reset`.
 """
 
@@ -40,7 +43,7 @@ from app.models.file import FileAsset
 from app.models.organization import Organization
 from app.models.project import Project
 from app.models.user import User
-from app.modules.workflow_capture import approval
+from app.modules.workflow_capture import records, settings, validation, versions
 from app.modules.workflow_capture._shared import RecordOwner
 from app.modules.workflow_capture.bpmn_write import Carried, CarriedFlow, CarriedLane, CarriedStep, carried_drawing
 from app.modules.workflow_capture.bpmn_xml import TAG_BY_TYPE
@@ -48,6 +51,7 @@ from app.modules.workflow_capture.constants import (
     NAME_MAX,
     STEP_ARTEFACT_TYPE,
     STEP_CODE_PREFIX,
+    TEXT_MAX,
     WORKFLOW_ARTEFACT_TYPE,
     WORKFLOW_CODE_PREFIX,
 )
@@ -70,6 +74,7 @@ from app.modules.workflow_capture.models import (
     WorkflowFlow,
     WorkflowLane,
     WorkflowStep,
+    WorkflowVersion,
 )
 from app.services.bundle_comments import export_comments, import_comments, strip_comments
 from app.services.bundle_common import (
@@ -90,8 +95,9 @@ from app.services.template_reset import fresh_drafts, keeping_history, keeps_his
 PROJECT_KEY = "workflows"
 LINKS_KEY = "workflow_links"
 ORG_KEY = "org_workflows"
-APPROVAL_KEY = "workflow_approval"
-ORG_APPROVAL_KEY = "org_workflow_approval"
+SETTINGS_KEY = "workflow_settings"
+ORG_SETTINGS_KEY = "org_workflow_settings"
+_APPROVED_STATES = (WorkflowStatus.IN_REVIEW.value, WorkflowStatus.ACTIVE.value)
 
 _Child = TypeVar("_Child", WorkflowDiagram, WorkflowLane, WorkflowStep, WorkflowFlow)
 
@@ -213,6 +219,8 @@ def _export_workflows(
     entries = [
         {
             "ref": w.unique_code, "title": w.title, "purpose": w.purpose, "description": w.description,
+            "default_failure_description": w.default_failure_description,
+            "default_failure_step": step_refs.get(w.default_failure_step_id) if w.default_failure_step_id else None,
             "perspective": w.perspective, "status": w.status, "is_archived": w.status == WorkflowStatus.ARCHIVED.value,
             "derived_from": source(w), "owner": principal_to_bundle(db, w.owner_type, w.owner_id),
             **common(w, WORKFLOW_ARTEFACT_TYPE), **comments.get(w.id, {}),
@@ -279,6 +287,7 @@ class _Importer:
             unique_code=generate_unique_code(self.db, owner.code_owner, WORKFLOW_ARTEFACT_TYPE, WORKFLOW_CODE_PREFIX),
             title=_name(entry.get("title"), "Imported workflow"), purpose=str(entry.get("purpose") or ""),
             description=str(entry.get("description") or ""),
+            default_failure_description=str(entry.get("default_failure_description") or "")[:TEXT_MAX],
             perspective=_value(Perspective, entry.get("perspective"), Perspective.CURRENT.value),
             status=_value(WorkflowStatus, entry.get("status"), WorkflowStatus.DRAFT.value), creator_id=creator_id,
             **principal_columns_from_bundle(
@@ -307,6 +316,22 @@ class _Importer:
             is_primary = bool(diagram_entry.get("is_primary")) and not primary_taken
             primary_taken = primary_taken or is_primary
             self._diagram(workflow, diagram_entry, name, is_primary, context)
+        self._handler(workflow, entry, context)
+
+    def _handler(self, workflow: Workflow, entry: dict[str, Any], context: str) -> None:
+        """Sets the step that handles failures, when it is a step of this workflow able to."""
+        ref = entry.get("default_failure_step")
+        if not ref:
+            return
+        own = {str(s.get("ref")) for d in entry.get("diagrams") or [] for s in d.get("steps") or []}
+        step_id = self.step_ids.get(str(ref)) if str(ref) in own else None
+        step = None if step_id is None else self.db.get(WorkflowStep, step_id)
+        usable = step is not None and records.can_handle_failure(step.step_type)
+        if not usable or not workflow.default_failure_description.strip():
+            self.warnings.add(f"{context}: the step that handles failures could not be set, so none is recorded.")
+            return
+        workflow.default_failure_step_id = step_id
+        self.db.flush()
 
     def _diagram(
         self, workflow: Workflow, entry: dict[str, Any], name: str, is_primary: bool, context: str,
@@ -379,6 +404,11 @@ class _Importer:
             if drawn and element_id is None:
                 self.warnings.add(f"{context}: a flow that the drawing of {name!r} cannot hold was left out.")
                 continue
+            if flow.kind == FlowKind.FAILURE.value and records.failure_flow_problem(
+                steps[flow.source], steps[flow.target],
+            ):
+                self.warnings.add(f"{context}: a failure path that is not allowed was left out of {name!r}.")
+                continue
             self.db.add(WorkflowFlow(
                 diagram_id=diagram.id, source_step_id=steps[flow.source].id, target_step_id=steps[flow.target].id,
                 flow_kind=flow.kind, label=flow.label, diagram_element_id=element_id,
@@ -426,6 +456,30 @@ class _Importer:
                 self.db, workflow, entry, self.records, self.users, f"Workflow {entry.get('ref')}", self.current_user,
             )
 
+    def check(self) -> None:
+        """Returns to draft each workflow the import would leave submitted or active with errors in the flow check, and
+        stops serving a version that has them. Call once the versions are written."""
+        rule = validation.content_rule_for(self.db, self.owner)
+
+        def refused(content: dict[str, Any]) -> bool:
+            return any(p.severity == "error" for p in validation.check(content, content_rule=rule))
+
+        for workflow, entry in self.imported:
+            context = f"Workflow {entry.get('ref')}"
+            if workflow.status in _APPROVED_STATES and refused(versions.content_of(self.db, workflow)):
+                workflow.status = WorkflowStatus.DRAFT.value
+                self.warnings.add(f"{context}: it does not pass the flow check, so it was imported as a draft.")
+            served = (
+                None if workflow.active_version_id is None
+                else self.db.get(WorkflowVersion, workflow.active_version_id)
+            )
+            if served is not None and refused(served.content):
+                workflow.active_version_id = None
+                self.warnings.add(
+                    f"{context}: its active version does not pass the flow check, so only the draft was imported."
+                )
+        self.db.flush()
+
     def sources(self, entries: Sequence[dict[str, Any]]) -> None:
         """Sets each imported workflow's "derived from", once every workflow of the bundle exists."""
         for entry in entries:
@@ -465,7 +519,7 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
     entries, refs, step_refs = _export_workflows(db, workflows, assets, project_owned=True)
     links = export_artefact_links(db, project, {WORKFLOW_ARTEFACT_TYPE: refs, STEP_ARTEFACT_TYPE: step_refs})
     return {
-        PROJECT_KEY: entries, LINKS_KEY: links, APPROVAL_KEY: approval.export_project_choice(db, project),
+        PROJECT_KEY: entries, LINKS_KEY: links, SETTINGS_KEY: settings.export_project(db, project),
     }, assets
 
 
@@ -473,9 +527,9 @@ def import_project_data(
     db: Session, project: Project, data: dict[str, Any], file_bytes_by_ref: dict[str, bytes], current_user: User,
     users: UserResolver, warnings: BundleImportWarnings,
 ) -> None:
-    """`ModuleProjectBundleHooks.import_`: restores the approval choice and recreates the project's workflows, numbered
+    """`ModuleProjectBundleHooks.import_`: restores the settings and recreates the project's workflows, numbered
     afresh, with their versions and links."""
-    approval.import_project_choice(db, project, data.get(APPROVAL_KEY))
+    settings.import_project(db, project, data.get(SETTINGS_KEY))
     entries = data.get(PROJECT_KEY) or []
     if not entries:
         return
@@ -484,6 +538,7 @@ def import_project_data(
         importer.workflow(entry)
     importer.sources(entries)
     importer.versions()
+    importer.check()
     import_artefact_links(
         db, project, data.get(LINKS_KEY) or [],
         {WORKFLOW_ARTEFACT_TYPE: importer.workflow_ids, STEP_ARTEFACT_TYPE: importer.step_ids}, current_user, users,
@@ -520,9 +575,9 @@ def reset_for_template(data: dict[str, Any]) -> None:
 
 
 def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
-    """`ModuleOrgBundleHooks.export`: the approval default. The organisation's workflows carry files, so
-    `export_org_files` writes them."""
-    return {ORG_APPROVAL_KEY: approval.export_organization_default(db, org)}
+    """`ModuleOrgBundleHooks.export`: the settings. The organisation's workflows carry files, so `export_org_files`
+    writes them."""
+    return {ORG_SETTINGS_KEY: settings.export_organization(db, org)}
 
 
 def export_org_files(db: Session, org: Organization, assets: dict[uuid.UUID, FileAsset]) -> dict[str, Any]:
@@ -538,8 +593,8 @@ def import_org_data(
     db: Session, org: Organization, data: dict[str, Any], users: UserResolver, warnings: BundleImportWarnings,
     resolutions: dict[str, str] | None,
 ) -> None:
-    """`ModuleOrgBundleHooks.import_`: the approval default; for the workflows see `import_org_records`."""
-    approval.import_organization_default(db, org, data.get(ORG_APPROVAL_KEY))
+    """`ModuleOrgBundleHooks.import_`: the settings; for the workflows see `import_org_records`."""
+    settings.import_organization(db, org, data.get(ORG_SETTINGS_KEY))
 
 
 def import_org_records(
@@ -566,3 +621,4 @@ def import_org_records(
         importer.workflow(entry)
     importer.sources(entries)
     importer.versions()
+    importer.check()

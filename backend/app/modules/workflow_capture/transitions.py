@@ -12,12 +12,13 @@ Responsibilities:
 Design decisions:
 - An edit is always accepted and moves the workflow back to Draft, so an approver can never approve content that has
   changed since it was submitted: every move advances `row_version`, which the approval quotes.
+- Submitting and activating run the flow check, whatever the route to them, after the person's right to make the move.
 - A copy is kept at each requested move except the one that starts a revision, whose content is the activation copy.
 - Whether the creator may approve is the platform's approval separation setting; the person who submitted the workflow
   counts as a submitter beside its creator.
 - The person returning a submission they did not make gives a comment, so the author learns why.
 
-Dependencies: `lifecycles`, `approval`, `versions`; core `services.lifecycles`, `approval_separation`, `audit`.
+Dependencies: `lifecycles`, `approval`, `validation`, `versions`; core `services.lifecycles`, `approval_separation`, `audit`.
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.user import User
-from app.modules.workflow_capture import approval, lifecycles, versions
+from app.modules.workflow_capture import approval, lifecycles, validation, versions
 from app.modules.workflow_capture._shared import RecordOwner, may_author, require_author
 from app.modules.workflow_capture.constants import COMMENT_MAX, WORKFLOW_ARTEFACT_TYPE, WORKFLOW_MANAGE_PERMISSION
 from app.modules.workflow_capture.enums import VersionEvent, WorkflowStatus
@@ -125,6 +126,7 @@ def transition(
     Raises:
         RuleError: 404 if absent; 409 for a stale `row_version` or a move that is not open; 400 for a missing or
             overlong comment.
+        WorkflowInvalid: A submission or activation of content with errors.
         HTTPException: 403 when the person may not make the move, or may not approve their own submission.
     """
     workflow = _locked(db, owner, workflow_id, row_version)
@@ -158,6 +160,11 @@ def transition(
     else:
         require_author(db, actor, owner, WORKFLOW_MANAGE_PERMISSION)
 
+    content: dict[str, Any] | None = None
+    if target in (_IN_REVIEW, _ACTIVE):
+        content = versions.content_of(db, workflow)
+        validation.require_valid(db, owner, content)
+
     event: VersionEvent | None
     if target == _ACTIVE:
         # An approval marks or clears self-approval itself; an activation without one leaves no earlier mark standing.
@@ -182,7 +189,7 @@ def transition(
         return workflow
 
     _moved(workflow, target)
-    version = versions.keep(db, workflow, actor.id, event, comment)
+    version = versions.keep(db, workflow, actor.id, event, comment, content=content)
     _audit(db, owner, workflow, action, actor, version_no=version.version_no)
     db.flush()
     return workflow

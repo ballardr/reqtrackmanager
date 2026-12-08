@@ -77,7 +77,7 @@ export const NewConnection: Story = {
   },
 };
 
-/** A BPMN diagram's connection joins what is on the drawing, as a sequence or an association. */
+/** A BPMN diagram's connection joins what is on the drawing; a message connection is drawn between pools instead. */
 export const NewBpmnConnection: Story = {
   render: () => (
     <FlowFormModal
@@ -97,6 +97,6 @@ export const NewBpmnConnection: Story = {
     await expect(from.getByRole("option", { name: /Plan the flight/ })).toBeInTheDocument();
     await expect(from.queryByRole("option", { name: /Fly the pattern/ })).not.toBeInTheDocument();
     const kinds = within(form.getByRole("combobox", { name: "Kind" })).getAllByRole("option");
-    await expect(kinds.map((option) => (option as HTMLOptionElement).value)).toEqual(["sequence", "association"]);
+    await expect(kinds.map((option) => (option as HTMLOptionElement).value)).toEqual(["sequence", "association", "failure"]);
   },
 };

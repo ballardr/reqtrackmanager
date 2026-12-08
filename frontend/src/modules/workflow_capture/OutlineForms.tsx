@@ -108,7 +108,7 @@ export function FlowFormModal({
   // A BPMN connection joins what is on the drawing, with the kinds the notation has here.
   const steps = diagram.steps.filter((s) => !drawn || s.diagram_element_id)
     .map((s) => ({ value: s.id, label: `${code(s.unique_code)} ${s.name}` }));
-  const kinds = labelOptions(FLOW_KIND_LABEL).filter((o) => !drawn || o.value === "sequence" || o.value === "association");
+  const kinds = labelOptions(FLOW_KIND_LABEL).filter((o) => !drawn || o.value !== "message");
   return (
     <Modal title={initial ? "Edit connection" : "New connection"} onClose={onCancel}>
       <div className="stack">

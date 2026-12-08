@@ -17,7 +17,7 @@ Design decisions:
   the default and a connection or lane that does not resolve is dropped. A picture the imported workflow does not hold
   becomes its alternative text. A BPMN document is made to agree with the steps and flows of its copy.
 
-Dependencies: this module's models and `bpmn_write`; core `services.bundle_common`, `markdown_images`.
+Dependencies: this module's models, `bpmn_write`, `bpmn_xml` and `records`; core `services.bundle_common`, `markdown_images`.
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ from sqlalchemy.orm import Session
 
 from app.models.user import User
 from app.modules.workflow_capture.bpmn_write import CarriedFlow, CarriedLane, CarriedStep, carried_drawing
-from app.modules.workflow_capture.bpmn_xml import MAX_ID, TAG_BY_TYPE
+from app.modules.workflow_capture.bpmn_xml import MAX_ID, TAG_BY_TYPE, link_problem
 from app.modules.workflow_capture.constants import COMMENT_MAX, NAME_MAX, TEXT_MAX
 from app.modules.workflow_capture.enums import (
     DiagramKind,
@@ -47,6 +47,7 @@ from app.modules.workflow_capture.enums import (
 )
 from app.modules.workflow_capture.long_text import PICTURES
 from app.modules.workflow_capture.models import Workflow, WorkflowVersion
+from app.modules.workflow_capture.records import can_handle_failure
 from app.services.bundle_common import UserResolver
 from app.services.markdown_images import carried_pictures
 
@@ -99,9 +100,11 @@ def export_versions(
         stored = version.content
         source = stored["derived_from_workflow_id"]
         diagrams = []
+        step_ref_of: dict[str, str] = {}
         for d in stored["diagrams"]:
             own_steps = {s["id"]: step_refs.get(uuid.UUID(s["id"])) or s["code"] or s["id"] for s in d["steps"]}
             own_lanes = {lane["id"]: lane_refs.get(uuid.UUID(lane["id"])) or lane["id"] for lane in d["lanes"]}
+            step_ref_of.update(own_steps)
             diagrams.append({
                 "ref": d["id"], "name": d["name"], "kind": d["kind"], "position": d["position"],
                 "is_primary": d["is_primary"], "diagram_xml": d["diagram_xml"],
@@ -134,6 +137,10 @@ def export_versions(
         return {
             "title": stored["title"], "purpose": stored["purpose"], "description": stored["description"],
             "perspective": stored["perspective"],
+            "default_failure_description": stored["default_failure_description"],
+            "default_failure_step": (
+                step_ref_of.get(stored["default_failure_step_id"]) if stored["default_failure_step_id"] else None
+            ),
             "derived_from_ref": refs.get(uuid.UUID(source)) if source else None, "diagrams": diagrams,
         }
 
@@ -204,6 +211,8 @@ def import_versions(
         diagrams = []
         names: set[str] = set()
         primary_taken = False
+        # The steps of this copy that may handle a failure, by bundle ref.
+        handlers: dict[str, str] = {}
         for number, d in enumerate(stored.get("diagrams") or [], start=1):
             name = bundle_name(d.get("name"), f"Diagram {number}")
             if name.casefold() in names:
@@ -237,6 +246,8 @@ def import_versions(
                     "created_at": _time(s.get("created_at")).isoformat(), "element_id": None,
                 }
                 steps.append(step)
+                if can_handle_failure(step_type):
+                    handlers[ref] = str(step_id)
                 carried_steps.append(CarriedStep(
                     bundle_element_id(s), step_type, step_name, lane_numbers.get(str(s.get("lane_ref"))),
                 ))
@@ -289,15 +300,24 @@ def import_versions(
                         "flow_kind": f.kind, "label": f.label, "element_id": element_id,
                     }
                     for f, element_id in zip(carried_flows, flow_elements, strict=True)
-                    if element_id is not None or not drawn
+                    if (element_id is not None or not drawn)
+                    and not (f.kind == FlowKind.FAILURE.value and (
+                        f.source == f.target
+                        or link_problem(f.kind, steps[f.source]["step_type"], steps[f.target]["step_type"])
+                    ))
                 ],
             })
         source = records.workflows.get(str(stored.get("derived_from_ref")))
+        default_failure = _text(stored.get("default_failure_description"))
         return {
             "title": bundle_name(stored.get("title"), workflow.title),
             "purpose": carried_pictures(db, PICTURES, workflow.id, _text(stored.get("purpose"))),
             "description": carried_pictures(db, PICTURES, workflow.id, _text(stored.get("description"))),
             "perspective": bundle_value(Perspective, stored.get("perspective"), Perspective.CURRENT.value),
+            "default_failure_description": carried_pictures(db, PICTURES, workflow.id, default_failure),
+            "default_failure_step_id": (
+                handlers.get(str(stored.get("default_failure_step"))) if default_failure.strip() else None
+            ),
             "derived_from_workflow_id": str(source) if source and source != workflow.id else None,
             "diagrams": diagrams,
         }

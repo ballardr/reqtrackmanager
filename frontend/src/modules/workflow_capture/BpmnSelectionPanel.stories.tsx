@@ -49,7 +49,7 @@ const meta: Meta<typeof BpmnSelectionPanel> = {
   args: {
     model: model("Raise the order"), selection: { kind: "node", id: "Task_1" }, editable: true, diagramName: "Process",
     stepOf: (id: string) => (id === "Task_1" ? buildStep() : undefined), codeOf: (code: string) => code,
-    onSelect: fn(), onRename: fn(), onRetype: fn(), onConnect: fn(), onLabel: fn(), onRemove: fn(), onOpenStep: fn(),
+    onSelect: fn(), onRename: fn(), onRetype: fn(), onConnect: fn(), onFailurePath: fn(), onLabel: fn(), onRemove: fn(), onOpenStep: fn(),
     onPlaceIn: fn(), onAddLane: fn(), onMoveLane: fn(), onResetRoute: fn(),
   },
   parameters: { a11y: { test: "error" } },
@@ -70,6 +70,8 @@ export const AnElement: Story = {
     await expect(args.onRename).toHaveBeenCalledWith("Task_1", "Order");
     await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Type" }), "manual_task");
     await expect(args.onRetype).toHaveBeenCalledWith("Task_1", "manual_task");
+    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Failure path to" }), "End_1");
+    await expect(args.onFailurePath).toHaveBeenCalledWith("Task_1", "End_1");
     await userEvent.click(canvas.getByRole("button", { name: "Open step" }));
     await expect(args.onOpenStep).toHaveBeenCalled();
     await userEvent.click(canvas.getByRole("button", { name: "Remove from diagram" }));

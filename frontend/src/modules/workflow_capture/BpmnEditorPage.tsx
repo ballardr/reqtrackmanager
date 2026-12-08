@@ -46,8 +46,9 @@ import { workflowApi, type WorkflowApi, type WorkflowScope } from "./api";
 import { arrange } from "./bpmnArrange";
 import { exportItems, useDiagramDownload, type ExportFormat } from "./bpmnExport";
 import {
-  BPMN_TYPE_GROUPS, BPMN_TYPES, MAX_NODES, addNode, connect, labelEdge, moveNodes, placeStep, poolOf, removeEdge,
-  removeNode, renameNode, resetRoute, retypeNode, routeEdge, type BpmnModel, type BpmnStepType, type Point,
+  BPMN_TYPE_GROUPS, BPMN_TYPES, MAX_NODES, addFailurePath, addNode, connect, labelEdge, moveNodes, placeStep, poolOf, removeEdge,
+  removeNode, renameNode, resetRoute, retypeNode, routeEdge, type BpmnModel, type BpmnStepType, type Connected,
+  type Point,
 } from "./bpmnModel";
 import { addLane, addPool, moveLane, moveToContainer, removeContainer, renameContainer, resizeContainer } from "./bpmnPools";
 import { BpmnSelectionPanel } from "./BpmnSelectionPanel";
@@ -129,9 +130,9 @@ export function BpmnEditorPage({ client = workflowApi }: { client?: WorkflowApi 
     setSelection({ kind: "node", id: added.id });
   }
 
-  function join(source: string, target: string) {
+  function join(source: string, target: string, draw: (m: BpmnModel, from: string, to: string) => Connected = connect) {
     if (!model) return;
-    const joined = connect(model, source, target);
+    const joined = draw(model, source, target);
     if (joined.problem || !joined.id) {
       showToast(joined.problem ?? "The connection could not be added.", "error");
       return;
@@ -286,7 +287,7 @@ export function BpmnEditorPage({ client = workflowApi }: { client?: WorkflowApi 
             onNodesResize={editable ? (changes) => editor.edit(
               (m) => changes.reduce((next, change) => resizeContainer(next, change.id, change), m),
             ) : undefined}
-            onConnect={join}
+            onConnect={(source, target) => join(source, target)}
             onDelete={editable ? remove : undefined}
             onEdgePointsChange={(id, points) => editor.edit((m) => routeEdge(m, id, points))}
             onDropItem={(payload, at) => {
@@ -320,7 +321,8 @@ export function BpmnEditorPage({ client = workflowApi }: { client?: WorkflowApi 
               if (changed.problem) showToast(changed.problem, "error");
               else editor.edit(() => changed.model);
             }}
-            onConnect={join}
+            onConnect={(source, target) => join(source, target)}
+            onFailurePath={(source, target) => join(source, target, addFailurePath)}
             onLabel={(id, label) => editor.edit((m) => labelEdge(m, id, label))}
             onRemove={remove}
             onOpenStep={dirty ? undefined : setOpenStep}

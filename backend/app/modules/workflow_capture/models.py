@@ -11,7 +11,7 @@ The module's tables:
 - `WorkflowFlow` — a directed connection between two steps of one diagram.
 - `WorkflowFile` — a file attached to a workflow.
 - `WorkflowVersion` — an immutable copy of a workflow with its diagrams, taken at each lifecycle move or on request.
-- `WorkflowApprovalSetting` — whether a workflow needs approval, for the organisation or one project.
+- `WorkflowSetting` — one of the module's settings, for the organisation or one project.
 
 Design decisions:
 - A workflow and each of its steps is owned by exactly one of a project or an organisation (a CHECK). A step repeats its
@@ -22,6 +22,7 @@ Design decisions:
   loaded only where it is used.
 - `row_version` is an optimistic counter a save quotes; changing what a diagram holds advances the diagram's.
 - `active_version_id` is set only while an active workflow is being revised: it names the version still served.
+- A step is soft-deleted, so whatever deletes the step named by `default_failure_step_id` clears that column too.
 
 Dependencies: core `projects`, `organizations`, `users` and `file_assets`.
 """
@@ -64,6 +65,8 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
         unique_code: Identifier unique within the owner (`WFL-001`).
         title / purpose / description: What it is called, why it exists and how it runs.
         perspective: A `Perspective` value.
+        default_failure_description / default_failure_step_id: What happens to a failure no step handles itself, and
+            optionally the step it goes to.
         derived_from_workflow_id: The workflow this one was drawn up from, or `None`.
         status: A `WorkflowStatus` value.
         active_version_id: While an active workflow is being revised, the version still served; otherwise `None`.
@@ -94,6 +97,15 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
     purpose: Mapped[str] = mapped_column(Text, default="", server_default="")
     description: Mapped[str] = mapped_column(Text, default="", server_default="")
     perspective: Mapped[str] = mapped_column(String(16), default="current", server_default="current")
+    default_failure_description: Mapped[str] = mapped_column(Text, default="", server_default="")
+    default_failure_step_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey(
+            "workflow_steps.id", ondelete="SET NULL", use_alter=True, name="fk_workflows_default_failure_step",
+        ),
+        nullable=True,
+        index=True,
+    )
     derived_from_workflow_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("workflows.id", ondelete="SET NULL"), nullable=True, index=True
     )
@@ -274,24 +286,25 @@ class WorkflowVersion(UUIDPKMixin, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
-class WorkflowApprovalSetting(UUIDPKMixin, TimestampMixin, RequestCached, Base):
-    """Whether workflows need approval. A row exists only where someone chose.
+class WorkflowSetting(UUIDPKMixin, TimestampMixin, RequestCached, Base):
+    """One of the module's settings. A row exists only where someone chose.
 
     Attributes:
         organization_id: The owning organisation.
-        project_id: The project, or `None` for the organisation's default.
-        approval_required: The choice.
+        project_id: The project, or `None` for the organisation's value.
+        key: Which setting (`settings.VALUES`).
+        value: The choice.
         locked: On the organisation's row only: projects cannot choose otherwise.
     """
 
-    __tablename__ = "workflow_approval_settings"
+    __tablename__ = "workflow_settings"
     __table_args__ = (
         Index(
-            "uq_workflow_approval_settings_org", "organization_id", unique=True,
+            "uq_workflow_settings_org", "organization_id", "key", unique=True,
             postgresql_where=text("project_id IS NULL"),
         ),
-        Index("uq_workflow_approval_settings_project", "project_id", unique=True),
-        CheckConstraint("project_id IS NULL OR NOT locked", name="ck_workflow_approval_settings_lock_is_org"),
+        Index("uq_workflow_settings_project", "project_id", "key", unique=True),
+        CheckConstraint("project_id IS NULL OR NOT locked", name="ck_workflow_settings_lock_is_org"),
     )
 
     organization_id: Mapped[uuid.UUID] = mapped_column(
@@ -300,5 +313,6 @@ class WorkflowApprovalSetting(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     project_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=True
     )
-    approval_required: Mapped[bool] = mapped_column(Boolean)
+    key: Mapped[str] = mapped_column(String(32))
+    value: Mapped[str] = mapped_column(String(32))
     locked: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")

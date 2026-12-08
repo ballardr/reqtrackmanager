@@ -151,6 +151,11 @@ def _apply_fields(db: Session, owner: RecordOwner, actor: User, workflow: Workfl
     workflow.purpose = carried_pictures(db, PICTURES, workflow.id, content["purpose"])
     workflow.description = carried_pictures(db, PICTURES, workflow.id, content["description"])
     workflow.perspective = content["perspective"]
+    workflow.default_failure_description = carried_pictures(
+        db, PICTURES, workflow.id, content["default_failure_description"],
+    )
+    # The handler is a step, so it is set once the steps are in place.
+    workflow.default_failure_step_id = None
 
 
 def _apply(
@@ -298,6 +303,9 @@ def _apply(
                 target_step_id=uuid.UUID(flow["target_step_id"]), flow_kind=flow["flow_kind"], label=flow["label"],
                 diagram_element_id=flow["element_id"],
             ))
+    db.flush()
+    handler = content["default_failure_step_id"]
+    workflow.default_failure_step_id = uuid.UUID(handler) if handler and uuid.UUID(handler) in held_steps else None
     db.flush()
     return applied
 

@@ -10,9 +10,10 @@ import { appendScopeParam, type ScopeListFilters } from "../../api/projectScope"
 import { appendTagParams, type TagListFilters } from "../../api/tags";
 import type { FileAsset } from "../../api/types";
 import type {
-  Capabilities, Diagram, DiagramFileFormat, DiagramKind, Drawing, DrawingConvert, DrawingSave, Flow, FlowValues, Lane, LaneValues, OrgApprovalSettings, Perspective, ProjectApprovalSettings,
-  RevisionView, Step, StepValues, Workflow, WorkflowDetail, WorkflowStatus, WorkflowValues, WorkflowVersion,
-  WorkflowVersionDetail,
+  Capabilities, ContentRule, Diagram, DiagramFileFormat, DiagramKind, Drawing, DrawingConvert, DrawingSave,
+  Flow, FlowCheck, FlowValues, Lane, LaneValues, OrgApprovalSettings, OrgContentSettings, Perspective,
+  ProjectApprovalSettings, ProjectContentSettings, RevisionView, Step, StepValues, Workflow, WorkflowDetail,
+  WorkflowStatus, WorkflowValues, WorkflowVersion, WorkflowVersionDetail,
 } from "./types";
 
 export type WorkflowScope = { kind: "project"; projectId: string } | { kind: "org"; organizationId: string };
@@ -123,6 +124,9 @@ export const workflowApi = {
   transition(scope: WorkflowScope, workflowId: string, to: WorkflowStatus, rowVersion: number, comment: string) {
     return api.post<WorkflowDetail>(`${base(scope)}/workflows/${workflowId}/transition`, { to, row_version: rowVersion, comment });
   },
+  check(scope: WorkflowScope, workflowId: string, view?: RevisionView) {
+    return api.get<FlowCheck>(`${base(scope)}/workflows/${workflowId}/check${view ? `?view=${view}` : ""}`);
+  },
   versions(scope: WorkflowScope, workflowId: string) {
     return api.get<WorkflowVersion[]>(`${base(scope)}/workflows/${workflowId}/versions`);
   },
@@ -179,3 +183,22 @@ export const workflowSettingsApi = {
 };
 
 export type WorkflowSettingsApi = typeof workflowSettingsApi;
+
+export const workflowContentSettingsApi = {
+  project(projectId: string) {
+    return api.get<ProjectContentSettings>(`${base({ kind: "project", projectId })}/content-settings`);
+  },
+  setProject(projectId: string, contentRule: ContentRule | null) {
+    return api.put<ProjectContentSettings>(`${base({ kind: "project", projectId })}/content-settings`, {
+      content_rule: contentRule,
+    });
+  },
+  organization(organizationId: string) {
+    return api.get<OrgContentSettings>(`${base({ kind: "org", organizationId })}/content-settings`);
+  },
+  setOrganization(organizationId: string, settings: OrgContentSettings) {
+    return api.put<OrgContentSettings>(`${base({ kind: "org", organizationId })}/content-settings`, settings);
+  },
+};
+
+export type WorkflowContentSettingsApi = typeof workflowContentSettingsApi;

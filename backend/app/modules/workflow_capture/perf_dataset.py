@@ -70,6 +70,8 @@ def generate_workflows(ctx: PerfProjectContext) -> dict[str, int]:
                 "organization_id": None, "title": title, "purpose": textgen.sentences(rng, rng.randint(1, 2)),
                 "description": textgen.paragraphs(rng, empty_chance=0.2, short_max=3),
                 "perspective": (Perspective.PROPOSED if proposed else Perspective.CURRENT).value,
+                "default_failure_description": textgen.sentences(rng, 1) if rng.random() < 0.5 else "",
+                "default_failure_step_id": None,
                 "derived_from_workflow_id": rng.choice(batch.ids) if proposed else None,
                 "status": WorkflowStatus.DRAFT.value, "owner_type": "user" if owner else None, "owner_id": owner,
                 "row_version": 1,

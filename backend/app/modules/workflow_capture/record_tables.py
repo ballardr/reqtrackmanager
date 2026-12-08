@@ -176,6 +176,20 @@ def _source_parser(ctx: RecordImportContext, text: str) -> uuid.UUID | None:
     return None if not text else _workflow_by_code(ctx, text).id
 
 
+def _handler_parser(ctx: RecordImportContext, text: str) -> uuid.UUID | None:
+    """The step a cell names by its code, among the owner's steps; whether it belongs to the row's workflow is for the
+    rule that receives it."""
+    if not text:
+        return None
+    found = ctx.db.scalar(select(WorkflowStep.id).where(
+        _owner_of(ctx).holds(WorkflowStep), WorkflowStep.unique_code == text.strip().upper(),
+        WorkflowStep.removed_at.is_(None),
+    ))
+    if found is None:
+        raise RecordCellError("The step that handles failures must be a step of this workflow.")
+    return found
+
+
 # --- Workflows -------------------------------------------------------------
 
 
@@ -186,6 +200,7 @@ class _WorkflowPrepared:
     tags: dict[uuid.UUID, list[str]]
     people: PrincipalCells
     sources: dict[uuid.UUID, str]
+    handlers: dict[uuid.UUID, str]
     diagrams: dict[uuid.UUID, int]
     steps: dict[uuid.UUID, int]
 
@@ -193,7 +208,15 @@ class _WorkflowPrepared:
 def _prepare_workflows(db: Session, scope: Scope, rows: list[Workflow]) -> _WorkflowPrepared:
     ids = [r.id for r in rows]
     diagrams, steps = records.counts(db, ids)
+    handler_ids = {r.default_failure_step_id for r in rows if r.default_failure_step_id}
+    # query-order-ok: fills a dict keyed by step id
+    handlers = {
+        step_id: code for step_id, code in db.execute(
+            select(WorkflowStep.id, WorkflowStep.unique_code).where(WorkflowStep.id.in_(handler_ids))
+        ).all()
+    } if handler_ids else {}
     return _WorkflowPrepared(
+        handlers=handlers,
         tags=tag_service.tag_names_for_records(db, WORKFLOW_ARTEFACT_TYPE, ids) if ids else {},
         people=PrincipalCells.load(db, [principal_ref(r.owner_type, r.owner_id) for r in rows]),
         sources=_qualified_codes(db, scope, {r.derived_from_workflow_id for r in rows if r.derived_from_workflow_id}),
@@ -225,6 +248,15 @@ def _workflow_columns(db: Session, scope: Scope) -> list[RecordColumn]:
         RecordColumn("purpose", "Purpose", lambda t, r: r.purpose, text_parser, markdown=True),
         RecordColumn("description", "Description", lambda t, r: r.description, text_parser, markdown=True),
         RecordColumn(
+            "default_failure", "Default failure mode", lambda t, r: r.default_failure_description, text_parser,
+            markdown=True,
+        ),
+        RecordColumn(
+            "default_failure_step", "Failure handled by",
+            lambda t, r: t.handlers.get(r.default_failure_step_id, "") if r.default_failure_step_id else "",
+            _handler_parser,
+        ),
+        RecordColumn(
             "perspective", "Perspective", lambda t, r: PERSPECTIVE_LABEL[r.perspective],
             enum_parser(Perspective, "Perspective"), kind="enum", editable=True, choices=tuple(PERSPECTIVE_LABEL.values()),
         ),
@@ -245,9 +277,12 @@ def _workflow_columns(db: Session, scope: Scope) -> list[RecordColumn]:
 
 
 def _create_workflow(ctx: RecordImportContext, values: Mapping[str, Any]) -> Workflow:
+    if values.get("default_failure_step"):
+        raise RecordCellError("A new workflow has no steps, so none can handle failures yet.")
     payload = _payload(WorkflowCreate, {
         "title": values.get("title", ""), "purpose": values.get("purpose", ""),
         "description": values.get("description", ""), "perspective": values.get("perspective") or Perspective.CURRENT,
+        "default_failure_description": values.get("default_failure", ""),
         "derived_from_workflow_id": values.get("derived_from"), "owner": values.get("owner"),
     })
     return _rule(lambda: records.create_workflow(ctx.db, _owner_of(ctx), ctx.user, payload))
@@ -258,6 +293,7 @@ def _update_workflow(ctx: RecordImportContext, workflow: Workflow, values: Mappi
     for key, name in (
         ("title", "title"), ("purpose", "purpose"), ("description", "description"), ("perspective", "perspective"),
         ("derived_from", "derived_from_workflow_id"), ("owner", "owner"),
+        ("default_failure", "default_failure_description"), ("default_failure_step", "default_failure_step_id"),
     ):
         if key in values:
             fields[name] = values[key]

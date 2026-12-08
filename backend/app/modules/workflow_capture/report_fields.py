@@ -24,7 +24,7 @@ REPORT_FIELDS: dict[str, ReportFieldProvider] = {
         SEARCH_PROVIDERS[WORKFLOW_ARTEFACT_TYPE],
         ReportField("perspective", "Perspective", Workflow.perspective, kind="enum", labels=PERSPECTIVE_LABEL),
         principal_field("owner", "Owner", Workflow.owner_type, Workflow.owner_id),
-        core_fields=("purpose", "description", "perspective", "owner"),
+        core_fields=("purpose", "description", "default_failure", "perspective", "owner"),
     ),
     STEP_ARTEFACT_TYPE: from_search(
         SEARCH_PROVIDERS[STEP_ARTEFACT_TYPE],

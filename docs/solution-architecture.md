@@ -554,6 +554,18 @@ flowchart LR
 
 Read left to right: both ways in end at the same validation and projection as a save. The server draws the SVG itself, with shapes, routes and label wrapping held to the browser's by `bpmnDrawingCases.json`. Layout runs in the browser and respects pools and lanes. Content the module does not support stays in the document.
 
+One flow check (`validation.py`) reads a workflow's content, and the BPMN document for the paths the rows do not hold. It answers the page's check, refuses a submission or activation that has errors, and sets the state an imported workflow arrives in.
+
+```mermaid
+flowchart LR
+    Content["Workflow content\nand diagram rule"] --> Check["Flow check"]
+    Check --> Page["Check workflow"]
+    Check --> Gate["Submit and activate gate"]
+    Check --> Import["Bundle import"]
+```
+
+Read left to right: the three callers share one set of rules, so a page never shows a different answer from the gate. Editing is never refused.
+
 A workflow becomes active directly or, where approval is required, through review. Each move keeps an immutable copy of the whole workflow. Editing an active workflow starts a draft revision while the copy taken at activation is still served.
 
 ```mermaid

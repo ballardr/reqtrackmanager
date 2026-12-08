@@ -19,7 +19,11 @@
     {"name": "message to a pool", "kind": "message", "a": [300, 300, 120, 80], "b": [0, 0, 600, 200], "ends": {"targetPool": true}, "points": [[360, 300], [360, 200]]},
     {"name": "message beside", "kind": "message", "a": [100, 100, 120, 80], "b": [400, 120, 120, 80], "ends": {}, "points": [[220, 140], [400, 160]]},
     {"name": "association across", "kind": "association", "a": [100, 100, 120, 80], "b": [400, 120, 36, 50], "ends": {}, "points": [[220, 140], [400, 145]]},
-    {"name": "association down", "kind": "association", "a": [100, 100, 120, 80], "b": [120, 400, 140, 50], "ends": {}, "points": [[160, 180], [190, 400]]}
+    {"name": "association down", "kind": "association", "a": [100, 100, 120, 80], "b": [120, 400, 140, 50], "ends": {}, "points": [[160, 180], [190, 400]]},
+    {"name": "from a boundary event, lower and ahead", "kind": "sequence", "a": [176, 162, 36, 36], "b": [320, 242, 36, 36], "ends": {"sourceBoundary": true}, "points": [[194, 198], [194, 260], [320, 260]]},
+    {"name": "from a boundary event, lower and behind", "kind": "sequence", "a": [176, 162, 36, 36], "b": [20, 260, 120, 80], "ends": {"sourceBoundary": true}, "points": [[194, 198], [194, 300], [140, 300]]},
+    {"name": "from a boundary event, straight below", "kind": "sequence", "a": [176, 162, 36, 36], "b": [160, 300, 120, 80], "ends": {"sourceBoundary": true}, "points": [[194, 198], [194, 249], [220, 249], [220, 300]]},
+    {"name": "from a boundary event, level", "kind": "sequence", "a": [176, 162, 36, 36], "b": [320, 100, 120, 80], "ends": {"sourceBoundary": true}, "points": [[194, 198], [194, 228], [380, 228], [380, 180]]}
   ],
   "shapes": [
     {"type": "send_task", "width": 120, "height": 80, "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 120 80\" width=\"120\" height=\"80\"><rect x=\"1\" y=\"1\" width=\"118\" height=\"78\" rx=\"10\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"2\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/><rect x=\"6\" y=\"8\" width=\"15\" height=\"10\" fill=\"#64748b\"/><path d=\"M6 8.5l7.5 5.5 7.5-5.5\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.2\"/></svg>"},
@@ -75,5 +79,9 @@
     {"tag": "dataStoreReference", "name": "", "title": "Data store reference"},
     {"tag": "group", "name": "Month end", "title": "Month end"},
     {"tag": "implicitThrowEvent", "name": "", "title": "Implicit throw event"}
+  ],
+  "errorBoundaries": [
+    {"width": 36, "height": 36, "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 36 36\" width=\"36\" height=\"36\"><circle cx=\"18\" cy=\"18\" r=\"17\" fill=\"#ffffff\" stroke=\"#64748b\" stroke-width=\"1.5\"/><circle cx=\"18\" cy=\"18\" r=\"14\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"1.5\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/><path d=\"M9.58 27.07L15.41 9.58L20.59 19.94L26.42 8.93L20.59 26.42L15.41 16.06Z\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"1.2\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/></svg>"},
+    {"width": 30, "height": 40, "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 30 40\" width=\"30\" height=\"40\"><circle cx=\"15\" cy=\"20\" r=\"14\" fill=\"#ffffff\" stroke=\"#64748b\" stroke-width=\"1.5\"/><circle cx=\"15\" cy=\"20\" r=\"11\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"1.5\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/><path d=\"M7.98 27.56L12.84 12.98L17.16 21.62L22.02 12.44L17.16 27.02L12.84 18.38Z\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"1.2\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/></svg>"}
   ]
 }

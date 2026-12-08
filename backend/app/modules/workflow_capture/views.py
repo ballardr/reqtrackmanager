@@ -7,6 +7,7 @@ Responsibilities:
 - `workflow_detail`: the live content, or the version still served while an active workflow is being revised.
 - `step_view`: one step, from the same content.
 - `drawing_view`: one BPMN diagram with its document, from the same content.
+- `flow_check`: the problems of the same content.
 - `version_rows` and `version_detail`: the kept copies.
 
 Design decisions:
@@ -16,12 +17,13 @@ Design decisions:
 - The record's state, code, owner and tags are always the live ones: only content differs between the two views.
 - Lists, search and link labels read the live rows.
 
-Dependencies: `records`, `versions`, `transitions`, `approval`, `bpmn_write`; core `services.principals`.
+Dependencies: `records`, `versions`, `transitions`, `approval`, `validation`, `bpmn_write`; core `services.principals`.
 """
 
 from __future__ import annotations
 
 import uuid
+from dataclasses import asdict
 from typing import Literal
 
 from sqlalchemy import select
@@ -29,8 +31,8 @@ from sqlalchemy.orm import Session, undefer
 
 from app.models.principal import PrincipalType
 from app.models.user import User
-from app.modules.workflow_capture import approval, bpmn_write, records, transitions, versions
-from app.modules.workflow_capture._shared import RecordOwner, may_author
+from app.modules.workflow_capture import approval, bpmn_write, records, transitions, validation, versions
+from app.modules.workflow_capture._shared import RecordOwner, may_author, organization_owner
 from app.modules.workflow_capture.constants import WORKFLOW_MANAGE_PERMISSION
 from app.modules.workflow_capture.enums import DiagramKind
 from app.modules.workflow_capture.errors import RuleError
@@ -38,6 +40,8 @@ from app.modules.workflow_capture.models import Workflow, WorkflowDiagram, Workf
 from app.modules.workflow_capture.schemas import (
     DiagramOut,
     DrawingOut,
+    FlowCheckOut,
+    FlowProblemOut,
     RevisionOut,
     StepOut,
     VersionDetailOut,
@@ -134,7 +138,12 @@ def workflow_detail(
         if showing == "active":
             content = served.content
             diagrams = versions.shape(workflow, served)
-            changes = {key: content[key] for key in ("title", "purpose", "description", "perspective")}
+            changes = {
+                key: content[key] for key in (
+                    "title", "purpose", "description", "perspective", "default_failure_description",
+                    "default_failure_step_id",
+                )
+            }
             changes["derived_from"] = _source_of(db, user, content["derived_from_workflow_id"])
             changes["diagram_count"] = len(diagrams)
             changes["step_count"] = sum(len(d.steps) for d in diagrams)
@@ -146,6 +155,28 @@ def workflow_detail(
         diagrams=records.diagram_outs(db, workflow) if diagrams is None else diagrams,
         approval_required=approval_required, allowed_next_statuses=moves, return_needs_comment=return_needs_comment,
         revision=revision,
+    )
+
+
+def flow_check(
+    db: Session, user: User, owner: RecordOwner, workflow: Workflow, view: View | None = None,
+) -> FlowCheckOut:
+    """The flow check of the content `workflow_detail` shows the same reader, with the diagram rule of the workflow's own
+    owner."""
+    served = _served(db, workflow)
+    if served is not None and _showing(db, user, owner, workflow, served, view) == "active":
+        content = served.content
+    else:
+        content = versions.content_of(db, workflow)
+    holder = owner
+    if not _owns(owner, workflow):
+        assert owner.project is not None
+        holder = organization_owner(db, owner.organization_id)
+    problems = validation.problems_of(db, holder, content)
+    errors = sum(1 for p in problems if p.severity == "error")
+    return FlowCheckOut(
+        error_count=errors, warning_count=len(problems) - errors,
+        problems=[FlowProblemOut(**asdict(p)) for p in problems],
     )
 
 
@@ -210,5 +241,6 @@ def version_detail(db: Session, workflow: Workflow, version_id: uuid.UUID) -> Ve
     return VersionDetailOut(
         **_rows(db, workflow, [version])[0].model_dump(), title=content["title"], purpose=content["purpose"],
         description=content["description"], perspective=content["perspective"],
-        diagrams=versions.shape(workflow, version),
+        default_failure_description=content["default_failure_description"],
+        default_failure_step_id=content["default_failure_step_id"], diagrams=versions.shape(workflow, version),
     )

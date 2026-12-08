@@ -9,6 +9,7 @@
  * Design decisions:
  * - A sequence flow leaves and arrives on the left and right where the target is ahead, above and below where it is in
  *   another row, and runs beneath both shapes where it goes back. A gateway turns at its point.
+ * - A flow from a boundary event leaves downwards and turns into the side of a lower target.
  * - A message flow runs top to bottom, since pools are stacked; at a pool's end it meets the pool in line with the other
  *   end.
  * - Coordinates are whole numbers, rounded half up.
@@ -71,6 +72,7 @@ export function sideTowards(box: Box, towards: Point): Point {
 }
 
 export interface RouteEnds {
+  sourceBoundary?: boolean;
   sourceGateway?: boolean;
   targetGateway?: boolean;
   sourcePool?: boolean;
@@ -99,6 +101,16 @@ export function route(a: Box, b: Box, kind: string, ends: RouteEnds = {}): Point
     if (b.y >= aBottom) return run(aBottom, b.y);
     if (a.y >= bBottom) return run(a.y, bBottom);
     return facingPoints(a, b);
+  }
+  if (ends.sourceBoundary) {
+    if (b.y >= aBottom + GAP) {
+      if (b.x >= ax + GAP) return points([ax, aBottom], [ax, by], [b.x, by]);
+      if (ax - GAP >= b.x + b.width) return points([ax, aBottom], [ax, by], [b.x + b.width, by]);
+      const middle = (aBottom + b.y) / 2;
+      return points([ax, aBottom], [ax, middle], [bx, middle], [bx, b.y]);
+    }
+    const beneath = Math.max(aBottom, bBottom) + UNDER;
+    return points([ax, aBottom], [ax, beneath], [bx, beneath], [bx, bBottom]);
   }
   if (b.x >= aRight + GAP) {
     if (whole(ay) === whole(by)) return points([aRight, ay], [b.x, by]);

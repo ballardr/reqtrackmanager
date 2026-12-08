@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import TypeVar
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
@@ -49,7 +49,7 @@ from app.modules.workflow_capture.constants import (
     WORKFLOW_SUBCOMPONENT_KEY,
 )
 from app.modules.workflow_capture.enums import Perspective, StepType, WorkflowStatus
-from app.modules.workflow_capture.errors import RuleError, StepsInUse
+from app.modules.workflow_capture.errors import RuleError, StepsInUse, WorkflowInvalid
 from app.modules.workflow_capture.models import Workflow, WorkflowStep
 from app.modules.workflow_capture.schemas import (
     CapabilitiesOut,
@@ -57,6 +57,7 @@ from app.modules.workflow_capture.schemas import (
     DiagramOut,
     DiagramUpdate,
     DiscardRevisionRequest,
+    FlowCheckOut,
     FlowCreate,
     FlowOut,
     FlowUpdate,
@@ -116,12 +117,17 @@ def organization_context(
 
 def as_http(call: Callable[[], _T]) -> _T:
     """Runs `call`, answering an `errors.RuleError` with the HTTP status it carries. A refusal because steps have links or
-    comments also names them, so a page can ask what to do with them."""
+    comments also names them, so a page can ask what to do with them, and one because the flow check found errors lists
+    what it found."""
     try:
         return call()
     except StepsInUse as exc:
-        detail = {"code": "steps_in_use", "message": str(exc), "steps": [code for _, code in exc.steps]}
-        raise HTTPException(exc.status_code, detail) from exc
+        in_use = {"code": "steps_in_use", "message": str(exc), "steps": [code for _, code in exc.steps]}
+        raise HTTPException(exc.status_code, in_use) from exc
+    except WorkflowInvalid as exc:
+        found = [asdict(problem) for problem in exc.problems]
+        invalid = {"code": "workflow_invalid", "message": str(exc), "problems": found}
+        raise HTTPException(exc.status_code, invalid) from exc
     except RuleError as exc:
         raise HTTPException(exc.status_code, str(exc)) from exc
 
@@ -233,6 +239,15 @@ def add_record_routes(router: APIRouter, context: Callable[..., Context]) -> Non
         db.commit()
 
     # --- States and versions -----------------------------------------------
+
+    @router.get("/workflows/{workflow_id}/check", response_model=FlowCheckOut)
+    def check_workflow(
+        workflow_id: uuid.UUID, view: views.View | None = None, ctx: Context = Depends(context),
+        db: Session = Depends(get_db),
+    ):
+        """The flow check of a workflow: what would stop it being submitted or activated, and warnings. Changes nothing."""
+        workflow = as_http(lambda: records.read_workflow(db, ctx.owner, workflow_id))
+        return views.flow_check(db, ctx.user, ctx.owner, workflow, view)
 
     @router.post("/workflows/{workflow_id}/transition", response_model=WorkflowDetailOut)
     def transition_workflow(

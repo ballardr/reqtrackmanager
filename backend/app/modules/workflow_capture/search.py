@@ -5,7 +5,7 @@ The `ArtefactSearchProvider`s for the `workflow` and `workflow_step` artefact ty
 code, name, tags and descriptive text.
 
 Design decisions:
-- Opt-in fields: a workflow's purpose and description, a step's description. Comments are matched only when a person asks
+- Opt-in fields: a workflow's purpose, description and default failure mode, a step's description. Comments are matched only when a person asks
   for them. Neither record has a personal-data or Restricted-classified column.
 - A step has no status of its own: it follows its workflow, and a result opens the workflow. A deleted step is not found.
 
@@ -46,6 +46,9 @@ SEARCH_PROVIDERS: dict[str, ArtefactSearchProvider] = {
         fields=(
             SearchField("purpose", "Purpose", Workflow.purpose, markdown=True),
             SearchField("description", "Description", Workflow.description, markdown=True),
+            SearchField(
+                "default_failure", "Default failure mode", Workflow.default_failure_description, markdown=True,
+            ),
         ),
         status_labels=WORKFLOW_STATUS_LABEL,
         organization_owned=True,

@@ -13,6 +13,8 @@ Design decisions:
   by growing a pool and moving what is drawn below it.
 - A step moved to another pool changes process. Its sequence connections become message connections and the reverse,
   keeping their ids so their rows keep matching; where the notation allows neither, the move is refused.
+- A boundary event moves with its activity. A path from one cannot leave its pool, so a move that would make it do so is
+  refused.
 - A pool is removed only when it is the only one, whose content then stays, or when nothing is in it.
 
 Dependencies: `bpmn_xml`.
@@ -86,6 +88,12 @@ def _shift(document: BpmnDocument, moves: dict[str, tuple[float, float]]) -> Non
     """Moves shapes, each by its own distance, with the content of a sub-process. A connection whose ends move together
     moves with them; one with a single end moved is routed again."""
     moves = dict(moves)
+    # A boundary event stays on its activity.
+    for event, host in document.boundary_events():
+        if host in moves:
+            moves[event.get("id")] = moves[host]
+        elif document.bounds(host) is not None:
+            moves.pop(event.get("id"), None)
     inner_edges: set[str] = set()
     for element_id, distance in list(moves.items()):
         for inner in document.inner_ids(element_id):
@@ -446,11 +454,23 @@ def move_node(document: BpmnDocument, element_id: str, container_id: str | None)
     old_pool = document.pool_of(element_id)
     if container.pool is not None and old_pool != container.pool:
         process = _process_of_pool(document, container.pool)
+        hosts = {event.get("id"): host for event, host in document.boundary_events()}
+        attached = document.attached_to(element_id)
+        moving = {element_id, *attached}
         flows = [
             link for link in document.connections()
-            if link.kind in ("sequence", "message") and element_id in (link.source, link.target)
+            if link.kind in ("sequence", "message") and moving & {link.source, link.target}
         ]
         for link in flows:
+            if link.source in hosts and link.kind == "sequence":
+                host_pool, target_pool = (
+                    container.pool if end in moving else document.pool_of(end)
+                    for end in (hosts[link.source], link.target)
+                )
+                if host_pool != target_pool:
+                    path = "failure path" if link.source in document.error_boundaries() else "sequence connection"
+                    raise BpmnError(f"A {path} cannot leave its pool. Remove that connection first.")
+                continue
             other = link.target if link.source == element_id else link.source
             same = other == element_id or document.pool_of(other) == container.pool
             kind = "sequence" if same else "message"
@@ -462,6 +482,13 @@ def move_node(document: BpmnDocument, element_id: str, container_id: str | None)
             if kind != link.kind:
                 changed[link.id] = kind
         document.move_to_process(element, process)
+        for event, host in document.boundary_events():
+            if host == element_id:
+                document.move_to_process(event, process)
+        # A connection from the step back to itself, or from its own boundary event, belongs to the same process.
+        for link in flows:
+            if link.kind == "sequence" and link.id not in changed and {link.source, link.target} <= moving:
+                document.move_link(link.id, process)
         for link_id, kind in changed.items():
             document.change_flow_kind(link_id, kind)
     document.remove_lane_references(element_id)
@@ -477,5 +504,5 @@ def move_node(document: BpmnDocument, element_id: str, container_id: str | None)
             _shift(document, {element_id: (x - start[0], y - start[1])})
     if container.kind == "lane" and step_type not in _UNNAMED_BY_LANES:
         _name_in_lane(document.lane_element(container_id), element_id)
-    document.reroute({element_id})
+    document.reroute({element_id, *document.attached_to(element_id)})
     return changed

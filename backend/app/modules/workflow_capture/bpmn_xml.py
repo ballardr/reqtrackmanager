@@ -7,7 +7,8 @@ Responsibilities:
 - `BpmnDocument.from_text`: parse an untrusted document within size and element limits.
 - `nodes`, `links` and `containers`: the steps, connections, pools and lanes the document draws, which the step, flow and
   lane rows are a projection of.
-- `others` and `connections`: everything else the plane draws, for the drawing.
+- `others`, `connections` and `error_boundaries`: everything else the plane draws, for the drawing.
+- `implicit_paths`: what a process does without a sequence connection, for the flow check.
 - `add_node`, `update_node`, `remove_node`, `add_link`, `update_link`, `remove_link`: the same changes the written outline
   makes, including the shapes and edges that place them (`bpmn_lanes` changes pools and lanes).
 - `link_problem`: which connections BPMN 2.0 notation allows between two kinds of element.
@@ -24,6 +25,8 @@ Design decisions:
 - A pool is a participant and a lane a lane of a process. A flow node is in the deepest lane that names it, else in its
   process's pool; a note or data object, which no lane names, is in the lane its shape sits in.
 - Lanes beside each other are ordered by where they are drawn.
+- A failure path is an error boundary event on an activity with a sequence flow leaving it. `links` reports it as one
+  `failure` connection from the activity, held under the sequence flow's id; `connections` reports what is drawn.
 
 External dependencies: `lxml`, `bpmn_routing`. The browser editor writes the same document with `bpmn-moddle`
 (`frontend/src/modules/workflow_capture/bpmnXml.ts`); `bpmnCases.json` there holds documents both are tested against.
@@ -80,6 +83,8 @@ EVENTS = frozenset({"start_event", "intermediate_event", "end_event"})
 GATEWAYS = frozenset({
     "exclusive_gateway", "parallel_gateway", "inclusive_gateway", "event_based_gateway", "complex_gateway",
 })
+#: The size a boundary event is drawn at, as (width, height).
+BOUNDARY_SIZE = (36, 36)
 #: The kinds of end that are not steps: a pool, and an element this module draws as it is without projecting it.
 POOL_END = "pool"
 OTHER_END = "other"
@@ -174,6 +179,14 @@ def link_problem(kind: str, source_type: str, target_type: str, label: str = "",
             return "A message connection joins activities, events and pools."
         if source_type == "start_event" or target_type == "end_event":
             return "A start event sends no message and an end event receives none."
+        return None
+    if kind == FlowKind.FAILURE.value:
+        if source_type not in ACTIVITIES:
+            return "A failure path starts at a task or sub-process."
+        if target_type in ("annotation", "data_object", "start_event"):
+            return "A failure path cannot lead to a start event, an annotation or a data object."
+        if POOL_END in ends or not same_pool:
+            return "A failure path cannot leave its pool."
         return None
     if kind == FlowKind.ASSOCIATION.value:
         if label:
@@ -398,6 +411,11 @@ class BpmnDocument:
         else:
             self._insert_flow_element(process, element)
 
+    def move_link(self, element_id: str, process: Any) -> None:
+        """Moves a sequence connection into another process."""
+        element = next(e for e, *_ in self._link_elements() if e.get("id") == element_id)
+        self._insert_flow_element(process, element)
+
     def change_flow_kind(self, element_id: str, kind: str) -> None:
         """Makes a sequence connection a message connection or the reverse, keeping its id and label."""
         element, current, source, target = next(f for f in self._link_elements() if f[0].get("id") == element_id)
@@ -605,19 +623,89 @@ class BpmnDocument:
         return found
 
     def links(self) -> list[Link]:
-        """The connections between steps the document draws.
+        """The connections between steps the document draws, a failure path as a `failure` connection from its activity.
 
         Raises:
             BpmnError: As `connections`.
         """
         nodes = self.node_types()
-        return [link for link in self.connections() if link.source in nodes and link.target in nodes]
+        boundaries = self.error_boundaries()
+        found = []
+        for link in self.connections():
+            if link.target not in nodes:
+                continue
+            if link.source in nodes:
+                found.append(link)
+            elif link.kind == FlowKind.SEQUENCE.value and link.source in boundaries:
+                found.append(Link(link.id, FlowKind.FAILURE.value, boundaries[link.source], link.target, link.label))
+        return found
+
+    def _direct(self) -> dict[str, Any]:
+        """`{element id: element}` of everything directly in a process or collaboration."""
+        return {
+            child.get("id"): child for container in self._containers() for child in container
+            if child.get("id") and _local(child) is not None
+        }
+
+    def boundary_events(self) -> list[tuple[Any, str]]:
+        """`(element, id of the element it is attached to)` of every boundary event."""
+        return [
+            (element, element.get("attachedToRef") or "") for element in self._direct().values()
+            if _local(element) == "boundaryEvent"
+        ]
+
+    def attached_to(self, element_id: str) -> list[str]:
+        """The ids of the boundary events on an element."""
+        return [event.get("id") for event, host in self.boundary_events() if host == element_id]
+
+    def error_boundaries(self) -> dict[str, str]:
+        """`{boundary event id: activity id}` of the error boundary events on activities."""
+        types = self.node_types()
+        return {
+            event.get("id"): host for event, host in self.boundary_events()
+            if types.get(host) in ACTIVITIES and event.find(_q("errorEventDefinition")) is not None
+        }
+
+    def implicit_paths(self) -> tuple[list[tuple[str, str]], set[str], set[str]]:
+        """What the notation does without a sequence connection, by step element id.
+
+        Returns:
+            `(from, to)` pairs that are followed: the route of a boundary event that is not an error one, from its
+            activity, and a link event's throw and catch. The throw events that therefore leave without a connection. And
+            the activities that need no connection at all: an event sub-process, which its own event starts, and a
+            compensation activity.
+        """
+        types = self.node_types()
+        errors = self.error_boundaries()
+        hosts = {event.get("id"): host for event, host in self.boundary_events()}
+        pairs = [
+            (hosts[link.source], link.target) for link in self.connections()
+            if link.kind == FlowKind.SEQUENCE.value and link.source in hosts and link.source not in errors
+            and hosts[link.source] in types and link.target in types
+        ]
+        throws: list[tuple[str, str]] = []
+        catches: dict[str, list[str]] = {}
+        alone: set[str] = set()
+        for element, step_type in self._node_elements():
+            element_id = element.get("id")
+            if step_type in ACTIVITIES and "true" in (element.get("triggeredByEvent"), element.get("isForCompensation")):
+                alone.add(element_id)
+            definition = element.find(_q("linkEventDefinition"))
+            if definition is None:
+                continue
+            name = definition.get("name") or ""
+            if _local(element) == "intermediateThrowEvent":
+                throws.append((element_id, name))
+            elif _local(element) == "intermediateCatchEvent":
+                catches.setdefault(name, []).append(element_id)
+        pairs += [(throw, catch) for throw, name in throws for catch in catches.get(name, [])]
+        return pairs, {throw for throw, name in throws if name in catches}, alone
 
     def pool_of(self, element_id: str) -> str | None:
         """The pool an end is in: itself for a pool, else its process's, or the process id where no pool shows it."""
         if any(p.get("id") == element_id for p in self.participants()):
             return element_id
-        element = next((e for e, _ in self._node_elements() if e.get("id") == element_id), None)
+        element = self._direct().get(element_id)
         if element is None:
             return None
         parent = element.getparent()
@@ -639,6 +727,8 @@ class BpmnDocument:
 
     def problem(self, kind: str, source: str, target: str, label: str = "") -> str | None:
         """Why the notation does not allow this connection between two elements of the document, or `None`."""
+        if kind == FlowKind.FAILURE.value and source == target:
+            return "A failure path leads to another step."
         return link_problem(
             kind, self.end_type(source), self.end_type(target), label, same_pool=self.same_pool(source, target),
         )
@@ -653,12 +743,10 @@ class BpmnDocument:
         return found
 
     def others(self) -> list[Other]:
-        """The shapes of the plane that are no step, pool or lane: a boundary event, a data store, a group."""
-        drawn = set(self.node_types()) | {c.id for c in self.containers()}
-        direct = {
-            child.get("id"): child for container in self._containers() for child in container
-            if child.get("id") and _local(child) is not None
-        }
+        """The shapes of the plane that are no step, pool, lane or error boundary event: a timer boundary event, a data
+        store, a group."""
+        drawn = set(self.node_types()) | {c.id for c in self.containers()} | set(self.error_boundaries())
+        direct = self._direct()
         found = []
         for shape in self._plane():
             element_id = shape.get("bpmnElement")
@@ -721,10 +809,12 @@ class BpmnDocument:
     def route_of(self, kind: str, source: str, target: str) -> list[tuple[int, int]]:
         """The path a connection between two drawn elements takes."""
         a, b = self.bounds(source) or (0, 0, 0, 0), self.bounds(target) or (0, 0, 0, 0)
+        element = self._direct().get(source)
         return route(
             a, b, kind, source_gateway=self.end_type(source) in GATEWAYS,
             target_gateway=self.end_type(target) in GATEWAYS, source_pool=self.end_type(source) == POOL_END,
             target_pool=self.end_type(target) == POOL_END,
+            source_boundary=element is not None and _local(element) == "boundaryEvent",
         )
 
     def reroute(self, element_ids: set[str]) -> None:
@@ -858,6 +948,8 @@ class BpmnDocument:
                 )
                 if problem is not None:
                     raise BpmnError(f"{problem} Remove that connection first.")
+        if new not in ACTIVITIES and self.attached_to(element_id):
+            raise BpmnError("A boundary event is attached to this step, so it stays a task or sub-process.")
         if any(TYPE_BY_TAG.get(_local(child) or "") for child in element):
             raise BpmnError("This sub-process has steps inside it, so its type cannot change.")
         name = self._name_of(element, old)
@@ -884,8 +976,9 @@ class BpmnDocument:
         found = next((e for e, _ in self._node_elements() if e.get("id") == element_id), None)
         if found is None:
             return
+        gone = {element_id, *self.attached_to(element_id)}
         for element, _, source, target in list(self._link_elements()):
-            if element_id in (source, target):
+            if source in gone or target in gone:
                 self.remove_link(element.get("id"))
         # A boundary event cannot stay without the activity it is attached to.
         for container in self._containers():
@@ -925,6 +1018,8 @@ class BpmnDocument:
         if len(self.links()) >= MAX_LINKS:
             raise BpmnError(f"A diagram holds at most {MAX_LINKS} connections.")
         source_element, target_element = self._element(source)[0], self._element(target)[0]
+        if kind == FlowKind.FAILURE.value:
+            return self._add_failure_path(source_element, target_element, label)
         if kind == FlowKind.SEQUENCE.value:
             element_id = _new_id("Flow")
             element = etree.Element(_q("sequenceFlow"), id=element_id, sourceRef=source, targetRef=target)
@@ -946,6 +1041,29 @@ class BpmnDocument:
             process = source_element.getparent()
             etree.SubElement(process, _q("association"), id=element_id, sourceRef=source, targetRef=target)
         self.set_waypoints(element_id, self.route_of(kind, source, target))
+        return element_id
+
+    def _add_failure_path(self, activity: Any, target: Any, label: str) -> str:
+        """An error boundary event on the foot of the activity, with a sequence flow to the target. Returns the flow's
+        id."""
+        element_id, boundary_id = _new_id("Flow"), _new_id("BoundaryEvent")
+        count = len(self.attached_to(activity.get("id")))
+        boundary = etree.Element(_q("boundaryEvent"), id=boundary_id, attachedToRef=activity.get("id"))
+        etree.SubElement(boundary, _q("errorEventDefinition"), id=_new_id("ErrorEventDefinition"))
+        process = activity.getparent()
+        self._insert_flow_element(process, boundary)
+        flow = etree.Element(_q("sequenceFlow"), id=element_id, sourceRef=boundary_id, targetRef=target.get("id"))
+        if label:
+            flow.set("name", label)
+        self._insert_flow_element(process, flow)
+        _add_reference(boundary, "outgoing", element_id)
+        _add_reference(target, "incoming", element_id)
+        host = self.bounds(activity.get("id")) or (*_ORIGIN, *SIZES["task"])
+        width, height = BOUNDARY_SIZE
+        # Events on one activity sit side by side from its right.
+        x = host[0] + host[2] - width - 8 - (width + 4) * (count % 3)
+        self._add_shape(boundary_id, (x, host[1] + host[3] - height / 2, width, height))
+        self.set_waypoints(element_id, self.route_of(FlowKind.SEQUENCE.value, boundary_id, target.get("id")))
         return element_id
 
     def _add_data_association(self, source: Any, source_type: str, target: Any) -> str:
@@ -999,17 +1117,25 @@ class BpmnDocument:
         if found is None:
             return
         parent = found.getparent()
+        boundary_id = found.get("sourceRef") if _local(found) == "sequenceFlow" else None
+        boundary_id = boundary_id if boundary_id in self.error_boundaries() else None
         if _local(found) == "dataInputAssociation":
             placeholder = (found.findtext(_q("targetRef")) or "").strip()
             for child in list(parent):
                 if _local(child) == "property" and child.get("id") == placeholder:
                     parent.remove(child)
         parent.remove(found)
-        for element, _ in self._node_elements():
+        for element in self._direct().values():
             for child in list(element):
                 if _local(child) in ("incoming", "outgoing") and (child.text or "").strip() == element_id:
                     element.remove(child)
         self.remove_di(element_id)
+        # An error boundary event exists for its failure path, so it goes with the last one.
+        if boundary_id is not None and not any(source == boundary_id for _, _, source, _ in self._link_elements()):
+            event = self._direct()[boundary_id]
+            self.remove_lane_references(boundary_id)
+            self.remove_di(boundary_id)
+            event.getparent().remove(event)
 
 
 def _insert_after(parent: Any, element: Any, earlier: tuple[str, ...]) -> None:

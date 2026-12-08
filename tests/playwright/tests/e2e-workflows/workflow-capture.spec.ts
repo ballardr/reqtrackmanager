@@ -15,6 +15,8 @@ import {
  * what becomes of the step; a save over a newer version offers a reload.
  * A BPMN file with pools is imported and downloaded as BPMN, SVG and PNG; a pool and lanes are added, resized and saved; a
  * written outline is converted to BPMN with its codes kept.
+ * The flow check names what stops an activation, which succeeds once a default failure mode is recorded; a project's
+ * diagram rule marks an active workflow it refuses.
  * Each test builds its own organisation through the API and deletes it afterwards, so it runs alone, repeated or in any
  * order.
  */
@@ -58,6 +60,8 @@ async function buildWorld(request: APIRequestContext): Promise<World> {
   const base = `/projects/${project.id}/modules/workflow_capture`;
   const workflow = await post<{ id: string }>(request, headers, `${base}/workflows`, {
     title: "Inspect a turbine", purpose: "Record the condition of the blades.",
+    // Lets the tests of other behaviour activate the workflow, whose outline holds activities.
+    default_failure_description: "Stop the inspection and tell the site lead.",
   });
   const diagram = await post<{ id: string }>(request, headers, `${base}/workflows/${workflow.id}/diagrams`, { name: "Outline" });
   const steps = `${base}/workflows/${workflow.id}/diagrams/${diagram.id}/steps`;
@@ -334,10 +338,10 @@ test.describe("Workflow Capture", () => {
   test("requires approval where a project chooses it, from submission to approval", async ({ page, request }) => {
     const world = await buildWorld(request);
     await loginAs(page, world.email);
-    await page.goto(`/orgs/${world.organizationId}/admin/workflow-capture-approval`);
+    await page.goto(`/orgs/${world.organizationId}/admin/workflow-capture-settings`);
     await expect(page.getByRole("checkbox", { name: "Require approval" })).not.toBeChecked();
 
-    await page.goto(`/projects/${world.projectId}/admin/workflow-capture-approval`);
+    await page.goto(`/projects/${world.projectId}/admin/workflow-capture-settings`);
     await page.getByRole("combobox", { name: "Approval of workflows" }).selectOption("required");
     await expect(page.getByTestId("workflow-approval-effective")).toContainText("Approval required, from this project");
 
@@ -632,6 +636,71 @@ test.describe("Workflow Capture", () => {
     await page.getByRole("region", { name: "Outline" }).getByRole("link", { name: "Open diagram" }).click();
     await expect(page.locator(".react-flow__node")).toHaveCount(2);
     await expect(page.locator(".react-flow__node").filter({ hasText: "Fly the pattern" })).toBeVisible();
+  });
+
+  test("stops an activation until the flow check passes", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await loginAs(page, world.email);
+    const headers = await apiHeaders(request, world.email);
+    const base = `/projects/${world.projectId}/modules/workflow_capture`;
+    const detail = await (await request.get(`${API}${base}/workflows/${world.workflowId}`, { headers })).json();
+    const cleared = await request.put(`${API}${base}/workflows/${world.workflowId}`, {
+      headers, data: { row_version: detail.row_version, default_failure_description: "" },
+    });
+    expect(cleared.ok(), `PUT workflow: ${cleared.status()}`).toBeTruthy();
+    await page.goto(`${base}/${world.workflowId}`);
+
+    const check = page.getByRole("region", { name: "Flow check" });
+    await check.getByRole("button", { name: "Check workflow" }).click();
+    const problems = check.getByRole("list", { name: "Problems found" });
+    await expect(problems.getByRole("listitem")).toHaveCount(2);
+    await problems.getByRole("button", { name: /^Open (\S+-)?STP-002$/ }).click();
+    const panel = page.getByRole("dialog", { name: named("Step", "STP-002") });
+    await expect(panel.getByRole("heading", { name: "Fly the pattern" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+
+    const activate = async () => {
+      await page.getByRole("button", { name: "Workflow actions" }).click();
+      await page.getByRole("menuitem", { name: "Promote to Active" }).click();
+      await page.getByRole("dialog", { name: "Activate this workflow?" }).getByRole("button", { name: "Activate" }).click();
+    };
+    await activate();
+    await expect(problems).toContainText("has no failure path");
+    await expect(page.getByRole("list", { name: /Lifecycle/ }).locator('[aria-current="step"]')).toContainText("Draft");
+
+    await page.locator(".record-header").getByRole("button", { name: /^Edit/ }).click();
+    const form = page.getByRole("dialog", { name: named("Edit", "WFL-001") });
+    await form.getByRole("textbox", { name: "Default failure mode" }).fill("Stop and tell the site lead.");
+    await form.getByRole("combobox", { name: "Failure handled by" }).selectOption(world.stepId);
+    await form.getByRole("button", { name: "Save" }).click();
+    await expect(form).toBeHidden();
+    await expect(page.getByText("Failure handled by", { exact: true })).toBeVisible();
+
+    await check.getByRole("button", { name: "Check workflow" }).click();
+    await expect(check.getByText("No problems found.")).toBeVisible();
+    await activate();
+    await expect(page.getByText("Workflow activated.")).toBeVisible();
+  });
+
+  test("marks an active workflow that the project's diagram rule refuses", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await loginAs(page, world.email);
+    const headers = await apiHeaders(request, world.email);
+    const base = `/projects/${world.projectId}/modules/workflow_capture`;
+    const empty = await post<{ id: string }>(request, headers, `${base}/workflows`, { title: "Nothing drawn", activate: true });
+    await page.goto(`${base}/${empty.id}`);
+    await expect(page.locator(".record-header h1")).toContainText("Nothing drawn");
+    await expect(page.getByRole("region", { name: "Flow check" })).toContainText("0 errors, 1 warning.");
+    await expect(page.getByText("No longer valid")).toBeHidden();
+
+    await page.goto(`/projects/${world.projectId}/admin/workflow-capture-settings`);
+    await page.getByRole("combobox", { name: "Diagrams needed to activate" }).selectOption("diagram_required");
+    await expect(page.getByTestId("workflow-content-effective")).toContainText("A diagram with steps required, from this project");
+
+    await page.goto(`${base}/${empty.id}`);
+    await expect(page.locator(".record-header").getByText("No longer valid")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Flow check" })).toContainText("The workflow has no diagram.");
   });
 
   test("lists the organisation's own workflows on Org Resources and opens one", async ({ page, request }) => {

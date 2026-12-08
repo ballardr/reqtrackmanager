@@ -23131,3 +23131,42 @@ Both stories fail without their fix. The three affected spec files' failing test
 - *Errors a story provokes on purpose* (a colliding section, a broken remote, the harness's own rejection events) are captured by that story and asserted where they are its subject; any other error still prints.
 
 **Verification.** The full backend suite gave 11,558 passed and 23 skipped. `mypy`, `ruff` and the repository check scripts report nothing. Frontend: type-check, lint, production build and 6,430 Storybook and unit tests pass, with no warnings printed. Browser: the 19 Workflow Capture tests pass, and again when each is repeated three times. The other browser specifications and the pipeline jobs run in the local CI phase.
+
+## Module 16 (Workflow Capture) Phase 7: flow validation (2026-12-08)
+
+**Built.** A **Flow check** card on the workflow's page lists errors and warnings, each with a way to the step it concerns. Submitting for review and activating (Save and activate included) are refused while there is an error; editing is never refused. A workflow records a default failure mode and optionally the step that handles it. A failure connection is written in the outline, and drawn on a BPMN diagram as an error boundary event with a sequence flow leaving it. Organisation and project administration set which diagrams a workflow needs before activation (**Workflow Settings**). The default failure columns and `workflow_settings` are in the unreleased migration 0220, so a local database already at 0220 is reset.
+
+**Answers to questions (Decided by: User).**
+
+- A written diagram with no sequence connection is read in the order of its outline; it needs no start, end or connections, and its activities still need failure paths.
+- Discarding a revision is not a route into Active: the served version never changed state. It is not checked.
+- An import arrives as a draft.
+- Whether empty content blocks activation is configurable per project.
+
+**Design decisions (Decided by: Agent).**
+
+- **Import.** Only an imported workflow that fails the check is changed: it arrives as Draft with a warning (from In review as well), and a served version that fails is not served. A passing workflow keeps its state, subject to the existing approval rules. A failure connection or handler the rules forbid is dropped with a warning. *To confirm with the user, since the answer above can also be read as every import arriving as Draft.*
+- **Diagram rule.** Three values: not required (default), no empty diagrams, a diagram with steps required. The organisation sets the default and may lock it; a project may choose its own; a nested project follows its parent; an organisation workflow uses the organisation's. *To confirm with the user.*
+- **Settings storage.** The approval and diagram settings are rows of one key and value table, `workflow_settings`, so a further setting needs no table or column. Both travel in the project and organisation bundles and the diagram rule in configuration exports.
+- **Failure connections.** From an activity only, to a step in the same pool that is not itself, a start event, an annotation or a data object.
+- **Paths the rows do not hold.** A timer or message boundary event, link events, event sub-processes and compensation activities are read from the BPMN document, so that they are not reported as unreachable or unfinished.
+- **Handler.** A step of the workflow that is not a start event, annotation or data object, set only with a description, cleared when the step or its diagram is deleted. It counts as reached.
+- **Order of refusal.** The gate follows the permission and approval checks, so a person who may not make a move is told that and not the content's problems.
+- **No longer valid.** Computed when an active workflow is shown; nothing is stored, so it cannot go stale. A draft is checked on request or when a move is refused.
+- **Forms.** The create form takes the default failure description and no handler, since a new workflow has no steps. A refused Save and activate lists the errors in the form's message.
+- **Record tables.** Default failure mode and the handler's step code export and import; a row that creates a workflow cannot name a handler.
+- **Deferred with their data.** The call activity rules arrive with calling (Phase 9) and the blueprint column rule with the blueprint grid (Phase 8).
+- Time: no new time field. Users and groups: no new person reference. Nested projects: the diagram rule follows the parent project as the approval setting does.
+
+**Security review (identify, verify, remediate; authorisation, approval gate, audit, bundle import, tenant isolation).**
+
+- *Identify:* the gate being avoided through another route (Save and activate, import, a served version); a person without the right learning about content from a refusal; a check reading another owner's workflow; a handler or failure connection pointing outside the workflow; free text or the diagram document reaching logs or audit events; an unauthorised or locked setting change.
+- *Verify:* `app/modules/workflow_capture/tests/test_workflow_capture_validation.py` covers submission, activation, Save and activate and import; permission before content; the handler and connection rules, including from a bundle; the settings' inheritance, lock, permissions and audit; and that a problem message names a step and never repeats a description. The check endpoint uses the workflow's read permission and owner scoping. Audit detail holds ids and setting values only.
+- *Remediate:* none outstanding. No new permission, secret or personal-data field. No SOC 2 policy changes.
+
+**Documentation website.** The lifecycle page names the setting's new place and the check; the module's own pages are Phase 13.
+
+**Found during the phase and fixed.** On a BPMN diagram, deleting an activity left the flows of its boundary events dangling; moving an activity to another pool left its boundary events behind and turned their flows into message flows; changing an activity to another type could leave a boundary event on it; a connection of a step to itself stayed in the old process when the step changed pool; and the editor allowed a connection into a boundary event. Deleting a diagram cleared a default failure handler without advancing the workflow's version.
+
+**Verification.** The full backend suite gave 11,593 passed, 23 skipped and one failure: activating a workflow ran one statement over its write ceiling, because the approval and diagram settings were read separately. They are now read in one statement, and the workflow tests, write ceilings and scaling shapes were run again and passed. `mypy`, `ruff` and the repository check scripts report nothing. Frontend: type-check, lint, production build and 6,442 Storybook and unit tests pass. Browser: the 21 Workflow Capture tests pass, each repeated three times, against a temporary database. The other browser specifications and the pipeline jobs run in the local CI phase.
+

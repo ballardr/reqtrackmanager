@@ -25,7 +25,7 @@
 import type { GraphCanvasEdge, GraphCanvasNode, GraphMarkerText } from "../../components/GraphCanvas";
 import { SIDE_POINTS } from "../../components/graphAttachPoints";
 import {
-  ACTIVITY_TYPES, nodeTitle, otherTitle, poolOf, type BpmnContainer, type BpmnModel, type BpmnNode, type BpmnOther,
+  ACTIVITY_TYPES, endTitle, nodeTitle, otherTitle, poolOf, type BpmnContainer, type BpmnModel, type BpmnNode, type BpmnOther,
   type BpmnStepType,
 } from "./bpmnModel";
 import { minimumSize } from "./bpmnPools";
@@ -140,6 +140,39 @@ export function shapeSvg(type: BpmnStepType, width: number, height: number): str
   return svgOf(w, h, shapeBody(type, w, h));
 }
 
+/** @returns The SVG of an error boundary event: a filled double circle with the outline of a flash. */
+export function errorBoundarySvg(width: number, height: number): string {
+  const w = Math.max(10, width);
+  const h = Math.max(10, height);
+  const cx = w / 2;
+  const cy = h / 2;
+  const radius = Math.min(w, h) / 2;
+  const d = Math.min(w, h) * 0.18;
+  const corners = [[-1.3, 1.4], [-0.4, -1.3], [0.4, 0.3], [1.3, -1.4], [0.4, 1.3], [-0.4, -0.3]];
+  const flash = corners.map(([x, y]) => `${n(cx + d * x)} ${n(cy + d * y)}`).join("L");
+  return svgOf(w, h, (
+    `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(radius - 1)}" fill="#ffffff" stroke="${INK}" stroke-width="1.5"/>`
+    + `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(radius - 4)}" ${stroke(1.5)}/><path d="M${flash}Z" ${stroke(1.2)}/>`
+  ));
+}
+
+/** An error boundary event as a node: it starts further failure paths and stays on its activity. */
+function boundaryNode(model: BpmnModel, other: BpmnOther): GraphCanvasNode {
+  return {
+    id: other.id,
+    label: `Error boundary event: ${endTitle(model, other.id)}`,
+    x: other.x,
+    y: other.y,
+    width: other.width,
+    height: other.height,
+    marker: true,
+    symbolSvg: errorBoundarySvg(other.width, other.height),
+    markerText: other.name ? { lines: wrapLabel(other.name, Math.floor(BELOW_WIDTH / CHAR_WIDTH), 1), onFill: false } : undefined,
+    movable: false,
+    parentId: other.container ?? undefined,
+  };
+}
+
 /** The grey dashed box of an element that is not a step. */
 function otherSvg(width: number, height: number): string {
   const w = Math.max(10, width);
@@ -240,7 +273,7 @@ export function canvasNodes(model: BpmnModel): GraphCanvasNode[] {
   return [
     ...model.containers.map((c) => containerNode(model, c)),
     ...model.nodes.map((node) => elementNode(model, node)),
-    ...model.others.map(otherNode),
+    ...model.others.map((other) => (other.error ? boundaryNode(model, other) : otherNode(other))),
   ];
 }
 

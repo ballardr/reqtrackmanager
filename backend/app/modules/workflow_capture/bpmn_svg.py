@@ -4,7 +4,8 @@ Module: modules.workflow_capture.bpmn_svg
 A BPMN document drawn as one SVG document, for downloads and reports, so a file shows what the editor shows.
 
 Responsibilities: `render_drawing` draws pools and lanes, connections along their waypoints with their end marks, each
-step's shape and label, and every other shape of the plane as a grey dashed box.
+step's shape and label, every other shape of the plane as a grey dashed box, and the error boundary events of failure
+paths over their activities.
 
 Design decisions:
 - Everything from the document is text: names and labels are XML-escaped and stripped of the characters XML cannot carry,
@@ -163,6 +164,18 @@ def _other(canvas: _Canvas, title: str, box: Box) -> None:
     canvas.parts.append(_lines(lines, x + w / 2, y + (h - len(lines) * shapes.LINE_HEIGHT) / 2, "middle"))
 
 
+def _error_boundary(canvas: _Canvas, name: str, box: Box) -> None:
+    x, y, w, h = box
+    canvas.cover(x, y, w, h)
+    canvas.parts.append(f'<g transform="translate({n(x)} {n(y)})">{shapes.error_boundary_body(w, h)}</g>')
+    lines, block = shapes.label_of("intermediate_event", name, w, h)
+    if block is None:
+        return
+    left, top = x + block.x, y + block.y
+    canvas.cover(left, top, block.width, block.height)
+    canvas.parts.append(_lines(lines, left + block.width / 2, top, "middle"))
+
+
 def render_drawing(document: BpmnDocument) -> str:
     """The document as SVG text.
 
@@ -196,6 +209,15 @@ def render_drawing(document: BpmnDocument) -> str:
         boxes[found.id] = box
         others.append((shapes.other_title(found.tag, found.name), box))
 
+    boundaries = []
+    errors = document.error_boundaries()
+    for event, _ in document.boundary_events():
+        event_id = event.get("id")
+        box = document.bounds(event_id)
+        if event_id in errors and box is not None:
+            boxes[event_id] = box
+            boundaries.append((" ".join((event.get("name") or "").split()), box))
+
     types = document.node_types()
     for link in document.connections():
         if link.source not in boxes or link.target not in boxes:
@@ -211,4 +233,6 @@ def render_drawing(document: BpmnDocument) -> str:
         _step(canvas, step_type, name, box)
     for title, box in others:
         _other(canvas, title, box)
+    for name, box in boundaries:
+        _error_boundary(canvas, name, box)
     return canvas.document()

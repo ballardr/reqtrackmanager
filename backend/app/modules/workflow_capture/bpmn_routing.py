@@ -9,6 +9,7 @@ Responsibilities:
 Design decisions:
 - A sequence flow leaves and arrives on the left and right where the target is ahead, above and below where it is in
   another row, and runs beneath both shapes where it goes back. A gateway turns at its point.
+- A flow from a boundary event leaves from the event's foot, so it does not cross the activity the event sits on.
 - A message flow runs top to bottom, since pools are stacked; at a pool's end it meets the pool in line with the other end.
 - Coordinates are whole numbers, rounded half up as the browser rounds them.
 - No obstacle avoidance: a person adjusts a path that crosses a shape.
@@ -57,7 +58,7 @@ def facing_points(a: Box, b: Box) -> list[Point]:
 
 def route(
     a: Box, b: Box, kind: str, *, source_gateway: bool = False, target_gateway: bool = False,
-    source_pool: bool = False, target_pool: bool = False,
+    source_pool: bool = False, target_pool: bool = False, source_boundary: bool = False,
 ) -> list[Point]:
     """The waypoints of a connection from the shape `a` to the shape `b`, each `(x, y, width, height)`."""
     if kind == "association":
@@ -78,6 +79,16 @@ def route(
             return _points((x1, a[1]), (x1, middle), (x2, middle), (x2, b_bottom)) if whole(x1) != whole(x2) else _points(
                 (x1, a[1]), (x2, b_bottom))
         return facing_points(a, b)
+    if source_boundary:
+        if b[1] >= a_bottom + _GAP:
+            if b[0] >= ax + _GAP:
+                return _points((ax, a_bottom), (ax, by), (b[0], by))
+            if ax - _GAP >= b[0] + b[2]:
+                return _points((ax, a_bottom), (ax, by), (b[0] + b[2], by))
+            middle = (a_bottom + b[1]) / 2
+            return _points((ax, a_bottom), (ax, middle), (bx, middle), (bx, b[1]))
+        under = max(a_bottom, b_bottom) + _UNDER
+        return _points((ax, a_bottom), (ax, under), (bx, under), (bx, b_bottom))
     if b[0] >= a_right + _GAP:
         if whole(ay) == whole(by):
             return _points((a_right, ay), (b[0], by))

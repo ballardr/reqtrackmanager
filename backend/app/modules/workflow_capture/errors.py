@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
+from typing import Any
 
 
 class RuleError(Exception):
@@ -29,6 +30,20 @@ class VersionConflict(RuleError):
 
     def __init__(self) -> None:
         super().__init__("This record was changed by someone else. Reload it and apply your change again.", 409)
+
+
+class WorkflowInvalid(RuleError):
+    """The workflow's content has errors, so it cannot be submitted or activated.
+
+    Attributes:
+        problems: Everything the flow check found (`validation.Problem`).
+    """
+
+    def __init__(self, problems: Sequence[Any]) -> None:
+        errors = sum(1 for problem in problems if problem.severity == "error")
+        noun = "error" if errors == 1 else "errors"
+        super().__init__(f"The flow check found {errors} {noun}. Check the workflow and correct them first.", 409)
+        self.problems = list(problems)
 
 
 class StepsInUse(RuleError):

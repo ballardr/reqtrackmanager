@@ -300,6 +300,7 @@ def _store(
     transitions.reopen_for_change(db, owner, actor, workflow)
     lanes = bpmn_write.project_lanes(db, diagram, reading.document, rows, [])
     on_drawing = _apply_steps(db, owner, actor, diagram, steps, plan, lanes, lane_of)
+    records.forget_handler(workflow, [step.id for step in plan.remove])
     delete, change, add = _flow_changes(flows, reading.links, on_drawing)
     for flow in delete:
         db.delete(flow)

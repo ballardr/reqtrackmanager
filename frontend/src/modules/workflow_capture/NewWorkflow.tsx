@@ -22,6 +22,7 @@ import { useLinkedRecordSave } from "../../hooks/useLinkedRecordSave";
 import type { LinkedRecordCreatorProps } from "../types";
 import { useWorkflowCode } from "./useWorkflowCode";
 import { workflowApi, type WorkflowApi, type WorkflowScope } from "./api";
+import { withProblems } from "./flowProblems";
 import type { Capabilities, WorkflowValues } from "./types";
 import { WorkflowFormModal } from "./WorkflowFormModal";
 
@@ -59,7 +60,7 @@ export function NewWorkflowButton({
   async function create(values: WorkflowValues, quickLinks: CollectedLink[], tags: string[], activate: boolean) {
     setError(null);
     try {
-      const created = await client.create(scope, values, activate);
+      const created = await client.create(scope, values, activate).catch(withProblems);
       setOpen(false);
       if (scope.kind === "project") {
         announceCreated("Workflow", created);
@@ -101,7 +102,9 @@ export function CreateWorkflowDialog({
     <WorkflowFormModal
       client={client} scope={scope} error={error} onCancel={onCancel}
       canActivate={capabilities ? !capabilities.approval_required : false}
-      onSave={(values, quickLinks, tags, activate) => save(() => client.create(scope, values, activate), quickLinks, tags)}
+      onSave={(values, quickLinks, tags, activate) => save(
+        () => client.create(scope, values, activate).catch(withProblems), quickLinks, tags,
+      )}
     />
   );
 }

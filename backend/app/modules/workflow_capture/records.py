@@ -19,14 +19,17 @@ Design decisions:
 - A workflow is deleted only while it is a draft with no version being served.
 - A change to a workflow's content first calls `transitions.reopen_for_change`; its accountable owner, tags, links,
   comments and attachments are not content. Locks are taken in the order workflow, diagram, step.
+- A failure path starts at an activity and leads to another step. A step with one keeps a type that may have it.
+- A workflow's default failure mode may name one of its steps as the handler, which needs the description too.
 - A workflow may be derived from one in the same owner, in an ancestor or descendant project the caller can open, or (for
   a project's workflow) from the organisation's; the organisation's own only from the organisation's. A source the
   caller cannot open is shown as a locked reference.
 - Events on a workflow's diagrams, lanes and flows are logged against the workflow, so its history shows them.
 - A change to the steps or flows of a BPMN diagram is made to its document in the same transaction (`bpmn_write`).
 
-Dependencies: `_shared`, `bpmn_write`, `transitions`, `errors`, core `services.sequences`, `principals`, `relationships`, `tags`, `placements`,
-`record_comments`, `external_references`, `files`, `project_hierarchy`, `link_nesting`, `audit`.
+Dependencies: `_shared`, `bpmn_write`, `bpmn_xml` (connection rules), `transitions`, `errors`, core `services.sequences`,
+`principals`, `relationships`, `tags`, `placements`, `record_comments`, `external_references`, `files`,
+`project_hierarchy`, `link_nesting`, `audit`.
 """
 
 from __future__ import annotations
@@ -46,6 +49,7 @@ from app.models.user import User
 from app.modules.registry import is_module_subcomponent_enabled
 from app.modules.workflow_capture import bpmn_write, transitions
 from app.modules.workflow_capture._shared import RecordOwner, organization_workflows_enabled, visible_to
+from app.modules.workflow_capture.bpmn_xml import link_problem
 from app.modules.workflow_capture.constants import (
     STEP_ARTEFACT_TYPE,
     STEP_CODE_PREFIX,
@@ -54,7 +58,7 @@ from app.modules.workflow_capture.constants import (
     WORKFLOW_CODE_PREFIX,
     WORKFLOW_SUBCOMPONENT_KEY,
 )
-from app.modules.workflow_capture.enums import WorkflowStatus
+from app.modules.workflow_capture.enums import FlowKind, StepType, WorkflowStatus
 from app.modules.workflow_capture.errors import RuleError, StepsInUse, VersionConflict
 from app.modules.workflow_capture.models import (
     Workflow,
@@ -100,6 +104,8 @@ SOURCE_REFUSED = "The source workflow does not exist or cannot be used here."
 #: The longest chain of "derived from" followed when looking for a cycle.
 _MAX_DERIVATION_DEPTH = 100
 
+#: The step types a failure cannot be handled by.
+_NOT_HANDLERS = frozenset({StepType.START_EVENT.value, StepType.ANNOTATION.value, StepType.DATA_OBJECT.value})
 #: The fields of a workflow that say who answers for it, not what it says.
 _OWNER_FIELDS = ("owner_type", "owner_id")
 
@@ -341,6 +347,66 @@ def _check_source(
     raise RuleError("The chain of source workflows is too long.", 400)
 
 
+# --- Failure handling ------------------------------------------------------
+
+
+def failure_flow_problem(source: WorkflowStep, target: WorkflowStep) -> str | None:
+    """Why a failure path cannot run from `source` to `target`, or `None` when it can."""
+    if source.id == target.id:
+        return "A failure path leads to another step."
+    return link_problem(FlowKind.FAILURE.value, source.step_type, target.step_type)
+
+
+def can_handle_failure(step_type: str) -> bool:
+    """Whether a step of this type may handle a failure."""
+    return step_type not in _NOT_HANDLERS
+
+
+def _check_handler(db: Session, workflow: Workflow, step_id: uuid.UUID) -> None:
+    """Rejects a default failure handler that is not a step of the workflow able to handle a failure.
+
+    Raises:
+        RuleError: 400.
+    """
+    step_type = db.scalar(
+        select(WorkflowStep.step_type).join(WorkflowDiagram, WorkflowDiagram.id == WorkflowStep.diagram_id)
+        .where(
+            WorkflowStep.id == step_id, WorkflowStep.removed_at.is_(None), WorkflowDiagram.workflow_id == workflow.id,
+        )
+    )
+    if step_type is None:
+        raise RuleError("The step that handles failures must be a step of this workflow.", 400)
+    if not can_handle_failure(step_type):
+        raise RuleError("A start event, an annotation or a data object cannot handle a failure.", 400)
+
+
+def forget_handler(workflow: Workflow, step_ids: Iterable[uuid.UUID]) -> None:
+    """Clears the default failure handler when it is among the steps being deleted."""
+    if workflow.default_failure_step_id in set(step_ids):
+        workflow.default_failure_step_id = None
+        workflow.row_version += 1
+
+
+def _check_failure_paths(db: Session, step: WorkflowStep, step_type: str) -> None:
+    """Rejects a change of type that a failure path or the default failure mode of the step does not allow.
+
+    Raises:
+        RuleError: 400.
+    """
+    flows = db.scalars(select(WorkflowFlow).where(
+        (WorkflowFlow.source_step_id == step.id) | (WorkflowFlow.target_step_id == step.id),
+        WorkflowFlow.flow_kind == FlowKind.FAILURE.value,
+    ).order_by(WorkflowFlow.id))
+    for flow in flows:
+        starts = flow.source_step_id == step.id
+        problem = link_problem(
+            FlowKind.FAILURE.value, step_type if starts else StepType.TASK.value,
+            StepType.TASK.value if starts else step_type,
+        )
+        if problem is not None:
+            raise RuleError(f"{problem} Remove that connection first.", 400)
+
+
 # --- Workflows -------------------------------------------------------------
 
 
@@ -360,6 +426,7 @@ def create_workflow(db: Session, owner: RecordOwner, actor: User, payload: Workf
         **owner.columns,
         unique_code=generate_unique_code(db, owner.code_owner, WORKFLOW_ARTEFACT_TYPE, WORKFLOW_CODE_PREFIX),
         title=title, purpose=payload.purpose, description=payload.description, perspective=payload.perspective.value,
+        default_failure_description=payload.default_failure_description,
         derived_from_workflow_id=payload.derived_from_workflow_id, status=WorkflowStatus.DRAFT.value,
         creator_id=actor.id, **principal_columns("owner", payload.owner),
     )
@@ -385,9 +452,20 @@ def update_workflow(
         if not payload.title.strip():
             raise RuleError("A title is required.", 400)
         changes["title"] = payload.title.strip()
-    for name in ("purpose", "description"):
+    for name in ("purpose", "description", "default_failure_description"):
         if getattr(payload, name) is not None:
             changes[name] = getattr(payload, name)
+    handler = payload.default_failure_step_id if "default_failure_step_id" in given else workflow.default_failure_step_id
+    if handler != workflow.default_failure_step_id:
+        if handler is not None:
+            _check_handler(db, workflow, handler)
+        changes["default_failure_step_id"] = handler
+    if (
+        handler is not None
+        and {"default_failure_step_id", "default_failure_description"} & set(changes)
+        and not changes.get("default_failure_description", workflow.default_failure_description).strip()
+    ):
+        raise RuleError("Describe the default failure mode, or choose no step to handle it.", 400)
     if payload.perspective is not None:
         changes["perspective"] = payload.perspective.value
     if "derived_from_workflow_id" in given and payload.derived_from_workflow_id != workflow.derived_from_workflow_id:
@@ -590,6 +668,9 @@ def delete_diagram(
     diagram = get_diagram(db, workflow, diagram_id, lock=True)
     transitions.reopen_for_change(db, owner, actor, workflow)
     step_count = _forget_steps(db, [diagram.id], delete_links=delete_links)
+    forget_handler(workflow, db.scalars(
+        select(WorkflowStep.id).where(WorkflowStep.diagram_id == diagram.id).order_by(WorkflowStep.id)
+    ))
     was_primary = diagram.is_primary
     audit_workflow(db, workflow, "diagram_deleted", actor, owner, diagram_id=str(diagram.id), steps=step_count)
     db.delete(diagram)
@@ -816,6 +897,10 @@ def update_step(
     if _differing(step, changes) or (payload.position is not None and payload.position != step.position):
         transitions.reopen_for_change(db, owner, actor, workflow)
     changed = _changed(step, changes)
+    if "step_type" in changed:
+        _check_failure_paths(db, step, step.step_type)
+        if step.step_type in _NOT_HANDLERS:
+            forget_handler(workflow, [step.id])
     if {"name", "step_type"} & set(changed):
         bpmn_write.redraw_step(diagram, step)
     if "lane_id" in changed and bpmn_write.is_drawn(diagram) and step.diagram_element_id is not None:
@@ -863,6 +948,7 @@ def delete_step(
     for flow in flows:
         db.delete(flow)
     bpmn_write.erase_step(diagram, step)
+    forget_handler(workflow, [step.id])
     step.removed_at = datetime.now(UTC)
     step.row_version += 1
     db.flush()
@@ -912,6 +998,10 @@ def add_flow(
     """
     workflow, diagram = open_diagram(db, owner, workflow_id, diagram_id)
     ends = _check_ends(db, diagram, {payload.source_step_id, payload.target_step_id})
+    if payload.flow_kind == FlowKind.FAILURE:
+        problem = failure_flow_problem(ends[payload.source_step_id], ends[payload.target_step_id])
+        if problem is not None:
+            raise RuleError(problem, 400)
     transitions.reopen_for_change(db, owner, actor, workflow)
     flow = WorkflowFlow(
         diagram_id=diagram.id, source_step_id=payload.source_step_id, target_step_id=payload.target_step_id,
@@ -942,12 +1032,19 @@ def update_flow(
         changes["source_step_id"] = payload.source_step_id
     if payload.target_step_id is not None:
         changes["target_step_id"] = payload.target_step_id
-    if changes:
-        _check_ends(db, diagram, {
-            changes.get("source_step_id", flow.source_step_id), changes.get("target_step_id", flow.target_step_id),
-        })
+    source_id = changes.get("source_step_id", flow.source_step_id)
+    target_id = changes.get("target_step_id", flow.target_step_id)
+    ends = _check_ends(db, diagram, {source_id, target_id}) if changes else {}
     if payload.flow_kind is not None:
         changes["flow_kind"] = payload.flow_kind.value
+    if (
+        changes.get("flow_kind", flow.flow_kind) == FlowKind.FAILURE.value
+        and {"source_step_id", "target_step_id", "flow_kind"} & set(_differing(flow, changes))
+    ):
+        ends = ends or _check_ends(db, diagram, {source_id, target_id})
+        problem = failure_flow_problem(ends[source_id], ends[target_id])
+        if problem is not None:
+            raise RuleError(problem, 400)
     if payload.label is not None:
         changes["label"] = payload.label.strip()
     if _differing(flow, changes):
@@ -1035,6 +1132,8 @@ def workflow_outs(db: Session, user: User, workflows: Sequence[Workflow]) -> lis
         WorkflowOut(
             id=w.id, project_id=w.project_id, organization_id=w.organization_id, unique_code=w.unique_code, title=w.title,
             purpose=w.purpose, description=w.description, perspective=w.perspective,
+            default_failure_description=w.default_failure_description,
+            default_failure_step_id=w.default_failure_step_id,
             derived_from=sources.get(w.derived_from_workflow_id) if w.derived_from_workflow_id else None,
             status=w.status, has_pending_revision=w.active_version_id is not None,
             owner=label_of(owners, w.owner_type, w.owner_id), diagram_count=diagrams.get(w.id, 0),

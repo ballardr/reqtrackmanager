@@ -63,6 +63,8 @@ def content_of(db: Session, workflow: Workflow) -> dict[str, Any]:
         "purpose": workflow.purpose,
         "description": workflow.description,
         "perspective": workflow.perspective,
+        "default_failure_description": workflow.default_failure_description,
+        "default_failure_step_id": str(workflow.default_failure_step_id) if workflow.default_failure_step_id else None,
         "derived_from_workflow_id": str(workflow.derived_from_workflow_id) if workflow.derived_from_workflow_id else None,
         "diagrams": [
             {

@@ -8,13 +8,14 @@
  * pending.
  *
  * Responsibilities:
- * - Edit and delete the workflow, add or import diagrams, download a BPMN diagram, and give each diagram's outline what it needs to be edited.
+ * - Edit and delete the workflow, check its flow, add or import diagrams, download a BPMN diagram, and give each diagram's outline what it needs to be edited.
  *
  * Design decisions:
  * - An organisation's workflow opened from a project is read-only (the server serves no project write for it) and shows no
  *   versions.
  * - The active version served during a revision is never edited: the controls apply to the draft.
  * - Every control follows what the viewer may do; the server checks each change again.
+ * - An active workflow the flow check no longer passes is marked "No longer valid"; it stays active.
  */
 import { Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -23,6 +24,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import type { FileAsset } from "../../api/types";
 import { ArtefactLinksPanel } from "../../components/ArtefactLinksPanel";
 import { Badge } from "../../components/Badge";
+import { CellText } from "../../components/CellText";
 import { DetailCard } from "../../components/DetailCard";
 import { DetailLayout } from "../../components/DetailLayout";
 import { FileAttachmentList } from "../../components/FileAttachmentList";
@@ -48,6 +50,7 @@ import { useWorkflowCode } from "./useWorkflowCode";
 import { workflowApi, type WorkflowApi, type WorkflowScope } from "./api";
 import { useDiagramDownload } from "./bpmnExport";
 import { ImportDiagramModal } from "./DiagramInterchange";
+import { FlowCheckCard } from "./FlowCheckCard";
 import { WORKFLOW_HELP } from "./help";
 import { DiagramFormModal } from "./OutlineForms";
 import { ORG_WORKFLOWS_SECTION_KEY } from "./sections";
@@ -56,6 +59,7 @@ import {
   type WorkflowValues,
 } from "./types";
 import { useConfirmedDelete } from "./useConfirmedDelete";
+import { useFlowCheck } from "./useFlowCheck";
 import { useWorkflowLifecycle } from "./useWorkflowLifecycle";
 import { WorkflowFormModal } from "./WorkflowFormModal";
 import { WorkflowOutline } from "./WorkflowOutline";
@@ -114,7 +118,10 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
     own ? (projectId ? { projectId } : { organizationId: organizationId ?? "" }) : null, "workflow", workflow?.id,
     workflow?.status,
   );
-  const states = useWorkflowLifecycle({ workflow, client, scope, own, canManage, approval, onChanged: reload });
+  const flow = useFlowCheck(client, scope, workflow, view, refresh);
+  const states = useWorkflowLifecycle({
+    workflow, client, scope, own, canManage, approval, onChanged: reload, onInvalid: flow.refused,
+  });
 
   useEffect(() => {
     let live = true;
@@ -144,6 +151,7 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
     setFiles((prev) => [...prev, asset]);
     return asset;
   };
+  const handler = workflow.diagrams.flatMap((d) => d.steps).find((s) => s.id === workflow.default_failure_step_id);
   const stepFilters = new URLSearchParams({ workflow_id: workflow.id }).toString();
   const workflowPath = scope.kind === "project"
     ? `/projects/${scope.projectId}/modules/workflow_capture/${workflow.id}`
@@ -225,6 +233,7 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
         badges={
           <>
             {workflow.revision && <Badge tone="warning">Revision pending</Badge>}
+            {workflow.status === "active" && (flow.result?.error_count ?? 0) > 0 && <Badge tone="danger">No longer valid</Badge>}
             <Badge tone="muted">{PERSPECTIVE_LABEL[workflow.perspective]}</Badge>
             {projectId && workflow.organization_id && <Badge tone="muted">Organisation workflow</Badge>}
           </>
@@ -287,8 +296,19 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
       <DetailCard>
         {workflow.purpose && <RecordField markdown label="Purpose" value={workflow.purpose} />}
         {workflow.description && <MarkdownView text={workflow.description} />}
+        {workflow.default_failure_description && (
+          <RecordField markdown label="Default failure mode" value={workflow.default_failure_description} />
+        )}
         <div className="row" style={{ gap: "2rem", flexWrap: "wrap" }}>
           <RecordFieldGroup help={WORKFLOW_HELP.owner} label="Owner"><PrincipalBadge principal={workflow.owner} /></RecordFieldGroup>
+          {handler && (
+            <RecordFieldGroup help={WORKFLOW_HELP.defaultFailureStep} label="Failure handled by">
+              <button type="button" className="btn btn-sm" onClick={() => showStep(handler.id)}>
+                {code(handler.unique_code)}
+              </button>
+              <CellText lines={2}>{handler.name}</CellText>
+            </RecordFieldGroup>
+          )}
           {workflow.derived_from && (
             <RecordFieldGroup help={WORKFLOW_HELP.derivedFrom} label="Derived from">
               <Source source={workflow.derived_from} scope={scope} />
@@ -296,6 +316,8 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
           )}
         </div>
       </DetailCard>
+
+      <FlowCheckCard result={flow.result} codeOf={code} onCheck={() => void flow.run()} onOpenStep={showStep} />
 
       <DetailCard
         heading="Steps"
