@@ -15,6 +15,8 @@ Registered contributions:
 - `org_bundle_hooks` / `project_bundle_hooks` (`export.py`): the records are template records and the approval
   setting template configuration.
 - `principal_references` (a workflow's owner) and the file-ownership hook for workflow attachments.
+- `reports` (`reports.py`: five project reports, one with the server's diagram drawings) and `mcp_tools` (`mcp_tools.py`
+  with the report tools), with `mcp_guidance` from `mcp_guidance.md`.
 - `frontend_manifest`: one "Workflows" navigation entry; pages are served by
   `frontend/src/modules/workflow_capture/module.ts`.
 
@@ -24,6 +26,7 @@ Registered contributions:
 from __future__ import annotations
 
 import uuid
+from pathlib import Path
 
 from fastapi import APIRouter
 from sqlalchemy import or_, select
@@ -73,15 +76,22 @@ from app.modules.workflow_capture.constants import (
 from app.modules.workflow_capture.health import HEALTH_PROVIDERS
 from app.modules.workflow_capture.lifecycles import LIFECYCLES
 from app.modules.workflow_capture.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
+from app.modules.workflow_capture.mcp_tools import build_mcp_tools
 from app.modules.workflow_capture.models import Workflow, WorkflowStep
 from app.modules.workflow_capture.perf_dataset import generate_steps, generate_workflows
 from app.modules.workflow_capture.record_tables import NOT_IMPORTABLE, RECORD_TABLES
 from app.modules.workflow_capture.report_fields import REPORT_FIELDS
+from app.modules.workflow_capture.reports import REPORT_DEFINITIONS
 from app.modules.workflow_capture.scaling_probes import SCALING_PROBES
 from app.modules.workflow_capture.search import SEARCH_PROVIDERS
 from app.modules.workflow_capture.summaries import STEP_SUMMARY_PROVIDER, WORKFLOW_SUMMARY_PROVIDER
+from app.services.report_framework import report_mcp_tools
 
 _BOTH = (WORKFLOW_ARTEFACT_TYPE, STEP_ARTEFACT_TYPE)
+_PROJECT_ROUTER_PREFIX = f"/api/v1/projects/{{project_id}}/modules/{WORKFLOW_CAPTURE_MODULE_KEY}"
+
+# Hand-written agent usage guidance, embedded in the MCP skill (see ModuleDefinition.mcp_guidance).
+_MCP_GUIDANCE = (Path(__file__).parent / "mcp_guidance.md").read_text(encoding="utf-8")
 
 # Seeds name types of other modules; while a module is off its types are simply not offered. "Addresses" and
 # "Implements" merge with the link types of the same names. A shared name's source and target lists merge separately, so
@@ -187,6 +197,13 @@ MODULE_DEFINITION = ModuleDefinition(
     perf_generators={
         WORKFLOW_ARTEFACT_TYPE: PerfDatasetGenerator(generate=generate_workflows, order=200),
         STEP_ARTEFACT_TYPE: PerfDatasetGenerator(generate=generate_steps, order=201),
+    },
+    reports=REPORT_DEFINITIONS,
+    mcp_tools=build_mcp_tools(_PROJECT_ROUTER_PREFIX)
+    + report_mcp_tools(REPORT_DEFINITIONS, project_router_prefix=_PROJECT_ROUTER_PREFIX),
+    mcp_guidance=_MCP_GUIDANCE,
+    mcp_id_sources={
+        "diagram_id": "get_workflow", "lane_id": "get_workflow", "stage_id": "get_workflow", "flow_id": "get_workflow",
     },
     link_type_seeds=LINK_TYPE_SEEDS,
     link_detail_providers={WORKFLOW_ARTEFACT_TYPE: actors.link_details},

@@ -1484,6 +1484,11 @@ LinkDetailProvider = Callable[
 ]
 
 
+#: `(db, project, record ids) -> {record id: short rating text}` for a type whose records carry a rating or score (`"High
+#: (12)"`); a record with none is absent. The records are ones the caller may already view, in `project`.
+RecordRatingProvider = Callable[["Session", "Project", Collection[uuid.UUID]], Mapping[uuid.UUID, str]]
+
+
 @dataclass(frozen=True)
 class SearchField:
     """One column of a record type that the global search may match.
@@ -2866,6 +2871,9 @@ class ModuleDefinition:
         reports: `ReportDefinition`s; the module mounts the routers from
             `report_framework.build_report_routers` and may expose `report_mcp_tools`.
             Definitions failing `validate_report_definitions` are excluded and logged.
+        record_ratings: `{artefact type: RecordRatingProvider}`: a short rating or score text for the type's records, so
+            a report in another module can show it beside a linked record without importing the type's module
+            (`services.record_ratings.rating_texts`).
         link_detail_providers: `{source artefact type: LinkDetailProvider}`: the text
             the Links panel shows beside a link of a dedicated type that the module keeps
             in step with its own data (the lanes naming a workflow's actor).
@@ -2987,6 +2995,7 @@ class ModuleDefinition:
     artefact_type_labels: dict[str, str] = field(default_factory=dict)
     reports: tuple[ReportDefinition, ...] = field(default=())
     link_type_seeds: tuple[LinkTypeSeed, ...] = field(default=())
+    record_ratings: Mapping[str, RecordRatingProvider] = field(default_factory=dict)
     link_detail_providers: Mapping[str, LinkDetailProvider] = field(default_factory=dict)
     notification_types: tuple[NotificationTypeDefinition, ...] = field(default=())
     notification_targets: dict[str, tuple[str, ...]] = field(default_factory=dict)
@@ -4690,6 +4699,14 @@ def organization_summaries_for_user(
         return summaries
     wanted = set(ids)
     return [summary for summary in summaries if summary.id in wanted]
+
+
+def get_record_rating_providers() -> dict[str, RecordRatingProvider]:
+    """`{artefact type: provider}` from every module's `record_ratings`."""
+    providers: dict[str, RecordRatingProvider] = {}
+    for definition in get_module_registry().values():
+        providers.update(definition.record_ratings)
+    return providers
 
 
 def get_link_detail_providers() -> dict[str, LinkDetailProvider]:

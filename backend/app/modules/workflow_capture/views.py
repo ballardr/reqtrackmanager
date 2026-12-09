@@ -8,7 +8,7 @@ Responsibilities:
 - `step_view`: one step, from the same content.
 - `drawing_view`: one BPMN diagram with its document, from the same content.
 - `blueprint_view`: one service blueprint, from the same content.
-- `diagram_view`: one diagram of any kind, from the same content.
+- `diagram_view`: one diagram of any kind, from the same content; `diagrams_in_view`: all of them.
 - `flow_check`: the problems of the same content.
 - `version_rows` and `version_detail`: the kept copies.
 
@@ -120,6 +120,17 @@ def fill_calls(db: Session, user: User, owner: RecordOwner, steps: list[StepOut]
     return steps
 
 
+def diagrams_in_view(
+    db: Session, user: User, owner: RecordOwner, workflow: Workflow, view: View | None = None,
+) -> tuple[list[DiagramOut], WorkflowVersion | None]:
+    """The diagrams of the content `workflow_detail` shows the same reader, without what depends on the reader (actors,
+    calls), and the version they came from (`None` for the live content)."""
+    served = _served(db, workflow)
+    if served is not None and _showing(db, user, owner, workflow, served, view) != "active":
+        served = None
+    return (records.diagram_outs(db, workflow) if served is None else versions.shape(workflow, served)), served
+
+
 def diagram_view(
     db: Session, user: User, owner: RecordOwner, workflow: Workflow, diagram_id: uuid.UUID, view: View | None = None,
 ) -> tuple[DiagramOut, WorkflowVersion | None]:
@@ -129,10 +140,7 @@ def diagram_view(
     Raises:
         RuleError: 404 for a diagram that content does not hold.
     """
-    served = _served(db, workflow)
-    if served is not None and _showing(db, user, owner, workflow, served, view) != "active":
-        served = None
-    diagrams = records.diagram_outs(db, workflow) if served is None else versions.shape(workflow, served)
+    diagrams, served = diagrams_in_view(db, user, owner, workflow, view)
     found = next((d for d in diagrams if d.id == diagram_id), None)
     if found is None:
         raise RuleError("Diagram not found.", 404)

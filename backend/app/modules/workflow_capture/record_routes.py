@@ -28,6 +28,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, 
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.deps import get_request_channel
 from app.models.file import FileAsset
 from app.models.user import User
 from app.modules.workflow_capture import actors, approval, calls, publish, records, restore, transitions, views
@@ -297,12 +298,15 @@ def add_record_routes(router: APIRouter, context: Callable[..., Context]) -> Non
     @router.post("/workflows/{workflow_id}/transition", response_model=WorkflowDetailOut)
     def transition_workflow(
         workflow_id: uuid.UUID, payload: TransitionRequest, ctx: Context = Depends(context),
-        db: Session = Depends(get_db),
+        db: Session = Depends(get_db), channel: str = Depends(get_request_channel),
     ):
-        """Moves a workflow to another state. Who may make each move is decided by the move."""
+        """Moves a workflow to another state. Who may make each move is decided by the move. An approval made through the
+        MCP server also needs the project and its organisation to allow AI approval."""
+        if channel == "mcp" and payload.to == WorkflowStatus.ACTIVE and approval.resolve(db, ctx.owner).required:
+            approval.require_ai_approval(db, ctx.owner, channel)
         as_http(lambda: transitions.transition(
             db, ctx.owner, ctx.user, workflow_id, payload.to.value, row_version=payload.row_version,
-            comment=payload.comment,
+            comment=payload.comment, via="mcp" if channel == "mcp" else None,
         ))
         db.commit()
         return detail(db, ctx, workflow_id)

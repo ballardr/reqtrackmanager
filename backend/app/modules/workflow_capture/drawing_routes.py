@@ -17,7 +17,7 @@ Design decisions:
   and a person's name only where the personal-data policy allows it (`actors.drawing_labels`). A BPMN file never holds
   actors.
 
-Dependencies: `actors`, `record_routes`, `bpmn_save`, `bpmn_svg`, `blueprint_svg`, `blueprint_markers`, `views`;
+Dependencies: `actors`, `record_routes`, `bpmn_save`, `drawings`, `views`;
 core `services.audit`, `services.downloads`.
 """
 
@@ -31,11 +31,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.modules.workflow_capture import actors, blueprint_markers, bpmn_save, records, views
+from app.modules.workflow_capture import actors, bpmn_save, drawings, records, views
 from app.modules.workflow_capture._shared import require_author
-from app.modules.workflow_capture.blueprint_svg import render_blueprint
-from app.modules.workflow_capture.bpmn_svg import render_drawing
-from app.modules.workflow_capture.bpmn_xml import BpmnDocument, BpmnError
 from app.modules.workflow_capture.constants import (
     STEP_MANAGE_PERMISSION,
     WORKFLOW_ARTEFACT_TYPE,
@@ -125,30 +122,13 @@ def add_drawing_routes(router: APIRouter, context: Callable[..., Context]) -> No
             HTTPException: 404 for a diagram the content does not hold; 400 for a format its kind does not have.
         """
         workflow = as_http(lambda: records.read_workflow(db, ctx.owner, workflow_id))
-        found, _ = as_http(lambda: views.diagram_view(db, ctx.user, ctx.owner, workflow, diagram_id, view))
-        if found.kind == DiagramKind.SERVICE_BLUEPRINT.value:
-            if file_format != "svg":
+        if file_format == "bpmn":
+            found, _ = as_http(lambda: views.diagram_view(db, ctx.user, ctx.owner, workflow, diagram_id, view))
+            if found.kind == DiagramKind.SERVICE_BLUEPRINT.value:
                 raise HTTPException(status.HTTP_400_BAD_REQUEST, "A service blueprint downloads as SVG only.")
-            markers = blueprint_markers.markers_of(db, ctx.user, ctx.owner, [step.id for step in found.steps])
-            words = blueprint_markers.marker_words(db, ctx.owner, markers)
-            labels = actors.drawing_labels(db, ctx.user, ctx.owner, found)
-            content = found.model_dump(mode="json")
-            for lane, shown in zip(found.lanes, content["lanes"], strict=True):
-                shown["name"] = labels.by_lane[lane.id]
-            return found.name, render_blueprint(content, words), labels
-        document = drawing(db, ctx, workflow_id, diagram_id, view).xml
-        if file_format != "svg":
-            return found.name, document, None
-        labels = actors.drawing_labels(db, ctx.user, ctx.owner, found)
-        by_element = {
-            lane.diagram_element_id: labels.by_lane[lane.id]
-            for lane in found.lanes
-            if lane.diagram_element_id and labels.by_lane[lane.id] != lane.name
-        }
-        try:
-            return found.name, render_drawing(BpmnDocument.from_text(document), by_element), labels
-        except BpmnError as exc:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+            return found.name, drawing(db, ctx, workflow_id, diagram_id, view).xml, None
+        found, svg, labels = as_http(lambda: drawings.svg_of(db, ctx.user, ctx.owner, workflow, diagram_id, view))
+        return found.name, svg, labels
 
     @router.get(base + "/file")
     def download_diagram(

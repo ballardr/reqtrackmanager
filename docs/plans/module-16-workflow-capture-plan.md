@@ -10,7 +10,7 @@
 
 ## Status / Resume Here
 
-11 / 17 phases complete (Phase 0, the sign-off, is not counted). 52 decisions recorded (section 6). Next: Phase 11 (see the phase notes for what it inherits).
+12 / 17 phases complete (Phase 0, the sign-off, is not counted). 52 decisions recorded (section 6). Next: Phase 12 (see the phase notes for what it inherits).
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -26,7 +26,7 @@
 | 9 | Reuse: call a diagram from another workflow (organisation, project, project tree); publish a project workflow to the organisation | [x] Complete (2026-12-09), see Phase 9 notes |
 | 10 | Linking: lane actors, the links they keep and the *Lane labels* setting | [x] Complete (2026-12-09), see Phase 10 notes |
 | 10a | Current and proposed: derive, related-records panel, adopt, compare view | [x] Complete (2026-12-09), see Phase 10a notes |
-| 11 | Reports (incl. current vs proposed), export/import bundle, MCP tools and skill | [ ] |
+| 11 | Reports (incl. current vs proposed), export/import bundle, MCP tools and skill | [x] Complete (2026-12-09), see Phase 11 notes |
 | 12 | Seeds, Storybook, Playwright | [ ] |
 | 13 | Docs website, README, architecture doc, decisions log, SOC 2 check | [ ] |
 | 14 | MCP verification: a fresh AI session exercises every tool Phase 11 adds against a locally seeded stack | [ ] |
@@ -438,6 +438,14 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 - **Phase 11:** the Current vs proposed report builds its pain-point matrix from `related.linked_records` and the *Addresses* links; MCP tools for derive, adopt, linked records and addresses call `derive.derive`, `adopt.preview` / `adopt.adopt`, `related.linked_records` / `related.link_addresses`. The bundle already carries `adopted_at`; the template reset clears it.
 - **Phase 12:** `workflow-capture.spec.ts` covers derive, the panel, compare and both adoptions; the demonstration seed holds a second proposal made with Derive.
 - **Phase 13:** the website pages describe Derive proposal, the related-records panel, Adopt (with the archive choice), the Compare page and the call rule; the glossary gains *Proposal*, *Current workflow* and *Adopt*.
+
+## Phase 11 notes (2026-12-09)
+
+- Account and security review: `docs/decisions.md`, "Module 16 (Workflow Capture) Phase 11".
+- Built as 3.9 and Phase 11 describe: five reports (`reports.py`, `reports_compare.py`, `reports_support.py`), 37 MCP tools (`mcp_tools.py`, `mcp_guidance.md`), the AI-approval gate on approve and adopt through MCP, and a generic `record_ratings` extension point so the matrix shows a Pain Point score without importing Context & Strategy.
+- **Phase 12:** the demonstration seed needs a Pain Point with a score on the current workflow so the matrix shows its Score column; a Playwright spec opens the Reports page, runs *Current vs proposed workflow* for the demonstration workflow and checks the matrix; the reports have no Storybook surface of their own (the generic Reports catalogue renders them).
+- **Phase 13:** the website describes the five reports, the lane-label override, the Score column and the MCP tools (and that approving or adopting through an AI client needs the AI approvals switches).
+- **Phase 14:** exercise every tool in `backend/mcp_skill_reference/module-tools.md` under the `workflow_capture` heading, including the AI-approval refusal and the report tools.
 
 ## 6. Phase 0 sign-off
 

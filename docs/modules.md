@@ -2225,6 +2225,14 @@ flowchart LR
   a test compares every core section with the route it repeats for a caller with no project role.
 - **Read only.** Changing a setting stays with the screens.
 
+### 4l25. Record ratings shown by another module
+
+A report or screen in one module can show the score or rating a second module gives its records, without importing that module. The owning module sets `ModuleDefinition.record_ratings[artefact_type] = provider`, a `RecordRatingProvider(db, project, record_ids) -> {record id: text}`; a reader calls `services.record_ratings.rating_texts(db, project, type, ids)`.
+
+- **Degrades to nothing.** A type with no provider, a module that is off, or a record with no rating yields no entry; the reader adds a column only when at least one record has a rating, so the report never prints a zero for "not scored".
+- **Visibility is the caller's.** The caller names only records the viewer may already open; the provider adds no visibility rule and reads in bulk (one scoring pass for all ids).
+- **First use.** Context & Strategy rates a Pain Point as `Band (score)` under the project's default scoring model with the weighted-average roll-up (`context_strategy/record_ratings.py`); Workflow Capture's Current vs proposed report shows it in the pain-point matrix.
+
 ### 4l13. External references on every record
 
 A record can point to the same work in an outside tool (a Jira epic, a ServiceNow ticket, a customer's register), and be found from either side. One core table, `external_references`, serves every registered artefact type, keyed by the type string like tags and placements, so a module adds a type with no per-module code. A module declares nothing for it; the only optional hook is a sub-component keyed `external_references` (`services.external_references.EXTERNAL_REFERENCES_SUBCOMPONENT_KEY`), which lets an administrator switch the feature off for that module's types (the endpoints then answer 404 and stored references are kept; Product Feedback declares it).

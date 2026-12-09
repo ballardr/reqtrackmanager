@@ -1,0 +1,27 @@
+Capture how work is done: a workflow with its diagrams, lanes, steps and flows, linked to the pain points and requirements it affects, and the proposals that aim to improve it.
+
+Two things to do with these tools: read workflows and the reports, and, when the person asks, write them (create a workflow, build its outline, move it between states, derive a proposal). Writes need `MCP_WRITES_ENABLED` and the Workflow Author role; the server refuses what the person could not do on the screen.
+
+Model: a **workflow** (`WFL-001`) has a purpose, a description, a perspective (**current**: how work is done today; **proposed**: a design that aims to improve it) and a state (draft, in review, active, archived). It holds **diagrams**: a *written* outline, a *BPMN* diagram drawn on screen, or a *service blueprint* grid. A diagram holds **lanes** (who or what does the work), **steps** (`STP-001`; tasks, events, gateways) and **flows** between steps. A step is a record of its own, so it can be linked: requirements implement it, pain points occur at it. A **proposal** is a workflow with perspective `proposed`, derived from a current one.
+
+Reports (read-only, one tool each; the generated reference lists the parameters):
+- **Current vs proposed workflow**: `workflow` names the current workflow (a code or title); `proposals` narrows the proposals. Details, lanes, steps and failure paths of each, then a matrix of the pain points linked to the current workflow with, for each proposal, the step it records addressing the pain point, "Whole workflow" or "No addressing link recorded". The last states only what was recorded: never say a pain point is solved or unaddressed from it.
+- **Steps with no requirement**, **Pain points by step**, **Workflows with unlinked steps**, **Workflows relying on the default failure mode**: coverage figures. "No requirement linked" is a statement about links, not a defect; some steps are deliberately free.
+
+Read and write tools (names start `workflow_capture_`):
+- **Read.** `list_workflows`, `get_workflow` (diagrams, lanes, steps, flows, the moves you may make and the proposals), `list_steps`, `get_step`, `list_versions`, `get_linked_records` (the records linked to a workflow or its steps that you may open) and `check_workflow`.
+- **Build an outline.** `create_workflow`, then `add_diagram` (kind `written`), `add_lane`, `add_step`, `add_flow`. A written diagram with no sequence flow is read in outline order. Edit with `update_workflow`, `update_step` and the matching `update_*`; each quotes the `row_version` you last read (409 means someone changed it first: read it again).
+- **Draw it on screen.** A BPMN diagram is drawn in the editor; an AI does not write its XML. Its steps and flows can still be read and edited as records, and a service blueprint's lanes, stages and steps are written with `add_lane`, `add_stage` and `add_step`.
+- **Check before submitting.** `check_workflow` lists errors (no start or end event, an unreachable step, an activity with no failure path while the workflow has no default failure mode) and warnings. Submitting and activating refuse errors. A failure path is a flow of kind `failure` from an activity; `default_failure_description` covers every activity without one.
+- **Move it.** `transition_workflow` quotes the `row_version`; `get_workflow` lists the moves allowed. Where the project requires approval, submit for review and let an approver activate on screen. Approving through MCP needs the project's and organisation's AI approval switches; if the server refuses, tell the person.
+- **Lane actors.** `get_actor_options` lists the Personas, Stakeholders, Stakeholder Groups and architecture elements a lane may name; `set_lane_actor` names one. Naming an actor links the workflow to it.
+- **Links are core tools.** Link a pain point to the step where it occurs, or a requirement to the step it implements, with `create_artefact_link` (read the types with `list_artefact_link_types`); this module has no tool for those. Its own link tool is `link_addresses`, only for a proposal addressing a Pain Point or a Risk.
+- **Proposals.** `derive_proposal` copies a workflow's content into a new draft proposal. `get_related_records` lists the records linked to the source, with where the proposal already addresses each; `link_addresses` records that the proposal (or a step) addresses one. Never link on the person's behalf without being asked. `preview_adopt` then `adopt_workflow` makes an active proposal the current workflow; adopting is an approval where the project requires one.
+- **Publish.** `preview_publish`, then `publish_workflow` copies a project workflow to the organisation as a draft; the preview lists the choices (calls to project workflows, project actors, an earlier copy).
+- **Prefer archive to delete.** `transition_workflow` to `archived` is reversible. `delete_*` is permanent; a record with links or comments is refused unless `delete_links` is set, and a deleted step's code is never reused.
+
+Rules and gotchas:
+- Codes (`WFL-001`, `STP-001`) name records in conversation; read them from a tool, never invent one.
+- A person's name reaches a downloaded drawing or a report only where the organisation's personal-data policy allows it; do not try to infer a name from a code.
+- Editing an active workflow starts a revision: callers and reports keep the last active version until it is activated again.
+- A step belongs to one diagram. Deleting a lane leaves its steps without a lane.

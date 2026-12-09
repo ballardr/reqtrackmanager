@@ -43,6 +43,7 @@ from app.modules.context_strategy.perf_dataset import (
     generate_strategies,
 )
 from app.modules.context_strategy.record_attachments import NO_RECORD_ATTACHMENTS, RECORD_ATTACHMENTS
+from app.modules.context_strategy.record_ratings import pain_point_ratings
 from app.modules.context_strategy.record_tables import RECORD_TABLES
 from app.modules.context_strategy.report_fields import REPORT_FIELDS
 from app.modules.context_strategy.report_starters import REPORT_STARTER_SECTIONS
@@ -802,6 +803,7 @@ MODULE_DEFINITION = ModuleDefinition(
     no_record_attachments=NO_RECORD_ATTACHMENTS,
     report_starter_sections=REPORT_STARTER_SECTIONS,
     record_tables=RECORD_TABLES,
+    record_ratings={PAIN_POINT_ARTEFACT_TYPE: pain_point_ratings},
     scaling_probes=SCALING_PROBES,
     lifecycles=LIFECYCLES,
     perf_generators={

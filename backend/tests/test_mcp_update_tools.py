@@ -53,10 +53,10 @@ def _request_model(tool: ResolvedMcpTool) -> type[BaseModel]:
 
 
 def _is_partial(model: type[BaseModel]) -> bool:
-    """Whether every field but the optimistic-lock `version` and the version `change_note` defaults to `None`, which the
-    routes read as "not sent, so unchanged"."""
+    """Whether every field but the optimistic-lock `version` or `row_version` and the version `change_note` defaults to
+    `None`, which the routes read as "not sent, so unchanged"."""
     return all(
-        name in ("version", "change_note") or (not field.is_required() and field.default is None)
+        name in ("version", "row_version", "change_note") or (not field.is_required() and field.default is None)
         for name, field in model.model_fields.items()
     )
 

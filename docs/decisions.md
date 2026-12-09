@@ -23379,3 +23379,45 @@ flowchart LR
 **Documentation website.** The module's pages are Phase 13.
 
 **Verification.** See the phase notes of the plan; the browser tests of derive, related records, compare and adopt pass against a temporary database.
+
+
+## Module 16 (Workflow Capture) Phase 11: reports, bundles, MCP tools and the skill (2026-12-09)
+
+**Built.** Five reports (`ReportDefinition`s, so each is also an MCP tool and a Reports-catalogue entry): *Current vs proposed workflow* (details, lanes, steps, failure paths, the server's drawing of each BPMN diagram and blueprint, and the pain-point matrix), *Steps with no requirement*, *Pain points by step*, *Workflows with unlinked steps* and *Workflows relying on the default failure mode*. 37 MCP tools (read, check, write the outline, set a lane actor, move between states, derive, adopt, publish, link what a proposal addresses) with `mcp_guidance.md` and the regenerated module-tools reference. The project and organisation bundles already carried diagrams, `derived_from_workflow_id` and `adopted_at` (Phases 2, 9 and 10a); the round-trip test covers the derived-from link.
+
+```mermaid
+flowchart LR
+    R["Report collector"] --> H["held_workflows (served content)"]
+    H --> D["drawings.svg_of"]
+    R --> L["report_traversal.linked_records"]
+    L --> M["pain-point matrix"]
+    M -. "Score column if any rating" .-> Q["services.record_ratings"]
+    Q --> P["Context & Strategy provider"]
+    T["MCP tool"] --> E["the screen's endpoint"]
+    E --> G{"MCP request?"}
+    G -->|"approve or adopt"| A["AI approval setting"]
+```
+
+**Design decisions.**
+
+- *AI approval (Decided by: User).* Approving a workflow and adopting a proposal where approval is required are reachable through MCP only when the organisation and the project allow AI approvals, as for requirements, decisions and stages; the audit event records `via: mcp`. A person using the application is unaffected.
+- *Pain Point score in the matrix (Decided by: Agent, after the User asked how other modules switch behaviour on another module).* Other modules do this only through a registry hook, never an import, so a generic `ModuleDefinition.record_ratings` extension point and `services.record_ratings.rating_texts` were added (`docs/modules.md` 4l25). The Score column appears only when some linked Pain Point has a score.
+- *Reports cover project workflows only (Decided by: Agent).* Links belong to projects, so coverage for an organisation workflow would always read empty; the report states this.
+- *A gap is judged on every link, a name on the readable ones (Decided by: Agent).* A step with a requirement the viewer cannot open is not reported as lacking one, and the hidden record is not named.
+- *Served content.* A report reads what a reader is shown (the active version, or the live draft where the reader works on it), through `views.diagrams_in_view`, the same read as the workflow page.
+- *Lane words.* A report may override the workflow's *Lane labels* setting (D47); `actors.drawing_labels` applies the personal-data rule, so an actor's name appears only where the person may see it.
+- *Pictures.* The drawing route and the reports share `drawings.svg_of`; a written diagram has no picture and its outline is in the tables.
+- *The picture route* answers a BPMN diagram's XML download from the served diagram and refuses a blueprint with 400 ("A service blueprint downloads as SVG only.").
+- *Composite requirement codes.* `related.leading_code` replaces `split_record_label`: a Compliance-style code such as `SW-PERF-001` was not matched, so the requirement name was blank in the Related records panel; fixed in the panel and used by the reports.
+- *Not exposed to MCP.* BPMN XML: an AI writes the outline and a person draws the BPMN.
+- *Guards (Decided by: Agent).* The update-tool guard treats `row_version` like `version` as the optimistic-lock field (the module's update bodies are partial, an omitted field is unchanged); the Current vs proposed report always returns its declared tables, empty when no workflow is chosen or found; the AI-approval check reads the approval setting only for an MCP request, so the application's write path keeps its statement ceiling.
+
+**Security review (identify, verify, remediate).**
+
+- *Identify:* an MCP client approving or adopting without the AI-approval opt-in; a report naming a record, step, workflow or actor the reader may not see; a report of a project the reader has no access to; an organisation workflow leaking through a project report; spreadsheet formula injection in exported cells; log or audit values.
+- *Verify:* `test_workflow_capture_mcp.py` covers the approval gate in both states and the tool manifest; `test_workflow_capture_reports.py` covers hidden records (not named, not counted), project scoping, the lane-label override with and without the right to see actors, and the report's codes through `ReportContext.code`. Report cells pass through the shared report export, which applies the spreadsheet prefix.
+- *Remediate:* none outstanding. Tools are plain proxies to existing routes, so the route's rights, module gates and audit event apply.
+
+**Known limits.** The Score column uses the project's default model and the weighted-average roll-up; another model or roll-up is not selectable in the report. Reports do not cover organisation-owned workflows. The AI exercise of the new tools is Phase 14.
+
+**Documentation website.** The module's pages are Phase 13.

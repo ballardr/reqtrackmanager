@@ -134,9 +134,10 @@ def permitted_moves(
 
 def transition(
     db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, target: str, *, row_version: int,
-    comment: str = "",
+    comment: str = "", via: str | None = None,
 ) -> Workflow:
-    """Moves a workflow to `target`. The caller commits.
+    """Moves a workflow to `target`. The caller commits. `via` (`"mcp"`) marks the audit event of a move made through the
+    MCP server.
 
     Raises:
         RuleError: 404 if absent; 409 for a stale `row_version` or a move that is not open; 400 for a missing or
@@ -214,7 +215,7 @@ def transition(
 
     _moved(workflow, target)
     version = versions.keep(db, workflow, actor.id, event, comment, content=content)
-    _audit(db, owner, workflow, action, actor, version_no=version.version_no)
+    _audit(db, owner, workflow, action, actor, version_no=version.version_no, **({"via": via} if via else {}))
     db.flush()
     return workflow
 

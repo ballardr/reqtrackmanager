@@ -96,9 +96,10 @@ def preview(db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID
 
 
 def adopt(
-    db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, request: AdoptRequest,
+    db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, request: AdoptRequest, *, via: str | None = None,
 ) -> Workflow:
-    """Makes an active proposal the current workflow. The caller commits.
+    """Makes an active proposal the current workflow. The caller commits. `via` (`"mcp"`) marks the audit event of an
+    adoption made through the MCP server.
 
     Args:
         db: Active session.
@@ -157,7 +158,7 @@ def adopt(
     version = versions.keep(db, workflow, actor.id, VersionEvent.ADOPTED, comment)
     log_event(
         db, entity_type=WORKFLOW_ARTEFACT_TYPE, entity_id=workflow.id, action="adopted", actor_id=actor.id,
-        detail={"version_no": version.version_no, "archived_previous": archived},
+        detail={"version_no": version.version_no, "archived_previous": archived, **({"via": via} if via else {})},
         **owner.place,
     )
     db.flush()

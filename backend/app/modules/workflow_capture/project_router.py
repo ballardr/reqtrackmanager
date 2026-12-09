@@ -24,6 +24,7 @@ from app.modules.workflow_capture.record_routes import (
     add_record_routes,
     project_context,
 )
+from app.modules.workflow_capture.reports import REPORT_ROUTERS
 from app.modules.workflow_capture.settings_routes import add_project_settings_routes
 
 router = APIRouter(
@@ -39,3 +40,4 @@ add_drawing_routes(router, project_context)
 add_blueprint_routes(router, project_context)
 add_comment_routes(router)
 add_project_settings_routes(router)
+router.include_router(REPORT_ROUTERS.project)

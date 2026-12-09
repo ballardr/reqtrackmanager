@@ -7,6 +7,7 @@ the link a person makes from the panel.
 Responsibilities:
 - `linked_records`: the records linked to a workflow or one of its live steps that the reader may open.
 - `related_records`: those linked to a proposal's source, each marked with where the proposal already addresses it.
+- `addressed_by`: where a proposal already has an *Addresses* link to a record, for the panel and the report matrix.
 - `link_addresses`: an *Addresses* link from a proposal or one of its steps to a Pain Point or Risk.
 
 Design decisions:
@@ -32,7 +33,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.code_rules import split_record_label
+from app.code_rules import leading_code
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.models.user import User
 from app.modules.registry import get_artefact_type_label
@@ -114,8 +115,9 @@ def _link_types(db: Session, ids: Iterable[uuid.UUID | None]) -> dict[uuid.UUID,
     }
 
 
-def _addressed(db: Session, owner: RecordOwner, proposal: Workflow) -> dict[Key, list[AddressedByOut]]:
-    """Where the proposal has an Addresses link, by the record addressed."""
+def addressed_by(db: Session, owner: RecordOwner, proposal: Workflow) -> dict[Key, list[AddressedByOut]]:
+    """Where the proposal has an Addresses link, by the record addressed: `(type, id)` to the proposal itself or the steps
+    that carry the link (a deleted step carries none)."""
     addresses = get_org_link_type(db, owner.organization_id, ADDRESSES)
     if addresses is None:
         return {}
@@ -167,9 +169,10 @@ def _records(
         if record_type is not None and record[0] != record_type:
             continue
         link_type = link_types.get(row.link_type_id) if row.link_type_id is not None else None
-        code, title = split_record_label(summary.label)
+        code = leading_code(summary.label) or ""
+        title = summary.label[len(code):].strip() if code else summary.label
         rows.append(RelatedRecordOut(
-            type=record[0], type_label=get_artefact_type_label(record[0]), id=summary.id, code=code or "", title=title,
+            type=record[0], type_label=get_artefact_type_label(record[0]), id=summary.id, code=code, title=title,
             project_id=summary.project_id, organization_id=summary.organization_id if summary.project_id is None else None,
             from_project_code=resolver.project_code(summary.project_id) if summary.project_id != owner.project.id else None,
             link_label=("Related to" if link_type is None else link_type.reverse_name if is_source else link_type.forward_name),
@@ -216,7 +219,7 @@ def related_records(
     if not records.may_derive_from(db, owner, user, source):
         return RelatedRecordsOut(source=WorkflowRef(id=source.id, locked=True))
     ref = records.workflow_refs(db, user, [source.id])[source.id]
-    types, rows = _records(db, user, owner, source, record_type, _addressed(db, owner, proposal))
+    types, rows = _records(db, user, owner, source, record_type, addressed_by(db, owner, proposal))
     return RelatedRecordsOut(source=ref, types=types, records=rows)
 
 

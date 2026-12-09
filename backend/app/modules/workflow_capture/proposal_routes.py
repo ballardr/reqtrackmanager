@@ -22,7 +22,8 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.modules.workflow_capture import adopt, derive, records, related, views
+from app.deps import get_request_channel
+from app.modules.workflow_capture import adopt, approval, derive, records, related, views
 from app.modules.workflow_capture.record_routes import Context, as_http, project_context
 from app.modules.workflow_capture.schemas import (
     AddressesRequest,
@@ -52,9 +53,16 @@ def add_proposal_routes(router: APIRouter, context: Callable[..., Context]) -> N
     @router.post("/workflows/{workflow_id}/adopt", response_model=WorkflowDetailOut)
     def adopt_proposal(
         workflow_id: uuid.UUID, payload: AdoptRequest, ctx: Context = Depends(context), db: Session = Depends(get_db),
+        channel: str = Depends(get_request_channel),
     ):
-        """Makes an active proposal the current workflow, archiving the previous one when asked."""
-        workflow = as_http(lambda: adopt.adopt(db, ctx.owner, ctx.user, workflow_id, payload))
+        """Makes an active proposal the current workflow, archiving the previous one when asked. Where approval is
+        required, an adoption made through the MCP server also needs the project and its organisation to allow AI
+        approval."""
+        if channel == "mcp" and approval.resolve(db, ctx.owner).required:
+            approval.require_ai_approval(db, ctx.owner, channel)
+        workflow = as_http(lambda: adopt.adopt(
+            db, ctx.owner, ctx.user, workflow_id, payload, via="mcp" if channel == "mcp" else None,
+        ))
         db.commit()
         return views.workflow_detail(db, ctx.user, ctx.owner, workflow)
 
