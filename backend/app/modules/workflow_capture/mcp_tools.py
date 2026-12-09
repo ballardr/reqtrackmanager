@@ -105,9 +105,13 @@ _STEP_PLACE = [
 
 def _tool(
     name: str, description: str, method: Literal["GET", "POST", "PUT", "DELETE"], path: str, params: list[dict],
+    *, replaces: bool = False,
 ) -> McpToolDefinition:
-    """A tool whose path is relative to the project router; `build_mcp_tools` puts the router's prefix in front."""
-    return McpToolDefinition(name=name, description=description, method=method, path_template=path, params=[_PROJECT, *params])
+    """A tool whose path is relative to the project router; `build_mcp_tools` puts the router's prefix in front.
+    `replaces` marks a PUT that sets the stored values from its arguments, so an omitted one returns to its default."""
+    return McpToolDefinition(
+        name=name, description=description, method=method, path_template=path, params=[_PROJECT, *params], replaces=replaces,
+    )
 
 
 def _reads() -> list[McpToolDefinition]:
@@ -125,8 +129,8 @@ def _reads() -> list[McpToolDefinition]:
         ),
         _tool(
             "get_workflow",
-            "One workflow with its lanes, areas, stages, steps (in outline order, each with where it sits) and flows, its state and the moves you may make, and the "
-            "proposals drawn up from it.",
+            "One workflow with its lanes, areas, stages, steps (in outline order, each with where it sits) and flows, its state and the "
+            "moves you may make, and the proposals drawn up from it.",
             "GET", "/workflows/{workflow_id}", [_WORKFLOW, _VIEW],
         ),
         _tool(
@@ -329,6 +333,31 @@ def _writes() -> list[McpToolDefinition]:
         _tool(
             "delete_flow", "Removes a flow.", "DELETE", "/workflows/{workflow_id}/flows/{flow_id}",
             [_WORKFLOW, _FLOW],
+        ),
+        _tool(
+            "set_views",
+            "Chooses which of the three views (`outline`, `bpmn`, `blueprint`) the workflow hides; at least one stays visible "
+            "and the steps are the same whichever are shown. Hidden views are left out of downloads and report pictures.",
+            "PUT", "/workflows/{workflow_id}/views",
+            [_WORKFLOW, _body("hidden_views", "array", "The views to hide, for example [\"blueprint\"]; an empty list shows all.")],
+            replaces=True,
+        ),
+        _tool(
+            "preview_bpmn_import",
+            "Reads a BPMN 2.0 file (the text of the XML) and says what importing it would make: the pools, lanes, steps and "
+            "connections, what it drops (event definitions, vendor extensions, calls to other processes) and what the order "
+            "implies. Writes nothing.",
+            "POST", "/workflows/import-bpmn/preview",
+            [_body("xml", "string", "The BPMN 2.0 document, at most 1 MB.", required=True),
+             _body("title", "string", "The new workflow's title; the file's own name for the process by default.")],
+        ),
+        _tool(
+            "import_bpmn",
+            "Makes a new draft workflow from a BPMN 2.0 file. Read `workflow_capture_preview_bpmn_import` first; positions on "
+            "the drawing are not kept, the workflow is laid out again.",
+            "POST", "/workflows/import-bpmn",
+            [_body("xml", "string", "The BPMN 2.0 document, at most 1 MB.", required=True),
+             _body("title", "string", "The new workflow's title; the file's own name for the process by default.")],
         ),
     ]
 

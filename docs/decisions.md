@@ -23615,3 +23615,39 @@ The backend now holds one set of steps per workflow, as designed in Phase 13a. M
 - *Identify:* a copied id crossing owners on publish, derive, restore or a bundle; a called workflow the reader may not open; a hand-edited bundle or version (types, parents, cycles, refs, sizes); a lane actor the reader may not know.
 - *Verify:* `content_copy` and `Alloc` translate every id; `calls.check_call` and `calls.drop_invalid` apply the same reach and visibility rules on every path; `export_versions.rebuild` sanitises untrusted input (limits, cycle cutting, connection rules, view hiding) and tests feed it hostile bundles and versions; actors are filled through the reader's rights. No audit detail carries free text.
 - *Remediate:* none outstanding. No new permission, secret or personal-data field.
+
+## Module 16 (Workflow Capture) Phase 13b2: one step set, backend views (2026-12-10)
+
+The backend now draws and exchanges the one step set: a layered layout in Python, the BPMN and Blueprint pictures, per-view downloads, BPMN export and import with a preview, report pictures, MCP tools and the demonstration seed.
+
+| Area | What 13b2 built |
+|------|-----------------|
+| Layout | `layout_bpmn.layout` is pure: longest-path layers (cycles cut where they close), rows per lane, shared column widths across pools, saved positions (pool-relative) used as given, one boundary event per failure connection. Its cases are shared with the browser in `bpmnLayoutCases.json`; `blueprintDrawingCases.json` is regenerated for the area-based Blueprint. |
+| Drawings | `drawings.picture_of` draws a visible view from the content the reader is shown, with the actors and Lane labels words; `drawing_routes` serves `GET .../views/bpmn?format=bpmn\|svg` and `.../views/blueprint`, audited as `records_exported` (counts and keys only). |
+| BPMN export | `bpmn_export.export_bpmn` writes collaboration, processes, lanes, flow nodes, sequence, message and association flows, error boundary events and the diagram. A step with children is an open sub-process. Actors, codes, links and call targets are never written. |
+| BPMN import | `bpmn_import.plan` reads with the hardened `bpmn_xml` reader, rebuilds through `export_versions.rebuild` and stores only connections the order would not imply. `POST .../import-bpmn/preview` lists pools, lanes, steps, connections, implied connections, dropped content and discarded positions and writes nothing; `POST .../import-bpmn` makes a draft workflow. |
+| Reports | The Current vs proposed report draws each visible BPMN and Blueprint view of each workflow shown (the `drawings` parameter, `data.drawings`), honouring `hidden_views` and `lane_labels`. |
+| MCP | `set_views`, `preview_bpmn_import` and `import_bpmn`; guidance and `module-tools.md` regenerated. |
+| Seed | The current workflow has the standard areas, with the Pilot lane in Customer actions and the Analyst lane in Backstage actions. |
+
+**Decisions made in this phase**
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D98 | A BPMN data object imports as a step of type data object (the type exists), so it is not dropped; this refines D74. | Agent |
+| D99 | Import ordering walks from the start events along sequence and failure links and a step waits for all its non-looping predecessors, so a branch is finished before the step that joins it; leftovers follow in document order. This refines D88. | Agent |
+| D100 | A BPMN `documentation` element becomes the step description, and a call activity or sub-process becomes a task (children and call targets come only from this system). | Agent |
+| D101 | A step with a saved position is placed as given and excluded from stacking; other steps do not move for it. | Agent |
+| D102 | Automatic start and end events are drawn in pictures and written to the file with reserved ids (`Step_auto-start`, `Step_auto-end`) that the importer treats as automatic, so a round trip adds no steps. | Agent |
+| D103 | Layout column widths are global across pools (one width per layer), so layers line up and every pool has one width. | Agent |
+| D104 | The Blueprint orders lanes by area, draws each area's line above its first lane, draws a line with no later lane at the bottom, and marks a step that has children with a count. | Agent |
+| D105 | `VersionEvent.BEFORE_CONVERSION` is replaced by `IMPORTED` ("Imported from a BPMN file"). | Agent |
+| D106 | Pictures draw a sub-process collapsed, the file writes it open with its steps inside. | Agent |
+| D107 | Previewing and importing a BPMN file need both Workflow Author rights and the module's manage right, as creating a workflow does. | Agent |
+
+**Security review (identify, verify, remediate).**
+- *Identify:* XML external entities, entity expansion and DTD use; oversized or deeply built documents; duplicate or overlong ids; text from a file or workflow becoming markup in an SVG or in the exported XML; the file naming a record the reader may not open; free text in an audit event.
+- *Verify:* `bpmn_xml.BpmnDocument.from_text` rejects any DOCTYPE or ENTITY, a size over 1 MB and element, step, connection and pool caps; the request body is capped at the same size (422); tests cover entity, malformed, non-BPMN, duplicate id, long name and 501-step files (400). All text goes through XML and SVG escaping (a test feeds markup and control characters). The importer takes no ids, actors, codes or call targets from the file (a fresh allocation gives every id). Audit events carry counts and the format only (tests assert the names are absent).
+- *Remediate:* none outstanding. No new permission, secret or personal-data field.
+
+**Reset note:** `VersionEvent` is a stored string with no database constraint, so no migration changed; a local database needs no reset for this phase.

@@ -1,0 +1,1912 @@
+{
+ "cases": [
+  {
+   "name": "an empty level",
+   "content": {
+    "pools": [],
+    "lanes": [],
+    "steps": [],
+    "flows": []
+   },
+   "layout": {
+    "width": 0,
+    "height": 0,
+    "pools": [],
+    "lanes": [],
+    "steps": [],
+    "boundaries": [],
+    "flows": []
+   }
+  },
+  {
+   "name": "a straight line with an automatic start and end",
+   "content": {
+    "pools": [],
+    "lanes": [],
+    "steps": [
+     {
+      "id": "s",
+      "name": "",
+      "type": "start_event",
+      "pool_id": null,
+      "lane_id": null,
+      "x": null,
+      "y": null
+     },
+     {
+      "id": "a",
+      "name": "Receive order",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": null,
+      "y": null
+     },
+     {
+      "id": "b",
+      "name": "Pack",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": null,
+      "y": null
+     },
+     {
+      "id": "c",
+      "name": "Ship",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": null,
+      "y": null
+     },
+     {
+      "id": "e",
+      "name": "",
+      "type": "end_event",
+      "pool_id": null,
+      "lane_id": null,
+      "x": null,
+      "y": null
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "s",
+      "target": "a",
+      "kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source": "a",
+      "target": "b",
+      "kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "3",
+      "source": "b",
+      "target": "c",
+      "kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "4",
+      "source": "c",
+      "target": "e",
+      "kind": "sequence",
+      "label": ""
+     }
+    ]
+   },
+   "layout": {
+    "width": 888,
+    "height": 110,
+    "pools": [],
+    "lanes": [],
+    "steps": [
+     {
+      "id": "s",
+      "name": "",
+      "type": "start_event",
+      "x": 132,
+      "y": 52,
+      "width": 36,
+      "height": 36
+     },
+     {
+      "id": "a",
+      "name": "Receive order",
+      "type": "task",
+      "x": 270,
+      "y": 30,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "b",
+      "name": "Pack",
+      "type": "task",
+      "x": 450,
+      "y": 30,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "c",
+      "name": "Ship",
+      "type": "task",
+      "x": 630,
+      "y": 30,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "e",
+      "name": "",
+      "type": "end_event",
+      "x": 852,
+      "y": 52,
+      "width": 36,
+      "height": 36
+     }
+    ],
+    "boundaries": [],
+    "flows": [
+     {
+      "id": "1",
+      "kind": "sequence",
+      "source": "s",
+      "target": "a",
+      "label": "",
+      "points": [
+       [
+        168,
+        70
+       ],
+       [
+        270,
+        70
+       ]
+      ]
+     },
+     {
+      "id": "2",
+      "kind": "sequence",
+      "source": "a",
+      "target": "b",
+      "label": "",
+      "points": [
+       [
+        390,
+        70
+       ],
+       [
+        450,
+        70
+       ]
+      ]
+     },
+     {
+      "id": "3",
+      "kind": "sequence",
+      "source": "b",
+      "target": "c",
+      "label": "",
+      "points": [
+       [
+        570,
+        70
+       ],
+       [
+        630,
+        70
+       ]
+      ]
+     },
+     {
+      "id": "4",
+      "kind": "sequence",
+      "source": "c",
+      "target": "e",
+      "label": "",
+      "points": [
+       [
+        750,
+        70
+       ],
+       [
+        852,
+        70
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a gateway with two branches that rejoin",
+   "content": {
+    "pools": [],
+    "lanes": [],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Check stock",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": null,
+      "y": null
+     },
+     {
+      "id": "g",
+      "name": "In stock?",
+      "type": "exclusive_gateway",
+      "pool_id": null,
+      "lane_id": null,
+      "x": null,
+      "y": null
+     },
+     {
+      "id": "b",
+      "name": "Ship",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": null,
+      "y": null
+     },
+     {
+      "id": "c",
+      "name": "Backorder",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": null,
+      "y": null
+     },
+     {
+      "id": "d",
+      "name": "Notify customer",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": null,
+      "y": null
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "g",
+      "kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source": "g",
+      "target": "b",
+      "kind": "sequence",
+      "label": "yes"
+     },
+     {
+      "id": "3",
+      "source": "g",
+      "target": "c",
+      "kind": "sequence",
+      "label": "no"
+     },
+     {
+      "id": "4",
+      "source": "b",
+      "target": "d",
+      "kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "5",
+      "source": "c",
+      "target": "d",
+      "kind": "sequence",
+      "label": ""
+     }
+    ]
+   },
+   "layout": {
+    "width": 750,
+    "height": 220,
+    "pools": [],
+    "lanes": [],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Check stock",
+      "type": "task",
+      "x": 90,
+      "y": 85,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "g",
+      "name": "In stock?",
+      "type": "exclusive_gateway",
+      "x": 305,
+      "y": 100,
+      "width": 50,
+      "height": 50
+     },
+     {
+      "id": "b",
+      "name": "Ship",
+      "type": "task",
+      "x": 450,
+      "y": 30,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "c",
+      "name": "Backorder",
+      "type": "task",
+      "x": 450,
+      "y": 140,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "d",
+      "name": "Notify customer",
+      "type": "task",
+      "x": 630,
+      "y": 85,
+      "width": 120,
+      "height": 80
+     }
+    ],
+    "boundaries": [],
+    "flows": [
+     {
+      "id": "1",
+      "kind": "sequence",
+      "source": "a",
+      "target": "g",
+      "label": "",
+      "points": [
+       [
+        210,
+        125
+       ],
+       [
+        305,
+        125
+       ]
+      ]
+     },
+     {
+      "id": "2",
+      "kind": "sequence",
+      "source": "g",
+      "target": "b",
+      "label": "yes",
+      "points": [
+       [
+        330,
+        100
+       ],
+       [
+        330,
+        70
+       ],
+       [
+        450,
+        70
+       ]
+      ]
+     },
+     {
+      "id": "3",
+      "kind": "sequence",
+      "source": "g",
+      "target": "c",
+      "label": "no",
+      "points": [
+       [
+        330,
+        150
+       ],
+       [
+        330,
+        180
+       ],
+       [
+        450,
+        180
+       ]
+      ]
+     },
+     {
+      "id": "4",
+      "kind": "sequence",
+      "source": "b",
+      "target": "d",
+      "label": "",
+      "points": [
+       [
+        570,
+        70
+       ],
+       [
+        600,
+        70
+       ],
+       [
+        600,
+        125
+       ],
+       [
+        630,
+        125
+       ]
+      ]
+     },
+     {
+      "id": "5",
+      "kind": "sequence",
+      "source": "c",
+      "target": "d",
+      "label": "",
+      "points": [
+       [
+        570,
+        180
+       ],
+       [
+        600,
+        180
+       ],
+       [
+        600,
+        125
+       ],
+       [
+        630,
+        125
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a loop is cut where it closes",
+   "content": {
+    "pools": [],
+    "lanes": [],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Draft",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": null,
+      "y": null
+     },
+     {
+      "id": "b",
+      "name": "Review",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": null,
+      "y": null
+     },
+     {
+      "id": "c",
+      "name": "Publish",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": null,
+      "y": null
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source": "b",
+      "target": "c",
+      "kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "3",
+      "source": "b",
+      "target": "a",
+      "kind": "sequence",
+      "label": "changes needed"
+     }
+    ]
+   },
+   "layout": {
+    "width": 570,
+    "height": 110,
+    "pools": [],
+    "lanes": [],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Draft",
+      "type": "task",
+      "x": 90,
+      "y": 30,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "b",
+      "name": "Review",
+      "type": "task",
+      "x": 270,
+      "y": 30,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "c",
+      "name": "Publish",
+      "type": "task",
+      "x": 450,
+      "y": 30,
+      "width": 120,
+      "height": 80
+     }
+    ],
+    "boundaries": [],
+    "flows": [
+     {
+      "id": "1",
+      "kind": "sequence",
+      "source": "a",
+      "target": "b",
+      "label": "",
+      "points": [
+       [
+        210,
+        70
+       ],
+       [
+        270,
+        70
+       ]
+      ]
+     },
+     {
+      "id": "2",
+      "kind": "sequence",
+      "source": "b",
+      "target": "c",
+      "label": "",
+      "points": [
+       [
+        390,
+        70
+       ],
+       [
+        450,
+        70
+       ]
+      ]
+     },
+     {
+      "id": "3",
+      "kind": "sequence",
+      "source": "b",
+      "target": "a",
+      "label": "changes needed",
+      "points": [
+       [
+        330,
+        110
+       ],
+       [
+        330,
+        140
+       ],
+       [
+        150,
+        140
+       ],
+       [
+        150,
+        110
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "pools and lanes with a message between pools",
+   "content": {
+    "pools": [
+     {
+      "id": "p1",
+      "name": "Customer"
+     },
+     {
+      "id": "p2",
+      "name": "Shop"
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Sales",
+      "pool_id": "p2"
+     },
+     {
+      "id": "l2",
+      "name": "Warehouse",
+      "pool_id": "p2"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Order",
+      "type": "task",
+      "pool_id": "p1",
+      "lane_id": null,
+      "x": null,
+      "y": null
+     },
+     {
+      "id": "b",
+      "name": "Confirm",
+      "type": "task",
+      "pool_id": "p2",
+      "lane_id": "l1",
+      "x": null,
+      "y": null
+     },
+     {
+      "id": "c",
+      "name": "Ship",
+      "type": "task",
+      "pool_id": "p2",
+      "lane_id": "l2",
+      "x": null,
+      "y": null
+     },
+     {
+      "id": "d",
+      "name": "Receive",
+      "type": "task",
+      "pool_id": "p1",
+      "lane_id": null,
+      "x": null,
+      "y": null
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "kind": "message",
+      "label": "order"
+     },
+     {
+      "id": "2",
+      "source": "b",
+      "target": "c",
+      "kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "3",
+      "source": "c",
+      "target": "d",
+      "kind": "message",
+      "label": "goods"
+     },
+     {
+      "id": "4",
+      "source": "a",
+      "target": "d",
+      "kind": "sequence",
+      "label": ""
+     }
+    ]
+   },
+   "layout": {
+    "width": 420,
+    "height": 460,
+    "pools": [
+     {
+      "id": "p1",
+      "name": "Customer",
+      "x": 0,
+      "y": 0,
+      "width": 420,
+      "height": 140
+     },
+     {
+      "id": "p2",
+      "name": "Shop",
+      "x": 0,
+      "y": 180,
+      "width": 420,
+      "height": 280
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Sales",
+      "x": 30,
+      "y": 180,
+      "width": 390,
+      "height": 140
+     },
+     {
+      "id": "l2",
+      "name": "Warehouse",
+      "x": 30,
+      "y": 320,
+      "width": 390,
+      "height": 140
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Order",
+      "type": "task",
+      "x": 90,
+      "y": 30,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "b",
+      "name": "Confirm",
+      "type": "task",
+      "x": 90,
+      "y": 210,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "c",
+      "name": "Ship",
+      "type": "task",
+      "x": 270,
+      "y": 350,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "d",
+      "name": "Receive",
+      "type": "task",
+      "x": 270,
+      "y": 30,
+      "width": 120,
+      "height": 80
+     }
+    ],
+    "boundaries": [],
+    "flows": [
+     {
+      "id": "1",
+      "kind": "message",
+      "source": "a",
+      "target": "b",
+      "label": "order",
+      "points": [
+       [
+        150,
+        110
+       ],
+       [
+        150,
+        210
+       ]
+      ]
+     },
+     {
+      "id": "2",
+      "kind": "sequence",
+      "source": "b",
+      "target": "c",
+      "label": "",
+      "points": [
+       [
+        210,
+        250
+       ],
+       [
+        240,
+        250
+       ],
+       [
+        240,
+        390
+       ],
+       [
+        270,
+        390
+       ]
+      ]
+     },
+     {
+      "id": "3",
+      "kind": "message",
+      "source": "c",
+      "target": "d",
+      "label": "goods",
+      "points": [
+       [
+        330,
+        350
+       ],
+       [
+        330,
+        110
+       ]
+      ]
+     },
+     {
+      "id": "4",
+      "kind": "sequence",
+      "source": "a",
+      "target": "d",
+      "label": "",
+      "points": [
+       [
+        210,
+        70
+       ],
+       [
+        270,
+        70
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a pool with lanes holds a step that is in none of them",
+   "content": {
+    "pools": [
+     {
+      "id": "p",
+      "name": "Shop"
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l",
+      "name": "Sales",
+      "pool_id": "p"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Open",
+      "type": "task",
+      "pool_id": "p",
+      "lane_id": null,
+      "x": null,
+      "y": null
+     },
+     {
+      "id": "b",
+      "name": "Sell",
+      "type": "task",
+      "pool_id": "p",
+      "lane_id": "l",
+      "x": null,
+      "y": null
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "kind": "sequence",
+      "label": ""
+     }
+    ]
+   },
+   "layout": {
+    "width": 420,
+    "height": 280,
+    "pools": [
+     {
+      "id": "p",
+      "name": "Shop",
+      "x": 0,
+      "y": 0,
+      "width": 420,
+      "height": 280
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l",
+      "name": "Sales",
+      "x": 30,
+      "y": 140,
+      "width": 390,
+      "height": 140
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Open",
+      "type": "task",
+      "x": 90,
+      "y": 30,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "b",
+      "name": "Sell",
+      "type": "task",
+      "x": 270,
+      "y": 170,
+      "width": 120,
+      "height": 80
+     }
+    ],
+    "boundaries": [],
+    "flows": [
+     {
+      "id": "1",
+      "kind": "sequence",
+      "source": "a",
+      "target": "b",
+      "label": "",
+      "points": [
+       [
+        210,
+        70
+       ],
+       [
+        240,
+        70
+       ],
+       [
+        240,
+        210
+       ],
+       [
+        270,
+        210
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "lanes that belong to no pool",
+   "content": {
+    "pools": [],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Sales",
+      "pool_id": null
+     },
+     {
+      "id": "l2",
+      "name": "Stock",
+      "pool_id": null
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Sell",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": "l1",
+      "x": null,
+      "y": null
+     },
+     {
+      "id": "b",
+      "name": "Pick",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": "l2",
+      "x": null,
+      "y": null
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "kind": "sequence",
+      "label": ""
+     }
+    ]
+   },
+   "layout": {
+    "width": 390,
+    "height": 250,
+    "pools": [],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Sales",
+      "x": 0,
+      "y": 0,
+      "width": 420,
+      "height": 140
+     },
+     {
+      "id": "l2",
+      "name": "Stock",
+      "x": 0,
+      "y": 140,
+      "width": 420,
+      "height": 140
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Sell",
+      "type": "task",
+      "x": 90,
+      "y": 30,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "b",
+      "name": "Pick",
+      "type": "task",
+      "x": 270,
+      "y": 170,
+      "width": 120,
+      "height": 80
+     }
+    ],
+    "boundaries": [],
+    "flows": [
+     {
+      "id": "1",
+      "kind": "sequence",
+      "source": "a",
+      "target": "b",
+      "label": "",
+      "points": [
+       [
+        210,
+        70
+       ],
+       [
+        240,
+        70
+       ],
+       [
+        240,
+        210
+       ],
+       [
+        270,
+        210
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "two failure paths from one task",
+   "content": {
+    "pools": [],
+    "lanes": [],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Charge card",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": null,
+      "y": null
+     },
+     {
+      "id": "b",
+      "name": "Retry",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": null,
+      "y": null
+     },
+     {
+      "id": "c",
+      "name": "Cancel order",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": null,
+      "y": null
+     },
+     {
+      "id": "d",
+      "name": "Done",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": null,
+      "y": null
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "d",
+      "kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source": "a",
+      "target": "b",
+      "kind": "failure",
+      "label": "declined"
+     },
+     {
+      "id": "3",
+      "source": "a",
+      "target": "c",
+      "kind": "failure",
+      "label": "fraud"
+     }
+    ]
+   },
+   "layout": {
+    "width": 390,
+    "height": 330,
+    "pools": [],
+    "lanes": [],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Charge card",
+      "type": "task",
+      "x": 90,
+      "y": 140,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "b",
+      "name": "Retry",
+      "type": "task",
+      "x": 270,
+      "y": 30,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "c",
+      "name": "Cancel order",
+      "type": "task",
+      "x": 270,
+      "y": 140,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "d",
+      "name": "Done",
+      "type": "task",
+      "x": 270,
+      "y": 250,
+      "width": 120,
+      "height": 80
+     }
+    ],
+    "boundaries": [
+     {
+      "flow_id": "2",
+      "step_id": "a",
+      "x": 112,
+      "y": 202,
+      "width": 36,
+      "height": 36
+     },
+     {
+      "flow_id": "3",
+      "step_id": "a",
+      "x": 152,
+      "y": 202,
+      "width": 36,
+      "height": 36
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "kind": "sequence",
+      "source": "a",
+      "target": "d",
+      "label": "",
+      "points": [
+       [
+        210,
+        180
+       ],
+       [
+        240,
+        180
+       ],
+       [
+        240,
+        290
+       ],
+       [
+        270,
+        290
+       ]
+      ]
+     },
+     {
+      "id": "2",
+      "kind": "failure",
+      "source": "a",
+      "target": "b",
+      "label": "declined",
+      "points": [
+       [
+        130,
+        238
+       ],
+       [
+        130,
+        268
+       ],
+       [
+        330,
+        268
+       ],
+       [
+        330,
+        110
+       ]
+      ]
+     },
+     {
+      "id": "3",
+      "kind": "failure",
+      "source": "a",
+      "target": "c",
+      "label": "fraud",
+      "points": [
+       [
+        170,
+        238
+       ],
+       [
+        170,
+        268
+       ],
+       [
+        330,
+        268
+       ],
+       [
+        330,
+        220
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a saved position places a step and nothing else moves",
+   "content": {
+    "pools": [],
+    "lanes": [],
+    "steps": [
+     {
+      "id": "a",
+      "name": "One",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": null,
+      "y": null
+     },
+     {
+      "id": "b",
+      "name": "Two",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": 500,
+      "y": 300
+     },
+     {
+      "id": "c",
+      "name": "Three",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": null,
+      "y": null
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source": "b",
+      "target": "c",
+      "kind": "sequence",
+      "label": ""
+     }
+    ]
+   },
+   "layout": {
+    "width": 620,
+    "height": 380,
+    "pools": [],
+    "lanes": [],
+    "steps": [
+     {
+      "id": "a",
+      "name": "One",
+      "type": "task",
+      "x": 90,
+      "y": 30,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "b",
+      "name": "Two",
+      "type": "task",
+      "x": 500,
+      "y": 300,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "c",
+      "name": "Three",
+      "type": "task",
+      "x": 450,
+      "y": 30,
+      "width": 120,
+      "height": 80
+     }
+    ],
+    "boundaries": [],
+    "flows": [
+     {
+      "id": "1",
+      "kind": "sequence",
+      "source": "a",
+      "target": "b",
+      "label": "",
+      "points": [
+       [
+        210,
+        70
+       ],
+       [
+        355,
+        70
+       ],
+       [
+        355,
+        340
+       ],
+       [
+        500,
+        340
+       ]
+      ]
+     },
+     {
+      "id": "2",
+      "kind": "sequence",
+      "source": "b",
+      "target": "c",
+      "label": "",
+      "points": [
+       [
+        560,
+        300
+       ],
+       [
+        560,
+        205
+       ],
+       [
+        510,
+        205
+       ],
+       [
+        510,
+        110
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a note and a data object take the layer of the step they join",
+   "content": {
+    "pools": [],
+    "lanes": [],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Draft",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": null,
+      "y": null
+     },
+     {
+      "id": "b",
+      "name": "Review",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": null,
+      "y": null
+     },
+     {
+      "id": "n",
+      "name": "Check the policy",
+      "type": "annotation",
+      "pool_id": null,
+      "lane_id": null,
+      "x": null,
+      "y": null
+     },
+     {
+      "id": "d",
+      "name": "Report",
+      "type": "data_object",
+      "pool_id": null,
+      "lane_id": null,
+      "x": null,
+      "y": null
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source": "n",
+      "target": "b",
+      "kind": "association",
+      "label": ""
+     },
+     {
+      "id": "3",
+      "source": "d",
+      "target": "a",
+      "kind": "association",
+      "label": ""
+     }
+    ]
+   },
+   "layout": {
+    "width": 410,
+    "height": 190,
+    "pools": [],
+    "lanes": [],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Draft",
+      "type": "task",
+      "x": 90,
+      "y": 30,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "b",
+      "name": "Review",
+      "type": "task",
+      "x": 280,
+      "y": 30,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "n",
+      "name": "Check the policy",
+      "type": "annotation",
+      "x": 270,
+      "y": 140,
+      "width": 140,
+      "height": 50
+     },
+     {
+      "id": "d",
+      "name": "Report",
+      "type": "data_object",
+      "x": 132,
+      "y": 140,
+      "width": 36,
+      "height": 50
+     }
+    ],
+    "boundaries": [],
+    "flows": [
+     {
+      "id": "1",
+      "kind": "sequence",
+      "source": "a",
+      "target": "b",
+      "label": "",
+      "points": [
+       [
+        210,
+        70
+       ],
+       [
+        280,
+        70
+       ]
+      ]
+     },
+     {
+      "id": "2",
+      "kind": "association",
+      "source": "n",
+      "target": "b",
+      "label": "",
+      "points": [
+       [
+        340,
+        140
+       ],
+       [
+        340,
+        110
+       ]
+      ]
+     },
+     {
+      "id": "3",
+      "kind": "association",
+      "source": "d",
+      "target": "a",
+      "label": "",
+      "points": [
+       [
+        150,
+        140
+       ],
+       [
+        150,
+        110
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a sub-process drawn open is given its own size",
+   "content": {
+    "pools": [],
+    "lanes": [],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Receive",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": null,
+      "y": null
+     },
+     {
+      "id": "b",
+      "name": "Handle",
+      "type": "sub_process",
+      "pool_id": null,
+      "lane_id": null,
+      "x": null,
+      "y": null,
+      "width": 300,
+      "height": 200
+     },
+     {
+      "id": "c",
+      "name": "Close",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": null,
+      "y": null
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source": "b",
+      "target": "c",
+      "kind": "sequence",
+      "label": ""
+     }
+    ]
+   },
+   "layout": {
+    "width": 750,
+    "height": 230,
+    "pools": [],
+    "lanes": [],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Receive",
+      "type": "task",
+      "x": 90,
+      "y": 90,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "b",
+      "name": "Handle",
+      "type": "sub_process",
+      "x": 270,
+      "y": 30,
+      "width": 300,
+      "height": 200
+     },
+     {
+      "id": "c",
+      "name": "Close",
+      "type": "task",
+      "x": 630,
+      "y": 90,
+      "width": 120,
+      "height": 80
+     }
+    ],
+    "boundaries": [],
+    "flows": [
+     {
+      "id": "1",
+      "kind": "sequence",
+      "source": "a",
+      "target": "b",
+      "label": "",
+      "points": [
+       [
+        210,
+        130
+       ],
+       [
+        270,
+        130
+       ]
+      ]
+     },
+     {
+      "id": "2",
+      "kind": "sequence",
+      "source": "b",
+      "target": "c",
+      "label": "",
+      "points": [
+       [
+        570,
+        130
+       ],
+       [
+        630,
+        130
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a self connection and a repeated connection",
+   "content": {
+    "pools": [],
+    "lanes": [],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Poll",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": null,
+      "y": null
+     },
+     {
+      "id": "b",
+      "name": "Act",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": null,
+      "y": null
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "a",
+      "kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source": "a",
+      "target": "b",
+      "kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "3",
+      "source": "a",
+      "target": "b",
+      "kind": "sequence",
+      "label": ""
+     }
+    ]
+   },
+   "layout": {
+    "width": 390,
+    "height": 110,
+    "pools": [],
+    "lanes": [],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Poll",
+      "type": "task",
+      "x": 90,
+      "y": 30,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "b",
+      "name": "Act",
+      "type": "task",
+      "x": 270,
+      "y": 30,
+      "width": 120,
+      "height": 80
+     }
+    ],
+    "boundaries": [],
+    "flows": [
+     {
+      "id": "1",
+      "kind": "sequence",
+      "source": "a",
+      "target": "a",
+      "label": "",
+      "points": [
+       [
+        210,
+        70
+       ],
+       [
+        230,
+        70
+       ],
+       [
+        230,
+        10
+       ],
+       [
+        150,
+        10
+       ],
+       [
+        150,
+        30
+       ]
+      ]
+     },
+     {
+      "id": "2",
+      "kind": "sequence",
+      "source": "a",
+      "target": "b",
+      "label": "",
+      "points": [
+       [
+        210,
+        70
+       ],
+       [
+        270,
+        70
+       ]
+      ]
+     },
+     {
+      "id": "3",
+      "kind": "sequence",
+      "source": "a",
+      "target": "b",
+      "label": "",
+      "points": [
+       [
+        210,
+        70
+       ],
+       [
+        270,
+        70
+       ]
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

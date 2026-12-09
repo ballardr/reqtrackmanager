@@ -61,13 +61,13 @@ export const WORKFLOW_STATUS_DESCRIPTION: Record<WorkflowStatus, string> = {
 
 export type VersionEvent =
   | "saved" | "submitted" | "withdrawn" | "returned" | "activated" | "archived" | "reinstated" | "before_restore"
-  | "discarded" | "before_conversion" | "published" | "published_from_project" | "before_republish" | "derived"
+  | "discarded" | "imported" | "published" | "published_from_project" | "before_republish" | "derived"
   | "adopted";
 
 export const VERSION_EVENT_LABEL: Record<VersionEvent, string> = {
   saved: "Saved", submitted: "Submitted for review", withdrawn: "Withdrawn", returned: "Returned to draft",
   activated: "Activated", archived: "Archived", reinstated: "Reinstated", before_restore: "Before a restore",
-  discarded: "Discarded revision", before_conversion: "Before conversion to BPMN",
+  discarded: "Discarded revision", imported: "Imported from a BPMN file",
   published: "Published to organisation", published_from_project: "Published from a project",
   before_republish: "Before publishing again", derived: "Derived from a workflow", adopted: "Adopted as current",
 };

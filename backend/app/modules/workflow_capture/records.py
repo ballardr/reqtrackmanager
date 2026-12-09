@@ -34,7 +34,7 @@ Design decisions:
 - A lane may stand for a record of another module (`actors`). The workflow is linked to every record its lanes name, so
   each change of lanes makes the links agree.
 
-Dependencies: `_shared`, `actors`, `calls`, `outline`, `shapes`, `transitions`, `versions`, `errors`, `bpmn_xml` (the
+Dependencies: `_shared`, `actors`, `calls`, `outline`, `shapes`, `transitions`, `versions`, `errors`, `bpmn_notation` (the
 connection rules), core `services.sequences`, `principals`, `relationships`, `tags`, `placements`, `record_comments`,
 `external_references`, `files`, `project_hierarchy`, `link_nesting`, `audit`.
 """
@@ -56,7 +56,7 @@ from app.models.user import User
 from app.modules.registry import is_module_subcomponent_enabled
 from app.modules.workflow_capture import actors, calls, outline, shapes, transitions, versions
 from app.modules.workflow_capture._shared import RecordOwner, organization_workflows_enabled, visible_to
-from app.modules.workflow_capture.bpmn_xml import link_problem
+from app.modules.workflow_capture.bpmn_notation import link_problem
 from app.modules.workflow_capture.constants import (
     MAX_AREAS,
     MAX_DEPTH,

@@ -87,6 +87,13 @@ def test_the_current_workflow_has_one_step_set_with_a_pool_stages_and_child_step
         ("pool", "Inspection team"), ("lane", "Pilot"), ("lane", "Analyst"),
     ]
     assert [stage["name"] for stage in content["stages"]] == ["Book", "Inspect", "Report"]
+    areas = {area["id"]: area["name"] for area in content["areas"]}
+    assert list(areas.values()) == [
+        "Physical evidence", "Customer actions", "Frontstage actions", "Backstage actions", "Support processes",
+    ]
+    assert {lane["name"]: areas[lane["area_id"]] for lane in content["lanes"] if lane["area_id"]} == {
+        "Pilot": "Customer actions", "Analyst": "Backstage actions",
+    }
     by_name = {step["name"]: step for step in content["steps"]}
     assert [step["name"] for step in content["steps"] if step["description"]] == ["Transfer the pictures from the memory card"]
     # A step with no lane of its own continues the previous step's.

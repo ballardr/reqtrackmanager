@@ -121,7 +121,22 @@ def test_current_vs_proposed_lists_both_workflows_with_their_steps_and_failure_p
     failures = _section(report, "failure_paths")["rows"]
     assert any(row[1].startswith(first["unique_code"]) and row[2].startswith(second["unique_code"]) for row in failures)
     assert any(row[1] == "Any failure not handled otherwise" for row in failures)
-    assert report["data"] == {"proposals": 1, "pain_points": 2}
+    assert report["data"] == {"proposals": 1, "pain_points": 2, "drawings": 4}
+
+
+def test_current_vs_proposed_draws_each_visible_view_and_honours_hidden_views_and_the_pictures_switch(client, admin_token):
+    _, _, token, base, current, _, proposal, _, _ = _fixture(client, admin_token, "Wf Report Pictures")
+    report = _report(client, token, base, "current-vs-proposed-workflow", workflow=current["title"])
+    pictures = [s for s in report["sections"] if s["key"].startswith("drawing_")]
+    assert [s["title"].rsplit(": ", 1)[1] for s in pictures] == ["BPMN", "Service blueprint"] * 2
+    hidden = client.put(f"{base}/workflows/{current['id']}/views", json={"hidden_views": ["blueprint"]}, headers=auth_headers(token))
+    assert hidden.status_code == 200, hidden.text
+    again = _report(client, token, base, "current-vs-proposed-workflow", workflow=current["title"])
+    assert again["data"]["drawings"] == 3
+    off = _report(client, token, base, "current-vs-proposed-workflow", workflow=current["title"], drawings="false")
+    assert off["data"]["drawings"] == 0 and not [s for s in off["sections"] if s["key"].startswith("drawing_")]
+    words = _report(client, token, base, "current-vs-proposed-workflow", workflow=current["title"], lane_labels="actor")
+    assert words["data"]["drawings"] == 3
 
 
 def test_current_vs_proposed_narrows_the_proposals_and_asks_for_a_workflow(client, admin_token):

@@ -20,11 +20,11 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.modules.workflow_capture.constants import COMMENT_MAX, MAX_STEPS, NAME_MAX, TEXT_MAX
+from app.modules.workflow_capture.constants import COMMENT_MAX, MAX_BPMN_BYTES, MAX_STEPS, NAME_MAX, TEXT_MAX
 from app.modules.workflow_capture.enums import (
     ContentRule,
     FlowKind,
@@ -731,6 +731,37 @@ class DeriveRequest(BaseModel):
     title: str | None = _OPTIONAL_NAME
     #: Which content of the source to copy: the approved version (the default) or the draft revision.
     source: PublishSource | None = None
+
+
+class BpmnImportRequest(BaseModel):
+    """A BPMN 2.0 file to read (a preview) or to make into a new draft workflow."""
+
+    xml: str = Field(min_length=1, max_length=MAX_BPMN_BYTES)
+    #: The new workflow's title; omitted, the file's own name for the process is used.
+    title: str | None = _OPTIONAL_NAME
+
+
+class DroppedOut(BaseModel):
+    """One kind of content of the file that a workflow has no field for, with how many there are."""
+
+    kind: str
+    count: int
+
+
+class BpmnImportPreview(BaseModel):
+    """What importing a BPMN file would create, and what it would leave out."""
+
+    title: str
+    pools: int
+    lanes: int
+    steps: int
+    #: Connections stored as explicit connections, and those the order of the steps implies.
+    connections: int
+    implied_connections: int
+    dropped: list[DroppedOut] = Field(default_factory=list)
+    #: Whether the file carried drawn positions, which are not kept (the picture is laid out again).
+    positions_discarded: bool = False
+    warnings: list[str] = Field(default_factory=list)
 
 
 class AdoptPreviewOut(BaseModel):

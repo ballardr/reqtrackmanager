@@ -43,6 +43,8 @@ MAX_LANES = 100
 MAX_STAGES = 100
 MAX_AREAS = 20
 MAX_DEPTH = 8
+#: Longest BPMN file an import accepts, in bytes of UTF-8 (and so the longest text a request may carry).
+MAX_BPMN_BYTES = 1_000_000
 
 #: The project's workflows (their steps, pools, lanes, areas, stages and connections).
 WORKFLOW_SUBCOMPONENT_KEY = "workflow"

@@ -17,7 +17,6 @@ from typing import Any
 import pytest
 
 from app.modules.workflow_capture.tests._helpers import (
-    add_flow,
     add_member,
     add_step,
     audit_events,

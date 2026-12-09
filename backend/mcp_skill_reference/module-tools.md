@@ -3198,7 +3198,8 @@ Reports (read-only, one tool each; the generated reference lists the parameters)
 Read and write tools (names start `workflow_capture_`):
 - **Read.** `list_workflows`, `get_workflow` (steps in outline order, lanes, areas, stages, flows, the moves you may make and the proposals), `list_steps`, `get_step`, `list_versions`, `get_linked_records` (the records linked to a workflow or its steps that you may open) and `check_workflow`.
 - **Build an outline.** `create_workflow`, then `add_lane`, `add_step` (use `parent_step_id` to nest) and `add_flow` for what the order does not say. Steps with no flow between them are read in outline order. Edit with `update_workflow`, `update_step` and the matching `update_*`, and reorder or nest with `move_step`; each update quotes the `row_version` you last read (409 means someone changed it first: read it again).
-- **Service blueprint.** `add_standard_areas` adds the five standard areas; put each lane in one with `area_id`, and name the phases with `add_stage`. The BPMN drawing is arranged on screen; an AI does not write its XML.
+- **Service blueprint.** `add_standard_areas` adds the five standard areas; put each lane in one with `area_id`, and name the phases with `add_stage`. The BPMN drawing is laid out by the server and arranged on screen; an AI does not write its XML to build a workflow.
+- **Views and BPMN files.** `set_views` hides a view (`outline`, `bpmn`, `blueprint`); the steps are the same in all three. To bring in a BPMN 2.0 file from another tool, `preview_bpmn_import` with its XML text (read what it drops and implies, and tell the person), then `import_bpmn`, which makes a new draft; drawing positions are not kept.
 - **Check before submitting.** `check_workflow` lists errors (no start or end event, an unreachable step, an activity with no failure path while the workflow has no default failure mode) and warnings. Submitting and activating refuse errors. A failure path is a flow of kind `failure` from an activity; `default_failure_description` covers every activity without one.
 - **Move it.** `transition_workflow` quotes the `row_version`; `get_workflow` lists the moves allowed. Where the project requires approval, submit for review and let an approver activate on screen. Approving through MCP needs the project's and organisation's AI approval switches; if the server refuses, tell the person.
 - **Lane actors.** `get_actor_options` lists the Personas, Stakeholders, Stakeholder Groups and architecture elements a lane may name; `set_lane_actor` names one. Naming an actor links the workflow to it.
@@ -3407,6 +3408,24 @@ Removes a flow.
 
 Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `flow_id*` (uuid, in path)
 
+#### `workflow_capture_set_views` (write)
+
+Chooses which of the three views (`outline`, `bpmn`, `blueprint`) the workflow hides; at least one stays visible and the steps are the same whichever are shown. Hidden views are left out of downloads and report pictures. Replaces the stored values: an argument you leave out returns to its default.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `hidden_views` (array, in body)
+
+#### `workflow_capture_preview_bpmn_import` (write)
+
+Reads a BPMN 2.0 file (the text of the XML) and says what importing it would make: the pools, lanes, steps and connections, what it drops (event definitions, vendor extensions, calls to other processes) and what the order implies. Writes nothing.
+
+Parameters: `project_id*` (uuid, in path), `xml*` (string, in body), `title` (string, in body)
+
+#### `workflow_capture_import_bpmn` (write)
+
+Makes a new draft workflow from a BPMN 2.0 file. Read `workflow_capture_preview_bpmn_import` first; positions on the drawing are not kept, the workflow is laid out again.
+
+Parameters: `project_id*` (uuid, in path), `xml*` (string, in body), `title` (string, in body)
+
 #### `workflow_capture_transition_workflow` (write)
 
 Moves a workflow to `draft`, `in_review`, `active` or `archived`; `get_workflow` lists the moves you may make. Submitting and activating run the flow check and refuse errors. Where the project requires approval, a draft is submitted for review and only an approver may activate it; through MCP, approving also needs the project's and organisation's AI approval switches (otherwise ask a person to approve on screen).
@@ -3447,7 +3466,7 @@ Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `sour
 
 Current vs proposed workflow: A current workflow and the proposals drawn up from it side by side: details, lanes, steps, failure paths, and a matrix of the pain points linked to the current workflow with where each proposal records addressing them.
 
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `workflow` (string, in query), `proposals` (string, in query), `lane_labels` (string, in query)
+Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `workflow` (string, in query), `proposals` (string, in query), `lane_labels` (string, in query), `drawings` (boolean, in query)
 
 #### `workflow_capture_get_steps_without_requirement_report` (read)
 

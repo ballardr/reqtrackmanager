@@ -37,7 +37,7 @@ def test_every_declared_tool_reaches_a_route():
     declared |= {f"workflow_capture_{t.name}" for t in report_mcp_tools(REPORT_DEFINITIONS, project_router_prefix=_PREFIX)}
     live = {t.name for t in build_mcp_tool_manifest() if t.name.startswith("workflow_capture_")}
     assert declared == live
-    assert len(live) == 43
+    assert len(live) == 46
 
 
 def test_the_tools_that_change_a_workflow_are_writes_and_the_reads_are_not():

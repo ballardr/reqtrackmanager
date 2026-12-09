@@ -548,7 +548,7 @@ A lane's actor is a record of another module, reached through the registry. Nami
 
 Read left to right: the owner holds workflows, and a workflow holds its files, its steps and what the steps refer to. The dotted edge is the core link system. The only core extensions the module needed are generic: `ModuleOrgBundleHooks.import_records` (organisation records that carry files) and attachment kits without module comment tables.
 
-A BPMN diagram stores its BPMN 2.0 document, and its steps and connections are a projection of it. The editor page draws on the shared `GraphCanvas`, reads and writes the document in the browser (`bpmn-moddle`) and saves it whole; the server reads it as untrusted input (`lxml`, no DTD or entities, size and element limits) and changes the rows in the same transaction.
+The steps are shown as an outline, a BPMN view and a service blueprint. The server draws the BPMN and Blueprint views from the same content with a layered layout (`layout_bpmn.py`, `blueprint_layout.py`; the cases are shared with the browser), serves them as SVG downloads and in report pictures, and writes the BPMN view as a BPMN 2.0 file. It reads a BPMN file only as untrusted input (`lxml`, no DTD or entities, size and element limits), previews what would be dropped, and makes a new draft workflow through the same restore path as a version or bundle.
 
 ```mermaid
 flowchart LR

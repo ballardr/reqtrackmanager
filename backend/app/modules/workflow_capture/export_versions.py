@@ -27,7 +27,7 @@ Design decisions:
   enum values take the default, a parent that would make a cycle, a pool or area that does not resolve and a connection
   that BPMN does not allow are dropped, and siblings are numbered afresh.
 
-Dependencies: this module's models, `bpmn_xml`, `outline` and `records`; core `services.bundle_common`, `markdown_images`.
+Dependencies: this module's models, `bpmn_notation`, `outline` and `records`; core `services.bundle_common`, `markdown_images`.
 """
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ from sqlalchemy.orm import Session
 
 from app.models.user import User
 from app.modules.workflow_capture import outline
-from app.modules.workflow_capture.bpmn_xml import link_problem
+from app.modules.workflow_capture.bpmn_notation import link_problem
 from app.modules.workflow_capture.constants import (
     ACTOR_TYPES,
     COMMENT_MAX,

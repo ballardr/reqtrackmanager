@@ -47,7 +47,7 @@ from app.models.file import FileAsset
 from app.models.organization import Organization
 from app.models.project import Project
 from app.models.user import User
-from app.modules.workflow_capture import actors, records, settings, versions
+from app.modules.workflow_capture import actors, settings, versions
 from app.modules.workflow_capture._shared import RecordOwner
 from app.modules.workflow_capture.calls import drop_invalid
 from app.modules.workflow_capture.constants import (
@@ -61,8 +61,8 @@ from app.modules.workflow_capture.enums import LaneKind, LaneLabel, Perspective,
 from app.modules.workflow_capture.export_versions import (
     Alloc,
     ImportedRecords,
-    Refs,
     Rebuilt,
+    Refs,
     bundle_instant,
     bundle_sections,
     export_calls,

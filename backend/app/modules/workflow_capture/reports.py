@@ -29,7 +29,7 @@ from datetime import UTC, datetime
 from sqlalchemy.orm import Session
 
 from app.modules.registry import ReportDefinition, ReportParamDefinition, ReportPartDefinition
-from app.modules.workflow_capture.bpmn_xml import ACTIVITIES
+from app.modules.workflow_capture.bpmn_notation import ACTIVITIES
 from app.modules.workflow_capture.constants import (
     STEP_ARTEFACT_TYPE,
     WORKFLOW_ARTEFACT_TYPE,

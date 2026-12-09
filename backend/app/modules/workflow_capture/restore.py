@@ -319,7 +319,8 @@ def apply_content(
         _remove_step(db, step)
     # The steps kept although the copy lacks them follow the restored top level, in the order they had.
     top = sum(1 for entry in content["steps"] if not entry.get("parent_id"))
-    for offset, step in enumerate(sorted((s for s in steps.values() if s.id in keep and s.id not in held_steps), key=lambda s: (s.position, str(s.id)))):
+    kept = (s for s in steps.values() if s.id in keep and s.id not in held_steps)
+    for offset, step in enumerate(sorted(kept, key=lambda s: (s.position, str(s.id)))):
         step.parent_step_id = None
         step.position = top + offset
     for lane in lanes.values():

@@ -3310,7 +3310,7 @@ def seed_workflows(headers: dict, org_id: str, project_id: str, pain_point_id: s
     mode handled by one of its steps and is active with a revision pending; the organisation's is active; the proposed
     one stays a draft whose flow check finds failure paths missing. The project guards changes made during a review.
     Lanes name Personas, a Stakeholder group and an architecture element as their actors, written with the lane name on
-    the current workflow. Returns the number of project workflows, organisation workflows and project steps."""
+    the current workflow, and the standard blueprint areas hold its two lanes. Returns the number of project workflows, organisation workflows and project steps."""
     enable_module(headers, org_id, "workflow_capture")
     base = f"{BASE}/projects/{project_id}/modules/workflow_capture"
     org_base = f"{BASE}/orgs/{org_id}/modules/workflow_capture"
@@ -3357,6 +3357,16 @@ def seed_workflows(headers: dict, org_id: str, project_id: str, pain_point_id: s
         ),
         pool="Inspection team", stages=("Book", "Inspect", "Report"),
     )
+    # The service blueprint view: the standard areas, with the Pilot lane in the customer band and the Analyst lane backstage.
+    areas = {area["name"]: area["id"] for area in post(f"{base}/workflows/{current['id']}/areas/standard", {})}
+    seeded_lanes = web.get(f"{base}/workflows/{current['id']}", headers=headers, timeout=30)
+    seeded_lanes.raise_for_status()
+    for lane in seeded_lanes.json()["content"]["lanes"]:
+        area = {"Pilot": "Customer actions", "Analyst": "Backstage actions"}.get(lane["name"])
+        if area is not None:
+            web.put(
+                f"{base}/workflows/{current['id']}/lanes/{lane['id']}", json={"area_id": areas[area]}, headers=headers, timeout=30,
+            ).raise_for_status()
     children = [
         post(f"{base}/workflows/{current['id']}/steps", {
             "name": name, "step_type": "user_task", "parent_step_id": steps[4]["id"],

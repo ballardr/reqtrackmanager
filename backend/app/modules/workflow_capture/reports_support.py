@@ -37,7 +37,7 @@ from app.models.user import User
 from app.modules.registry import ArtefactSummary
 from app.modules.workflow_capture import actors, records, views
 from app.modules.workflow_capture._shared import RecordOwner, organization_owner, project_owner
-from app.modules.workflow_capture.bpmn_xml import ACTIVITIES
+from app.modules.workflow_capture.bpmn_notation import ACTIVITIES
 from app.modules.workflow_capture.constants import WORKFLOW_SUBCOMPONENT_KEY
 from app.modules.workflow_capture.enums import WorkflowStatus
 from app.modules.workflow_capture.models import Workflow, WorkflowVersion

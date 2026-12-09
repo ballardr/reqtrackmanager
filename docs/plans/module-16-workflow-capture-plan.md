@@ -1,6 +1,6 @@
 # Module 16 — Workflow Capture (BPMN and Service Blueprints) — Plan
 
-**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), diagram drawing decided 2026-12-08 (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; Phase 3 (lifecycle, approval and versions) built 2026-12-07; Phase 4 (written outline editor), Phase 5 (BPMN editor core), Phase 6 (BPMN files, pools and layout), Phase 7 (flow validation) and Phase 8 (service blueprints) built 2026-12-08; Phase 9 (calls and publishing), Phase 10 (lane actors), Phase 10a (current and proposed), Phase 11 (reports, bundles and MCP tools) and Phase 12 (seeds, Storybook and Playwright) built 2026-12-09; Phase 13a (the one-step-set design, no code) written 2026-12-09; Phase 13b1 (backend core) built 2026-12-09. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
+**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), diagram drawing decided 2026-12-08 (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; Phase 3 (lifecycle, approval and versions) built 2026-12-07; Phase 4 (written outline editor), Phase 5 (BPMN editor core), Phase 6 (BPMN files, pools and layout), Phase 7 (flow validation) and Phase 8 (service blueprints) built 2026-12-08; Phase 9 (calls and publishing), Phase 10 (lane actors), Phase 10a (current and proposed), Phase 11 (reports, bundles and MCP tools) and Phase 12 (seeds, Storybook and Playwright) built 2026-12-09; Phase 13a (the one-step-set design, no code) written 2026-12-09; Phase 13b1 (backend core) built 2026-12-09; Phase 13b2 (backend views) built 2026-12-10. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
 
 **Source:** user request 2026-10-22 (**Decided by: User**): a module to document how stakeholders use a system, so workflows can be linked to pain points and requirements. A workflow can be written, drawn, or both. The drawing uses standard BPMN 2.0 styling and each activity/step is linkable. The module also captures service blueprint diagrams. Each workflow has title, purpose and description.
 
@@ -12,7 +12,7 @@
 
 ## Status / Resume Here
 
-15 / 24 phases complete (Phase 0, the sign-off, is not counted). 97 decisions recorded (section 6). Phase 13b1 is built and its account is in `docs/decisions.md` ("Phase 13b1"); the frontend still speaks the old model until 13c. Phases 13b2 to 16 are review fixes the user starts individually; Phase 17 follows them (see the phase notes for what it inherits).
+16 / 24 phases complete (Phase 0, the sign-off, is not counted). 107 decisions recorded (section 6). Phase 13b2 is built and its account is in `docs/decisions.md` ("Phase 13b2"); the frontend still speaks the old model until 13c. Phases 13c to 16 are review fixes the user starts individually; Phase 17 follows them (see the phase notes for what it inherits).
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -32,7 +32,7 @@
 | 12 | Seeds, Storybook, Playwright | [x] Complete (2026-12-09), see Phase 12 notes |
 | 13a | Design sign-off for one step set per workflow: tables, mapping from today's model, the list of code that names a diagram, recorded in `docs/decisions.md`; no code | [x] Complete (2026-12-09), see Phase 13a notes; awaiting the user's review |
 | 13b1 | One step set, backend core: tables and migration 0220, step attributes and inheritance, outline resolution, API, flow check, calls to a workflow, versions, restore, derive, publish and republish, bundle and template, probes and generators | [x] Complete (2026-12-09), see Phase 13b1 notes |
-| 13b2 | One step set, backend views: layout, server drawings, BPMN export and import, reports, MCP tools and skill, seeds | [ ] |
+| 13b2 | One step set, backend views: layout, server drawings, BPMN export and import, reports, MCP tools and skill, seeds | [x] Complete (2026-12-10), see Phase 13b2 notes |
 | 13c | One step set, frontend: summary page with a tab per view and hiding, outline tree, BPMN view with saved position overrides, pools, import and export, blueprint view, server drawings, stories and Playwright specs | [ ] |
 | 14 | UI review of the workflow page: too many cards, duplicated information, finding a diagram's versions | [ ] |
 | 15 | Outline column order and default columns (outline and workflows list) | [ ] |
@@ -481,6 +481,12 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 - **Phase 17:** the website describes what the spec shows: the matrix, its Score column and its wording.
 - **Phase 18:** the demonstration seed (`seed_demo_data.seed_workflows`) is the data a fresh AI session exercises the tools against.
 
+## Phase 13b2 notes (2026-12-10)
+
+- Account, decisions D98 to D107 and the security review: `docs/decisions.md`, "Phase 13b2". No migration changed.
+- **For 13c:** `frontend/src/modules/workflow_capture/bpmnLayoutCases.json` (12 cases) and `blueprintDrawingCases.json` (5 cases, areas-based content) are the shared files the browser's layout must pass. The BPMN file is read and written only by the server; the browser opens the import through `POST .../workflows/import-bpmn/preview` and `.../import-bpmn`, and offers the downloads at `GET .../workflows/{id}/views/bpmn` and `.../views/blueprint`. The preview reports what is dropped and what the order implies, and says positions are discarded.
+- Report pictures are one per visible view; `hidden_views` is honoured.
+
 ## Phase 13b1 notes (2026-12-09)
 
 - Account, decisions D93 to D97 and the security review: `docs/decisions.md`, "Phase 13b1".
@@ -614,6 +620,7 @@ Raised by the user after Phase 12 (**Decided by: User**); added to the plan, not
 | D95 | An import says how many connections it left out | Agent |
 | D96 | The Current vs proposed report has no `drawings` parameter until 13b2 | Agent |
 | D97 | A step list file names the parent by code; position is among siblings | Agent |
+| D98 to D107 | BPMN import and layout details (data objects, ordering walk, documentation, saved positions, automatic events, column widths, Blueprint areas, `IMPORTED`, sub-process drawing, import rights) | Agent, see `docs/decisions.md` "Phase 13b2" |
 
 Anything found while building is raised with the user, not decided silently.
 

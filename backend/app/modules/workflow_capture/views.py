@@ -37,7 +37,6 @@ from app.modules.workflow_capture import (
     approval,
     calls,
     publish,
-    records,
     shapes,
     transitions,
     validation,

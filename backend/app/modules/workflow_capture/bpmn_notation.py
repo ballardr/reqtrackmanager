@@ -1,0 +1,105 @@
+"""
+Module: modules.workflow_capture.bpmn_notation
+
+What BPMN 2.0 notation says that the rest of the module relies on: element names, the kinds of step, the size each is drawn
+at, and which connections the notation allows between two kinds of element.
+
+Responsibilities:
+- `TAG_BY_TYPE` and `TYPE_BY_TAG`: the element a step type is written as and read from.
+- `ACTIVITIES`, `EVENTS`, `GATEWAYS`, `SIZES`, `BOUNDARY_SIZE`: groups of types and their drawn sizes.
+- `link_problem`: why notation does not allow a connection between two kinds of element.
+
+Design decisions:
+- Pure tables and one pure function, shared by the layout, the drawing, the export and the import, so the four agree.
+- The same tables exist in the browser (`frontend/src/modules/workflow_capture/bpmnModel.ts`); `bpmnCases.json` holds the
+  cases both are tested against.
+
+Dependencies: this module's enums.
+"""
+
+from __future__ import annotations
+
+from app.modules.workflow_capture.enums import FLOW_KIND_LABEL, STEP_TYPE_LABEL, FlowKind
+
+BPMN = "http://www.omg.org/spec/BPMN/20100524/MODEL"
+BPMNDI = "http://www.omg.org/spec/BPMN/20100524/DI"
+DC = "http://www.omg.org/spec/DD/20100524/DC"
+DI = "http://www.omg.org/spec/DD/20100524/DI"
+TARGET_NAMESPACE = "http://bpmn.io/schema/bpmn"
+
+TAG_BY_TYPE: dict[str, str] = {
+    "task": "task", "user_task": "userTask", "service_task": "serviceTask", "manual_task": "manualTask",
+    "send_task": "sendTask", "receive_task": "receiveTask", "script_task": "scriptTask",
+    "business_rule_task": "businessRuleTask", "start_event": "startEvent",
+    "intermediate_event": "intermediateThrowEvent", "end_event": "endEvent",
+    "exclusive_gateway": "exclusiveGateway", "parallel_gateway": "parallelGateway",
+    "inclusive_gateway": "inclusiveGateway", "event_based_gateway": "eventBasedGateway",
+    "complex_gateway": "complexGateway", "call_activity": "callActivity", "sub_process": "subProcess",
+    "transaction": "transaction", "adhoc_sub_process": "adHocSubProcess",
+    "data_object": "dataObjectReference", "annotation": "textAnnotation",
+}
+TYPE_BY_TAG: dict[str, str] = {tag: step_type for step_type, tag in TAG_BY_TYPE.items()} | {
+    "intermediateCatchEvent": "intermediate_event",
+}
+
+ACTIVITIES = frozenset({
+    "task", "user_task", "service_task", "manual_task", "send_task", "receive_task", "script_task",
+    "business_rule_task", "call_activity", "sub_process", "transaction", "adhoc_sub_process",
+})
+EVENTS = frozenset({"start_event", "intermediate_event", "end_event"})
+GATEWAYS = frozenset({
+    "exclusive_gateway", "parallel_gateway", "inclusive_gateway", "event_based_gateway", "complex_gateway",
+})
+#: The size a boundary event is drawn at, as (width, height).
+BOUNDARY_SIZE = (36, 36)
+#: The kinds of end that are not steps: a pool, and an element this module draws as it is without projecting it.
+POOL_END = "pool"
+OTHER_END = "other"
+
+#: The size a new element of a type is drawn at, as (width, height).
+SIZES: dict[str, tuple[int, int]] = {
+    **{step_type: (120, 80) for step_type in ACTIVITIES},
+    **{step_type: (36, 36) for step_type in EVENTS},
+    **{step_type: (50, 50) for step_type in GATEWAYS},
+    "data_object": (36, 50), "annotation": (140, 50),
+}
+
+def link_problem(kind: str, source_type: str, target_type: str, label: str = "", *, same_pool: bool = True) -> str | None:
+    """Why BPMN notation does not allow this connection, or `None` when it does. An end is a step type, `pool`, or `other`."""
+    ends = {source_type, target_type}
+    if kind == FlowKind.SEQUENCE.value:
+        if ends & {"annotation", "data_object"}:
+            return "An annotation or data object is joined with an association, not a sequence connection."
+        if POOL_END in ends or not same_pool:
+            return "A sequence connection cannot leave its pool."
+        return None
+    if kind == FlowKind.MESSAGE.value:
+        if same_pool:
+            return "A message connection joins two different pools."
+        if ends & {"annotation", "data_object"} or ends & GATEWAYS:
+            return "A message connection joins activities, events and pools."
+        if source_type == "start_event" or target_type == "end_event":
+            return "A start event sends no message and an end event receives none."
+        return None
+    if kind == FlowKind.FAILURE.value:
+        if source_type not in ACTIVITIES:
+            return "A failure path starts at a task or sub-process."
+        if target_type in ("annotation", "data_object", "start_event"):
+            return "A failure path cannot lead to a start event, an annotation or a data object."
+        if POOL_END in ends or not same_pool:
+            return "A failure path cannot leave its pool."
+        return None
+    if kind == FlowKind.ASSOCIATION.value:
+        if label:
+            return "BPMN gives an association no label."
+        if "annotation" in ends:
+            return None
+        if "data_object" in ends and ends & ACTIVITIES:
+            return None
+        return "An association joins an annotation to a step, or a data object to a task or sub-process."
+    return f"A BPMN diagram has no {FLOW_KIND_LABEL.get(kind, kind).lower()} connections."
+
+
+def default_name(step_type: str) -> str:
+    """The name a step takes when its element has none."""
+    return STEP_TYPE_LABEL[step_type]

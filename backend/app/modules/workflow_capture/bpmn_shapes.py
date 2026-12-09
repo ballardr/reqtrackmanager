@@ -19,7 +19,7 @@ import math
 import re
 from dataclasses import dataclass
 
-from app.modules.workflow_capture.bpmn_xml import ACTIVITIES
+from app.modules.workflow_capture.bpmn_notation import ACTIVITIES
 
 INK = "#64748b"
 #: The width of one character and the height of one line of a label, in canvas units.

@@ -5,13 +5,16 @@ The report "Current vs proposed workflow": a current workflow and the proposals 
 pain points linked to the current workflow and where each proposal records that it addresses them.
 
 Responsibilities:
-- `collect_current_vs_proposed`: the workflows' details, lanes, step outlines, failure paths and the pain-point matrix.
+- `collect_current_vs_proposed`: the workflows' details, lanes, step outlines, failure paths, the pain-point matrix and a
+  picture of each visible BPMN and Blueprint view.
 
 Design decisions:
 - **The matrix states only what was recorded.** A cell is the code of the proposal step the pain point is linked to by an
   *Addresses* link, "Whole workflow", or "No addressing link recorded"; nothing says a pain point is unaddressed or solved.
 - **Proposals are those the reader may open** (`records.proposals_of`), so a proposal of a project the reader cannot open
   is not named. The `proposals` parameter narrows them by code or title; by default every proposal is included.
+- **Pictures** are one per view a workflow shows (`hidden_views` are skipped), drawn from its served content; the
+  `drawings` parameter turns them off.
 - **Lane words** are those the *Lane labels* setting gives, or the `lane_labels` parameter overrides.
 - The pain-point rows are the readable records linked to the current workflow or one of its steps through any link type
   (`report_traversal.linked_records`); a record the reader may not view is neither named nor counted in the matrix.
@@ -28,7 +31,7 @@ from datetime import UTC, datetime
 from sqlalchemy.orm import Session
 
 from app.modules.registry import ArtefactSummary, ReportDefinition, ReportParamDefinition, ReportPartDefinition
-from app.modules.workflow_capture import related, shapes
+from app.modules.workflow_capture import drawings, related, shapes
 from app.modules.workflow_capture.constants import (
     STEP_ARTEFACT_TYPE,
     WORKFLOW_ARTEFACT_TYPE,
@@ -40,9 +43,12 @@ from app.modules.workflow_capture.enums import (
     LANE_LABEL_LABEL,
     PERSPECTIVE_LABEL,
     STEP_TYPE_LABEL,
+    VIEW_KIND_LABEL,
     WORKFLOW_STATUS_LABEL,
     FlowKind,
+    ViewKind,
 )
+from app.modules.workflow_capture.errors import RuleError
 from app.modules.workflow_capture.models import Workflow
 from app.modules.workflow_capture.reports_support import (
     NO_READER_NOTE,
@@ -149,10 +155,10 @@ def collect_current_vs_proposed(db: Session, req: ReportContext) -> ReportResult
     Args:
         db: Database session.
         req: The request; `workflow` (a code or a title) names the current workflow, `proposals` narrows the proposals,
-            `lane_labels` overrides the workflows' *Lane labels* setting.
+            `lane_labels` overrides the workflows' *Lane labels* setting, `drawings` set to false omits the pictures.
 
     Returns:
-        The report; `data` is `{"proposals": int, "pain_points": int}`.
+        The report; `data` is `{"proposals": int, "pain_points": int, "drawings": int}`.
     """
     projects = req.eligible(db, WORKFLOW_SUBCOMPONENT_KEY)
     wanted = (req.params.get("workflow") or "").strip()
@@ -162,7 +168,7 @@ def collect_current_vs_proposed(db: Session, req: ReportContext) -> ReportResult
         key="wf1", title="Current vs proposed workflow", scope_label=req.scope_label, generated_at=datetime.now(UTC),
         notes=notes, sections=sections, eligible_projects=len(projects),
     )
-    result.data = {"proposals": 0, "pain_points": 0}
+    result.data = {"proposals": 0, "pain_points": 0, "drawings": 0}
     user = reader(db, req)
     if user is None:
         notes.append(NO_READER_NOTE)
@@ -258,11 +264,26 @@ def collect_current_vs_proposed(db: Session, req: ReportContext) -> ReportResult
         ReportSection("failure_paths", "Failure paths", FAILURE_COLUMNS, failure_rows),
         ReportSection("pain_points", "Pain points and the proposals that record addressing them", matrix_columns, matrix_rows),
     ]
+    pictures = 0
+    if req.params.get("drawings") is not False:
+        for held in shown:
+            for view in (ViewKind.BPMN, ViewKind.BLUEPRINT):
+                if view.value in held.content.hidden_views:
+                    continue
+                try:
+                    picture = drawings.picture_of(db, user, held.owner, held.workflow, view, "active", override)
+                except RuleError:
+                    continue
+                pictures += 1
+                sections.append(ReportSection(
+                    f"drawing_{pictures}", f"{workflow_text(req, held)}: {VIEW_KIND_LABEL[view.value]}", [], [], screen=False,
+                    drawing=picture.svg,
+                ))
     result.metrics = [
         ReportMetric("Proposals", len(proposals)), ReportMetric("Steps", len(step_rows)),
         ReportMetric("Pain points linked to the current workflow", len(matrix_rows)),
     ]
-    result.data = {"proposals": len(proposals), "pain_points": len(matrix_rows)}
+    result.data = {"proposals": len(proposals), "pain_points": len(matrix_rows), "drawings": pictures}
     return result
 
 
@@ -282,6 +303,10 @@ DEFINITION = ReportDefinition(
         ReportParamDefinition(
             "lane_labels", "string", label="Lane labels", choices=tuple(LANE_LABEL_LABEL), choice_labels=LANE_LABEL_LABEL,
             description="What lanes are called: the lane name, the name and its actor, or the actor. By default each workflow's own setting.",
+        ),
+        ReportParamDefinition(
+            "drawings", "boolean", default=True, label="Pictures",
+            description="Whether to draw the BPMN and Service blueprint views each workflow shows.",
         ),
     ),
     parts=(

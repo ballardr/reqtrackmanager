@@ -53,11 +53,11 @@ from app.modules.workflow_capture.enums import Perspective, PublishSource, StepT
 from app.modules.workflow_capture.errors import RuleError, StepsInUse, WorkflowCalled, WorkflowInvalid
 from app.modules.workflow_capture.models import Workflow, WorkflowLane, WorkflowStep
 from app.modules.workflow_capture.schemas import (
-    CallTarget,
-    CapabilitiesOut,
     AreaCreate,
     AreaOut,
     AreaUpdate,
+    CallTarget,
+    CapabilitiesOut,
     DiscardRevisionRequest,
     FlowCheckOut,
     FlowCreate,
