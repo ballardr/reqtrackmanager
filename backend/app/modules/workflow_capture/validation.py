@@ -9,8 +9,8 @@ Responsibilities:
 - `problems_of` and `require_valid`: the same with the diagram rule the workflow's owner has chosen.
 
 Design decisions:
-- A pure function of the content, so the live rows and a version still being served are checked the same way, and a
-  written, drawn or converted diagram share the rules.
+- `check` is a pure function of the content and of what is passed about its calls, so the live rows and a version still
+  being served are checked the same way, and a written, drawn or converted diagram share the rules.
 - An error blocks submitting and activating; a warning never blocks. Editing is never blocked.
 - An activity (every task, call activity and sub-process) needs a failure path, unless the workflow has a default
   failure mode.
@@ -22,20 +22,23 @@ Design decisions:
 - A service blueprint is not a process: it asks only that every step has its place on the grid, a lane and a stage.
 - A BPMN diagram also follows paths its rows do not hold (a timer or message boundary event, a link event), and an event
   sub-process or compensation activity stands alone; these are read from the document.
+- A call activity that names no diagram is a warning; a call that cannot be followed is an error. A diagram that is not
+  the primary one and is called needs no start event.
 - A message names records by their name only and never repeats a description.
 
-Dependencies: `bpmn_xml`, `settings`.
+Dependencies: `bpmn_xml`, `calls`, `settings`.
 """
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
 from sqlalchemy.orm import Session
 
-from app.modules.workflow_capture import settings
+from app.modules.workflow_capture import calls, settings
 from app.modules.workflow_capture._shared import RecordOwner
 from app.modules.workflow_capture.bpmn_xml import ACTIVITIES, BpmnDocument, BpmnError
 from app.modules.workflow_capture.enums import ContentRule, DiagramKind, FlowKind, LaneKind, StepType
@@ -126,8 +129,32 @@ def _reached(roots: set[str], pairs: Sequence[tuple[str, str]]) -> set[str]:
     return found
 
 
+_CALL_PROBLEMS = {
+    calls.MISSING: "calls a diagram that no longer exists.",
+    calls.OUT_OF_REACH: "calls a diagram that cannot be used from here.",
+    calls.ARCHIVED: "calls a diagram of an archived workflow.",
+    calls.NOT_ACTIVE: "calls a workflow that has not been approved.",
+    calls.CYCLE: "calls a diagram that leads back to this one.",
+}
+
+
+def _check_calls(
+    diagram: Mapping[str, Any], steps: Sequence[Mapping[str, Any]], call_states: Mapping[str, str],
+) -> list[Problem]:
+    """The problems of what the diagram's steps call."""
+    found: list[Problem] = []
+    for step in steps:
+        state = call_states.get(step["id"])
+        if state is not None:
+            found.append(_about(step, diagram, f"call_{state}", _CALL_PROBLEMS[state]))
+        elif step["step_type"] == StepType.CALL_ACTIVITY.value and not step.get("called_diagram_id"):
+            found.append(_about(step, diagram, "call_unset", "does not say which diagram it calls.", "warning"))
+    return found
+
+
 def _check_process_diagram(
     diagram: Mapping[str, Any], steps: Sequence[Mapping[str, Any]], *, has_default: bool, handler: str | None,
+    called: bool,
 ) -> list[Problem]:
     """The problems of a written or BPMN diagram that has steps in its flow."""
     pairs, exits, alone = _implicit(diagram)
@@ -145,7 +172,9 @@ def _check_process_diagram(
             own = sum(1 for s in group if s["id"] in starts)
             if own == 0:
                 without_start.update(s["id"] for s in group)
-                found.append(Problem("error", "missing_start", f"{name} has no start event.", diagram["id"]))
+                # A diagram only entered by a call starts where its caller sends it.
+                severity: Severity = "warning" if called and not diagram["is_primary"] else "error"
+                found.append(Problem(severity, "missing_start", f"{name} has no start event.", diagram["id"]))
             elif own > 1:
                 found.append(Problem(
                     "error", "multiple_starts", f"{name} has {own} start events; a process has exactly one.", diagram["id"],
@@ -178,12 +207,17 @@ def _check_process_diagram(
     return found
 
 
-def check(content: Mapping[str, Any], *, content_rule: str) -> list[Problem]:
+def check(
+    content: Mapping[str, Any], *, content_rule: str, call_states: Mapping[str, str] | None = None,
+    called: frozenset[str] = frozenset(),
+) -> list[Problem]:
     """The problems of a workflow's content, those of the workflow first and then diagram by diagram.
 
     Args:
         content: A workflow as `versions.content_of` holds it.
         content_rule: A `ContentRule` value: whether a missing or empty diagram is an error.
+        call_states: `{step id: what is wrong with its call}` (`calls.states`).
+        called: Ids of the content's diagrams that something calls.
 
     Returns:
         The problems, empty when there are none.
@@ -207,7 +241,10 @@ def check(content: Mapping[str, Any], *, content_rule: str) -> list[Problem]:
                 if step["stage_id"] is None:
                     found.append(_about(step, diagram, "no_stage", "is not in a stage."))
         else:
-            found.extend(_check_process_diagram(diagram, steps, has_default=has_default, handler=handler))
+            found.extend(_check_process_diagram(
+                diagram, steps, has_default=has_default, handler=handler, called=diagram["id"] in called,
+            ))
+        found.extend(_check_calls(diagram, steps, call_states or {}))
     return found
 
 
@@ -216,17 +253,20 @@ def content_rule_for(db: Session, owner: RecordOwner) -> str:
     return settings.resolve(db, owner, settings.CONTENT_RULE).value or ContentRule.OPTIONAL.value
 
 
-def problems_of(db: Session, owner: RecordOwner, content: Mapping[str, Any]) -> list[Problem]:
-    """`check` with the diagram rule of the workflow's owner."""
-    return check(content, content_rule=content_rule_for(db, owner))
+def problems_of(
+    db: Session, owner: RecordOwner, workflow_id: uuid.UUID, content: Mapping[str, Any],
+) -> list[Problem]:
+    """`check` with the diagram rule of the workflow's owner and how its calls stand."""
+    call_states, called = calls.states(db, owner, workflow_id, content)
+    return check(content, content_rule=content_rule_for(db, owner), call_states=call_states, called=called)
 
 
-def require_valid(db: Session, owner: RecordOwner, content: Mapping[str, Any]) -> None:
+def require_valid(db: Session, owner: RecordOwner, workflow_id: uuid.UUID, content: Mapping[str, Any]) -> None:
     """Refuses content that has an error.
 
     Raises:
         WorkflowInvalid: It has one; it carries every problem found.
     """
-    problems = problems_of(db, owner, content)
+    problems = problems_of(db, owner, workflow_id, content)
     if any(problem.severity == "error" for problem in problems):
         raise WorkflowInvalid(problems)

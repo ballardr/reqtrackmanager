@@ -21,9 +21,13 @@ Design decisions:
 - A bundle is untrusted input: names are truncated to their column, an unknown enum value takes the default, and a lane,
   step or flow end that does not resolve is dropped. Long text is checked by the Markdown write hook. A BPMN document is
   parsed as untrusted and made to agree with the steps and flows that arrive with it.
+- A call travels by the called diagram's ref, or by title and name for an organisation's diagram. Calls to another
+  project's diagrams do not travel.
+- That a workflow was published from another is written for information only. An import never sets it, because
+  publishing again writes into the organisation workflow so related: only a publish where the records are makes that.
 - Organisation workflows travel in `export_files` and `import_records`, because their records carry attachments.
 
-Dependencies: this module's models, `bpmn_write`, `export_versions`, `records` and `settings`; core
+Dependencies: this module's models, `bpmn_write`, `calls`, `export_versions`, `records` and `settings`; core
 `services.bundle_common`, `bundle_links`, `bundle_comments`, `tags`, `placements`, `external_references`, `principals`, `sequences`, `template_reset`.
 """
 
@@ -45,6 +49,7 @@ from app.modules.workflow_capture import records, settings
 from app.modules.workflow_capture._shared import RecordOwner
 from app.modules.workflow_capture.bpmn_write import Carried, CarriedFlow, CarriedLane, CarriedStep, carried_drawing
 from app.modules.workflow_capture.bpmn_xml import TAG_BY_TYPE
+from app.modules.workflow_capture.calls import drop_invalid
 from app.modules.workflow_capture.constants import (
     NAME_MAX,
     STEP_ARTEFACT_TYPE,
@@ -64,6 +69,7 @@ from app.modules.workflow_capture.enums import (
 )
 from app.modules.workflow_capture.export_versions import (
     ImportedRecords,
+    export_calls,
     export_versions,
     import_versions,
     reset_versions,
@@ -72,6 +78,7 @@ from app.modules.workflow_capture.export_versions import bundle_document as _doc
 from app.modules.workflow_capture.export_versions import bundle_element_id as _element_id
 from app.modules.workflow_capture.export_versions import bundle_name as _name
 from app.modules.workflow_capture.export_versions import bundle_position as _position
+from app.modules.workflow_capture.export_versions import bundle_publish_key as _publish_key
 from app.modules.workflow_capture.export_versions import bundle_value as _value
 from app.modules.workflow_capture.models import (
     Workflow,
@@ -91,6 +98,7 @@ from app.services.bundle_common import (
     prime_file_links,
 )
 from app.services.bundle_links import export_artefact_links, import_artefact_links
+from app.services.bundle_record_links import link_key, restored_record
 from app.services.external_references import prime_record_references, record_references, restore_record_references
 from app.services.placements import prime_record_placements, record_placements, restore_record_placements
 from app.services.principals import principal_columns_from_bundle, principal_to_bundle
@@ -184,6 +192,7 @@ def _export_workflows(
     def common(record: Workflow | WorkflowStep, artefact_type: str) -> dict[str, Any]:
         return {
             "created_by_email": emails.get(record.creator_id), "created_at": _stamp(record.created_at),
+            "link_key": link_key(artefact_type, record.id),
             "tags": record_tag_names(db, artefact_type, record.id),
             "placements": record_placements(db, artefact_type, record.id) if project_owned else [],
             "external_references": record_references(db, artefact_type, record.id),
@@ -195,28 +204,35 @@ def _export_workflows(
     flows_by = _grouped(flows, "diagram_id")
     diagrams_by = _grouped(diagrams, "workflow_id")
 
+    calls_of = export_calls(db, [s.called_diagram_id for s in steps if s.called_diagram_id], set(diagram_ids))
+
     def step_entry(step: WorkflowStep) -> dict[str, Any]:
         return {
             "ref": step.unique_code, "name": step.name, "description": step.description, "step_type": step.step_type,
             "position": step.position, "lane_ref": lane_refs.get(step.lane_id) if step.lane_id else None,
             "stage_ref": stage_refs.get(step.stage_id) if step.stage_id else None,
-            "element_id": step.diagram_element_id,
+            "element_id": step.diagram_element_id, "publish_key": str(step.publish_key),
+            "call": calls_of.get(str(step.called_diagram_id)) if step.called_diagram_id else None,
             **common(step, STEP_ARTEFACT_TYPE), **step_comments.get(step.id, {}),
         }
 
     def diagram_entry(diagram: WorkflowDiagram) -> dict[str, Any]:
         return {
             "ref": str(diagram.id), "name": diagram.name, "kind": diagram.kind, "position": diagram.position,
-            "is_primary": diagram.is_primary, "diagram_xml": diagram.diagram_xml,
+            "is_primary": diagram.is_primary, "diagram_xml": diagram.diagram_xml, "publish_key": str(diagram.publish_key),
             "lanes": [
                 {
                     "ref": lane_refs[lane.id], "name": lane.name, "kind": lane.kind, "area": lane.area,
                     "position": lane.position, "element_id": lane.diagram_element_id,
+                    "publish_key": str(lane.publish_key),
                 }
                 for lane in lanes_by.get(diagram.id, [])
             ],
             "stages": [
-                {"ref": stage_refs[stage.id], "name": stage.name, "position": stage.position}
+                {
+                    "ref": stage_refs[stage.id], "name": stage.name, "position": stage.position,
+                    "publish_key": str(stage.publish_key),
+                }
                 for stage in stages_by.get(diagram.id, [])
             ],
             "steps": [step_entry(step) for step in steps_by.get(diagram.id, [])],
@@ -232,6 +248,7 @@ def _export_workflows(
 
     history = export_versions(
         db, workflows, refs=refs, step_refs=step_refs, lane_refs=lane_refs, stage_refs=stage_refs,
+        diagram_ids=diagram_ids,
     )
     entries = [
         {
@@ -240,6 +257,7 @@ def _export_workflows(
             "default_failure_step": step_refs.get(w.default_failure_step_id) if w.default_failure_step_id else None,
             "perspective": w.perspective, "status": w.status, "is_archived": w.status == WorkflowStatus.ARCHIVED.value,
             "derived_from": source(w), "owner": principal_to_bundle(db, w.owner_type, w.owner_id),
+            "published_from_workflow_id": str(w.published_from_workflow_id) if w.published_from_workflow_id else None,
             **common(w, WORKFLOW_ARTEFACT_TYPE), **comments.get(w.id, {}),
             "attachments": export_file_links(db, WorkflowFile, "workflow_id", w.id, assets),
             "diagrams": [diagram_entry(d) for d in diagrams_by.get(w.id, [])], **history[w.id],
@@ -268,6 +286,8 @@ class _Importer:
         self.imported: list[tuple[Workflow, dict[str, Any]]] = []
         #: How many entries were beyond draft in the file.
         self.returned = 0
+        #: `(new step, its diagram's kind, the call entry of its bundle entry)`.
+        self.calls_wanted: list[tuple[WorkflowStep, str, Any]] = []
 
     def _creator(self, entry: dict[str, Any], context: str) -> uuid.UUID:
         found = self.users.resolve(entry.get("created_by_email"), required=True, context=f"{context} creator")
@@ -281,6 +301,7 @@ class _Importer:
             self.db, organization_id=owner.organization_id, record_project_id=owner.project_id, actor_id=actor_id,
             artefact_type=artefact_type, artefact_id=record_id, names=entry.get("tags"),
         )
+        restored_record(artefact_type, entry, record_id)
         if owner.project is not None:
             restore_record_placements(
                 self.db, project_id=owner.project.id, actor_id=actor_id, artefact_type=artefact_type,
@@ -360,7 +381,7 @@ class _Importer:
         """Creates one diagram with its lanes, steps, flows and, for a BPMN diagram, its drawing."""
         diagram = WorkflowDiagram(
             workflow_id=workflow.id, name=name, kind=_value(DiagramKind, entry.get("kind"), DiagramKind.WRITTEN.value),
-            position=_position(entry.get("position")), is_primary=is_primary,
+            position=_position(entry.get("position")), is_primary=is_primary, **_publish_key(entry),
         )
         self.db.add(diagram)
         self.db.flush()
@@ -383,7 +404,7 @@ class _Importer:
                 name=_name(step_entry.get("name"), "Step"), description=str(step_entry.get("description") or ""),
                 step_type=step_type if not drawn or step_type in TAG_BY_TYPE else StepType.TASK.value,
                 position=_position(step_entry.get("position")), lane_id=lanes.get(str(step_entry.get("lane_ref"))),
-                stage_id=stages.get(str(step_entry.get("stage_ref"))), creator_id=creator_id,
+                stage_id=stages.get(str(step_entry.get("stage_ref"))), creator_id=creator_id, **_publish_key(step_entry),
             )
             self.db.add(step)
             self.db.flush()
@@ -392,6 +413,8 @@ class _Importer:
             carried_steps.append(CarriedStep(
                 _element_id(step_entry), step.step_type, step.name, lane_numbers.get(str(step_entry.get("lane_ref"))),
             ))
+            if step_entry.get("call"):
+                self.calls_wanted.append((step, diagram.kind, step_entry["call"]))
             self.step_ids[str(step_entry.get("ref"))] = step.id
             self.records.steps[str(step_entry.get("ref"))] = (step.id, step.unique_code)
             self._extras(STEP_ARTEFACT_TYPE, step.id, step_entry, creator_id, step_context)
@@ -446,6 +469,7 @@ class _Importer:
             lane = WorkflowLane(
                 diagram_id=diagram.id, name=found.name[:NAME_MAX], kind=found.kind, position=position,
                 diagram_element_id=found.element_id,
+                **(_publish_key(entries[found.source]) if found.source is not None else {}),
             )
             self.db.add(lane)
             self.db.flush()
@@ -468,7 +492,7 @@ class _Importer:
                 kind=LaneKind.LANE.value if blueprint else kind,
                 area=_value(BlueprintArea, lane_entry.get("area"), BlueprintArea.CUSTOMER_ACTIONS.value)
                 if blueprint else None,
-                position=_position(lane_entry.get("position")),
+                position=_position(lane_entry.get("position")), **_publish_key(lane_entry),
             )
             self.db.add(lane)
             self.db.flush()
@@ -487,18 +511,54 @@ class _Importer:
         for position, stage_entry in enumerate(
             sorted(entry.get("stages") or [], key=lambda found: _position(found.get("position"))),
         ):
-            stage = WorkflowStage(diagram_id=diagram.id, name=_name(stage_entry.get("name"), "Stage"), position=position)
+            stage = WorkflowStage(
+                diagram_id=diagram.id, name=_name(stage_entry.get("name"), "Stage"), position=position,
+                **_publish_key(stage_entry),
+            )
             self.db.add(stage)
             self.db.flush()
             stages[str(stage_entry.get("ref"))] = stage.id
         self.records.stages.update(stages)
         return stages
 
+    def called(self, call: Any) -> uuid.UUID | None:
+        """The diagram a bundle's call entry names: the imported one it refers to, otherwise the organisation's diagram
+        of that name in the one workflow of that title."""
+        if not isinstance(call, dict):
+            return None
+        found = self.records.diagrams.get(str(call.get("diagram_ref")))
+        title, name = call.get("organization_workflow"), call.get("diagram")
+        if found is None and isinstance(title, str) and isinstance(name, str):
+            matches = list(self.db.scalars(
+                select(WorkflowDiagram.id).join(Workflow, Workflow.id == WorkflowDiagram.workflow_id)
+                .where(
+                    Workflow.organization_id == self.owner.organization_id, Workflow.title == title,
+                    WorkflowDiagram.name == name,
+                ).order_by(WorkflowDiagram.id).limit(2)
+            ))
+            found = matches[0] if len(matches) == 1 else None
+        return found
+
+    def calls(self) -> None:
+        """Makes each imported step call what its entry says, once every diagram of the bundle exists. A call whose
+        diagram did not arrive, or that may not be made here, is left out."""
+        made: list[tuple[WorkflowStep, str]] = []
+        for step, kind, call in self.calls_wanted:
+            step.called_diagram_id = self.called(call)
+            made.append((step, kind))
+        self.db.flush()
+        drop_invalid(self.db, self.owner, made)
+        lost = sum(1 for step, _ in made if step.called_diagram_id is None)
+        if lost:
+            subject = "1 call to another diagram was" if lost == 1 else f"{lost} calls to other diagrams were"
+            self.warnings.add(f"{subject} left out: the called diagram did not arrive here or cannot be called here.")
+
     def versions(self) -> None:
         """Recreates each imported workflow's versions, once every record of the bundle exists."""
         for workflow, entry in self.imported:
             import_versions(
                 self.db, workflow, entry, self.records, self.users, f"Workflow {entry.get('ref')}", self.current_user,
+                self.called,
             )
 
     def report_returned(self) -> None:
@@ -566,6 +626,7 @@ def import_project_data(
     for entry in entries:
         importer.workflow(entry)
     importer.sources(entries)
+    importer.calls()
     importer.versions()
     importer.report_returned()
     import_artefact_links(
@@ -649,6 +710,7 @@ def import_org_records(
     for entry in entries:
         importer.workflow(entry)
     importer.sources(entries)
+    importer.calls()
     importer.versions()
     importer.returned += stated
     importer.report_returned()

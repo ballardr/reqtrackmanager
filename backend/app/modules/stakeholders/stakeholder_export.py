@@ -68,6 +68,7 @@ from app.services.bundle_common import (
     import_file_links,
     prime_file_links,
 )
+from app.services.bundle_record_links import link_key, restored_record
 from app.services.current_versions import prime_current_versions
 from app.services.external_references import prime_record_references, record_references, restore_record_references
 from app.services.lookups import get_or_404
@@ -125,6 +126,7 @@ def _stakeholder_json(db: Session, stakeholder: Stakeholder, organization_id: UU
         **principals_to_bundle(db, v, STAKEHOLDER_PRINCIPAL_FIELDS), "user_email": (emails.get(v.user_id) if v.user_id else None),
         "created_by_email": emails.get(stakeholder.creator_id), "is_archived": stakeholder.is_archived,
         "archived_at": _j(stakeholder.archived_at), "created_at": _j(stakeholder.created_at),
+        "link_key": link_key(STAKEHOLDER_ARTEFACT_TYPE, stakeholder.id),
         "tags": record_tag_names(db, STAKEHOLDER_ARTEFACT_TYPE, stakeholder.id),
         "placements": record_placements(db, STAKEHOLDER_ARTEFACT_TYPE, stakeholder.id),
         "external_references": record_references(db, STAKEHOLDER_ARTEFACT_TYPE, stakeholder.id),
@@ -174,6 +176,7 @@ def _export_groups(
                 names[(get_current_stakeholder_version(db, sid).name, member.scope.value)] = None
         entries.append({
             "path": [{"name": n.name, "scope": n.scope.value} for n in chain],
+            "link_key": link_key(grp.GROUP_ARTEFACT_TYPE, g.id),
             "unique_code": g.unique_code, "description": g.description, "exclusive_children": g.exclusive_children, "sort_order": g.sort_order,
             "members": [{"name": n, "scope": sc} for n, sc in sorted(names)],
         })
@@ -219,6 +222,7 @@ def _import_groups(
             by_path[key] = group
         if group.scope != own_scope:
             continue  # an existing group of the other tier is only a parent here, never edited
+        restored_record(grp.GROUP_ARTEFACT_TYPE, entry, group.id)
         for m in entry.get("members", []):
             stakeholder = stakeholders.get((m["name"], m["scope"]))
             if stakeholder is None:
@@ -321,6 +325,7 @@ def _create_stakeholder_from_json(
         db, organization_id=organization_id, record_project_id=project_id, actor_id=creator_id,
         artefact_type=STAKEHOLDER_ARTEFACT_TYPE, artefact_id=stakeholder.id, names=data.get("tags"),
     )
+    restored_record(STAKEHOLDER_ARTEFACT_TYPE, data, stakeholder.id)
     restore_record_placements(
         db, project_id=project_id, actor_id=creator_id,
         artefact_type=STAKEHOLDER_ARTEFACT_TYPE, artefact_id=stakeholder.id, entries=data.get("placements"),

@@ -26872,14 +26872,14 @@
    "ecosystem": "python",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/uvloop/0.23.0/",
+   "link": "https://pypi.org/project/uvloop/0.24.0/",
    "name": "uvloop",
    "review": "none",
    "texts": [
     "377025287798",
     "6dd4c399f26d"
    ],
-   "version": "0.23.0"
+   "version": "0.24.0"
   },
   {
    "components": [

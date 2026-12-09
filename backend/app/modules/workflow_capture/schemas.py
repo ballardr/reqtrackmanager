@@ -31,6 +31,7 @@ from app.modules.workflow_capture.enums import (
     FlowKind,
     LaneKind,
     Perspective,
+    PublishSource,
     StepType,
     WorkflowStatus,
 )
@@ -130,6 +131,7 @@ class StepCreate(BaseModel):
     lane_id: uuid.UUID | None = None
     stage_id: uuid.UUID | None = None
     position: int | None = Field(default=None, ge=0)
+    called_diagram_id: uuid.UUID | None = None
 
 
 class StepUpdate(BaseModel):
@@ -142,6 +144,7 @@ class StepUpdate(BaseModel):
     lane_id: uuid.UUID | None = None
     stage_id: uuid.UUID | None = None
     position: int | None = Field(default=None, ge=0)
+    called_diagram_id: uuid.UUID | None = None
 
 
 class FlowCreate(BaseModel):
@@ -248,7 +251,8 @@ class BlueprintSave(BaseModel):
 
 
 class WorkflowRef(BaseModel):
-    """Another workflow named by a record. `locked` means the caller cannot open it, so only its id is given."""
+    """Another workflow named by a record. `locked` means the caller cannot open it, so only its id is given.
+    `from_project_code` is the code of the project that owns it, absent for the organisation's."""
 
     id: uuid.UUID
     locked: bool = False
@@ -256,6 +260,67 @@ class WorkflowRef(BaseModel):
     title: str | None = None
     project_id: uuid.UUID | None = None
     organization_id: uuid.UUID | None = None
+    from_project_code: str | None = None
+
+
+class CallRef(BaseModel):
+    """The diagram a step calls. `locked` means the caller cannot open it, so nothing about it is given."""
+
+    locked: bool = False
+    diagram_id: uuid.UUID | None = None
+    diagram_name: str | None = None
+    workflow_id: uuid.UUID | None = None
+    unique_code: str | None = None
+    title: str | None = None
+    project_id: uuid.UUID | None = None
+    organization_id: uuid.UUID | None = None
+    status: str | None = None
+    from_project_code: str | None = None
+
+
+class CallTargetDiagram(BaseModel):
+    """A diagram a step may call."""
+
+    id: uuid.UUID
+    name: str
+    kind: str
+    is_primary: bool
+
+
+class CallTarget(BaseModel):
+    """A workflow with the diagrams of it a step may call."""
+
+    workflow_id: uuid.UUID
+    unique_code: str
+    title: str
+    project_id: uuid.UUID | None
+    organization_id: uuid.UUID | None
+    status: str
+    diagrams: list[CallTargetDiagram]
+    from_project_code: str | None = None
+
+
+class CallerOut(BaseModel):
+    """A step that calls a diagram."""
+
+    workflow_id: uuid.UUID
+    unique_code: str
+    title: str
+    project_id: uuid.UUID | None
+    organization_id: uuid.UUID | None
+    diagram_id: uuid.UUID
+    step_id: uuid.UUID
+    step_code: str
+    step_name: str
+    target_diagram_id: uuid.UUID
+    from_project_code: str | None = None
+
+
+class UsedByOut(BaseModel):
+    """What calls one or more diagrams: the callers the reader may be told about, and how many more there are."""
+
+    callers: list[CallerOut] = Field(default_factory=list)
+    hidden: int = 0
 
 
 class WorkflowOut(ProjectScopedRow):
@@ -330,6 +395,9 @@ class StepOut(ProjectScopedRow):
     diagram_element_id: str | None = None
     diagram_id: uuid.UUID
     diagram_name: str
+    call: CallRef | None = None
+    #: The diagram the step calls, read by `views` to fill `call`; never sent, because a reader may not be told of it.
+    call_target_id: uuid.UUID | None = Field(default=None, exclude=True)
     workflow_id: uuid.UUID
     workflow_code: str
     workflow_title: str
@@ -352,6 +420,7 @@ class DiagramOut(BaseModel):
     stages: list[StageOut] = Field(default_factory=list)
     steps: list[StepOut] = Field(default_factory=list)
     flows: list[FlowOut] = Field(default_factory=list)
+    used_by: UsedByOut = Field(default_factory=UsedByOut)
 
 
 class MarkerRecordOut(BaseModel):
@@ -410,6 +479,10 @@ class WorkflowDetailOut(WorkflowOut):
     #: Whether the review it is in is guarded, and whether it changed since it was submitted (guarded reviews only).
     review_guarded: bool = False
     changed_since_submission: bool = False
+    #: For an organisation workflow, the project workflow it was published from; for a project workflow, its
+    #: organisation copies.
+    published_from: WorkflowRef | None = None
+    published_copies: list[WorkflowRef] = Field(default_factory=list)
 
 
 class TransitionRequest(BaseModel):
@@ -436,6 +509,9 @@ class VersionOut(BaseModel):
     created_by: PrincipalOut
     created_at: datetime
     is_active: bool = False
+    #: For a copy a publish made: the project workflow and the version of it that was published.
+    source: WorkflowRef | None = None
+    source_version_no: int | None = None
 
 
 class VersionDetailOut(VersionOut):
@@ -448,6 +524,64 @@ class VersionDetailOut(VersionOut):
     default_failure_description: str = ""
     default_failure_step_id: uuid.UUID | None = None
     diagrams: list[DiagramOut] = Field(default_factory=list)
+
+
+class PublishCallOut(BaseModel):
+    """A call an organisation copy cannot keep: the step, what it calls, and the organisation diagram that could stand
+    for it."""
+
+    step_id: uuid.UUID
+    step_code: str
+    step_name: str
+    diagram_name: str
+    call: CallRef
+    organization_copy: WorkflowRef | None = None
+    organization_diagram_name: str | None = None
+
+
+class PublishTargetOut(BaseModel):
+    """The organisation copy that publishing again would replace."""
+
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    unique_code: str
+    title: str
+    status: str
+    row_version: int
+    changed_since_publish: bool
+    versions_since_publish: int
+    #: Codes of its steps that have links or comments and are not in the content to be published.
+    removed_linked_steps: list[str] = Field(default_factory=list)
+
+
+class PublishPreviewOut(BaseModel):
+    """What publishing a project workflow would do."""
+
+    row_version: int
+    source: PublishSource
+    sources: list[PublishSource]
+    diagrams: int
+    lanes: int
+    stages: int
+    steps: int
+    flows: int
+    #: The names of the attached pictures that would be copied.
+    pictures: list[str] = Field(default_factory=list)
+    calls: list[PublishCallOut] = Field(default_factory=list)
+    target: PublishTargetOut | None = None
+
+
+class PublishRequest(BaseModel):
+    """A confirmed publish, quoting the versions the preview showed."""
+
+    source: PublishSource
+    #: `update` replaces the content of the organisation copy; `new` makes a copy of its own.
+    mode: Literal["update", "new"]
+    row_version: int
+    target_row_version: int | None = None
+    #: What to do with each call in the preview, by its step id: call the organisation copy, or publish a plain step.
+    calls: dict[uuid.UUID, Literal["organization", "task"]] = Field(default_factory=dict, max_length=MAX_NODES)
+    removed_steps: Literal["delete", "keep"] | None = None
 
 
 class FlowProblemOut(BaseModel):
@@ -584,3 +718,4 @@ class CapabilitiesOut(BaseModel):
     manage_steps: bool
     approve_workflows: bool
     approval_required: bool
+    publish_workflows: bool = False

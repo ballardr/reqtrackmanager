@@ -21,6 +21,9 @@ import {
  * A workflow in review can be changed and stays in review; with the review guard it says it was changed.
  * The flow check names what stops an activation, which succeeds once a default failure mode is recorded; a project's
  * diagram rule marks an active workflow it refuses.
+ * A call activity calls a diagram of another workflow, which names its caller, leads back to it and cannot be deleted
+ * while called. A project's workflow is published to the organisation after a preview, and published again into the same
+ * copy.
  * Each test builds its own organisation through the API and deletes it afterwards, so it runs alone, repeated or in any
  * order.
  */
@@ -865,5 +868,80 @@ test.describe("Workflow Capture", () => {
     await step.getByRole("textbox", { name: "Step name" }).fill("Choose the supplier");
     await step.getByRole("button", { name: "Save" }).click();
     await expect(page.getByRole("table", { name: "Steps of Outline" })).toContainText("Choose the supplier");
+  });
+
+  test("calls a diagram of another workflow, which names its caller and leads back", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    const headers = await apiHeaders(request, world.email);
+    const base = `/projects/${world.projectId}/modules/workflow_capture`;
+    const checks = await post<{ id: string }>(request, headers, `${base}/workflows`, { title: "Check the aircraft" });
+    const diagram = await post<{ id: string }>(request, headers, `${base}/workflows/${checks.id}/diagrams`, {
+      name: "Before flight",
+    });
+    await post(request, headers, `${base}/workflows/${checks.id}/diagrams/${diagram.id}/steps`, {
+      name: "Inspect the rotors", step_type: "manual_task",
+    });
+    await loginAs(page, world.email);
+    await page.goto(`/projects/${world.projectId}/modules/workflow_capture/${world.workflowId}`);
+
+    await page.getByRole("button", { name: "New step" }).click();
+    const form = page.getByRole("dialog", { name: "New step" });
+    await form.getByRole("textbox", { name: "Step name" }).fill("Run the checks");
+    await form.getByLabel("Type", { exact: true }).selectOption({ label: "Call activity" });
+    const calls = form.getByLabel("Calls", { exact: true });
+    const option = calls.getByRole("option", { name: /Check the aircraft · Before flight/ });
+    await expect(option).toHaveCount(1);
+    await calls.selectOption((await option.getAttribute("value")) as string);
+    await form.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Step added.")).toBeVisible();
+
+    const outline = page.getByRole("table", { name: "Steps of Outline" });
+    await outline.getByRole("link", { name: /Check the aircraft · Before flight/ }).click();
+    await expect(page.getByRole("heading", { level: 1, name: /Check the aircraft/ })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Callers of Before flight" })).toContainText("Run the checks");
+
+    await page.getByRole("button", { name: "Diagram actions for Before flight" }).click();
+    await page.getByRole("menuitem", { name: "Delete diagram" }).click();
+    await page.getByRole("dialog", { name: "Delete this diagram?" }).getByRole("button", { name: "Delete diagram" }).click();
+    await expect(page.getByText(/1 step calls a diagram this would remove/)).toBeVisible();
+
+    await page.getByRole("link", { name: /^Return to .*Inspect a turbine/ }).click();
+    await expect(page.getByRole("heading", { level: 1, name: /Inspect a turbine/ })).toBeVisible();
+  });
+
+  test("publishes a project workflow to the organisation, then again into the same copy", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await loginAs(page, world.email);
+    const address = `/projects/${world.projectId}/modules/workflow_capture/${world.workflowId}`;
+    await page.goto(address);
+
+    const publish = async () => {
+      await page.getByRole("button", { name: "Workflow actions" }).click();
+      await page.getByRole("menuitem", { name: "Publish to organisation" }).click();
+      const dialog = page.getByRole("dialog", { name: /^Publish / });
+      await expect(dialog).toContainText("Everyone in the organisation who can open Workflow Capture");
+      await expect(dialog).toContainText("2 steps");
+      return dialog;
+    };
+    const first = await publish();
+    await expect(first).toContainText("A new organisation workflow is created as a draft");
+    await first.getByRole("button", { name: "Publish", exact: true }).click();
+    await expect(page.getByText("Published to the organisation as a draft.")).toBeVisible();
+
+    const copy = page.getByRole("link", { name: /WFL-002 Inspect a turbine/ });
+    await copy.click();
+    await expect(page.getByRole("heading", { level: 1, name: /Inspect a turbine/ })).toBeVisible();
+    await expect(page.getByText("Published from", { exact: true })).toBeVisible();
+    // Versions are shown on the organisation's own page of the copy.
+    const copyId = new URL(page.url()).pathname.split("/").pop();
+    await page.goto(`/orgs/${world.organizationId}/modules/workflow_capture/workflows/${copyId}`);
+    await expect(page.getByRole("table", { name: "Versions" })).toContainText("Published from a project");
+
+    await page.goto(address);
+    const second = await publish();
+    await expect(second.getByLabel("Publish as")).toHaveValue("update");
+    await second.getByRole("button", { name: "Publish", exact: true }).click();
+    await expect(page.getByText("Published to the organisation as a draft.")).toBeVisible();
+    await expect(page.getByRole("link", { name: /WFL-002 Inspect a turbine/ })).toHaveCount(1);
   });
 });

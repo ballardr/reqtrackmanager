@@ -32,11 +32,26 @@ Every module's records travel with the project, and its organisation-level recor
 | Risk Management | [Risks, reviews and treatment links](../modules/risk-management-module/export-and-import.md) and risk types | Risk types |
 | Stakeholders & Personas | Personas, stakeholders, needs, groups, relationships and engagements with their findings | Organisation-level personas, stakeholders, groups and type vocabularies |
 | Product Feedback | [Enhancement requests](../modules/product-feedback-module/enhancement-request.md) with their evidence, external references, requesters, Pain Point and Requirement links, who was told, active merges, the submission policy and section order, plus the project's scoring criteria, external systems and request channels (with defaults it hid) | The organisation's inbox requests and merges, scoring criteria, external systems and request channels |
-| Workflow Capture | Workflows with their diagrams, lanes, stages, steps and connections, versions, the project's Workflow Settings choices, attachments, comments, tags and the links among them and to requirements | The organisation's own workflows, with the same content except links, and its Workflow Settings defaults |
+| Workflow Capture | Workflows with their diagrams, lanes, stages, steps and connections, calls between diagrams, versions, the project's Workflow Settings choices, attachments, comments and tags | The organisation's own workflows, with the same content, and its Workflow Settings defaults |
 
-Requirement actions keep their codes (`ACT-003`) and every comment and attachment; an action's links to requirements and to other actions travel, but a link from an action to a record of a module (a decision, a risk) does not. A bundle exported before actions were carried imports with the default action types and no actions.
+Requirement actions keep their codes (`ACT-003`) and every comment and attachment. A bundle exported before actions were carried imports with the default action types and no actions.
 
-A module's record travels as it is now: its current content and status, not its version history or comments (System Architecture and Workflow Capture records keep their comments, and workflows their versions). A workflow is the exception on status: it always arrives as Draft. Records are numbered afresh in the new project (Risks keep their codes), and references are matched by name, title or code, with a warning where one cannot be matched (for example a score against a persona the new project does not have, or a user who is not in the target organisation). Links only travel between records of the same project; a link to another project, or to a record that is not in the bundle, is dropped. Files attached to organisation-level records travel in an organisation bundle, and every member of the new organisation can read them.
+### Links
+
+A link travels whichever modules its two records belong to, for example from a Pain Point to a workflow step or from an action to a decision. In a project bundle, a link to a record the organisation owns is also kept where the target organisation has that record. An organisation bundle carries the links among the organisation's own records and between them and each project's records.
+
+```mermaid
+flowchart LR
+    L[Link] --> B{Both records arrive?}
+    B -- Yes --> C[Link restored]
+    B -- No --> D[Left out, with a count in the import warnings]
+```
+
+Read left to right: a link is restored when both of its records are present after the import. Not carried: a link between records of two different projects, and the links inside a compliance standard file.
+
+A call from a workflow step to a diagram travels where the called diagram is in the same bundle, or belongs to the organisation and the target organisation has it. A call to another project's diagram is left out, with a warning.
+
+A module's record travels as it is now: its current content and status, not its version history or comments (System Architecture and Workflow Capture records keep their comments, and workflows their versions). A workflow is the exception on status: it always arrives as Draft. Records are numbered afresh in the new project (Risks keep their codes), and references are matched by name, title or code, with a warning where one cannot be matched (for example a score against a persona the new project does not have, or a user who is not in the target organisation). Files attached to organisation-level records travel in an organisation bundle, and every member of the new organisation can read them.
 
 [Tags](tags.md) travel too: the project's tag list, colours and setting, and the tags on its requirements, change requests, requirement actions, compliance evidence, personas, stakeholders, needs, engagements, research findings, risks, pain points, strategies, future states, guiding principles, open questions, decisions, enhancement requests, workflows and workflow steps. They are restored even if the new project only allows listed tags. An organisation bundle does not carry the tag list itself.
 

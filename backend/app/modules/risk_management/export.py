@@ -44,6 +44,7 @@ from app.modules.risk_management.models import (
 from app.modules.risk_management.scoring import LEVEL_COLUMN_AXES, RISK_SCORING_SCHEME_KEY
 from app.modules.risk_management.service import RISK_ARTEFACT_TYPE, RISK_TYPES
 from app.services.bundle_common import BundleImportWarnings, UserResolver, export_file_links, import_bundled_file, prime_file_links
+from app.services.bundle_record_links import link_key, restored_record
 from app.services.external_references import prime_record_references, record_references, restore_record_references
 from app.services.link_type_scope import resolve_link_type_scope
 from app.services.placements import prime_record_placements, record_placements, restore_record_placements
@@ -214,6 +215,7 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
             "created_by_email": emails.get(risk.creator_id), "created_at": _j(risk.created_at),
             "is_archived": risk.is_archived, "archived_at": _j(risk.archived_at), "archived_by_email": emails.get(risk.archived_by),
             "review_notified_for": {"due": _j(risk.review_due_notified_for), "overdue": _j(risk.review_overdue_notified_for)},
+            "link_key": link_key(RISK_ARTEFACT_TYPE, risk.id),
             "tags": record_tag_names(db, RISK_ARTEFACT_TYPE, risk.id),
             "placements": record_placements(db, RISK_ARTEFACT_TYPE, risk.id),
             "external_references": record_references(db, RISK_ARTEFACT_TYPE, risk.id),
@@ -359,6 +361,7 @@ def import_project_data(
             db, organization_id=organization_id, record_project_id=project.id, actor_id=creator_id,
             artefact_type=RISK_ARTEFACT_TYPE, artefact_id=risk.id, names=entry.get("tags"),
         )
+        restored_record(RISK_ARTEFACT_TYPE, entry, risk.id)
         restore_record_placements(
             db, project_id=project.id, actor_id=creator_id,
             artefact_type=RISK_ARTEFACT_TYPE, artefact_id=risk.id, entries=entry.get("placements"),

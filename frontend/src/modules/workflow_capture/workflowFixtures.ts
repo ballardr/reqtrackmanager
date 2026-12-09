@@ -10,8 +10,8 @@ import { buildGraph } from "../../testing/artefactLinksFixtures";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import cases from "./bpmnCases.json";
 import {
-  BLUEPRINT_AREA_LABEL, STEP_TYPE_LABEL, type Blueprint, type BlueprintArea, type BlueprintSave, type Diagram, type Drawing,
-  type FlowKind, type Step, type StepType, type Workflow, type WorkflowDetail, type WorkflowVersion, type WorkflowVersionDetail,
+  BLUEPRINT_AREA_LABEL, STEP_TYPE_LABEL, type Blueprint, type BlueprintArea, type BlueprintSave, type CallRef,
+  type CallTarget, type Diagram, type Drawing, type FlowKind, type PublishPreview, type UsedBy, type Step, type StepType, type Workflow, type WorkflowDetail, type WorkflowVersion, type WorkflowVersionDetail,
 } from "./types";
 
 export const PROJECT_ID = "project-1";
@@ -30,14 +30,62 @@ export function buildWorkflow(overrides: Partial<Workflow> = {}): Workflow {
   };
 }
 
+/** A call to another workflow of the same project. */
+export function buildCall(overrides: Partial<CallRef> = {}): CallRef {
+  return {
+    locked: false, diagram_id: "diagram-called", diagram_name: "Pre-flight checks", workflow_id: "workflow-2",
+    unique_code: "WFL-002", title: "Check the aircraft", project_id: PROJECT_ID, organization_id: null, status: "active",
+    from_project_code: null, ...overrides,
+  };
+}
+
+/** A call the viewer cannot open. */
+export const LOCKED_CALL: CallRef = {
+  locked: true, diagram_id: null, diagram_name: null, workflow_id: null, unique_code: null, title: null, project_id: null,
+  organization_id: null, status: null,
+};
+
+export const CALL_TARGETS: CallTarget[] = [{
+  workflow_id: "workflow-2", unique_code: "WFL-002", title: "Check the aircraft", project_id: PROJECT_ID,
+  organization_id: null, status: "active",
+  diagrams: [{ id: "diagram-called", name: "Pre-flight checks", kind: "written", is_primary: true }],
+}];
+
+/** One caller in a project and one the viewer cannot open. */
+export const USED_BY: UsedBy = {
+  callers: [{
+    workflow_id: "workflow-2", unique_code: "WFL-002", title: "Check the aircraft", project_id: PROJECT_ID,
+    organization_id: null, diagram_id: "diagram-called", step_id: "step-9", step_code: "STP-009",
+    step_name: "Inspect before flight", target_diagram_id: "diagram-1",
+  }],
+  hidden: 1,
+};
+
+/** A first publish with one picture and one call the organisation has a copy of. */
+export function buildPublishPreview(overrides: Partial<PublishPreview> = {}): PublishPreview {
+  return {
+    row_version: 1, source: "draft", sources: ["draft"], diagrams: 1, lanes: 1, stages: 0, steps: 2, flows: 1,
+    pictures: ["site-plan.png"],
+    calls: [{
+      step_id: "step-2", step_code: "STP-002", step_name: "Fly the pattern", diagram_name: "Outline", call: buildCall(),
+      organization_copy: {
+        id: "org-workflow-1", locked: false, unique_code: "WFL-100", title: "Check the aircraft", project_id: null,
+        organization_id: ORG_ID,
+      },
+      organization_diagram_name: "Pre-flight checks",
+    }],
+    target: null, ...overrides,
+  };
+}
+
 export function buildStep(overrides: Partial<Step> = {}): Step {
   return {
     id: "step-1", project_id: PROJECT_ID, organization_id: null, unique_code: "STP-001", name: "Plan the flight",
     description: "", step_type: "user_task", position: 0, lane_id: "lane-1", lane_name: "Pilot", stage_id: null, stage_name: null,
     diagram_id: "diagram-1",
     diagram_name: "Outline", workflow_id: WORKFLOW_ID, workflow_code: "WFL-001", workflow_title: "Inspect a wind turbine",
-    diagram_element_id: null, row_version: 1, created_at: "2026-11-01T09:00:00Z", updated_at: "2026-11-01T09:00:00Z",
-    ...overrides,
+    diagram_element_id: null, call: null, row_version: 1, created_at: "2026-11-01T09:00:00Z",
+    updated_at: "2026-11-01T09:00:00Z", ...overrides,
   };
 }
 
@@ -54,6 +102,7 @@ export function buildDiagram(overrides: Partial<Diagram> = {}): Diagram {
       id: "flow-1", source_step_id: "step-1", target_step_id: "step-2", flow_kind: "sequence", label: "Plan agreed",
       diagram_element_id: null,
     }],
+    used_by: { callers: [], hidden: 0 },
     ...overrides,
   };
 }
@@ -144,7 +193,8 @@ export function savedBlueprint(values: BlueprintSave, rowVersion: number): Bluep
 export function buildDetail(overrides: Partial<WorkflowDetail> = {}): WorkflowDetail {
   return {
     ...buildWorkflow(), diagrams: [buildDiagram()], approval_required: false, allowed_next_statuses: ["active", "archived"],
-    return_needs_comment: false, revision: null, review_guarded: false, changed_since_submission: false, ...overrides,
+    return_needs_comment: false, revision: null, review_guarded: false, changed_since_submission: false,
+    published_from: null, published_copies: [], ...overrides,
   };
 }
 
@@ -152,7 +202,7 @@ export function buildVersion(overrides: Partial<WorkflowVersion> = {}): Workflow
   return {
     id: "version-1", version_no: 1, event: "activated", comment: "First agreed version",
     created_by: { type: "user", id: "user-1", label: "Avery Quinn", member_count: null, exists: true },
-    created_at: "2026-11-02T09:00:00Z", is_active: false, ...overrides,
+    created_at: "2026-11-02T09:00:00Z", is_active: false, source: null, source_version_no: null, ...overrides,
   };
 }
 
@@ -189,6 +239,13 @@ export function fakeWorkflowApi(overrides: Partial<WorkflowApi> = {}): WorkflowA
     step: fn(async () => buildStep({ id: "step-2" })),
     capabilities: fn(async () => ({
       manage_workflows: true, manage_steps: true, approve_workflows: false, approval_required: false,
+      publish_workflows: false,
+    })),
+    callTargets: fn(async () => CALL_TARGETS),
+    publishPreview: fn(async () => buildPublishPreview()),
+    publish: fn(async () => ({
+      id: "org-workflow-2", locked: false, unique_code: "WFL-101", title: "Inspect a wind turbine", project_id: null,
+      organization_id: ORG_ID,
     })),
     create: fn(async () => buildDetail({ id: "workflow-9", unique_code: "WFL-009" })),
     update: fn(async () => buildDetail()),
@@ -246,6 +303,7 @@ export function mockSharedReads() {
     if (path.includes("/comments")) return { comments: [], pins: [] };
     if (path.endsWith(`/projects/${PROJECT_ID}`)) return { id: PROJECT_ID, organization_id: ORG_ID };
     if (path.endsWith(`/orgs/${ORG_ID}/users`)) return [];
+    if (path.endsWith(`/orgs/${ORG_ID}`)) return { id: ORG_ID, name: "Field services", code: "FLD" };
     throw new Error(`Unmocked GET: ${path}`);
   });
 }

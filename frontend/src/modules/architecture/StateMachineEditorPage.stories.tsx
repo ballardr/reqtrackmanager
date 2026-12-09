@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { page } from "vitest/browser";
-import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, mocked, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api, ApiError } from "../../api/client";
 import { currentLifecycleStep } from "../../testing/lifecycleTrack";
@@ -158,7 +158,7 @@ export const ASecondSaveDuringTheReadBackQuotesTheNewVersion: Story = {
     let version = 5;
     const quoted: number[] = [];
     mockArchitectureReads({ elements: [buildElement()] });
-    const reads = api.get;
+    const reads = mocked(api.get).getMockImplementation()!;
     spyOn(api, "get").mockImplementation(async (path: string) => {
       const result = await reads(path);
       if (path.includes("/state-machine-diagrams/smd-1/model")) {

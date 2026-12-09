@@ -13,6 +13,8 @@
  *
  * External dependencies: `DetailCard`, `CommitField`, `LabeledSelect`.
  */
+import type { ReactNode } from "react";
+
 import type { GraphCanvasSelection } from "../../components/GraphCanvas";
 import { DetailCard } from "../../components/DetailCard";
 import { LabeledSelect } from "../../components/LabeledSelect";
@@ -50,11 +52,12 @@ export interface SelectionActions {
  * @param stepOf The stored step an element stands for, if it has been saved.
  * @param codeOf A step's code as the viewer sees it.
  * @param diagramName The diagram's name, which completes the card's accessible name.
+ * @param renderCall What the chosen element calls, for an element that can call a diagram.
  */
 export function BpmnSelectionPanel({
   model, selection, editable, stepOf, codeOf, diagramName, onSelect, onRename, onRetype, onConnect, onFailurePath, onLabel,
   onRemove,
-  onPlaceIn, onAddLane, onMoveLane, onResetRoute, onOpenStep,
+  onPlaceIn, onAddLane, onMoveLane, onResetRoute, onOpenStep, renderCall,
 }: {
   model: BpmnModel;
   selection: GraphCanvasSelection | null;
@@ -62,6 +65,7 @@ export function BpmnSelectionPanel({
   stepOf: (elementId: string) => Step | undefined;
   codeOf: (uniqueCode: string) => string;
   diagramName: string;
+  renderCall?: (elementId: string) => ReactNode;
 } & SelectionActions) {
   const id = selection?.kind === "node" ? selection.id : undefined;
   const node = model.nodes.find((item) => item.id === id);
@@ -162,6 +166,7 @@ export function BpmnSelectionPanel({
           {endTitle(model, other.id)} · {other.error ? "Error boundary event" : `${otherTitle(other.tag, "")}, not a step`}
         </p>
       )}
+      {node && renderCall?.(node.id)}
       {connectTo}
       {editable && node && ACTIVITY_TYPES.includes(node.type) && (
         <LabeledSelect

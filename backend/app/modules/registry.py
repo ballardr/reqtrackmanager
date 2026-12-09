@@ -5204,6 +5204,35 @@ def _read_in_project(db: Session, provider: Any, project_id: uuid.UUID, ids: Seq
     return [s for s in (provider.get(db, i) for i in ids) if s is not None and s.project_id == project_id]
 
 
+def read_artefact_summaries_for_bundle(
+    db: Session, project: Project, artefact_type: str, ids: Sequence[uuid.UUID],
+) -> list[ArtefactSummary]:
+    """The summaries of the `ids` of `artefact_type` that `project` or its organisation holds, whether or not the owning
+    module is switched on: a bundle is a backup, so a switched-off module's records and links travel too.
+
+    Args:
+        db: An active database session.
+        project: The project being exported or imported into.
+        artefact_type: A registered artefact type.
+        ids: Record ids to look up.
+
+    Returns:
+        The summaries of the project's own records and of its organisation's, never another's; `[]` for a type no module
+        provides.
+    """
+    found = _summary_provider_for(artefact_type)
+    if found is None or not ids:
+        return []
+    _, provider = found
+    if provider.get_many_in_project is not None:
+        return provider.get_many_in_project(db, project.id, list(ids))
+    return [
+        summary for summary in (provider.get(db, i) for i in ids)
+        if summary is not None
+        and (summary.project_id == project.id or summary.organization_id == project.organization_id)
+    ]
+
+
 def get_subtype_providers() -> dict[str, Callable[[Session, uuid.UUID], list[str]]]:
     """Merges every registered module's own `ModuleDefinition.subtype_
     providers` into one `{artefact_type: provider}` mapping — the sub-type-vocabulary analogue of `get_all_registered_

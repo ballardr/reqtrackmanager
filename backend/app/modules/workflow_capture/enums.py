@@ -117,6 +117,16 @@ class VersionEvent(str, enum.Enum):
     BEFORE_RESTORE = "before_restore"
     BEFORE_CONVERSION = "before_conversion"
     DISCARDED = "discarded"
+    PUBLISHED = "published"
+    PUBLISHED_FROM_PROJECT = "published_from_project"
+    BEFORE_REPUBLISH = "before_republish"
+
+
+class PublishSource(str, enum.Enum):
+    """Which content of a project workflow is published to the organisation."""
+
+    APPROVED = "approved"
+    DRAFT = "draft"
 
 
 CONTENT_RULE_LABEL: dict[str, str] = {
@@ -127,6 +137,8 @@ VERSION_EVENT_LABEL: dict[str, str] = {
     "saved": "Saved", "submitted": "Submitted for review", "withdrawn": "Withdrawn", "returned": "Returned to draft",
     "activated": "Activated", "archived": "Archived", "reinstated": "Reinstated", "before_restore": "Before a restore",
     "before_conversion": "Before conversion to BPMN", "discarded": "Discarded revision",
+    "published": "Published to organisation", "published_from_project": "Published from a project",
+    "before_republish": "Before publishing again",
 }
 WORKFLOW_STATUS_LABEL: dict[str, str] = {
     "draft": "Draft", "in_review": "In review", "active": "Active", "archived": "Archived",

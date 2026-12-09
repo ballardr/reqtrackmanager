@@ -57,6 +57,7 @@ from app.schemas.principal import PrincipalRef
 from app.services import (
     announcements,
     approval_separation,
+    bundle_record_links,
     code_prefixes,
     group_membership,
     handles,
@@ -239,12 +240,17 @@ def _write_org_bundle(db: Session, org: Organization, exported_by: User, zf: zip
         "requirement_types": export_org_list(db, org, REQUIREMENT_TYPES),
         "custom_roles": _export_custom_roles(db, org),
     }
-    for _module_key, hooks in get_all_module_org_bundle_hooks():
-        module_bundle_json.update(hooks.export(db, org))
-        if hooks.export_files is not None:
-            module_bundle_json.update(hooks.export_files(db, org, file_assets_by_id))
-        if hooks.export_with_projects is not None:
-            module_bundle_json.update(hooks.export_with_projects(db, org, project_ref_by_id))
+    with bundle_record_links.collecting() as collected:
+        for _module_key, hooks in get_all_module_org_bundle_hooks():
+            module_bundle_json.update(hooks.export(db, org))
+            if hooks.export_files is not None:
+                module_bundle_json.update(hooks.export_files(db, org, file_assets_by_id))
+            if hooks.export_with_projects is not None:
+                module_bundle_json.update(hooks.export_with_projects(db, org, project_ref_by_id))
+    # Links among the organisation's own records; each project's bundle holds its own.
+    module_bundle_json[bundle_record_links.ORG_SECTION] = bundle_record_links.export_record_links(
+        db, collected, project=None,
+    )
 
     member_rows = list(
         db.execute(
@@ -906,13 +912,19 @@ def import_org_bundle(
     code_prefixes.import_overrides(db, org, data.get("code_prefixes"), acting_user.id, warnings.add)
     import_org_list(db, org, EXTERNAL_SYSTEMS, data.get("external_systems") or [])
     import_org_list(db, org, REQUIREMENT_TYPES, data.get("requirement_types") or [])
-    _import_module_content(db, org, data, file_bytes_by_ref, acting_user, users, warnings, None)
-    project_id_by_ref = _import_projects(db, org, project_data_by_ref, file_bytes_by_ref, acting_user, users, warnings, resolutions=None)
-    lifecycles.import_org(db, org, data, project_id_by_ref, acting_user.id, warnings.add)
-    approval_separation.import_org(db, org, data, project_id_by_ref, acting_user.id, warnings.add)
-    for _module_key, hooks in get_all_module_org_bundle_hooks():
-        if hooks.import_with_projects is not None:
-            hooks.import_with_projects(db, org, data, project_id_by_ref, users, warnings, None)
+    # One map of the records restored here, so a project's links to the organisation's records resolve.
+    with bundle_record_links.restoring() as restored:
+        _import_module_content(db, org, data, file_bytes_by_ref, acting_user, users, warnings, None)
+        project_id_by_ref = _import_projects(db, org, project_data_by_ref, file_bytes_by_ref, acting_user, users, warnings, resolutions=None)
+        lifecycles.import_org(db, org, data, project_id_by_ref, acting_user.id, warnings.add)
+        approval_separation.import_org(db, org, data, project_id_by_ref, acting_user.id, warnings.add)
+        for _module_key, hooks in get_all_module_org_bundle_hooks():
+            if hooks.import_with_projects is not None:
+                hooks.import_with_projects(db, org, data, project_id_by_ref, users, warnings, None)
+        bundle_record_links.import_record_links(
+            db, restored, data.get(bundle_record_links.ORG_SECTION), organization_id=org.id, project=None,
+            current_user=acting_user, users=users, warnings=warnings,
+        )
 
     template_ref = data.get("default_template_project_ref")
     if template_ref and template_ref in project_id_by_ref:
@@ -1087,15 +1099,20 @@ def merge_org_bundle(
     _import_custom_roles(db, target_org, data.get("custom_roles") or [], current_user.id, replace=False)
     import_org_list(db, target_org, EXTERNAL_SYSTEMS, data.get("external_systems") or [])
     import_org_list(db, target_org, REQUIREMENT_TYPES, data.get("requirement_types") or [])
-    _import_module_content(db, target_org, data, file_bytes_by_ref, acting_user, users, warnings, resolutions)
-    project_id_by_ref = _import_projects(
-        db, target_org, project_data_by_ref, file_bytes_by_ref, acting_user, users, warnings, resolutions=resolutions,
-    )
-    lifecycles.import_org(db, target_org, data, project_id_by_ref, acting_user.id, warnings.add, keep_existing=True)
-    approval_separation.import_org(db, target_org, data, project_id_by_ref, acting_user.id, warnings.add)
-    for _module_key, hooks in get_all_module_org_bundle_hooks():
-        if hooks.import_with_projects is not None:
-            hooks.import_with_projects(db, target_org, data, project_id_by_ref, users, warnings, resolutions)
+    with bundle_record_links.restoring() as restored:
+        _import_module_content(db, target_org, data, file_bytes_by_ref, acting_user, users, warnings, resolutions)
+        project_id_by_ref = _import_projects(
+            db, target_org, project_data_by_ref, file_bytes_by_ref, acting_user, users, warnings, resolutions=resolutions,
+        )
+        lifecycles.import_org(db, target_org, data, project_id_by_ref, acting_user.id, warnings.add, keep_existing=True)
+        approval_separation.import_org(db, target_org, data, project_id_by_ref, acting_user.id, warnings.add)
+        for _module_key, hooks in get_all_module_org_bundle_hooks():
+            if hooks.import_with_projects is not None:
+                hooks.import_with_projects(db, target_org, data, project_id_by_ref, users, warnings, resolutions)
+        bundle_record_links.import_record_links(
+            db, restored, data.get(bundle_record_links.ORG_SECTION), organization_id=target_org.id, project=None,
+            current_user=acting_user, users=users, warnings=warnings,
+        )
 
     project_conflicts = [c for c in conflicts if c["kind"] == "project"]
     summary = {

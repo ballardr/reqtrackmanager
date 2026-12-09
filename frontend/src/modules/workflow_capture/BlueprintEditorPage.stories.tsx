@@ -57,8 +57,8 @@ export const Grid: Story = {
     for (const line of ["Line of interaction", "Line of visibility", "Line of internal interaction"]) {
       await expect(canvas.getByText(line)).toBeInTheDocument();
     }
-    await expect(await step(canvas, "Take the order.*marked PAI-001")).toBeInTheDocument();
-    await expect(await step(canvas, "Prepare the order.*marked fail point")).toBeInTheDocument();
+    await expect(await step(canvas, "Take the order, PAI-001")).toBeInTheDocument();
+    await expect(await step(canvas, "Prepare the order, fail point")).toBeInTheDocument();
     await expect(within(canvas.getByRole("list", { name: "Steps not on the grid" })).getByText(/Print a receipt/)).toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: "Save" })).toBeDisabled();
     await expect(canvas.getByRole("button", { name: "Undo" })).toBeDisabled();
@@ -231,7 +231,7 @@ export const ReadOnly: Story = {
   args: {
     client: fakeWorkflowApi({
       capabilities: async () => ({
-        manage_workflows: false, manage_steps: false, approve_workflows: false, approval_required: false,
+        manage_workflows: false, manage_steps: false, approve_workflows: false, approval_required: false, publish_workflows: false,
       }),
     }),
   },
@@ -243,7 +243,7 @@ export const ReadOnly: Story = {
     const take = await step(canvas, "Take the order");
     take.focus();
     await userEvent.keyboard("{Enter}{ArrowRight}{Delete}");
-    await expect(canvas.getByRole("button", { name: /Take the order, Frontstage actions lane, Order stage/ })).toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: /Take the order, PAI-001, Frontstage actions lane, Order stage/ })).toBeInTheDocument();
     await expect(canvas.queryByRole("textbox", { name: "Name" })).not.toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: "Open step" })).toBeInTheDocument();
     await expect(args.client?.saveBlueprint).not.toHaveBeenCalled();
@@ -268,6 +268,9 @@ export const ExportsThePicture: Story = {
 };
 
 export const LongText: Story = {
+  // A word wrapped over two lines, or cut short with an ellipsis, cannot equal the words of the accessible name,
+  // which carries the whole text; the rule reports that as a mismatch.
+  parameters: { a11y: { config: { rules: [{ id: "label-content-name-mismatch", enabled: false }] } } },
   render: () => (
     <TextStress
       width={900}

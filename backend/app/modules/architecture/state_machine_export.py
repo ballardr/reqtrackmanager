@@ -57,6 +57,7 @@ from app.modules.architecture.service import (
 )
 from app.services.bundle_comments import export_comments, import_comments, strip_comments
 from app.services.bundle_common import BundleImportWarnings, UserResolver
+from app.services.bundle_record_links import link_key, restored_record
 from app.services.external_references import prime_record_references, record_references, restore_record_references
 from app.services.placements import prime_record_placements, record_placements, restore_record_placements
 from app.services.sequences import generate_unique_code
@@ -99,6 +100,7 @@ def _instant(value: str | None) -> datetime | None:
 def _classification(db: Session, artefact_type: str, record_id: UUID) -> dict[str, Any]:
     """A record's tags and places for its bundle row (a type that cannot be placed has no places)."""
     return {
+        "link_key": link_key(artefact_type, record_id),
         "tags": record_tag_names(db, artefact_type, record_id), "placements": record_placements(db, artefact_type, record_id),
         "external_references": record_references(db, artefact_type, record_id),
     }
@@ -112,6 +114,7 @@ def _restore_classification(
         db, organization_id=project.organization_id, record_project_id=project.id, actor_id=actor_id,
         artefact_type=artefact_type, artefact_id=record_id, names=entry.get("tags"),
     )
+    restored_record(artefact_type, entry, record_id)
     restore_record_placements(
         db, project_id=project.id, actor_id=actor_id, artefact_type=artefact_type, artefact_id=record_id,
         entries=entry.get("placements"),

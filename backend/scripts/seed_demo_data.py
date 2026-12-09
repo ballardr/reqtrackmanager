@@ -3431,7 +3431,8 @@ def _owners_view_blueprint(headers: dict, workflow_url: str) -> dict[str, str]:
 def seed_workflows(headers: dict, org_id: str, project_id: str, pain_point_id: str, requirement_id: str) -> dict[str, int]:
     """Seeds Workflow Capture: a current Falcon-3 inspection workflow written as a lane and step outline with a second,
     BPMN diagram of a pool and two lanes and a third, service blueprint diagram marked by the Pain Point and a tag; a
-    proposed workflow derived from it; an organisation workflow; and links from a step to a Pain Point and a
+    proposed workflow derived from it; an organisation workflow, which a call activity of the proposed one calls; the
+    current workflow published to the organisation; and links from a step to a Pain Point and a
     requirement, with a step description, a labelled failure connection, an attachment and a comment. The current
     workflow has a default failure mode handled by one of its steps and is active with a revision pending; the
     organisation's is active; the proposed one stays a draft whose flow check finds failure paths missing. The project
@@ -3483,7 +3484,7 @@ def seed_workflows(headers: dict, org_id: str, project_id: str, pain_point_id: s
         "purpose": "Give the analyst the pictures during the flight.", "perspective": "proposed",
         "derived_from_workflow_id": current["id"],
     })
-    outline(
+    proposed_steps = outline(
         base, proposed["id"], ("Pilot", "Analyst"),
         (
             ("Request the inspection", "start_event", 0), ("Fly the pattern", "manual_task", 0),
@@ -3496,7 +3497,7 @@ def seed_workflows(headers: dict, org_id: str, project_id: str, pain_point_id: s
         "purpose": "Tell the authority about an occurrence within the required time.",
         "default_failure_description": "Telephone the safety manager.",
     })
-    outline(
+    shared_steps = outline(
         org_base, shared["id"], ("Reporter",),
         (("Occurrence noticed", "start_event", 0), ("Record the occurrence", "user_task", 0), ("Notified", "end_event", 0)),
     )
@@ -3555,6 +3556,18 @@ def seed_workflows(headers: dict, org_id: str, project_id: str, pain_point_id: s
 
     activate(org_base, shared["id"])
     activate(base, current["id"])
+    proposed_diagram = f"{base}/workflows/{proposed['id']}/diagrams/{proposed_steps[0]['diagram_id']}"
+    reporting = post(f"{proposed_diagram}/steps", {
+        "name": "Report any occurrence", "step_type": "call_activity",
+        "called_diagram_id": shared_steps[0]["diagram_id"],
+    })
+    for source, target in ((proposed_steps[3], reporting), (reporting, proposed_steps[4])):
+        post(f"{proposed_diagram}/flows", {"source_step_id": source["id"], "target_step_id": target["id"]})
+    published = web.get(f"{base}/workflows/{current['id']}", headers=headers, timeout=30)
+    published.raise_for_status()
+    post(f"{base}/workflows/{current['id']}/publish", {
+        "source": "approved", "mode": "new", "row_version": published.json()["row_version"],
+    })
     web.put(f"{base}/review-settings", headers=headers, timeout=30, json={"review_guard": True}).raise_for_status()
     planned = web.get(f"{base}/steps/{steps[1]['id']}", headers=headers, timeout=30)
     planned.raise_for_status()
@@ -3562,7 +3575,7 @@ def seed_workflows(headers: dict, org_id: str, project_id: str, pain_point_id: s
         f"{base}/steps/{steps[1]['id']}", headers=headers, timeout=30,
         json={"row_version": planned.json()["row_version"], "name": "Plan the flight and check the weather"},
     ).raise_for_status()
-    return {"workflows": 2, "organization_workflows": 1, "steps": 18 + len(blueprint_steps)}
+    return {"workflows": 2, "organization_workflows": 2, "steps": 19 + len(blueprint_steps)}
 
 
 def seed_optional_examples(
@@ -5528,8 +5541,8 @@ def main(*, for_testing: bool = False) -> None:
           " SPI, UART and REST connections...")
     architecture_counts = seed_architecture(h_pm, org["id"], drone["id"])
 
-    print("Seeding Workflow Capture — enabling the module, then a current and a proposed Falcon-3 inspection workflow and"
-          " one organisation workflow...")
+    print("Seeding Workflow Capture — enabling the module, then a current and a proposed Falcon-3 inspection workflow,"
+          " an organisation workflow and a published copy...")
     workflow_counts = seed_workflows(
         h_pm, org["id"], drone["id"], pp_accepted["id"], next(iter(drone_reqs.values()))["id"],
     )
@@ -5621,7 +5634,7 @@ def main(*, for_testing: bool = False) -> None:
           f" modes ({architecture_counts['state_machine_diagrams']})")
     print(f"  Workflow Capture (enabled org-wide): {workflow_counts['workflows']} workflows on Falcon-3 (a current turbine"
           f" inspection and a proposed one derived from it) with {workflow_counts['steps']} steps in lanes, and"
-          f" {workflow_counts['organization_workflows']} organisation workflow; one step links to a Pain Point and a requirement")
+          f" {workflow_counts['organization_workflows']} organisation workflows; one step links to a Pain Point and a requirement")
     if repo_counts:
         print("  This product's own records: " + ", ".join(f"{count} {name}" for name, count in repo_counts.items())
               + " — loaded from this repository's documents (docs/decisions.md, docs/requirements.md, docs/soc2/)")

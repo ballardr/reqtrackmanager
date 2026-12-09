@@ -11082,6 +11082,12 @@
    "type": "Security"
   },
   {
+   "policy": "access-control-policy",
+   "title": "A Personal Access Token's project list does not limit organisation routes (open)",
+   "statement": "A token scoped to chosen projects of an organisation is checked against its organisation scope only on a route that names an organisation and no project (`services/rbac.py::check_pat_scope`), so it can read and write the organisation-owned records its owner may, publishing a workflow to the organisation included. It never exceeds the owner's own rights.",
+   "type": "Security"
+  },
+  {
    "policy": "change-management-and-secure-development-policy",
    "title": "Accepted exception: no reviewer approval before merge (Decided by: User, 2026-10-23)",
    "statement": "The \"Main Branch\" ruleset is Active, requires a pull request and the five CI jobs with strict up-to-date merging, so a failing job blocks a merge. It requires 0 approvals because the project has one maintainer and nobody else can approve; GitHub does not let an author approve their own pull request, so 1 approval would block every merge. There is therefore no segregation of duties between author and merger; the compensating controls are the CI gates, the decisions log and the security-review pass in this policy. Close it by raising the count to 1 when a second reviewer exists, then update this section and the control matrix (CC8.1).",

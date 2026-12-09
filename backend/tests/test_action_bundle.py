@@ -184,7 +184,7 @@ def test_a_bundle_written_before_actions_were_carried_still_imports(client, admi
             content = zin.read(item.filename)
             if item.filename == "project.json":
                 data = json.loads(content)
-                for key in ("action_types", "actions", "action_links"):
+                for key in ("action_types", "actions", "action_links", "record_links"):
                     data.pop(key)
                 content = json.dumps(data).encode()
             zout.writestr(item, content)

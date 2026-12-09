@@ -60,6 +60,11 @@ from app.modules.workflow_capture.constants import NAME_MAX
 _ONE_OWNER = "(project_id IS NULL) <> (organization_id IS NULL)"
 
 
+def _publish_key() -> Mapped[uuid.UUID]:
+    """The `publish_key` column of a record that publishing copies."""
+    return mapped_column(UUID(as_uuid=True), default=uuid.uuid4, server_default=text("gen_random_uuid()"))
+
+
 class Workflow(UUIDPKMixin, TimestampMixin, Base):
     """A documented way of working.
 
@@ -71,6 +76,9 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
         default_failure_description / default_failure_step_id: What happens to a failure no step handles itself, and
             optionally the step it goes to.
         derived_from_workflow_id: The workflow this one was drawn up from, or `None`.
+        published_from_workflow_id: On an organisation workflow, the project workflow it was published from, or `None`.
+        takes_republish: Whether publishing that project workflow again replaces this one's content. At most one copy
+            of a source does; a copy published separately does not.
         status: A `WorkflowStatus` value.
         active_version_id: While an active workflow is being revised, the version still served; otherwise `None`.
         owner_type / owner_id: Optional principal (a user or a group) accountable for the workflow.
@@ -113,6 +121,10 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
     derived_from_workflow_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("workflows.id", ondelete="SET NULL"), nullable=True, index=True
     )
+    published_from_workflow_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workflows.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    takes_republish: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     status: Mapped[str] = mapped_column(String(16), default="draft", server_default="draft")
     active_version_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
@@ -136,6 +148,7 @@ class WorkflowDiagram(UUIDPKMixin, TimestampMixin, Base):
         position: Order among the workflow's diagrams.
         is_primary: Whether it is the diagram shown first; at most one per workflow.
         diagram_xml: The BPMN 2.0 document of a BPMN diagram, or `None` for another kind.
+        publish_key: Identity shared with the copies made by publishing (also on lanes, stages and steps).
         row_version: Optimistic counter, advanced by every change to the diagram or what it holds.
     """
 
@@ -150,6 +163,7 @@ class WorkflowDiagram(UUIDPKMixin, TimestampMixin, Base):
     position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     is_primary: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     diagram_xml: Mapped[str | None] = mapped_column(Text, nullable=True, deferred=True)
+    publish_key: Mapped[uuid.UUID] = _publish_key()
     row_version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
 
 
@@ -175,6 +189,7 @@ class WorkflowLane(UUIDPKMixin, TimestampMixin, Base):
     area: Mapped[str | None] = mapped_column(String(32), nullable=True)
     position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     diagram_element_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    publish_key: Mapped[uuid.UUID] = _publish_key()
 
 
 class WorkflowStage(UUIDPKMixin, TimestampMixin, Base):
@@ -193,6 +208,7 @@ class WorkflowStage(UUIDPKMixin, TimestampMixin, Base):
     )
     name: Mapped[str] = mapped_column(String(NAME_MAX))
     position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    publish_key: Mapped[uuid.UUID] = _publish_key()
 
 
 class WorkflowStep(UUIDPKMixin, TimestampMixin, Base):
@@ -209,6 +225,7 @@ class WorkflowStep(UUIDPKMixin, TimestampMixin, Base):
         stage_id: On a service blueprint, the stage (column) it sits in, or `None`.
         diagram_element_id: Its element in the diagram's BPMN document, or `None` when it is not on a drawing.
         removed_at: When it was deleted (UTC), or `None` while it is part of the diagram.
+        called_diagram_id: The diagram the step calls, of this or another workflow, or `None` (`calls`).
         row_version: Optimistic counter, starting at 1.
         review_editor_ids: Ids of the users who changed the workflow during the review it is in.
         creator_id: Who created the record.
@@ -243,6 +260,10 @@ class WorkflowStep(UUIDPKMixin, TimestampMixin, Base):
     )
     diagram_element_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    called_diagram_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workflow_diagrams.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    publish_key: Mapped[uuid.UUID] = _publish_key()
     row_version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     creator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
 
@@ -299,6 +320,8 @@ class WorkflowVersion(UUIDPKMixin, Base):
         event: A `VersionEvent` value: what caused the copy.
         comment: The note given with it.
         content: The fields, diagrams, lanes, steps and connections as they stood (`versions.content_of`).
+        source_workflow_id / source_version_no: On a copy made by publishing, the project workflow and version the
+            content came from.
         created_by / created_at: Who caused it, and when (UTC).
     """
 
@@ -312,6 +335,10 @@ class WorkflowVersion(UUIDPKMixin, Base):
     event: Mapped[str] = mapped_column(String(24))
     comment: Mapped[str] = mapped_column(Text, default="", server_default="")
     content: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    source_workflow_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workflows.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    source_version_no: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 

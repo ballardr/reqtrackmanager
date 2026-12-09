@@ -34,6 +34,7 @@ import { WORKFLOW_HELP } from "./help";
 import { stepsInUse } from "./stepsInUse";
 import { VERSION_EVENT_LABEL, type WorkflowVersion, type WorkflowVersionDetail } from "./types";
 import { WorkflowOutline } from "./WorkflowOutline";
+import { WorkflowRefLink } from "./WorkflowRefLink";
 
 const SORT_VALUES = {
   version: (v: WorkflowVersion) => v.version_no,
@@ -45,14 +46,14 @@ const SORT_VALUES = {
 const NO_VERSIONS: WorkflowVersion[] = [];
 
 /** One version's content in a dialog. */
-function VersionViewer({ version, onClose }: { version: WorkflowVersionDetail; onClose: () => void }) {
+function VersionViewer({ version, scope, onClose }: { version: WorkflowVersionDetail; scope: WorkflowScope; onClose: () => void }) {
   return (
     <Modal title={`Version ${version.version_no}`} size="lg" onClose={onClose}>
       <div className="stack">
         <RecordField label="Title" value={version.title} />
         {version.purpose && <RecordField markdown label="Purpose" value={version.purpose} />}
         {version.description && <MarkdownView text={version.description} />}
-        {version.diagrams.map((diagram) => <WorkflowOutline key={diagram.id} diagram={diagram} />)}
+        {version.diagrams.map((diagram) => <WorkflowOutline key={diagram.id} diagram={diagram} scope={scope} />)}
       </div>
     </Modal>
   );
@@ -174,6 +175,12 @@ export function WorkflowVersionsCard({
         <span className="stack" style={{ gap: "var(--space-1)", minWidth: 0 }}>
           {VERSION_EVENT_LABEL[v.event]}
           {v.comment && <span className="text-muted"><CellText lines={2}>{v.comment}</CellText></span>}
+          {v.source && (
+            <>
+              <span className="text-muted">{v.source_version_no === null ? "From" : `From version ${v.source_version_no} of`}</span>
+              <WorkflowRefLink record={v.source} scope={scope} />
+            </>
+          )}
         </span>
       ),
     },
@@ -209,7 +216,7 @@ export function WorkflowVersionsCard({
           emptyState={<p className="text-muted">No versions are kept yet. One is kept at each change of state and on request.</p>}
         />
       )}
-      {viewing && <VersionViewer version={viewing} onClose={() => setViewing(null)} />}
+      {viewing && <VersionViewer version={viewing} scope={scope} onClose={() => setViewing(null)} />}
       {restoring && (
         <RestoreDialog
           version={restoring.version}

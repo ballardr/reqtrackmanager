@@ -34,6 +34,19 @@ export const WORKFLOW_HELP = {
   stepDescription: "What happens in this step, who is involved and what it needs. Shown in the outline.",
   stepType:
     "What the step is, after BPMN 2.0.\nTask: work of no particular kind.\nUser task: work a person does using a system.\nService task: work a system does on its own.\nManual task: work a person does without a system.\nSend task: a message is sent.\nReceive task: a message is waited for.\nScript task: a script the system runs.\nBusiness rule task: a decision taken by stated rules.\nStart event: what starts the workflow.\nIntermediate event: something that happens part way.\nEnd event: how the workflow ends.\nExclusive gateway: one of several paths is taken.\nParallel gateway: every path is taken.\nInclusive gateway: one or more paths are taken.\nEvent-based gateway: the path depends on which event happens first.\nComplex gateway: a path rule the other gateways cannot express.\nCall activity: another workflow is carried out.\nSub-process: a group of steps treated as one.\nTransaction: steps that all succeed or are all undone.\nAd-hoc sub-process: steps carried out in no fixed order.\nData object: information used or produced.\nAnnotation: a note.\nBlueprint step: a cell of a service blueprint.",
+  call:
+    "The diagram carried out as this step: of this workflow, of another workflow of this project or its project tree, or of the organisation. Its workflow lists this step under Used by, and a diagram cannot be deleted or archived while it is called.",
+  usedBy: "The steps that call this diagram. It cannot be deleted, and its workflow cannot be archived, until those calls are removed.",
+  publishedFrom: "The project workflow this organisation workflow was published from. Publishing that workflow again can replace this content.",
+  publishedCopies: "The organisation workflows published from this one. A later change here does not reach them until it is published again.",
+  publishSource:
+    "Approved content: the version that is in use.\nDraft content: the workflow as it stands now, including changes that have not been approved.",
+  publishMode:
+    "Update the organisation copy: its content is replaced, its current content is kept as a version, and it returns to draft.\nCreate a new organisation workflow: another copy is made and the existing one is left unchanged.",
+  publishCalls:
+    "An organisation workflow can call organisation diagrams only.\nCall the organisation copy: the step calls the matching diagram of the published copy.\nPublish without the call: the step is copied with no call, and a call activity becomes a task.",
+  publishRemovedSteps:
+    "Keep them: the steps stay in the organisation workflow's outline, off the diagram, with their links and comments.\nDelete them and their links: the steps are removed and their codes are not used again.",
   stepLane: "The pool or lane the step sits in, usually the role or system that carries it out. Lanes are added on the diagram.",
   laneKind: "Pool: a participant in the workflow, such as an organisation.\nLane: a role or system within it.",
   flowKind:

@@ -8,6 +8,7 @@
  *
  * Responsibilities:
  * - Add, edit, reorder and delete steps, lanes, stages and connections, and rename, reorder or delete the diagram.
+ * - Show what each step calls and which steps elsewhere call the diagram.
  * - Open a step beside the page (`StepPanel`); mark the step an address names.
  * - Lead to the drawing of a BPMN diagram or the grid of a service blueprint, offer its files, and mark a step that is
  *   not on it.
@@ -18,6 +19,7 @@
  *   it appears to go.
  * - Changing steps and changing the rest are separate permissions, so each set of controls follows its own.
  * - A BPMN diagram has no lanes here. A change made in its outline is drawn by the server.
+ * - What a step calls is shown under its name: a column of its own would crowd the table for the few steps that call.
  * - A lane of a service blueprint moves only among the lanes of its area, which are always drawn in area order.
  * - Every change reloads the workflow, which carries the new versions the next change quotes.
  *
@@ -46,6 +48,7 @@ import { useOptionalColumns } from "../../hooks/useOptionalColumns";
 import { markdownPlainText } from "../../utils/markdownPlain";
 import { sortRows } from "../../utils/sortRows";
 import { exportItems, type ExportFormat } from "./bpmnExport";
+import { CallLink, UsedBySection } from "./CallParts";
 import { ConvertDiagramModal } from "./DiagramInterchange";
 import { useWorkflowCode } from "./useWorkflowCode";
 import type { WorkflowApi, WorkflowScope } from "./api";
@@ -98,19 +101,24 @@ type Dialog =
  * @param projectId The project the page is in; omit on the organisation's pages.
  * @param editing What the viewer may change; omit for a read-only outline.
  * @param highlightStepId A step to mark and bring into view, if it is in this diagram.
+ * @param highlighted Brings this diagram into view: the address names it.
+ * @param scope The project or organisation the page is in, for the links to and from other diagrams.
  * @param openStepId A step to show beside the page, if it is in this diagram.
  * @param onOpenStep Opens a step beside the page, or closes it with `null`.
  * @param drawingPath The address of the diagram's editor, for a BPMN diagram or a service blueprint.
  * @param onExport Downloads a file of such a diagram; omit where none can be made.
  */
 export function WorkflowOutline({
-  diagram, diagramCount = 1, projectId, editing, highlightStepId, openStepId, onOpenStep, drawingPath, onExport,
+  diagram, diagramCount = 1, projectId, scope: pageScope, editing, highlightStepId, highlighted, openStepId, onOpenStep,
+  drawingPath, onExport,
 }: {
   diagram: Diagram;
   diagramCount?: number;
   projectId?: string;
+  scope: WorkflowScope;
   editing?: OutlineEditing;
   highlightStepId?: string | null;
+  highlighted?: boolean;
   openStepId?: string | null;
   onOpenStep?: (stepId: string | null) => void;
   drawingPath?: string;
@@ -121,6 +129,7 @@ export function WorkflowOutline({
   const pictured = drawn || blueprint;
   const listSort = useListSort("workflow_outline", STEP_SORT_KEYS, "order", true);
   const marked = useRef<HTMLSpanElement>(null);
+  const top = useRef<HTMLSpanElement>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { showToast } = useToast();
@@ -133,6 +142,10 @@ export function WorkflowOutline({
   useEffect(() => {
     marked.current?.scrollIntoView({ block: "center" });
   }, [highlightStepId]);
+
+  useEffect(() => {
+    if (highlighted) top.current?.scrollIntoView({ block: "center" });
+  }, [highlighted]);
 
   const structure = editing?.structure ?? false;
   const stepsEditable = editing?.steps ?? false;
@@ -217,6 +230,12 @@ export function WorkflowOutline({
       render: (s) => (
         <span ref={s.id === highlightStepId ? marked : undefined} className="stack" style={{ gap: "var(--space-1)" }}>
           <CellText lines={2}>{s.name}</CellText>
+          {s.call && (
+            <span style={{ minWidth: 0 }}>
+              <span className="text-muted">Calls </span>
+              <CallLink call={s.call} scope={pageScope} from={diagram.workflow_id} />
+            </span>
+          )}
           <BadgeList>
             {s.id === highlightStepId && <Badge tone="accent">Selected step</Badge>}
             {drawn && !s.diagram_element_id && <Badge tone="warning">Not on the diagram</Badge>}
@@ -226,9 +245,12 @@ export function WorkflowOutline({
       ),
     },
     { key: "type", label: "Type", sortable: true, optional: true, render: (s) => STEP_TYPE_LABEL[s.step_type] },
-    { key: "lane", label: "Lane", sortable: true, optional: true, render: (s) => <CellText lines={2}>{s.lane_name ?? "—"}</CellText> },
+    {
+      key: "lane", label: "Lane", sortable: true, optional: true, minWidth: "6rem",
+      render: (s) => <CellText lines={2}>{s.lane_name ?? "—"}</CellText>,
+    },
     ...(blueprint ? [{
-      key: "stage", label: "Stage", sortable: true, optional: true,
+      key: "stage", label: "Stage", sortable: true, optional: true, minWidth: "6rem",
       render: (s: Step) => <CellText lines={2}>{s.stage_name ?? "—"}</CellText>,
     }] : []),
     {
@@ -355,7 +377,8 @@ export function WorkflowOutline({
       const { step, position } = shownDialog;
       return (
         <StepFormModal
-          diagram={diagram} projectId={projectId} initial={step} error={error} onCancel={cancel}
+          diagram={diagram} projectId={projectId} initial={step} calls={{ client, scope, workflowId }} error={error}
+          onCancel={cancel}
           onSave={(values, links, tags) => void saveStep(current, step, position, values, links, tags)}
         />
       );
@@ -427,6 +450,7 @@ export function WorkflowOutline({
         </span>
       }
     >
+      <span ref={top} />
       <DirectoryTable
         ariaLabel={`Steps of ${diagram.name}`}
         columns={shown.columns}
@@ -503,6 +527,7 @@ export function WorkflowOutline({
           )}
         </HeadedSection>
       )}
+      <UsedBySection usedBy={diagram.used_by} scope={pageScope} diagramName={diagram.name} />
       {opened && onOpenStep && (
         <StepPanel
           step={opened} projectId={projectId} onClose={() => onOpenStep(null)}

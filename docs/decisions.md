@@ -23229,3 +23229,63 @@ Both stories fail without their fix. The three affected spec files' failing test
 - The governed-records trigger piped into `grep -q` under `pipefail`. On a large diff the writers ended early and the check was silently skipped. The changed lines are now collected first, with a test at both ends of a large diff. The same pattern is removed from the restore self-check and the image manifest step.
 - The comment-style and documentation-link checks also scan new files that git does not yet track, so a finding appears before the file is staged.
 - The governed-records check takes 6 to 7 seconds (it imports the whole backend registry) and stays sequential.
+
+## Module 16 (Workflow Capture) Phase 9: calls between diagrams, publishing to the organisation, and links in bundles (2026-12-09)
+
+**Built.** A call activity, or any step of a service blueprint, calls a diagram of the same workflow, the project, the project tree or the organisation (an organisation workflow calls only the organisation's). A called diagram lists its callers and cannot be removed while called; a reader who cannot open the target sees a locked reference. **Publish to organisation** makes an organisation-owned Draft copy of a project workflow, or a new version of the copy it already has, after a preview. Project, organisation and template bundles carry the links between the records of every module. `called_diagram_id`, `publish_key`, `published_from_workflow_id`, `takes_republish` and the version source columns are in the unreleased migration 0220, so a local database already at 0220 is downgraded to 0219 and upgraded again.
+
+**Answers to questions (Decided by: User).**
+
+- **Blueprint calls.** Any step of a service blueprint may call a diagram, not only a call activity, with the same visibility, loop and used-by rules.
+- **A call activity with no diagram** is a warning in the flow check. A chosen diagram that is missing, archived or out of reach is an error.
+- **Publish attachments.** Only the pictures the text shows are copied, and the preview lists them.
+- **A call to a project workflow that already has an organisation copy:** the publisher may call that copy, publish the step as a plain task, or cancel.
+- **A pending revision:** the publisher chooses the content, with the approved version offered first.
+- **Links in bundles.** Fixed for every module now: a project bundle had carried only the links some modules stored in their own sections.
+
+**Design decisions (Decided by: Agent).**
+
+- *Calls.* A call is content of the step, not of the BPMN document, so setting one leaves the drawing and its version number alone. Loops are refused, counting calls held by a version still being served. Where the caller's owner requires approval, only approved content is called from another workflow. A reference names the owning project's code, so two codes alike are told apart. The way back from a called workflow is built from that workflow's own caller list, so the address cannot name anything the reader may not see.
+- *Editors and outline.* A call chosen in a diagram editor is saved at once, and only while there are no unsaved changes. The outline shows the call under the step's name rather than in a column, and the Lane and Stage columns keep a floor width.
+- *Publish.* A workflow never approved publishes its draft; an archived one may be published. The organisation copy of a called workflow is offered only if the publisher can open the called workflow. Where no copy exists, the dialog asks nothing and sends a plain task. Pictures already on the copy are used again. Two source records with one `publish_key` never become one record of the copy.
+- *Approval separation.* Whoever published into an organisation workflow since it was last activated counts as a submitter.
+- *Audit.* One event per publish, listed by the project and by the organisation, with ids and counts only.
+- *Bundles and files.* An import never sets where a copy came from or which copy takes a republish, and a version's source is information only. A call to another project's diagram does not travel and the import says so. A record list file never names another project's diagram.
+- *Links in bundles.* A core service (`services/bundle_record_links.py`) keys each bundled record and writes the links after every module has imported, so no module names another's records (`docs/modules.md` §4k).
+- *Access tokens.* Publishing has no restriction of its own for a token limited to projects: it follows every organisation route (see the security review).
+- *Write ceilings.* A workflow's create, edit and moves each run one or two more statements, for the calls and the publisher check.
+- Time: no new time field. Users and groups: the copy's owner is the publisher; a source owner, user or group, is not carried. Nested projects: no new project-scoped definition table; the callable targets follow the project tree.
+
+**Security review (identify, verify, remediate; authorisation, tenant and project isolation, approval gate, audit, bundle import).**
+
+- *Identify:* a call or its caller list revealing a workflow of a project the reader cannot open, or crossing organisations; a refusal that confirms a hidden diagram exists; private project content reaching the whole organisation through a publish; publishing as a route around the organisation's approval; a bundle's link or call resolving to a record the import did not create.
+- *Verify:* `test_workflow_capture_calls.py` covers the project tree, another tree, the organisation, the locked reference, a token limited to one project and one answer for refused and missing targets. `test_workflow_capture_publish.py` covers what stays behind (links, comments, tags, other attachments), the choices for calls, the rights needed, the hidden source, the Draft landing, the publisher's approval refusal and the audit detail. `test_bundle_record_links.py` and `test_workflow_capture_bundles.py` cover hand-edited keys, records of another project and references outside the bundle.
+- *Remediate:* none outstanding for what this phase adds. **Open, in existing behaviour:** a Personal Access Token's project list does not limit organisation routes, so a token limited to projects can write the organisation records its owner may, a publish included. It is recorded in the access control policy's known gaps, and tightening it is a platform decision.
+
+**Known limits.** Links across projects are not carried in bundles; links to organisation workflows are not exported while organisation workflows are off; a compliance standard file carries no links. Lane actors do not exist yet, so a publish has no project-scoped actor to clear. The rule that a current workflow may not call a proposed one belongs to the current-and-proposed work.
+
+**Found during the phase and fixed.**
+
+- Project, organisation and template bundles dropped most links between records of different modules.
+- The publish dialog named the organisation copy by an unqualified code.
+- Long text split a Lane name mid-word in the written outline.
+- In `docs/solution-architecture.md` the Workflow Capture section stood between the System Architecture introduction and its diagram.
+
+**Documentation website.** The lifecycle and export and import pages are updated; the module's own pages are Phase 13.
+
+**Verification.** The full backend suite gave 11,656 passed and 23 skipped. `mypy`, `ruff` and the repository check scripts report nothing. Frontend: type-check, lint, production build and 6,499 Storybook and unit tests pass. Browser: the 26 Workflow Capture tests pass against a temporary database, the call and publish tests also three times over. The other browser specifications (the single sign-on ones need Keycloak) and the pipeline jobs run in the local CI phase.
+
+
+## Storybook 11 upgrade (2026-12-09)
+
+**Decided by: User** (upgrade now). Storybook 10's configuration loader calls `module.register()`, which Node 26 reports as deprecated; 10.6.10 still does. `storybook` and the four `@storybook/*` packages move to 11.0.3, which no longer installs `react-docgen`, `react-docgen-typescript` or `@joshwooding/vite-plugin-react-docgen-typescript`, so the `glob` override written for the last of these is removed.
+
+**Changes the upgrade required (Decided by: Agent).**
+
+- Its axe-core (4.14) applies the rule that a control's visible words are part of its accessible name. The blueprint step is named in the order it is drawn (code and name, markers, lane, stage), and the link trace map's record link as type, status, record. Each drawn line of both ends in a space, so the text reads as words.
+- The blueprint long-text story turns that one rule off: a word wrapped over two lines or cut with an ellipsis cannot equal the whole text the name carries.
+- `spyOn` on a method that is already a spy returns the same mock, so a story that wraps one takes `getMockImplementation()` first; two story files called themselves without end.
+
+The rule fails a story only where the story sets `a11y.test` to `error`; elsewhere it is reported in the Storybook panel.
+
+The third-party notices were regenerated; their one change is `uvloop` 0.24.0, the version the requirements now resolve to.

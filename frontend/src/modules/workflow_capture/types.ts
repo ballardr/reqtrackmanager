@@ -40,12 +40,14 @@ export const WORKFLOW_STATUS_DESCRIPTION: Record<WorkflowStatus, string> = {
 
 export type VersionEvent =
   | "saved" | "submitted" | "withdrawn" | "returned" | "activated" | "archived" | "reinstated" | "before_restore"
-  | "discarded" | "before_conversion";
+  | "discarded" | "before_conversion" | "published" | "published_from_project" | "before_republish";
 
 export const VERSION_EVENT_LABEL: Record<VersionEvent, string> = {
   saved: "Saved", submitted: "Submitted for review", withdrawn: "Withdrawn", returned: "Returned to draft",
   activated: "Activated", archived: "Archived", reinstated: "Reinstated", before_restore: "Before a restore",
   discarded: "Discarded revision", before_conversion: "Before conversion to BPMN",
+  published: "Published to organisation", published_from_project: "Published from a project",
+  before_republish: "Before publishing again",
 };
 
 /** Where a project's approval setting comes from. */
@@ -121,7 +123,10 @@ export interface FlowCheck {
 export const NAME_MAX = 200;
 export const TEXT_MAX = 20000;
 
-/** Another workflow a record names; `locked` means the viewer cannot open it, so only its id is given. */
+/**
+ * Another workflow a record names; `locked` means the viewer cannot open it, so only its id is given.
+ * `from_project_code` is the code of the project that owns it, absent for the organisation's.
+ */
 export interface WorkflowRef {
   id: string;
   locked: boolean;
@@ -129,6 +134,126 @@ export interface WorkflowRef {
   title: string | null;
   project_id: string | null;
   organization_id: string | null;
+  from_project_code?: string | null;
+}
+
+/** The diagram a step calls; `locked` means the viewer cannot open it, so nothing about it is given. */
+export interface CallRef {
+  locked: boolean;
+  diagram_id: string | null;
+  diagram_name: string | null;
+  workflow_id: string | null;
+  unique_code: string | null;
+  title: string | null;
+  project_id: string | null;
+  organization_id: string | null;
+  status: WorkflowStatus | null;
+  from_project_code?: string | null;
+}
+
+/** A workflow with the diagrams of it a step may call. */
+export interface CallTarget {
+  workflow_id: string;
+  unique_code: string;
+  title: string;
+  project_id: string | null;
+  organization_id: string | null;
+  status: WorkflowStatus;
+  diagrams: { id: string; name: string; kind: DiagramKind; is_primary: boolean }[];
+  from_project_code?: string | null;
+}
+
+/** A step that calls a diagram. */
+export interface Caller {
+  workflow_id: string;
+  unique_code: string;
+  title: string;
+  project_id: string | null;
+  organization_id: string | null;
+  diagram_id: string;
+  step_id: string;
+  step_code: string;
+  step_name: string;
+  target_diagram_id: string;
+  from_project_code?: string | null;
+}
+
+/** The callers the viewer may be told about, and how many more there are. */
+export interface UsedBy {
+  callers: Caller[];
+  hidden: number;
+}
+
+/** Which content of a project workflow is published to the organisation. */
+export type PublishSource = "approved" | "draft";
+
+export const PUBLISH_SOURCE_LABEL: Record<PublishSource, string> = {
+  approved: "Approved content", draft: "Draft content",
+};
+
+/** Whether publishing replaces the content of the organisation copy or makes another one. */
+export type PublishMode = "update" | "new";
+
+export const PUBLISH_MODE_LABEL: Record<PublishMode, string> = {
+  update: "Update the organisation copy", new: "Create a new organisation workflow",
+};
+
+/** What an organisation copy does with a call it cannot keep. */
+export type PublishCallChoice = "organization" | "task";
+
+export const PUBLISH_CALL_CHOICE_LABEL: Record<PublishCallChoice, string> = {
+  organization: "Call the organisation copy", task: "Publish without the call",
+};
+
+/** A call an organisation copy cannot keep. */
+export interface PublishCall {
+  step_id: string;
+  step_code: string;
+  step_name: string;
+  diagram_name: string;
+  call: CallRef;
+  organization_copy: WorkflowRef | null;
+  organization_diagram_name: string | null;
+}
+
+/** The organisation copy that publishing again would replace. */
+export interface PublishTarget {
+  id: string;
+  organization_id: string;
+  unique_code: string;
+  title: string;
+  status: WorkflowStatus;
+  row_version: number;
+  changed_since_publish: boolean;
+  versions_since_publish: number;
+  /** Codes of its steps with links or comments that are not in the content to be published. */
+  removed_linked_steps: string[];
+}
+
+/** What publishing a project workflow would do. */
+export interface PublishPreview {
+  row_version: number;
+  source: PublishSource;
+  sources: PublishSource[];
+  diagrams: number;
+  lanes: number;
+  stages: number;
+  steps: number;
+  flows: number;
+  /** The names of the attached pictures that would be copied. */
+  pictures: string[];
+  calls: PublishCall[];
+  target: PublishTarget | null;
+}
+
+export interface PublishValues {
+  source: PublishSource;
+  mode: PublishMode;
+  row_version: number;
+  target_row_version: number | null;
+  /** `{step id: choice}` for every call in the preview. */
+  calls: Record<string, PublishCallChoice>;
+  removed_steps: "keep" | "delete" | null;
 }
 
 export interface Workflow extends ProjectScopedRow {
@@ -205,6 +330,8 @@ export interface Step extends ProjectScopedRow {
   workflow_title: string;
   /** The element of a BPMN diagram's document that draws the step; null when it is not on the drawing. */
   diagram_element_id: string | null;
+  /** The diagram the step calls. */
+  call: CallRef | null;
   row_version: number;
   created_at: string;
   updated_at: string;
@@ -222,6 +349,8 @@ export interface Diagram {
   stages: Stage[];
   steps: Step[];
   flows: Flow[];
+  /** The steps elsewhere that call this diagram. */
+  used_by: UsedBy;
 }
 
 /** A linked record named on a step of a service blueprint. */
@@ -301,6 +430,10 @@ export interface WorkflowDetail extends Workflow {
   /** The review it is in is guarded, and (guarded reviews only) it changed since it was submitted. */
   review_guarded: boolean;
   changed_since_submission: boolean;
+  /** For an organisation workflow, the project workflow it was published from. */
+  published_from: WorkflowRef | null;
+  /** For a project workflow, its organisation copies. */
+  published_copies: WorkflowRef[];
 }
 
 export interface WorkflowVersion {
@@ -312,6 +445,9 @@ export interface WorkflowVersion {
   created_at: string;
   /** The version still served while a revision is pending. */
   is_active: boolean;
+  /** For a version a publish made: the project workflow and the version of it that was published. */
+  source: WorkflowRef | null;
+  source_version_no: number | null;
 }
 
 export interface WorkflowVersionDetail extends WorkflowVersion {
@@ -341,6 +477,8 @@ export interface StepValues {
   step_type: StepType;
   lane_id: string | null;
   stage_id?: string | null;
+  /** The diagram the step calls; absent leaves it as it is, null removes it. */
+  called_diagram_id?: string | null;
 }
 
 export interface LaneValues {
@@ -362,6 +500,8 @@ export interface Capabilities {
   manage_steps: boolean;
   approve_workflows: boolean;
   approval_required: boolean;
+  /** The viewer may publish a project workflow to the organisation. */
+  publish_workflows: boolean;
 }
 
 export interface ProjectApprovalSettings {

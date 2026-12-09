@@ -11,6 +11,8 @@
  *
  * External dependencies: `DetailCard`, `CommitFields`, `LabeledSelect`, `blueprintModel`.
  */
+import type { ReactNode } from "react";
+
 import { Trash2 } from "lucide-react";
 
 import { CellText } from "../../components/CellText";
@@ -36,9 +38,11 @@ type Edit = (change: (model: BlueprintModel) => BlueprintModel) => void;
  * @param keyOf A key for an item that stays the same when a save gives it its real id.
  * @param onOpenStep Opens a stored step; absent while there are unsaved changes.
  * @param onRemoveStep Removes a step from the diagram.
+ * @param renderCall What the chosen step calls.
  */
 export function BlueprintSelectionPanel({
   model, selection, editable, codes, markers, diagramName, keyOf = (id) => id, onSelect, onEdit, onOpenStep, onRemoveStep,
+  renderCall,
 }: {
   model: BlueprintModel;
   selection: BlueprintSelection | null;
@@ -51,6 +55,7 @@ export function BlueprintSelectionPanel({
   onEdit: Edit;
   onOpenStep?: (stepId: string) => void;
   onRemoveStep: (stepId: string) => void;
+  renderCall?: (stepId: string) => ReactNode;
 }) {
   const step = selection?.kind === "step" ? model.steps.find((s) => s.id === selection.id) : undefined;
   const lane = selection?.kind === "lane" ? model.lanes.find((l) => l.id === selection.id) : undefined;
@@ -178,6 +183,7 @@ export function BlueprintSelectionPanel({
               onChange={(target) => { if (target) onEdit((m) => addFlow(m, step.id, target).model); }}
             />
           )}
+          {renderCall?.(step.id)}
           {((codes[step.id] && onOpenStep) || editable) && (
             <div className="row" style={{ gap: "var(--space-2)", flexWrap: "wrap" }} data-stress-row>
               {codes[step.id] && onOpenStep && (

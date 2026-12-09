@@ -181,7 +181,7 @@ export function BlueprintGrid({
             aria-label={`Stage ${stageName.get(stage.id)}`} aria-pressed={pressed("stage", stage.id)}
             onClick={() => onSelect({ kind: "stage", id: stage.id })}
           >
-            {stage.lines.map((line, number) => <span key={number}>{line}</span>)}
+            {stage.lines.map((line, number) => <span key={number}>{line} </span>)}
           </button>
         ))}
         {drawn.lanes.map((lane) => (
@@ -191,18 +191,19 @@ export function BlueprintGrid({
             aria-label={`Lane ${laneName.get(lane.id)}`} aria-pressed={pressed("lane", lane.id)}
             onClick={() => onSelect({ kind: "lane", id: lane.id })}
           >
-            {lane.lines.map((line, number) => <span key={number}>{line}</span>)}
+            {lane.lines.map((line, number) => <span key={number}>{line} </span>)}
           </button>
         ))}
         {drawn.steps.map((box) => {
           const step = steps.get(box.id);
           if (!step) return null;
           const words = markers[box.id] ?? [];
+          // The markers follow the step's name, as drawn, so the visible words are part of the accessible name.
           const name = [
             `${codes[box.id] ? `${codes[box.id]} ` : ""}${step.name}`,
+            ...(words.length > 0 ? [words.join(", ")] : []),
             `${laneName.get(step.laneId ?? "")} lane`,
             `${stageName.get(step.stageId ?? "")} stage`,
-            ...(words.length > 0 ? [`marked ${words.join(", ")}`] : []),
           ].join(", ");
           return (
             <button
@@ -217,9 +218,10 @@ export function BlueprintGrid({
                 event.dataTransfer.effectAllowed = "move";
               }}
             >
-              {box.lines.map((line, number) => <span key={number}>{line}</span>)}
+              {/* Each drawn line ends in a space, so the button's text reads as words rather than joined lines. */}
+              {box.lines.map((line, number) => <span key={number}>{line} </span>)}
               {box.marker_lines.map((line, number) => (
-                <span key={`marker-${number}`} className={number === 0 ? "blueprint__marker blueprint__marker--first" : "blueprint__marker"}>{line}</span>
+                <span key={`marker-${number}`} className={number === 0 ? "blueprint__marker blueprint__marker--first" : "blueprint__marker"}>{line} </span>
               ))}
             </button>
           );

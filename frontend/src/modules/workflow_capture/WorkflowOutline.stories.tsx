@@ -6,21 +6,23 @@ import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testin
 import { expectStressStable, STRESS_TEXT } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
 import { WorkflowOutline } from "./WorkflowOutline";
-import { buildBlueprint, buildDiagram, buildStep, fakeWorkflowApi, WORKFLOW_ID } from "./workflowFixtures";
+import {
+  buildBlueprint, buildCall, buildDiagram, buildStep, fakeWorkflowApi, LOCKED_CALL, USED_BY, WORKFLOW_ID,
+} from "./workflowFixtures";
+
+const SCOPE = { kind: "org" as const, organizationId: "org-1" };
 
 /** The written outline of a diagram, read-only and as its editor. */
 const meta: Meta<typeof WorkflowOutline> = {
   title: "Modules/WorkflowCapture/WorkflowOutline",
   component: WorkflowOutline,
   decorators: [withStatefulAuth(buildUser()), withRouter("/"), withToast()],
-  args: { diagram: buildDiagram() },
+  args: { diagram: buildDiagram(), scope: SCOPE },
   parameters: { a11y: { test: "error" } },
 };
 export default meta;
 
 type Story = StoryObj<typeof WorkflowOutline>;
-
-const SCOPE = { kind: "org" as const, organizationId: "org-1" };
 
 /** An author's means of editing, over a fake API. */
 function editing(client = fakeWorkflowApi()) {
@@ -137,6 +139,7 @@ export const LongText: Story = {
       width={900}
       render={(long) => (
         <WorkflowOutline
+          scope={SCOPE}
           editing={editing()}
           diagram={buildDiagram({
             id: long ? "diagram-long" : "diagram-short", name: long ? "Long text outline" : "Outline",
@@ -144,7 +147,16 @@ export const LongText: Story = {
             steps: [1, 2].map((n) => buildStep({
               id: `step-${n}`, unique_code: `STP-00${n}`, position: n - 1,
               name: long ? STRESS_TEXT.name : "Plan", lane_name: long ? STRESS_TEXT.word : "Pilot",
+              step_type: "blueprint_step",
+              call: buildCall({ title: long ? STRESS_TEXT.name : "Check", diagram_name: long ? STRESS_TEXT.word : "Main" }),
             })),
+            used_by: {
+              hidden: 1,
+              callers: [1, 2].map((n) => ({
+                ...USED_BY.callers[0], step_id: `caller-${n}`, title: long ? STRESS_TEXT.word : "Check",
+                step_name: long ? STRESS_TEXT.name : "Inspect",
+              })),
+            },
             flows: [{
               id: "flow-1", source_step_id: "step-1", target_step_id: "step-2", flow_kind: "sequence",
               label: long ? STRESS_TEXT.word : "Agreed", diagram_element_id: null,
@@ -242,5 +254,46 @@ export const OpensAStep: Story = {
   play: async ({ args, canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole("button", { name: /STP-002/ }));
     await expect(args.onOpenStep).toHaveBeenCalledWith("step-2");
+  },
+};
+
+/** What each step calls and which steps call the diagram; a diagram the viewer cannot open is not named. */
+export const CallsAndCallers: Story = {
+  args: {
+    diagram: buildDiagram({
+      steps: [
+        buildStep({ step_type: "call_activity", call: buildCall() }),
+        buildStep({ id: "step-2", unique_code: "STP-002", position: 1, step_type: "call_activity", call: LOCKED_CALL }),
+      ],
+      used_by: USED_BY,
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("link", { name: /Check the aircraft · Pre-flight checks/ })).toHaveAttribute(
+      "href", `/projects/project-1/modules/workflow_capture/workflow-2?diagram=diagram-called&from=${WORKFLOW_ID}`,
+    );
+    await expect(canvas.getByText("A diagram that is not available to you")).toBeInTheDocument();
+    const callers = canvas.getByRole("list", { name: "Callers of Outline" });
+    await expect(within(callers).getByRole("link", { name: /Inspect before flight/ })).toHaveAttribute(
+      "href", "/projects/project-1/modules/workflow_capture/workflow-2?step=step-9",
+    );
+    await expect(canvas.getByText(/1 step in workflows you cannot open calls this diagram/)).toBeInTheDocument();
+  },
+};
+
+/** A call activity is given a diagram to call in its own form. */
+export const ChoosesWhatAStepCalls: Story = {
+  args: { editing: editing(), diagram: buildDiagram({ steps: [buildStep({ step_type: "call_activity" })] }) },
+  play: async ({ args, canvasElement }) => {
+    await choose(canvasElement, "Actions for STP-001", "Edit step");
+    const form = within(await within(document.body).findByRole("dialog", { name: /^Edit / }));
+    const calls = form.getByRole("combobox", { name: "Calls" });
+    await waitFor(() => expect(calls).toBeEnabled());
+    await userEvent.selectOptions(calls, "diagram-called");
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(args.editing!.client.updateStep).toHaveBeenCalledWith(
+      SCOPE, "step-1", 1, expect.objectContaining({ called_diagram_id: "diagram-called" }),
+    ));
   },
 };

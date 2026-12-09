@@ -27,6 +27,7 @@ from app.modules.decisions.models import Decision, DecisionFile, DecisionTemplat
 from app.modules.decisions.service import DECISION_ARTEFACT_TYPE, DECISION_CODE_PREFIX
 from app.services.bundle_common import BundleImportWarnings, UserResolver, export_file_links, import_file_links, prime_file_links
 from app.services.bundle_links import export_artefact_links, import_artefact_links
+from app.services.bundle_record_links import link_key, restored_record
 from app.services.external_references import prime_record_references, record_references, restore_record_references
 from app.services.placements import prime_record_placements, record_placements, restore_record_placements
 from app.services.principals import principal_columns_from_bundle, principal_to_bundle
@@ -120,6 +121,7 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
             "owner": principal_to_bundle(db, d.owner_type, d.owner_id), **{f: getattr(d, f) for f in _TEXT_FIELDS},
             "created_by_email": emails.get(d.creator_id), "created_at": _j(d.created_at), "is_archived": d.is_archived,
             "archived_at": _j(d.archived_at), "archived_by_email": (emails.get(d.archived_by) if d.archived_by else None),
+            "link_key": link_key(DECISION_ARTEFACT_TYPE, d.id),
             "tags": record_tag_names(db, DECISION_ARTEFACT_TYPE, d.id),
             "placements": record_placements(db, DECISION_ARTEFACT_TYPE, d.id),
             "external_references": record_references(db, DECISION_ARTEFACT_TYPE, d.id),
@@ -192,6 +194,7 @@ def import_project_data(
             db, organization_id=organization_id, record_project_id=project.id, actor_id=creator_id,
             artefact_type=DECISION_ARTEFACT_TYPE, artefact_id=decision.id, names=entry.get("tags"),
         )
+        restored_record(DECISION_ARTEFACT_TYPE, entry, decision.id)
         restore_record_placements(
             db, project_id=project.id, actor_id=creator_id,
             artefact_type=DECISION_ARTEFACT_TYPE, artefact_id=decision.id, entries=entry.get("placements"),

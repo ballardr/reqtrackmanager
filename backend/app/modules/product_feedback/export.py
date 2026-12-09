@@ -59,6 +59,7 @@ from app.modules.product_feedback.vocabularies import REQUEST_CHANNELS
 from app.modules.registry import ScoringSchemeDefinition, get_artefact_summaries_in_project
 from app.services.bundle_common import BundleImportWarnings, UserResolver, export_file_links, import_bundled_file, prime_file_links
 from app.services.bundle_links import export_artefact_links, import_artefact_links
+from app.services.bundle_record_links import link_key, restored_record
 from app.services.codes import label_title
 from app.services.external_references import EXTERNAL_SYSTEMS, import_record_references
 from app.services.link_types import ensure_org_link_type
@@ -136,6 +137,7 @@ def _export_requests(
             "created_by_email": emails.get(request.creator_id), "created_at": _j(request.created_at),
             "is_archived": request.is_archived, "archived_at": _j(request.archived_at),
             "archived_by_email": emails.get(request.archived_by) if request.archived_by else None,
+            "link_key": link_key(REQUEST_ARTEFACT_TYPE, request.id),
             "tags": record_tag_names(db, REQUEST_ARTEFACT_TYPE, request.id),
             "placements": record_placements(db, REQUEST_ARTEFACT_TYPE, request.id),
         }
@@ -232,6 +234,7 @@ def _import_request(
         db, organization_id=holder.organization_id, record_project_id=holder.project_id, actor_id=creator_id,
         artefact_type=REQUEST_ARTEFACT_TYPE, artefact_id=request.id, names=entry.get("tags"),
     )
+    restored_record(REQUEST_ARTEFACT_TYPE, entry, request.id)
     restore_record_placements(
         db, project_id=holder.project_id, actor_id=creator_id,
         artefact_type=REQUEST_ARTEFACT_TYPE, artefact_id=request.id, entries=entry.get("placements"),

@@ -2,8 +2,9 @@
 
 The seed function runs against the real API: the current workflow has its written outline with a described step and a
 labelled failure connection, a BPMN diagram with every step drawn and a service blueprint with marked steps; the
-proposed one names it as its source; the linked step shows both of its links; the project guards changes made during a
-review; and the flow check passes for the active workflow and not for the proposal.
+proposed one names it as its source and calls an organisation diagram, and the current one has an organisation copy; the
+linked step shows both of its links; the project guards changes made during a review; and the flow check passes for the
+active workflow and not for the proposal.
 """
 
 from __future__ import annotations
@@ -83,7 +84,17 @@ def test_the_current_workflow_shows_a_described_step_and_a_failure_connection(se
     assert [step["name"] for step in diagram["steps"] if step["description"]] == ["Transfer the pictures from the memory card"]
     assert [(f["flow_kind"], f["label"]) for f in diagram["flows"] if f["label"]] == [("failure", "Pictures unusable")]
     assert proposed["derived_from"]["id"] == current["id"]
-    assert seeded["counts"] == {"workflows": 2, "organization_workflows": 1, "steps": 28}
+    assert seeded["counts"] == {"workflows": 2, "organization_workflows": 2, "steps": 29}
+
+
+def test_the_proposal_calls_an_organisation_diagram_and_the_current_workflow_is_published(seeded):
+    workflows = {w["title"]: w for w in _get(seeded, f"{seeded['base']}/workflows")}
+    proposed = _get(seeded, f"{seeded['base']}/workflows/{workflows['Inspect a wind turbine with automatic upload']['id']}")
+    current = _get(seeded, f"{seeded['base']}/workflows/{workflows['Inspect a wind turbine']['id']}")
+
+    calls = [step["call"] for d in proposed["diagrams"] for step in d["steps"] if step["call"]]
+    assert len(calls) == 1 and calls[0]["organization_id"] is not None and calls[0]["locked"] is False
+    assert [copy["locked"] for copy in current["published_copies"]] == [False]
 
 
 def test_the_current_workflow_has_a_service_blueprint_with_marked_steps(seeded):

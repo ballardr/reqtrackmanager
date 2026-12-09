@@ -12,7 +12,10 @@ import io
 import json
 import zipfile
 
+from app.database import SessionLocal
+from app.modules.workflow_capture.models import Workflow, WorkflowDiagram, WorkflowStep
 from app.modules.workflow_capture.tests._helpers import (
+    add_diagram,
     add_step,
     built_workflow,
     create_workflow,
@@ -22,7 +25,7 @@ from app.modules.workflow_capture.tests._helpers import (
     project_base,
     setup,
 )
-from tests.conftest import auth_headers, create_component_and_category
+from tests.conftest import auth_headers, create_component_and_category, create_project
 
 PNG = (
     b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00"
@@ -154,9 +157,8 @@ def test_an_organisation_bundle_carries_its_workflows_with_attachments_and_pictu
     body = resp.json()
     copy_id = body.get("organization", body)["id"]
 
-    from app.database import SessionLocal
     from app.models.file import FileAsset
-    from app.modules.workflow_capture.models import Workflow, WorkflowFile
+    from app.modules.workflow_capture.models import WorkflowFile
     from app.modules.workflow_capture.records import diagram_outs
 
     db = SessionLocal()
@@ -363,3 +365,126 @@ def test_hand_edited_versions_are_read_as_untrusted_input(client, admin_token):
     step = shown["diagrams"][0]["steps"][0]
     assert (step["step_type"], len(step["name"]), step["lane_id"]) == ("task", 200, None)
     assert len(shown["diagrams"][0]["flows"]) == 1
+
+
+def _export_zip(client, token, project_id: str) -> bytes:
+    resp = client.get(f"/api/v1/projects/{project_id}/export", headers=auth_headers(token))
+    assert resp.status_code == 200, resp.text
+    return resp.content
+
+
+def _calls(shown: dict) -> dict[str, tuple[str | None, str | None] | None]:
+    """`{step name: (called workflow's title, called diagram's name)}`."""
+    return {
+        s["name"]: (s["call"]["title"], s["call"]["diagram_name"]) if s["call"] else None
+        for d in shown["diagrams"] for s in d["steps"]
+    }
+
+
+def test_a_project_bundle_carries_calls_and_publish_keys_but_not_where_a_copy_came_from(client, admin_token):
+    org, project, token = setup(client, admin_token, "WF Call Bundle Co")
+    base, shared = project_base(project["id"]), org_base(org["id"])
+    headers = auth_headers(token)
+    relative = create_project(client, token, org["id"], "WF Call Bundle Child", parent_project_id=project["id"])
+    _, in_child, _, _ = built_workflow(client, token, project_base(relative["id"]), "In the child")
+    _, in_organisation, _, _ = built_workflow(client, token, shared, "Company check")
+    callee, in_project, _, _ = built_workflow(client, token, base, "Local check")
+    caller = create_workflow(client, token, base, "Caller")
+    diagram = add_diagram(client, token, base, caller["id"], "Main")
+    for name, target in (("Local", in_project), ("Company", in_organisation), ("Child", in_child)):
+        add_step(
+            client, token, base, caller["id"], diagram["id"], name, step_type="call_activity",
+            called_diagram_id=target["id"],
+        )
+    assert client.post(f"{base}/workflows/{caller['id']}/versions", json={}, headers=headers).status_code == 201
+
+    bundle = _export_zip(client, token, project["id"])
+    with zipfile.ZipFile(io.BytesIO(bundle)) as archive:
+        data = json.loads(archive.read("project.json"))
+    # Nothing of the other project's diagram is in the file.
+    assert "In the child" not in json.dumps(data)
+    copy = _import_project(client, token, org["id"], bundle, "WF Call Bundle Copy")
+    copied_base = project_base(copy["id"])
+    rows = {w["title"]: w for w in client.get(f"{copied_base}/workflows", headers=headers).json()}
+    shown = detail(client, token, copied_base, rows["Caller"]["id"])
+    assert _calls(shown) == {
+        "Local": ("Local check", in_project["name"]), "Company": ("Company check", in_organisation["name"]),
+        "Child": None,
+    }
+    local = next(s for s in shown["diagrams"][0]["steps"] if s["name"] == "Local")
+    assert local["call"]["workflow_id"] == rows["Local check"]["id"] != callee["id"]
+    kept = client.get(f"{copied_base}/workflows/{rows['Caller']['id']}/versions", headers=headers).json()
+    version = client.get(
+        f"{copied_base}/workflows/{rows['Caller']['id']}/versions/{kept[-1]['id']}", headers=headers,
+    ).json()
+    assert _calls(version)["Local"] == ("Local check", in_project["name"])
+
+    db = SessionLocal()
+    try:
+        def keys(project_id: str) -> list[str]:
+            return sorted(str(s.publish_key) for s in db.query(WorkflowStep).filter(WorkflowStep.project_id == project_id))
+
+        assert keys(copy["id"]) == keys(project["id"])
+    finally:
+        db.close()
+
+
+def test_an_import_says_when_a_call_is_left_out(client, admin_token):
+    org, project, token = setup(client, admin_token, "WF Lost Call Co")
+    base = project_base(project["id"])
+    headers = auth_headers(token)
+    relative = create_project(client, token, org["id"], "WF Lost Call Child", parent_project_id=project["id"])
+    _, in_child, _, _ = built_workflow(client, token, project_base(relative["id"]), "In the child")
+    caller = create_workflow(client, token, base, "Caller")
+    diagram = add_diagram(client, token, base, caller["id"], "Main")
+    add_step(
+        client, token, base, caller["id"], diagram["id"], "Child", step_type="call_activity",
+        called_diagram_id=in_child["id"],
+    )
+    resp = client.post(
+        "/api/v1/projects/import", data={"organization_id": org["id"], "name": "WF Lost Call Copy"},
+        files={"file": ("bundle.zip", _export_zip(client, token, project["id"]), "application/zip")}, headers=headers,
+    )
+    assert resp.status_code in (200, 201), resp.text
+    assert any("1 call to another diagram was left out" in w for w in resp.json()["warnings"])
+
+
+def test_an_organisation_bundle_carries_calls_between_its_workflows_and_no_republish_path(client, admin_token):
+    org, project, token = setup(client, admin_token, "WF Org Call Bundle Co")
+    base, shared = project_base(project["id"]), org_base(org["id"])
+    headers = auth_headers(token)
+    _, called, _, _ = built_workflow(client, token, shared, "Company check")
+    caller = create_workflow(client, token, shared, "Company caller")
+    diagram = add_diagram(client, token, shared, caller["id"], "Main")
+    add_step(
+        client, token, shared, caller["id"], diagram["id"], "Check", step_type="call_activity",
+        called_diagram_id=called["id"],
+    )
+    source, *_ = built_workflow(client, token, base, "Published one")
+    published = client.post(
+        f"{base}/workflows/{source['id']}/publish",
+        json={"source": "draft", "mode": "new", "row_version": detail(client, token, base, source["id"])["row_version"]},
+        headers=headers,
+    )
+    assert published.status_code == 200, published.text
+
+    export = client.get(f"/api/v1/orgs/{org['id']}/export", headers=headers)
+    assert export.status_code == 200, export.text
+    resp = client.post(
+        "/api/v1/orgs/import", data={"name": "WF Org Call Bundle Copy"},
+        files={"file": ("bundle.zip", export.content, "application/zip")}, headers=auth_headers(admin_token),
+    )
+    assert resp.status_code in (200, 201), resp.text
+    body = resp.json()
+    copy_id = body.get("organization", body)["id"]
+    db = SessionLocal()
+    try:
+        rows = {w.title: w for w in db.query(Workflow).filter(Workflow.organization_id == copy_id)}
+        step = db.query(WorkflowStep).filter(WorkflowStep.organization_id == copy_id, WorkflowStep.name == "Check").one()
+        assert step.called_diagram_id is not None
+        target = db.get(WorkflowDiagram, step.called_diagram_id)
+        assert target is not None and target.workflow_id == rows["Company check"].id
+        arrived = rows["Published one"]
+        assert (arrived.published_from_workflow_id, arrived.takes_republish) == (None, False)
+    finally:
+        db.close()

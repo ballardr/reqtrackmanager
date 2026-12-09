@@ -112,6 +112,7 @@ from app.modules.registry import get_scoring_targets
 from app.services import definition_suppression
 from app.services.bundle_common import BundleImportWarnings, UserResolver, export_file_links, import_file_links, prime_file_links
 from app.services.bundle_links import export_artefact_links, import_artefact_links
+from app.services.bundle_record_links import link_key, restored_record
 from app.services.current_versions import prime_current_versions, primed_current_version
 from app.services.external_references import prime_record_references, record_references, restore_record_references
 from app.services.placements import prime_record_placements, record_placements, restore_record_placements
@@ -248,6 +249,7 @@ def _versioned_json(
         "created_by_email": emails.get(record.creator_id), "created_at": _j(record.created_at),
         "is_archived": record.is_archived, "archived_at": _j(record.archived_at),
         "archived_by_email": emails.get(record.archived_by),
+        "link_key": link_key(spec.artefact_type, record.id),
         "tags": record_tag_names(db, spec.artefact_type, record.id),
         "placements": record_placements(db, spec.artefact_type, record.id),
         "external_references": record_references(db, spec.artefact_type, record.id),
@@ -293,6 +295,7 @@ def _create_versioned(
         db, organization_id=organization_id, record_project_id=project_id, actor_id=creator_id,
         artefact_type=spec.artefact_type, artefact_id=record.id, names=entry.get("tags"),
     )
+    restored_record(spec.artefact_type, entry, record.id)
     restore_record_placements(
         db, project_id=project_id, actor_id=creator_id,
         artefact_type=spec.artefact_type, artefact_id=record.id, entries=entry.get("placements"),
@@ -480,6 +483,7 @@ def _pain_point_json(
         "is_intentional": pp.is_intentional, "created_by_email": emails.get(pp.creator_id), "created_at": _j(pp.created_at),
         "is_archived": pp.is_archived, "archived_at": _j(pp.archived_at),
         "archived_by_email": (emails.get(pp.archived_by) if pp.archived_by else None),
+        "link_key": link_key(PAIN_POINT_ARTEFACT_TYPE, pp.id),
         "tags": record_tag_names(db, PAIN_POINT_ARTEFACT_TYPE, pp.id),
         "placements": record_placements(db, PAIN_POINT_ARTEFACT_TYPE, pp.id),
         "external_references": record_references(db, PAIN_POINT_ARTEFACT_TYPE, pp.id),
@@ -581,6 +585,7 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
             "due_date": _j(q.due_date), "created_by_email": emails.get(q.creator_id), "created_at": _j(q.created_at),
             "is_archived": q.is_archived, "archived_at": _j(q.archived_at),
             "archived_by_email": (emails.get(q.archived_by) if q.archived_by else None),
+            "link_key": link_key(OPEN_QUESTION_ARTEFACT_TYPE, q.id),
             "tags": record_tag_names(db, OPEN_QUESTION_ARTEFACT_TYPE, q.id),
             "placements": record_placements(db, OPEN_QUESTION_ARTEFACT_TYPE, q.id),
             "external_references": record_references(db, OPEN_QUESTION_ARTEFACT_TYPE, q.id),
@@ -726,6 +731,7 @@ def import_project_data(
             db, organization_id=organization_id, record_project_id=project.id, actor_id=creator_id,
             artefact_type=PAIN_POINT_ARTEFACT_TYPE, artefact_id=pp.id, names=entry.get("tags"),
         )
+        restored_record(PAIN_POINT_ARTEFACT_TYPE, entry, pp.id)
         restore_record_placements(
             db, project_id=project.id, actor_id=creator_id,
             artefact_type=PAIN_POINT_ARTEFACT_TYPE, artefact_id=pp.id, entries=entry.get("placements"),
@@ -767,6 +773,7 @@ def import_project_data(
             db, organization_id=organization_id, record_project_id=project.id, actor_id=creator_id,
             artefact_type=OPEN_QUESTION_ARTEFACT_TYPE, artefact_id=oq.id, names=entry.get("tags"),
         )
+        restored_record(OPEN_QUESTION_ARTEFACT_TYPE, entry, oq.id)
         restore_record_placements(
             db, project_id=project.id, actor_id=creator_id,
             artefact_type=OPEN_QUESTION_ARTEFACT_TYPE, artefact_id=oq.id, entries=entry.get("placements"),

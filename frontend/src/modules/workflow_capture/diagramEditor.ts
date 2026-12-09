@@ -12,6 +12,7 @@ import type { Capabilities, DiagramKind, RevisionView, WorkflowDetail } from "./
 
 export const NO_RIGHTS: Capabilities = {
   manage_workflows: false, manage_steps: false, approve_workflows: false, approval_required: false,
+  publish_workflows: false,
 };
 
 export type SaveOutcome =
@@ -64,6 +65,11 @@ export function workflowPathOf(scope: WorkflowScope, workflowId: string): string
   return scope.kind === "project"
     ? `/projects/${scope.projectId}/modules/workflow_capture/${workflowId}`
     : `/orgs/${scope.organizationId}/modules/workflow_capture/workflows/${workflowId}`;
+}
+
+/** The address of a workflow of any owner: another project's own page, else the workflow within the current scope. */
+export function ownedWorkflowPath(scope: WorkflowScope, projectId: string | null, workflowId: string): string {
+  return projectId ? `/projects/${projectId}/modules/workflow_capture/${workflowId}` : workflowPathOf(scope, workflowId);
 }
 
 export const revisionViewOf = (requested: string | null): RevisionView | undefined =>

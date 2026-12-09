@@ -10,7 +10,14 @@ from __future__ import annotations
 from app.database import SessionLocal
 from app.models.audit import AuditEvent
 from app.modules.workflow_capture.constants import WORKFLOW_CAPTURE_MODULE_KEY
-from tests.conftest import auth_headers, create_org_admin_in, create_org_user, create_project, login
+from tests.conftest import (
+    auth_headers,
+    create_component_and_category,
+    create_org_admin_in,
+    create_org_user,
+    create_project,
+    login,
+)
 
 KEY = WORKFLOW_CAPTURE_MODULE_KEY
 
@@ -161,3 +168,15 @@ def link(client, token, project_id: str, artefact_type: str, artefact_id: str, o
         json={"link_type_id": link_type_id, "direction": "outgoing", "other_type": other_type, "other_id": other_id},
         headers=auth_headers(token),
     )
+
+
+def requirement(client, token, project_id: str, name: str = "Orders are approved") -> str:
+    """A requirement of the project; returns its id."""
+    component, category = create_component_and_category(client, token, project_id)
+    resp = client.post(
+        f"/api/v1/projects/{project_id}/requirements",
+        json={"name": name, "component_id": component, "category_id": category},
+        headers=auth_headers(token),
+    )
+    assert resp.status_code == 201, resp.text
+    return resp.json()["id"]

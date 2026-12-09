@@ -38,7 +38,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.user import User
-from app.modules.workflow_capture import bpmn_write, records, transitions, versions
+from app.modules.workflow_capture import bpmn_write, calls, records, transitions, versions
 from app.modules.workflow_capture._shared import RecordOwner
 from app.modules.workflow_capture.bpmn_xml import BpmnDocument, BpmnError, Container, Link, Node
 from app.modules.workflow_capture.constants import STEP_ARTEFACT_TYPE, STEP_CODE_PREFIX
@@ -128,6 +128,8 @@ def _take(step: WorkflowStep, node: Node, lanes: dict[str, WorkflowLane]) -> Non
     if " ".join(step.name.split()) != node.name:
         step.name = node.name
     step.step_type = node.step_type
+    if step.called_diagram_id is not None and not calls.may_call(DiagramKind.BPMN.value, node.step_type):
+        step.called_diagram_id = None
     lane_id = lanes[node.lane].id if node.lane else None
     if step.lane_id != lane_id:
         step.lane_id = lane_id
@@ -217,6 +219,8 @@ def _apply_steps(
         present.append(step)
         on_drawing[node.id] = step
         records.audit_step(db, step, "restored", actor, owner)
+    # A call a brought-back step still names may no longer be allowed.
+    calls.drop_invalid(db, owner, [(step, DiagramKind.BPMN.value) for step, _ in plan.revive])
     for node in plan.create:
         step = WorkflowStep(
             diagram_id=diagram.id, **owner.columns,

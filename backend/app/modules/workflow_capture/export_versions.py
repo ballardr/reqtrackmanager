@@ -6,6 +6,7 @@ Carries a workflow's kept versions in the project and organisation bundles.
 Responsibilities:
 - `export_versions`: each workflow's versions with their content in bundle terms.
 - `import_versions`: recreates them against the records the import has just written.
+- `export_calls` and `bundle_publish_key`: the call and publish fields the live entries share with the versions.
 - `reset_versions`: what a template, or an organisation that does not keep imported approval state, leaves of them.
 
 Design decisions:
@@ -13,7 +14,8 @@ Design decisions:
 - A version names diagrams, lanes, stages and steps by the same refs the live entries use, so an imported version refers to the
   imported records. One that no longer exists keeps a ref of its own and gets a new id on import; a deleted step has no
   code there, so restoring it numbers it afresh.
-- A person travels as an email address. A source workflow outside the bundle is not carried in a version.
+- A person travels as an email address. A source workflow outside the bundle is not carried in a version, and the
+  workflow a publish made a version from is written for information only.
 - A bundle is untrusted input: the content is rebuilt field by field, names are cut to length, unknown enum values take
   the default and a connection or lane that does not resolve is dropped. A picture the imported workflow does not hold
   becomes its alternative text. A BPMN document is made to agree with the steps and flows of its copy.
@@ -25,7 +27,7 @@ from __future__ import annotations
 
 import enum
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -47,7 +49,7 @@ from app.modules.workflow_capture.enums import (
     VersionEvent,
 )
 from app.modules.workflow_capture.long_text import PICTURES
-from app.modules.workflow_capture.models import Workflow, WorkflowVersion
+from app.modules.workflow_capture.models import Workflow, WorkflowDiagram, WorkflowVersion
 from app.modules.workflow_capture.records import can_handle_failure
 from app.services.bundle_common import UserResolver
 from app.services.markdown_images import carried_pictures
@@ -80,9 +82,46 @@ def bundle_document(entry: Mapping[str, Any]) -> str | None:
     return found if isinstance(found, str) and found else None
 
 
+def bundle_publish_key(entry: Mapping[str, Any]) -> dict[str, uuid.UUID]:
+    """The `publish_key` a bundle entry carries; none leaves the new record its own."""
+    try:
+        return {"publish_key": uuid.UUID(str(entry["publish_key"]))}
+    except (KeyError, ValueError):
+        return {}
+
+
+def export_calls(db: Session, target_ids: Collection[uuid.UUID], own: Collection[uuid.UUID]) -> dict[str, dict[str, Any]]:
+    """How the bundle names each called diagram.
+
+    Args:
+        db: Active session (read only).
+        target_ids: The called diagrams.
+        own: The diagrams the bundle holds.
+
+    Returns:
+        `{diagram id: entry}`. A diagram the bundle holds is named by its ref; an organisation's also by its workflow's
+        title and its own name, so it is found where the bundle's copy of it is not; another project's is only marked,
+        because the person exporting may not be able to open it. A diagram that no longer exists has no entry.
+    """
+    found: dict[str, dict[str, Any]] = {}
+    if not target_ids:
+        return found
+    rows = db.execute(
+        select(WorkflowDiagram.id, WorkflowDiagram.name, Workflow.title, Workflow.organization_id)
+        .join(Workflow, Workflow.id == WorkflowDiagram.workflow_id).where(WorkflowDiagram.id.in_(set(target_ids)))
+        .order_by(WorkflowDiagram.id)
+    )
+    for diagram_id, name, title, organization_id in rows:
+        entry: dict[str, Any] = {"diagram_ref": str(diagram_id)} if diagram_id in own else {}
+        if organization_id is not None:
+            entry.update(organization_workflow=title, diagram=name)
+        found[str(diagram_id)] = entry or {"outside_project": True}
+    return found
+
+
 def export_versions(
     db: Session, workflows: Sequence[Workflow], *, refs: Mapping[uuid.UUID, str], step_refs: Mapping[uuid.UUID, str],
-    lane_refs: Mapping[uuid.UUID, str], stage_refs: Mapping[uuid.UUID, str],
+    lane_refs: Mapping[uuid.UUID, str], stage_refs: Mapping[uuid.UUID, str], diagram_ids: Collection[uuid.UUID],
 ) -> dict[uuid.UUID, dict[str, Any]]:
     """`{workflow id: {"versions": [...]}}` in a fixed number of statements."""
     ids = [w.id for w in workflows]
@@ -96,6 +135,10 @@ def export_versions(
     emails = {
         str(u.id): u.email for u in db.scalars(select(User).where(User.id.in_(people)).order_by(User.id))
     } if people else {}
+    calls = export_calls(db, [
+        uuid.UUID(step["called_diagram_id"]) for v in kept for diagram in v.content["diagrams"]
+        for step in diagram["steps"] if step.get("called_diagram_id")
+    ], diagram_ids)
 
     def content(version: WorkflowVersion) -> dict[str, Any]:
         stored = version.content
@@ -109,16 +152,20 @@ def export_versions(
             step_ref_of.update(own_steps)
             diagrams.append({
                 "ref": d["id"], "name": d["name"], "kind": d["kind"], "position": d["position"],
-                "is_primary": d["is_primary"], "diagram_xml": d["diagram_xml"],
+                "is_primary": d["is_primary"], "diagram_xml": d["diagram_xml"], "publish_key": d.get("publish_key"),
                 "lanes": [
                     {
                         "ref": own_lanes[lane["id"]], "name": lane["name"], "kind": lane["kind"], "area": lane["area"],
                         "position": lane["position"], "element_id": lane["element_id"],
+                        "publish_key": lane.get("publish_key"),
                     }
                     for lane in d["lanes"]
                 ],
                 "stages": [
-                    {"ref": own_stages[stage["id"]], "name": stage["name"], "position": stage["position"]}
+                    {
+                        "ref": own_stages[stage["id"]], "name": stage["name"], "position": stage["position"],
+                        "publish_key": stage.get("publish_key"),
+                    }
                     for stage in d["stages"]
                 ],
                 "steps": [
@@ -128,7 +175,8 @@ def export_versions(
                         "lane_ref": own_lanes.get(s["lane_id"]) if s["lane_id"] else None,
                         "stage_ref": own_stages.get(s["stage_id"]) if s["stage_id"] else None,
                         "created_by_email": emails.get(s["creator_id"]), "created_at": s["created_at"],
-                        "element_id": s["element_id"],
+                        "element_id": s["element_id"], "publish_key": s.get("publish_key"),
+                        "call": calls.get(s["called_diagram_id"]) if s.get("called_diagram_id") else None,
                     }
                     for s in d["steps"]
                 ],
@@ -160,7 +208,8 @@ def export_versions(
                 {
                     "version_no": v.version_no, "event": v.event, "comment": v.comment,
                     "created_by_email": emails.get(str(v.created_by)), "created_at": v.created_at.isoformat(),
-                    "content": content(v),
+                    "content": content(v), "source_workflow_id": str(v.source_workflow_id) if v.source_workflow_id else None,
+                    "source_version_no": v.source_version_no,
                 }
                 for v in by_workflow.get(workflow.id, [])
             ],
@@ -195,9 +244,9 @@ def _text(value: Any) -> str:
 
 def import_versions(
     db: Session, workflow: Workflow, entry: dict[str, Any], records: ImportedRecords, users: UserResolver, context: str,
-    current_user: User,
+    current_user: User, called: Callable[[Any], uuid.UUID | None],
 ) -> None:
-    """Recreates the versions of an imported workflow, as history only.
+    """Recreates the versions of an imported workflow, as history only. `called` finds the diagram a call entry names.
 
     Call once the workflow's diagrams, steps and attachments are written.
     """
@@ -257,6 +306,8 @@ def import_versions(
                     "stage_id": str(stage_id) if stage_id else None,
                     "creator_id": person(s.get("created_by_email"), "step creator"),
                     "created_at": _time(s.get("created_at")).isoformat(), "element_id": None,
+                    "publish_key": str(bundle_publish_key(s).get("publish_key", step_id)),
+                    "called_diagram_id": str(target) if (target := called(s.get("call"))) else None,
                 }
                 steps.append(step)
                 if can_handle_failure(step_type):
@@ -283,6 +334,7 @@ def import_versions(
                     "area": bundle_value(BlueprintArea, lane.get("area"), BlueprintArea.CUSTOMER_ACTIONS.value)
                     if blueprint else None,
                     "position": bundle_position(lane.get("position")), "element_id": None,
+                    "publish_key": str(bundle_publish_key(lane).get("publish_key", lanes[str(lane.get("ref"))])),
                 }
                 for lane in own_lanes
             ]
@@ -300,6 +352,8 @@ def import_versions(
                         else str(uuid.uuid5(workflow.id, found.element_id)),
                         "name": found.name, "kind": found.kind, "area": None, "position": position,
                         "element_id": found.element_id,
+                        "publish_key": kept_lanes[found.source]["publish_key"] if found.source is not None
+                        else str(uuid.uuid5(workflow.id, found.element_id)),
                     }
                     for position, found in enumerate(carried.lanes)
                 ]
@@ -309,11 +363,13 @@ def import_versions(
             diagrams.append({
                 "id": str(resolved("diagram", records.diagrams, d.get("ref"))), "name": name, "kind": kind,
                 "position": number - 1, "is_primary": is_primary, "diagram_xml": document,
+                "publish_key": str(bundle_publish_key(d).get("publish_key", resolved("diagram", records.diagrams, d.get("ref")))),
                 "lanes": kept_lanes,
                 "stages": [
                     {
                         "id": str(stages[str(stage.get("ref"))]), "name": bundle_name(stage.get("name"), "Stage"),
                         "position": bundle_position(stage.get("position")),
+                        "publish_key": str(bundle_publish_key(stage).get("publish_key", stages[str(stage.get("ref"))])),
                     }
                     for stage in own_stages
                 ],

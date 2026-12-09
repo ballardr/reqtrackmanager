@@ -26,20 +26,10 @@ from app.modules.workflow_capture.tests._helpers import (
     link,
     org_base,
     project_base,
+    requirement,
     setup,
 )
-from tests.conftest import auth_headers, create_component_and_category, create_org_user, create_project, login
-
-
-def _requirement(client, token, project_id: str) -> str:
-    component, category = create_component_and_category(client, token, project_id)
-    resp = client.post(
-        f"/api/v1/projects/{project_id}/requirements",
-        json={"name": "Orders are approved", "component_id": component, "category_id": category},
-        headers=auth_headers(token),
-    )
-    assert resp.status_code == 201, resp.text
-    return resp.json()["id"]
+from tests.conftest import auth_headers, create_org_user, create_project, login
 
 
 def test_a_workflow_gets_a_code_and_starts_as_a_current_draft(client, admin_token):
@@ -141,8 +131,8 @@ def test_a_step_with_a_link_or_comment_is_deleted_only_on_request_and_its_code_i
     base = project_base(project["id"])
     workflow, diagram, first, second = built_workflow(client, token, base)
     headers = auth_headers(token)
-    requirement = _requirement(client, token, project["id"])
-    made = link(client, token, project["id"], "requirement", requirement, "workflow_step", first["id"], "Implements", org["id"])
+    made_requirement = requirement(client, token, project["id"])
+    made = link(client, token, project["id"], "requirement", made_requirement, "workflow_step", first["id"], "Implements", org["id"])
     assert made.status_code == 201, made.text
     comment = client.post(f"{base}/steps/{second['id']}/comments", json={"body": "Why twice?"}, headers=headers)
     assert comment.status_code == 201, comment.text
@@ -158,7 +148,7 @@ def test_a_step_with_a_link_or_comment_is_deleted_only_on_request_and_its_code_i
     assert client.get(f"{base}/steps/{first['id']}", headers=headers).status_code == 404
     outline = detail(client, token, base, workflow["id"])["diagrams"][0]
     assert [s["id"] for s in outline["steps"]] == [second["id"]] and outline["flows"] == []
-    graph = client.get(f"/api/v1/projects/{project['id']}/artefacts/requirement/{requirement}/link-graph", headers=headers)
+    graph = client.get(f"/api/v1/projects/{project['id']}/artefacts/requirement/{made_requirement}/link-graph", headers=headers)
     assert graph.status_code == 200 and first["id"] not in graph.text
     third = add_step(client, token, base, workflow["id"], diagram["id"], "Pay")
     assert third["unique_code"] == "STP-003"
@@ -177,6 +167,7 @@ def test_reading_follows_membership_and_changing_needs_the_author_role(client, a
     assert client.get(f"{base}/workflows/{workflow['id']}", headers=headers).status_code == 200
     assert client.get(f"{base}/capabilities", headers=headers).json() == {
         "manage_workflows": False, "manage_steps": False, "approve_workflows": False, "approval_required": False,
+        "publish_workflows": False,
     }
     attempts = [
         client.post(f"{base}/workflows", json={"title": "No"}, headers=headers),
@@ -191,6 +182,7 @@ def test_reading_follows_membership_and_changing_needs_the_author_role(client, a
     grant_project_role(client, token, project["id"], user_id, "workflow_author")
     assert client.get(f"{base}/capabilities", headers=headers).json() == {
         "manage_workflows": True, "manage_steps": True, "approve_workflows": False, "approval_required": False,
+        "publish_workflows": False,
     }
     assert client.post(f"{base}/workflows", json={"title": "Yes"}, headers=headers).status_code == 201
 
@@ -308,7 +300,7 @@ def test_a_workflow_is_derived_from_its_own_scope_a_related_project_or_the_organ
     reference = next(w for w in listed if w["title"] == "Child proposal")["derived_from"]
     assert reference == {
         "id": current["id"], "locked": True, "unique_code": None, "title": None, "project_id": None,
-        "organization_id": None,
+        "organization_id": None, "from_project_code": None,
     }
     denied = client.post(
         f"{from_child_base}/workflows", json={"title": "x", "derived_from_workflow_id": current["id"]},

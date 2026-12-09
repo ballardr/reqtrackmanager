@@ -1,8 +1,8 @@
 /**
  * Module: modules/workflow_capture/StepPanel
  *
- * One step beside its workflow's page: its type, lane, stage and description, and in a project its tags, places, links and
- * comments. A step has no page of its own, so this is where its address leads.
+ * One step beside its workflow's page: its type, lane, stage, the diagram it calls and its description, and in a project
+ * its tags, places, links and comments. A step has no page of its own, so this is where its address leads.
  *
  * Design decisions:
  * - The panel does not edit the step's fields itself; Edit opens the step's own form.
@@ -20,6 +20,8 @@ import { RecordTags } from "../../components/RecordTags";
 import { SidePanel } from "../../components/SidePanel";
 import { useAuth } from "../../context/AuthContext";
 import { useRecordComments } from "../../hooks/useRecordComments";
+import type { WorkflowScope } from "./api";
+import { CallLink } from "./CallParts";
 import { useWorkflowCode } from "./useWorkflowCode";
 import { WORKFLOW_HELP } from "./help";
 import { STEP_TYPE_LABEL, type Step } from "./types";
@@ -52,6 +54,9 @@ export function StepPanel({
   step, projectId, onEdit, onClose,
 }: { step: Step; projectId?: string; onEdit?: () => void; onClose: () => void }) {
   const code = useWorkflowCode(step.organization_id);
+  const scope: WorkflowScope = projectId
+    ? { kind: "project", projectId }
+    : { kind: "org", organizationId: step.organization_id ?? "" };
   return (
     <SidePanel title={`Step ${code(step.unique_code)}`} onClose={onClose} resizable="workflow-step">
       <div className="stack">
@@ -70,6 +75,11 @@ export function StepPanel({
           {step.step_type === "blueprint_step" && (
             <RecordFieldGroup label="Stage" help={WORKFLOW_HELP.blueprintStepStage}>
               <span style={{ overflowWrap: "anywhere" }}>{step.stage_name ?? "No stage"}</span>
+            </RecordFieldGroup>
+          )}
+          {step.call && (
+            <RecordFieldGroup label="Calls" help={WORKFLOW_HELP.call}>
+              <CallLink call={step.call} scope={scope} from={step.workflow_id} />
             </RecordFieldGroup>
           )}
         </div>

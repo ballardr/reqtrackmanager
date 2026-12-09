@@ -6,7 +6,8 @@ The immutable copies of a workflow: building one from the live rows, keeping it,
 Responsibilities:
 - `content_of`: a workflow's fields, diagrams (with their drawings), lanes, stages, steps and
   connections as plain values.
-- `keep`: stores a copy with the next number; `activation_version`: the copy of the content now active.
+- `keep`: stores a copy with the next number; `activation_version`: the copy of the content now active;
+  `publishers_since_activation`: who published into a workflow.
 - `shape`: a copy as the API shapes the live workflow has, so a page draws either the same way.
 
 Design decisions:
@@ -76,16 +77,20 @@ def content_of(db: Session, workflow: Workflow) -> dict[str, Any]:
         "diagrams": [
             {
                 "id": str(d.id), "name": d.name, "kind": d.kind, "position": d.position, "is_primary": d.is_primary,
-                "diagram_xml": d.diagram_xml,
+                "diagram_xml": d.diagram_xml, "publish_key": str(d.publish_key),
                 "lanes": [
                     {
                         "id": str(lane.id), "name": lane.name, "kind": lane.kind, "area": lane.area,
                         "position": lane.position, "element_id": lane.diagram_element_id,
+                        "publish_key": str(lane.publish_key),
                     }
                     for lane in lanes if lane.diagram_id == d.id
                 ],
                 "stages": [
-                    {"id": str(stage.id), "name": stage.name, "position": stage.position}
+                    {
+                        "id": str(stage.id), "name": stage.name, "position": stage.position,
+                        "publish_key": str(stage.publish_key),
+                    }
                     for stage in stages if stage.diagram_id == d.id
                 ],
                 "steps": [
@@ -95,6 +100,8 @@ def content_of(db: Session, workflow: Workflow) -> dict[str, Any]:
                         "lane_id": str(s.lane_id) if s.lane_id else None,
                         "stage_id": str(s.stage_id) if s.stage_id else None, "creator_id": str(s.creator_id),
                         "created_at": s.created_at.isoformat(), "element_id": s.diagram_element_id,
+                        "called_diagram_id": str(s.called_diagram_id) if s.called_diagram_id else None,
+                        "publish_key": str(s.publish_key),
                     }
                     for s in steps if s.diagram_id == d.id
                 ],
@@ -116,14 +123,16 @@ def content_of(db: Session, workflow: Workflow) -> dict[str, Any]:
 
 def keep(
     db: Session, workflow: Workflow, actor_id: uuid.UUID, event: VersionEvent, comment: str = "",
-    *, content: dict[str, Any] | None = None,
+    *, content: dict[str, Any] | None = None, source_workflow_id: uuid.UUID | None = None,
+    source_version_no: int | None = None,
 ) -> WorkflowVersion:
-    """Stores a copy of the workflow (of `content` when the caller already read it). The caller commits."""
+    """Stores a copy of the workflow (of `content` when the caller already read it). The source is given for a copy that
+    a publish made. The caller commits."""
     latest = db.scalar(select(func.max(WorkflowVersion.version_no)).where(WorkflowVersion.workflow_id == workflow.id))
     version = WorkflowVersion(
         workflow_id=workflow.id, version_no=(latest or 0) + 1, event=event.value, comment=comment,
         content=content if content is not None else content_of(db, workflow), created_by=actor_id,
-        created_at=datetime.now(UTC),
+        created_at=datetime.now(UTC), source_workflow_id=source_workflow_id, source_version_no=source_version_no,
     )
     db.add(version)
     db.flush()
@@ -136,6 +145,16 @@ def latest_of(db: Session, workflow_id: uuid.UUID, event: VersionEvent) -> Workf
         select(WorkflowVersion).where(WorkflowVersion.workflow_id == workflow_id, WorkflowVersion.event == event.value)
         .order_by(WorkflowVersion.version_no.desc()).limit(1)
     )
+
+
+def publishers_since_activation(db: Session, workflow_id: uuid.UUID) -> set[uuid.UUID]:
+    """Who published content into the workflow since it was last activated."""
+    activated = latest_of(db, workflow_id, VersionEvent.ACTIVATED)
+    return set(db.scalars(select(WorkflowVersion.created_by).where(
+        WorkflowVersion.workflow_id == workflow_id,
+        WorkflowVersion.event == VersionEvent.PUBLISHED_FROM_PROJECT.value,
+        WorkflowVersion.version_no > (activated.version_no if activated else 0),
+    ).order_by(WorkflowVersion.created_by)))
 
 
 def activation_version(db: Session, workflow: Workflow, actor_id: uuid.UUID) -> WorkflowVersion:
@@ -190,6 +209,7 @@ def shape(workflow: Workflow, version: WorkflowVersion) -> list[DiagramOut]:
                     workflow_id=workflow.id, workflow_code=workflow.unique_code, workflow_title=content["title"],
                     row_version=0, created_at=datetime.fromisoformat(s["created_at"]), updated_at=version.created_at,
                     diagram_element_id=s["element_id"],
+                    call_target_id=uuid.UUID(s["called_diagram_id"]) if s.get("called_diagram_id") else None,
                 )
                 for s in d["steps"]
             ],

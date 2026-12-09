@@ -845,6 +845,10 @@ _REVIEWED_LINK_READERS = {
         "removes a deleted record's links, cross-level included, and asks whether a step has any; names no far record"
     ),
     "modules/workflow_capture/restore.py": "removes the links of a step a restore deletes, cross-level included; names none",
+    "services/bundle_record_links.py": (
+        "carries a bundle's links: same-level only, and a far end is written only if the export holds it or the "
+        "organisation owns it"
+    ),
     "services/link_type_usage.py": "counts and moves links of a type; authority covers both ends",
     "services/org_deletion.py": "removes every link of a deleted organisation",
     "services/project_export.py": "same-project links only; counts the rest for the manifest",

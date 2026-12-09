@@ -28,7 +28,7 @@ import { blueprintSignature, modelOfDiagram, remapIds, saveBody, type BlueprintM
 import {
   diagramDraftKey, mayEditDiagram, NO_RIGHTS, saveRefusal, type DiagramEditor, type SaveOutcome,
 } from "./diagramEditor";
-import type { Blueprint, Capabilities, RevisionView, WorkflowDetail } from "./types";
+import type { Blueprint, Capabilities, RevisionView, Step, WorkflowDetail } from "./types";
 
 interface Loaded {
   blueprint: Blueprint;
@@ -119,6 +119,21 @@ export function useBlueprintEditor(
       .catch(() => undefined);
   }, [client, scope, workflowId, diagramId, view]);
 
+  /** Takes a step changed outside the grid's own save (its call), keeping the edits not yet saved. */
+  const replaceStep = useCallback((step: Step) => {
+    setLoaded((l) => l && ({
+      ...l,
+      blueprint: {
+        ...l.blueprint,
+        diagram: { ...l.blueprint.diagram, steps: l.blueprint.diagram.steps.map((s) => (s.id === step.id ? step : s)) },
+      },
+    }));
+    // The change may have started a revision.
+    client.get(scope, workflowId, "draft")
+      .then((workflow) => setLoaded((l) => l && ({ ...l, workflow })))
+      .catch(() => undefined);
+  }, [client, scope, workflowId]);
+
   async function save(linkedSteps?: "keep" | "delete"): Promise<SaveOutcome> {
     if (!loaded || !history) return { kind: "failed", message: "The diagram is still loading." };
     setSaving(true);
@@ -165,6 +180,6 @@ export function useBlueprintEditor(
     draftKey: present && editable ? diagramDraftKey(diagramId) : null,
     canUndo: (history?.past.length ?? 0) > 0,
     canRedo: (history?.future.length ?? 0) > 0,
-    dirty, loadError, saving, edit, undo, redo, discard, save, reload, resolve, keyOf, refreshMarkers,
+    dirty, loadError, saving, edit, undo, redo, discard, save, reload, resolve, keyOf, refreshMarkers, replaceStep,
   } satisfies DiagramEditor<BlueprintModel> & Record<string, unknown>;
 }

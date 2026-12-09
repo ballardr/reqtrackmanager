@@ -15,6 +15,8 @@ Design decisions:
   workflow's primary one, created as a written diagram named "Outline" when the workflow has none. An update never moves
   a step to another workflow or diagram.
 - A source workflow of another owner is written qualified by that owner's code.
+- A call is written as the workflow's code and the diagram's name. Another project's is not named: its cell says only that
+  there is one, and importing that text leaves the call as it is.
 
 Dependencies: this module's `records`, `record_routes` filters and models; core `services.record_tables`,
 `record_tables_core`, `tags`, `principals`.
@@ -44,6 +46,7 @@ from app.modules.registry import (
 )
 from app.modules.workflow_capture import records
 from app.modules.workflow_capture._shared import RecordOwner, may_author
+from app.modules.workflow_capture.calls import CALL_REFUSED
 from app.modules.workflow_capture.constants import (
     ORGANIZATION_WORKFLOWS_SUBCOMPONENT_KEY,
     STEP_ARTEFACT_TYPE,
@@ -86,6 +89,9 @@ STEP_FILTERS = frozenset({"include_archived", "workflow_id", "step_type", "searc
 
 _STATUS_TONES = {"Draft": "info", "In review": "info", "Active": "accent", "Archived": "muted"}
 _DEFAULT_DIAGRAM_NAME = "Outline"
+#: What a file shows for a call to another project's diagram: the file may be read by someone who cannot open it.
+_ELSEWHERE = "A diagram in another project"
+_CALL_SEPARATOR = " / "
 
 Scope = Project | Organization
 
@@ -384,6 +390,50 @@ class _StepPrepared:
     diagrams: dict[uuid.UUID, tuple[str, str]]
     lanes: dict[uuid.UUID, str]
     stages: dict[uuid.UUID, str]
+    calls: dict[uuid.UUID, str]
+
+
+def _call_cells(db: Session, scope: Scope, diagram_ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
+    """`{called diagram id: cell}`: the workflow's code and the diagram's name."""
+    if not diagram_ids:
+        return {}
+    # query-order-ok: fills a dict keyed by diagram id
+    rows = db.execute(
+        select(WorkflowDiagram.id, WorkflowDiagram.name, Workflow.id, Workflow.project_id)
+        .join(Workflow, Workflow.id == WorkflowDiagram.workflow_id).where(WorkflowDiagram.id.in_(diagram_ids))
+    ).all()
+    own_project = scope.id if isinstance(scope, Project) else None
+    codes = _qualified_codes(db, scope, {workflow_id for _, _, workflow_id, _ in rows})
+    return {
+        diagram_id: _ELSEWHERE if project_id not in (None, own_project)
+        else f"{codes[workflow_id]}{_CALL_SEPARATOR}{name}"
+        for diagram_id, name, workflow_id, project_id in rows
+    }
+
+
+class _Unchanged:
+    """A cell that leaves the record's value as it is."""
+
+
+def _call_parser(ctx: RecordImportContext, text: str) -> uuid.UUID | _Unchanged | None:
+    """The diagram a cell names as `WFL-001 / Name`; whether the step may call it is for the rule that receives it.
+
+    Raises:
+        RecordCellError: No such diagram, in the words the rules use for one that may not be called.
+    """
+    if not text:
+        return None
+    if text.strip() == _ELSEWHERE:
+        return _Unchanged()
+    code, _, name = text.partition(_CALL_SEPARATOR)
+    try:
+        workflow = _workflow_by_code(ctx, code)
+    except RecordCellError:
+        raise RecordCellError(CALL_REFUSED) from None
+    found = next((d for d in records.diagrams_of(ctx.db, workflow.id) if d.name.casefold() == name.strip().casefold()), None)
+    if found is None:
+        raise RecordCellError(CALL_REFUSED)
+    return found.id
 
 
 def _prepare_steps(db: Session, scope: Scope, rows: list[WorkflowStep]) -> _StepPrepared:
@@ -407,7 +457,7 @@ def _prepare_steps(db: Session, scope: Scope, rows: list[WorkflowStep]) -> _Step
     } if stage_ids else {}
     return _StepPrepared(
         tags=tag_service.tag_names_for_records(db, STEP_ARTEFACT_TYPE, ids) if ids else {}, diagrams=diagrams, lanes=lanes,
-        stages=stages,
+        stages=stages, calls=_call_cells(db, scope, {r.called_diagram_id for r in rows if r.called_diagram_id}),
     )
 
 
@@ -441,6 +491,9 @@ def _step_columns(db: Session, scope: Scope) -> list[RecordColumn]:
         RecordColumn("lane", "Lane", lambda t, r: t.lanes.get(r.lane_id, "") if r.lane_id else "", text_parser),
         RecordColumn("stage", "Stage", lambda t, r: t.stages.get(r.stage_id, "") if r.stage_id else "", text_parser),
         RecordColumn("position", "Position", lambda t, r: str(r.position + 1), int_parser("Position"), kind="number"),
+        RecordColumn(
+            "calls", "Calls", lambda t, r: t.calls.get(r.called_diagram_id, "") if r.called_diagram_id else "", _call_parser,
+        ),
         _tags_column(),
     ]
 
@@ -508,6 +561,7 @@ def _create_step(ctx: RecordImportContext, values: Mapping[str, Any]) -> Workflo
         "step_type": values.get("step_type") or StepType.TASK, "lane_id": _lane_id(ctx, diagram_id, values.get("lane", "")),
         "stage_id": _stage_id(ctx, diagram_id, values.get("stage", "")),
         "position": max(position - 1, 0) if position is not None else None,
+        "called_diagram_id": None if isinstance(values.get("calls"), _Unchanged) else values.get("calls"),
     })
     return _rule(lambda: records.add_step(ctx.db, _owner_of(ctx), ctx.user, workflow.id, diagram_id, payload))
 
@@ -523,6 +577,8 @@ def _update_step(ctx: RecordImportContext, step: WorkflowStep, values: Mapping[s
         fields["lane_id"] = _lane_id(ctx, step.diagram_id, values["lane"])
     if "stage" in values:
         fields["stage_id"] = _stage_id(ctx, step.diagram_id, values["stage"])
+    if "calls" in values and not isinstance(values["calls"], _Unchanged):
+        fields["called_diagram_id"] = values["calls"]
     if values.get("position") is not None:
         fields["position"] = max(values["position"] - 1, 0)
     if not fields:

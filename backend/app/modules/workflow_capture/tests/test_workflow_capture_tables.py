@@ -12,7 +12,9 @@ import csv
 import io
 
 from app.modules.workflow_capture.tests._helpers import (
+    add_diagram,
     add_member,
+    add_step,
     built_workflow,
     create_workflow,
     detail,
@@ -138,3 +140,43 @@ def test_a_source_that_does_not_exist_and_one_that_may_not_be_used_give_the_same
         assert resp.status_code == 200, resp.text
         messages.append(next(r["message"] for r in resp.json()["rows"] if r["action"] == "error"))
     assert messages[0] == messages[1]
+
+
+def test_a_step_file_carries_calls_and_never_names_another_projects_diagram(client, admin_token):
+    org, project, token = setup(client, admin_token, "WF Call Table Co")
+    base = project_base(project["id"])
+    headers = auth_headers(token)
+    relative = create_project(client, token, org["id"], "WF Call Table Child", parent_project_id=project["id"])
+    _, in_child, _, _ = built_workflow(client, token, project_base(relative["id"]), "In the child")
+    callee, called, _, _ = built_workflow(client, token, base, "Local check")
+    caller = create_workflow(client, token, base, "Caller")
+    diagram = add_diagram(client, token, base, caller["id"], "Main")
+    local = add_step(
+        client, token, base, caller["id"], diagram["id"], "Local", step_type="call_activity",
+        called_diagram_id=called["id"],
+    )
+    far = add_step(
+        client, token, base, caller["id"], diagram["id"], "Far", step_type="call_activity",
+        called_diagram_id=in_child["id"],
+    )
+    tier = _tier("projects", project["id"], "workflow_step")
+    rows = {r["code"]: r for r in _rows(client, token, tier)}
+    assert rows[local["unique_code"]]["calls"] == f"{callee['unique_code']} / {called['name']}"
+    assert rows[far["unique_code"]]["calls"] == "A diagram in another project"
+
+    edited = [
+        {**rows[local["unique_code"]], "calls": ""},
+        {**rows[far["unique_code"]], "name": "Still far"},
+        {**rows[local["unique_code"]], "code": "", "name": "Added", "calls": rows[local["unique_code"]]["calls"]},
+    ]
+    resp = _import(client, token, tier, edited)
+    assert resp.status_code == 200, resp.text
+    steps = {s["name"]: s for s in client.get(f"{base}/steps", headers=headers).json()}
+    full = {name: client.get(f"{base}/steps/{s['id']}", headers=headers).json() for name, s in steps.items()}
+    assert full["Local"]["call"] is None
+    assert full["Still far"]["call"]["diagram_id"] == in_child["id"]
+    assert full["Added"]["call"]["diagram_id"] == called["id"]
+
+    refused = _import(client, token, tier, [{**rows[local["unique_code"]], "calls": "WFL-999 / Nowhere"}])
+    assert refused.status_code == 200, refused.text
+    assert "cannot be called" in refused.text

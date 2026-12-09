@@ -40,7 +40,7 @@ export const HiddenWithoutTheRight: Story = {
   args: {
     client: fakeWorkflowApi({
       capabilities: fn(async () => ({
-        manage_workflows: false, manage_steps: false, approve_workflows: false, approval_required: false,
+        manage_workflows: false, manage_steps: false, approve_workflows: false, approval_required: false, publish_workflows: false,
       })),
     }),
   },

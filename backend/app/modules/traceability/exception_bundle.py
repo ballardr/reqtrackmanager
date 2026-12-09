@@ -58,6 +58,7 @@ from app.services.bundle_common import (
     import_file_links,
     prime_file_links,
 )
+from app.services.bundle_record_links import link_key, restored_record
 from app.services.external_references import prime_record_references, record_references, restore_record_references
 from app.services.long_text_core import NOTE_LIMIT
 from app.services.placements import prime_record_placements, record_placements, restore_record_placements
@@ -168,6 +169,7 @@ def export_exceptions(db: Session, project: Project) -> tuple[list[dict[str, Any
             "created_by_email": emails.get(row.creator_id), "created_at": _iso(row.created_at),
             "is_archived": row.is_archived, "archived_at": _iso(row.archived_at),
             "archived_by_email": emails.get(row.archived_by) if row.archived_by else None,
+            "link_key": link_key(EXCEPTION_ARTEFACT_TYPE, row.id),
             "tags": record_tag_names(db, EXCEPTION_ARTEFACT_TYPE, row.id),
             "placements": record_placements(db, EXCEPTION_ARTEFACT_TYPE, row.id),
             "external_references": record_references(db, EXCEPTION_ARTEFACT_TYPE, row.id),
@@ -298,6 +300,7 @@ def _import_children(
         db, organization_id=project.organization_id, record_project_id=project.id, actor_id=row.creator_id,
         names=entry.get("tags"), **shared,
     )
+    restored_record(EXCEPTION_ARTEFACT_TYPE, entry, row.id)
     restore_record_placements(db, project_id=project.id, actor_id=row.creator_id, entries=entry.get("placements"), **shared)
     restore_record_references(
         db, organization_id=project.organization_id, record_project_id=project.id, actor_id=row.creator_id,

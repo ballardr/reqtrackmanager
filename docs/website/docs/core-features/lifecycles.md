@@ -111,6 +111,8 @@ flowchart LR
 - A workflow that is In review can still be changed and stays In review, so it is approved as it then stands. An approval made from a page opened before the change is refused until the page is reloaded.
 - **Changes during review**, on the same **Workflow Settings** pages, can guard this. With the guard, a changed workflow shows **Changed since submission**, and where a separate approver is required, nobody who changed it during the review may approve it. The copy made at submission is on the **Versions** card. A project with no choice of its own follows its parent project, then the organisation, which may stop projects choosing; the guard is off until chosen.
 - An imported workflow always arrives as Draft.
+- **Publish to organisation** copies a project's workflow into an organisation workflow, which arrives as Draft, so the organisation's flow check and approval setting apply to it. Where a separate approver is required, the person who published it may not approve it.
+- A call activity, or a step of a service blueprint, can call a diagram of another workflow. A called diagram cannot be removed, and its workflow cannot be archived or deleted, until the calls are removed. Where approval is required, only approved content can be called from another workflow.
 - While an active workflow is revised, authors and approvers see the draft and other readers the active version; both can be chosen on the page. A project viewing an organisation workflow sees the active version.
 - The **Versions** card keeps a copy for each move and each **Save version**. **Restore** returns the content to a copy as a draft.
 

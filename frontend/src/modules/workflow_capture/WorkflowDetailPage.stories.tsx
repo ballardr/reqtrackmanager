@@ -5,10 +5,12 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { ApiError } from "../../api/client";
 import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
+import { requiredCaptions } from "../../testing/requiredMarkers";
 import { STRESS_TEXT } from "../../testing/stressFixtures";
 import { WorkflowDetailPage } from "./WorkflowDetailPage";
 import {
-  buildDetail, buildDiagram, buildVersion, fakeWorkflowApi, mockSharedReads, ORG_ID, PROJECT_ID, WORKFLOW_ID,
+  buildDetail, buildDiagram, buildPublishPreview, buildVersion, fakeWorkflowApi, mockSharedReads, ORG_ID, PROJECT_ID,
+  USED_BY, WORKFLOW_ID,
 } from "./workflowFixtures";
 
 /** A routed page: the route's parameters choose the project's or the organisation's workflow. */
@@ -73,7 +75,7 @@ export const OrganisationWorkflowReadOnly: Story = {
     client: fakeWorkflowApi({
       get: async () => buildDetail({ project_id: null, organization_id: ORG_ID }),
       capabilities: async () => ({
-        manage_workflows: false, manage_steps: false, approve_workflows: false, approval_required: false,
+        manage_workflows: false, manage_steps: false, approve_workflows: false, approval_required: false, publish_workflows: false,
       }),
     }),
   },
@@ -416,5 +418,100 @@ export const DefaultFailureMode: Story = {
     await expect(dialog.getByRole("combobox", { name: "Failure handled by" })).toHaveValue("step-2");
     await userEvent.clear(dialog.getByRole("textbox", { name: "Default failure mode" }));
     await expect(dialog.getByRole("combobox", { name: "Failure handled by" })).toBeDisabled();
+  },
+};
+
+/** Opened from a caller, the page leads back to it; an address naming anything else offers no way back. */
+export const OpenedFromACaller: Story = {
+  decorators: [withRouter(
+    `/projects/${PROJECT_ID}/modules/workflow_capture/${WORKFLOW_ID}?diagram=diagram-1&from=workflow-2`,
+    "/projects/:projectId/modules/workflow_capture/:workflowId",
+  )],
+  beforeEach: mockSharedReads,
+  args: { client: fakeWorkflowApi({ get: async () => buildDetail({ diagrams: [buildDiagram({ used_by: USED_BY })] }) }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("link", { name: /Return to .*Check the aircraft/ })).toHaveAttribute(
+      "href", `/projects/${PROJECT_ID}/modules/workflow_capture/workflow-2`,
+    );
+  },
+};
+
+/** A project's workflow is published after a preview, with a choice for each call the copy cannot keep. */
+export const PublishesToTheOrganisation: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: mockSharedReads,
+  args: {
+    client: fakeWorkflowApi({
+      capabilities: async () => ({
+        manage_workflows: true, manage_steps: true, approve_workflows: false, approval_required: false,
+        publish_workflows: true,
+      }),
+      get: async () => buildDetail({
+        published_copies: [{
+          id: "org-workflow-1", locked: false, unique_code: "WFL-100", title: "Inspect a turbine", project_id: null,
+          organization_id: ORG_ID,
+        }],
+      }),
+    }),
+  },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    await expect(await canvas.findByRole("link", { name: /Inspect a turbine/ })).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Workflow actions" }));
+    await userEvent.click(body.getByRole("menuitem", { name: "Publish to organisation" }));
+    const dialog = within(await body.findByRole("dialog", { name: /^Publish / }));
+    await expect(await dialog.findByText(/Pictures copied: site-plan.png/)).toBeInTheDocument();
+    await expect(dialog.getByText(/Everyone in the organisation who can open Workflow Capture/)).toBeInTheDocument();
+    const publish = dialog.getByRole("button", { name: "Publish" });
+    await expect(publish).toBeDisabled();
+    const choice = dialog.getByRole("combobox", { name: /^Call from / });
+    await expect(requiredCaptions(choice.closest("[role=dialog]")!)).toEqual([expect.stringContaining("Call from")]);
+    await userEvent.selectOptions(choice, "organization");
+    await userEvent.click(publish);
+    await waitFor(() => expect(args.client?.publish).toHaveBeenCalledWith(PROJECT_ID, WORKFLOW_ID, {
+      source: "draft", mode: "new", row_version: 1, target_row_version: null, calls: { "step-2": "organization" },
+      removed_steps: null,
+    }));
+  },
+};
+
+/** Publishing again names what the organisation changed and asks what to do with linked steps that would go. */
+export const PublishesAgain: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: mockSharedReads,
+  args: {
+    client: fakeWorkflowApi({
+      capabilities: async () => ({
+        manage_workflows: true, manage_steps: true, approve_workflows: false, approval_required: false,
+        publish_workflows: true,
+      }),
+      publishPreview: fn(async (_project, _workflow, source) => buildPublishPreview({
+        source: source ?? "approved", sources: ["approved", "draft"], calls: [], pictures: [],
+        target: {
+          id: "org-workflow-1", organization_id: ORG_ID, unique_code: "WFL-100", title: "Inspect a turbine", status: "active", row_version: 7,
+          changed_since_publish: true, versions_since_publish: 2, removed_linked_steps: ["STP-040"],
+        },
+      })),
+    }),
+  },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    await userEvent.click(await canvas.findByRole("button", { name: "Workflow actions" }));
+    await userEvent.click(body.getByRole("menuitem", { name: "Publish to organisation" }));
+    const dialog = within(await body.findByRole("dialog", { name: /^Publish / }));
+    await expect(await dialog.findByText(/has been changed since it was last published \(2 versions kept since\)/)).toBeInTheDocument();
+    await userEvent.selectOptions(dialog.getByRole("combobox", { name: "Content" }), "draft");
+    await waitFor(() => expect(args.client?.publishPreview).toHaveBeenLastCalledWith(PROJECT_ID, WORKFLOW_ID, "draft"));
+    const publish = dialog.getByRole("button", { name: "Publish" });
+    await expect(publish).toBeDisabled();
+    await userEvent.selectOptions(dialog.getByRole("combobox", { name: /^These steps/ }), "keep");
+    await waitFor(() => expect(publish).toBeEnabled());
+    await userEvent.click(publish);
+    await waitFor(() => expect(args.client?.publish).toHaveBeenCalledWith(PROJECT_ID, WORKFLOW_ID, {
+      source: "draft", mode: "update", row_version: 1, target_row_version: 7, calls: {}, removed_steps: "keep",
+    }));
   },
 };

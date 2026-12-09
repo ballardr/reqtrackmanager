@@ -17,8 +17,10 @@ Design decisions:
   recorded whatever the setting, so turning the guard on covers a review already open.
 - Submitting and activating run the flow check, whatever the route to them, after the person's right to make the move.
 - A copy is kept at each requested move except the one that starts a revision, whose content is the activation copy.
+- A workflow whose diagrams something else calls is not archived (`calls`).
 - Whether the creator may approve is the platform's approval separation setting; the person who submitted the workflow
-  counts as a submitter beside its creator.
+  counts as a submitter beside its creator, as does whoever published content into an organisation workflow since it was
+  last activated.
 - The person returning a submission they did not make gives a comment, so the author learns why.
 
 Dependencies: `lifecycles`, `approval`, `settings`, `validation`, `versions`; core `services.lifecycles`, `approval_separation`, `audit`.
@@ -34,12 +36,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.user import User
-from app.modules.workflow_capture import approval, lifecycles, settings, validation, versions
+from app.modules.workflow_capture import approval, calls, lifecycles, settings, validation, versions
 from app.modules.workflow_capture._shared import RecordOwner, may_author, require_author
 from app.modules.workflow_capture.constants import COMMENT_MAX, WORKFLOW_ARTEFACT_TYPE, WORKFLOW_MANAGE_PERMISSION
 from app.modules.workflow_capture.enums import VersionEvent, WorkflowStatus
 from app.modules.workflow_capture.errors import RuleError, VersionConflict
-from app.modules.workflow_capture.models import Workflow
+from app.modules.workflow_capture.models import Workflow, WorkflowDiagram
 from app.services.approval_separation import enforce_record_approval, forget_approval_mark
 from app.services.audit import log_event
 from app.services.lifecycles import check_move
@@ -165,7 +167,7 @@ def transition(
             db, user=actor, artefact_type=WORKFLOW_ARTEFACT_TYPE, record=workflow, comment=comment or None,
             submitter=actor.id == submitter or (
                 str(actor.id) in workflow.review_editor_ids and review_guarded(db, owner)
-            ),
+            ) or (owner.project is None and actor.id in versions.publishers_since_activation(db, workflow.id)),
         )
     elif current == _IN_REVIEW and target == _DRAFT:
         if not approval.may_approve(db, actor, owner):
@@ -178,7 +180,14 @@ def transition(
     content: dict[str, Any] | None = None
     if target in (_IN_REVIEW, _ACTIVE):
         content = versions.content_of(db, workflow)
-        validation.require_valid(db, owner, content)
+        validation.require_valid(db, owner, workflow.id, content)
+    if target == _ARCHIVED:
+        calls.require_not_called(
+            db, actor, owner,
+            list(db.scalars(select(WorkflowDiagram.id).where(WorkflowDiagram.workflow_id == workflow.id)
+                            .order_by(WorkflowDiagram.id))),
+            remedy="archiving the workflow", within_workflow=workflow.id,
+        )
 
     event: VersionEvent | None
     if target == _ACTIVE:

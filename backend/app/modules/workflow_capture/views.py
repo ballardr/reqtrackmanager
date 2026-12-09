@@ -19,7 +19,7 @@ Design decisions:
 - The record's state, code, owner and tags are always the live ones: only content differs between the two views.
 - Lists, search and link labels read the live rows.
 
-Dependencies: `records`, `versions`, `transitions`, `approval`, `validation`, `bpmn_write`; core `services.principals`.
+Dependencies: `calls`, `publish`, `records`, `versions`, `transitions`, `approval`, `validation`, `bpmn_write`; core `services.principals`.
 """
 
 from __future__ import annotations
@@ -33,13 +33,28 @@ from sqlalchemy.orm import Session
 
 from app.models.principal import PrincipalType
 from app.models.user import User
-from app.modules.workflow_capture import approval, bpmn_write, records, transitions, validation, versions
-from app.modules.workflow_capture._shared import RecordOwner, may_author, organization_owner
+from app.modules.workflow_capture import (
+    approval,
+    bpmn_write,
+    calls,
+    publish,
+    records,
+    transitions,
+    validation,
+    versions,
+)
+from app.modules.workflow_capture._shared import (
+    RecordOwner,
+    may_author,
+    organization_owner,
+    organization_workflows_enabled,
+)
 from app.modules.workflow_capture.constants import WORKFLOW_MANAGE_PERMISSION
 from app.modules.workflow_capture.enums import DiagramKind
 from app.modules.workflow_capture.errors import RuleError
 from app.modules.workflow_capture.models import Workflow, WorkflowDiagram, WorkflowStep, WorkflowVersion
 from app.modules.workflow_capture.schemas import (
+    CallRef,
     DiagramOut,
     DrawingOut,
     FlowCheckOut,
@@ -80,6 +95,28 @@ def _showing(
     return "draft" if involved else "active"
 
 
+def with_calls(db: Session, user: User, owner: RecordOwner, diagrams: list[DiagramOut]) -> list[DiagramOut]:
+    """Fills in, for `user`, what each step calls and what calls each diagram, in place."""
+    steps = [step for diagram in diagrams for step in diagram.steps]
+    fill_calls(db, user, owner, steps)
+    callers = calls.used_by(db, [diagram.id for diagram in diagrams])
+    for diagram in diagrams:
+        own = [c for c in callers if c.target_diagram_id == diagram.id]
+        if own:
+            diagram.used_by = calls.caller_outs(db, user, owner, own)
+    return diagrams
+
+
+def fill_calls(db: Session, user: User, owner: RecordOwner, steps: list[StepOut]) -> list[StepOut]:
+    """Fills in, for `user`, what each step calls, in place."""
+    found = calls.refs(db, user, owner, [s.call_target_id for s in steps if s.call_target_id])
+    for step in steps:
+        if step.call_target_id is not None:
+            # A diagram that no longer exists, named by a kept version, reads like one that cannot be opened.
+            step.call = found.get(step.call_target_id, CallRef(locked=True))
+    return steps
+
+
 def diagram_view(
     db: Session, user: User, owner: RecordOwner, workflow: Workflow, diagram_id: uuid.UUID, view: View | None = None,
 ) -> tuple[DiagramOut, WorkflowVersion | None]:
@@ -96,6 +133,7 @@ def diagram_view(
     found = next((d for d in diagrams if d.id == diagram_id), None)
     if found is None:
         raise RuleError("Diagram not found.", 404)
+    with_calls(db, user, owner, [found])
     return found, served
 
 
@@ -183,9 +221,21 @@ def workflow_detail(
         if not own:
             changes["status"] = "active"
             changes["has_pending_revision"] = False
+    published_from = workflow.published_from_workflow_id
+    copies: list[WorkflowRef] = []
+    if own and owner.project is not None:
+        found = publish.copies_of(db, workflow)
+        # The organisation's switch is read only for a workflow that has a copy.
+        if found and organization_workflows_enabled(db, owner.organization_id):
+            copies = [
+                WorkflowRef(id=c.id, unique_code=c.unique_code, title=c.title, organization_id=c.organization_id)
+                for c in found
+            ]
     return WorkflowDetailOut(
+        published_from=records.workflow_refs(db, user, [published_from]).get(published_from) if published_from else None,
+        published_copies=copies,
         **{**base.model_dump(), **changes},
-        diagrams=records.diagram_outs(db, workflow) if diagrams is None else diagrams,
+        diagrams=with_calls(db, user, owner, records.diagram_outs(db, workflow) if diagrams is None else diagrams),
         approval_required=approval_required, allowed_next_statuses=moves, return_needs_comment=return_needs_comment,
         revision=revision, review_guarded=guarded, changed_since_submission=changed,
     )
@@ -205,7 +255,7 @@ def flow_check(
     if not _owns(owner, workflow):
         assert owner.project is not None
         holder = organization_owner(db, owner.organization_id)
-    problems = validation.problems_of(db, holder, content)
+    problems = validation.problems_of(db, holder, workflow.id, content)
     errors = sum(1 for p in problems if p.severity == "error")
     return FlowCheckOut(
         error_count=errors, warning_count=len(problems) - errors,
@@ -221,7 +271,7 @@ def _source_of(db: Session, user: User, source_id: str | None) -> WorkflowRef | 
     return records.source_refs(db, user, [Workflow(derived_from_workflow_id=source.id)]).get(source.id)
 
 
-def step_view(db: Session, owner: RecordOwner, step: WorkflowStep) -> StepOut:
+def step_view(db: Session, user: User, owner: RecordOwner, step: WorkflowStep) -> StepOut:
     """One step as seen from `owner`: from the version still served when another owner's workflow is being revised.
 
     Raises:
@@ -234,32 +284,37 @@ def step_view(db: Session, owner: RecordOwner, step: WorkflowStep) -> StepOut:
     assert workflow is not None
     served = None if _owns(owner, workflow) else _served(db, workflow)
     if served is None:
-        return records.step_outs(db, [step])[0]
+        return fill_calls(db, user, owner, records.step_outs(db, [step]))[0]
     for diagram in versions.shape(workflow, served):
         for found in diagram.steps:
             if found.id == step.id:
-                return found
+                return fill_calls(db, user, owner, [found])[0]
     raise RuleError("Step not found.", 404)
 
 
-def _rows(db: Session, workflow: Workflow, kept: list[WorkflowVersion]) -> list[VersionOut]:
+def _rows(db: Session, user: User, workflow: Workflow, kept: list[WorkflowVersion]) -> list[VersionOut]:
+    sources = records.workflow_refs(db, user, [v.source_workflow_id for v in kept if v.source_workflow_id])
     people = principal_labels(db, [(PrincipalType.USER.value, v.created_by) for v in kept])
     return [
         VersionOut(
             id=v.id, version_no=v.version_no, event=v.event, comment=v.comment,
             created_by=people[(PrincipalType.USER.value, v.created_by)], created_at=v.created_at,
             is_active=v.id == workflow.active_version_id,
+            source=sources.get(v.source_workflow_id) if v.source_workflow_id else None,
+            source_version_no=v.source_version_no,
         )
         for v in kept
     ]
 
 
-def version_rows(db: Session, workflow: Workflow) -> list[VersionOut]:
+def version_rows(db: Session, user: User, workflow: Workflow) -> list[VersionOut]:
     """A workflow's kept copies, newest first, in a fixed number of statements."""
-    return _rows(db, workflow, versions.list_of(db, workflow.id))
+    return _rows(db, user, workflow, versions.list_of(db, workflow.id))
 
 
-def version_detail(db: Session, workflow: Workflow, version_id: uuid.UUID) -> VersionDetailOut:
+def version_detail(
+    db: Session, user: User, owner: RecordOwner, workflow: Workflow, version_id: uuid.UUID,
+) -> VersionDetailOut:
     """One kept copy with its content.
 
     Raises:
@@ -271,9 +326,11 @@ def version_detail(db: Session, workflow: Workflow, version_id: uuid.UUID) -> Ve
     if version is None:
         raise RuleError("Version not found.", 404)
     content = version.content
+    diagrams = versions.shape(workflow, version)
+    fill_calls(db, user, owner, [step for diagram in diagrams for step in diagram.steps])
     return VersionDetailOut(
-        **_rows(db, workflow, [version])[0].model_dump(), title=content["title"], purpose=content["purpose"],
+        **_rows(db, user, workflow, [version])[0].model_dump(), title=content["title"], purpose=content["purpose"],
         description=content["description"], perspective=content["perspective"],
         default_failure_description=content["default_failure_description"],
-        default_failure_step_id=content["default_failure_step_id"], diagrams=versions.shape(workflow, version),
+        default_failure_step_id=content["default_failure_step_id"], diagrams=diagrams,
     )

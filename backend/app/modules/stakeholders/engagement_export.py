@@ -44,6 +44,7 @@ from app.modules.stakeholders.service import (
     get_current_stakeholder_version,
 )
 from app.services.bundle_common import BundleImportWarnings, UserResolver, export_file_links, import_bundled_file, prime_file_links
+from app.services.bundle_record_links import link_key, restored_record
 from app.services.codes import label_title
 from app.services.external_references import prime_record_references, record_references, restore_record_references
 from app.services.lookups import get_or_404
@@ -109,6 +110,7 @@ def _engagement_json(
         {
             "unique_code": f.unique_code, "title": f.title, "description": f.description, "created_by_email": emails.get(f.creator_id),
             "created_at": _j(f.created_at), "outcomes": _outcomes_json(db, project, FINDING_ARTEFACT_TYPE, f.id),
+            "link_key": link_key(FINDING_ARTEFACT_TYPE, f.id),
             "tags": record_tag_names(db, FINDING_ARTEFACT_TYPE, f.id),
             "placements": record_placements(db, FINDING_ARTEFACT_TYPE, f.id),
             "external_references": record_references(db, FINDING_ARTEFACT_TYPE, f.id),
@@ -139,6 +141,7 @@ def _engagement_json(
             {"prompt": p.prompt, "response_notes": p.response_notes} for p in extras["prompts"].get(engagement.id, [])
         ],
         "anonymous_participants": anonymous, "findings": findings,
+        "link_key": link_key(ENGAGEMENT_ARTEFACT_TYPE, engagement.id),
         "tags": record_tag_names(db, ENGAGEMENT_ARTEFACT_TYPE, engagement.id),
         "placements": record_placements(db, ENGAGEMENT_ARTEFACT_TYPE, engagement.id),
         "external_references": record_references(db, ENGAGEMENT_ARTEFACT_TYPE, engagement.id),
@@ -281,6 +284,7 @@ def import_project_data(
             db, organization_id=organization_id, record_project_id=project.id, actor_id=creator_id,
             artefact_type=ENGAGEMENT_ARTEFACT_TYPE, artefact_id=engagement.id, names=e.get("tags"),
         )
+        restored_record(ENGAGEMENT_ARTEFACT_TYPE, e, engagement.id)
         restore_record_placements(
             db, project_id=project.id, actor_id=creator_id,
             artefact_type=ENGAGEMENT_ARTEFACT_TYPE, artefact_id=engagement.id, entries=e.get("placements"),
@@ -342,6 +346,7 @@ def import_project_data(
                 db, organization_id=organization_id, record_project_id=project.id, actor_id=finding_creator,
                 artefact_type=FINDING_ARTEFACT_TYPE, artefact_id=finding.id, names=f.get("tags"),
             )
+            restored_record(FINDING_ARTEFACT_TYPE, f, finding.id)
             restore_record_placements(
                 db, project_id=project.id, actor_id=finding_creator,
                 artefact_type=FINDING_ARTEFACT_TYPE, artefact_id=finding.id, entries=f.get("placements"),

@@ -16,10 +16,13 @@ Design decisions:
 - A step the copy does not hold is deleted with its links. Where such a step has links or comments, the person chooses.
   A restore may keep those steps (they are placed after the restored ones); discarding may not, because that would put
   content nobody approved into the active workflow.
+- `apply_content` is also how publishing puts a project workflow's content into an organisation workflow.
+- A restore or discard is refused where it would remove a diagram another workflow calls. A call that can no longer be
+  made is left out.
 - A picture that is not among the workflow's attachments is replaced by its alternative text, and a source workflow
   that may not be used is cleared.
 
-Dependencies: `bpmn_write`, `records`, `transitions`, `versions`; core `services.markdown_images`, `relationships`, `audit`.
+Dependencies: `bpmn_write`, `calls`, `records`, `transitions`, `versions`; core `services.markdown_images`, `relationships`, `audit`.
 """
 
 from __future__ import annotations
@@ -33,7 +36,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.user import User
-from app.modules.workflow_capture import bpmn_write, records, transitions, versions
+from app.modules.workflow_capture import bpmn_write, calls, records, transitions, versions
 from app.modules.workflow_capture._shared import RecordOwner, require_author
 from app.modules.workflow_capture.constants import (
     NAME_MAX,
@@ -94,7 +97,7 @@ def _live_steps(db: Session, workflow: Workflow) -> list[WorkflowStep]:
     ))
 
 
-def _linked_and_absent(db: Session, workflow: Workflow, content: dict[str, Any]) -> list[tuple[uuid.UUID, str]]:
+def linked_and_absent(db: Session, workflow: Workflow, content: dict[str, Any]) -> list[tuple[uuid.UUID, str]]:
     """The steps with links or comments that the copy does not hold."""
     held = {uuid.UUID(step["id"]) for diagram in content["diagrams"] for step in diagram["steps"]}
     return records.steps_in_use(db, [step for step in _live_steps(db, workflow) if step.id not in held])
@@ -117,10 +120,12 @@ def _remove_step(db: Session, step: WorkflowStep) -> None:
     step.row_version += 1
 
 
-def _step_event(db: Session, owner: RecordOwner, actor: User, step: WorkflowStep, action: str) -> None:
+def _step_event(
+    db: Session, owner: RecordOwner, actor: User, step: WorkflowStep, action: str, by: str = "version",
+) -> None:
     log_event(
         db, entity_type=STEP_ARTEFACT_TYPE, entity_id=step.id, action=action, actor_id=actor.id,
-        detail={"by": "version"}, **owner.place,
+        detail={"by": by}, **owner.place,
     )
 
 
@@ -159,11 +164,51 @@ def _apply_fields(db: Session, owner: RecordOwner, actor: User, workflow: Workfl
     workflow.default_failure_step_id = None
 
 
-def _apply(
+def _publish_key(entry: dict[str, Any]) -> dict[str, uuid.UUID]:
+    """The `publish_key` a copy holds for a record; none leaves the record's own."""
+    return {"publish_key": uuid.UUID(entry["publish_key"])} if entry.get("publish_key") else {}
+
+
+def _apply_calls(
+    db: Session, owner: RecordOwner, actor: User, workflow: Workflow, content: dict[str, Any], by: str,
+) -> None:
+    """Makes each step call what the copy says, once every diagram of the copy exists. A call to a diagram that is gone,
+    that is out of reach or that would now make a cycle is left out."""
+    wanted = {
+        uuid.UUID(step["id"]): (uuid.UUID(step["called_diagram_id"]) if step.get("called_diagram_id") else None, d["kind"])
+        for d in content["diagrams"] for step in d["steps"]
+    }
+    if not wanted:
+        return
+    targets = {target for target, _ in wanted.values() if target is not None}
+    existing = set(db.scalars(
+        select(WorkflowDiagram.id).where(WorkflowDiagram.id.in_(targets)).order_by(WorkflowDiagram.id)
+    )) if targets else set()
+    steps = list(db.scalars(select(WorkflowStep).where(WorkflowStep.id.in_(wanted)).order_by(WorkflowStep.id)))
+    changed: list[tuple[WorkflowStep, str]] = []
+    for step in steps:
+        target, kind = wanted[step.id]
+        target = target if target in existing else None
+        if step.called_diagram_id != target:
+            step.called_diagram_id = target
+            step.row_version += 1
+            _step_event(db, owner, actor, step, "updated", by)
+            changed.append((step, kind))
+    db.flush()
+    calls.drop_invalid(db, owner, changed)
+
+
+def apply_content(
     db: Session, owner: RecordOwner, actor: User, workflow: Workflow, content: dict[str, Any], keep: set[uuid.UUID],
+    *, by: str = "version",
 ) -> _Applied:
     """Makes the workflow's fields, diagrams, lanes, stages, steps and connections those of `content`, except that the
-    steps in `keep` stay. The caller holds the workflow's lock."""
+    steps in `keep` stay. The caller holds the workflow's lock.
+
+    Args:
+        by: What is putting the content there, for the steps' audit events: `version` (a step it creates is one brought
+            back) or `publish` (it is new).
+    """
     applied = _Applied()
     _apply_fields(db, owner, actor, workflow, content)
     current = records.diagrams_of(db, workflow.id, drawings=True)
@@ -197,13 +242,18 @@ def _apply(
 
     wanted = {uuid.UUID(d["id"]) for d in content["diagrams"]}
     kept_diagrams = {s.diagram_id for s in steps.values() if s.id in keep}
+    # Calls from this workflow are replaced along with its content; another workflow's must be removed first.
+    calls.require_not_called(
+        db, actor, owner, [d.id for d in current if d.id not in wanted and d.id not in kept_diagrams],
+        remedy="removing that diagram", within_workflow=workflow.id,
+    )
     for diagram in current:
         if diagram.id in wanted or diagram.id in kept_diagrams:
             continue
         for step in [s for s in steps.values() if s.diagram_id == diagram.id]:
             if step.removed_at is None:
                 applied.removed += 1
-                _step_event(db, owner, actor, step, "deleted")
+                _step_event(db, owner, actor, step, "deleted", by)
             records.forget_record(db, STEP_ARTEFACT_TYPE, step.id)
             del steps[step.id]
         db.delete(diagram)
@@ -219,7 +269,7 @@ def _apply(
         found = diagrams.get(diagram_id)
         values = {
             "name": entry["name"], "kind": entry["kind"], "position": position, "is_primary": entry["is_primary"],
-            "diagram_xml": entry["diagram_xml"],
+            "diagram_xml": entry["diagram_xml"], **_publish_key(entry),
         }
         if found is None:
             found = WorkflowDiagram(id=diagram_id, workflow_id=workflow.id, **values)
@@ -235,6 +285,7 @@ def _apply(
             held_lanes.add(lane_id)
             lane_values = {key: lane_entry[key] for key in ("name", "kind", "area", "position")}
             lane_values["diagram_element_id"] = lane_entry["element_id"]
+            lane_values.update(_publish_key(lane_entry))
             lane = lanes.get(lane_id)
             if lane is None:
                 db.add(WorkflowLane(id=lane_id, diagram_id=diagram_id, **lane_values))
@@ -243,7 +294,7 @@ def _apply(
         for stage_entry in entry["stages"]:
             stage_id = uuid.UUID(stage_entry["id"])
             held_stages.add(stage_id)
-            stage_values = {key: stage_entry[key] for key in ("name", "position")}
+            stage_values = {key: stage_entry[key] for key in ("name", "position")} | _publish_key(stage_entry)
             stage = stages.get(stage_id)
             if stage is None:
                 db.add(WorkflowStage(id=stage_id, diagram_id=diagram_id, **stage_values))
@@ -258,7 +309,7 @@ def _apply(
                 "step_type": step_entry["step_type"], "position": step_entry["position"],
                 "lane_id": uuid.UUID(step_entry["lane_id"]) if step_entry["lane_id"] else None,
                 "stage_id": uuid.UUID(step_entry["stage_id"]) if step_entry["stage_id"] else None,
-                "diagram_element_id": step_entry["element_id"],
+                "diagram_element_id": step_entry["element_id"], **_publish_key(step_entry),
             }
             existing = steps.get(step_id)
             if existing is None:
@@ -271,7 +322,7 @@ def _apply(
                 db.add(created)
                 db.flush()
                 applied.revived += 1
-                _step_event(db, owner, actor, created, "restored")
+                _step_event(db, owner, actor, created, "created" if by == "publish" else "restored", by)
                 continue
             revived = existing.removed_at is not None
             changed = _set(existing, diagram_id=diagram_id, removed_at=None, **step_values)
@@ -279,16 +330,16 @@ def _apply(
                 existing.row_version += 1
             if revived:
                 applied.revived += 1
-                _step_event(db, owner, actor, existing, "restored")
+                _step_event(db, owner, actor, existing, "restored", by)
             elif changed:
-                _step_event(db, owner, actor, existing, "updated")
+                _step_event(db, owner, actor, existing, "updated", by)
         db.flush()
 
     for step in list(steps.values()):
         if step.id in held_steps or step.removed_at is not None or step.id in keep:
             continue
         applied.removed += 1
-        _step_event(db, owner, actor, step, "deleted")
+        _step_event(db, owner, actor, step, "deleted", by)
         _remove_step(db, step)
 
     # Diagrams the copy does not hold stay only for the steps kept in them, after the restored ones.
@@ -327,6 +378,7 @@ def _apply(
                 diagram_element_id=flow["element_id"],
             ))
     db.flush()
+    _apply_calls(db, owner, actor, workflow, content, by)
     handler = content["default_failure_step_id"]
     workflow.default_failure_step_id = uuid.UUID(handler) if handler and uuid.UUID(handler) in held_steps else None
     db.flush()
@@ -352,6 +404,7 @@ def restore_version(
     Raises:
         RuleError: 404 if the workflow or version is absent; 409 for a stale `row_version`.
         StepsInUse: Such steps exist and `linked_steps` was not given.
+        DiagramCalled: A diagram that would go is called by another workflow.
         HTTPException: 403.
     """
     workflow = _locked(db, owner, actor, workflow_id, row_version)
@@ -360,13 +413,13 @@ def restore_version(
     ))
     if version is None:
         raise RuleError("Version not found.", 404)
-    used = _linked_and_absent(db, workflow, version.content)
+    used = linked_and_absent(db, workflow, version.content)
     if used and linked_steps is None:
         raise StepsInUse(used, "Restore again, choosing whether to keep or delete them.")
     versions.keep(db, workflow, actor.id, VersionEvent.BEFORE_RESTORE)
     transitions.reopen_for_change(db, owner, actor, workflow)
     workflow.status = WorkflowStatus.DRAFT.value
-    applied = _apply(
+    applied = apply_content(
         db, owner, actor, workflow, version.content, {i for i, _ in used} if linked_steps == "keep" else set(),
     )
     workflow.row_version += 1
@@ -391,6 +444,7 @@ def discard_revision(
     Raises:
         RuleError: 404 if absent; 409 for a stale `row_version` or when no revision is pending.
         StepsInUse: Steps of the revision have links or comments and `delete_links` is false.
+        DiagramCalled: A diagram the revision added is called by another workflow.
         HTTPException: 403.
     """
     workflow = _locked(db, owner, actor, workflow_id, row_version)
@@ -398,11 +452,11 @@ def discard_revision(
     if version is None:
         raise RuleError("This workflow has no revision to discard.", 409)
     if not delete_links:
-        used = _linked_and_absent(db, workflow, version.content)
+        used = linked_and_absent(db, workflow, version.content)
         if used:
             raise StepsInUse(used, "Discard again, choosing to remove their links, to continue.")
     versions.keep(db, workflow, actor.id, VersionEvent.DISCARDED)
-    applied = _apply(db, owner, actor, workflow, version.content, set())
+    applied = apply_content(db, owner, actor, workflow, version.content, set())
     workflow.status = WorkflowStatus.ACTIVE.value
     workflow.active_version_id = None
     workflow.review_editor_ids = []

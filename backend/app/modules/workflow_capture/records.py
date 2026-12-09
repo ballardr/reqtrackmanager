@@ -24,6 +24,7 @@ Design decisions:
 - A workflow may be derived from one in the same owner, in an ancestor or descendant project the caller can open, or (for
   a project's workflow) from the organisation's; the organisation's own only from the organisation's. A source the
   caller cannot open is shown as a locked reference.
+- A step calls another diagram only as `calls` allows; a called diagram is not deleted.
 - Events on a workflow's diagrams, lanes and flows are logged against the workflow, so its history shows them.
 - A change to the steps or flows of a BPMN diagram is made to its document in the same transaction (`bpmn_write`).
 - A new service blueprint starts with one lane for each area and one stage. Its lanes are kept in area order, so the
@@ -46,10 +47,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, undefer
 
 from app.models.file import FileAsset
+from app.models.project import Project
 from app.models.record_comment import RecordComment
 from app.models.user import User
 from app.modules.registry import is_module_subcomponent_enabled
-from app.modules.workflow_capture import bpmn_write, transitions
+from app.modules.workflow_capture import bpmn_write, calls, transitions
 from app.modules.workflow_capture._shared import RecordOwner, organization_workflows_enabled, visible_to
 from app.modules.workflow_capture.bpmn_xml import link_problem
 from app.modules.workflow_capture.constants import (
@@ -591,7 +593,11 @@ def delete_workflow(
         raise RuleError("Only a draft workflow can be deleted.", 409)
     if workflow.active_version_id is not None:
         raise RuleError("An active version is still in use: discard the revision or archive the workflow first.", 409)
-    step_count = _forget_steps(db, [d.id for d in diagrams_of(db, workflow.id)], delete_links=delete_links)
+    diagram_ids = [d.id for d in diagrams_of(db, workflow.id)]
+    calls.require_not_called(
+        db, actor, owner, diagram_ids, remedy="deleting the workflow", within_workflow=workflow.id,
+    )
+    step_count = _forget_steps(db, diagram_ids, delete_links=delete_links)
     forget_record(db, WORKFLOW_ARTEFACT_TYPE, workflow.id)
     links = list(db.scalars(
         select(WorkflowFile).where(WorkflowFile.workflow_id == workflow.id).order_by(WorkflowFile.id)
@@ -716,6 +722,9 @@ def delete_diagram(
     """
     workflow = get_workflow(db, owner, workflow_id, lock=True)
     diagram = get_diagram(db, workflow, diagram_id, lock=True)
+    calls.require_not_called(
+        db, actor, owner, [diagram.id], remedy="deleting the diagram", within_diagrams=[diagram.id],
+    )
     transitions.reopen_for_change(db, owner, actor, workflow)
     step_count = _forget_steps(db, [diagram.id], delete_links=delete_links)
     forget_handler(workflow, db.scalars(
@@ -1005,6 +1014,8 @@ def add_step(
     lane = _get_lane(db, diagram, payload.lane_id) if payload.lane_id is not None else None
     if payload.stage_id is not None:
         _get_stage(db, diagram, payload.stage_id)
+    if payload.called_diagram_id is not None:
+        calls.check_call(db, owner, actor, workflow, diagram, payload.step_type.value, payload.called_diagram_id)
     existing = _steps_of_diagram(db, diagram.id)
     transitions.reopen_for_change(db, owner, actor, workflow)
     step = WorkflowStep(
@@ -1012,6 +1023,7 @@ def add_step(
         unique_code=generate_unique_code(db, owner.code_owner, STEP_ARTEFACT_TYPE, STEP_CODE_PREFIX),
         name=name, description=payload.description, step_type=payload.step_type.value, position=len(existing),
         lane_id=payload.lane_id, stage_id=payload.stage_id, creator_id=actor.id,
+        called_diagram_id=payload.called_diagram_id,
     )
     bpmn_write.draw_step(diagram, step, lane)
     db.add(step)
@@ -1074,6 +1086,14 @@ def update_step(
         if payload.stage_id is not None:
             _get_stage(db, diagram, payload.stage_id)
         changes["stage_id"] = payload.stage_id
+    step_type = changes.get("step_type", step.step_type)
+    if "called_diagram_id" in payload.model_fields_set and payload.called_diagram_id != step.called_diagram_id:
+        # An unchanged call is not checked again: the editor need not be able to open what it calls.
+        if payload.called_diagram_id is not None:
+            calls.check_call(db, owner, actor, workflow, diagram, step_type, payload.called_diagram_id)
+        changes["called_diagram_id"] = payload.called_diagram_id
+    elif step.called_diagram_id is not None and not calls.may_call(diagram.kind, step_type):
+        changes["called_diagram_id"] = None
     if _differing(step, changes) or (payload.position is not None and payload.position != step.position):
         transitions.reopen_for_change(db, owner, actor, workflow)
     changed = _changed(step, changes)
@@ -1096,7 +1116,11 @@ def update_step(
         changed.append("position")
     if changed:
         step.row_version += 1
-        touch_diagram(workflow, diagram)
+        if changed == ["called_diagram_id"]:
+            # A call is not part of the diagram's drawing, so an editor of the drawing is not made out of date by it.
+            workflow.updated_at = datetime.now(UTC)
+        else:
+            touch_diagram(workflow, diagram)
         audit_step(db, step, "updated", actor, owner, fields=sorted(changed))
     db.flush()
     return step
@@ -1261,22 +1285,31 @@ def delete_flow(
 # --- API shapes ------------------------------------------------------------
 
 
-def source_refs(db: Session, user: User, workflows: Sequence[Workflow]) -> dict[uuid.UUID, WorkflowRef]:
-    """`{source id: reference}` for the workflows' sources, locked where the caller cannot open the owner."""
-    ids = {w.derived_from_workflow_id for w in workflows if w.derived_from_workflow_id}
+def workflow_refs(db: Session, user: User, workflow_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, WorkflowRef]:
+    """`{id: reference}` for the workflows that exist, locked where the caller cannot open the owner."""
+    ids = set(workflow_ids)
     if not ids:
         return {}
-    sources = list(db.scalars(select(Workflow).where(Workflow.id.in_(ids))))
+    # query-order-ok: collected into a mapping keyed by workflow
+    found = db.execute(
+        select(Workflow, Project.code).outerjoin(Project, Project.id == Workflow.project_id).where(Workflow.id.in_(ids))
+    ).all()
     openable = {
         project_id: can_open_project(db, user.id, project_id)
-        for project_id in {s.project_id for s in sources if s.project_id}
+        for project_id in {w.project_id for w, _ in found if w.project_id}
     }
     return {
-        s.id: WorkflowRef(id=s.id, locked=True) if s.project_id is not None and not openable[s.project_id] else WorkflowRef(
-            id=s.id, unique_code=s.unique_code, title=s.title, project_id=s.project_id, organization_id=s.organization_id,
+        w.id: WorkflowRef(id=w.id, locked=True) if w.project_id is not None and not openable[w.project_id] else WorkflowRef(
+            id=w.id, unique_code=w.unique_code, title=w.title, project_id=w.project_id, organization_id=w.organization_id,
+            from_project_code=project_code,
         )
-        for s in sources
+        for w, project_code in found
     }
+
+
+def source_refs(db: Session, user: User, workflows: Sequence[Workflow]) -> dict[uuid.UUID, WorkflowRef]:
+    """`{source id: reference}` for the workflows' sources."""
+    return workflow_refs(db, user, [w.derived_from_workflow_id for w in workflows if w.derived_from_workflow_id])
 
 
 def counts(db: Session, workflow_ids: Iterable[uuid.UUID]) -> tuple[dict[uuid.UUID, int], dict[uuid.UUID, int]]:
@@ -1352,7 +1385,7 @@ def step_outs(db: Session, steps: Sequence[WorkflowStep]) -> list[StepOut]:
             lane_id=step.lane_id, lane_name=lanes.get(step.lane_id) if step.lane_id else None,
             stage_id=step.stage_id, stage_name=stages.get(step.stage_id) if step.stage_id else None,
             diagram_element_id=step.diagram_element_id, diagram_id=diagram.id,
-            diagram_name=diagram.name, workflow_id=workflow.id, workflow_code=workflow.unique_code,
+            call_target_id=step.called_diagram_id, diagram_name=diagram.name, workflow_id=workflow.id, workflow_code=workflow.unique_code,
             workflow_title=workflow.title, row_version=step.row_version, created_at=step.created_at,
             updated_at=step.updated_at,
         ))

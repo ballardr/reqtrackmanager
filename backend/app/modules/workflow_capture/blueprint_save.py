@@ -33,10 +33,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.user import User
-from app.modules.workflow_capture import records, transitions
+from app.modules.workflow_capture import calls, records, transitions
 from app.modules.workflow_capture._shared import RecordOwner
 from app.modules.workflow_capture.constants import STEP_ARTEFACT_TYPE, STEP_CODE_PREFIX
-from app.modules.workflow_capture.enums import FlowKind, LaneKind, StepType
+from app.modules.workflow_capture.enums import DiagramKind, FlowKind, LaneKind, StepType
 from app.modules.workflow_capture.errors import RuleError, StepsInUse
 from app.modules.workflow_capture.models import (
     Workflow,
@@ -323,6 +323,8 @@ def _apply_steps(
         step.removed_at = None
         step.row_version += 1
         if revived:
+            # The call it still names may no longer be allowed.
+            calls.drop_invalid(db, owner, [(step, DiagramKind.SERVICE_BLUEPRINT.value)])
             changes.revived += 1
             records.audit_step(db, step, "restored", actor, owner)
         else:

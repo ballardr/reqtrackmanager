@@ -10,9 +10,9 @@ import { appendScopeParam, type ScopeListFilters } from "../../api/projectScope"
 import { appendTagParams, type TagListFilters } from "../../api/tags";
 import type { FileAsset } from "../../api/types";
 import type {
-  Blueprint, BlueprintSave, Capabilities, ContentRule, Diagram, DiagramFileFormat, DiagramKind, Drawing, DrawingConvert, DrawingSave,
+  Blueprint, BlueprintSave, CallTarget, Capabilities, ContentRule, Diagram, DiagramFileFormat, DiagramKind, Drawing, DrawingConvert, DrawingSave,
   Flow, FlowCheck, FlowValues, Lane, LaneValues, OrgApprovalSettings, OrgContentSettings, Perspective,
-  OrgReviewSettings, ProjectApprovalSettings, ProjectContentSettings, ProjectReviewSettings, RevisionView, Stage, Step,
+  OrgReviewSettings, ProjectApprovalSettings, PublishPreview, PublishSource, PublishValues, WorkflowRef, ProjectContentSettings, ProjectReviewSettings, RevisionView, Stage, Step,
   StepValues, Workflow, WorkflowDetail,
   WorkflowStatus, WorkflowValues, WorkflowVersion, WorkflowVersionDetail,
 } from "./types";
@@ -164,6 +164,16 @@ export const workflowApi = {
     return api.post<WorkflowDetail>(`${base(scope)}/workflows/${workflowId}/discard-revision`, {
       row_version: rowVersion, delete_links: deleteLinks,
     });
+  },
+  callTargets(scope: WorkflowScope, workflowId: string, diagramId: string) {
+    return api.get<CallTarget[]>(`${diagramPath(scope, workflowId, diagramId)}/call-targets`);
+  },
+  publishPreview(projectId: string, workflowId: string, source?: PublishSource) {
+    const query = source ? `?source=${source}` : "";
+    return api.get<PublishPreview>(`${base({ kind: "project", projectId })}/workflows/${workflowId}/publish${query}`);
+  },
+  publish(projectId: string, workflowId: string, values: PublishValues) {
+    return api.post<WorkflowRef>(`${base({ kind: "project", projectId })}/workflows/${workflowId}/publish`, values);
   },
   step(scope: WorkflowScope, stepId: string) {
     return api.get<Step>(`${base(scope)}/steps/${stepId}`);

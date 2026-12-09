@@ -44,6 +44,8 @@ def upgrade() -> None:
             default_failure_description TEXT NOT NULL DEFAULT '',
             default_failure_step_id UUID,
             derived_from_workflow_id UUID REFERENCES workflows(id) ON DELETE SET NULL,
+            published_from_workflow_id UUID REFERENCES workflows(id) ON DELETE SET NULL,
+            takes_republish BOOLEAN NOT NULL DEFAULT FALSE,
             status VARCHAR(16) NOT NULL DEFAULT 'draft',
             active_version_id UUID,
             owner_type VARCHAR(20),
@@ -73,6 +75,7 @@ def upgrade() -> None:
             position INTEGER NOT NULL DEFAULT 0,
             is_primary BOOLEAN NOT NULL DEFAULT FALSE,
             diagram_xml TEXT,
+            publish_key UUID NOT NULL DEFAULT gen_random_uuid(),
             row_version INTEGER NOT NULL DEFAULT 1,
             CONSTRAINT uq_workflow_diagrams_workflow_name UNIQUE (workflow_id, name)
         )
@@ -87,7 +90,8 @@ def upgrade() -> None:
             kind VARCHAR(16) NOT NULL DEFAULT 'lane',
             area VARCHAR(32),
             position INTEGER NOT NULL DEFAULT 0,
-            diagram_element_id VARCHAR(255)
+            diagram_element_id VARCHAR(255),
+            publish_key UUID NOT NULL DEFAULT gen_random_uuid()
         )
         """
     )
@@ -97,7 +101,8 @@ def upgrade() -> None:
             {_BASE},
             diagram_id UUID NOT NULL REFERENCES workflow_diagrams(id) ON DELETE CASCADE,
             name VARCHAR(200) NOT NULL,
-            position INTEGER NOT NULL DEFAULT 0
+            position INTEGER NOT NULL DEFAULT 0,
+            publish_key UUID NOT NULL DEFAULT gen_random_uuid()
         )
         """
     )
@@ -116,6 +121,8 @@ def upgrade() -> None:
             stage_id UUID REFERENCES workflow_stages(id) ON DELETE SET NULL,
             diagram_element_id VARCHAR(255),
             removed_at TIMESTAMPTZ,
+            called_diagram_id UUID REFERENCES workflow_diagrams(id) ON DELETE SET NULL,
+            publish_key UUID NOT NULL DEFAULT gen_random_uuid(),
             row_version INTEGER NOT NULL DEFAULT 1,
             creator_id UUID NOT NULL REFERENCES users(id),
             CONSTRAINT uq_workflow_steps_project_unique_code UNIQUE (project_id, unique_code),
@@ -158,6 +165,8 @@ def upgrade() -> None:
             event VARCHAR(24) NOT NULL,
             comment TEXT NOT NULL DEFAULT '',
             content JSONB NOT NULL,
+            source_workflow_id UUID REFERENCES workflows(id) ON DELETE SET NULL,
+            source_version_no INTEGER,
             created_by UUID NOT NULL REFERENCES users(id),
             created_at TIMESTAMPTZ NOT NULL,
             CONSTRAINT uq_workflow_versions_workflow_number UNIQUE (workflow_id, version_no)
@@ -195,7 +204,8 @@ def upgrade() -> None:
     for table, column in (
         ("workflow_versions", "workflow_id"), ("workflow_settings", "organization_id"),
         ("workflows", "project_id"), ("workflows", "organization_id"), ("workflows", "derived_from_workflow_id"),
-        ("workflows", "default_failure_step_id"),
+        ("workflows", "default_failure_step_id"), ("workflows", "published_from_workflow_id"),
+        ("workflow_steps", "called_diagram_id"), ("workflow_versions", "source_workflow_id"),
         ("workflow_diagrams", "workflow_id"), ("workflow_lanes", "diagram_id"), ("workflow_steps", "diagram_id"),
         ("workflow_steps", "project_id"), ("workflow_steps", "organization_id"), ("workflow_steps", "lane_id"),
         ("workflow_stages", "diagram_id"), ("workflow_steps", "stage_id"),

@@ -5,10 +5,11 @@
  * organisation (`/orgs/:organizationId/modules/workflow_capture/workflows/:workflowId`): its state, purpose, description
  * and owner, each diagram's outline, its attachments and versions; in a project also its tags, places, links, history
  * and comments. `?step=<id>` opens and marks one step; `?view=draft|active` chooses the content shown while a revision is
- * pending.
+ * pending; `?diagram=<id>` brings one diagram into view and `?from=<workflow id>` offers the way back to a caller.
  *
  * Responsibilities:
  * - Edit and delete the workflow, check its flow, add or import diagrams, download a diagram, and give each diagram's outline what it needs to be edited.
+ * - Publish a project's workflow to the organisation, and name where each side of a publish came from.
  *
  * Design decisions:
  * - An organisation's workflow opened from a project is read-only (the server serves no project write for it) and shows no
@@ -21,7 +22,7 @@
  */
 import { Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import type { FileAsset } from "../../api/types";
 import { ArtefactLinksPanel } from "../../components/ArtefactLinksPanel";
@@ -45,43 +46,29 @@ import { Spinner } from "../../components/Spinner";
 import { useAuth } from "../../context/AuthContext";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useApprovalStatus } from "../../hooks/useApprovalStatus";
-import { ScopedRecordCode } from "../../components/ScopedRecordCode";
 import { useRecordOwnerCode } from "../../hooks/useOrganizationCode";
 import { orgResourcesPath } from "../orgResources";
 import { useWorkflowCode } from "./useWorkflowCode";
 import { workflowApi, type WorkflowApi, type WorkflowScope } from "./api";
 import { useDiagramDownload } from "./bpmnExport";
-import { diagramEditorPath } from "./diagramEditor";
+import { ReturnToCaller } from "./CallParts";
+import { diagramEditorPath, NO_RIGHTS, workflowPathOf } from "./diagramEditor";
 import { ImportDiagramModal } from "./DiagramInterchange";
 import { FlowCheckCard } from "./FlowCheckCard";
 import { WORKFLOW_HELP } from "./help";
 import { DiagramFormModal } from "./OutlineForms";
+import { PublishDialog } from "./PublishDialog";
 import { ORG_WORKFLOWS_SECTION_KEY } from "./sections";
 import {
-  PERSPECTIVE_LABEL, codeRecord, type Capabilities, type RevisionView, type WorkflowDetail, type WorkflowRef,
-  type WorkflowValues,
+  PERSPECTIVE_LABEL, codeRecord, type Capabilities, type RevisionView, type WorkflowDetail, type WorkflowValues,
 } from "./types";
 import { useConfirmedDelete } from "./useConfirmedDelete";
 import { useFlowCheck } from "./useFlowCheck";
 import { useWorkflowLifecycle } from "./useWorkflowLifecycle";
 import { WorkflowFormModal } from "./WorkflowFormModal";
 import { WorkflowOutline } from "./WorkflowOutline";
+import { WorkflowRefLink } from "./WorkflowRefLink";
 import { WorkflowVersionsCard } from "./WorkflowVersionsCard";
-
-/** The "derived from" line: a link to the source where the viewer may open it. */
-function Source({ source, scope }: { source: WorkflowRef; scope: WorkflowScope }) {
-  if (source.locked) return <span className="text-muted">A workflow that is not available to you</span>;
-  const label = <><ScopedRecordCode record={codeRecord({ ...source, unique_code: source.unique_code ?? "" })} /> {source.title}</>;
-  if (source.project_id) return <Link to={`/projects/${source.project_id}/modules/workflow_capture/${source.id}`}>{label}</Link>;
-  const to = scope.kind === "project"
-    ? `/projects/${scope.projectId}/modules/workflow_capture/${source.id}`
-    : `/orgs/${scope.organizationId}/modules/workflow_capture/workflows/${source.id}`;
-  return <Link to={to}>{label}</Link>;
-}
-
-const NO_RIGHTS: Capabilities = {
-  manage_workflows: false, manage_steps: false, approve_workflows: false, approval_required: false,
-};
 
 /** @param client The API to use; defaults to the live one (a story injects its own). */
 export function WorkflowDetailPage({ client = workflowApi }: { client?: WorkflowApi }) {
@@ -97,7 +84,7 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
   const [workflow, setWorkflow] = useState<WorkflowDetail | null>(null);
   const [files, setFiles] = useState<FileAsset[]>([]);
   const [capabilities, setCapabilities] = useState<Capabilities>(NO_RIGHTS);
-  const [form, setForm] = useState<"workflow" | "diagram" | "import" | null>(null);
+  const [form, setForm] = useState<"workflow" | "diagram" | "import" | "publish" | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [lastStep, setLastStep] = useState<string | null>(null);
   const { showToast } = useToast();
@@ -156,9 +143,10 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
   };
   const handler = workflow.diagrams.flatMap((d) => d.steps).find((s) => s.id === workflow.default_failure_step_id);
   const stepFilters = new URLSearchParams({ workflow_id: workflow.id }).toString();
-  const workflowPath = scope.kind === "project"
-    ? `/projects/${scope.projectId}/modules/workflow_capture/${workflow.id}`
-    : `/orgs/${scope.organizationId}/modules/workflow_capture/workflows/${workflow.id}`;
+  const workflowPath = workflowPathOf(scope, workflow.id);
+  const from = params.get("from");
+  const caller = workflow.diagrams.flatMap((d) => d.used_by.callers).find((c) => c.workflow_id === from);
+  const publishable = own && capabilities.publish_workflows && projectId !== undefined;
   const back = scope.kind === "project"
     ? { to: `/projects/${scope.projectId}/modules/workflow_capture`, label: "Workflows" }
     : { to: orgResourcesPath(scope.organizationId, ORG_WORKFLOWS_SECTION_KEY), label: "Workflows" };
@@ -177,7 +165,7 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
     setLastStep(stepId ?? openStep);
     setParams(changed, { replace: true });
   };
-  const openForm = (next: "workflow" | "diagram" | "import") => {
+  const openForm = (next: "workflow" | "diagram" | "import" | "publish") => {
     setFormError(null);
     setForm(next);
   };
@@ -232,10 +220,15 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
         code={workflow.unique_code}
         codeOwner={ownerCode}
         back={back}
+        returnTo={caller && <ReturnToCaller caller={caller} scope={scope} />}
         approval={approval.status}
         lifecycle={states.lifecycle}
         onEdit={editsStructure ? () => openForm("workflow") : undefined}
-        actions={[...states.menuRows, deletable && { label: "Delete workflow", danger: true, onSelect: askDelete }]}
+        actions={[
+          ...states.menuRows,
+          publishable && { label: "Publish to organisation", onSelect: () => openForm("publish") },
+          deletable && { label: "Delete workflow", danger: true, onSelect: askDelete },
+        ]}
         badges={
           <>
             {workflow.revision && <Badge tone="warning">Revision pending</Badge>}
@@ -271,6 +264,16 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
           drawingPath={(diagramId) => `${workflowPath}/diagrams/${diagramId}`}
           onImported={() => {
             showToast("Diagram imported.");
+            reload();
+          }}
+        />
+      )}
+      {form === "publish" && projectId && (
+        <PublishDialog
+          client={client} projectId={projectId} workflow={workflow} onClose={() => setForm(null)}
+          onPublished={() => {
+            setForm(null);
+            showToast("Published to the organisation as a draft.");
             reload();
           }}
         />
@@ -318,7 +321,17 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
           )}
           {workflow.derived_from && (
             <RecordFieldGroup help={WORKFLOW_HELP.derivedFrom} label="Derived from">
-              <Source source={workflow.derived_from} scope={scope} />
+              <WorkflowRefLink record={workflow.derived_from} scope={scope} />
+            </RecordFieldGroup>
+          )}
+          {workflow.published_from && (
+            <RecordFieldGroup help={WORKFLOW_HELP.publishedFrom} label="Published from">
+              <WorkflowRefLink record={workflow.published_from} scope={scope} />
+            </RecordFieldGroup>
+          )}
+          {workflow.published_copies.length > 0 && (
+            <RecordFieldGroup help={WORKFLOW_HELP.publishedCopies} label="Organisation copies">
+              {workflow.published_copies.map((copy) => <WorkflowRefLink key={copy.id} record={copy} scope={scope} />)}
             </RecordFieldGroup>
           )}
         </div>
@@ -362,7 +375,8 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
 
       {workflow.diagrams.map((diagram) => (
         <WorkflowOutline
-          key={diagram.id} diagram={diagram} diagramCount={workflow.diagrams.length} projectId={projectId}
+          key={diagram.id} diagram={diagram} diagramCount={workflow.diagrams.length} projectId={projectId} scope={scope}
+          highlighted={params.get("diagram") === diagram.id}
           editing={outlineEditing} highlightStepId={openStep ?? lastStep} openStepId={openStep} onOpenStep={showStep}
           drawingPath={diagramEditorPath(workflowPath, diagram, view) ?? undefined}
           onExport={(format) => void download(diagram, code(workflow.unique_code), format)}

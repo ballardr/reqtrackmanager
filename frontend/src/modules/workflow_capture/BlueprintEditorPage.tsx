@@ -15,6 +15,7 @@
  * - A step shows the codes of its linked Pain Points and its tags, as a downloaded picture does.
  * - A step is added at once, named for the person to change; there is no form to fill in first.
  * - Ctrl/Cmd with Z or Y undoes and redoes outside a text field.
+ * - What a step calls is saved as soon as it is chosen, and only while there are no unsaved changes.
  * - An export is of the saved diagram, so it is unavailable while there are unsaved changes.
  *
  * External dependencies: `BlueprintGrid`, `BlueprintSelectionPanel`, `useBlueprintEditor`, `DiagramSaving`, `StepPanel`.
@@ -41,6 +42,7 @@ import {
   type BlueprintModel,
 } from "./blueprintModel";
 import { BlueprintSelectionPanel } from "./BlueprintSelectionPanel";
+import { StepCallField } from "./CallParts";
 import { exportItems, useDiagramDownload, type ExportFormat } from "./bpmnExport";
 import { revisionViewOf, workflowPathOf } from "./diagramEditor";
 import { DiagramSaveControls, DiagramSaveNotices } from "./DiagramSaving";
@@ -161,6 +163,20 @@ export function BlueprintEditorPage({
 
   const exportDiagram = (format: ExportFormat) => void download(diagram, code(workflow.unique_code), format);
 
+  function callOf(stepId: string) {
+    const step = stored(stepId);
+    if (!step || !workflow) {
+      return editable ? <p className="text-muted" style={{ margin: 0 }}>Save the diagram to choose what this step calls.</p> : null;
+    }
+    if (!editable && !step.call) return null;
+    return (
+      <StepCallField
+        key={step.id} client={client} scope={scope} workflowId={workflow.id} step={step} editable={editable}
+        pending={dirty} onSaved={editor.replaceStep}
+      />
+    );
+  }
+
   return (
     <div className="stack">
       <BackLink to={workflowPathOf(scope, workflow.id)} label={code(workflow.unique_code)} />
@@ -206,6 +222,7 @@ export function BlueprintEditorPage({
             diagramName={diagram.name} keyOf={editor.keyOf}
             onSelect={setSelection} onEdit={editor.edit} onRemoveStep={remove}
             onOpenStep={dirty ? undefined : (stepId) => setOpenStep(stored(stepId) ?? null)}
+            renderCall={callOf}
           />
           {unplaced.length > 0 && (
             <DetailCard heading="Not on the grid" context={`of ${diagram.name}`} help={WORKFLOW_HELP.blueprintUnplaced}>

@@ -17,6 +17,8 @@
  *   Delete.
  * - An export is of the saved diagram, so it is unavailable while there are unsaved changes.
  * - The drawing of an organisation's workflow is read-only inside a project, and so is a version still being served.
+ * - What a call activity calls is part of the step, not of the document: it is saved as soon as it is chosen, and only
+ *   while there are no unsaved changes, so the step it is set on is the one that is stored.
  *
  * External dependencies: the shared `GraphCanvas`, `useBpmnEditor`, `DiagramSaving`, `bpmnArrange`, `bpmnExport`,
  * `StepPanel`.
@@ -50,6 +52,7 @@ import {
 } from "./bpmnModel";
 import { addLane, addPool, moveLane, moveToContainer, removeContainer, renameContainer, resizeContainer } from "./bpmnPools";
 import { BpmnSelectionPanel } from "./BpmnSelectionPanel";
+import { StepCallField } from "./CallParts";
 import { canvasEdges, canvasNodes } from "./bpmnShapes";
 import { mayEditDiagram, revisionViewOf, workflowPathOf } from "./diagramEditor";
 import { DiagramSaveControls, DiagramSaveNotices } from "./DiagramSaving";
@@ -181,6 +184,20 @@ export function BpmnEditorPage({ client = workflowApi, autoSaveDelayMs }: { clie
 
   const exportDiagram = (format: ExportFormat) => void download(diagram, code(workflow.unique_code), format);
 
+  function callOf(elementId: string) {
+    if (!workflow || model?.nodes.find((n) => n.id === elementId)?.type !== "call_activity") return null;
+    const step = stepOf(elementId);
+    if (!step) {
+      return editable ? <p className="text-muted" style={{ margin: 0 }}>Save the diagram to choose what this step calls.</p> : null;
+    }
+    return (
+      <StepCallField
+        key={step.id} client={client} scope={scope} workflowId={workflow.id} step={step} editable={editable}
+        pending={dirty} onSaved={editor.replaceStep}
+      />
+    );
+  }
+
   const addItems: ActionMenuItem[] = [
     ...BPMN_TYPE_GROUPS.flatMap(({ group, types }) => types.map((type) => ({
       label: STEP_TYPE_LABEL[type],
@@ -287,6 +304,7 @@ export function BpmnEditorPage({ client = workflowApi, autoSaveDelayMs }: { clie
             onLabel={(id, label) => editor.edit((m) => labelEdge(m, id, label))}
             onRemove={remove}
             onOpenStep={dirty ? undefined : setOpenStep}
+            renderCall={callOf}
           />
           {unplaced.length > 0 && (
             <DetailCard heading="Not on the diagram" context={`of ${diagram.name}`} help={WORKFLOW_HELP.bpmnUnplaced}>

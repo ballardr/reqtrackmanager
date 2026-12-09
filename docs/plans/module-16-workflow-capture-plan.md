@@ -1,6 +1,6 @@
 # Module 16 — Workflow Capture (BPMN and Service Blueprints) — Plan
 
-**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), diagram drawing decided 2026-12-08 (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; Phase 3 (lifecycle, approval and versions) built 2026-12-07; Phase 4 (written outline editor), Phase 5 (BPMN editor core), Phase 6 (BPMN files, pools and layout), Phase 7 (flow validation) and Phase 8 (service blueprints) built 2026-12-08. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
+**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), diagram drawing decided 2026-12-08 (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; Phase 3 (lifecycle, approval and versions) built 2026-12-07; Phase 4 (written outline editor), Phase 5 (BPMN editor core), Phase 6 (BPMN files, pools and layout), Phase 7 (flow validation) and Phase 8 (service blueprints) built 2026-12-08; Phase 9 (calls and publishing) built 2026-12-09. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
 
 **Source:** user request 2026-10-22 (**Decided by: User**): a module to document how stakeholders use a system, so workflows can be linked to pain points and requirements. A workflow can be written, drawn, or both. The drawing uses standard BPMN 2.0 styling and each activity/step is linkable. The module also captures service blueprint diagrams. Each workflow has title, purpose and description.
 
@@ -10,7 +10,7 @@
 
 ## Status / Resume Here
 
-8 / 17 phases complete (Phase 0, the sign-off, is not counted). 38 decisions recorded (section 6); one question for Phase 10 is open (3.8). Next: Phase 9 (see the phase notes for what it inherits).
+9 / 17 phases complete (Phase 0, the sign-off, is not counted). 44 decisions recorded (section 6); one question for Phase 10 is open (3.8). Next: Phase 10 (see the phase notes for what it inherits).
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -23,7 +23,7 @@
 | 6 | BPMN XML import/export, lanes and pools, edge routing, auto-layout, server SVG drawing with SVG and PNG download | [x] Complete (2026-12-08), see Phase 6 notes |
 | 7 | Flow validation: failure paths, default failure mode, Check workflow, activation gate | [x] Complete (2026-12-08), see Phase 7 notes |
 | 8 | Service blueprint designer and viewer | [x] Complete (2026-12-08), see Phase 8 notes |
-| 9 | Reuse: call a diagram from another workflow (organisation, project, project tree); publish a project workflow to the organisation | [ ] |
+| 9 | Reuse: call a diagram from another workflow (organisation, project, project tree); publish a project workflow to the organisation | [x] Complete (2026-12-09), see Phase 9 notes |
 | 10 | Linking: any record type on workflows and steps, lane actors, "Appears in workflows" list | [ ] |
 | 10a | Current and proposed: derive, related-records panel, adopt, compare view | [ ] |
 | 11 | Reports (incl. current vs proposed), export/import bundle, MCP tools and skill | [ ] |
@@ -408,6 +408,19 @@ Built: the service blueprint (stages, lane areas, editor, outline, markers, serv
 - **Phase 12:** `workflow-capture.spec.ts` covers the blueprint, auto-save, browser drafts and the review guard.
 - **Phase 13:** the website pages describe the blueprint, Auto-save, browser drafts, the review guard and imports as Draft.
 
+## Phase 9 notes (2026-12-09)
+
+Built: calls from call activities and blueprint steps (picker, used-by, locked reference, loop and removal refusals, flow check), **Publish to organisation** with preview and republish, links between all modules' records in project, organisation and template bundles, demo seed and tests. Account, decisions and security review in `docs/decisions.md` ("Module 16 (Workflow Capture) Phase 9"). The bundle limit raised in the Phase 2 notes is closed.
+
+**What later phases inherit:**
+
+- **Phase 10:** a publish clears a lane actor that is project-scoped (a project record or project group), keeps the lane's name, and the preview lists it (3.11). `publish._translate`, `versions.content_of`, `restore.apply_content` and the bundle gain the actor columns.
+- **Phase 10a:** a current workflow may not call a proposed one (`calls.check_call`). Derive proposal keeps calls and gives new `publish_key` values.
+- **Phase 11:** reports and MCP tools name a call through `calls.refs`, so a hidden target stays locked; an MCP publish tool calls `publish.preview` before `publish.publish`. Bundles already carry calls and links.
+- **Phase 12:** `workflow-capture.spec.ts` covers calling a diagram and publishing twice.
+- **Phase 13:** the website pages describe calls, used-by, publishing and republishing; the glossary gains the terms.
+- **Phase 15:** whether a token limited to projects may write organisation records (a platform behaviour, in the access control policy's known gaps).
+
 ## 6. Phase 0 sign-off
 
 **Decided (2026-10-22):**
@@ -452,6 +465,12 @@ Built: the service blueprint (stages, lane areas, editor, outline, markers, serv
 | D36 | Blueprint steps are marked with Pain Point codes and tags, on screen and in downloads | User (2026-12-08) |
 | D37 | A workflow in review can be changed and stays in review; a review guard, off by default and chosen per project with inheritance, marks the change and bars its editor from approving where separation applies | User (2026-12-08) |
 | D38 | "Appears in workflows" covers every record type, from links and lane actors; lane actors include architecture elements, users and groups | User (2026-12-08) |
+| D39 | Any step of a service blueprint may call a diagram, not only a call activity | User (2026-12-09) |
+| D40 | A call activity with no diagram chosen is a warning; a chosen diagram that cannot be used is an error | User (2026-12-09) |
+| D41 | Publishing copies only the attachments the text shows as pictures, and lists them | User (2026-12-09) |
+| D42 | A call to a project workflow that has an organisation copy offers that copy, a plain task or cancelling | User (2026-12-09) |
+| D43 | With a pending revision the publisher chooses the content, the approved version first | User (2026-12-09) |
+| D44 | Project, organisation and template bundles carry the links between the records of every module | User (2026-12-09) |
 
 Anything found while building is raised with the user, not decided silently.
 

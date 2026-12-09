@@ -4,6 +4,7 @@ Module: services.markdown_images
 The pictures inside a record's Markdown text: `![alt](attachment:<file id>)`, an attachment of the same record.
 
 Responsibilities:
+- `replace_picture`: point one picture at another file, or reduce it to its alternative text.
 - `carried_pictures`: make text kept outside a Markdown column (a version's copy) safe to write back or import.
 - `attached_file_ids` / `require_attached`: decide which referenced files are attachments of the record whose
   field holds the reference (the one integrity rule of a picture), through the type's `RecordAttachmentProvider`.
@@ -125,7 +126,7 @@ def carried_pictures(db: Session, images: MarkdownImages, record_id: uuid.UUID, 
         attached = attached_file_ids(db, images, record_id, options)
         new = next((candidate for candidate in options if candidate in attached), None)
         if new != old:
-            text = _replace_picture(text, old, new)
+            text = replace_picture(text, old, new)
     return text
 
 
@@ -177,13 +178,13 @@ class ImageImport:
             attached = attached_file_ids(db, declaration.images, record_id, [n for ids in options.values() for n in ids])
             for old in refs:
                 new = next((candidate for candidate in options[old] if candidate in attached), None)
-                text = _replace_picture(text, old, new)
+                text = replace_picture(text, old, new)
             setattr(instance, name, text)
         self.pending.clear()
         db.flush()
 
 
-def _replace_picture(text: str, old: uuid.UUID, new: uuid.UUID | None) -> str:
+def replace_picture(text: str, old: uuid.UUID, new: uuid.UUID | None) -> str:
     """`text` with the pictures of file `old` pointing at `new`, or (no `new`) replaced by their alternative text."""
     pattern = re.compile(
         r"!\[((?:[^\]\\]|\\.)*)\]\(\s*" + re.escape(ATTACHMENT_SCHEME + str(old)) + r"(?:\s+\"(?:[^\"\\]|\\.)*\")?\s*\)",
