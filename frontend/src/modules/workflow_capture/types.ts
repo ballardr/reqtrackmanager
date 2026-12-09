@@ -9,13 +9,15 @@ import type { Principal, PrincipalRef } from "../../api/types";
 
 export type WorkflowStatus = "draft" | "in_review" | "active" | "archived";
 export type Perspective = "current" | "proposed";
-export type DiagramKind = "written" | "bpmn" | "service_blueprint";
+/** The three ways of looking at a workflow's one set of steps. */
+export type ViewKind = "outline" | "bpmn" | "blueprint";
+export const VIEW_KINDS: readonly ViewKind[] = ["outline", "bpmn", "blueprint"];
+export const VIEW_KIND_LABEL: Record<ViewKind, string> = { outline: "Outline", bpmn: "BPMN", blueprint: "Service blueprint" };
 export type StepType =
   | "task" | "user_task" | "service_task" | "manual_task" | "send_task" | "receive_task" | "script_task"
   | "business_rule_task" | "start_event" | "intermediate_event" | "end_event"
   | "exclusive_gateway" | "parallel_gateway" | "inclusive_gateway" | "event_based_gateway" | "complex_gateway"
-  | "call_activity" | "sub_process" | "transaction" | "adhoc_sub_process" | "data_object" | "annotation"
-  | "blueprint_step";
+  | "transaction" | "adhoc_sub_process" | "data_object" | "annotation";
 export type LaneKind = "pool" | "lane";
 /** What a drawing writes on a lane that has an actor. */
 export type LaneLabel = "name" | "name_and_actor" | "actor";
@@ -38,14 +40,6 @@ export interface LaneActor {
   /** Set for a record the organisation owns. */
   organization_id: string | null;
 }
-/** Which part of a service blueprint a lane belongs to, from the top of the grid to the bottom. */
-export type BlueprintArea =
-  | "physical_evidence" | "customer_actions" | "frontstage_actions" | "backstage_actions" | "support_processes";
-
-export const BLUEPRINT_AREA_LABEL: Record<BlueprintArea, string> = {
-  physical_evidence: "Physical evidence", customer_actions: "Customer actions", frontstage_actions: "Frontstage actions",
-  backstage_actions: "Backstage actions", support_processes: "Support processes",
-};
 export type FlowKind = "sequence" | "message" | "association" | "failure";
 
 export const WORKFLOW_STATUS_LABEL: Record<WorkflowStatus, string> = {
@@ -88,18 +82,14 @@ export const WORKFLOW_STATUS_TONE: Record<WorkflowStatus, "info" | "accent" | "m
 
 export const PERSPECTIVE_LABEL: Record<Perspective, string> = { current: "Current", proposed: "Proposed" };
 
-export const DIAGRAM_KIND_LABEL: Record<DiagramKind, string> = {
-  written: "Written", bpmn: "BPMN", service_blueprint: "Service blueprint",
-};
-
 export const STEP_TYPE_LABEL: Record<StepType, string> = {
   task: "Task", user_task: "User task", service_task: "Service task", manual_task: "Manual task", send_task: "Send task",
   receive_task: "Receive task", script_task: "Script task", business_rule_task: "Business rule task",
   start_event: "Start event", intermediate_event: "Intermediate event", end_event: "End event",
   exclusive_gateway: "Exclusive gateway", parallel_gateway: "Parallel gateway", inclusive_gateway: "Inclusive gateway",
-  event_based_gateway: "Event-based gateway", complex_gateway: "Complex gateway", call_activity: "Call activity",
-  sub_process: "Sub-process", transaction: "Transaction", adhoc_sub_process: "Ad-hoc sub-process",
-  data_object: "Data object", annotation: "Annotation", blueprint_step: "Blueprint step",
+  event_based_gateway: "Event-based gateway", complex_gateway: "Complex gateway",
+  transaction: "Transaction", adhoc_sub_process: "Ad-hoc sub-process",
+  data_object: "Data object", annotation: "Annotation",
 };
 
 export const LANE_KIND_LABEL: Record<LaneKind, string> = { pool: "Pool", lane: "Lane" };
@@ -108,18 +98,10 @@ export const FLOW_KIND_LABEL: Record<FlowKind, string> = {
   sequence: "Sequence", message: "Message", association: "Association", failure: "Failure",
 };
 
-/** The step types an outline of a diagram of this kind offers: a blueprint cell belongs to a service blueprint only. */
-export function stepTypesFor(kind: DiagramKind): StepType[] {
-  const all = Object.keys(STEP_TYPE_LABEL) as StepType[];
-  return kind === "service_blueprint" ? ["blueprint_step"] : all.filter((type) => type !== "blueprint_step");
-}
+/** What steps a workflow needs before it may be submitted or activated. */
+export type ContentRule = "optional" | "steps_required";
 
-/** What diagrams a workflow needs before it may be submitted or activated. */
-export type ContentRule = "optional" | "no_empty_diagrams" | "diagram_required";
-
-export const CONTENT_RULE_LABEL: Record<ContentRule, string> = {
-  optional: "Not required", no_empty_diagrams: "No empty diagrams", diagram_required: "A diagram with steps required",
-};
+export const CONTENT_RULE_LABEL: Record<ContentRule, string> = { optional: "Not required", steps_required: "Steps required" };
 
 export type FlowSeverity = "error" | "warning";
 
@@ -130,7 +112,6 @@ export interface FlowProblem {
   severity: FlowSeverity;
   code: string;
   message: string;
-  diagram_id: string | null;
   step_id: string | null;
   step_code: string | null;
 }
@@ -159,11 +140,9 @@ export interface WorkflowRef {
   from_project_code?: string | null;
 }
 
-/** The diagram a step calls; `locked` means the viewer cannot open it, so nothing about it is given. */
+/** The workflow a step calls; `locked` means the viewer cannot open it, so nothing about it is given. */
 export interface CallRef {
   locked: boolean;
-  diagram_id: string | null;
-  diagram_name: string | null;
   workflow_id: string | null;
   unique_code: string | null;
   title: string | null;
@@ -173,7 +152,7 @@ export interface CallRef {
   from_project_code?: string | null;
 }
 
-/** A workflow with the diagrams of it a step may call. */
+/** A workflow a step may call. */
 export interface CallTarget {
   workflow_id: string;
   unique_code: string;
@@ -181,22 +160,20 @@ export interface CallTarget {
   project_id: string | null;
   organization_id: string | null;
   status: WorkflowStatus;
-  diagrams: { id: string; name: string; kind: DiagramKind; is_primary: boolean }[];
   from_project_code?: string | null;
 }
 
-/** A step that calls a diagram. */
+/** A step that calls a workflow. */
 export interface Caller {
   workflow_id: string;
   unique_code: string;
   title: string;
   project_id: string | null;
   organization_id: string | null;
-  diagram_id: string;
   step_id: string;
   step_code: string;
   step_name: string;
-  target_diagram_id: string;
+  target_workflow_id: string;
   from_project_code?: string | null;
 }
 
@@ -232,10 +209,8 @@ export interface PublishCall {
   step_id: string;
   step_code: string;
   step_name: string;
-  diagram_name: string;
   call: CallRef;
   organization_copy: WorkflowRef | null;
-  organization_diagram_name: string | null;
 }
 
 /** The organisation copy that publishing again would replace. */
@@ -257,8 +232,8 @@ export interface PublishPreview {
   row_version: number;
   source: PublishSource;
   sources: PublishSource[];
-  diagrams: number;
   lanes: number;
+  areas: number;
   stages: number;
   steps: number;
   flows: number;
@@ -266,7 +241,7 @@ export interface PublishPreview {
   pictures: string[];
   calls: PublishCall[];
   /** The lanes whose actor belongs to the project, which the copy leaves out. */
-  cleared_actors: { diagram_name: string; lane_name: string; actor: LaneActor }[];
+  cleared_actors: { lane_name: string; actor: LaneActor }[];
   target: PublishTarget | null;
 }
 
@@ -296,29 +271,38 @@ export interface Workflow extends ProjectScopedRow {
   /** When a proposal was adopted as the current workflow (UTC instant), otherwise null. */
   adopted_at: string | null;
   lane_label: LaneLabel;
+  /** The views the page hides; their data is kept. */
+  hidden_views: ViewKind[];
   derived_from: WorkflowRef | null;
   status: WorkflowStatus;
   /** An active version is still served while a draft revision of it is being written. */
   has_pending_revision: boolean;
   owner: Principal | null;
-  diagram_count: number;
   step_count: number;
   row_version: number;
   created_at: string;
   updated_at: string;
 }
 
+/** A pool or a lane. A lane sits in a pool and, on a service blueprint, in an area. */
 export interface Lane {
   id: string;
   name: string;
   kind: LaneKind;
+  pool_id: string | null;
+  area_id: string | null;
   position: number;
-  /** The element of a BPMN diagram's document that draws it. */
-  diagram_element_id: string | null;
-  /** The part of a service blueprint the lane is in; null on any other diagram. */
-  area: BlueprintArea | null;
   /** The record the lane stands for. */
   actor: LaneActor | null;
+}
+
+/** A band of a service blueprint: its lanes, with an optional line drawn above it. */
+export interface Area {
+  id: string;
+  name: string;
+  position: number;
+  line_above: boolean;
+  line_label: string;
 }
 
 /** A named column of a service blueprint. */
@@ -328,16 +312,26 @@ export interface Stage {
   position: number;
 }
 
+/** An explicit connection between two steps. */
 export interface Flow {
   id: string;
   source_step_id: string;
   target_step_id: string;
   flow_kind: FlowKind;
   label: string;
-  /** The element of a BPMN diagram's document that draws it. */
-  diagram_element_id: string | null;
 }
 
+/** A connection the order of the steps implies: a sequence in one pool, a message across pools. */
+export interface ImpliedFlow {
+  source_step_id: string;
+  target_step_id: string;
+  flow_kind: FlowKind;
+}
+
+/**
+ * A step with where it is set (`lane_id`, `stage_id`; null continues the previous step's) and where it sits once the
+ * outline is read (`effective_*`).
+ */
 export interface Step extends ProjectScopedRow {
   id: string;
   project_id: string | null;
@@ -346,40 +340,46 @@ export interface Step extends ProjectScopedRow {
   name: string;
   description: string;
   step_type: StepType;
+  parent_step_id: string | null;
   position: number;
+  depth: number;
+  has_children: boolean;
   lane_id: string | null;
-  lane_name: string | null;
-  /** The column of a service blueprint the step is in. */
   stage_id: string | null;
+  effective_pool_id: string | null;
+  effective_lane_id: string | null;
+  effective_area_id: string | null;
+  effective_stage_id: string | null;
+  pool_name: string | null;
+  lane_name: string | null;
+  area_name: string | null;
   stage_name: string | null;
-  diagram_id: string;
-  diagram_name: string;
+  /** A saved BPMN position, in the coordinates of the step's pool; null leaves the position to the layout. */
+  bpmn_x: number | null;
+  bpmn_y: number | null;
+  /** The workflow the step calls. */
+  call: CallRef | null;
   workflow_id: string;
   workflow_code: string;
   workflow_title: string;
-  /** The element of a BPMN diagram's document that draws the step; null when it is not on the drawing. */
-  diagram_element_id: string | null;
-  /** The diagram the step calls. */
-  call: CallRef | null;
   row_version: number;
   created_at: string;
   updated_at: string;
 }
 
-export interface Diagram {
-  id: string;
+/** What a workflow holds: one set of steps with the pools, lanes, areas, stages and connections around them. */
+export interface WorkflowContent {
   workflow_id: string;
-  name: string;
-  kind: DiagramKind;
-  position: number;
-  is_primary: boolean;
-  row_version: number;
   lane_label: LaneLabel;
+  hidden_views: ViewKind[];
   lanes: Lane[];
+  areas: Area[];
   stages: Stage[];
+  /** In outline order, a parent before its children. */
   steps: Step[];
   flows: Flow[];
-  /** The steps elsewhere that call this diagram. */
+  implied_flows: ImpliedFlow[];
+  /** The steps elsewhere that call this workflow. */
   used_by: UsedBy;
 }
 
@@ -400,54 +400,23 @@ export interface Marker {
   tags: string[];
 }
 
-export interface Blueprint {
-  diagram: Diagram;
-  markers: Marker[];
-  /** The id of each record a save created, by the `ref` the save named it with. */
-  ids: Record<string, string>;
-}
-
-/** The whole of a service blueprint. A `ref` is a record's id, or any other text for one to be created. */
-export interface BlueprintSave {
-  row_version: number;
-  lanes: { ref: string; name: string; area: BlueprintArea }[];
-  stages: { ref: string; name: string }[];
-  steps: { ref: string; name: string; description: string; lane_ref: string | null; stage_ref: string | null }[];
-  flows: { ref: string; source_ref: string; target_ref: string; flow_kind: FlowKind; label: string }[];
-  linked_steps: "keep" | "delete" | null;
-}
-
 export type RevisionView = "draft" | "active";
 
-/** A BPMN diagram with its BPMN 2.0 document. */
-export interface Drawing {
-  diagram: Diagram;
-  xml: string;
-  /** What an import could not carry over. */
-  warnings?: string[];
+/** What reading a BPMN file would create and leave out. */
+export interface BpmnImportPreview {
+  title: string;
+  pools: number;
+  lanes: number;
+  steps: number;
+  connections: number;
+  implied_connections: number;
+  dropped: { kind: string; count: number }[];
+  positions_discarded: boolean;
+  warnings: string[];
 }
 
-/** The drawing made of a written diagram, with the elements that stand for its steps and lanes. */
-export interface DrawingConvert {
-  row_version: number;
-  xml: string;
-  /** `{element id: step id}`. */
-  placed: Record<string, string>;
-  /** `{element id: lane id}`. */
-  placed_lanes: Record<string, string>;
-}
-
-/** The files a BPMN diagram downloads as from the server. */
-export type DiagramFileFormat = "bpmn" | "svg";
-
-export interface DrawingSave {
-  row_version: number;
-  xml: string;
-  /** What happens to steps with links or comments that are no longer drawn. */
-  linked_steps: "keep" | "delete" | null;
-  /** `{element id: step id}` of steps put back on the drawing. */
-  placed: Record<string, string>;
-}
+/** The files the BPMN view downloads as from the server. */
+export type BpmnFileFormat = "bpmn" | "svg";
 
 /** A workflow drawn up from another one, with where it stands. */
 export interface Proposal extends WorkflowRef {
@@ -463,7 +432,7 @@ export interface AdoptPreview {
   previous_status: WorkflowStatus | null;
   /** The previous current workflow may be archived with the adoption. */
   can_archive_previous: boolean;
-  /** The steps that call the previous workflow's diagrams, which stop it being archived. */
+  /** The steps that call the previous workflow, which stop it being archived. */
   archive_blocked_by: UsedBy | null;
   /** Proposed workflows the proposal calls; each stops the adoption. */
   proposed_calls: WorkflowRef[];
@@ -525,7 +494,7 @@ export interface RelatedRecords {
 }
 
 export interface WorkflowDetail extends Workflow {
-  diagrams: Diagram[];
+  content: WorkflowContent;
   /** The proposals drawn up from this workflow that the viewer may open. */
   proposals: Proposal[];
   /** The viewer may adopt this workflow as the current one. */
@@ -566,7 +535,7 @@ export interface WorkflowVersionDetail extends WorkflowVersion {
   default_failure_description: string;
   default_failure_step_id: string | null;
   perspective: Perspective;
-  diagrams: Diagram[];
+  content: WorkflowContent;
 }
 
 export interface WorkflowValues {
@@ -585,17 +554,32 @@ export interface StepValues {
   name: string;
   description: string;
   step_type: StepType;
+  /** A pool or lane; null continues the previous step's. */
   lane_id: string | null;
-  stage_id?: string | null;
-  /** The diagram the step calls; absent leaves it as it is, null removes it. */
-  called_diagram_id?: string | null;
+  /** A stage; null continues the previous step's. */
+  stage_id: string | null;
+  /** The workflow the step calls; absent leaves it as it is, null removes it. */
+  called_workflow_id?: string | null;
+}
+
+/** Where a new step goes: under a parent, at a place among its siblings or after another step. */
+export interface StepPlace {
+  parent_step_id?: string | null;
+  position?: number | null;
+  after_step_id?: string | null;
 }
 
 export interface LaneValues {
   name: string;
   kind: LaneKind;
-  /** Required for a lane of a service blueprint, absent on any other diagram. */
-  area?: BlueprintArea;
+  pool_id?: string | null;
+  area_id?: string | null;
+}
+
+export interface AreaValues {
+  name: string;
+  line_above: boolean;
+  line_label: string;
 }
 
 export interface FlowValues {

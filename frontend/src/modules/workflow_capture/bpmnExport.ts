@@ -1,14 +1,14 @@
 /**
  * Module: modules/workflow_capture/bpmnExport
  *
- * Downloading a diagram as a picture (SVG or PNG), and a BPMN diagram as a BPMN file as well.
+ * Downloads of a workflow's BPMN and Blueprint views, and the menu rows that offer them.
  *
  * Responsibilities:
- * - `useDiagramDownload`: fetch and save one file of a diagram, saying why when it fails.
+ * - `useViewDownload`: fetch and save one file of a view, saying why when it fails.
  * - `exportItems`: the rows that offer the files in a menu.
  *
  * Design decisions:
- * - A file is of the saved diagram and comes from the server, which records the download; a PNG is the server's SVG
+ * - A file is of the stored workflow and comes from the server, which records the download; a PNG is the server's SVG
  *   drawn in the browser.
  *
  * External dependencies: the module's API, `utils/download`, `utils/svgToPng`.
@@ -23,20 +23,28 @@ import type { WorkflowApi, WorkflowScope } from "./api";
 import type { RevisionView } from "./types";
 
 export type ExportFormat = "bpmn" | "svg" | "png";
+export type DrawnView = "bpmn" | "blueprint";
 
 export const EXPORT_FORMAT_LABEL: Record<ExportFormat, string> = {
   bpmn: "BPMN file", svg: "SVG picture", png: "PNG picture",
 };
 
-/** A file name made of a workflow's code and a diagram's name, without the characters a file system refuses. */
-export function diagramFileName(code: string, name: string, extension: string): string {
-  const stem = `${code} ${name}`.replace(/[\\/:*?"<>|\p{Cc}]+/gu, " ").replace(/\s+/g, " ").trim();
+/** The formats a view has: the Blueprint view is a picture only. */
+export const formatsOf = (view: DrawnView): readonly ExportFormat[] => (view === "bpmn" ? ["bpmn", "svg", "png"] : ["svg", "png"]);
+
+/** A file name made of a workflow's code and title, without the characters a file system refuses. */
+export function viewFileName(code: string, title: string, extension: string): string {
+  const stem = `${code} ${title}`.replace(/[\\/:*?"<>|\p{Cc}]+/gu, " ").replace(/\s+/g, " ").trim();
   return `${Array.from(stem).slice(0, 120).join("")}.${extension}`;
 }
 
 /**
- * The menu rows that offer a diagram's files; `unavailable` says why none can be made at present, and `formats` limits
- * them to those a kind of diagram has.
+ * The menu rows that offer a view's files.
+ *
+ * @param onSelect Called with the chosen format.
+ * @param unavailable Why no file can be made at present, when that is so.
+ * @param group A heading for the rows.
+ * @param formats The formats offered.
  */
 export function exportItems(
   onSelect: (format: ExportFormat) => void, unavailable?: string, group?: string,
@@ -53,23 +61,29 @@ export function exportItems(
   }));
 }
 
-export function useDiagramDownload(client: WorkflowApi, scope: WorkflowScope, workflowId: string, view?: RevisionView) {
+/**
+ * @param client The module's API.
+ * @param scope The project or organisation the page is in.
+ * @param workflowId The workflow whose files are made.
+ * @param revision The content shown while a revision is pending.
+ */
+export function useViewDownload(client: WorkflowApi, scope: WorkflowScope, workflowId: string, revision?: RevisionView) {
   const { showToast } = useToast();
   const [downloading, setDownloading] = useState(false);
 
-  const download = useCallback(async (diagram: { id: string; name: string }, code: string, format: ExportFormat) => {
+  const download = useCallback(async (view: DrawnView, code: string, title: string, format: ExportFormat) => {
     setDownloading(true);
     try {
-      const served = await client.diagramFile(scope, workflowId, diagram.id, format === "bpmn" ? "bpmn" : "svg", view);
+      const served = await client.viewFile(scope, workflowId, view, format === "bpmn" ? "bpmn" : "svg", revision);
       const file = format === "png" ? await svgToPngBlob(await served.text()) : served;
-      downloadBlob(file, diagramFileName(code, diagram.name, format));
-      showToast("Diagram exported.");
+      downloadBlob(file, viewFileName(code, title, format));
+      showToast("File exported.");
     } catch (err) {
-      showToast(toErrorMessage(err, "Could not export the diagram."), "error");
+      showToast(toErrorMessage(err, "Could not export the file."), "error");
     } finally {
       setDownloading(false);
     }
-  }, [client, scope, workflowId, view, showToast]);
+  }, [client, scope, workflowId, revision, showToast]);
 
   return { download, downloading };
 }

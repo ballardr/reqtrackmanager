@@ -2,7 +2,8 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
 
 import cases from "./bpmnDrawingCases.json";
-import { otherTitle, type BpmnStepType } from "./bpmnModel";
+import { otherTitle } from "./bpmnNotation";
+import type { DrawnType } from "./outline";
 import { route, type Box, type RouteEnds } from "./bpmnRouting";
 import { errorBoundarySvg, labelPlace, shapeSvg, wrapLabel } from "./bpmnShapes";
 
@@ -29,7 +30,7 @@ export const RoutesAsTheServerDoes: Story = {
 export const DrawsShapesAsTheServerDoes: Story = {
   play: async () => {
     for (const found of cases.shapes) {
-      await expect(shapeSvg(found.type as BpmnStepType, found.width, found.height)).toBe(found.svg);
+      await expect(shapeSvg(found.type as DrawnType, found.width, found.height)).toBe(found.svg);
     }
     for (const found of cases.errorBoundaries) {
       await expect(errorBoundarySvg(found.width, found.height)).toBe(found.svg);
@@ -43,7 +44,7 @@ export const WrapsAndPlacesLabelsAsTheServerDoes: Story = {
       await expect(wrapLabel(found.text, found.perLine, found.lines)).toEqual(found.wrapped);
     }
     for (const found of cases.labels) {
-      const { lines, block } = labelPlace(found.type as BpmnStepType, found.name, found.width, found.height);
+      const { lines, block } = labelPlace(found.type as DrawnType, found.name, found.width, found.height);
       await expect([found.type, lines, block]).toEqual([found.type, found.lines, found.block]);
     }
     for (const found of cases.otherTitles) {

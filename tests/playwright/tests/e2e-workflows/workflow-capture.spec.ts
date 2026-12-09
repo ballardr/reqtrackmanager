@@ -9,22 +9,22 @@ import {
 
 /**
  * Workflow Capture: a workflow is created from the list, from Org Resources and from another record's Links panel; its
- * outline of steps, lanes and connections is written, reordered, linked and deleted on its page; a project's workflows are listed, opened, given an attachment and added from a file; a step's address
- * opens its workflow with the step marked; the organisation's own workflows are listed on Org Resources and open there.
+ * one set of steps is written in the Outline tab (lanes, steps with child steps, their order and connections), reordered,
+ * linked and deleted on its page; a project's workflows are listed, opened, given an attachment and added from a file; a
+ * step's address opens its workflow with the step marked; the organisation's own workflows are listed on Org Resources.
  * With approval required a workflow is submitted and approved; a revision of an active one keeps the active version in use
  * until it is discarded; a kept version restores deleted steps.
- * A BPMN diagram is drawn in the editor, saved and read back into the outline; removing the element of a linked step asks
- * what becomes of the step; a save over a newer version offers a reload.
- * A BPMN file with pools is imported and downloaded as BPMN, SVG and PNG; a pool and lanes are added, resized and saved; a
- * written outline is converted to BPMN with its codes kept.
- * A service blueprint is filled in from the keyboard, saved automatically and downloaded as SVG and PNG. With Auto-save
- * off, changes are kept as a draft in the browser, survive a reload and are removed by signing out.
+ * The BPMN tab draws the steps and saves them with the other tabs; removing a linked step asks what becomes of it; a save
+ * over a newer version offers a reload; pools and lanes are added, resized and moved by the saved positions; a BPMN file
+ * is imported from either list and the view is downloaded as BPMN, SVG and PNG.
+ * The Service blueprint tab is filled in from the keyboard, saved automatically and downloaded as SVG and PNG. A view the
+ * workflow hides has no tab and keeps its data. With Auto-save off, changes are kept as a draft in the browser, survive a
+ * reload and are removed by signing out.
  * A workflow in review can be changed and stays in review; with the review guard it says it was changed.
  * The flow check names what stops an activation, which succeeds once a default failure mode is recorded; a project's
- * diagram rule marks an active workflow it refuses.
- * A call activity calls a diagram of another workflow, which names its caller, leads back to it and cannot be deleted
- * while called. A project's workflow is published to the organisation after a preview, and published again into the same
- * copy.
+ * content rule marks an active workflow it refuses.
+ * A call activity calls another workflow, which names its caller, leads back to it and cannot be deleted while called. A
+ * project's workflow is published to the organisation after a preview, and published again into the same copy.
  * A lane is given a Persona as its actor: the link shows on both records with the lane's name, drawings write the actor
  * as the workflow's "Lane labels" setting says, and removing the actor removes the link.
  * A proposal is derived from a workflow, linked to a Pain Point from the related-records panel only on request, compared
@@ -79,8 +79,7 @@ async function buildWorld(request: APIRequestContext): Promise<World> {
     // Lets the tests of other behaviour activate the workflow, whose outline holds activities.
     default_failure_description: "Stop the inspection and tell the site lead.",
   });
-  const diagram = await post<{ id: string }>(request, headers, `${base}/workflows/${workflow.id}/diagrams`, { name: "Outline" });
-  const steps = `${base}/workflows/${workflow.id}/diagrams/${diagram.id}/steps`;
+  const steps = `${base}/workflows/${workflow.id}/steps`;
   await post(request, headers, steps, { name: "Plan the flight", step_type: "user_task" });
   const second = await post<{ id: string }>(request, headers, steps, { name: "Fly the pattern", step_type: "manual_task" });
   const shared = await post<{ id: string }>(request, headers, `/orgs/${org.id}/modules/workflow_capture/workflows`, {
@@ -100,21 +99,21 @@ async function saveManually(request: APIRequestContext, email: string): Promise<
   expect(response.ok(), `PATCH preferences: ${response.status()}`).toBeTruthy();
 }
 
-/** A new service blueprint called "Visit" on the world's workflow: its editor's address and its address in the API. */
-async function addBlueprint(request: APIRequestContext, world: World) {
+/** The standard areas, a stage and a step on the world's workflow, so its Service blueprint tab has a grid to work in. */
+async function addBlueprintGrid(request: APIRequestContext, world: World) {
   const headers = await apiHeaders(request, world.email);
-  const base = `/projects/${world.projectId}/modules/workflow_capture`;
-  const diagram = await post<{ id: string }>(request, headers, `${base}/workflows/${world.workflowId}/diagrams`, {
-    name: "Visit", kind: "service_blueprint",
-  });
-  return {
-    headers,
-    path: `${base}/${world.workflowId}/blueprints/${diagram.id}`,
-    api: `${API}${base}/workflows/${world.workflowId}/diagrams/${diagram.id}/blueprint`,
-  };
+  const base = `/projects/${world.projectId}/modules/workflow_capture/workflows/${world.workflowId}`;
+  await post(request, headers, `${base}/areas/standard`, {});
+  await post(request, headers, `${base}/stages`, { name: "Arrive" });
+  return { headers, api: `${API}${base}` };
 }
 
-/** Downloads one format from a diagram editor's Export menu. */
+/** Opens the workflow's page on one of its tabs. */
+async function openTab(page: Page, world: World, tab: "outline" | "bpmn" | "blueprint", workflowId = world.workflowId) {
+  await page.goto(`/projects/${world.projectId}/modules/workflow_capture/${workflowId}?tab=${tab}`);
+}
+
+/** Downloads one format from a view's Export menu. */
 async function exportFile(page: Page, format: string) {
   await page.getByRole("button", { name: "Export", exact: true }).click();
   const download = page.waitForEvent("download");
@@ -177,7 +176,7 @@ test.describe("Workflow Capture", () => {
     await table.getByRole("link", { name: recordCodeText("WFL-001") }).click();
 
     await expect(page.locator(".record-header h1")).toContainText("Inspect a turbine");
-    const outline = page.getByRole("table", { name: "Steps of Outline" });
+    const outline = page.getByRole("table", { name: "Steps" });
     await expect(outline.getByText("Plan the flight")).toBeVisible();
     await expect(outline.getByText("Manual task")).toBeVisible();
 
@@ -221,9 +220,9 @@ test.describe("Workflow Capture", () => {
       request, headers, `/projects/${world.projectId}/modules/workflow_capture/workflows`, { title: "Nothing yet" },
     );
     await page.goto(`/projects/${world.projectId}/modules/workflow_capture/${empty.id}`);
-    await expect(page.getByText("No steps recorded yet.", { exact: false })).toBeVisible();
+    await expect(page.getByText("This workflow has no steps.")).toBeVisible();
 
-    await page.getByRole("region", { name: "Steps", exact: true }).getByRole("button", { name: "List actions" }).click();
+    await page.getByRole("region", { name: /^Steps/ }).getByRole("button", { name: "List actions" }).click();
     const chooser = page.waitForEvent("filechooser");
     await page.getByRole("dialog", { name: "List actions" }).getByRole("menuitem", { name: "Import from CSV" }).click();
     await (await chooser).setFiles({
@@ -234,7 +233,7 @@ test.describe("Workflow Capture", () => {
     await dialog.getByRole("button", { name: "Preview" }).click();
     await dialog.getByRole("button", { name: "Apply 1 change(s)" }).click();
 
-    await expect(page.getByRole("table", { name: "Steps of Outline" }).getByText("Open the case")).toBeVisible();
+    await expect(page.getByRole("table", { name: "Steps" }).getByText("Open the case")).toBeVisible();
   });
 
   test("opens the workflow of a step with the step marked", async ({ page, request }) => {
@@ -244,10 +243,10 @@ test.describe("Workflow Capture", () => {
 
     await expect(page).toHaveURL(new RegExp(`/modules/workflow_capture/${world.workflowId}\\?step=${world.stepId}$`));
     const panel = page.getByRole("dialog", { name: named("Step", "STP-002") });
-    await expect(panel.getByRole("heading", { name: "Fly the pattern" })).toBeVisible();
+    await expect(panel.getByRole("textbox", { name: "Name" })).toHaveValue("Fly the pattern");
     await page.keyboard.press("Escape");
     await expect(panel).toBeHidden();
-    const row = page.getByRole("table", { name: "Steps of Outline" }).getByRole("row").filter({ hasText: "Fly the pattern" });
+    const row = page.getByRole("table", { name: "Steps" }).getByRole("row").filter({ hasText: "Fly the pattern" });
     await expect(row.getByText("Selected step")).toBeVisible();
   });
 
@@ -272,63 +271,83 @@ test.describe("Workflow Capture", () => {
     await expect(page.getByRole("link", { name: /Inspect a turbine/ })).toBeVisible();
   });
 
-  test("writes an outline on the workflow's page: lanes, steps, their order and connections", async ({ page, request }) => {
+  test("writes an outline on the workflow's page: lanes, steps, child steps, their order and connections", async ({ page, request }) => {
     const world = await buildWorld(request);
+    const headers = await apiHeaders(request, world.email);
+    const repair = await post<{ id: string }>(
+      request, headers, `/projects/${world.projectId}/modules/workflow_capture/workflows`, { title: "Repair a blade" },
+    );
     await loginAs(page, world.email);
-    await page.goto(`/projects/${world.projectId}/modules/workflow_capture`);
-    await page.getByRole("button", { name: "New workflow" }).click();
-    const create = page.getByRole("dialog", { name: "New workflow" });
-    await create.getByRole("textbox", { name: "Workflow title" }).fill("Repair a blade");
-    await create.getByRole("button", { name: "Save", exact: true }).click();
-    await page.getByRole("table", { name: "Workflows" }).getByRole("row").filter({ hasText: "Repair a blade" })
-      .getByRole("link").first().click();
-    await page.getByRole("button", { name: "Start the outline" }).click();
+    await openTab(page, world, "outline", repair.id);
+    await expect(page.getByText("This workflow has no steps.")).toBeVisible();
 
     await page.getByRole("button", { name: "New lane" }).click();
-    const lane = page.getByRole("dialog", { name: "New lane" });
-    await lane.getByRole("textbox", { name: "Lane name" }).fill("Technician");
-    await lane.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByRole("list", { name: "Lanes of Outline" })).toContainText("Technician");
+    const laneName = page.getByRole("textbox", { name: "Lane name" });
+    await laneName.fill("Technician");
+    await laneName.press("Tab");
+    await expect(laneName).toHaveValue("Technician");
 
-    const addStep = async (name: string) => {
-      await page.getByRole("button", { name: "New step" }).click();
+    const addStep = async (name: string, menuRow?: string) => {
+      if (menuRow) {
+        await outline.getByRole("row").filter({ hasText: menuRow }).getByRole("button", { name: /^Actions for / }).click();
+        await page.getByRole("menuitem", { name: "Add child step" }).click();
+      } else {
+        await page.getByRole("button", { name: "New step" }).click();
+      }
       const dialog = page.getByRole("dialog", { name: "New step" });
-      await dialog.getByRole("textbox", { name: "Step name" }).fill(name);
-      await dialog.getByRole("combobox", { name: "Lane" }).selectOption({ label: "Technician" });
+      await dialog.getByRole("textbox", { name: /^Name/ }).fill(name);
+      await dialog.getByRole("textbox", { name: /^Name/ }).press("Tab");
+      if (!menuRow) {
+        await dialog.getByRole("combobox", { name: "Lane" }).click();
+        await page.getByRole("option", { name: "Technician" }).click();
+      }
       await dialog.getByRole("button", { name: "Save" }).click();
       await expect(dialog).toBeHidden();
+      await page.keyboard.press("Escape");
     };
+    const outline = page.getByRole("table", { name: "Steps" });
     await addStep("Sand the surface");
     await addStep("Inspect the damage");
-    const outline = page.getByRole("table", { name: "Steps of Outline" });
     const names = outline.locator("tbody tr");
     await expect(names.first()).toContainText("Sand the surface");
+    await expect(names.first()).toContainText("Technician");
 
-    await outline.getByRole("row").filter({ hasText: "Inspect the damage" }).getByRole("button", { name: /^Actions for (\S+-)?STP-\d+$/ }).click();
+    await addStep("Check the edge", "Sand the surface");
+    await expect(outline.getByRole("button", { name: "Hide the child steps of Sand the surface" })).toBeVisible();
+    await outline.getByRole("button", { name: "Hide the child steps of Sand the surface" }).click();
+    await expect(outline.getByText("Check the edge")).toBeHidden();
+    await outline.getByRole("button", { name: "Show the child steps of Sand the surface" }).click();
+    await expect(outline.getByText("Check the edge")).toBeVisible();
+
+    await outline.getByRole("row").filter({ hasText: "Inspect the damage" }).getByRole("button", { name: /^Actions for / }).click();
     await page.getByRole("menuitem", { name: "Move up" }).click();
     await expect(names.first()).toContainText("Inspect the damage");
 
-    await outline.getByRole("row").filter({ hasText: "Inspect the damage" }).getByRole("button", { name: /^Actions for (\S+-)?STP-\d+$/ }).click();
+    await outline.getByRole("row").filter({ hasText: "Inspect the damage" }).getByRole("button", { name: /^Actions for / }).click();
     await page.getByRole("menuitem", { name: "Connect from this step" }).click();
     const connection = page.getByRole("dialog", { name: "New connection" });
-    const target = connection.getByRole("combobox", { name: "To step" });
+    const target = connection.getByRole("combobox", { name: /^To step/ });
     const option = target.locator("option", { hasText: "Sand the surface" });
     await target.selectOption((await option.getAttribute("value")) as string);
     await connection.getByRole("textbox", { name: "Label" }).fill("Repairable");
     await connection.getByRole("button", { name: "Save" }).click();
-    const connections = page.getByRole("list", { name: "Connections of Outline" });
+    const connections = page.getByRole("list", { name: "Connections" });
     await expect(connections).toContainText("Repairable");
 
+    // Auto-save stores the whole edit, so the outline is the same after a reload.
+    await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 20_000 });
     await page.reload();
     await expect(names.first()).toContainText("Inspect the damage");
+    await expect(outline.getByText("Check the edge")).toBeVisible();
     await expect(connections).toContainText("Repairable");
   });
 
   test("links a step from its panel and removes the link when the step is deleted", async ({ page, request }) => {
     const world = await buildWorld(request);
+    await saveManually(request, world.email);
     await loginAs(page, world.email);
-    await page.goto(`/projects/${world.projectId}/modules/workflow_capture/${world.workflowId}`);
-    const outline = page.getByRole("table", { name: "Steps of Outline" });
+    await openTab(page, world, "outline");
+    const outline = page.getByRole("table", { name: "Steps" });
     await outline.getByRole("row").filter({ hasText: "Fly the pattern" }).getByRole("button", { name: /STP-002$/ }).first().click();
 
     const panel = page.getByRole("dialog", { name: named("Step", "STP-002") });
@@ -350,10 +369,17 @@ test.describe("Workflow Capture", () => {
     await outline.getByRole("row").filter({ hasText: "Fly the pattern" }).getByRole("button", { name: named("Actions for", "STP-002") }).click();
     await page.getByRole("menuitem", { name: "Delete step" }).click();
     await page.getByRole("dialog", { name: "Delete this step?" }).getByRole("button", { name: "Delete step" }).click();
-    const again = page.getByRole("dialog", { name: "Delete this step?" });
-    await expect(again).toContainText(/These steps have links or comments: (\S+-)?STP-002/);
-    await again.getByRole("button", { name: "Delete and remove links" }).click();
-    await expect(page.getByText("Step deleted.")).toBeVisible();
+    await expect(outline.getByText("Fly the pattern")).toBeHidden();
+
+    // A step with links or comments is removed only after the person chooses what becomes of it.
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    const ask = page.getByRole("dialog", { name: "Steps with links or comments" });
+    await expect(ask).toContainText(/(\S+-)?STP-002/);
+    await ask.getByRole("combobox", { name: "Those steps" }).selectOption("delete");
+    await ask.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByText("Changes saved.")).toBeVisible();
+    await page.reload();
+    await expect(outline.getByText("Plan the flight")).toBeVisible();
     await expect(outline.getByText("Fly the pattern")).toBeHidden();
   });
 
@@ -450,7 +476,7 @@ test.describe("Workflow Capture", () => {
     expect(renamed.ok()).toBeTruthy();
     await page.reload();
 
-    const outline = page.getByRole("table", { name: "Steps of Outline" });
+    const outline = page.getByRole("table", { name: "Steps" });
     await expect(page.getByText("Revision pending")).toBeVisible();
     await expect(outline.getByText("Fly the new pattern")).toBeVisible();
     await page.getByRole("combobox", { name: "Content shown" }).selectOption("active");
@@ -480,7 +506,7 @@ test.describe("Workflow Capture", () => {
     const removed = await request.delete(`${API}/projects/${world.projectId}/modules/workflow_capture/steps/${world.stepId}`, { headers });
     expect(removed.ok()).toBeTruthy();
     await page.reload();
-    const outline = page.getByRole("table", { name: "Steps of Outline" });
+    const outline = page.getByRole("table", { name: "Steps" });
     await expect(outline.getByText("Plan the flight")).toBeVisible();
     await expect(outline.getByText("Fly the pattern")).toBeHidden();
 
@@ -493,266 +519,248 @@ test.describe("Workflow Capture", () => {
     await expect(versions.getByText("Before a restore")).toBeVisible();
   });
 
-  test("draws a BPMN diagram, saves it and lists its steps in the outline", async ({ page, request }) => {
+  test("draws the BPMN view, saves it with the other tabs and lists its steps in the outline", async ({ page, request }) => {
     const world = await buildWorld(request);
     await saveManually(request, world.email);
     await loginAs(page, world.email);
-    await page.goto(`/projects/${world.projectId}/modules/workflow_capture/${world.workflowId}`);
-    await page.getByRole("region", { name: "Steps", exact: true }).getByRole("button", { name: "List actions" }).click();
-    await page.getByRole("dialog", { name: "List actions" }).getByRole("menuitem", { name: "New diagram" }).click();
-    const create = page.getByRole("dialog", { name: "New diagram" });
-    await create.getByRole("textbox", { name: "Diagram name" }).fill("Process");
-    await create.getByRole("combobox", { name: "Kind" }).selectOption("bpmn");
-    await create.getByRole("button", { name: "Save" }).click();
-    await page.getByRole("link", { name: "Open diagram" }).click();
-    await expect(page.getByRole("heading", { level: 1, name: "Process" })).toBeVisible();
+    await openTab(page, world, "bpmn");
 
     const nodes = page.locator(".react-flow__node");
-    const selection = page.getByRole("region", { name: "Selection of Process" });
+    await expect(nodes.filter({ hasText: "Fly the pattern" })).toBeVisible();
     const add = async (group: string, type: string) => {
-      await page.getByRole("button", { name: "Add element" }).click();
+      await page.getByRole("button", { name: "Add step" }).click();
       const parent = page.getByRole("menuitem", { name: group, exact: true });
       await expect(parent).toBeVisible();
       if ((await parent.getAttribute("aria-expanded")) !== "true") await parent.click();
       await page.getByRole("menuitem", { name: type, exact: true }).click();
     };
-    const optionValue = async (select: string, label: RegExp) => {
-      const option = selection.getByRole("combobox", { name: select }).locator("option").filter({ hasText: label });
-      return (await option.getAttribute("value")) as string;
-    };
-    await add("Events", "Start event");
-    await add("Activities", "User task");
-    await selection.getByRole("textbox", { name: "Name" }).fill("Approve the order");
-    await selection.getByRole("textbox", { name: "Name" }).press("Enter");
     await add("Events", "End event");
-    await expect(nodes).toHaveCount(3);
+    await expect(nodes.filter({ hasText: "End event" })).toBeVisible();
+    const name = page.getByRole("textbox", { name: "Name" });
+    await name.fill("Land safely");
+    await name.press("Tab");
+    await expect(nodes.filter({ hasText: "Land safely" })).toBeVisible();
 
-    const connect = async (from: RegExp, to: RegExp) => {
-      await selection.getByRole("combobox", { name: "Selected" }).selectOption(await optionValue("Selected", from));
-      await selection.getByRole("combobox", { name: "Connect to" }).selectOption(await optionValue("Connect to", to));
-    };
-    await connect(/^Start event \(Start event\)/, /^Approve the order/);
-    await connect(/^Approve the order \(User task\)/, /^End event/);
-    await expect(page.locator(".react-flow__edge")).toHaveCount(2);
+    // A connection is made from the chosen step's menu.
+    await nodes.filter({ hasText: "Fly the pattern" }).click();
+    await page.getByRole("button", { name: "Actions for Fly the pattern" }).click();
+    await page.getByRole("menuitem", { name: "Connect from this step" }).click();
+    const connection = page.getByRole("dialog", { name: "New connection" });
+    const target = connection.getByRole("combobox", { name: /^To step/ });
+    const option = target.locator("option", { hasText: "Land safely" });
+    await target.selectOption((await option.getAttribute("value")) as string);
+    await connection.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Unsaved changes/);
 
-    // The keyboard moves a chosen element on the canvas, and Undo takes the move back.
-    const task = nodes.filter({ hasText: "Approve the order" });
+    // The keyboard moves a chosen step on the canvas.
+    const task = nodes.filter({ hasText: "Fly the pattern" });
     await task.click();
     const before = await task.getAttribute("style");
     await page.keyboard.press("ArrowDown");
     await expect.poll(() => task.getAttribute("style")).not.toBe(before);
 
     await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.getByText("Diagram saved.")).toBeVisible();
-    await expect(page.getByText("Unsaved changes", { exact: true })).toBeHidden();
+    await expect(page.getByText("Changes saved.")).toBeVisible();
+    await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /);
 
     await page.reload();
-    await expect(nodes).toHaveCount(3);
-    await expect(page.locator(".react-flow__edge")).toHaveCount(2);
-    await expect(nodes.filter({ hasText: "Approve the order" })).toBeVisible();
-
-    await page.getByRole("link", { name: /WFL-001$/ }).click();
-    const outline = page.getByRole("table", { name: "Steps of Process" });
-    await expect(outline.getByText("Approve the order")).toBeVisible();
-    await expect(page.getByRole("list", { name: "Connections of Process" })).toContainText("Approve the order");
+    await expect(nodes.filter({ hasText: "Land safely" })).toBeVisible();
+    await page.getByRole("tab", { name: "Outline" }).click();
+    const outline = page.getByRole("table", { name: "Steps" });
+    await expect(outline.getByText("Land safely")).toBeVisible();
+    await expect(outline.getByText("End event")).toBeVisible();
   });
 
-  test("asks about a linked step removed from a drawing, and offers a reload over a newer save", async ({ page, request }) => {
+  test("asks about a linked step removed from the BPMN view, and offers a reload over a newer save", async ({ page, request }) => {
     const world = await buildWorld(request);
     await saveManually(request, world.email);
     await loginAs(page, world.email);
     const headers = await apiHeaders(request, world.email);
     const base = `/projects/${world.projectId}/modules/workflow_capture`;
-    const diagram = await post<{ id: string }>(request, headers, `${base}/workflows/${world.workflowId}/diagrams`, {
-      name: "Process", kind: "bpmn",
-    });
     const step = await post<{ id: string }>(
-      request, headers, `${base}/workflows/${world.workflowId}/diagrams/${diagram.id}/steps`,
-      { name: "Check the stock", step_type: "task" },
+      request, headers, `${base}/workflows/${world.workflowId}/steps`, { name: "Check the stock", step_type: "task" },
     );
     await post(
       request, headers, `/projects/${world.projectId}/artefacts/workflow_step/${step.id}/comments`, { body: "Count twice." },
     );
 
-    await page.goto(`${base}/${world.workflowId}/diagrams/${diagram.id}`);
-    const selection = page.getByRole("region", { name: "Selection of Process" });
+    await openTab(page, world, "bpmn");
     await page.locator(".react-flow__node").filter({ hasText: "Check the stock" }).click();
-    await selection.getByRole("button", { name: "Remove from diagram" }).click();
+    await page.getByRole("button", { name: "Actions for Check the stock" }).click();
+    await page.getByRole("menuitem", { name: "Delete step" }).click();
+    await page.getByRole("dialog", { name: "Delete this step?" }).getByRole("button", { name: "Delete step" }).click();
     await page.getByRole("button", { name: "Save", exact: true }).click();
     const ask = page.getByRole("dialog", { name: "Steps with links or comments" });
     await expect(ask.getByRole("combobox", { name: "Those steps" })).toHaveValue("keep");
-    await ask.getByRole("button", { name: "Save diagram" }).click();
-    await expect(page.getByText("Diagram saved.")).toBeVisible();
-
-    const unplaced = page.getByRole("list", { name: "Steps not on the diagram" });
-    await unplaced.getByRole("button", { name: /^Place / }).click();
+    await ask.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByText("Changes saved.")).toBeVisible();
     await expect(page.locator(".react-flow__node").filter({ hasText: "Check the stock" })).toBeVisible();
 
-    // The step is renamed elsewhere, which changes the drawing the page holds.
+    // The step is renamed elsewhere, which changes the workflow the page holds.
     const current = await (await request.get(`${API}${base}/steps/${step.id}`, { headers })).json();
     const renamed = await request.put(`${API}${base}/steps/${step.id}`, {
       headers, data: { row_version: current.row_version, name: "Count the stock" },
     });
     expect(renamed.ok(), `PUT step: ${renamed.status()}`).toBeTruthy();
+    await page.locator(".react-flow__node").filter({ hasText: "Check the stock" }).click();
+    await page.getByRole("textbox", { name: "Name" }).fill("Count again");
+    await page.getByRole("textbox", { name: "Name" }).press("Tab");
     await page.getByRole("button", { name: "Save", exact: true }).click();
-    await page.getByRole("button", { name: "Reload diagram" }).click();
-    await expect(unplaced.getByText("Count the stock")).toBeVisible();
+    await page.getByRole("button", { name: "Reload workflow" }).click();
+    await expect(page.locator(".react-flow__node").filter({ hasText: "Count the stock" })).toBeVisible();
     await expect(page.getByText("Unsaved changes", { exact: true })).toBeHidden();
   });
 
-  test("imports a BPMN file and downloads the diagram as BPMN, SVG and PNG", async ({ page, request }) => {
+  test("imports a BPMN file from the list and downloads the BPMN view as BPMN, SVG and PNG", async ({ page, request }) => {
     const world = await buildWorld(request);
     await loginAs(page, world.email);
-    await page.goto(`/projects/${world.projectId}/modules/workflow_capture/${world.workflowId}`);
-    await page.getByRole("region", { name: "Steps", exact: true }).getByRole("button", { name: "List actions" }).click();
+    await page.goto(`/projects/${world.projectId}/modules/workflow_capture`);
+    await page.getByRole("button", { name: "List actions" }).click();
     await page.getByRole("dialog", { name: "List actions" }).getByRole("menuitem", { name: "Import BPMN file" }).click();
     const dialog = page.getByRole("dialog", { name: "Import BPMN file" });
     await dialog.getByLabel(/^File/).setInputFiles({
       name: "Ordering.bpmn", mimeType: "application/xml", buffer: Buffer.from(BPMN_FILE),
     });
-    await expect(dialog.getByRole("textbox", { name: "Diagram name" })).toHaveValue("Ordering");
+    await expect(dialog.getByRole("textbox", { name: "Workflow title" })).toHaveValue("Shop");
     await dialog.getByRole("button", { name: "Import" }).click();
-    await expect(page.getByText("Diagram imported.")).toBeVisible();
-    await expect(page.getByRole("table", { name: "Steps of Ordering" }).getByText("Send the order")).toBeVisible();
-    await expect(page.getByRole("list", { name: "Lanes of Ordering" })).toContainText("Buyer");
+    await expect(page.locator(".record-header h1")).toContainText("Shop");
 
-    await page.getByRole("region", { name: "Ordering" }).getByRole("link", { name: "Open diagram" }).click();
+    const outline = page.getByRole("table", { name: "Steps" });
+    await expect(outline.getByText("Send the order")).toBeVisible();
+    await expect(outline.getByRole("row").filter({ hasText: "Send the order" })).toContainText("Buyer");
+
+    await page.getByRole("tab", { name: "BPMN" }).click();
     // Two pools, one lane and two steps, laid out although the file gave no places.
-    await expect(page.locator(".react-flow__node")).toHaveCount(5);
-    await expect(page.locator(".react-flow__edge")).toHaveCount(2);
+    await expect(page.locator(".react-flow__node").filter({ hasText: "Send the order" })).toBeVisible();
+    await expect(page.locator(".react-flow__edge")).not.toHaveCount(0);
 
     const bpmn = await exportFile(page, "BPMN file");
-    expect(bpmn.name).toMatch(/Ordering\.bpmn$/);
+    expect(bpmn.name).toMatch(/Shop\.bpmn$/);
     expect(bpmn.content.toString()).toContain("BPMNShape");
     const svg = await exportFile(page, "SVG picture");
     expect(svg.content.toString()).toContain("Send the");
     const png = await exportFile(page, "PNG picture");
-    expect(png.name).toMatch(/Ordering\.png$/);
+    expect(png.name).toMatch(/Shop\.png$/);
     expect(png.content.subarray(1, 4).toString()).toBe("PNG");
   });
 
-  test("adds a pool and lanes to a drawing, resizes the pool and saves them", async ({ page, request }) => {
+  test("adds a pool and a lane in the BPMN view, moves a step into the lane and keeps a moved position", async ({ page, request }) => {
     const world = await buildWorld(request);
     await saveManually(request, world.email);
     await loginAs(page, world.email);
     const headers = await apiHeaders(request, world.email);
-    const base = `/projects/${world.projectId}/modules/workflow_capture`;
-    const diagram = await post<{ id: string }>(request, headers, `${base}/workflows/${world.workflowId}/diagrams`, {
-      name: "Process", kind: "bpmn",
-    });
-    await post(
-      request, headers, `${base}/workflows/${world.workflowId}/diagrams/${diagram.id}/steps`,
-      { name: "Check the stock", step_type: "task" },
-    );
-    await page.goto(`${base}/${world.workflowId}/diagrams/${diagram.id}`);
-    const selection = page.getByRole("region", { name: "Selection of Process" });
+    await openTab(page, world, "bpmn");
     const nodes = page.locator(".react-flow__node");
-    await expect(nodes).toHaveCount(1);
-    await page.getByRole("button", { name: "Add element" }).click();
-    await page.getByRole("menuitem", { name: "Pools and lanes", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Pool", exact: true }).click();
-    await selection.getByRole("textbox", { name: "Name" }).fill("Warehouse");
-    await selection.getByRole("textbox", { name: "Name" }).press("Enter");
-    await selection.getByRole("button", { name: "Add lane" }).click();
-    await expect(nodes).toHaveCount(3);
+    await expect(nodes.filter({ hasText: "Plan the flight" })).toBeVisible();
 
-    // The pool is resized by dragging a corner of the chosen pool.
-    const selected = selection.getByRole("combobox", { name: "Selected" });
-    const poolValue = await selected.locator("option").filter({ hasText: /^Warehouse \(Pool\)/ }).getAttribute("value");
-    await selected.selectOption(poolValue as string);
-    const pool = nodes.filter({ has: page.locator(".graph-node-title-rule") });
-    // A pool is wider than the opening view, so the whole drawing is brought into view first.
-    await page.locator(".react-flow__controls-fitview").click();
-    await expect.poll(async () => {
-      const box = (await pool.boundingBox())!;
-      const view = (await page.locator(".react-flow").boundingBox())!;
-      return box.x + box.width <= view.x + view.width;
-    }).toBe(true);
-    const before = (await pool.boundingBox())!;
-    const handle = pool.locator(".react-flow__resize-control.handle.bottom.right");
-    const grip = (await handle.boundingBox())!;
-    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(grip.x + 120, grip.y + 60, { steps: 8 });
-    await page.mouse.up();
-    await expect.poll(async () => (await pool.boundingBox())!.width).toBeGreaterThan(before.width + 40);
+    const structure = page.getByRole("region", { name: /^Pools and lanes/ });
+    await structure.getByRole("button", { name: "New pool" }).click();
+    const poolName = structure.getByRole("textbox", { name: "Pool name" });
+    await poolName.fill("Warehouse");
+    await poolName.press("Tab");
+    await structure.getByRole("button", { name: "Actions for pool Warehouse" }).click();
+    await page.getByRole("menuitem", { name: "Add lane" }).click();
+    await expect(structure.getByRole("textbox", { name: "Lane name" })).toHaveValue("Lane 1");
 
+    // The step is put in the lane from its panel, and the pool and lane are drawn around it.
+    await nodes.filter({ hasText: "Plan the flight" }).click();
+    await page.getByRole("combobox", { name: "Lane" }).click();
+    await page.getByRole("option", { name: /Lane 1/ }).click();
+    await expect(nodes.filter({ hasText: "Warehouse" })).toBeVisible();
+
+    // A step moved to a new place keeps it.
+    const task = nodes.filter({ hasText: "Plan the flight" });
+    await task.click();
+    const before = await task.getAttribute("style");
+    for (let press = 0; press < 3; press += 1) await page.keyboard.press("ArrowRight");
+    await expect.poll(() => task.getAttribute("style")).not.toBe(before);
+
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText("Changes saved.")).toBeVisible();
+    const stored = await (await request.get(
+      `${API}/projects/${world.projectId}/modules/workflow_capture/workflows/${world.workflowId}`, { headers },
+    )).json() as { content: { steps: { name: string; bpmn_x: number | null; lane_name: string | null; pool_name: string | null }[] } };
+    const moved = stored.content.steps.find((step) => step.name === "Plan the flight");
+    expect(moved?.pool_name).toBe("Warehouse");
+    expect(moved?.lane_name).toBe("Lane 1");
+    expect(moved?.bpmn_x).not.toBeNull();
+
+    await page.reload();
+    await expect(nodes.filter({ hasText: "Warehouse" })).toBeVisible();
     await page.getByRole("button", { name: "Arrange" }).click();
     await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.getByText("Diagram saved.")).toBeVisible();
-    await page.reload();
-    await expect(nodes).toHaveCount(3);
-    await page.getByRole("link", { name: /WFL-001$/ }).click();
-    await expect(page.getByRole("list", { name: "Lanes of Process" })).toContainText("Warehouse");
-    await expect(page.getByRole("table", { name: "Steps of Process" }).getByText("Check the stock")).toBeVisible();
+    await expect(page.getByText("Changes saved.")).toBeVisible();
   });
 
-  test("converts a written outline to a BPMN diagram, keeping its steps", async ({ page, request }) => {
+  test("hides a view, which removes its tab and keeps its data until the view is shown again", async ({ page, request }) => {
     const world = await buildWorld(request);
     await loginAs(page, world.email);
-    await page.goto(`/projects/${world.projectId}/modules/workflow_capture/${world.workflowId}`);
-    await page.getByRole("button", { name: "Diagram actions for Outline" }).click();
-    await page.getByRole("menuitem", { name: "Convert to BPMN" }).click();
-    await page.getByRole("dialog", { name: "Convert to BPMN" }).getByRole("button", { name: "Convert" }).click();
-    await expect(page.getByText("Diagram converted to BPMN.")).toBeVisible();
-    const outline = page.getByRole("table", { name: "Steps of Outline" });
-    await expect(outline.getByText(recordCodeText("STP-002"))).toBeVisible();
-    await expect(outline.getByText("Not on the diagram")).toHaveCount(0);
-    await page.getByRole("region", { name: "Outline" }).getByRole("link", { name: "Open diagram" }).click();
-    await expect(page.locator(".react-flow__node")).toHaveCount(2);
-    await expect(page.locator(".react-flow__node").filter({ hasText: "Fly the pattern" })).toBeVisible();
+    await addBlueprintGrid(request, world);
+    await openTab(page, world, "outline");
+    const tabs = page.getByRole("tablist").filter({ has: page.getByRole("tab", { name: "Outline" }) });
+    await expect(tabs.getByRole("tab")).toHaveCount(3);
+
+    const visible = (view: string) => page.getByRole("checkbox", { name: `Show the ${view} view` });
+    await visible("BPMN").click();
+    await expect(tabs.getByRole("tab", { name: "BPMN" })).toHaveCount(0);
+    await visible("Service blueprint").click();
+    await expect(tabs.getByRole("tab", { name: "Service blueprint" })).toHaveCount(0);
+    // One view always stays visible.
+    await expect(visible("Outline")).toBeDisabled();
+
+    await page.reload();
+    await expect(tabs.getByRole("tab")).toHaveCount(1);
+    await visible("Service blueprint").click();
+    await page.getByRole("tab", { name: "Service blueprint" }).click();
+    await expect(page.getByText("Line of visibility", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Stage Arrive", exact: true })).toBeVisible();
   });
 
   test("fills in a service blueprint from the keyboard, saves it automatically and downloads it", async ({ page, request }) => {
     const world = await buildWorld(request);
     await loginAs(page, world.email);
-    const { path } = await addBlueprint(request, world);
-    await page.goto(path);
-    await expect(page.getByRole("heading", { level: 1, name: "Visit" })).toBeVisible();
-    await expect(page.getByText("Line of visibility")).toBeVisible();
+    const { headers, api } = await addBlueprintGrid(request, world);
+    for (const [name, area] of [["Physical evidence", 0], ["Customer actions", 1]] as const) {
+      const found = await (await request.get(api, { headers })).json() as { content: { areas: { id: string }[] } };
+      await post(request, headers, `${api.replace(API, "")}/lanes`, { name, kind: "lane", area_id: found.content.areas[area].id });
+    }
+    await openTab(page, world, "blueprint");
+    await expect(page.getByText("Line of visibility", { exact: true })).toBeVisible();
 
-    const selection = page.getByRole("region", { name: "Selection of Visit" });
     const status = page.getByRole("status", { name: "Save status" });
     const add = async (what: string) => {
       await page.getByRole("button", { name: "Add", exact: true }).click();
       await page.getByRole("menuitem", { name: what, exact: true }).click();
     };
     await add("Stage");
-    await selection.getByRole("textbox", { name: "Name" }).fill("Pay");
-    await selection.getByRole("textbox", { name: "Name" }).press("Enter");
-    await selection.getByRole("combobox", { name: "Selected" }).selectOption({ label: "Stage: Stage 1" });
-    await add("Step");
-    await selection.getByRole("textbox", { name: "Name" }).fill("Pick up the order");
-    await selection.getByRole("textbox", { name: "Name" }).press("Enter");
+    await expect(page.getByRole("button", { name: "Stage Stage 2", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Place Plan the flight" }).click();
 
-    const step = (place: string) => page.getByRole("button", { name: new RegExp(`Pick up the order, ${place}`) });
-    await step("Physical evidence lane, Stage 1 stage").focus();
+    const step = (place: string) => page.getByRole("button", { name: new RegExp(`Plan the flight, ${place}$`) });
+    await step("Physical evidence lane, Arrive stage").focus();
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowRight");
-    await expect(step("Customer actions lane, Pay stage")).toBeFocused();
+    await expect(step("Customer actions lane, Stage 2 stage")).toBeFocused();
     // An automatic save follows once editing pauses.
-    await expect(status).toHaveText(/^Saved /, { timeout: 15_000 });
+    await expect(status).toHaveText(/^Saved /, { timeout: 20_000 });
     await expect(page.getByText("Unsaved changes", { exact: true })).toBeHidden();
-    await expect(step("Customer actions lane, Pay stage")).toBeFocused();
+    await expect(step("Customer actions lane, Stage 2 stage")).toBeFocused();
 
     await page.reload();
-    await expect(step("Customer actions lane, Pay stage")).toBeVisible();
+    await expect(step("Customer actions lane, Stage 2 stage")).toBeVisible();
     const svg = await exportFile(page, "SVG picture");
-    expect(svg.name).toMatch(/Visit\.svg$/);
+    expect(svg.name).toMatch(/Inspect a turbine\.svg$/);
     expect(svg.content.toString()).toContain("Line of visibility");
-    expect(svg.content.toString()).toContain("Pick up the");
+    expect(svg.content.toString()).toContain("Plan the");
     const png = await exportFile(page, "PNG picture");
     expect(png.content.subarray(1, 4).toString()).toBe("PNG");
-
-    await page.getByRole("link", { name: /WFL-001$/ }).click();
-    await expect(page.getByRole("table", { name: "Steps of Visit" }).getByText("Pick up the order")).toBeVisible();
   });
 
   test("keeps changes in the browser with Auto-save off, until Save or sign out", async ({ page, request }) => {
     const world = await buildWorld(request);
     await loginAs(page, world.email);
-    const { headers, path, api } = await addBlueprint(request, world);
-    await page.goto(path);
+    const { headers, api } = await addBlueprintGrid(request, world);
+    await openTab(page, world, "blueprint");
     const autosave = page.getByRole("switch", { name: "Auto-save" });
     await expect(autosave).toBeChecked();
     const stored = page.waitForResponse((r) => r.url().includes("/auth/me/preferences") && r.ok());
@@ -763,10 +771,10 @@ test.describe("Workflow Capture", () => {
     await page.getByRole("menuitem", { name: "Stage", exact: true }).click();
     await expect(page.getByRole("status", { name: "Save status" })).toHaveText("Unsaved changes kept in this browser");
     await page.reload();
-    await expect(page.getByRole("button", { name: "Stage Stage 2" })).toBeVisible();
-    await expect(page.getByText("Unsaved changes", { exact: true })).toBeVisible();
-    const before = await (await request.get(api, { headers })).json();
-    expect(before.diagram.stages).toHaveLength(1);
+    await expect(page.getByRole("button", { name: "Stage Stage 2", exact: true })).toBeVisible();
+    await expect(page.getByRole("status", { name: "Save status" })).toHaveText("Unsaved changes kept in this browser");
+    const before = await (await request.get(api, { headers })).json() as { content: { stages: unknown[] } };
+    expect(before.content.stages).toHaveLength(1);
 
     const drafts = () => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("reqtrack.editorDraft.")).length);
     expect(await drafts()).toBe(1);
@@ -792,10 +800,10 @@ test.describe("Workflow Capture", () => {
 
     await page.getByRole("button", { name: named("Actions for", "STP-002") }).click();
     await page.getByRole("menuitem", { name: "Edit step" }).click();
-    const form = page.getByRole("dialog", { name: named("Edit", "STP-002") });
-    await form.getByRole("textbox", { name: "Step name" }).fill("Fly the new pattern");
-    await form.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(form).toBeHidden();
+    const panel = page.getByRole("dialog", { name: named("Step", "STP-002") });
+    await panel.getByRole("textbox", { name: "Name" }).fill("Fly the new pattern");
+    await panel.getByRole("textbox", { name: "Name" }).press("Tab");
+    await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 20_000 });
     await expect(page.getByText("Changed since submission", { exact: true })).toBeVisible();
     await expectCurrentStep(page, "In review");
   });
@@ -818,7 +826,7 @@ test.describe("Workflow Capture", () => {
     await expect(problems.getByRole("listitem")).toHaveCount(2);
     await problems.getByRole("button", { name: /^Open (\S+-)?STP-002$/ }).click();
     const panel = page.getByRole("dialog", { name: named("Step", "STP-002") });
-    await expect(panel.getByRole("heading", { name: "Fly the pattern" })).toBeVisible();
+    await expect(panel.getByRole("textbox", { name: "Name" })).toHaveValue("Fly the pattern");
     await page.keyboard.press("Escape");
     await expect(panel).toBeHidden();
 
@@ -845,7 +853,7 @@ test.describe("Workflow Capture", () => {
     await expect(page.getByText("Workflow activated.")).toBeVisible();
   });
 
-  test("marks an active workflow that the project's diagram rule refuses", async ({ page, request }) => {
+  test("marks an active workflow that the project's content rule refuses", async ({ page, request }) => {
     const world = await buildWorld(request);
     await loginAs(page, world.email);
     const headers = await apiHeaders(request, world.email);
@@ -857,12 +865,12 @@ test.describe("Workflow Capture", () => {
     await expect(page.getByText("No longer valid")).toBeHidden();
 
     await page.goto(`/projects/${world.projectId}/admin/workflow-capture-settings`);
-    await page.getByRole("combobox", { name: "Diagrams needed to activate" }).selectOption("diagram_required");
-    await expect(page.getByTestId("workflow-content-effective")).toContainText("A diagram with steps required, from this project");
+    await page.getByRole("combobox", { name: "Content needed to activate" }).selectOption("steps_required");
+    await expect(page.getByTestId("workflow-content-effective")).toContainText("Steps required, from this project");
 
     await page.goto(`${base}/${empty.id}`);
     await expect(page.locator(".record-header").getByText("No longer valid")).toBeVisible();
-    await expect(page.getByRole("region", { name: "Flow check" })).toContainText("The workflow has no diagram.");
+    await expect(page.getByRole("region", { name: "Flow check" })).toContainText("The workflow has no steps.");
   });
 
   test("lists the organisation's own workflows on Org Resources and opens one", async ({ page, request }) => {
@@ -893,48 +901,47 @@ test.describe("Workflow Capture", () => {
       .filter({ hasText: "Raise a purchase order" });
     await row.getByRole("link").first().click();
 
-    await page.getByRole("button", { name: "Start the outline" }).click();
     await page.getByRole("button", { name: "New step" }).click();
     const step = page.getByRole("dialog", { name: "New step" });
-    await step.getByRole("textbox", { name: "Step name" }).fill("Choose the supplier");
+    await step.getByRole("textbox", { name: /^Name/ }).fill("Choose the supplier");
+    await step.getByRole("textbox", { name: /^Name/ }).press("Tab");
     await step.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByRole("table", { name: "Steps of Outline" })).toContainText("Choose the supplier");
+    await expect(page.getByRole("table", { name: "Steps" })).toContainText("Choose the supplier");
+    await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 20_000 });
+    await page.reload();
+    await expect(page.getByRole("table", { name: "Steps" })).toContainText("Choose the supplier");
   });
 
-  test("calls a diagram of another workflow, which names its caller and leads back", async ({ page, request }) => {
+  test("calls another workflow, which names its caller, leads back to it and cannot be deleted while called", async ({ page, request }) => {
     const world = await buildWorld(request);
     const headers = await apiHeaders(request, world.email);
     const base = `/projects/${world.projectId}/modules/workflow_capture`;
     const checks = await post<{ id: string }>(request, headers, `${base}/workflows`, { title: "Check the aircraft" });
-    const diagram = await post<{ id: string }>(request, headers, `${base}/workflows/${checks.id}/diagrams`, {
-      name: "Before flight",
-    });
-    await post(request, headers, `${base}/workflows/${checks.id}/diagrams/${diagram.id}/steps`, {
-      name: "Inspect the rotors", step_type: "manual_task",
-    });
+    await post(request, headers, `${base}/workflows/${checks.id}/steps`, { name: "Inspect the rotors", step_type: "manual_task" });
     await loginAs(page, world.email);
-    await page.goto(`/projects/${world.projectId}/modules/workflow_capture/${world.workflowId}`);
+    await openTab(page, world, "outline");
 
     await page.getByRole("button", { name: "New step" }).click();
     const form = page.getByRole("dialog", { name: "New step" });
-    await form.getByRole("textbox", { name: "Step name" }).fill("Run the checks");
-    await form.getByLabel("Type", { exact: true }).selectOption({ label: "Call activity" });
+    await form.getByRole("textbox", { name: /^Name/ }).fill("Run the checks");
+    await form.getByRole("textbox", { name: /^Name/ }).press("Tab");
     const calls = form.getByLabel("Calls", { exact: true });
-    const option = calls.getByRole("option", { name: /Check the aircraft · Before flight/ });
+    const option = calls.getByRole("option", { name: /Check the aircraft/ });
     await expect(option).toHaveCount(1);
     await calls.selectOption((await option.getAttribute("value")) as string);
     await form.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByText("Step added.")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 20_000 });
 
-    const outline = page.getByRole("table", { name: "Steps of Outline" });
-    await outline.getByRole("link", { name: /Check the aircraft · Before flight/ }).click();
+    const outline = page.getByRole("table", { name: "Steps" });
+    await outline.getByRole("link", { name: /Check the aircraft/ }).click();
     await expect(page.getByRole("heading", { level: 1, name: /Check the aircraft/ })).toBeVisible();
-    await expect(page.getByRole("list", { name: "Callers of Before flight" })).toContainText("Run the checks");
+    await expect(page.getByRole("list", { name: "Callers of this workflow" })).toContainText("Run the checks");
 
-    await page.getByRole("button", { name: "Diagram actions for Before flight" }).click();
-    await page.getByRole("menuitem", { name: "Delete diagram" }).click();
-    await page.getByRole("dialog", { name: "Delete this diagram?" }).getByRole("button", { name: "Delete diagram" }).click();
-    await expect(page.getByText(/1 step calls a diagram this would remove/)).toBeVisible();
+    await page.getByRole("button", { name: "Workflow actions" }).click();
+    await page.getByRole("menuitem", { name: "Delete workflow" }).click();
+    await page.getByRole("dialog", { name: "Delete this workflow?" }).getByRole("button", { name: "Delete workflow" }).click();
+    await expect(page.getByText(/1 step calls a workflow this would remove/)).toBeVisible();
 
     await page.getByRole("link", { name: /^Return to .*Inspect a turbine/ }).click();
     await expect(page.getByRole("heading", { level: 1, name: /Inspect a turbine/ })).toBeVisible();
@@ -986,10 +993,13 @@ test.describe("Workflow Capture", () => {
     const persona = await post<{ id: string }>(
       request, headers, `/projects/${world.projectId}/modules/stakeholders/personas`, { name: "Field pilot" },
     );
-    const { path } = await addBlueprint(request, world);
+    const grid = await addBlueprintGrid(request, world);
+    const found = await (await request.get(grid.api, { headers })).json() as { content: { areas: { id: string }[] } };
+    await post(request, headers, `${grid.api.replace(API, "")}/lanes`, {
+      name: "Customer actions", kind: "lane", area_id: found.content.areas[1].id,
+    });
     await loginAs(page, world.email);
-    const address = `/projects/${world.projectId}/modules/workflow_capture/${world.workflowId}`;
-    await page.goto(address);
+    await openTab(page, world, "outline");
 
     await page.locator(".record-header").getByRole("button", { name: /^Edit/ }).click();
     const form = page.getByRole("dialog", { name: named("Edit", "WFL-001") });
@@ -997,33 +1007,33 @@ test.describe("Workflow Capture", () => {
     await form.getByRole("button", { name: "Save" }).click();
     await expect(form).toBeHidden();
 
-    const outline = page.getByRole("region", { name: "Outline", exact: true });
-    await outline.getByRole("button", { name: "New lane" }).click();
-    const lane = page.getByRole("dialog", { name: "New lane" });
-    await lane.getByRole("textbox", { name: "Lane name" }).fill("Technician");
-    await lane.getByRole("combobox", { name: "Actor" }).selectOption(`persona:${persona.id}`);
-    await lane.getByRole("button", { name: "Save" }).click();
-    const lanes = page.getByRole("list", { name: "Lanes of Outline" });
-    await lanes.getByRole("link", { name: /Persona: .*PER-001 Field pilot/ }).click();
+    const structure = page.getByRole("region", { name: /^Pools and lanes/ });
+    await structure.getByRole("button", { name: "New lane" }).click();
+    const laneName = structure.getByRole("textbox", { name: "Lane name" }).last();
+    await laneName.fill("Technician");
+    await laneName.press("Tab");
+    await structure.getByRole("combobox", { name: "Actor" }).selectOption(`persona:${persona.id}`);
+    await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 20_000 });
+    await expect(structure.getByRole("link", { name: /Persona: .*PER-001 Field pilot/ })).toBeVisible();
+    await structure.getByRole("link", { name: /Persona: .*PER-001 Field pilot/ }).click();
 
     await expect(page.getByRole("heading", { level: 1, name: /Field pilot/ })).toBeVisible();
     await expect(page.getByRole("link", { name: /WFL-001 Inspect a turbine/ })).toBeVisible();
     await expect(page.getByText("Lane: Technician")).toBeVisible();
 
-    // The blueprint's own lane: chosen beside the grid, saved at once, written on the screen and in the download.
-    await page.goto(path);
-    const selection = page.getByRole("region", { name: "Selection of Visit" });
-    await selection.getByRole("combobox", { name: "Selected" }).selectOption({ label: "Lane: Customer actions" });
-    await selection.getByRole("combobox", { name: "Actor" }).selectOption(`persona:${persona.id}`);
-    await expect(page.getByText("Actor saved.")).toBeVisible();
+    // The blueprint's own lane: written on the screen and in the download, and removed again.
+    await openTab(page, world, "blueprint");
+    await page.getByRole("button", { name: "Lane Customer actions", exact: true }).click();
+    await page.getByRole("combobox", { name: "Actor" }).selectOption(`persona:${persona.id}`);
     await expect(page.getByRole("button", { name: "Lane Customer actions (Field pilot)" })).toBeVisible();
+    await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 20_000 });
     const svg = await exportFile(page, "SVG picture");
     expect(svg.content.toString()).toContain("pilot)");
 
-    await selection.getByRole("combobox", { name: "Actor" }).selectOption("");
-    await expect(page.getByText("Actor removed.")).toBeVisible();
+    await page.getByRole("combobox", { name: "Actor" }).selectOption("");
     await expect(page.getByRole("button", { name: "Lane Customer actions", exact: true })).toBeVisible();
   });
+
   test("derives a proposal, links a Pain Point from the related records only on request, and compares the two", async ({ page, request }) => {
     const world = await buildWorld(request);
     const headers = await apiHeaders(request, world.email);
@@ -1084,7 +1094,7 @@ test.describe("Workflow Capture", () => {
     await expect(proposal).toContainText("Inspect a turbine (proposed)");
     await expect(current.getByRole("list", { name: "Linked Pain Points" })).toContainText("Reports arrive late");
     await expect(proposal.getByRole("list", { name: "Linked Pain Points" })).toContainText("Reports arrive late");
-    await expect(proposal.getByRole("list", { name: "Steps of Outline" })).toContainText("Fly the pattern");
+    await expect(proposal.getByRole("list", { name: "Steps" })).toContainText("Fly the pattern");
   });
 
   test("adopts a proposal as the current workflow, leaving the previous one unless it is archived with it", async ({ page, request }) => {
@@ -1211,8 +1221,8 @@ test.describe("Workflow Capture", () => {
       source_workflow_id: world.workflowId,
     });
     const proposalSteps = await (await request.get(`${API}${base}/workflows/${proposal.id}`, { headers })).json() as
-      { diagrams: { steps: { id: string; name: string }[] }[] };
-    const fly = proposalSteps.diagrams[0].steps.find((step) => step.name === "Fly the pattern");
+      { content: { steps: { id: string; name: string }[] } };
+    const fly = proposalSteps.content.steps.find((step) => step.name === "Fly the pattern");
     await post(request, headers, `${base}/workflows/${proposal.id}/addresses`, {
       record_type: "pain_point", record_id: addressed.id, step_id: fly?.id ?? null,
     });

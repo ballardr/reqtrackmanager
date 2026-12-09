@@ -1,77 +1,97 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
-import { ApiError } from "../../api/client";
 import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { expectStressStable, STRESS_TEXT } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
-import { CallLink, StepCallField, UsedBySection } from "./CallParts";
+import { callChoiceOf } from "./callChoice";
+import { CallLink, CallSelect, UsedBySection } from "./CallParts";
+import type { CallRef } from "./types";
 import {
-  buildCall, buildStep, CALL_TARGETS, fakeWorkflowApi, LOCKED_CALL, PROJECT_ID, USED_BY, WORKFLOW_ID,
+  buildCall, CALL_TARGETS, fakeWorkflowApi, LOCKED_CALL, PROJECT_ID, USED_BY, WORKFLOW_ID,
 } from "./workflowFixtures";
 
 const SCOPE = { kind: "project" as const, projectId: PROJECT_ID };
-const STEP = buildStep({ step_type: "call_activity" });
 
-/** A step's call beside a diagram editor, where choosing a diagram saves it. */
-const meta: Meta<typeof StepCallField> = {
+/** Holds the choice the way a form does, so the select shows what was chosen. */
+function Host({ call, onChange, client = fakeWorkflowApi(), disabled }: {
+  call: CallRef | null;
+  onChange: (value: string) => void;
+  client?: ReturnType<typeof fakeWorkflowApi>;
+  disabled?: boolean;
+}) {
+  const [value, setValue] = useState(callChoiceOf(call));
+  return (
+    <CallSelect
+      client={client} scope={SCOPE} workflowId={WORKFLOW_ID} current={call} value={value} disabled={disabled}
+      onChange={(chosen) => { setValue(chosen); onChange(chosen); }}
+    />
+  );
+}
+
+/** The field that chooses the workflow a step calls, the link to it and the list of its callers. */
+const meta: Meta<typeof Host> = {
   title: "Modules/WorkflowCapture/CallParts",
-  component: StepCallField,
+  component: Host,
   decorators: [withStatefulAuth(buildUser()), withRouter("/"), withToast()],
-  args: {
-    client: fakeWorkflowApi(), scope: SCOPE, workflowId: WORKFLOW_ID, step: STEP, editable: true, pending: false, onSaved: fn(),
-  },
+  args: { call: null, onChange: fn() },
   parameters: { a11y: { test: "error" } },
 };
 export default meta;
 
-type Story = StoryObj<typeof StepCallField>;
+type Story = StoryObj<typeof Host>;
 
-export const ChoosingADiagramSavesIt: Story = {
+export const ChoosingAWorkflow: Story = {
   play: async ({ args, canvasElement }) => {
     const calls = within(canvasElement).getByRole("combobox", { name: "Calls" });
     await waitFor(() => expect(calls).toBeEnabled());
-    await userEvent.selectOptions(calls, "diagram-called");
-    await waitFor(() => expect(args.client.updateStep).toHaveBeenCalledWith(
-      SCOPE, "step-1", 1, { called_diagram_id: "diagram-called" },
-    ));
-    await expect(args.onSaved).toHaveBeenCalled();
+    await userEvent.selectOptions(calls, "workflow-2");
+    await expect(args.onChange).toHaveBeenCalledWith("workflow-2");
   },
 };
 
-export const ARefusalIsReported: Story = {
-  args: {
-    client: fakeWorkflowApi({
-      updateStep: fn(async () => {
-        throw new ApiError(400, "That call would make the diagram call itself.");
-      }),
-    }),
-  },
+export const ChoosingNoWorkflow: Story = {
+  args: { call: buildCall() },
   play: async ({ args, canvasElement }) => {
     const calls = within(canvasElement).getByRole("combobox", { name: "Calls" });
     await waitFor(() => expect(calls).toBeEnabled());
-    await userEvent.selectOptions(calls, "diagram-called");
-    await expect(await within(document.body).findByText("That call would make the diagram call itself.")).toBeInTheDocument();
-    await expect(args.onSaved).not.toHaveBeenCalled();
-  },
-};
-
-export const WaitsForUnsavedChanges: Story = {
-  args: { pending: true, step: buildStep({ step_type: "call_activity", call: buildCall() }) },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.queryByRole("combobox")).not.toBeInTheDocument();
-    await expect(canvas.getByRole("link", { name: /Check the aircraft/ })).toBeInTheDocument();
-    await expect(canvas.getByText("Save the diagram to change what this step calls.")).toBeInTheDocument();
+    await userEvent.selectOptions(calls, "");
+    await expect(args.onChange).toHaveBeenCalledWith("");
   },
 };
 
 export const ACallThatCannotBeOpened: Story = {
-  args: { editable: false, step: buildStep({ step_type: "call_activity", call: LOCKED_CALL }) },
+  args: { call: LOCKED_CALL, disabled: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("A diagram that is not available to you")).toBeInTheDocument();
-    await expect(canvas.queryByRole("link")).not.toBeInTheDocument();
+    await expect(canvas.getByRole("combobox", { name: "Calls" })).toBeDisabled();
+    await expect(canvas.getByRole("option", { name: "A workflow that is not available to you" })).toBeInTheDocument();
+  },
+};
+
+export const TargetsThatCannotBeLoaded: Story = {
+  args: { client: fakeWorkflowApi({ callTargets: fn(async () => { throw new Error("offline"); }) }) },
+  play: async ({ canvasElement }) => {
+    await expect(await within(canvasElement).findByText(/offline|could not be loaded/)).toBeInTheDocument();
+  },
+};
+
+export const LinksNameTheWorkflow: Story = {
+  render: () => (
+    <div className="stack">
+      <CallLink call={buildCall()} scope={SCOPE} from={WORKFLOW_ID} />
+      <CallLink call={LOCKED_CALL} scope={SCOPE} from={WORKFLOW_ID} />
+      <UsedBySection scope={SCOPE} usedBy={USED_BY} />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("link", { name: /WFL-002 Check the aircraft$/ })).toHaveAttribute(
+      "href", expect.stringContaining(`?from=${WORKFLOW_ID}`),
+    );
+    await expect(canvas.getByText("A workflow that is not available to you")).toBeInTheDocument();
+    await expect(canvas.getByText(/1 step in workflows you cannot open calls this workflow/)).toBeInTheDocument();
   },
 };
 
@@ -84,16 +104,13 @@ export const LongText: Story = {
         const name = long ? STRESS_TEXT.word : "Main";
         return (
           <div className="stack">
-            <StepCallField
-              {...args}
-              client={fakeWorkflowApi({
-                callTargets: async () => [{ ...CALL_TARGETS[0], title, diagrams: [{ ...CALL_TARGETS[0].diagrams[0], name }] }],
-              })}
-              step={buildStep({ step_type: "call_activity", call: buildCall({ title, diagram_name: name }) })}
+            <Host
+              {...args} call={buildCall({ title })}
+              client={fakeWorkflowApi({ callTargets: async () => [{ ...CALL_TARGETS[0], title }] })}
             />
-            <CallLink call={buildCall({ title, diagram_name: name })} scope={SCOPE} from={WORKFLOW_ID} />
+            <CallLink call={buildCall({ title })} scope={SCOPE} from={WORKFLOW_ID} />
             <UsedBySection
-              scope={SCOPE} diagramName={long ? "Long" : "Short"}
+              scope={SCOPE} context={long ? "of the long one" : "of the short one"}
               usedBy={{ hidden: 2, callers: [{ ...USED_BY.callers[0], title, step_name: name }] }}
             />
           </div>

@@ -1,7 +1,7 @@
 /**
- * Module: modules/workflow_capture/useDiagramSaving
+ * Module: modules/workflow_capture/useContentSaving
  *
- * How a diagram editor's changes are stored: by Save, or automatically once editing pauses.
+ * How the changes made in a workflow's BPMN and Blueprint views are stored: by Save, or automatically once editing pauses.
  *
  * Responsibilities:
  * - Run a save and act on what comes back: say it was saved, ask what happens to steps with links or comments, offer a
@@ -11,7 +11,7 @@
  * Design decisions:
  * - An automatic save reports through the status line, not a message each time.
  * - Content the server refused is not sent again until it changes, and nothing is sent automatically while a question
- *   is waiting for an answer or the stored diagram is newer.
+ *   is waiting for an answer or the stored content is newer.
  *
  * Dependencies: `hooks/useEditorAutoSave`.
  */
@@ -19,14 +19,14 @@ import { useEffect, useState } from "react";
 
 import { useToast } from "../../context/ToastContext";
 import { useEditorAutoSave } from "../../hooks/useEditorAutoSave";
-import type { DiagramEditor } from "./diagramEditor";
+import type { ContentEditor } from "./contentEditor";
 
-export interface DiagramSaving {
+export interface ContentSaving {
   autosave: boolean;
   setAutosave: (next: boolean) => void;
   status: string;
   problem: boolean;
-  /** The stored diagram is newer than the one being edited. */
+  /** The stored content is newer than the one being edited. */
   conflict: boolean;
   /** The codes of the steps the person is asked about; `null` when there is no question. */
   choosing: string[] | null;
@@ -38,7 +38,7 @@ export interface DiagramSaving {
 
 const time = (at: Date) => at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
-export function useDiagramSaving<M>(editor: DiagramEditor<M>, delayMs?: number): DiagramSaving {
+export function useContentSaving<M>(editor: ContentEditor<M>, delayMs?: number): ContentSaving {
   const { showToast } = useToast();
   const { signature, dirty, saving, draftKey } = editor;
   const [newer, setNewer] = useState(false);
@@ -58,7 +58,7 @@ export function useDiagramSaving<M>(editor: DiagramEditor<M>, delayMs?: number):
     if (outcome.kind === "saved") {
       setUnanswered(false);
       setSavedAt(new Date());
-      if (!automatic) showToast("Diagram saved.");
+      if (!automatic) showToast("Changes saved.");
       return true;
     }
     if (outcome.kind === "choose") {
@@ -91,7 +91,7 @@ export function useDiagramSaving<M>(editor: DiagramEditor<M>, delayMs?: number):
   let status = savedAt ? `Saved ${time(savedAt)}` : "No unsaved changes";
   let problem = false;
   if (conflict) {
-    status = "Not saved: the diagram was changed by someone else";
+    status = "Not saved: the workflow was changed by someone else";
     problem = true;
   } else if (dirty && unanswered) {
     status = "Not saved: removed steps have links or comments";

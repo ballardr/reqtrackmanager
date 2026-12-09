@@ -1,17 +1,22 @@
 import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { ApiError } from "../../api/client";
 import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { requiredCaptions } from "../../testing/requiredMarkers";
 import { STRESS_TEXT } from "../../testing/stressFixtures";
+import type { ViewKind } from "./types";
 import { WorkflowDetailPage } from "./WorkflowDetailPage";
 import {
-  buildDetail, buildDiagram, buildPublishPreview, buildVersion, fakeWorkflowApi, mockSharedReads, ORG_ID, PROJECT_ID,
+  buildContent, buildDetail, buildPublishPreview, buildVersion, fakeWorkflowApi, mockSharedReads, ORG_ID, PROJECT_ID,
   USED_BY, WORKFLOW_ID,
 } from "./workflowFixtures";
+
+/** The names of the tabs that choose a view of the steps (the page has other tabs, for links and activity). */
+const views = (canvas: { getAllByRole: (role: string) => HTMLElement[] }) => canvas.getAllByRole("tab")
+  .map((tab) => tab.textContent ?? "").filter((name) => ["Outline", "BPMN", "Service blueprint"].includes(name));
 
 /** A routed page: the route's parameters choose the project's or the organisation's workflow. */
 const PROJECT_ROUTE = withRouter(
@@ -23,6 +28,15 @@ const PROJECT_ROUTE_WITH_LIST: Decorator = (Story) => (
     <Routes>
       <Route path="/projects/:projectId/modules/workflow_capture/:workflowId" element={<Story />} />
       <Route path="/projects/:projectId/modules/workflow_capture" element={<p>The list of workflows.</p>} />
+    </Routes>
+  </MemoryRouter>
+);
+/** The project route with a link to another workflow, which the page shows in place of the first. */
+const PROJECT_ROUTE_WITH_NEIGHBOUR: Decorator = (Story) => (
+  <MemoryRouter initialEntries={[`/projects/${PROJECT_ID}/modules/workflow_capture/${WORKFLOW_ID}`]}>
+    <Link to={`/projects/${PROJECT_ID}/modules/workflow_capture/workflow-2`}>Open the other workflow</Link>
+    <Routes>
+      <Route path="/projects/:projectId/modules/workflow_capture/:workflowId" element={<Story />} />
     </Routes>
   </MemoryRouter>
 );
@@ -62,9 +76,9 @@ export const ProjectWorkflow: Story = {
     await expect(canvas.queryByText("In review")).not.toBeInTheDocument();
     await expect(await canvas.findByText(/No versions are kept yet/)).toBeInTheDocument();
     await expect(canvas.getByText("Current")).toBeVisible();
-    await expect(canvas.getByText("2 steps in 1 diagram.")).toBeInTheDocument();
+    await expect(views(canvas)).toEqual(["Outline", "BPMN", "Service blueprint"]);
     await expect(canvas.getByText("A workflow that is not available to you")).toBeInTheDocument();
-    await expect(canvas.getByRole("table", { name: "Steps of Outline" })).toBeInTheDocument();
+    await expect(canvas.getByRole("table", { name: "Steps" })).toBeInTheDocument();
     await expect(canvas.getByTitle("Attach a file")).toBeInTheDocument();
   },
 };
@@ -242,19 +256,111 @@ export const DeletingADraftWithLinkedSteps: Story = {
   },
 };
 
-/** A workflow with no diagram offers to start its written outline. */
-export const StartingTheOutline: Story = {
+/** A view the workflow hides has no tab; the others stay, and an address names the one shown. */
+export const HiddenViewsHaveNoTab: Story = {
   decorators: [PROJECT_ROUTE],
   beforeEach: mockSharedReads,
   args: {
     client: fakeWorkflowApi({
-      get: async () => buildDetail({ diagrams: [], diagram_count: 0, step_count: 0 }),
-      addDiagram: fn(async () => buildDiagram()),
+      get: async () => buildDetail({ hidden_views: ["blueprint"], content: buildContent({ hidden_views: ["blueprint"] }) }),
     }),
   },
-  play: async ({ args, canvasElement }) => {
-    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Start the outline" }));
-    await waitFor(() => expect(args.client?.addDiagram).toHaveBeenCalledWith(expect.anything(), WORKFLOW_ID, "Outline"));
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("heading", { level: 1, name: /Inspect a wind turbine/ });
+    await expect(views(canvas)).toEqual(["Outline", "BPMN"]);
+    await userEvent.click(canvas.getByRole("tab", { name: "BPMN" }));
+    await expect(await canvas.findByRole("tabpanel", { name: "BPMN" })).toBeInTheDocument();
+    await expect(canvas.queryByRole("table", { name: "Steps" })).not.toBeInTheDocument();
+  },
+};
+
+/** Clearing a view's box in the workflow settings removes its tab at once, without a save, and a view can be shown again. */
+export const ChoosingViewsTakesEffectAtOnce: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: mockSharedReads,
+  args: {
+    client: (() => {
+      let stored: ViewKind[] = [];
+      return fakeWorkflowApi({
+        capabilities: async () => ({
+          manage_workflows: true, manage_steps: true, approve_workflows: false, approval_required: false, publish_workflows: false,
+        }),
+        get: async () => buildDetail({ hidden_views: stored, content: buildContent({ hidden_views: stored }) }),
+        setViews: async (_scope, _workflow, hidden) => {
+          stored = hidden;
+          return buildDetail({ hidden_views: hidden, content: buildContent({ hidden_views: hidden }) });
+        },
+      });
+    })(),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("heading", { level: 1, name: /Inspect a wind turbine/ });
+    await expect(views(canvas)).toEqual(["Outline", "BPMN", "Service blueprint"]);
+    await userEvent.click(await canvas.findByRole("checkbox", { name: "Show the BPMN view" }));
+    await waitFor(() => expect(views(canvas)).toEqual(["Outline", "Service blueprint"]));
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Show the BPMN view" }));
+    await waitFor(() => expect(views(canvas)).toEqual(["Outline", "BPMN", "Service blueprint"]));
+  },
+};
+
+/** Moving to another workflow shows that workflow with a fresh editor: the first one's edits and save status do not carry over. */
+export const MovingToAnotherWorkflowStartsClean: Story = {
+  decorators: [PROJECT_ROUTE_WITH_NEIGHBOUR],
+  beforeEach: mockSharedReads,
+  args: {
+    autoSaveDelayMs: 600_000,
+    client: fakeWorkflowApi({
+      capabilities: async () => ({
+        manage_workflows: true, manage_steps: true, approve_workflows: false, approval_required: false, publish_workflows: false,
+      }),
+      get: async (_scope, id) => (id === "workflow-2"
+        ? buildDetail({ id, unique_code: "WFL-002", title: "Check the aircraft", content: buildContent({ workflow_id: id }) })
+        : buildDetail()),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("heading", { level: 1, name: /Inspect a wind turbine/ });
+    await userEvent.click(await canvas.findByRole("button", { name: "New step" }));
+    const dialog = await within(document.body).findByRole("dialog", { name: "New step" });
+    await userEvent.type(within(dialog).getByRole("textbox", { name: /^Name/ }), "Land the drone{Tab}");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    const status = await canvas.findByRole("status", { name: "Save status" });
+    await waitFor(() => expect(status).toHaveTextContent("Saving…"));
+
+    await userEvent.click(canvas.getByRole("link", { name: "Open the other workflow" }));
+    await canvas.findByRole("heading", { level: 1, name: /Check the aircraft/ });
+    await expect(canvas.getByRole("status", { name: "Save status" })).toHaveTextContent("No unsaved changes");
+  },
+};
+
+/** One edited content serves every tab: a step added in the outline is stored by the page's one Save. */
+export const OneSaveStoresTheEditsOfEveryTab: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: mockSharedReads,
+  args: {
+    client: fakeWorkflowApi({
+      capabilities: async () => ({
+        manage_workflows: true, manage_steps: true, approve_workflows: false, approval_required: false, publish_workflows: false,
+      }),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const save = await canvas.findByRole("button", { name: "Save" });
+    await expect(save).toBeDisabled();
+    await userEvent.click(await canvas.findByRole("button", { name: "New step" }));
+    const form = within(await within(document.body).findByRole("dialog", { name: "New step" }));
+    await userEvent.type(form.getByRole("textbox", { name: /^Name/ }), "Land");
+    await userEvent.tab();
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(save).toBeEnabled());
+    await userEvent.click(canvas.getByRole("tab", { name: "BPMN" }));
+    await expect(canvas.getByRole("button", { name: "Save" })).toBeEnabled();
+    await userEvent.click(canvas.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Save" })).toBeDisabled());
   },
 };
 
@@ -287,45 +393,17 @@ export const ActiveWorkflowSaysAChangeStartsARevision: Story = {
   },
 };
 
-/** A BPMN file is imported from the steps' actions menu, and a BPMN diagram's files from its own. */
-export const ImportsAndExportsDiagrams: Story = {
-  decorators: [PROJECT_ROUTE],
-  beforeEach: () => {
-    mockSharedReads();
-    // The file is asked for, not saved to the machine running the test.
-    spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
-  },
-  args: {
-    client: fakeWorkflowApi({
-      get: async () => buildDetail({ diagrams: [buildDiagram({ id: "diagram-bpmn", name: "Process", kind: "bpmn", lanes: [] })] }),
-    }),
-  },
-  play: async ({ args, canvasElement }) => {
-    const canvas = within(canvasElement);
-    const body = within(document.body);
-    await userEvent.click(await canvas.findByRole("button", { name: "Diagram actions for Process" }));
-    await expect(body.getByRole("menuitem", { name: "Export" })).toHaveAttribute("aria-expanded", "true");
-    await userEvent.click(await body.findByRole("menuitem", { name: "BPMN file" }));
-    await waitFor(() => expect(args.client?.diagramFile).toHaveBeenCalledWith(
-      expect.anything(), WORKFLOW_ID, "diagram-bpmn", "bpmn", undefined,
-    ));
-    await userEvent.click(canvas.getByRole("button", { name: "List actions" }));
-    await userEvent.click(body.getByRole("menuitem", { name: "Import BPMN file" }));
-    await expect(await body.findByRole("dialog", { name: "Import BPMN file" })).toBeInTheDocument();
-  },
-};
-
 /** One error and one warning, each about a step. */
 const REFUSED = {
   error_count: 1,
   warning_count: 1,
   problems: [
     {
-      severity: "error" as const, code: "no_failure_path", diagram_id: "diagram-1", step_id: "step-2", step_code: "STP-002",
+      severity: "error" as const, code: "no_failure_path", step_id: "step-2", step_code: "STP-002",
       message: '"Fly the pattern" has no failure path, and the workflow has no default failure mode.',
     },
     {
-      severity: "warning" as const, code: "unlabelled_branch", diagram_id: "diagram-1", step_id: null, step_code: null,
+      severity: "warning" as const, code: "unlabelled_branch", step_id: null, step_code: null,
       message: '"Weather suitable?" has outgoing connections with no label.',
     },
   ],
@@ -346,7 +424,7 @@ export const CheckingTheWorkflow: Story = {
     await expect(canvas.queryByText("No longer valid")).not.toBeInTheDocument();
     await userEvent.click(found.getByRole("button", { name: /Open .*STP-002/ }));
     const panel = await within(document.body).findByRole("dialog");
-    await expect(panel).toHaveTextContent("Fly the pattern");
+    await expect(panel).toHaveTextContent("Step STP-002");
     // Closed so that the page, not the page behind a modal panel, is what the accessibility check reads.
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(panel).not.toBeInTheDocument());
@@ -398,10 +476,10 @@ export const DefaultFailureMode: Story = {
   args: {
     client: fakeWorkflowApi({
       get: async () => {
-        const diagram = buildDiagram();
-        diagram.steps[1] = { ...diagram.steps[1], name: `${STRESS_TEXT.name} ${STRESS_TEXT.word}` };
+        const content = buildContent();
+        content.steps[1] = { ...content.steps[1], name: `${STRESS_TEXT.name} ${STRESS_TEXT.word}` };
         return buildDetail({
-          diagrams: [diagram], default_failure_description: "Stop and **report** to the site lead.",
+          content, default_failure_description: "Stop and **report** to the site lead.",
           default_failure_step_id: "step-2",
         });
       },
@@ -409,7 +487,7 @@ export const DefaultFailureMode: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByText("Default failure mode")).toBeInTheDocument();
+    await expect((await canvas.findAllByText("Default failure mode"))[0]).toBeInTheDocument();
     await expect(canvas.getByText("report")).toBeInTheDocument();
     await expect(canvas.getByText("Failure handled by")).toBeInTheDocument();
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
@@ -424,11 +502,11 @@ export const DefaultFailureMode: Story = {
 /** Opened from a caller, the page leads back to it; an address naming anything else offers no way back. */
 export const OpenedFromACaller: Story = {
   decorators: [withRouter(
-    `/projects/${PROJECT_ID}/modules/workflow_capture/${WORKFLOW_ID}?diagram=diagram-1&from=workflow-2`,
+    `/projects/${PROJECT_ID}/modules/workflow_capture/${WORKFLOW_ID}?tab=outline&from=workflow-2`,
     "/projects/:projectId/modules/workflow_capture/:workflowId",
   )],
   beforeEach: mockSharedReads,
-  args: { client: fakeWorkflowApi({ get: async () => buildDetail({ diagrams: [buildDiagram({ used_by: USED_BY })] }) }) },
+  args: { client: fakeWorkflowApi({ get: async () => buildDetail({ content: buildContent({ used_by: USED_BY }) }) }) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole("link", { name: /Return to .*Check the aircraft/ })).toHaveAttribute(

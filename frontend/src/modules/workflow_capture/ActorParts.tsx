@@ -1,8 +1,7 @@
 /**
  * Module: modules/workflow_capture/ActorParts
  *
- * How a lane's actor is shown and chosen: the link to the record, the field that chooses it, and the same field saving
- * at once beside a diagram editor.
+ * How a lane's actor is shown and chosen: the link to the record and the field that chooses it.
  *
  * Design decisions:
  * - An actor the viewer cannot open is named only as unavailable; nothing about it is known here.
@@ -17,13 +16,12 @@ import { Link } from "react-router-dom";
 import { CellText } from "../../components/CellText";
 import { InlineMessage } from "../../components/InlineMessage";
 import { LabeledSelect } from "../../components/LabeledSelect";
-import { RecordFieldGroup } from "../../components/RecordDetailParts";
-import { toErrorMessage, useToast } from "../../context/ToastContext";
+import { toErrorMessage } from "../../context/ToastContext";
 import { getArtefactPath, getSearchHitPath } from "../artefactPaths";
-import { ACTOR_UNAVAILABLE_TEXT, KEEP_ACTOR, actorChange, actorChoiceOf } from "./actorChoice";
+import { ACTOR_UNAVAILABLE_TEXT, KEEP_ACTOR, actorChoiceOf } from "./actorChoice";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import { WORKFLOW_HELP } from "./help";
-import type { Lane, LaneActor } from "./types";
+import type { LaneActor } from "./types";
 import { useOwnedCodes, type OwnedCode } from "./useWorkflowCode";
 
 const owned = (actor: LaneActor): OwnedCode => ({ unique_code: actor.code, organization_id: actor.organization_id });
@@ -50,7 +48,7 @@ export function ActorLink({ actor, scope }: { actor: LaneActor; scope: WorkflowS
  *
  * @param current The actor the lane has now.
  * @param value The choice (`actorChoiceOf`).
- * @param onChange Takes the new choice.
+ * @param onChange Takes the new choice and the records that can be named.
  */
 export function ActorSelect({
   client, scope, workflowId, current, value, onChange, disabled,
@@ -60,7 +58,7 @@ export function ActorSelect({
   workflowId: string;
   current: LaneActor | null | undefined;
   value: string;
-  onChange: (value: string) => void;
+  onChange: (value: string, records: readonly LaneActor[]) => void;
   disabled?: boolean;
 }) {
   const [records, setRecords] = useState<LaneActor[] | null>(null);
@@ -93,69 +91,10 @@ export function ActorSelect({
   return (
     <>
       <LabeledSelect
-        label="Actor" help={WORKFLOW_HELP.laneActor} placeholder="No actor" value={value} onChange={onChange}
+        label="Actor" help={WORKFLOW_HELP.laneActor} placeholder="No actor" value={value} onChange={(chosen) => onChange(chosen, records ?? [])}
         options={options} disabled={disabled || records === null}
       />
       {error && <InlineMessage>{error}</InlineMessage>}
     </>
-  );
-}
-
-/**
- * A lane's actor beside a diagram editor, where it is saved as soon as it is chosen.
- *
- * @param diagramId The diagram the lane is in.
- * @param lane The stored lane.
- * @param editable Whether the viewer may change it.
- * @param pending The editor holds unsaved changes, so the actor cannot be changed yet.
- * @param onSaved Takes the lane as it was stored.
- */
-export function LaneActorField({
-  client, scope, workflowId, diagramId, lane, editable, pending, onSaved,
-}: {
-  client: WorkflowApi;
-  scope: WorkflowScope;
-  workflowId: string;
-  diagramId: string;
-  lane: Lane;
-  editable: boolean;
-  pending: boolean;
-  onSaved: (lane: Lane) => void;
-}) {
-  const { showToast } = useToast();
-  const [saving, setSaving] = useState(false);
-  const initial = actorChoiceOf(lane.actor);
-
-  async function choose(chosen: string) {
-    const actor = actorChange(initial, chosen);
-    if (actor === undefined) return;
-    setSaving(true);
-    try {
-      onSaved(await client.setLaneActor(scope, workflowId, diagramId, lane.id, actor));
-      showToast(actor ? "Actor saved." : "Actor removed.");
-    } catch (err) {
-      showToast(toErrorMessage(err, "The actor could not be saved."), "error");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  const link = lane.actor && <ActorLink actor={lane.actor} scope={scope} />;
-  if (editable && !pending) {
-    return (
-      <div className="stack" style={{ gap: "var(--space-1)" }}>
-        <ActorSelect
-          client={client} scope={scope} workflowId={workflowId} current={lane.actor} value={initial}
-          onChange={(chosen) => void choose(chosen)} disabled={saving}
-        />
-        {link}
-      </div>
-    );
-  }
-  return (
-    <RecordFieldGroup label="Actor" help={WORKFLOW_HELP.laneActor}>
-      {link || <span className="text-muted">No actor</span>}
-      {editable && <p className="text-muted" style={{ margin: 0 }}>Save the diagram to change the actor.</p>}
-    </RecordFieldGroup>
   );
 }

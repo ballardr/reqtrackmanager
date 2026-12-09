@@ -548,38 +548,39 @@ A lane's actor is a record of another module, reached through the registry. Nami
 
 Read left to right: the owner holds workflows, and a workflow holds its files, its steps and what the steps refer to. The dotted edge is the core link system. The only core extensions the module needed are generic: `ModuleOrgBundleHooks.import_records` (organisation records that carry files) and attachment kits without module comment tables.
 
-The steps are shown as an outline, a BPMN view and a service blueprint. The server draws the BPMN and Blueprint views from the same content with a layered layout (`layout_bpmn.py`, `blueprint_layout.py`; the cases are shared with the browser), serves them as SVG downloads and in report pictures, and writes the BPMN view as a BPMN 2.0 file. It reads a BPMN file only as untrusted input (`lxml`, no DTD or entities, size and element limits), previews what would be dropped, and makes a new draft workflow through the same restore path as a version or bundle.
+The workflow page has one tab per view (Summary, Outline, BPMN, Service blueprint), and a workflow can hide the views it does not use (at least one stays). Every view edits the same local copy of the workflow's content, so one Save, one Undo history and one Auto-save cover all of them. Save sends the difference to the step, lane, area, stage and connection endpoints, each with its row version.
 
 ```mermaid
 flowchart LR
-    Editor["BPMN editor\nGraphCanvas and bpmn-moddle"] -- "save: document and row version" --> API["Drawing endpoint"]
-    Outline["Outline, step and import writes"] --> Rows["Steps and connections"]
-    API --> Doc["Diagram document"]
-    API --> Rows
-    Rows -- "write-through" --> Doc
+    Outline["Outline"] --> Local["Local content\nwith Undo history"]
+    BPMN["BPMN view"] --> Local
+    Blueprint["Service blueprint"] --> Local
+    Settings["Workflow settings"] --> Local
+    Local -- "Save: differences only" --> API["Step, lane, area, stage,\nconnection endpoints"]
+    API --> Rows["Steps and connections"]
+    Rows -- "reload" --> Local
 ```
 
-Read left to right: the editor sends the whole document, which sets both the document and the rows; a change made to the rows elsewhere is written into the document. A step keeps its code and links while its element id matches, and one with links or comments is never removed without the person's choice. Shared cases (`bpmnCases.json`) hold the browser and server readers together.
+Read left to right: each view changes the local content through the same pure functions, which re-resolve inherited lanes, stages and pools, so the views never disagree. Only a save writes to the server.
 
-A diagram also arrives from a file or from the written form, and leaves as a file or a picture.
+The BPMN and Blueprint views are drawn in the browser by the shared `GraphCanvas` and a grid, from an automatic layout (`layoutBpmn.ts`, `blueprintLayout.ts`) with saved position overrides on steps. The server draws the same views as SVG for downloads and report pictures (`layout_bpmn.py`, `blueprint_layout.py`), and the shared cases (`bpmnLayoutCases.json`, `blueprintDrawingCases.json`, `outlineCases.json`) hold the two implementations together. The server writes the BPMN view as a BPMN 2.0 file and reads one only as untrusted input (`lxml`, no DTD or entities, size and element limits), previews what would be dropped and makes a new draft workflow through the same restore path as a version or bundle. The browser never reads or writes BPMN XML.
 
 ```mermaid
 flowchart LR
-    File["BPMN 2.0 file"] -- "prepare, then import" --> API["Drawing endpoints"]
-    Written["Written diagram"] -- "lay out, then convert" --> API
-    API --> Doc["Diagram document"]
-    Doc -- "download" --> BPMN["BPMN file"]
-    Doc -- "server drawing" --> SVG["SVG file"]
+    File["BPMN 2.0 file"] -- "preview, then import" --> API["Drawing endpoints"]
+    API --> Rows["Steps and connections"]
+    Rows -- "download" --> BPMN["BPMN file"]
+    Rows -- "server drawing" --> SVG["SVG file"]
     SVG -- "rasterised in the browser" --> PNG["PNG file"]
 ```
 
-Read left to right: both ways in end at the same validation and projection as a save. The server draws the SVG itself, with shapes, routes and label wrapping held to the browser's by `bpmnDrawingCases.json`. Layout runs in the browser and respects pools and lanes. Content the module does not support stays in the document.
+Read left to right: both ways in end at the same validation as a save. The server draws the SVG itself, with shapes, routes and label wrapping held to the browser's by `bpmnDrawingCases.json`. Content the module does not support is reported by the preview.
 
-One flow check (`validation.py`) reads a workflow's content, and the BPMN document for the paths the rows do not hold. It answers the page's check, refuses a submission or activation that has errors, and sets the state an imported workflow arrives in.
+One flow check (`validation.py`) reads a workflow's content. It answers the page's check, refuses a submission or activation that has errors, and sets the state an imported workflow arrives in.
 
 ```mermaid
 flowchart LR
-    Content["Workflow content\nand diagram rule"] --> Check["Flow check"]
+    Content["Workflow content"] --> Check["Flow check"]
     Check --> Page["Check workflow"]
     Check --> Gate["Submit and activate gate"]
     Check --> Import["Bundle import"]
@@ -587,21 +588,9 @@ flowchart LR
 
 Read left to right: the three callers share one set of rules, so a page never shows a different answer from the gate. Editing is never refused.
 
-A service blueprint is a grid of lanes (each in one of five areas) by named stages, with the lines of interaction, visibility and internal interaction between the areas. It stores rows only; the editor saves the whole grid with the diagram's row version, and moving a step changes its lane and stage, never the record.
+A service blueprint is a grid of lanes (each in one of five areas) by named stages, with the lines of interaction, visibility and internal interaction between the areas. A step takes its lane and stage from the step before it, so a step with no place of its own continues the previous one; moving a step on the grid changes its lane and stage. A step is marked with the codes of the linked Pain Points the viewer may see (`GET /workflows/{id}/markers`, which applies the viewer's access) and with its tags, on screen and in the download.
 
-```mermaid
-flowchart LR
-    Grid["Blueprint editor"] -- "save: grid and row version" --> API["Blueprint endpoint"]
-    API --> Rows["Lanes, stages, steps, connections"]
-    Rows --> Layout["One layout rule"]
-    Layout --> Screen["Screen (browser)"]
-    Layout --> SVG["SVG download (server)"]
-    SVG --> PNG["PNG (browser)"]
-```
-
-Read left to right: the browser and the server each implement the layout rule, held together by `blueprintDrawingCases.json`. A step is marked with the codes of the linked Pain Points the viewer may see and with its tags, on screen and in the download.
-
-Both diagram editors save automatically by default, after a pause in editing; each person can turn Auto-save off. Unsaved changes are also kept as a draft in the browser (`utils/editorDrafts`), per person and diagram, with the row version they were made against: a draft behind the stored version is shown but never saved over it, and signing out removes every draft.
+The page saves automatically by default, after a pause in editing; each person can turn Auto-save off. Unsaved changes are also kept as a draft in the browser (`utils/editorDrafts`), per person and workflow, with the row version they were made against: a draft behind the stored version is shown but never saved over it, and signing out removes every draft.
 
 A workflow becomes active directly or, where approval is required, through review. Each move keeps an immutable copy of the whole workflow. Editing an active workflow starts a draft revision while the copy taken at activation is still served. A workflow in review can be edited and stays in review; each edit advances its row version, so an approval of an out-of-date page is refused. An optional review guard (project, inherited by nested projects, with an organisation default and lock) marks such a workflow **Changed since submission** and, where approval separation applies, stops whoever edited it from approving it.
 
@@ -621,7 +610,7 @@ stateDiagram-v2
     InReview: In review
 ```
 
-**Reuse and publishing.** A call activity, or any step of a service blueprint, calls a diagram. The call is content of the step, not of the BPMN document. A project's workflow calls diagrams of its own project tree or of its organisation; an organisation's calls only the organisation's. A call may not form a loop, a called diagram cannot be removed, and a reader who cannot open the called workflow is told nothing about it. Publishing copies a project's workflow into an organisation workflow, which arrives as Draft.
+**Reuse and publishing.** A call activity, or any step of a service blueprint, calls another workflow. The call is content of the step. A project's workflow calls workflows of its own project tree or of its organisation; an organisation's calls only the organisation's. A call may not form a loop, a called workflow cannot be removed, and a reader who cannot open the called workflow is told nothing about it. Publishing copies a project's workflow into an organisation workflow, which arrives as Draft.
 
 ```mermaid
 flowchart LR

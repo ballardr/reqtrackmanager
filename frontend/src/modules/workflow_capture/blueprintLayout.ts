@@ -11,14 +11,16 @@
  *   are tested against `blueprintDrawingCases.json`, so a change is made in both. Its field names are the server's, so
  *   the cases compare directly. Every number is a whole number.
  * - A column has a fixed width and text is wrapped to it, so long text makes a row taller and never a grid wider.
- * - All three lines are always drawn, each above the first lane of its area or of an area below it.
+ * - Rows are the lanes grouped by area, in the order of the workflow's areas; a lane with no area comes after the last
+ *   area. An area with a line above it draws the line (with the area's own words) above its first lane, or above the first
+ *   lane of a later area when it has none; a line no lane follows is drawn at the bottom.
  * - A connection between neighbouring steps of one stage runs straight; one that would cross another step of that stage
  *   runs beside the column instead.
  *
  * Dependencies: `bpmnShapes.wrapLabel`.
  */
 import { wrapLabel } from "./bpmnShapes";
-import type { BlueprintArea, FlowKind } from "./types";
+import type { FlowKind } from "./types";
 
 export const HEADER_WIDTH = 150;
 export const STAGE_HEIGHT = 40;
@@ -37,19 +39,11 @@ const STAGE_CHARS = 27;
 const LANE_CHARS = 21;
 
 const DASH: Partial<Record<FlowKind, string>> = { message: "6 4", association: "2 3", failure: "4 2" };
-const AREAS: readonly BlueprintArea[] = [
-  "physical_evidence", "customer_actions", "frontstage_actions", "backstage_actions", "support_processes",
-];
-const LINES: readonly [BlueprintArea, string][] = [
-  ["frontstage_actions", "Line of interaction"],
-  ["backstage_actions", "Line of visibility"],
-  ["support_processes", "Line of internal interaction"],
-];
-
 export interface LayoutContent {
-  lanes: { id: string; name: string; area: BlueprintArea }[];
+  areas: { id: string; name: string; line_above: boolean; line_label: string }[];
+  lanes: { id: string; name: string; area_id: string | null }[];
   stages: { id: string; name: string }[];
-  steps: { id: string; name: string; lane_id: string | null; stage_id: string | null }[];
+  steps: { id: string; name: string; lane_id: string | null; stage_id: string | null; children?: number }[];
   flows: { id: string; source_step_id: string; target_step_id: string; flow_kind: FlowKind; label: string }[];
 }
 
@@ -132,7 +126,12 @@ function labelPoint(points: readonly [number, number][]): [number, number] {
  * @param markers The words that mark each step, by step id.
  */
 export function layout(content: LayoutContent, markers: Readonly<Record<string, readonly string[]>>): Layout {
-  const laneIds = new Set(content.lanes.map((lane) => lane.id));
+  const areaNumber = new Map(content.areas.map((area, number) => [area.id, number]));
+  // A lane with no area comes after the last area; the sort is stable, so the lanes of one area keep their order.
+  const ordered = [...content.lanes].sort(
+    (a, b) => (areaNumber.get(a.area_id ?? "") ?? areaNumber.size) - (areaNumber.get(b.area_id ?? "") ?? areaNumber.size),
+  );
+  const laneIds = new Set(ordered.map((lane) => lane.id));
   const stageNumber = new Map(content.stages.map((stage, number) => [stage.id, number]));
   const cells = new Map<string, ReturnType<typeof stepBox>[]>();
   const cell = (laneId: string, stageId: string) => JSON.stringify([laneId, stageId]);
@@ -142,8 +141,10 @@ export function layout(content: LayoutContent, markers: Readonly<Record<string, 
       offGrid += 1;
       continue;
     }
+    const words = [...(markers[step.id] ?? [])];
+    if (step.children) words.unshift(`${step.children} child step${step.children === 1 ? "" : "s"}`);
     const key = cell(step.lane_id, step.stage_id);
-    cells.set(key, [...(cells.get(key) ?? []), stepBox(step, (markers[step.id] ?? []).join(", "))]);
+    cells.set(key, [...(cells.get(key) ?? []), stepBox(step, words.join(", "))]);
   }
 
   const stages = content.stages.map((stage, number) => ({
@@ -154,20 +155,22 @@ export function layout(content: LayoutContent, markers: Readonly<Record<string, 
   const lanes: Layout["lanes"] = [];
   const lines: Layout["lines"] = [];
   const boxes: Box[] = [];
-  const waiting = [...LINES];
+  const waiting: [number, string][] = content.areas
+    .map((area, number): [number, string, boolean] => [number, area.line_label, area.line_above])
+    .filter(([, , above]) => above).map(([number, label]) => [number, label]);
   let y = STAGE_HEIGHT;
 
-  /** Draws each line that belongs above a lane of `area`, or every line left when `area` is `null`. */
-  const drawLines = (area: BlueprintArea | null) => {
-    while (waiting.length > 0 && (area === null || AREAS.indexOf(area) >= AREAS.indexOf(waiting[0][0]))) {
-      const [, name] = waiting.shift() as [BlueprintArea, string];
+  /** Draws each line that belongs above a lane of area number `area`, or every line left when `area` is `null`. */
+  const drawLines = (area: number | null) => {
+    while (waiting.length > 0 && (area === null || area >= waiting[0][0])) {
+      const [, name] = waiting.shift() as [number, string];
       lines.push({ name, y: y + half(LINE_BAND) });
       y += LINE_BAND;
     }
   };
 
-  for (const lane of content.lanes) {
-    drawLines(lane.area);
+  for (const lane of ordered) {
+    if (lane.area_id !== null && areaNumber.has(lane.area_id)) drawLines(areaNumber.get(lane.area_id) as number);
     const name = wrapLabel(lane.name, LANE_CHARS, 4);
     let height = Math.max(MIN_LANE_HEIGHT, 2 * PAD + name.length * TEXT_LINE);
     for (const stage of stages) {
@@ -202,5 +205,31 @@ export function layout(content: LayoutContent, markers: Readonly<Record<string, 
       id: box.id, x: box.x, y: box.y, width: box.width, height: box.height, lines: box.lines, marker_lines: box.marker_lines,
     })),
     flows, off_grid: offGrid,
+  };
+}
+
+/** The input of `layout` for a resolved content: the lanes (pools are not rows), areas, stages, top-level steps and their connections. */
+export function blueprintContent(content: import("./types").WorkflowContent, words: ReadonlyMap<string, string> = new Map()): LayoutContent {
+  const top = content.steps.filter((s) => s.parent_step_id === null);
+  const shown = new Set(top.map((s) => s.id));
+  const children = new Map<string, number>();
+  for (const step of content.steps) {
+    if (step.parent_step_id !== null) children.set(step.parent_step_id, (children.get(step.parent_step_id) ?? 0) + 1);
+  }
+  return {
+    areas: content.areas.map((a) => ({ id: a.id, name: a.name, line_above: a.line_above, line_label: a.line_label })),
+    lanes: content.lanes.filter((l) => l.kind === "lane").map((l) => ({ id: l.id, name: words.get(l.id) ?? l.name, area_id: l.area_id })),
+    stages: content.stages.map((s) => ({ id: s.id, name: s.name })),
+    steps: top.map((s) => ({
+      id: s.id, name: s.name, lane_id: s.effective_lane_id, stage_id: s.effective_stage_id, children: children.get(s.id) ?? 0,
+    })),
+    flows: [
+      ...content.flows.filter((f) => shown.has(f.source_step_id) && shown.has(f.target_step_id))
+        .map((f) => ({ id: f.id, source_step_id: f.source_step_id, target_step_id: f.target_step_id, flow_kind: f.flow_kind, label: f.label })),
+      ...content.implied_flows.filter((f) => shown.has(f.source_step_id) && shown.has(f.target_step_id)).map((f) => ({
+        id: `implied-${f.source_step_id}-${f.target_step_id}`, source_step_id: f.source_step_id,
+        target_step_id: f.target_step_id, flow_kind: f.flow_kind, label: "",
+      })),
+    ],
   };
 }

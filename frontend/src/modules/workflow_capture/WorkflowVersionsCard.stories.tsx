@@ -42,7 +42,7 @@ export const ListsAndShowsAVersion: Story = {
     await userEvent.click(within(table).getByRole("button", { name: "Version 1 actions" }));
     await userEvent.click(within(document.body).getByRole("menuitem", { name: "View" }));
     const dialog = within(await within(document.body).findByRole("dialog", { name: "Version 1" }));
-    await expect(dialog.getByRole("table", { name: "Steps of Outline" })).toBeInTheDocument();
+    await expect(dialog.getByRole("table", { name: "Steps" })).toBeInTheDocument();
   },
 };
 

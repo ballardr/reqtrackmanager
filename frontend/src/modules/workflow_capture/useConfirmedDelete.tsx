@@ -1,7 +1,7 @@
 /**
  * Module: modules/workflow_capture/useConfirmedDelete
  *
- * The confirmation of a deletion in a workflow (the workflow, a diagram, a step, a lane or a connection), in the two
+ * The confirmation of a deletion in a workflow (the workflow, a step, a lane or a connection), in the two
  * steps the API has: a deletion the server refuses because steps have links or comments asks again, naming them, before
  * it removes their links.
  *

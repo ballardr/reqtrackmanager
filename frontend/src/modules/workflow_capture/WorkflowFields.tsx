@@ -18,7 +18,7 @@
 import { useEffect, useState } from "react";
 
 import { api } from "../../api/client";
-import { savedPrincipalDisplay, type OrgUser, type Principal, type Project } from "../../api/types";
+import { savedPrincipalDisplay, type OrgUser, type Project } from "../../api/types";
 import { TextAreaField, TextField } from "../../components/FormFields";
 import { FormGrid, FormGridFull } from "../../components/FormGrid";
 import { LabeledSelect } from "../../components/LabeledSelect";
@@ -29,8 +29,8 @@ import { labelOptions } from "../../utils/labelOptions";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import { WORKFLOW_HELP } from "./help";
 import {
-  LANE_LABEL_LABEL, NAME_MAX, PERSPECTIVE_LABEL, TEXT_MAX, type Diagram, type LaneLabel, type Perspective, type Workflow,
-  type WorkflowValues,
+  LANE_LABEL_LABEL, NAME_MAX, PERSPECTIVE_LABEL, TEXT_MAX, type LaneLabel, type Perspective, type Workflow,
+  type WorkflowDetail, type WorkflowValues,
 } from "./types";
 
 interface People {
@@ -94,7 +94,7 @@ export function WorkflowFields({
   scope: WorkflowScope;
   values: WorkflowValues;
   onChange: (values: WorkflowValues) => void;
-  saved?: Workflow & { owner: Principal | null; diagrams: Diagram[] };
+  saved?: WorkflowDetail;
 }) {
   const { organizationId, orgUsers } = usePeople(scope);
   const sources = useSources(client, scope, organizationId, saved?.id);
@@ -116,7 +116,7 @@ export function WorkflowFields({
     });
   }
 
-  const handlers = (saved?.diagrams ?? []).flatMap((diagram) => diagram.steps)
+  const handlers = (saved?.content.steps ?? [])
     .filter((step) => !["start_event", "annotation", "data_object"].includes(step.step_type))
     .map((step) => ({
       value: step.id,

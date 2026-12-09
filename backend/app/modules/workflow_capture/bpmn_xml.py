@@ -22,8 +22,9 @@ Design decisions:
 - A failure path is an error boundary event on an activity with a sequence flow leaving it; `links` reports it as one
   `failure` connection from the activity.
 
-External dependencies: `lxml`. The browser writes and reads the same documents with `bpmn-moddle`
-(`frontend/src/modules/workflow_capture/bpmnXml.ts`); `bpmnCases.json` there holds documents both are tested against.
+External dependencies: `lxml`. The browser never reads or writes a BPMN document: it downloads the server's file and
+sends a chosen file to the server's preview and import. `bpmnCases.json` in the module's frontend folder holds the
+documents the server's tests run against.
 """
 
 from __future__ import annotations

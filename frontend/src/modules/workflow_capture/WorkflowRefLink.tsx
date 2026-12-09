@@ -8,7 +8,7 @@ import { Link } from "react-router-dom";
 
 import { CellText } from "../../components/CellText";
 import type { WorkflowScope } from "./api";
-import { ownedWorkflowPath } from "./diagramEditor";
+import { ownedWorkflowPath } from "./contentEditor";
 import type { WorkflowRef } from "./types";
 import { useOwnedCodes } from "./useWorkflowCode";
 

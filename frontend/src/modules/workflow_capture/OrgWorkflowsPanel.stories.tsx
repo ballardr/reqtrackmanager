@@ -98,3 +98,14 @@ export const LongText: Story = {
     await expectStressStable(canvasElement);
   },
 };
+
+/** An organisation author imports a BPMN file from the list's actions menu. */
+export const AnAuthorImportsABpmnFile: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("table", { name: "Organisation workflows" });
+    await userEvent.click(await canvas.findByRole("button", { name: "List actions" }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Import BPMN file" }));
+    await expect(await within(document.body).findByRole("dialog", { name: "Import BPMN file" })).toBeInTheDocument();
+  },
+};

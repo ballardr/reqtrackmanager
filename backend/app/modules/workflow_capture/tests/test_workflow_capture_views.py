@@ -131,6 +131,27 @@ def test_the_blueprint_view_downloads_as_a_picture_and_a_hidden_view_has_none(cl
     assert client.get(f"{base}/workflows/{wid}/views/blueprint", headers=headers).status_code == 200
 
 
+def test_the_blueprint_markers_list_the_tags_of_marked_steps_and_a_hidden_view_has_none(client, admin_token):
+    org, project, token = setup(client, admin_token, "WF Marker Co")
+    base = project_base(project["id"])
+    headers = auth_headers(token)
+    built = _bpmn_workflow(client, token, base)
+    wid, ids = built["workflow"]["id"], built["ids"]
+    assert client.get(f"{base}/workflows/{wid}/markers", headers=headers).json() == []
+
+    tagged = client.put(
+        f"/api/v1/projects/{project['id']}/artefacts/workflow_step/{ids['Backorder']}/tags", json={"tags": ["Hot"]},
+        headers=headers,
+    )
+    assert tagged.status_code == 200, tagged.text
+    markers = client.get(f"{base}/workflows/{wid}/markers", headers=headers).json()
+    assert [(m["step_id"], m["tags"], m["pain_points"]) for m in markers] == [(ids["Backorder"], ["Hot"], [])]
+
+    hidden = client.put(f"{base}/workflows/{wid}/views", json={"hidden_views": ["blueprint"]}, headers=headers)
+    assert hidden.status_code == 200, hidden.text
+    assert client.get(f"{base}/workflows/{wid}/markers", headers=headers).status_code == 400
+
+
 def test_a_workflow_written_as_bpmn_and_imported_again_has_the_same_steps_and_connections(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Round Co")
     base = project_base(project["id"])

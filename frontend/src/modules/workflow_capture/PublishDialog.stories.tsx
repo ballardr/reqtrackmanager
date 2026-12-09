@@ -33,15 +33,15 @@ export const LeavesOutACallWithNoCopy: Story = {
     client: fakeWorkflowApi({
       publishPreview: fn(async () => buildPublishPreview({
         calls: [{
-          step_id: "step-2", step_code: "STP-002", step_name: "Fly the pattern", diagram_name: "Outline",
-          call: LOCKED_CALL, organization_copy: null, organization_diagram_name: null,
+          step_id: "step-2", step_code: "STP-002", step_name: "Fly the pattern",
+          call: LOCKED_CALL, organization_copy: null,
         }],
       })),
     }),
   },
   play: async ({ args }) => {
     const dialog = await dialogOf();
-    await expect(await dialog.findByText(/calls a diagram that is not available to you/)).toHaveTextContent(
+    await expect(await dialog.findByText(/calls a workflow that is not available to you/)).toHaveTextContent(
       "published without the call",
     );
     await expect(requiredCaptions(document.querySelector("[role=dialog]")!)).toEqual([]);
@@ -104,13 +104,12 @@ export const LongText: Story = {
       publishPreview: fn(async () => buildPublishPreview({
         pictures: [`${STRESS_TEXT.word}.png`],
         calls: [{
-          step_id: "step-2", step_code: "STP-002", step_name: STRESS_TEXT.name, diagram_name: "Outline",
-          call: buildCall({ title: STRESS_TEXT.word, diagram_name: STRESS_TEXT.name }),
+          step_id: "step-2", step_code: "STP-002", step_name: STRESS_TEXT.name,
+          call: buildCall({ title: STRESS_TEXT.word }),
           organization_copy: {
             id: "org-workflow-1", locked: false, unique_code: "WFL-100", title: STRESS_TEXT.word, project_id: null,
             organization_id: "org-1",
           },
-          organization_diagram_name: STRESS_TEXT.name,
         }],
         target: {
           id: "org-workflow-1", organization_id: ORG_ID, unique_code: "WFL-100", title: STRESS_TEXT.word, status: "draft", row_version: 7,
@@ -134,8 +133,8 @@ export const ListsTheActorsLeftOut: Story = {
       publishPreview: fn(async () => buildPublishPreview({
         calls: [],
         cleared_actors: [
-          { diagram_name: "Outline", lane_name: "Pilot", actor: buildActor() },
-          { diagram_name: "Outline", lane_name: STRESS_TEXT.word, actor: LOCKED_ACTOR },
+          { lane_name: "Pilot", actor: buildActor() },
+          { lane_name: STRESS_TEXT.word, actor: LOCKED_ACTOR },
         ],
       })),
     }),
@@ -144,7 +143,7 @@ export const ListsTheActorsLeftOut: Story = {
     const dialog = await dialogOf();
     const list = await dialog.findByRole("list", { name: "Actors left out" });
     const rows = within(list).getAllByRole("listitem");
-    await expect(rows[0]).toHaveTextContent(/Outline · Pilot: Persona .*PER-001 Field pilot/);
+    await expect(rows[0]).toHaveTextContent(/Pilot: Persona .*PER-001 Field pilot/);
     await expect(rows[1]).toHaveTextContent("an actor that is not available to you");
     await expect(list.scrollWidth).toBeLessThanOrEqual(list.clientWidth);
   },

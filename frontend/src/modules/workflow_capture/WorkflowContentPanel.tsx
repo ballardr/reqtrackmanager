@@ -1,7 +1,7 @@
 /**
  * Module: modules/workflow_capture/WorkflowContentPanel
  *
- * What diagrams a workflow needs before it may be submitted or activated, on Project Admin and Organisation Admin. A
+ * What content a workflow needs before it may be submitted or activated, on Project Admin and Organisation Admin. A
  * project chooses its own rule or inherits; the organisation sets the default and may stop projects choosing. A change
  * saves at once and confirms with a toast; the server enforces who may change it.
  */
@@ -38,16 +38,16 @@ export function ProjectWorkflowContentPanel({
       setSettings(await client.project(projectId));
       setLoadError(null);
     } catch (err) {
-      setLoadError(toErrorMessage(err, "Could not load the workflow diagram rule."));
+      setLoadError(toErrorMessage(err, "Could not load the workflow content rule."));
     }
   }, [projectId]);
 
   async function change(value: string) {
     try {
       setSettings(await client.setProject(projectId, value === INHERIT ? null : (value as ContentRule)));
-      showToast("Diagram rule saved.");
+      showToast("Content rule saved.");
     } catch (err) {
-      showToast(toErrorMessage(err, "Could not save the diagram rule."), "error");
+      showToast(toErrorMessage(err, "Could not save the content rule."), "error");
     }
   }
 
@@ -57,14 +57,14 @@ export function ProjectWorkflowContentPanel({
     <div className="stack">
       <LabeledSelect
         help={WORKFLOW_HELP.contentProject}
-        label="Diagrams needed to activate"
+        label="Content needed to activate"
         value={settings.own_content_rule ?? INHERIT}
         placeholder={null}
         disabled={settings.locked}
         onChange={(value) => void change(value)}
         options={[{ value: INHERIT, label: "Inherit" }, ...labelOptions(CONTENT_RULE_LABEL)]}
       />
-      {settings.locked && <p className="text-muted">The organisation does not let projects change the diagram rule.</p>}
+      {settings.locked && <p className="text-muted">The organisation does not let projects change the content rule.</p>}
       <p className="text-muted" data-testid="workflow-content-effective">
         In effect: {CONTENT_RULE_LABEL[settings.content_rule]}, from {APPROVAL_SOURCE_LABEL[settings.source]}.
       </p>
@@ -88,16 +88,16 @@ export function OrgWorkflowContentPanel({
       setSettings(await client.organization(orgId));
       setLoadError(null);
     } catch (err) {
-      setLoadError(toErrorMessage(err, "Could not load the workflow diagram rule."));
+      setLoadError(toErrorMessage(err, "Could not load the workflow content rule."));
     }
   }, [orgId]);
 
   async function change(next: OrgContentSettings) {
     try {
       setSettings(await client.setOrganization(orgId, next));
-      showToast("Diagram rule saved.");
+      showToast("Content rule saved.");
     } catch (err) {
-      showToast(toErrorMessage(err, "Could not save the diagram rule."), "error");
+      showToast(toErrorMessage(err, "Could not save the content rule."), "error");
     }
   }
 
@@ -107,7 +107,7 @@ export function OrgWorkflowContentPanel({
     <div className="stack">
       <LabeledSelect
         help={WORKFLOW_HELP.contentOrg}
-        label="Diagrams needed to activate"
+        label="Content needed to activate"
         value={settings.content_rule}
         placeholder={null}
         onChange={(value) => void change({ ...settings, content_rule: value as ContentRule })}
@@ -115,8 +115,8 @@ export function OrgWorkflowContentPanel({
       />
       <CheckboxField
         help={WORKFLOW_HELP.contentLock}
-        heading="Project choice of diagram rule"
-        label="Projects cannot change the diagram rule"
+        heading="Project choice of content rule"
+        label="Projects cannot change the content rule"
         checked={settings.locked}
         onChange={(checked) => void change({ ...settings, locked: checked })}
       />

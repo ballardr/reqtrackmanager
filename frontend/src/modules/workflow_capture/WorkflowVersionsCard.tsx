@@ -53,7 +53,7 @@ function VersionViewer({ version, scope, onClose }: { version: WorkflowVersionDe
         <RecordField label="Title" value={version.title} />
         {version.purpose && <RecordField markdown label="Purpose" value={version.purpose} />}
         {version.description && <MarkdownView text={version.description} />}
-        {version.diagrams.map((diagram) => <WorkflowOutline key={diagram.id} diagram={diagram} scope={scope} />)}
+        <WorkflowOutline content={version.content} scope={scope} bare />
       </div>
     </Modal>
   );

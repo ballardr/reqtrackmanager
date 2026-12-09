@@ -12,7 +12,7 @@
 
 ## Status / Resume Here
 
-16 / 24 phases complete (Phase 0, the sign-off, is not counted). 107 decisions recorded (section 6). Phase 13b2 is built and its account is in `docs/decisions.md` ("Phase 13b2"); the frontend still speaks the old model until 13c. Phases 13c to 16 are review fixes the user starts individually; Phase 17 follows them (see the phase notes for what it inherits).
+17 / 24 phases complete (Phase 0, the sign-off, is not counted). 120 decisions recorded (section 6). Phase 13c is built and its account is in `docs/decisions.md` ("Phase 13c"). Phases 14 to 16 are review fixes the user starts individually; Phase 17 follows them (see the phase notes for what it inherits).
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -33,7 +33,7 @@
 | 13a | Design sign-off for one step set per workflow: tables, mapping from today's model, the list of code that names a diagram, recorded in `docs/decisions.md`; no code | [x] Complete (2026-12-09), see Phase 13a notes; awaiting the user's review |
 | 13b1 | One step set, backend core: tables and migration 0220, step attributes and inheritance, outline resolution, API, flow check, calls to a workflow, versions, restore, derive, publish and republish, bundle and template, probes and generators | [x] Complete (2026-12-09), see Phase 13b1 notes |
 | 13b2 | One step set, backend views: layout, server drawings, BPMN export and import, reports, MCP tools and skill, seeds | [x] Complete (2026-12-10), see Phase 13b2 notes |
-| 13c | One step set, frontend: summary page with a tab per view and hiding, outline tree, BPMN view with saved position overrides, pools, import and export, blueprint view, server drawings, stories and Playwright specs | [ ] |
+| 13c | One step set, frontend: summary page with a tab per view and hiding, outline tree, BPMN view with saved position overrides, pools, import and export, blueprint view, server drawings, stories and Playwright specs | [x] Complete (2026-12-10), see Phase 13c notes |
 | 14 | UI review of the workflow page: too many cards, duplicated information, finding a diagram's versions | [ ] |
 | 15 | Outline column order and default columns (outline and workflows list) | [ ] |
 | 16 | Opening a code from a check or report list hides the record page and the top navigation | [ ] |
@@ -481,6 +481,14 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 - **Phase 17:** the website describes what the spec shows: the matrix, its Score column and its wording.
 - **Phase 18:** the demonstration seed (`seed_demo_data.seed_workflows`) is the data a fresh AI session exercises the tools against.
 
+## Phase 13c notes (2026-12-10)
+
+- Account, decisions D108 to D120, the two defects found and the security review: `docs/decisions.md`, "Phase 13c". No migration changed.
+- **Checks run:** `tsc`, `eslint`, the 220 stories of the module, every `scripts/check_*.py`, `mypy`, the 212 module backend tests, and the whole `workflow-capture.spec.ts` (31 tests) against a rebuilt stack on a fresh database. The full Storybook run (811 files) was run before the last two page fixes; the module was re-run after them.
+- **For 14:** the page is Details, Flow check, the save bar, the tabs, Versions, Attachments, Comments. The Outline tab also holds a "Pools, lanes, areas and stages" card and the Workflow settings group with the visible-view boxes; both are candidates for the review's duplicated-information finding.
+- **For 15:** the outline's optional columns are Type, Pool, Lane, Stage (hidden by default), Calls and Description; the default order is Code, Name, then the rest.
+- **For 17:** the docs website has no Workflow Capture page yet; the architecture doc's Workflow Capture section was rewritten to the one-step-set views and BPMN import; the README was not touched. Phases 19 and 20 inherit the full Storybook run and the whole backend suite.
+
 ## Phase 13b2 notes (2026-12-10)
 
 - Account, decisions D98 to D107 and the security review: `docs/decisions.md`, "Phase 13b2". No migration changed.
@@ -621,6 +629,7 @@ Raised by the user after Phase 12 (**Decided by: User**); added to the plan, not
 | D96 | The Current vs proposed report has no `drawings` parameter until 13b2 | Agent |
 | D97 | A step list file names the parent by code; position is among siblings | Agent |
 | D98 to D107 | BPMN import and layout details (data objects, ordering walk, documentation, saved positions, automatic events, column widths, Blueprint areas, `IMPORTED`, sub-process drawing, import rights) | Agent, see `docs/decisions.md` "Phase 13b2" |
+| D108 to D120 | Frontend of the one step set: one edited content with Undo and a diff Save, the outline as a table with fold controls, views stored at once, no QuickLinkField on the unsaved New step dialog, the markers endpoint, the Calls column, `context` for repeated groups, the page keyed by workflow, BPMN import in both list menus, no pool resize or Convert to BPMN, shared `CreatableSelect` | Agent |
 
 Anything found while building is raised with the user, not decided silently.
 

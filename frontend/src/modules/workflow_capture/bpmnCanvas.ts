@@ -1,0 +1,119 @@
+/**
+ * Module: modules/workflow_capture/bpmnCanvas
+ *
+ * The BPMN view as the shared graph canvas draws it: the pools, lanes, steps, automatic start and end events, error
+ * boundary events and connections of one level of a workflow, from `layoutBpmn`'s result.
+ *
+ * Design decisions:
+ * - Every shape is a marker node (the canvas draws the notation and no box of its own); a pool or lane is a canvas
+ *   container the person cannot move or resize, because the layout places it.
+ * - A step is a child of its pool, not of its lane, so it can be dragged between lanes and pools.
+ * - A failure connection starts at its error boundary event, which is a node of its own named `boundary:<flow id>`.
+ * - An automatic start or end event cannot be moved or connected to; it stands for the process's edge and is replaced by
+ *   an explicit event step.
+ *
+ * Dependencies: `bpmnShapes`, `layoutBpmn`, `components/GraphCanvas` types, `components/graphAttachPoints`.
+ */
+import type { GraphCanvasEdge, GraphCanvasNode, GraphMarkerText } from "../../components/GraphCanvas";
+import { SIDE_POINTS } from "../../components/graphAttachPoints";
+import { isDrawnActivity } from "./bpmnNotation";
+import { errorBoundarySvg, labelPlace, shapeSvg, wrapLabel } from "./bpmnShapes";
+import { AUTO_PREFIX, type LayoutContentIn, type LayoutOut } from "./layoutBpmn";
+import type { DrawnType } from "./outline";
+import { STEP_TYPE_LABEL, type StepType } from "./types";
+
+const INK = "#64748b";
+export const BOUNDARY_PREFIX = "boundary:";
+
+/** Whether a canvas id is an automatic start or end event. */
+export const isAutomatic = (id: string): boolean => id.startsWith(AUTO_PREFIX);
+
+/** The flow an error boundary event's id stands for, or `null` for any other id. */
+export const boundaryFlowOf = (id: string): string | null => (id.startsWith(BOUNDARY_PREFIX) ? id.slice(BOUNDARY_PREFIX.length) : null);
+
+/** The accessible name of a shape: what it is called and what it is. */
+export function shapeName(name: string, type: DrawnType): string {
+  const kind = type === "call_activity" ? "Call activity" : type === "sub_process" ? "Sub-process" : STEP_TYPE_LABEL[type as StepType];
+  return name && name !== kind ? `${name} (${kind})` : kind;
+}
+
+const markerText = (type: DrawnType, name: string, width: number, height: number): GraphMarkerText | undefined => {
+  const { lines, block } = labelPlace(type, name, width, height);
+  if (lines.length === 0) return undefined;
+  return block ? { lines, onFill: false, block } : { lines, onFill: false };
+};
+
+/**
+ * @param laid The layout of one level.
+ * @param content The layout's input, which names each pool and lane and says what each step is drawn as.
+ */
+export function canvasNodes(laid: LayoutOut, content: LayoutContentIn): GraphCanvasNode[] {
+  const nodes: GraphCanvasNode[] = [];
+  const poolIds = new Set(laid.pools.map((p) => p.id));
+  for (const pool of laid.pools) {
+    nodes.push({
+      id: pool.id, label: pool.name, x: pool.x, y: pool.y, width: pool.width, height: pool.height, container: true,
+      titleSide: "left", titleRule: true, movable: false, resizable: false, connectable: false,
+    });
+  }
+  const poolOfLane = new Map(content.lanes.map((l) => [l.id, l.pool_id]));
+  for (const lane of laid.lanes) {
+    const pool = poolOfLane.get(lane.id) ?? null;
+    nodes.push({
+      id: lane.id, label: lane.name, x: lane.x, y: lane.y, width: lane.width, height: lane.height, container: true,
+      titleSide: "left", titleRule: false, movable: false, resizable: false, connectable: false,
+      parentId: pool && poolIds.has(pool) ? pool : undefined,
+    });
+  }
+  const poolOfStep = new Map(content.steps.map((s) => [s.id, s.pool_id]));
+  for (const step of laid.steps) {
+    const automatic = isAutomatic(step.id);
+    const pool = poolOfStep.get(step.id) ?? null;
+    const below = !isDrawnActivity(step.type) && step.type !== "annotation" && step.name !== "";
+    nodes.push({
+      id: step.id,
+      label: automatic ? (step.type === "start_event" ? "Start (automatic)" : "End (automatic)") : shapeName(step.name, step.type),
+      x: step.x, y: step.y, width: step.width, height: step.height, marker: true,
+      symbolSvg: shapeSvg(step.type, step.width, step.height),
+      markerText: markerText(step.type, step.name, step.width, step.height),
+      attachPoints: below ? SIDE_POINTS.filter((point) => point !== "bottom") : SIDE_POINTS,
+      movable: !automatic, connectable: !automatic,
+      parentId: pool && poolIds.has(pool) ? pool : undefined,
+    });
+  }
+  for (const boundary of laid.boundaries) {
+    const flow = content.flows.find((f) => f.id === boundary.flow_id);
+    const pool = poolOfStep.get(boundary.step_id) ?? null;
+    nodes.push({
+      id: `${BOUNDARY_PREFIX}${boundary.flow_id}`, label: "Error boundary event", x: boundary.x, y: boundary.y,
+      width: boundary.width, height: boundary.height, marker: true, symbolSvg: errorBoundarySvg(boundary.width, boundary.height),
+      markerText: flow?.label ? { lines: wrapLabel(flow.label, 18, 1), onFill: false } : undefined, movable: false,
+      parentId: pool && poolIds.has(pool) ? pool : undefined,
+    });
+  }
+  return nodes;
+}
+
+export function canvasEdges(laid: LayoutOut, content: LayoutContentIn): GraphCanvasEdge[] {
+  const types = new Map(content.steps.map((s) => [s.id, s.type]));
+  const boundary = new Set(laid.boundaries.map((b) => b.flow_id));
+  return laid.flows.map((flow) => {
+    const data = types.get(flow.source) === "data_object" || types.get(flow.target) === "data_object";
+    const last = flow.points[flow.points.length - 1];
+    return {
+      id: flow.id,
+      source: boundary.has(flow.id) ? `${BOUNDARY_PREFIX}${flow.id}` : flow.source,
+      target: flow.target,
+      label: flow.label || undefined,
+      color: INK,
+      dashPattern: flow.kind === "message" ? "6 4" : flow.kind === "association" ? "2 3" : undefined,
+      direction: flow.kind !== "association" || data ? "forward" : "none",
+      startDecoration: flow.kind === "message" ? "circle" : undefined,
+      endDecoration: flow.kind === "message" ? "open-arrow" : undefined,
+      sourceAt: { x: flow.points[0][0], y: flow.points[0][1] },
+      targetAt: { x: last[0], y: last[1] },
+      points: flow.points.slice(1, -1).map(([x, y]) => ({ x, y })),
+      routable: false,
+    };
+  });
+}

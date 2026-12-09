@@ -17,11 +17,13 @@
  *
  * External dependencies: `blueprintLayout`, `blueprint.css`.
  */
-import { useLayoutEffect, useMemo, useRef, type DragEvent, type KeyboardEvent } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, type DragEvent, type KeyboardEvent } from "react";
 
 import "./blueprint.css";
-import type { BlueprintModel, Direction } from "./blueprintModel";
-import { HEADER_WIDTH, layout, MARKER_LINE, STAGE_HEIGHT, type Layout } from "./blueprintLayout";
+import { blueprintContent, HEADER_WIDTH, layout, MARKER_LINE, STAGE_HEIGHT, type Layout } from "./blueprintLayout";
+import type { WorkflowContent } from "./types";
+
+export type Direction = "up" | "down" | "left" | "right";
 
 export interface BlueprintSelection {
   kind: "step" | "lane" | "stage";
@@ -88,44 +90,33 @@ function FlowWords({ drawn }: { drawn: Layout }) {
 }
 
 /**
- * @param model The blueprint shown.
+ * @param content The workflow's content: its lanes grouped by area, its stages and its top-level steps.
  * @param markers The words that mark each step, by step id.
  * @param codes Each stored step's code as the viewer sees it.
  * @param label The grid's accessible name.
- * @param keyOf A key for an item that stays the same when a save gives it its real id, so focus is kept.
- * @param laneLabelOf The words written on a lane; its name where omitted.
+ * @param words The words written on a lane, by lane id; its name where omitted.
  */
 export function BlueprintGrid({
-  model, markers, codes, selection, editable, label, keyOf = (id) => id, laneLabelOf, onSelect, onMove, onPlace, onRemove,
+  content, markers, codes, selection, editable, label, words, onSelect, onMove, onPlace, onRemove,
 }: {
-  model: BlueprintModel;
+  content: WorkflowContent;
   markers: Readonly<Record<string, readonly string[]>>;
   codes: Readonly<Record<string, string>>;
   selection: BlueprintSelection | null;
   editable: boolean;
   label: string;
-  keyOf?: (id: string) => string;
-  laneLabelOf?: (lane: BlueprintModel["lanes"][number]) => string;
+  words?: ReadonlyMap<string, string>;
   onSelect: (selection: BlueprintSelection | null) => void;
   onMove: (stepId: string, direction: Direction) => void;
   onPlace: (stepId: string, laneId: string, stageId: string) => void;
   onRemove: (stepId: string) => void;
 }) {
-  const lanes = useMemo(
-    () => (laneLabelOf ? model.lanes.map((lane) => ({ ...lane, name: laneLabelOf(lane) })) : model.lanes),
-    [model.lanes, laneLabelOf],
-  );
-  const drawn = useMemo(() => layout({
-    lanes,
-    stages: model.stages,
-    steps: model.steps.map((s) => ({ id: s.id, name: s.name, lane_id: s.laneId, stage_id: s.stageId })),
-    flows: model.flows.map((f) => ({
-      id: f.id, source_step_id: f.sourceId, target_step_id: f.targetId, flow_kind: f.kind, label: f.label,
-    })),
-  }, markers), [lanes, model, markers]);
+  const input = useMemo(() => blueprintContent(content, words), [content, words]);
+  const drawn = useMemo(() => layout(input, markers), [input, markers]);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const refocus = useRef<string | null>(null);
   const surface = useRef<HTMLDivElement>(null);
+  const idPrefix = useId();
 
   useLayoutEffect(() => {
     if (refocus.current === null) return;
@@ -133,9 +124,9 @@ export function BlueprintGrid({
     refocus.current = null;
   }, [drawn]);
 
-  const steps = new Map(model.steps.map((step) => [step.id, step]));
-  const laneName = new Map(lanes.map((lane) => [lane.id, lane.name]));
-  const stageName = new Map(model.stages.map((stage) => [stage.id, stage.name]));
+  const steps = new Map(input.steps.map((step) => [step.id, step]));
+  const laneName = new Map(input.lanes.map((lane) => [lane.id, lane.name]));
+  const stageName = new Map(input.stages.map((stage) => [stage.id, stage.name]));
   const pressed = (kind: BlueprintSelection["kind"], id: string) => selection?.kind === kind && selection.id === id;
 
   function keys(event: KeyboardEvent<HTMLButtonElement>, stepId: string) {
@@ -182,7 +173,7 @@ export function BlueprintGrid({
         <Lines drawn={drawn} />
         {drawn.stages.map((stage) => (
           <button
-            key={keyOf(stage.id)} type="button" className="blueprint__item blueprint__stage"
+            key={stage.id} type="button" className="blueprint__item blueprint__stage"
             style={{ left: stage.x + 2, top: 2, width: stage.width - 4, height: STAGE_HEIGHT - 4 }}
             aria-label={`Stage ${stageName.get(stage.id)}`} aria-pressed={pressed("stage", stage.id)}
             onClick={() => onSelect({ kind: "stage", id: stage.id })}
@@ -192,7 +183,7 @@ export function BlueprintGrid({
         ))}
         {drawn.lanes.map((lane) => (
           <button
-            key={keyOf(lane.id)} type="button" className="blueprint__item blueprint__lane"
+            key={lane.id} type="button" className="blueprint__item blueprint__lane"
             style={{ left: 0, top: lane.y + 1, width: HEADER_WIDTH - 2, height: lane.height - 2 }}
             aria-label={`Lane ${laneName.get(lane.id)}`} aria-pressed={pressed("lane", lane.id)}
             onClick={() => onSelect({ kind: "lane", id: lane.id })}
@@ -204,19 +195,22 @@ export function BlueprintGrid({
           const step = steps.get(box.id);
           if (!step) return null;
           const words = markers[box.id] ?? [];
-          // The markers follow the step's name, as drawn, so the visible words are part of the accessible name.
+          // The accessible name starts with the words as drawn (a long name is cut to fit the box), so what is read out
+          // contains what is seen; the whole name follows as the description.
+          const drawnName = box.lines.join(" ");
           const name = [
-            `${codes[box.id] ? `${codes[box.id]} ` : ""}${step.name}`,
-            ...(words.length > 0 ? [words.join(", ")] : []),
-            `${laneName.get(step.laneId ?? "")} lane`,
-            `${stageName.get(step.stageId ?? "")} stage`,
+            `${codes[box.id] ? `${codes[box.id]} ` : ""}${[drawnName, ...box.marker_lines].join(" ")}`,
+            `${laneName.get(step.lane_id ?? "")} lane`,
+            `${stageName.get(step.stage_id ?? "")} stage`,
+            ...((step.children ?? 0) > 0 ? [`${step.children} child ${step.children === 1 ? "step" : "steps"}`] : []),
           ].join(", ");
+          const describedBy = drawnName !== step.name || words.length > 0 ? `${idPrefix}-${box.id}` : undefined;
           return (
             <button
-              key={keyOf(box.id)} type="button" className="blueprint__item blueprint__step"
+              key={box.id} type="button" className="blueprint__item blueprint__step"
               ref={(element) => { if (element) buttons.current.set(box.id, element); else buttons.current.delete(box.id); }}
               style={{ left: box.x, top: box.y, width: box.width, height: box.height }}
-              aria-label={name} aria-pressed={pressed("step", box.id)} draggable={editable}
+              aria-label={name} aria-describedby={describedBy} aria-pressed={pressed("step", box.id)} draggable={editable}
               onClick={() => onSelect({ kind: "step", id: box.id })}
               onKeyDown={(event) => keys(event, box.id)}
               onDragStart={(event) => {
@@ -233,6 +227,12 @@ export function BlueprintGrid({
           );
         })}
         <FlowWords drawn={drawn} />
+        {drawn.steps.map((box) => {
+          const step = steps.get(box.id);
+          const words = markers[box.id] ?? [];
+          if (!step || (box.lines.join(" ") === step.name && words.length === 0)) return null;
+          return <span key={box.id} id={`${idPrefix}-${box.id}`} hidden>{[`${codes[box.id] ? `${codes[box.id]} ` : ""}${step.name}`, ...words].join(", ")}</span>;
+        })}
       </div>
     </div>
   );

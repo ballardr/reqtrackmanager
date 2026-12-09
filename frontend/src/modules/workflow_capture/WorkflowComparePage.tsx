@@ -2,13 +2,13 @@
  * Module: modules/workflow_capture/WorkflowComparePage
  *
  * A current workflow beside one or more proposals (`/projects/:projectId/modules/workflow_capture/compare?current=<id>&proposal=<id>&proposal=<id>`):
- * purpose, description, diagrams (as pictures where the diagram is drawn), steps and the Pain Points linked to each.
+ * purpose, description, the BPMN and Blueprint views (as pictures), steps and the Pain Points linked to each.
  *
  * Responsibilities:
  * - Choose the current workflow and the proposals from the project's lists, defaulting the current one to the first
  *   proposal's source.
  * - Show each side read-only, from the same reads the workflow page makes.
- * - Download a drawn diagram as an SVG or PNG picture.
+ * - Download a view as an SVG or PNG picture.
  *
  * Design decisions:
  * - Read-only: nothing here changes either workflow; each heading links to the workflow's own page.
@@ -36,26 +36,27 @@ import { ScopedRecordCode } from "../../components/ScopedRecordCode";
 import { Spinner } from "../../components/Spinner";
 import { toErrorMessage } from "../../context/ToastContext";
 import { workflowApi, type WorkflowApi, type WorkflowScope } from "./api";
-import { exportItems, useDiagramDownload, type ExportFormat } from "./bpmnExport";
+import { exportItems, useViewDownload, type DrawnView, type ExportFormat } from "./bpmnExport";
+import { outlineOrder } from "./contentModel";
 import { WORKFLOW_HELP } from "./help";
 import {
-  DIAGRAM_KIND_LABEL, PERSPECTIVE_LABEL, WORKFLOW_STATUS_LABEL, WORKFLOW_STATUS_TONE, type Diagram, type RelatedRecord,
-  type Workflow, type WorkflowDetail,
+  PERSPECTIVE_LABEL, VIEW_KIND_LABEL, WORKFLOW_STATUS_LABEL, WORKFLOW_STATUS_TONE, type RelatedRecord, type Workflow,
+  type WorkflowDetail,
 } from "./types";
 import { useWorkflowCode } from "./useWorkflowCode";
 
 /** The Pain Points are what a proposal is compared on, so they are the type read for each side. */
 const COMPARED_TYPE = "pain_point";
 
-/** A drawn diagram as the server's picture; nothing is shown while it loads or where it cannot be made. */
-function DiagramPicture({
-  client, scope, workflowId, diagram,
-}: { client: WorkflowApi; scope: WorkflowScope; workflowId: string; diagram: Diagram }) {
+/** A drawn view as the server's picture; nothing is shown while it loads or where it cannot be made. */
+function ViewPicture({
+  client, scope, workflowId, view, revision,
+}: { client: WorkflowApi; scope: WorkflowScope; workflowId: string; view: DrawnView; revision: number }) {
   const [address, setAddress] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
     let url: string | null = null;
-    client.diagramFile(scope, workflowId, diagram.id, "svg")
+    client.viewFile(scope, workflowId, view, "svg")
       .then((blob) => {
         if (!live) return;
         url = URL.createObjectURL(blob);
@@ -66,46 +67,48 @@ function DiagramPicture({
       live = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [client, scope, workflowId, diagram.id, diagram.row_version]);
+  }, [client, scope, workflowId, view, revision]);
   if (!address) return null;
-  return <img src={address} alt={`Drawing of ${diagram.name}`} style={{ maxWidth: "100%", height: "auto" }} />;
+  return <img src={address} alt={`${VIEW_KIND_LABEL[view]} view`} style={{ maxWidth: "100%", height: "auto" }} />;
 }
 
-/** One diagram of a side: its picture where drawn and its steps in order. */
-function CompareDiagram({
-  client, scope, workflow, diagram,
-}: { client: WorkflowApi; scope: WorkflowScope; workflow: WorkflowDetail; diagram: Diagram }) {
+/** The views of a side that are shown, as pictures with a download, and its steps in order. */
+function CompareViews({
+  client, scope, workflow,
+}: { client: WorkflowApi; scope: WorkflowScope; workflow: WorkflowDetail }) {
   const code = useWorkflowCode(workflow.organization_id);
-  const { download } = useDiagramDownload(client, scope, workflow.id, undefined);
-  const drawn = diagram.kind !== "written";
+  const { download } = useViewDownload(client, scope, workflow.id, undefined);
+  const steps = outlineOrder(workflow.content);
+  const drawn = (["bpmn", "blueprint"] as const).filter((view) => !workflow.hidden_views.includes(view) && steps.length > 0);
   return (
-    <DetailCard
-      heading={diagram.name} context={`of ${workflow.unique_code}`}
-      action={(
-        <span className="row" style={{ gap: "var(--space-2)", alignItems: "center", flexWrap: "wrap" }}>
-          <Badge tone="muted">{DIAGRAM_KIND_LABEL[diagram.kind]}</Badge>
-          {drawn && (
+    <>
+      {drawn.map((view) => (
+        <DetailCard
+          key={view} heading={VIEW_KIND_LABEL[view]} context={`of ${workflow.unique_code}`}
+          action={(
             <ActionMenu
-              triggerLabel={`Diagram actions for ${workflow.unique_code} ${diagram.name}`}
-              items={exportItems((format: ExportFormat) => void download(diagram, code(workflow.unique_code), format), undefined, undefined, ["svg", "png"])}
+              triggerLabel={`View actions for ${workflow.unique_code} ${VIEW_KIND_LABEL[view]}`}
+              items={exportItems((format: ExportFormat) => void download(view, code(workflow.unique_code), workflow.title, format), undefined, undefined, ["svg", "png"])}
             />
           )}
-        </span>
-      )}
-    >
-      {drawn && <DiagramPicture client={client} scope={scope} workflowId={workflow.id} diagram={diagram} />}
-      {diagram.steps.length === 0 ? (
-        <p className="text-muted" style={{ margin: 0 }}>This diagram has no steps.</p>
-      ) : (
-        <ol className="stack" style={{ gap: "var(--space-1)", margin: 0, paddingLeft: "var(--space-4)" }} aria-label={`Steps of ${diagram.name}`}>
-          {diagram.steps.map((step) => (
-            <li key={step.id} style={{ overflowWrap: "anywhere" }}>
-              {`${code(step.unique_code)} ${step.name}${step.lane_name ? ` · ${step.lane_name}` : ""}`}
-            </li>
-          ))}
-        </ol>
-      )}
-    </DetailCard>
+        >
+          <ViewPicture client={client} scope={scope} workflowId={workflow.id} view={view} revision={workflow.row_version} />
+        </DetailCard>
+      ))}
+      <DetailCard heading="Steps" context={`of ${workflow.unique_code}`}>
+        {steps.length === 0 ? (
+          <p className="text-muted" style={{ margin: 0 }}>This workflow has no steps.</p>
+        ) : (
+          <ol className="stack" style={{ gap: "var(--space-1)", margin: 0, paddingLeft: "var(--space-4)", listStyle: "none" }} aria-label={`Steps of ${workflow.unique_code}`}>
+            {steps.map((step) => (
+              <li key={step.id} style={{ overflowWrap: "anywhere", paddingInlineStart: `${step.depth * 1.25}rem` }}>
+                {`${code(step.unique_code)} ${step.name}${step.lane_name ? ` · ${step.lane_name}` : ""}`}
+              </li>
+            ))}
+          </ol>
+        )}
+      </DetailCard>
+    </>
   );
 }
 
@@ -170,13 +173,9 @@ export function CompareColumn({
         {workflow.purpose && <RecordField markdown label="Purpose" value={workflow.purpose} />}
         {workflow.description && <MarkdownView text={workflow.description} />}
         {!workflow.purpose && !workflow.description && <p className="text-muted" style={{ margin: 0 }}>No purpose or description is recorded.</p>}
-        <p style={{ margin: 0 }}>
-          {`${workflow.step_count} ${workflow.step_count === 1 ? "step" : "steps"} in ${workflow.diagram_count} ${workflow.diagram_count === 1 ? "diagram" : "diagrams"}.`}
-        </p>
+        <p style={{ margin: 0 }}>{`${workflow.step_count} ${workflow.step_count === 1 ? "step" : "steps"}.`}</p>
       </DetailCard>
-      {workflow.diagrams.map((diagram) => (
-        <CompareDiagram key={diagram.id} client={client} scope={scope} workflow={workflow} diagram={diagram} />
-      ))}
+      <CompareViews client={client} scope={scope} workflow={workflow} />
       <DetailCard heading="Pain Points" context={`of ${workflow.unique_code}`} help={WORKFLOW_HELP.compareLinked}>
         <LinkedPainPoints records={painPoints} />
       </DetailCard>

@@ -2,18 +2,23 @@
  * Module: modules/workflow_capture/WorkflowDetailPage
  *
  * One workflow as a routed page, for a project (`/projects/:projectId/modules/workflow_capture/:workflowId`) or the
- * organisation (`/orgs/:organizationId/modules/workflow_capture/workflows/:workflowId`): its state, purpose, description
- * and owner, each diagram's outline, its attachments and versions; in a project also its tags, places, links, history
- * and comments. `?step=<id>` opens and marks one step; `?view=draft|active` chooses the content shown while a revision is
- * pending; `?diagram=<id>` brings one diagram into view and `?from=<workflow id>` offers the way back to a caller.
+ * organisation (`/orgs/:organizationId/modules/workflow_capture/workflows/:workflowId`): its summary (state, purpose,
+ * description, owner), a tab for each view of its steps (Outline, BPMN, Service blueprint), its versions and attachments;
+ * in a project also its tags, places, links, history and comments. `?step=<id>` opens and marks one step in the outline;
+ * `?view=draft|active` chooses the content shown while a revision is pending; `?tab=<view>` chooses the tab and
+ * `?from=<workflow id>` offers the way back to a caller.
  *
  * Responsibilities:
- * - Edit and delete the workflow, check its flow, add or import diagrams, download a diagram, and give each diagram's outline what it needs to be edited.
+ * - Edit and delete the workflow, check its flow, and give the three views one edited content and one save (`useWorkflowEditor`,
+ *   `useContentSaving`).
+ * - Show a tab for each view the workflow does not hide.
  * - Publish a project's workflow to the organisation, and name where each side of a publish came from.
  * - Derive a proposal, adopt it as the current workflow, list a workflow's proposals, link a proposal to what it addresses
  *   (`RelatedRecordsPanel`) and open the comparison page.
  *
  * Design decisions:
+ * - The views change one content, so a step added in one tab is in the others at once; Save and Undo are the page's, above
+ *   the tabs, and they stay in step with whichever tab is open.
  * - An organisation's workflow opened from a project is read-only (the server serves no project write for it) and shows no
  *   versions.
  * - The active version served during a revision is never edited: the controls apply to the draft.
@@ -22,7 +27,6 @@
  * - Every control follows what the viewer may do; the server checks each change again.
  * - An active workflow the flow check no longer passes is marked "No longer valid"; it stays active.
  */
-import { Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 
@@ -32,12 +36,13 @@ import { Badge } from "../../components/Badge";
 import { CellText } from "../../components/CellText";
 import { DetailCard } from "../../components/DetailCard";
 import { DetailLayout } from "../../components/DetailLayout";
+import { EditHistoryButtons } from "../../components/EditHistoryButtons";
 import { FileAttachmentList } from "../../components/FileAttachmentList";
 import { InlineMessage } from "../../components/InlineMessage";
-import { ListActions, ListActionsMenu, ListMenuItems } from "../../components/ListActions";
+import { InlineSelect } from "../../components/LabeledSelect";
+import { ListActions, ListActionsMenu } from "../../components/ListActions";
 import { MarkdownView } from "../../components/MarkdownView";
 import { PrincipalBadge } from "../../components/PrincipalBadge";
-import { InlineSelect } from "../../components/LabeledSelect";
 import { RecordActivity } from "../../components/RecordActivity";
 import { recordActivityKey } from "../../components/recordActivityKey";
 import { RecordCommentsCards } from "../../components/RecordCommentsCards";
@@ -45,39 +50,58 @@ import { RecordField, RecordFieldGroup } from "../../components/RecordDetailPart
 import { RecordHeader } from "../../components/RecordHeader";
 import { RecordTags } from "../../components/RecordTags";
 import { Spinner } from "../../components/Spinner";
+import { Tabs, tabPanelProps } from "../../components/Tabs";
 import { useAuth } from "../../context/AuthContext";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useApprovalStatus } from "../../hooks/useApprovalStatus";
 import { useRecordOwnerCode } from "../../hooks/useOrganizationCode";
 import { orgResourcesPath } from "../orgResources";
 import { AdoptDialog } from "./AdoptDialog";
+import { BlueprintView } from "./BlueprintView";
+import { BpmnView } from "./BpmnView";
 import { DeriveProposalDialog } from "./DeriveProposalDialog";
 import { ProposalsCard } from "./ProposalsCard";
 import { RelatedRecordsPanel } from "./RelatedRecordsPanel";
 import { useWorkflowCode } from "./useWorkflowCode";
 import { workflowApi, type WorkflowApi, type WorkflowScope } from "./api";
-import { useDiagramDownload } from "./bpmnExport";
+import { useViewDownload, type ExportFormat } from "./bpmnExport";
 import { ReturnToCaller } from "./CallParts";
-import { diagramEditorPath, NO_RIGHTS, ownedWorkflowPath, workflowPathOf } from "./diagramEditor";
-import { ImportDiagramModal } from "./DiagramInterchange";
+import { mayEditContent, NO_RIGHTS, ownedWorkflowPath } from "./contentEditor";
+import { ContentSaveControls, ContentSaveNotices } from "./ContentSaving";
 import { FlowCheckCard } from "./FlowCheckCard";
 import { WORKFLOW_HELP } from "./help";
-import { DiagramFormModal } from "./OutlineForms";
+import { resolveContent } from "./outline";
 import { PublishDialog } from "./PublishDialog";
 import { ORG_WORKFLOWS_SECTION_KEY } from "./sections";
 import {
-  LANE_LABEL_LABEL, PERSPECTIVE_LABEL, codeRecord, type Capabilities, type RevisionView, type WorkflowDetail, type WorkflowValues,
+  LANE_LABEL_LABEL, PERSPECTIVE_LABEL, VIEW_KIND_LABEL, VIEW_KINDS, codeRecord, type Capabilities, type RevisionView, type ViewKind,
+  type WorkflowDetail, type WorkflowValues,
 } from "./types";
 import { useConfirmedDelete } from "./useConfirmedDelete";
+import { useContentSaving } from "./useContentSaving";
 import { useFlowCheck } from "./useFlowCheck";
+import { useWorkflowEditor } from "./useWorkflowEditor";
 import { useWorkflowLifecycle } from "./useWorkflowLifecycle";
+import { ViewPanel, type ViewSelection } from "./ViewPanel";
 import { WorkflowFormModal } from "./WorkflowFormModal";
 import { WorkflowOutline } from "./WorkflowOutline";
 import { WorkflowRefLink } from "./WorkflowRefLink";
 import { WorkflowVersionsCard } from "./WorkflowVersionsCard";
 
-/** @param client The API to use; defaults to the live one (a story injects its own). */
-export function WorkflowDetailPage({ client = workflowApi }: { client?: WorkflowApi }) {
+/**
+ * The page of one workflow. Each workflow gets its own state, so moving to a workflow it calls (or back to its caller)
+ * never shows the previous workflow's content, edits or save status.
+ *
+ * @param client The API to use; defaults to the live one (a story injects its own).
+ * @param autoSaveDelayMs How long editing must pause before an automatic save (a story shortens it).
+ */
+export function WorkflowDetailPage(props: { client?: WorkflowApi; autoSaveDelayMs?: number }) {
+  const { workflowId = "" } = useParams<{ workflowId: string }>();
+  return <WorkflowDetailBody key={workflowId} {...props} />;
+}
+
+/** @param client The API to use. @param autoSaveDelayMs How long editing must pause before an automatic save. */
+function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?: WorkflowApi; autoSaveDelayMs?: number }) {
   const { projectId, organizationId, workflowId = "" } = useParams<{ projectId: string; organizationId: string; workflowId: string }>();
   const [params, setParams] = useSearchParams();
   const requested = params.get("view");
@@ -90,18 +114,20 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
   const [workflow, setWorkflow] = useState<WorkflowDetail | null>(null);
   const [files, setFiles] = useState<FileAsset[]>([]);
   const [capabilities, setCapabilities] = useState<Capabilities>(NO_RIGHTS);
-  const [form, setForm] = useState<"workflow" | "diagram" | "import" | "publish" | "derive" | "adopt" | "related" | null>(null);
+  const [form, setForm] = useState<"workflow" | "publish" | "derive" | "adopt" | "related" | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [lastStep, setLastStep] = useState<string | null>(null);
+  const [selection, setSelection] = useState<ViewSelection | null>(null);
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [loadError, setLoadError] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
+  const [stored, setStored] = useState(0);
   const reload = useCallback(() => setRefresh((n) => n + 1), []);
   const ownerCode = useRecordOwnerCode(workflow ? codeRecord(workflow) : {});
   const code = useWorkflowCode(workflow?.organization_id);
   const deletion = useConfirmedDelete(workflow?.organization_id);
-  const { download } = useDiagramDownload(client, scope, workflowId, view);
+  const { download, downloading } = useViewDownload(client, scope, workflowId, view);
   // A change is possible only through the workflow's own owner: a project cannot change the organisation's workflow.
   const own = workflow !== null && (scope.kind === "org" || workflow.project_id !== null);
   const canManage = capabilities.manage_workflows;
@@ -109,15 +135,25 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
   // The served version shown during a revision is a kept copy, so nothing of it is changed.
   const showingDraft = workflow?.revision?.showing !== "active";
   const editsStructure = writable && showingDraft;
-  const editsSteps = own && capabilities.manage_steps && showingDraft;
+  const editsContent = workflow !== null && mayEditContent(scope, workflow, capabilities);
   const approval = useApprovalStatus(
     own ? (projectId ? { projectId } : { organizationId: organizationId ?? "" }) : null, "workflow", workflow?.id,
     workflow?.status,
   );
-  const flow = useFlowCheck(client, scope, workflow, view, refresh);
+  const flow = useFlowCheck(client, scope, workflow, view, refresh + stored);
   const states = useWorkflowLifecycle({
     workflow, client, scope, own, canManage, approval, onChanged: reload, onInvalid: flow.refused,
   });
+
+  /** Reads the workflow again into the page, for the editor after a save. */
+  const readAgain = useCallback(async () => {
+    const found = await client.get(scope, workflowId, view);
+    setWorkflow(found);
+    setStored((n) => n + 1);
+    return found;
+  }, [client, scope, workflowId, view]);
+  const editor = useWorkflowEditor(client, scope, workflow, editsContent, readAgain);
+  const saving = useContentSaving(editor, autoSaveDelayMs);
 
   useEffect(() => {
     let live = true;
@@ -139,19 +175,24 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
     return () => { live = false; };
   }, [client, scope, workflowId, view, refresh]);
 
+  const hidden = editor.model?.hidden_views ?? workflow?.content.hidden_views ?? [];
+  const tabs = VIEW_KINDS.filter((k) => !hidden.includes(k));
+  const requestedTab = params.get("tab");
+  const tab: ViewKind = tabs.find((k) => k === requestedTab) ?? tabs[0] ?? "outline";
+
   if (loadError) return <p className="text-muted">{loadError}</p>;
   if (workflow === null) return <Spinner />;
 
+  const content = editor.model ?? resolveContent(workflow.content);
   const upload = async (file: File): Promise<FileAsset> => {
     const asset = await client.uploadFile(scope, workflow.id, file);
     setFiles((prev) => [...prev, asset]);
     return asset;
   };
-  const handler = workflow.diagrams.flatMap((d) => d.steps).find((s) => s.id === workflow.default_failure_step_id);
+  const handler = content.steps.find((s) => s.id === workflow.default_failure_step_id);
   const stepFilters = new URLSearchParams({ workflow_id: workflow.id }).toString();
-  const workflowPath = workflowPathOf(scope, workflow.id);
   const from = params.get("from");
-  const caller = workflow.diagrams.flatMap((d) => d.used_by.callers).find((c) => c.workflow_id === from);
+  const caller = content.used_by.callers.find((c) => c.workflow_id === from);
   const publishable = own && capabilities.publish_workflows && projectId !== undefined;
   // A proposal is made where the page is (a project's, or the organisation's), from any workflow the viewer can read.
   const derivable = capabilities.manage_workflows && capabilities.manage_steps;
@@ -161,7 +202,7 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
       : workflow.proposals.length > 0
         ? `/projects/${projectId}/modules/workflow_capture/compare?current=${workflow.id}&proposal=${workflow.proposals[0].id}`
         : undefined;
-  const proposalSteps = workflow.diagrams.flatMap((d) => d.steps).map((s) => ({ id: s.id, unique_code: s.unique_code, name: s.name }));
+  const proposalSteps = workflow.content.steps.map((s) => ({ id: s.id, unique_code: s.unique_code, name: s.name }));
   const back = scope.kind === "project"
     ? { to: `/projects/${scope.projectId}/modules/workflow_capture`, label: "Workflows" }
     : { to: orgResourcesPath(scope.organizationId, ORG_WORKFLOWS_SECTION_KEY), label: "Workflows" };
@@ -171,16 +212,23 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
     changed.set("view", next);
     setParams(changed, { replace: true });
   };
+  const showTab = (next: ViewKind) => {
+    const changed = new URLSearchParams(params);
+    changed.set("tab", next);
+    setParams(changed, { replace: true });
+  };
 
   const openStep = params.get("step");
   const showStep = (stepId: string | null) => {
     const changed = new URLSearchParams(params);
-    if (stepId) changed.set("step", stepId);
-    else changed.delete("step");
+    if (stepId) {
+      changed.set("step", stepId);
+      if (tabs.includes("outline")) changed.set("tab", "outline");
+    } else changed.delete("step");
     setLastStep(stepId ?? openStep);
     setParams(changed, { replace: true });
   };
-  const openForm = (next: "workflow" | "diagram" | "import" | "publish" | "derive" | "adopt" | "related") => {
+  const openForm = (next: "workflow" | "publish" | "derive" | "adopt" | "related") => {
     setFormError(null);
     setForm(next);
   };
@@ -196,31 +244,23 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
     showToast(done);
     reload();
   };
-  const startOutline = async () => {
-    try {
-      await client.addDiagram(scope, workflow.id, "Outline");
-    } catch (err) {
-      showToast(toErrorMessage(err, "The outline could not be started."), "error");
-    }
-    reload();
-  };
   const deletable = editsStructure && workflow.status === "draft" && !workflow.revision;
   const askDelete = () => deletion.ask({
     title: "Delete this workflow?", confirmLabel: "Delete workflow", done: "Workflow deleted.",
-    message: `${code(workflow.unique_code)} is removed with its diagrams, steps, versions and attachments.`,
+    message: `${code(workflow.unique_code)} is removed with its steps, versions and attachments.`,
     run: (deleteLinks) => client.remove(scope, workflow.id, deleteLinks),
     after: () => navigate(back.to),
   });
-  const outlineEditing = editsStructure || editsSteps
-    ? { client, scope, workflowId: workflow.id, structure: editsStructure, steps: editsSteps, onChanged: reload }
-    : undefined;
-  const changeNotice = !(editsStructure || editsSteps) ? null
+  const changeNotice = !editsContent ? null
     : workflow.status === "active" ? "A change to the content starts a draft revision; the active version stays in use until the revision is activated."
       : workflow.status === "in_review"
         ? workflow.review_guarded
           ? "This workflow is in review. A change is part of the review and marks it as changed since submission; where a separate approver is required, whoever changes it cannot approve it."
           : "This workflow is in review. A change is part of the review: it is approved as changed."
         : null;
+  const exportView = (view: "bpmn" | "blueprint") => (format: ExportFormat) =>
+    void download(view, code(workflow.unique_code), workflow.title, format);
+  const editing = editsContent ? { editor, client, workflowId: workflow.id } : undefined;
 
   return (
     <DetailLayout
@@ -267,24 +307,6 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
           onSave={(values: WorkflowValues) => void saveForm(
             () => client.update(scope, workflow.id, workflow.row_version, values), "Workflow saved.",
           )}
-        />
-      )}
-      {form === "diagram" && (
-        <DiagramFormModal
-          suggestedName={workflow.diagrams.length === 0 ? "Outline" : ""} error={formError} onCancel={() => setForm(null)}
-          onSave={(name, isPrimary, kind) => void saveForm(
-            () => client.addDiagram(scope, workflow.id, name, isPrimary, kind), "Diagram added.",
-          )}
-        />
-      )}
-      {form === "import" && (
-        <ImportDiagramModal
-          client={client} scope={scope} workflowId={workflow.id} onClose={() => setForm(null)}
-          drawingPath={(diagramId) => `${workflowPath}/diagrams/${diagramId}`}
-          onImported={() => {
-            showToast("Diagram imported.");
-            reload();
-          }}
         />
       )}
       {form === "publish" && projectId && (
@@ -392,49 +414,60 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
 
       <FlowCheckCard result={flow.result} codeOf={code} onCheck={() => void flow.run()} onOpenStep={showStep} />
 
-      <DetailCard
-        heading="Steps"
-        action={
-          <ListActionsMenu>
-            {editsStructure && (
-              <ListMenuItems
-                items={[
-                  { label: "New diagram", onSelect: () => openForm("diagram") },
-                  // An imported file brings its steps with it.
-                  ...(editsSteps ? [{ label: "Import BPMN file", onSelect: () => openForm("import") }] : []),
-                ]}
-              />
-            )}
-            <ListActions
-              {...(scope.kind === "project" ? { projectId: scope.projectId } : { organizationId: scope.organizationId })}
-              recordType="workflow_step" filters={stepFilters} onImported={reload}
-            />
-          </ListActionsMenu>
-        }
-      >
-        <p style={{ margin: 0 }}>
-          {workflow.step_count === 0
-            ? "No steps recorded yet."
-            : `${workflow.step_count} ${workflow.step_count === 1 ? "step" : "steps"} in ${workflow.diagram_count} ${workflow.diagram_count === 1 ? "diagram" : "diagrams"}.`}
-        </p>
-        {editsStructure && workflow.diagrams.length === 0 && (
-          <div>
-            <button type="button" className="btn" onClick={() => void startOutline()}>
-              <Plus aria-hidden="true" /> Start the outline
-            </button>
-          </div>
+      <ContentSaveNotices saving={saving} codeOf={code} onReload={() => setSelection(null)} />
+      <div className="row" role="toolbar" aria-label="Workflow content tools" style={{ gap: "var(--space-2)", flexWrap: "wrap", alignItems: "center" }}>
+        {editsContent && (
+          <>
+            <ContentSaveControls saving={saving} dirty={editor.dirty} busy={editor.saving} />
+            <EditHistoryButtons editable canUndo={editor.canUndo} canRedo={editor.canRedo} undo={editor.undo} redo={editor.redo} />
+          </>
         )}
-      </DetailCard>
+      </div>
+      <Tabs idPrefix="workflow-views" tabs={tabs.map((key) => ({ key, label: VIEW_KIND_LABEL[key] }))} active={tab} onChange={showTab} />
 
-      {workflow.diagrams.map((diagram) => (
-        <WorkflowOutline
-          key={diagram.id} diagram={diagram} diagramCount={workflow.diagrams.length} projectId={projectId} scope={scope}
-          highlighted={params.get("diagram") === diagram.id}
-          editing={outlineEditing} highlightStepId={openStep ?? lastStep} openStepId={openStep} onOpenStep={showStep}
-          drawingPath={diagramEditorPath(workflowPath, diagram, view) ?? undefined}
-          onExport={(format) => void download(diagram, code(workflow.unique_code), format)}
-        />
-      ))}
+      {tab === "outline" && (
+        <div className="stack" {...tabPanelProps("workflow-views", "outline")}>
+          <WorkflowOutline
+            content={content} scope={scope} projectId={projectId} editing={editing} context={`of ${code(workflow.unique_code)}`}
+            highlightStepId={openStep ?? lastStep} openStepId={openStep} onOpenStep={showStep}
+            menu={(
+              <ListActionsMenu>
+                <ListActions
+                  {...(scope.kind === "project" ? { projectId: scope.projectId } : { organizationId: scope.organizationId })}
+                  recordType="workflow_step" filters={stepFilters} onImported={reload}
+                />
+              </ListActionsMenu>
+            )}
+          />
+          <DetailCard heading="Pools, lanes, areas and stages" help={WORKFLOW_HELP.laneKind}>
+            <ViewPanel
+              content={content} editor={editor} editable={editsContent} client={client} scope={scope} workflow={workflow}
+              projectId={projectId} codeOf={code} selection={null} onSelect={() => undefined} show={{ areas: true, stages: true }} context={`of ${code(workflow.unique_code)}`}
+              onConnectFrom={() => undefined} onViewsChanged={reload} onEditWorkflow={editsStructure ? () => openForm("workflow") : undefined}
+            />
+          </DetailCard>
+        </div>
+      )}
+      {tab === "bpmn" && (
+        <div {...tabPanelProps("workflow-views", "bpmn")}>
+          <BpmnView
+            content={content} editor={editor} editable={editsContent} client={client} scope={scope} workflow={workflow}
+            projectId={projectId} codeOf={code} selection={selection} onSelect={setSelection} dirty={editor.dirty}
+            downloading={downloading} onExport={exportView("bpmn")} onViewsChanged={reload} context={`of ${code(workflow.unique_code)}`}
+            onEditWorkflow={editsStructure ? () => openForm("workflow") : undefined}
+          />
+        </div>
+      )}
+      {tab === "blueprint" && (
+        <div {...tabPanelProps("workflow-views", "blueprint")}>
+          <BlueprintView
+            content={content} editor={editor} editable={editsContent} client={client} scope={scope} workflow={workflow}
+            revision={view} projectId={projectId} codeOf={code} selection={selection} onSelect={setSelection} dirty={editor.dirty}
+            downloading={downloading} onExport={exportView("blueprint")} onViewsChanged={reload} context={`of ${code(workflow.unique_code)}`}
+            onEditWorkflow={editsStructure ? () => openForm("workflow") : undefined}
+          />
+        </div>
+      )}
 
       {own && (
         <WorkflowVersionsCard

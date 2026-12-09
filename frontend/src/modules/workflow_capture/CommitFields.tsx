@@ -1,7 +1,7 @@
 /**
  * Module: modules/workflow_capture/CommitFields
  *
- * The fields of a diagram editor's selection panel: each reports its value once, on leaving it (a one-line field also on
+ * The fields of the BPMN and Blueprint selection panels: each reports its value once, on leaving it (a one-line field also on
  * Enter), so one edit is one undo step. A caller keys a field by its subject; a value changed elsewhere (undo, a save)
  * replaces what the field shows without remounting it, so the field keeps the focus.
  */

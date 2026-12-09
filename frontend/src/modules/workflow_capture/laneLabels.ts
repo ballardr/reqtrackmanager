@@ -18,3 +18,8 @@ export function laneLabel(mode: LaneLabel, name: string, actor: string | null): 
 export function shownLaneLabel(mode: LaneLabel, lane: Pick<Lane, "name" | "actor">): string {
   return laneLabel(mode, lane.name, lane.actor && !lane.actor.locked ? lane.actor.name : null);
 }
+
+/** The words a screen writes on each pool and lane of `lanes`, by id. */
+export function laneWordsOf(mode: LaneLabel, lanes: readonly Pick<Lane, "id" | "name" | "actor">[]): Map<string, string> {
+  return new Map(lanes.map((lane) => [lane.id, shownLaneLabel(mode, lane)]));
+}

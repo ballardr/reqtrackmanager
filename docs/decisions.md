@@ -23651,3 +23651,45 @@ The backend now draws and exchanges the one step set: a layered layout in Python
 - *Remediate:* none outstanding. No new permission, secret or personal-data field.
 
 **Reset note:** `VersionEvent` is a stored string with no database constraint, so no migration changed; a local database needs no reset for this phase.
+
+## Module 16 (Workflow Capture) Phase 13c: one step set, frontend (2026-12-10)
+
+The browser now speaks the one-step-set model: a workflow page with one tab per view, an outline tree, BPMN and Blueprint editors that share one edited content, BPMN import from both lists, and the `bpmn-moddle` dependency removed.
+
+| Area | What 13c built |
+|------|----------------|
+| Page | Details, flow check and one save bar (Save, Auto-save, Undo, Redo) above the tabs Outline, BPMN and Service blueprint. A view the workflow hides has no tab and keeps its data; the visible views are chosen in the workflow settings group and stored at once (`PUT .../views`). |
+| Editing | `useWorkflowEditor` holds the content with Undo history. Every view changes it through the pure `contentModel` functions, each followed by `resolveContent` (the shared `outlineCases.json` pins it to the server). `contentSync` writes only the differences on Save; unsaved edits are kept as a browser draft. |
+| Outline | A `DirectoryTable` of steps in outline order with an indent and a fold control per parent, a sortable Calls column, a row menu (add below, add child, move, make a child, connect, delete), a connections list that marks implied connections and can make one explicit, and hybrid pickers for pool, lane and stage (`CreatableSelect`). |
+| BPMN | `GraphCanvas` drawn from `layoutBpmn` (the shared `bpmnLayoutCases.json`), saved position overrides, pools and lanes, collapsed sub-processes opened one level at a time, snap to grid, and downloads from the server. |
+| Blueprint | `BlueprintGrid` from `blueprintLayout` (the shared `blueprintDrawingCases.json`), keyboard moves between cells, a "Not on the grid" list, Pain Point markers from `GET .../markers`. |
+| Import | `useBpmnImport` offers "Import BPMN file" in the actions menu of the project and organisation workflow lists. The browser reads the file as text and sends it to the server; it never parses BPMN. |
+| Dependencies | `bpmn-moddle` and its four dependencies are removed; `@dagrejs/dagre` stays because the Architecture module uses it. |
+| Tests | Stories rewritten for every changed component, each repeated-text view with a `LongText` variant and `expectStressStable`; the Playwright spec `workflow-capture.spec.ts` rewritten for the tabs (31 tests). |
+
+**Decisions made in this phase**
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D108 | One local content with Undo history serves every tab; Save stores differences; the history starts afresh after a save so records made here carry the server's ids from then on. | Agent |
+| D109 | `edit(change)` runs the change exactly once, synchronously, and returns the new content, so a caller can note the id of a record it makes. | Agent |
+| D110 | The outline is a `DirectoryTable` with indentation and fold controls, not a `role="tree"` widget, so it keeps the shared column chooser, sorting and row menus. | Agent |
+| D111 | The visible views are stored when chosen and are not part of the edits; the editor model carries the list of the stored workflow, so a change takes effect at once even with unsaved edits. The Playwright run showed the page ignoring a stored change before this. | Agent |
+| D112 | A lane's actor is stored through the lane-actor endpoint as part of Save, after the lane exists. | Agent |
+| D113 | The New step dialog has no `QuickLinkField` or `TagField`: the step is created in the unsaved content and has no record to link or tag until Save. Tags, links and comments are on the step's panel once it is stored. | Agent |
+| D114 | Pain Point markers on the Blueprint come from their own endpoint (`GET .../markers`), not the content, because each viewer sees only the Pain Points they may open. | Agent |
+| D115 | The step a call leads to is a sortable, optional "Calls" column, not a second line under the name (a second line broke the one-line row rule of the stress test). | Agent |
+| D116 | `HeadedSection` and `DetailCard` take a `context` (words only a screen reader hears), so groups that repeat in one page keep distinct landmark names. | Agent |
+| D117 | The workflow page body is keyed by the workflow's id, so following a call or a return link starts a fresh editor and never shows the previous workflow's content, edits or save status. | Agent |
+| D118 | "Import BPMN file" is a row of the existing actions menu of both lists, shown only to a person who may manage workflows. | Agent |
+| D119 | The BPMN view has no pool resize and no "Convert to BPMN": pool and lane sizes follow the layout and a step's place is saved as an override, so the earlier specs for them are replaced by moving a step and by the view-hiding test. | Agent |
+| D120 | The pool, lane and stage picker that can create a value as it is typed is the shared `CreatableSelect`, not a per-page control. | Agent |
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a BPMN file read in the browser; a step's text drawn on a canvas or grid; browser drafts of unsaved content; the markers endpoint exposing Pain Points the viewer may not open; the views endpoint changing a workflow without the right; removed dependencies.
+- *Verify:* the browser only reads the file as text and the server validates it (D74, 13b2); node and cell text is rendered by React as text, never as markup; drafts are per person and workflow and are removed on sign-out (checked by the Playwright test); `GET .../markers` applies the same read gate as the workflow and the viewer's own access to each Pain Point (backend test); `PUT .../views` needs Workflow Author rights (13b1 route gate walker passes); removing `bpmn-moddle` removes its parser from the browser.
+- *Remediate:* none outstanding. No new permission, secret or personal-data field.
+
+**Found and fixed in this phase:** the page kept the previous workflow's editor when the address moved to another workflow (D117); the editor ignored a stored change of visible views (D111). Both have a story. One full run of the new Playwright spec failed once at `loginAs` (the "Sign out" button was not shown 5 seconds after a 200 login, straight after a frontend rebuild) and did not recur in three repeats or the next full run; it is recorded here as an observation of the shared sign-in helper, not fixed.
+
+**Reset note:** no migration changed in this phase; a local database needs no reset.

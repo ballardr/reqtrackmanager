@@ -26,7 +26,7 @@ function fakeSettings(overrides: Partial<WorkflowContentSettingsApi> = {}): Work
   };
 }
 
-/** The organisation and project rules for what diagrams a workflow needs before it is activated. */
+/** The organisation and project rules for what content a workflow needs before it is activated. */
 const meta: Meta<typeof ProjectWorkflowContentPanel> = {
   title: "Modules/WorkflowCapture/WorkflowContentPanel",
   component: ProjectWorkflowContentPanel,
@@ -41,25 +41,25 @@ export const ChoosingForAProjectSaves: Story = {
   args: { client: fakeSettings() },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
-    const select = await canvas.findByRole("combobox", { name: "Diagrams needed to activate" });
+    const select = await canvas.findByRole("combobox", { name: "Content needed to activate" });
     await expect(canvas.getByTestId("workflow-content-effective")).toHaveTextContent("Not required, from the default");
-    await userEvent.selectOptions(select, "diagram_required");
-    await waitFor(() => expect(args.client?.setProject).toHaveBeenCalledWith(PROJECT_ID, "diagram_required"));
-    await expect(await within(document.body).findByText("Diagram rule saved.")).toBeInTheDocument();
-    await expect(canvas.getByTestId("workflow-content-effective")).toHaveTextContent("A diagram with steps required, from this project");
+    await userEvent.selectOptions(select, "steps_required");
+    await waitFor(() => expect(args.client?.setProject).toHaveBeenCalledWith(PROJECT_ID, "steps_required"));
+    await expect(await within(document.body).findByText("Content rule saved.")).toBeInTheDocument();
+    await expect(canvas.getByTestId("workflow-content-effective")).toHaveTextContent("Steps required, from this project");
   },
 };
 
 export const LockedByTheOrganisation: Story = {
   args: {
     client: fakeSettings({
-      project: async () => project({ content_rule: "no_empty_diagrams", source: "organization", locked: true }),
+      project: async () => project({ content_rule: "steps_required", source: "organization", locked: true }),
     }),
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole("combobox", { name: "Diagrams needed to activate" })).toBeDisabled();
-    await expect(canvas.getByText("The organisation does not let projects change the diagram rule.")).toBeInTheDocument();
+    await expect(await canvas.findByRole("combobox", { name: "Content needed to activate" })).toBeDisabled();
+    await expect(canvas.getByText("The organisation does not let projects change the content rule.")).toBeInTheDocument();
   },
 };
 
@@ -68,9 +68,9 @@ export const OrganisationRuleAndLock: StoryObj<typeof OrgWorkflowContentPanel> =
   args: { orgId: ORG_ID, client: fakeSettings() },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.selectOptions(await canvas.findByRole("combobox", { name: "Diagrams needed to activate" }), "no_empty_diagrams");
-    await waitFor(() => expect(args.client?.setOrganization).toHaveBeenCalledWith(ORG_ID, { content_rule: "no_empty_diagrams", locked: false }));
-    await userEvent.click(canvas.getByRole("checkbox", { name: "Projects cannot change the diagram rule" }));
-    await waitFor(() => expect(args.client?.setOrganization).toHaveBeenLastCalledWith(ORG_ID, { content_rule: "no_empty_diagrams", locked: true }));
+    await userEvent.selectOptions(await canvas.findByRole("combobox", { name: "Content needed to activate" }), "steps_required");
+    await waitFor(() => expect(args.client?.setOrganization).toHaveBeenCalledWith(ORG_ID, { content_rule: "steps_required", locked: false }));
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Projects cannot change the content rule" }));
+    await waitFor(() => expect(args.client?.setOrganization).toHaveBeenLastCalledWith(ORG_ID, { content_rule: "steps_required", locked: true }));
   },
 };

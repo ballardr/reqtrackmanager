@@ -1,36 +1,30 @@
 /**
  * Module: modules/workflow_capture/WorkflowOutline
  *
- * One diagram of a workflow as a card: its steps in order, its lanes, on a service blueprint its stages, and the
- * connections between steps. This is the
- * written form of the diagram and, where the viewer may change it, its editor: everything is reached by keyboard through
- * buttons and menus, with no dragging.
+ * A workflow's steps as an outline: the tree of steps in order with each step's type, pool, lane and stage, the
+ * connections between steps, and where the viewer may change the workflow, its editor. Everything is reached by keyboard
+ * through buttons and menus, with no dragging.
  *
  * Responsibilities:
- * - Add, edit, reorder and delete steps, lanes, stages and connections, and rename, reorder or delete the diagram.
- * - Show what each step calls and which steps elsewhere call the diagram.
- * - Show each lane's actor; the lane's dialog chooses it.
- * - Open a step beside the page (`StepPanel`); mark the step an address names.
- * - Lead to the drawing of a BPMN diagram or the grid of a service blueprint, offer its files, and mark a step that is
- *   not on it.
- * - Convert a written diagram to BPMN.
+ * - Show the tree of steps, with child steps under their parent that can be folded away.
+ * - Add, edit, reorder, nest and delete steps, and add, edit and delete connections, in the edited content.
+ * - Show the connections the outline implies and make one explicit.
+ * - Show what each step calls and which steps elsewhere call the workflow.
+ * - Open a step beside the page, as text or, where the viewer may change it, as its fields.
  *
  * Design decisions:
  * - Steps are moved only while the table is in outline order: moving a row of a re-sorted table would not move it where
  *   it appears to go.
- * - Changing steps and changing the rest are separate permissions, so each set of controls follows its own.
- * - A BPMN diagram has no lanes here. A change made in its outline is drawn by the server.
+ * - The outline changes the same edited content as the BPMN and Blueprint views, so a change made here is drawn there and
+ *   one Save stores them all.
+ * - A step's place and stage are shown as the step has them in effect; one it continues from the step above is muted.
  * - What a step calls is shown under its name: a column of its own would crowd the table for the few steps that call.
- * - A lane of a service blueprint moves only among the lanes of its area, which are always drawn in area order.
- * - Every change reloads the workflow, which carries the new versions the next change quotes.
  *
- * External dependencies: the module's API, `DirectoryTable`, `useCommitQuickLinks`, `useCommitTags`.
+ * External dependencies: `DirectoryTable`, `contentModel`, `StepSettings`, `StepDialogs`.
  */
-import { Plus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { ChevronDown, ChevronRight, Plus } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import type { CollectedLink } from "../../api/artefactLinks";
 import { ActionMenu, type ActionMenuItem } from "../../components/ActionMenu";
 import { Badge } from "../../components/Badge";
 import { BadgeList } from "../../components/BadgeList";
@@ -41,507 +35,302 @@ import { HeadedSection } from "../../components/HeadedSection";
 import { ItemRow } from "../../components/ItemRow";
 import { MarkdownSummary } from "../../components/MarkdownSummary";
 import { ScopedRecordCode } from "../../components/ScopedRecordCode";
-import { toErrorMessage, useToast } from "../../context/ToastContext";
-import { useCommitQuickLinks } from "../../hooks/useCommitQuickLinks";
-import { useCommitTags } from "../../hooks/useCommitTags";
 import { useListSort } from "../../hooks/useListSort";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
 import { markdownPlainText } from "../../utils/markdownPlain";
 import { sortRows } from "../../utils/sortRows";
-import { exportItems, type ExportFormat } from "./bpmnExport";
-import { CallLink, UsedBySection } from "./CallParts";
-import { ConvertDiagramModal } from "./DiagramInterchange";
-import { useWorkflowCode } from "./useWorkflowCode";
-import { ActorLink } from "./ActorParts";
 import type { WorkflowApi, WorkflowScope } from "./api";
+import { CallLink, UsedBySection } from "./CallParts";
+import { addFlow, moveProblem, moveStep, removeFlow, removeStep, siblingsOf, isNew, outlineOrder } from "./contentModel";
 import { WORKFLOW_HELP } from "./help";
-import { DiagramFormModal, FlowFormModal, LaneFormModal, StageFormModal } from "./OutlineForms";
-import { StepFormModal } from "./StepFormModal";
+import { ConnectionDialog, NewStepDialog } from "./StepDialogs";
+import { StepDeleteDialog, StepSettings } from "./StepSettings";
 import { StepPanel } from "./StepPanel";
-import {
-  BLUEPRINT_AREA_LABEL, DIAGRAM_KIND_LABEL, FLOW_KIND_LABEL, LANE_KIND_LABEL, STEP_TYPE_LABEL, codeRecord, type Diagram,
-  type Flow, type FlowValues, type Lane, type LaneValues, type Stage, type Step, type StepValues,
-} from "./types";
-import { useConfirmedDelete } from "./useConfirmedDelete";
+import { FLOW_KIND_LABEL, STEP_TYPE_LABEL, codeRecord, type Flow, type Step, type WorkflowContent } from "./types";
+import { useWorkflowCode } from "./useWorkflowCode";
+import type { WorkflowEditor } from "./useWorkflowEditor";
 
-const STEP_SORT_KEYS = ["order", "code", "name", "type", "lane", "stage", "description"] as const;
+const STEP_SORT_KEYS = ["order", "code", "name", "type", "pool", "lane", "stage", "calls", "description"] as const;
 
 const stepSortValues = {
   order: (s: Step) => s.position,
   code: (s: Step) => s.unique_code,
   name: (s: Step) => s.name,
   type: (s: Step) => STEP_TYPE_LABEL[s.step_type],
+  pool: (s: Step) => s.pool_name,
   lane: (s: Step) => s.lane_name,
   stage: (s: Step) => s.stage_name,
+  calls: (s: Step) => (s.call ? (s.call.locked ? "" : s.call.title) : null),
   description: (s: Step) => markdownPlainText(s.description),
 };
 
-/** What the viewer may change in a diagram, and the means to change it. */
+/** What the viewer may change in the outline, and the means to change it. */
 export interface OutlineEditing {
+  editor: Pick<WorkflowEditor, "edit">;
   client: WorkflowApi;
-  scope: WorkflowScope;
   workflowId: string;
-  /** May change diagrams, lanes and connections. */
-  structure: boolean;
-  /** May change steps. */
-  steps: boolean;
-  /** Reloads the workflow after a change. */
-  onChanged: () => void;
 }
 
 type Dialog =
-  | { kind: "diagram" }
-  | { kind: "convert" }
-  | { kind: "step"; step?: Step; position?: number }
-  | { kind: "lane"; lane?: Lane }
-  | { kind: "stage"; stage?: Stage }
-  | { kind: "flow"; flow?: Flow; fromStepId?: string };
+  | { kind: "step"; under?: string | null; after?: string | null }
+  | { kind: "delete"; step: Step }
+  | { kind: "flow"; flow?: Flow; from?: string };
+
+/** The steps in outline order, leaving out those under a folded step. */
+function outlineRows(content: WorkflowContent, folded: ReadonlySet<string>): Step[] {
+  const hidden = new Set<string>();
+  return outlineOrder(content).filter((step) => {
+    const under = step.parent_step_id !== null && (folded.has(step.parent_step_id) || hidden.has(step.parent_step_id));
+    if (under) hidden.add(step.id);
+    return !under;
+  });
+}
 
 /**
- * @param diagram The diagram with its lanes, steps and flows.
- * @param diagramCount How many diagrams the workflow has, which decides whether this one can be moved.
+ * @param content The workflow's content: the edited content, or a version's.
+ * @param scope The project or organisation the page is in.
  * @param projectId The project the page is in; omit on the organisation's pages.
  * @param editing What the viewer may change; omit for a read-only outline.
- * @param highlightStepId A step to mark and bring into view, if it is in this diagram.
- * @param highlighted Brings this diagram into view: the address names it.
- * @param scope The project or organisation the page is in, for the links to and from other diagrams.
- * @param openStepId A step to show beside the page, if it is in this diagram.
+ * @param highlightStepId A step to mark and bring into view.
+ * @param openStepId A step to show beside the page.
  * @param onOpenStep Opens a step beside the page, or closes it with `null`.
- * @param drawingPath The address of the diagram's editor, for a BPMN diagram or a service blueprint.
- * @param onExport Downloads a file of such a diagram; omit where none can be made.
+ * @param menu Rows of the card's actions menu that the page supplies (the step export and import).
+ * @param bare Draws no card around the outline (a version's content in a dialog).
+ * @param context Words only a screen reader hears, telling these cards from those of another workflow ("of WFL-001").
  */
 export function WorkflowOutline({
-  diagram, diagramCount = 1, projectId, scope: pageScope, editing, highlightStepId, highlighted, openStepId, onOpenStep,
-  drawingPath, onExport,
+  content, scope, projectId, editing, highlightStepId, openStepId, onOpenStep, menu, bare = false, context,
 }: {
-  diagram: Diagram;
-  diagramCount?: number;
-  projectId?: string;
+  content: WorkflowContent;
   scope: WorkflowScope;
+  projectId?: string;
   editing?: OutlineEditing;
   highlightStepId?: string | null;
-  highlighted?: boolean;
   openStepId?: string | null;
   onOpenStep?: (stepId: string | null) => void;
-  drawingPath?: string;
-  onExport?: (format: ExportFormat) => void;
+  menu?: ReactNode;
+  bare?: boolean;
+  context?: string;
 }) {
-  const drawn = diagram.kind === "bpmn";
-  const blueprint = diagram.kind === "service_blueprint";
-  const pictured = drawn || blueprint;
   const listSort = useListSort("workflow_outline", STEP_SORT_KEYS, "order", true);
   const marked = useRef<HTMLSpanElement>(null);
-  const top = useRef<HTMLSpanElement>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const { showToast } = useToast();
-  const organizationId = diagram.steps[0]?.organization_id;
-  const remove = useConfirmedDelete(editing?.scope.kind === "org" ? editing.scope.organizationId : null);
-  const code = useWorkflowCode(organizationId);
-  const commitQuickLinks = useCommitQuickLinks(projectId ?? "", "workflow_step");
-  const commitTags = useCommitTags(projectId ?? "", "workflow_step");
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  const code = useWorkflowCode(content.steps.find((s) => s.organization_id)?.organization_id);
+  const inOrder = listSort.sort.key === "order" && listSort.sort.direction === "asc";
 
   useEffect(() => {
     marked.current?.scrollIntoView({ block: "center" });
   }, [highlightStepId]);
 
-  useEffect(() => {
-    if (highlighted) top.current?.scrollIntoView({ block: "center" });
-  }, [highlighted]);
+  const rows = useMemo(
+    () => (inOrder ? outlineRows(content, folded) : sortRows(content.steps, listSort.sort, stepSortValues)),
+    [content, folded, inOrder, listSort.sort],
+  );
+  const names = new Map(content.steps.map((s) => [s.id, `${s.unique_code ? `${code(s.unique_code)} ` : ""}${s.name}`]));
+  const edit = editing?.editor.edit;
+  const nameOf = (id: string) => names.get(id) ?? "";
 
-  const structure = editing?.structure ?? false;
-  const stepsEditable = editing?.steps ?? false;
-  const inOrder = listSort.sort.key === "order" && listSort.sort.direction === "asc";
-  const ordered = [...diagram.steps].sort((a, b) => a.position - b.position);
-  const names = new Map(diagram.steps.map((s) => [s.id, s.name]));
-  const open = (next: Dialog) => {
-    setError(null);
-    setDialog(next);
+  const nest = (step: Step) => {
+    const above = siblingsOf(content, step.parent_step_id).find((s) => s.position === step.position - 1);
+    return above && moveProblem(content, step.id, above.id) === null ? above : undefined;
   };
 
-  /** Saves what a dialog holds, keeping it open with the server's message when it is refused. */
-  async function save(change: () => Promise<unknown>, done: string) {
-    setError(null);
-    try {
-      await change();
-    } catch (err) {
-      setError(toErrorMessage(err, "The change could not be saved."));
-      return;
+  function stepMenu(step: Step): ActionMenuItem[] {
+    if (!editing || !edit) return [];
+    const siblings = siblingsOf(content, step.parent_step_id);
+    const index = siblings.findIndex((s) => s.id === step.id);
+    const parent = content.steps.find((s) => s.id === step.parent_step_id);
+    const above = nest(step);
+    const items: ActionMenuItem[] = [
+      { label: "Edit step", onSelect: () => onOpenStep?.(step.id) },
+      { label: "Add step below", onSelect: () => setDialog({ kind: "step", after: step.id }) },
+      { label: "Add child step", disabled: step.call !== null, title: step.call ? "A step that calls a workflow has no child steps." : undefined, onSelect: () => setDialog({ kind: "step", under: step.id }) },
+    ];
+    if (inOrder) {
+      if (index > 0) items.push({ label: "Move up", onSelect: () => edit((c) => moveStep(c, step.id, { parent_step_id: step.parent_step_id, position: index - 1 })) });
+      if (index < siblings.length - 1) items.push({ label: "Move down", onSelect: () => edit((c) => moveStep(c, step.id, { parent_step_id: step.parent_step_id, position: index + 1 })) });
+      if (above) items.push({ label: "Make a child of the step above", onSelect: () => edit((c) => moveStep(c, step.id, { parent_step_id: above.id })) });
+      if (parent) items.push({ label: "Move out of its parent", onSelect: () => edit((c) => moveStep(c, step.id, { parent_step_id: parent.parent_step_id, after_step_id: parent.id })) });
     }
-    setDialog(null);
-    showToast(done);
-    editing?.onChanged();
-  }
-
-  /** A change made at once from a menu: the new order on screen is the confirmation. */
-  async function apply(change: () => Promise<unknown>) {
-    try {
-      await change();
-    } catch (err) {
-      showToast(toErrorMessage(err, "The change could not be saved."), "error");
-    }
-    editing?.onChanged();
-  }
-
-  async function saveStep(current: OutlineEditing, step: Step | undefined, position: number | undefined, values: StepValues, links: CollectedLink[], tags: string[]) {
-    await save(async () => {
-      if (step) {
-        await current.client.updateStep(current.scope, step.id, step.row_version, values);
-        return;
-      }
-      const created = await current.client.addStep(current.scope, current.workflowId, diagram.id, values, position);
-      if (projectId) {
-        await commitQuickLinks(created.id, links);
-        await commitTags(created.id, tags);
-      }
-    }, step ? "Step saved." : "Step added.");
-  }
-
-  function stepMenu(current: OutlineEditing, step: Step): ActionMenuItem[] {
-    const items: ActionMenuItem[] = [];
-    const index = ordered.findIndex((s) => s.id === step.id);
-    const move = (position: number) => void apply(
-      () => current.client.updateStep(current.scope, step.id, step.row_version, { position }),
-    );
-    if (stepsEditable) {
-      items.push({ label: "Edit step", onSelect: () => open({ kind: "step", step }) });
-      items.push({ label: "Insert step below", onSelect: () => open({ kind: "step", position: index + 1 }) });
-      if (inOrder && index > 0) items.push({ label: "Move up", onSelect: () => move(index - 1) });
-      if (inOrder && index < ordered.length - 1) items.push({ label: "Move down", onSelect: () => move(index + 1) });
-    }
-    if (structure) items.push({ label: "Connect from this step", onSelect: () => open({ kind: "flow", fromStepId: step.id }) });
-    if (stepsEditable) {
-      items.push({
-        label: "Delete step", danger: true,
-        onSelect: () => remove.ask({
-          title: "Delete this step?", confirmLabel: "Delete step", done: "Step deleted.",
-          message: `${code(step.unique_code)} and its connections are removed. Its code is not used again.`,
-          run: (deleteLinks) => current.client.removeStep(current.scope, step.id, deleteLinks),
-          after: current.onChanged,
-        }),
-      });
-    }
+    items.push({ label: "Connect from this step", onSelect: () => setDialog({ kind: "flow", from: step.id }) });
+    items.push({ label: "Delete step", danger: true, onSelect: () => setDialog({ kind: "delete", step }) });
     return items;
   }
 
   const columns: DirectoryColumn<Step>[] = [
-    { key: "code", label: "Code", sortable: true, render: (s) => <ScopedRecordCode record={codeRecord(s)} /> },
-    { key: "order", label: "Order", sortable: true, render: (s) => s.position + 1 },
+    { key: "code", label: "Code", sortable: true, render: (s) => (isNew(s.id) ? <span className="text-muted">New</span> : <ScopedRecordCode record={codeRecord(s)} />) },
     {
       key: "name", label: "Name", sortable: true,
       render: (s) => (
-        <span ref={s.id === highlightStepId ? marked : undefined} className="stack" style={{ gap: "var(--space-1)" }}>
-          <CellText lines={2}>{s.name}</CellText>
-          {s.call && (
-            <span style={{ minWidth: 0 }}>
-              <span className="text-muted">Calls </span>
-              <CallLink call={s.call} scope={pageScope} from={diagram.workflow_id} />
-            </span>
-          )}
-          <BadgeList>
-            {s.id === highlightStepId && <Badge tone="accent">Selected step</Badge>}
-            {drawn && !s.diagram_element_id && <Badge tone="warning">Not on the diagram</Badge>}
-            {blueprint && (!s.lane_id || !s.stage_id) && <Badge tone="warning">Not on the grid</Badge>}
-          </BadgeList>
+        <span ref={s.id === highlightStepId ? marked : undefined} className="row" style={{ gap: "var(--space-1)", flexWrap: "nowrap", alignItems: "flex-start", paddingInlineStart: inOrder ? `${s.depth * 1.25}rem` : undefined }}>
+          {inOrder && s.has_children ? (
+            <button
+              type="button" className="btn btn-sm btn-icon" style={{ flex: "none" }} aria-expanded={!folded.has(s.id)}
+              aria-label={`${folded.has(s.id) ? "Show" : "Hide"} the child steps of ${s.name}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                setFolded((prev) => { const next = new Set(prev); if (next.has(s.id)) next.delete(s.id); else next.add(s.id); return next; });
+              }}
+            >
+              {folded.has(s.id) ? <ChevronRight aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+            </button>
+          ) : null}
+          <span className="stack" style={{ gap: "var(--space-1)", minWidth: 0, flex: "1 1 0" }}>
+            <CellText lines={2}>{s.name}</CellText>
+            <BadgeList>
+              {s.id === highlightStepId && <Badge tone="accent">Selected step</Badge>}
+              {s.has_children && <Badge tone="muted">{`${siblingsOf(content, s.id).length} child ${siblingsOf(content, s.id).length === 1 ? "step" : "steps"}`}</Badge>}
+            </BadgeList>
+          </span>
         </span>
       ),
     },
     { key: "type", label: "Type", sortable: true, optional: true, render: (s) => STEP_TYPE_LABEL[s.step_type] },
     {
-      key: "lane", label: "Lane", sortable: true, optional: true, minWidth: "6rem",
-      render: (s) => <CellText lines={2}>{s.lane_name ?? "—"}</CellText>,
+      key: "pool", label: "Pool", sortable: true, optional: true, minWidth: "6rem",
+      render: (s) => <CellText lines={2}><span className={s.lane_id === null ? "text-muted" : undefined}>{s.pool_name ?? "—"}</span></CellText>,
     },
-    ...(blueprint ? [{
-      key: "stage", label: "Stage", sortable: true, optional: true, minWidth: "6rem",
-      render: (s: Step) => <CellText lines={2}>{s.stage_name ?? "—"}</CellText>,
-    }] : []),
+    {
+      key: "lane", label: "Lane", sortable: true, optional: true, minWidth: "6rem",
+      render: (s) => <CellText lines={2}><span className={s.lane_id === null ? "text-muted" : undefined}>{s.lane_name ?? "—"}</span></CellText>,
+    },
+    {
+      key: "stage", label: "Stage", sortable: true, optional: true, defaultHidden: true, minWidth: "6rem",
+      render: (s) => <CellText lines={2}><span className={s.stage_id === null ? "text-muted" : undefined}>{s.stage_name ?? "—"}</span></CellText>,
+    },
+    {
+      key: "calls", label: "Calls", sortable: true, optional: true, minWidth: "8rem",
+      render: (s) => (s.call ? <CallLink call={s.call} scope={scope} from={content.workflow_id} /> : <span className="text-muted">—</span>),
+    },
     {
       key: "description", label: "Description", sortable: true, optional: true,
       render: (s) => (s.description ? <MarkdownSummary text={s.description} lines={2} /> : "—"),
     },
-    ...(editing && (structure || stepsEditable) ? [{
+    ...(editing ? [{
       key: "actions", label: "", fixedWidth: "4rem",
-      render: (s: Step) => <ActionMenu size="sm" triggerLabel={`Actions for ${code(s.unique_code)}`} items={stepMenu(editing, s)} />,
+      render: (s: Step) => <ActionMenu size="sm" triggerLabel={`Actions for ${s.unique_code ? code(s.unique_code) : s.name}`} items={stepMenu(s)} />,
     }] : []),
   ];
   const shown = useOptionalColumns("workflow_outline", columns);
 
-  const diagramMenu: ActionMenuItem[] = [];
-  const files = pictured && onExport
-    ? exportItems(onExport, undefined, "Export", drawn ? ["bpmn", "svg", "png"] : ["svg", "png"]) : [];
-  if (editing && structure) {
-    const { client, scope, workflowId } = editing;
-    const change = (changes: { position?: number; is_primary?: boolean }) =>
-      void apply(() => client.updateDiagram(scope, workflowId, diagram.id, diagram.row_version, changes));
-    diagramMenu.push({ label: "Edit diagram", onSelect: () => open({ kind: "diagram" }) });
-    if (!diagram.is_primary) diagramMenu.push({ label: "Make primary", onSelect: () => change({ is_primary: true }) });
-    if (diagram.position > 0) diagramMenu.push({ label: "Move diagram up", onSelect: () => change({ position: diagram.position - 1 }) });
-    if (diagram.position < diagramCount - 1) {
-      diagramMenu.push({ label: "Move diagram down", onSelect: () => change({ position: diagram.position + 1 }) });
-    }
-    // A conversion changes steps as well as the diagram.
-    if (diagram.kind === "written" && stepsEditable) diagramMenu.push({ label: "Convert to BPMN", onSelect: () => open({ kind: "convert" }) });
-    diagramMenu.push(...files, {
-      label: "Delete diagram", danger: true,
-      onSelect: () => remove.ask({
-        title: "Delete this diagram?", confirmLabel: "Delete diagram", done: "Diagram deleted.",
-        message: `The diagram "${diagram.name}" is removed with its steps, lanes${blueprint ? ", stages" : ""} and connections.`,
-        run: (deleteLinks) => client.removeDiagram(scope, workflowId, diagram.id, deleteLinks),
-        after: editing.onChanged,
-      }),
-    });
-  } else {
-    diagramMenu.push(...files);
-  }
+  const opened = content.steps.find((s) => s.id === openStepId);
+  const flowText = (source: string, target: string, kind: string, label: string) =>
+    [`${nameOf(source)} → ${nameOf(target)}`, kind === "sequence" ? "" : FLOW_KIND_LABEL[kind as keyof typeof FLOW_KIND_LABEL], label].filter(Boolean).join(" · ");
 
-  function laneMenu(current: OutlineEditing, lane: Lane, index: number): ActionMenuItem[] {
-    const { client, scope, workflowId, onChanged } = current;
-    const move = (position: number) => void apply(() => client.updateLane(scope, workflowId, diagram.id, lane.id, { position }));
-    const items: ActionMenuItem[] = [{ label: "Edit lane", onSelect: () => open({ kind: "lane", lane }) }];
-    const beside = (at: number) => diagram.lanes[at] !== undefined && (!blueprint || diagram.lanes[at].area === lane.area);
-    if (beside(index - 1)) items.push({ label: "Move up", onSelect: () => move(index - 1) });
-    if (beside(index + 1)) items.push({ label: "Move down", onSelect: () => move(index + 1) });
-    items.push({
-      label: "Delete lane", danger: true,
-      onSelect: () => remove.ask({
-        title: "Delete this lane?", confirmLabel: "Delete lane", done: "Lane deleted.",
-        message: `The lane "${lane.name}" is removed. Its steps stay, in no lane.`,
-        run: () => client.removeLane(scope, workflowId, diagram.id, lane.id),
-        after: onChanged,
-      }),
-    });
-    return items;
-  }
+  const flowMenu = (flow: Flow): ActionMenuItem[] => [
+    { label: "Edit connection", onSelect: () => setDialog({ kind: "flow", flow }) },
+    { label: "Delete connection", danger: true, onSelect: () => edit?.((c) => removeFlow(c, flow.id)) },
+  ];
 
-  function stageMenu(current: OutlineEditing, stage: Stage, index: number): ActionMenuItem[] {
-    const { client, scope, workflowId, onChanged } = current;
-    const move = (position: number) => void apply(() => client.updateStage(scope, workflowId, diagram.id, stage.id, { position }));
-    const items: ActionMenuItem[] = [{ label: "Edit stage", onSelect: () => open({ kind: "stage", stage }) }];
-    if (index > 0) items.push({ label: "Move left", onSelect: () => move(index - 1) });
-    if (index < diagram.stages.length - 1) items.push({ label: "Move right", onSelect: () => move(index + 1) });
-    items.push({
-      label: "Delete stage", danger: true,
-      onSelect: () => remove.ask({
-        title: "Delete this stage?", confirmLabel: "Delete stage", done: "Stage deleted.",
-        message: `The stage "${stage.name}" is removed. Its steps stay, off the grid.`,
-        run: () => client.removeStage(scope, workflowId, diagram.id, stage.id),
-        after: onChanged,
-      }),
-    });
-    return items;
-  }
-
-  function flowMenu(current: OutlineEditing, flow: Flow): ActionMenuItem[] {
-    const { client, scope, workflowId, onChanged } = current;
-    return [
-      { label: "Edit connection", onSelect: () => open({ kind: "flow", flow }) },
-      {
-        label: "Delete connection", danger: true,
-        onSelect: () => remove.ask({
-          title: "Delete this connection?", confirmLabel: "Delete connection", done: "Connection deleted.",
-          message: "The connection is removed. Both steps stay.",
-          run: () => client.removeFlow(scope, workflowId, diagram.id, flow.id),
-          after: onChanged,
-        }),
-      },
-    ];
-  }
-
-  const opened = diagram.steps.find((s) => s.id === openStepId);
-
-  function dialogs(current: OutlineEditing, shownDialog: Dialog) {
-    const { client, scope, workflowId } = current;
-    const cancel = () => setDialog(null);
-    if (shownDialog.kind === "diagram") {
-      return (
-        <DiagramFormModal
-          initial={diagram} error={error} onCancel={cancel}
-          onSave={(name, isPrimary) => void save(
-            () => client.updateDiagram(scope, workflowId, diagram.id, diagram.row_version, { name, is_primary: isPrimary }),
-            "Diagram saved.",
-          )}
-        />
-      );
-    }
-    if (shownDialog.kind === "convert") {
-      return (
-        <ConvertDiagramModal
-          client={client} scope={scope} workflowId={workflowId} diagram={diagram} onClose={cancel}
-          onConverted={() => {
-            setDialog(null);
-            showToast("Diagram converted to BPMN.");
-            current.onChanged();
-          }}
-        />
-      );
-    }
-    if (shownDialog.kind === "step") {
-      const { step, position } = shownDialog;
-      return (
-        <StepFormModal
-          diagram={diagram} projectId={projectId} initial={step} calls={{ client, scope, workflowId }} error={error}
-          onCancel={cancel}
-          onSave={(values, links, tags) => void saveStep(current, step, position, values, links, tags)}
-        />
-      );
-    }
-    if (shownDialog.kind === "lane") {
-      const { lane } = shownDialog;
-      return (
-        <LaneFormModal
-          initial={lane} blueprint={blueprint} actors={{ client, scope, workflowId }} error={error} onCancel={cancel}
-          onSave={(values: LaneValues, actor) => void save(
-            async () => {
-              const stored = lane
-                ? await client.updateLane(scope, workflowId, diagram.id, lane.id, values)
-                : await client.addLane(scope, workflowId, diagram.id, values);
-              if (actor !== undefined) await client.setLaneActor(scope, workflowId, diagram.id, stored.id, actor);
-            },
-            lane ? "Lane saved." : "Lane added.",
-          )}
-        />
-      );
-    }
-    if (shownDialog.kind === "stage") {
-      const { stage } = shownDialog;
-      return (
-        <StageFormModal
-          initial={stage} error={error} onCancel={cancel}
-          onSave={(name) => void save(
-            () => (stage
-              ? client.updateStage(scope, workflowId, diagram.id, stage.id, { name })
-              : client.addStage(scope, workflowId, diagram.id, name)),
-            stage ? "Stage saved." : "Stage added.",
-          )}
-        />
-      );
-    }
-    const { flow, fromStepId } = shownDialog;
-    return (
-      <FlowFormModal
-        diagram={diagram} initial={flow} fromStepId={fromStepId} error={error} onCancel={cancel}
-        onSave={(values: FlowValues) => void save(
-          () => (flow
-            ? client.updateFlow(scope, workflowId, diagram.id, flow.id, values)
-            : client.addFlow(scope, workflowId, diagram.id, values)),
-          flow ? "Connection saved." : "Connection added.",
-        )}
-      />
-    );
-  }
-
-  const addButton = (label: string, next: Dialog) => (
-    <button type="button" className="btn btn-sm" onClick={() => open(next)}>
-      <Plus aria-hidden="true" /> {label}
-    </button>
+  const connections = (
+    <HeadedSection
+      title="Connections" context={context} help={WORKFLOW_HELP.connections}
+      actions={editing && content.steps.length > 0 ? (
+        <button type="button" className="btn btn-sm" onClick={() => setDialog({ kind: "flow" })}><Plus aria-hidden="true" /> New connection</button>
+      ) : undefined}
+    >
+      {content.flows.length === 0 && content.implied_flows.length === 0 ? (
+        <p className="text-muted" style={{ margin: 0 }}>No steps are connected yet.</p>
+      ) : (
+        <ul className="stack" style={{ gap: "var(--space-1)", margin: 0, padding: 0, listStyle: "none" }} aria-label="Connections">
+          {content.flows.map((flow) => (
+            <ItemRow
+              as="li" key={flow.id} data-stress-row
+              actions={editing ? <ActionMenu size="sm" triggerLabel={`Actions for connection ${nameOf(flow.source_step_id)} to ${nameOf(flow.target_step_id)}`} items={flowMenu(flow)} /> : undefined}
+            >
+              <CellText lines={2}>{flowText(flow.source_step_id, flow.target_step_id, flow.flow_kind, flow.label)}</CellText>
+            </ItemRow>
+          ))}
+          {content.implied_flows.map((flow) => (
+            <ItemRow
+              as="li" key={`${flow.source_step_id}:${flow.target_step_id}`} data-stress-row
+              actions={editing ? (
+                <ActionMenu
+                  size="sm" triggerLabel={`Actions for implied connection ${nameOf(flow.source_step_id)} to ${nameOf(flow.target_step_id)}`}
+                  items={[{ label: "Make explicit", onSelect: () => edit?.((c) => addFlow(c, { source: flow.source_step_id, target: flow.target_step_id, kind: flow.flow_kind }).content) }]}
+                />
+              ) : undefined}
+            >
+              <span className="row" style={{ gap: "var(--space-2)", flexWrap: "nowrap", minWidth: 0 }}>
+                <CellText lines={2}>{flowText(flow.source_step_id, flow.target_step_id, flow.flow_kind, "")}</CellText>
+                <Badge tone="muted">Implied</Badge>
+              </span>
+            </ItemRow>
+          ))}
+        </ul>
+      )}
+    </HeadedSection>
   );
 
-  return (
-    <DetailCard
-      heading={diagram.name}
-      help={drawn ? WORKFLOW_HELP.bpmnDiagramOutline : blueprint ? WORKFLOW_HELP.blueprintDiagramOutline : WORKFLOW_HELP.outline}
-      action={
-        <span className="row" style={{ gap: "var(--space-2)", alignItems: "center", flexWrap: "wrap" }}>
-          <Badge tone="muted">{DIAGRAM_KIND_LABEL[diagram.kind]}</Badge>
-          {diagram.is_primary && diagramCount > 1 && <Badge tone="muted">Primary</Badge>}
-          {pictured && drawingPath && <Link className="btn" to={drawingPath}>Open diagram</Link>}
-          {stepsEditable && (
-            <button type="button" className="btn" onClick={() => open({ kind: "step" })}>
-              <Plus aria-hidden="true" /> New step
-            </button>
-          )}
-          {diagramMenu.length > 0 && <ActionMenu triggerLabel={`Diagram actions for ${diagram.name}`} items={diagramMenu} />}
-          {shown.chooser}
-        </span>
-      }
-    >
-      <span ref={top} />
+  const body = (
+    <>
       <DirectoryTable
-        ariaLabel={`Steps of ${diagram.name}`}
+        ariaLabel="Steps"
         columns={shown.columns}
-        rows={sortRows(diagram.steps, listSort.sort, stepSortValues)}
+        rows={rows}
         sort={listSort.sort}
         onSort={listSort.onHeaderSort}
         rowKey={(s) => s.id}
         onRowClick={onOpenStep ? (s) => onOpenStep(s.id) : undefined}
         placements={projectId ? { projectId, artefactType: "workflow_step", rowId: (s) => s.id } : undefined}
-        emptyState={<p className="text-muted">This diagram has no steps.</p>}
+        emptyState={<p className="text-muted">This workflow has no steps.</p>}
       />
-      {(diagram.lanes.length > 0 || (structure && !drawn)) && (
-        <HeadedSection title="Lanes" context={`of ${diagram.name}`} help={blueprint ? WORKFLOW_HELP.blueprintArea : WORKFLOW_HELP.stepLane} actions={structure ? addButton("New lane", { kind: "lane" }) : undefined}>
-          {diagram.lanes.length === 0 ? (
-            <p className="text-muted" style={{ margin: 0 }}>This diagram has no lanes.</p>
-          ) : (
-            <ul className="stack" style={{ gap: "var(--space-1)", margin: 0, padding: 0, listStyle: "none" }} aria-label={`Lanes of ${diagram.name}`}>
-              {diagram.lanes.map((lane, index) => (
-                <ItemRow
-                  as="li" key={lane.id} data-stress-row
-                  actions={editing && structure
-                    ? <ActionMenu size="sm" triggerLabel={`Actions for lane ${lane.name}`} items={laneMenu(editing, lane, index)} />
-                    : undefined}
-                >
-                  <CellText lines={2}>{`${lane.name} · ${lane.area ? BLUEPRINT_AREA_LABEL[lane.area] : LANE_KIND_LABEL[lane.kind]}`}</CellText>
-                  {lane.actor && <ActorLink actor={lane.actor} scope={pageScope} />}
-                </ItemRow>
-              ))}
-            </ul>
-          )}
-        </HeadedSection>
-      )}
-      {blueprint && (diagram.stages.length > 0 || structure) && (
-        <HeadedSection title="Stages" context={`of ${diagram.name}`} help={WORKFLOW_HELP.blueprintStepStage} actions={structure ? addButton("New stage", { kind: "stage" }) : undefined}>
-          {diagram.stages.length === 0 ? (
-            <p className="text-muted" style={{ margin: 0 }}>This diagram has no stages.</p>
-          ) : (
-            <ul className="stack" style={{ gap: "var(--space-1)", margin: 0, padding: 0, listStyle: "none" }} aria-label={`Stages of ${diagram.name}`}>
-              {diagram.stages.map((stage, index) => (
-                <ItemRow
-                  as="li" key={stage.id} data-stress-row
-                  actions={editing && structure
-                    ? <ActionMenu size="sm" triggerLabel={`Actions for stage ${stage.name}`} items={stageMenu(editing, stage, index)} />
-                    : undefined}
-                >
-                  <CellText lines={2}>{stage.name}</CellText>
-                </ItemRow>
-              ))}
-            </ul>
-          )}
-        </HeadedSection>
-      )}
-      {(diagram.flows.length > 0 || (structure && diagram.steps.length > 0)) && (
-        <HeadedSection title="Connections" context={`of ${diagram.name}`} actions={structure ? addButton("New connection", { kind: "flow" }) : undefined}>
-          {diagram.flows.length === 0 ? (
-            <p className="text-muted" style={{ margin: 0 }}>No steps are connected yet.</p>
-          ) : (
-            <ul className="stack" style={{ gap: "var(--space-1)", margin: 0, padding: 0, listStyle: "none" }} aria-label={`Connections of ${diagram.name}`}>
-              {diagram.flows.map((flow) => {
-                const ends = `${names.get(flow.source_step_id) ?? ""} → ${names.get(flow.target_step_id) ?? ""}`;
-                const text = [ends, flow.flow_kind === "sequence" ? "" : FLOW_KIND_LABEL[flow.flow_kind], flow.label]
-                  .filter(Boolean).join(" · ");
-                return (
-                  <ItemRow
-                    as="li" key={flow.id} data-stress-row
-                    actions={editing && structure
-                      ? <ActionMenu size="sm" triggerLabel={`Actions for connection ${ends}`} items={flowMenu(editing, flow)} />
-                      : undefined}
-                  >
-                    <CellText lines={2}>{text}</CellText>
-                  </ItemRow>
-                );
-              })}
-            </ul>
-          )}
-        </HeadedSection>
-      )}
-      <UsedBySection usedBy={diagram.used_by} scope={pageScope} diagramName={diagram.name} />
+      {(content.flows.length > 0 || content.implied_flows.length > 0 || editing) && connections}
+      <UsedBySection usedBy={content.used_by} scope={scope} context={context} />
       {opened && onOpenStep && (
         <StepPanel
-          step={opened} projectId={projectId} onClose={() => onOpenStep(null)}
-          onEdit={editing && stepsEditable ? () => open({ kind: "step", step: opened }) : undefined}
+          step={opened} projectId={projectId && !isNew(opened.id) ? projectId : undefined} onClose={() => onOpenStep(null)}
+          editing={editing && edit ? (
+            <StepSettings
+              step={opened} content={content} editor={editing.editor} editable client={editing.client} scope={scope}
+              workflowId={editing.workflowId} projectId={projectId}
+            />
+          ) : undefined}
         />
       )}
-      {editing && dialog && dialogs(editing, dialog)}
-      {remove.dialog}
+      {editing && dialog?.kind === "step" && (
+        <NewStepDialog
+          content={content} editor={editing.editor} under={dialog.under} after={dialog.after}
+          calls={{ client: editing.client, scope, workflowId: editing.workflowId }}
+          onCreated={(id) => { setDialog(null); onOpenStep?.(id); }} onCancel={() => setDialog(null)}
+        />
+      )}
+      {editing && dialog?.kind === "delete" && (
+        <StepDeleteDialog
+          step={dialog.step} codeOf={code} onCancel={() => setDialog(null)}
+          onConfirm={(children) => {
+            const gone = dialog.step.id;
+            setDialog(null);
+            if (openStepId === gone) onOpenStep?.(null);
+            edit?.((c) => removeStep(c, gone, children));
+          }}
+        />
+      )}
+      {editing && dialog?.kind === "flow" && (
+        <ConnectionDialog content={content} editor={editing.editor} initial={dialog.flow} from={dialog.from} onDone={() => setDialog(null)} onCancel={() => setDialog(null)} />
+      )}
+    </>
+  );
+  if (bare) return <div className="stack">{body}</div>;
+  return (
+    <DetailCard
+      heading="Steps"
+      context={context}
+      help={WORKFLOW_HELP.outline}
+      action={
+        <span className="row" style={{ gap: "var(--space-2)", alignItems: "center", flexWrap: "wrap" }}>
+          {editing && (
+            <button type="button" className="btn" onClick={() => setDialog({ kind: "step" })}>
+              <Plus aria-hidden="true" /> New step
+            </button>
+          )}
+          {menu}
+          {shown.chooser}
+        </span>
+      }
+    >
+      {body}
     </DetailCard>
   );
 }

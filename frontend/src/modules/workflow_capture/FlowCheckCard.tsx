@@ -42,7 +42,7 @@ export function FlowCheckCard({
         <ul className="stack" style={{ gap: "var(--space-2)", margin: 0, padding: 0, listStyle: "none" }} aria-label="Problems found">
           {result.problems.map((problem, at) => (
             <li
-              key={`${problem.code}:${problem.diagram_id}:${problem.step_id}:${at}`} className="row" data-stress-row
+              key={`${problem.code}:${problem.step_id}:${at}`} className="row" data-stress-row
               style={{ gap: "var(--space-2)", flexWrap: "nowrap", alignItems: "center" }}
             >
               <span style={{ flex: "none", width: "5.5rem" }}>

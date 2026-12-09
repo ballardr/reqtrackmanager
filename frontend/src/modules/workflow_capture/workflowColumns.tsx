@@ -43,7 +43,6 @@ export function workflowColumns(): DirectoryColumn<Workflow>[] {
     },
     { key: "owner", label: "Owner", sortable: true, optional: true, render: (w) => <PrincipalBadge principal={w.owner} lines={2} /> },
     { key: "steps", label: "Steps", sortable: true, optional: true, render: (w) => w.step_count },
-    { key: "diagrams", label: "Diagrams", sortable: true, optional: true, defaultHidden: true, render: (w) => w.diagram_count },
     {
       key: "derived_from", label: "Derived from", sortable: true, optional: true, defaultHidden: true,
       render: (w) => <CellText lines={2}>{sourceCell(w)}</CellText>,

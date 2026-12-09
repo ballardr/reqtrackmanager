@@ -5,12 +5,11 @@
  * `MODULE_DEFINITION`. `frontend/src/modules/registry.ts` discovers this file.
  *
  * - `routes` (project): the workflow list (the backend's navigation entry), the comparison of a current workflow with a
- *   proposal, a workflow's page, the editors of its BPMN
- *   diagrams and service blueprints, and a step's address, which opens its workflow.
+ *   proposal, a workflow's page (with its outline, BPMN and Service blueprint tabs), and a step's address, which opens its workflow.
  * - `globalRoutes`: the organisation's workflow and step addresses, which no single project's modules could gate.
  * - `artefactPaths` / `orgArtefactPaths` / `artefactListPaths`: where links and search results open.
  * - `orgResourceSections`: the organisation's own workflows.
- * - `projectAdminSections` / `orgAdminSections`: whether workflows need approval, what diagrams they need and whether
+ * - `projectAdminSections` / `orgAdminSections`: whether workflows need approval, what content they need and whether
  *   changes during a review are guarded.
  * - `linkedRecordCreators`: "Create new" workflow in another record's Links panel (a step is created in its workflow).
  *
@@ -30,8 +29,6 @@ const ProjectWorkflowReviewPanel = lazyComponent(() => import("./WorkflowReviewP
 const OrgWorkflowContentPanel = lazyComponent(() => import("./WorkflowContentPanel"), "OrgWorkflowContentPanel");
 const ProjectWorkflowContentPanel = lazyComponent(() => import("./WorkflowContentPanel"), "ProjectWorkflowContentPanel");
 const OrgWorkflowsPanel = lazyComponent(() => import("./OrgWorkflowsPanel"), "OrgWorkflowsPanel");
-const BlueprintEditorPage = lazyComponent(() => import("./BlueprintEditorPage"), "BlueprintEditorPage");
-const BpmnEditorPage = lazyComponent(() => import("./BpmnEditorPage"), "BpmnEditorPage");
 const ProjectWorkflowsPage = lazyComponent(() => import("./ProjectWorkflowsPage"), "ProjectWorkflowsPage");
 const StepRedirect = lazyComponent(() => import("./StepRedirect"), "StepRedirect");
 const WorkflowComparePage = lazyComponent(() => import("./WorkflowComparePage"), "WorkflowComparePage");
@@ -87,14 +84,10 @@ export const moduleDefinition: TierAModuleDefinition = {
     { path: "/projects/:projectId/modules/workflow_capture/compare", element: createElement(WorkflowComparePage) },
     { path: "/projects/:projectId/modules/workflow_capture/:workflowId", element: createElement(WorkflowDetailPage) },
     { path: "/projects/:projectId/modules/workflow_capture/steps/:stepId", element: createElement(StepRedirect) },
-    { path: "/projects/:projectId/modules/workflow_capture/:workflowId/diagrams/:diagramId", element: createElement(BpmnEditorPage) },
-    { path: "/projects/:projectId/modules/workflow_capture/:workflowId/blueprints/:diagramId", element: createElement(BlueprintEditorPage) },
   ],
   globalRoutes: [
     { path: "/orgs/:organizationId/modules/workflow_capture/workflows/:workflowId", element: createElement(WorkflowDetailPage) },
     { path: "/orgs/:organizationId/modules/workflow_capture/steps/:stepId", element: createElement(StepRedirect) },
-    { path: "/orgs/:organizationId/modules/workflow_capture/workflows/:workflowId/diagrams/:diagramId", element: createElement(BpmnEditorPage) },
-    { path: "/orgs/:organizationId/modules/workflow_capture/workflows/:workflowId/blueprints/:diagramId", element: createElement(BlueprintEditorPage) },
   ],
   orgAdminSections: [
     {

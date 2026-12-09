@@ -1,14 +1,14 @@
 /**
- * Module: modules/workflow_capture/diagramEditor
+ * Module: modules/workflow_capture/contentEditor
  *
- * What the BPMN and service blueprint editors share: who may change a diagram, what a save can come back with, what
- * the saving controls need of an editor, and the name a diagram's browser draft is kept under.
+ * What the BPMN and Blueprint views share: who may change a workflow's content, what a save can come back with, what the
+ * saving controls need of an editor, and the addresses of a workflow.
  */
 import { ApiError } from "../../api/client";
 import { toErrorMessage } from "../../context/ToastContext";
 import type { WorkflowScope } from "./api";
 import { stepsInUse } from "./stepsInUse";
-import type { Capabilities, DiagramKind, RevisionView, WorkflowDetail } from "./types";
+import type { Capabilities, RevisionView, WorkflowDetail } from "./types";
 
 export const NO_RIGHTS: Capabilities = {
   manage_workflows: false, manage_steps: false, approve_workflows: false, approval_required: false,
@@ -17,50 +17,43 @@ export const NO_RIGHTS: Capabilities = {
 
 export type SaveOutcome =
   | { kind: "saved" }
-  /** Steps with links or comments are no longer drawn; save again saying what happens to them. */
+  /** Steps with links or comments are no longer in the content; save again saying what happens to them. */
   | { kind: "choose"; steps: string[] }
   | { kind: "conflict" }
   | { kind: "failed"; message: string };
 
-export interface DiagramEditor<M> {
+/** What `useContentSaving` needs of an editor. */
+export interface ContentEditor<M> {
   model: M | null;
   /** The model as comparable text: what a save would send. */
   signature: string;
   dirty: boolean;
   saving: boolean;
-  /** A browser draft was restored that is behind the stored diagram, so it cannot be saved over it. */
+  /** A browser draft was restored that is behind the stored content, or the stored content changed under unsaved edits. */
   stale: boolean;
   /** The stored version the edits were made against. */
   baseVersion: number;
-  /** Names the diagram's browser draft; `null` while loading or when the viewer cannot change it. */
+  /** Names the workflow's browser draft; `null` while loading or when the viewer cannot change it. */
   draftKey: string | null;
   save(linkedSteps?: "keep" | "delete"): Promise<SaveOutcome>;
   /** Puts the stored content back, as a change that can be undone. */
   discard(): void;
-  /** Drops unsaved changes and reads the diagram again. */
+  /** Drops unsaved changes and reads the workflow again. */
   reload(): void;
 }
 
-/** The address of a diagram's editor, or `null` for a diagram that is only written. */
-export function diagramEditorPath(
-  workflowPath: string, diagram: { id: string; kind: DiagramKind }, view?: RevisionView,
-): string | null {
-  if (diagram.kind === "written") return null;
-  const segment = diagram.kind === "bpmn" ? "diagrams" : "blueprints";
-  return `${workflowPath}/${segment}/${diagram.id}${view ? `?view=${view}` : ""}`;
-}
+export const workflowDraftKey = (workflowId: string) => `workflow-content.${workflowId}`;
 
-export const diagramDraftKey = (diagramId: string) => `workflow-diagram.${diagramId}`;
-
-/** Whether the viewer may change the diagram: only through the workflow's own owner, and never the version still served. */
-export function mayEditDiagram(
-  scope: WorkflowScope, workflow: WorkflowDetail, capabilities: Capabilities,
-): boolean {
+/**
+ * Whether the viewer may change the workflow's content in the BPMN and Blueprint views: only through the workflow's own
+ * owner, with the right to change workflows and steps, and never on the version still served.
+ */
+export function mayEditContent(scope: WorkflowScope, workflow: WorkflowDetail, capabilities: Capabilities): boolean {
   const own = scope.kind === "org" || workflow.project_id !== null;
   return own && capabilities.manage_workflows && capabilities.manage_steps && workflow.revision?.showing !== "active";
 }
 
-/** The address of the workflow a diagram belongs to. */
+/** The address of a workflow within the scope the page is in. */
 export function workflowPathOf(scope: WorkflowScope, workflowId: string): string {
   return scope.kind === "project"
     ? `/projects/${scope.projectId}/modules/workflow_capture/${workflowId}`
@@ -80,5 +73,5 @@ export function saveRefusal(error: unknown): SaveOutcome {
   const steps = stepsInUse(error);
   if (steps) return { kind: "choose", steps };
   if (error instanceof ApiError && error.status === 409) return { kind: "conflict" };
-  return { kind: "failed", message: toErrorMessage(error, "The diagram could not be saved.") };
+  return { kind: "failed", message: toErrorMessage(error, "The changes could not be saved.") };
 }

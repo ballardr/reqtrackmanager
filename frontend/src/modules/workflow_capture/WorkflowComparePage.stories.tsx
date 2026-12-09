@@ -5,7 +5,7 @@ import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testin
 import { STRESS_TEXT } from "../../testing/stressFixtures";
 import { WorkflowComparePage } from "./WorkflowComparePage";
 import {
-  buildDetail, buildDiagram, buildRelatedRecord, buildRelatedRecords, buildWorkflow, fakeWorkflowApi, mockSharedReads,
+  buildContent, buildDetail, buildRelatedRecord, buildRelatedRecords, buildWorkflow, fakeWorkflowApi, mockSharedReads,
   PROJECT_ID, WORKFLOW_ID,
 } from "./workflowFixtures";
 
@@ -22,7 +22,7 @@ function client(overrides = {}) {
   return fakeWorkflowApi({
     list: fn(async () => [buildWorkflow(), PROPOSAL]),
     get: fn(async (_scope, id: string) => (id === PROPOSAL.id
-      ? buildDetail({ ...PROPOSAL, purpose: "Fly a drone.", diagrams: [buildDiagram({ id: "d-9", name: "Drone outline", steps: [] })] })
+      ? buildDetail({ ...PROPOSAL, purpose: "Fly a drone.", content: buildContent({ steps: [], flows: [] }) })
       : buildDetail())),
     linkedRecords: fn(async (_project, id: string) => (id === PROPOSAL.id
       ? buildRelatedRecords({ records: [] })
@@ -55,7 +55,7 @@ export const ComparesAProposalWithItsSource: Story = {
     await expect(within(current).getByRole("list", { name: "Linked Pain Points" })).toHaveTextContent("PNP-001");
     await expect(within(proposal).getByText("Fly a drone.")).toBeInTheDocument();
     await expect(await within(proposal).findByText("No Pain Points are linked.")).toBeInTheDocument();
-    await expect(within(proposal).getByText("This diagram has no steps.")).toBeInTheDocument();
+    await expect(within(proposal).getByText("This workflow has no steps.")).toBeInTheDocument();
     await expect(canvas.getByRole("combobox", { name: "Current workflow" })).toHaveDisplayValue("WFL-001 Inspect a wind turbine");
   },
 };
@@ -93,12 +93,12 @@ export const ChoosingAProposalLoadsIt: Story = {
   },
 };
 
-/** A drawn diagram is shown as the server's picture and can be downloaded. */
-export const ShowsADrawnDiagram: Story = {
+/** The BPMN view is shown as the server's picture and can be downloaded; a hidden view is not shown. */
+export const ShowsTheViewsAsPictures: Story = {
   decorators: [at(`?current=${WORKFLOW_ID}`)],
   args: {
     client: client({
-      get: fn(async () => buildDetail({ diagrams: [buildDiagram({ kind: "bpmn", name: "Process" })] })),
+      get: fn(async () => buildDetail({ hidden_views: ["blueprint"], content: buildContent({ hidden_views: ["blueprint"] }) })),
     }),
   },
   beforeEach: () => {
@@ -108,9 +108,10 @@ export const ShowsADrawnDiagram: Story = {
   },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole("img", { name: "Drawing of Process" })).toBeInTheDocument();
-    await waitFor(() => expect(args.client?.diagramFile).toHaveBeenCalled());
-    await userEvent.click(canvas.getByRole("button", { name: /^Diagram actions for / }));
+    await expect(await canvas.findByRole("img", { name: "BPMN view" })).toBeInTheDocument();
+    await waitFor(() => expect(args.client?.viewFile).toHaveBeenCalledWith(expect.anything(), WORKFLOW_ID, "bpmn", "svg"));
+    await expect(canvas.queryByRole("img", { name: "Service blueprint view" })).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: /^View actions for .* BPMN$/ }));
     await expect(within(document.body).getByRole("menuitem", { name: "Export SVG picture" })).toBeInTheDocument();
     await expect(within(document.body).queryByRole("menuitem", { name: "Export BPMN file" })).not.toBeInTheDocument();
   },

@@ -1,92 +1,80 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
-import { ApiError } from "../../api/client";
 import { ItemRow } from "../../components/ItemRow";
 import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { expectStressStable, STRESS_TEXT } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
-import { ActorLink, LaneActorField } from "./ActorParts";
-import type { Lane } from "./types";
+import { actorChoiceOf } from "./actorChoice";
+import { ActorLink, ActorSelect } from "./ActorParts";
+import type { LaneActor } from "./types";
 import { buildActor, fakeWorkflowApi, LOCKED_ACTOR, PROJECT_ID, WORKFLOW_ID } from "./workflowFixtures";
 
 const SCOPE = { kind: "project" as const, projectId: PROJECT_ID };
-const LANE: Lane = {
-  id: "lane-1", name: "Pilot", kind: "lane", position: 0, diagram_element_id: null, area: null, actor: null,
-};
 
-/** A lane's actor beside a diagram editor, where choosing a record saves it. */
-const meta: Meta<typeof LaneActorField> = {
+/** Holds the choice the way a form does, so the select shows what was chosen. */
+function Host({ actor, onChange, client = fakeWorkflowApi(), disabled }: {
+  actor: LaneActor | null;
+  onChange: (value: string, records: readonly LaneActor[]) => void;
+  client?: ReturnType<typeof fakeWorkflowApi>;
+  disabled?: boolean;
+}) {
+  const [value, setValue] = useState(actorChoiceOf(actor));
+  return (
+    <ActorSelect
+      client={client} scope={SCOPE} workflowId={WORKFLOW_ID} current={actor} value={value} disabled={disabled}
+      onChange={(chosen, records) => { setValue(chosen); onChange(chosen, records); }}
+    />
+  );
+}
+
+/** The field that chooses the record a lane stands for. */
+const meta: Meta<typeof Host> = {
   title: "Modules/WorkflowCapture/ActorParts",
-  component: LaneActorField,
+  component: Host,
   decorators: [withStatefulAuth(buildUser()), withRouter("/"), withToast()],
-  args: {
-    client: fakeWorkflowApi(), scope: SCOPE, workflowId: WORKFLOW_ID, diagramId: "diagram-1", lane: LANE,
-    editable: true, pending: false, onSaved: fn(),
-  },
+  args: { actor: null, onChange: fn() },
   parameters: { a11y: { test: "error" } },
 };
 export default meta;
 
-type Story = StoryObj<typeof LaneActorField>;
+type Story = StoryObj<typeof Host>;
 
-export const ChoosingARecordSavesIt: Story = {
+export const ChoosingARecord: Story = {
   play: async ({ args, canvasElement }) => {
     const actor = within(canvasElement).getByRole("combobox", { name: "Actor" });
     await waitFor(() => expect(actor).toBeEnabled());
     await userEvent.selectOptions(actor, "persona:persona-1");
-    await waitFor(() => expect(args.client.setLaneActor).toHaveBeenCalledWith(
-      SCOPE, WORKFLOW_ID, "diagram-1", "lane-1", { type: "persona", id: "persona-1" },
-    ));
-    await expect(args.onSaved).toHaveBeenCalled();
+    await expect(args.onChange).toHaveBeenCalledWith("persona:persona-1", expect.any(Array));
   },
 };
 
-export const ChoosingNoActorRemovesIt: Story = {
-  args: { lane: { ...LANE, actor: buildActor() } },
+export const ChoosingNoActor: Story = {
+  args: { actor: buildActor() },
   play: async ({ args, canvasElement }) => {
-    const canvas = within(canvasElement);
-    const actor = canvas.getByRole("combobox", { name: "Actor" });
+    const actor = within(canvasElement).getByRole("combobox", { name: "Actor" });
     await waitFor(() => expect(actor).toBeEnabled());
-    await expect(canvas.getByRole("link", { name: /Field pilot/ })).toBeInTheDocument();
     await userEvent.selectOptions(actor, "");
-    await waitFor(() => expect(args.client.setLaneActor).toHaveBeenCalledWith(SCOPE, WORKFLOW_ID, "diagram-1", "lane-1", null));
-  },
-};
-
-export const ARefusalIsReported: Story = {
-  args: {
-    client: fakeWorkflowApi({
-      setLaneActor: fn(async () => {
-        throw new ApiError(400, "That record cannot be named as an actor here.");
-      }),
-    }),
-  },
-  play: async ({ args, canvasElement }) => {
-    const actor = within(canvasElement).getByRole("combobox", { name: "Actor" });
-    await waitFor(() => expect(actor).toBeEnabled());
-    await userEvent.selectOptions(actor, "persona:persona-1");
-    await expect(await within(document.body).findByText("That record cannot be named as an actor here.")).toBeInTheDocument();
-    await expect(args.onSaved).not.toHaveBeenCalled();
-  },
-};
-
-export const WaitsForUnsavedChanges: Story = {
-  args: { pending: true, lane: { ...LANE, actor: buildActor() } },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.queryByRole("combobox")).not.toBeInTheDocument();
-    await expect(canvas.getByRole("link", { name: /Field pilot/ })).toBeInTheDocument();
-    await expect(canvas.getByText("Save the diagram to change the actor.")).toBeInTheDocument();
+    await expect(args.onChange).toHaveBeenCalledWith("", expect.any(Array));
   },
 };
 
 export const AnActorThatCannotBeOpened: Story = {
-  args: { editable: false, lane: { ...LANE, actor: LOCKED_ACTOR } },
+  args: { actor: LOCKED_ACTOR, disabled: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("An actor that is not available to you")).toBeInTheDocument();
-    await expect(canvas.queryByRole("link")).not.toBeInTheDocument();
+    await expect(canvas.getByRole("combobox", { name: "Actor" })).toBeDisabled();
+    await expect(canvas.getByRole("option", { name: "An actor that is not available to you" })).toBeInTheDocument();
+  },
+};
+
+export const OptionsThatCannotBeLoaded: Story = {
+  args: {
+    client: fakeWorkflowApi({ actorOptions: fn(async () => { throw new Error("offline"); }) }),
+  },
+  play: async ({ canvasElement }) => {
+    await expect(await within(canvasElement).findByText(/offline|could not be loaded/)).toBeInTheDocument();
   },
 };
 
@@ -98,7 +86,7 @@ export const LongText: Story = {
         const actor = buildActor({ name: long ? STRESS_TEXT.word : "Pilot", code: long ? STRESS_TEXT.code : "PER-001" });
         return (
           <div className="stack">
-            <LaneActorField {...args} client={fakeWorkflowApi({ actorOptions: async () => ({ records: [actor] }) })} lane={{ ...LANE, actor }} />
+            <Host {...args} actor={actor} client={fakeWorkflowApi({ actorOptions: async () => ({ records: [actor] }) })} />
             <ItemRow data-stress-row actions={<button type="button" className="btn btn-sm">Edit</button>}>
               <ActorLink actor={actor} scope={SCOPE} />
             </ItemRow>

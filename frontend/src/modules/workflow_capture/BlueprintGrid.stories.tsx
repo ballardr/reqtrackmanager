@@ -2,17 +2,16 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
 
 import { BlueprintGrid } from "./BlueprintGrid";
-import { modelOfDiagram } from "./blueprintModel";
-import { buildBlueprint } from "./workflowFixtures";
+import { buildBlueprintContent } from "./workflowFixtures";
 
-const MODEL = modelOfDiagram(buildBlueprint().diagram);
+const CONTENT = buildBlueprintContent();
 
 /** The service blueprint grid: stages, lanes, the three lines, connections and steps. */
 const meta: Meta<typeof BlueprintGrid> = {
   title: "Modules/WorkflowCapture/BlueprintGrid",
   component: BlueprintGrid,
   args: {
-    model: MODEL, markers: { "step-3": ["PAI-001"] }, codes: { "step-1": "STP-001" }, selection: null, editable: true,
+    content: CONTENT, markers: { "step-3": ["PAI-001"] }, codes: { "step-1": "STP-001" }, selection: null, editable: true,
     label: "Service blueprint Visit", onSelect: fn(), onMove: fn(), onPlace: fn(), onRemove: fn(),
   },
   parameters: { a11y: { test: "error" }, layout: "fullscreen" },
@@ -32,7 +31,7 @@ export const ReachedFromTheKeyboard: Story = {
     await userEvent.tab();
     await expect(canvas.getByRole("button", { name: "Lane Physical evidence" })).toHaveFocus();
     await userEvent.keyboard("{Enter}");
-    await expect(args.onSelect).toHaveBeenLastCalledWith({ kind: "lane", id: "lane-physical_evidence" });
+    await expect(args.onSelect).toHaveBeenLastCalledWith({ kind: "lane", id: "lane-1" });
   },
 };
 
@@ -62,7 +61,7 @@ export const DraggedToAnotherCell: Story = {
     const surface = canvasElement.querySelector(".blueprint");
     surface?.dispatchEvent(new DragEvent("dragover", at));
     surface?.dispatchEvent(new DragEvent("drop", at));
-    await expect(args.onPlace).toHaveBeenCalledWith("step-1", "lane-backstage_actions", "stage-3");
+    await expect(args.onPlace).toHaveBeenCalledWith("step-1", "lane-4", "stage-3");
   },
 };
 
@@ -80,7 +79,7 @@ export const ReadOnly: Story = {
 
 /** A lane is written, and named to assistive technology, by the label it is given. */
 export const LanesWrittenWithTheirActors: Story = {
-  args: { laneLabelOf: (lane) => (lane.area === "frontstage_actions" ? `${lane.name} (Barista)` : lane.name) },
+  args: { words: new Map([["lane-3", "Frontstage actions (Barista)"]]) },
   play: async ({ canvasElement }) => {
     const lane = within(canvasElement).getByRole("button", { name: "Lane Frontstage actions (Barista)" });
     await expect(lane).toHaveTextContent("(Barista)");

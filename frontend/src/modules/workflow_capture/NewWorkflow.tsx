@@ -11,7 +11,7 @@
  * Dependencies: `WorkflowFormModal`, `useCommitQuickLinks`, `useCommitTags`, `useCreatedToast`, `useLinkedRecordSave`.
  */
 import { Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import type { CollectedLink } from "../../api/artefactLinks";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
@@ -20,24 +20,12 @@ import { useCommitTags } from "../../hooks/useCommitTags";
 import { useCreatedToast } from "../../hooks/useCreatedToast";
 import { useLinkedRecordSave } from "../../hooks/useLinkedRecordSave";
 import type { LinkedRecordCreatorProps } from "../types";
+import { useWorkflowCapabilities } from "./useWorkflowCapabilities";
 import { useWorkflowCode } from "./useWorkflowCode";
 import { workflowApi, type WorkflowApi, type WorkflowScope } from "./api";
 import { withProblems } from "./flowProblems";
-import type { Capabilities, WorkflowValues } from "./types";
+import type { WorkflowValues } from "./types";
 import { WorkflowFormModal } from "./WorkflowFormModal";
-
-/** What the viewer may do in the scope; nothing until it is read, or when it cannot be. */
-function useCapabilities(client: WorkflowApi, scope: WorkflowScope): Capabilities | null {
-  const [capabilities, setCapabilities] = useState<Capabilities | null>(null);
-  const id = scope.kind === "project" ? scope.projectId : scope.organizationId;
-  useEffect(() => {
-    let live = true;
-    const asked: WorkflowScope = scope.kind === "project" ? { kind: "project", projectId: id } : { kind: "org", organizationId: id };
-    client.capabilities(asked).then((found) => { if (live) setCapabilities(found); }).catch(() => undefined);
-    return () => { live = false; };
-  }, [client, scope.kind, id]);
-  return capabilities;
-}
 
 /**
  * @param scope The project or organisation the list belongs to.
@@ -47,7 +35,7 @@ function useCapabilities(client: WorkflowApi, scope: WorkflowScope): Capabilitie
 export function NewWorkflowButton({
   scope, onCreated, client = workflowApi,
 }: { scope: WorkflowScope; onCreated: () => void; client?: WorkflowApi }) {
-  const capabilities = useCapabilities(client, scope);
+  const capabilities = useWorkflowCapabilities(client, scope);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const projectId = scope.kind === "project" ? scope.projectId : "";
@@ -96,7 +84,7 @@ export function CreateWorkflowDialog({
   projectId, onCreated, onCancel, client = workflowApi,
 }: LinkedRecordCreatorProps & { client?: WorkflowApi }) {
   const scope: WorkflowScope = { kind: "project", projectId };
-  const capabilities = useCapabilities(client, scope);
+  const capabilities = useWorkflowCapabilities(client, scope);
   const { error, save } = useLinkedRecordSave(projectId, "workflow", "Workflow", onCreated);
   return (
     <WorkflowFormModal

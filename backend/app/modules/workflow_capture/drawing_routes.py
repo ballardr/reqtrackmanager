@@ -2,10 +2,10 @@
 Module: modules.workflow_capture.drawing_routes
 
 The endpoints that draw and exchange a workflow's views, registered on both routers by `add_drawing_routes`: downloading
-the BPMN view (as a BPMN 2.0 file or an SVG picture) and the Blueprint view (as an SVG picture), and importing a BPMN file
-as a new draft workflow (a preview, then the import).
+the BPMN view (as a BPMN 2.0 file or an SVG picture) and the Blueprint view (as an SVG picture), reading the Blueprint
+view's Pain Point markers for the page, and importing a BPMN file as a new draft workflow (a preview, then the import).
 
-RBAC: downloading needs what reading the workflow needs; importing and previewing need the right to manage workflows and
+RBAC: downloading and reading the markers need what reading the workflow needs; importing and previewing need the right to manage workflows and
 steps.
 
 Design decisions:
@@ -40,7 +40,7 @@ from app.modules.workflow_capture.constants import (
 )
 from app.modules.workflow_capture.enums import LaneLabel, ViewKind
 from app.modules.workflow_capture.record_routes import Context, as_http
-from app.modules.workflow_capture.schemas import BpmnImportPreview, BpmnImportRequest, WorkflowDetailOut
+from app.modules.workflow_capture.schemas import BpmnImportPreview, BpmnImportRequest, MarkerOut, WorkflowDetailOut
 from app.services.audit import log_event
 from app.services.downloads import content_disposition
 
@@ -113,6 +113,16 @@ def add_drawing_routes(router: APIRouter, context: Callable[..., Context]) -> No
         ))
         audited(db, ctx, workflow_id, file_format, picture.labels)
         return download(picture.svg, f"{workflow.title} BPMN", file_format)
+
+    @router.get("/workflows/{workflow_id}/markers", response_model=list[MarkerOut])
+    def get_blueprint_markers(
+        workflow_id: uuid.UUID, view: views.View | None = None, ctx: Context = Depends(context),
+        db: Session = Depends(get_db),
+    ):
+        """What marks each step on the Blueprint view: the Pain Points linked to it that the caller may view, and its tags.
+        Only steps that have a marker are listed. 400 when the workflow hides the Blueprint view."""
+        workflow = as_http(lambda: records.read_workflow(db, ctx.owner, workflow_id))
+        return as_http(lambda: drawings.blueprint_markers_of(db, ctx.user, ctx.owner, workflow, view))
 
     @router.get("/workflows/{workflow_id}/views/blueprint")
     def download_blueprint_view(

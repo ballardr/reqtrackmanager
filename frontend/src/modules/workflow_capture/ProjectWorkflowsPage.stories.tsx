@@ -45,7 +45,39 @@ export const ListsWorkflowsWithExportAndImport: Story = {
     await expect(within(table).getByText("Field team")).toBeInTheDocument();
     const menu = await openListMenu(canvas);
     await expect(menu.getByRole("menuitem", { name: /Download shown items/ })).toBeInTheDocument();
-    await expect(menu.getByRole("menuitem", { name: /Import/ })).toBeInTheDocument();
+    await expect(menu.getByRole("menuitem", { name: /Import from CSV/ })).toBeInTheDocument();
+  },
+};
+
+/** An author imports a BPMN 2.0 file from the list's actions menu; the file is read before anything is created. */
+export const AnAuthorImportsABpmnFile: Story = {
+  beforeEach: () => mockApis(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("table", { name: "Workflows" });
+    const menu = await openListMenu(canvas);
+    await userEvent.click(menu.getByRole("menuitem", { name: "Import BPMN file" }));
+    await expect(await within(document.body).findByRole("dialog", { name: "Import BPMN file" })).toBeInTheDocument();
+  },
+};
+
+/** A reader is offered no BPMN import. */
+export const AReaderHasNoBpmnImport: Story = {
+  beforeEach: () => {
+    spyOn(api, "get").mockImplementation(async (path: string) => {
+      if (path.endsWith("/modules/workflow_capture/capabilities")) {
+        return { manage_workflows: false, manage_steps: false, approve_workflows: false, approval_required: false };
+      }
+      if (path.endsWith("/records/workflow/columns")) return buildRecordColumns({ label: "Workflows" });
+      if (path.split("?")[0].endsWith("/modules/workflow_capture/workflows")) return WORKFLOWS;
+      throw new Error(`Unmocked GET: ${path}`);
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("table", { name: "Workflows" });
+    const menu = await openListMenu(canvas);
+    await expect(menu.queryByRole("menuitem", { name: "Import BPMN file" })).not.toBeInTheDocument();
   },
 };
 

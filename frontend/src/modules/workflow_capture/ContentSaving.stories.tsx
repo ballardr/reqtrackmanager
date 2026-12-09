@@ -2,10 +2,10 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
 
 import { clickThatCloses } from "../../testing/clickThatCloses";
-import { DiagramSaveControls, DiagramSaveNotices } from "./DiagramSaving";
-import type { DiagramSaving } from "./useDiagramSaving";
+import { ContentSaveControls, ContentSaveNotices } from "./ContentSaving";
+import type { ContentSaving } from "./useContentSaving";
 
-function saving(overrides: Partial<DiagramSaving> = {}): DiagramSaving {
+function saving(overrides: Partial<ContentSaving> = {}): ContentSaving {
   return {
     autosave: false, setAutosave: fn(), status: "Unsaved changes kept in this browser", problem: false, conflict: false,
     choosing: null, closeChoice: fn(), save: fn(async () => true), discard: fn(), reload: fn(), ...overrides,
@@ -13,17 +13,17 @@ function saving(overrides: Partial<DiagramSaving> = {}): DiagramSaving {
 }
 
 interface Args {
-  saving: DiagramSaving;
+  saving: ContentSaving;
   dirty: boolean;
 }
 
-/** The saving controls and notices both diagram editors share. */
+/** The saving controls and notices the BPMN and Blueprint views share. */
 const meta: Meta<Args> = {
-  title: "Modules/WorkflowCapture/DiagramSaving",
+  title: "Modules/WorkflowCapture/ContentSaving",
   render: ({ saving: state, dirty }) => (
     <div className="stack">
-      <DiagramSaveNotices saving={state} codeOf={(code) => `ACME-${code}`} />
-      <DiagramSaveControls saving={state} dirty={dirty} busy={false} />
+      <ContentSaveNotices saving={state} codeOf={(code) => `ACME-${code}`} />
+      <ContentSaveControls saving={state} dirty={dirty} busy={false} />
     </div>
   ),
   args: { dirty: true },
@@ -54,11 +54,11 @@ export const AutoSaveOn: Story = {
 };
 
 export const ChangedBySomeoneElse: Story = {
-  args: { saving: saving({ conflict: true, problem: true, status: "Not saved: the diagram was changed by someone else" }) },
+  args: { saving: saving({ conflict: true, problem: true, status: "Not saved: the workflow was changed by someone else" }) },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("button", { name: "Save" })).toBeDisabled();
-    await userEvent.click(canvas.getByRole("button", { name: "Reload diagram" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Reload workflow" }));
     await expect(args.saving.reload).toHaveBeenCalled();
   },
 };
@@ -69,7 +69,7 @@ export const AsksAboutLinkedSteps: Story = {
     const dialog = within(await within(document.body).findByRole("dialog", { name: "Steps with links or comments" }));
     await expect(dialog.getByText(/ACME-STP-002/)).toBeInTheDocument();
     await userEvent.selectOptions(dialog.getByRole("combobox", { name: "Those steps" }), "delete");
-    clickThatCloses(dialog.getByRole("button", { name: "Save diagram" }));
+    clickThatCloses(dialog.getByRole("button", { name: "Save changes" }));
     await expect(args.saving.save).toHaveBeenCalledWith("delete");
   },
 };

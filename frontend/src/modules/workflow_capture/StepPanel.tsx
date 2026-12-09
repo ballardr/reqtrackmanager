@@ -1,19 +1,20 @@
 /**
  * Module: modules/workflow_capture/StepPanel
  *
- * One step beside its workflow's page: its type, lane, stage, the diagram it calls and its description, and in a project
- * its tags, places, links and comments. A step has no page of its own, so this is where its address leads.
+ * One step beside its workflow's page: its type, pool, lane, stage, the workflow it calls and its description, and in a
+ * project its tags, places, links and comments. A step has no page of its own, so this is where its address leads.
  *
  * Design decisions:
- * - The panel does not edit the step's fields itself; Edit opens the step's own form.
+ * - The panel shows the fields as text, or, where the viewer may change the step, the fields of `StepSettings` (`editing`).
  * - An organisation's page shows no tags, links or comments: they belong to a project.
  *
  * External dependencies: `SidePanel`, `RecordTags`, `ArtefactLinksPanel`, `ArtefactCommentsSection`.
  */
+import type { ReactNode } from "react";
+
 import { ArtefactCommentsSection } from "../../components/ArtefactCommentsSection";
 import { ArtefactLinksPanel } from "../../components/ArtefactLinksPanel";
 import { HeadedSection } from "../../components/HeadedSection";
-import { ItemRow } from "../../components/ItemRow";
 import { MarkdownView } from "../../components/MarkdownView";
 import { RecordFieldGroup } from "../../components/RecordDetailParts";
 import { RecordTags } from "../../components/RecordTags";
@@ -44,49 +45,58 @@ function StepComments({ projectId, stepId }: { projectId: string; stepId: string
   );
 }
 
+/** The tags, links and comments of a stored step. */
+export function StepRecordParts({ step, projectId }: { step: Step; projectId: string }) {
+  return (
+    <div className="stack">
+      <RecordTags projectId={projectId} artefactType="workflow_step" artefactId={step.id} />
+      <ArtefactLinksPanel compact projectId={projectId} artefactType="workflow_step" artefactId={step.id} />
+      <StepComments projectId={projectId} stepId={step.id} />
+    </div>
+  );
+}
+
 /**
  * @param step The step shown.
  * @param projectId The project the page is in; omit on the organisation's pages.
- * @param onEdit Opens the step's form; omit for a viewer who may not change it.
+ * @param editing The step's editable fields; omit to show them as text.
  * @param onClose Closes the panel.
  */
 export function StepPanel({
-  step, projectId, onEdit, onClose,
-}: { step: Step; projectId?: string; onEdit?: () => void; onClose: () => void }) {
+  step, projectId, editing, onClose,
+}: { step: Step; projectId?: string; editing?: ReactNode; onClose: () => void }) {
   const code = useWorkflowCode(step.organization_id);
   const scope: WorkflowScope = projectId
     ? { kind: "project", projectId }
     : { kind: "org", organizationId: step.organization_id ?? "" };
   return (
     <SidePanel title={`Step ${code(step.unique_code)}`} onClose={onClose} resizable="workflow-step">
-      <div className="stack">
-        <ItemRow
-          align="start"
-          actions={onEdit && <button type="button" className="btn btn-sm" onClick={onEdit}>Edit step</button>}
-        >
+      {editing ?? (
+        <div className="stack">
           <h3 style={{ margin: 0, overflowWrap: "anywhere" }}>{step.name}</h3>
-        </ItemRow>
-        {projectId && <RecordTags projectId={projectId} artefactType="workflow_step" artefactId={step.id} />}
-        <div className="row" style={{ gap: "2rem", flexWrap: "wrap" }}>
-          <RecordFieldGroup label="Type" help={WORKFLOW_HELP.stepType}>{STEP_TYPE_LABEL[step.step_type]}</RecordFieldGroup>
-          <RecordFieldGroup label="Lane" help={WORKFLOW_HELP.stepLane}>
-            <span style={{ overflowWrap: "anywhere" }}>{step.lane_name ?? "No lane"}</span>
-          </RecordFieldGroup>
-          {step.step_type === "blueprint_step" && (
-            <RecordFieldGroup label="Stage" help={WORKFLOW_HELP.blueprintStepStage}>
+          {projectId && <RecordTags projectId={projectId} artefactType="workflow_step" artefactId={step.id} />}
+          <div className="row" style={{ gap: "2rem", flexWrap: "wrap" }}>
+            <RecordFieldGroup label="Type" help={WORKFLOW_HELP.stepType}>{STEP_TYPE_LABEL[step.step_type]}</RecordFieldGroup>
+            <RecordFieldGroup label="Pool" help={WORKFLOW_HELP.stepPool}>
+              <span style={{ overflowWrap: "anywhere" }}>{step.pool_name ?? "No pool"}</span>
+            </RecordFieldGroup>
+            <RecordFieldGroup label="Lane" help={WORKFLOW_HELP.stepLane}>
+              <span style={{ overflowWrap: "anywhere" }}>{step.lane_name ?? "No lane"}</span>
+            </RecordFieldGroup>
+            <RecordFieldGroup label="Stage" help={WORKFLOW_HELP.stepStage}>
               <span style={{ overflowWrap: "anywhere" }}>{step.stage_name ?? "No stage"}</span>
             </RecordFieldGroup>
-          )}
-          {step.call && (
-            <RecordFieldGroup label="Calls" help={WORKFLOW_HELP.call}>
-              <CallLink call={step.call} scope={scope} from={step.workflow_id} />
-            </RecordFieldGroup>
-          )}
+            {step.call && (
+              <RecordFieldGroup label="Calls" help={WORKFLOW_HELP.call}>
+                <CallLink call={step.call} scope={scope} from={step.workflow_id} />
+              </RecordFieldGroup>
+            )}
+          </div>
+          {step.description ? <MarkdownView text={step.description} /> : <p className="text-muted" style={{ margin: 0 }}>No description.</p>}
+          {projectId && <ArtefactLinksPanel compact projectId={projectId} artefactType="workflow_step" artefactId={step.id} />}
+          {projectId && <StepComments projectId={projectId} stepId={step.id} />}
         </div>
-        {step.description ? <MarkdownView text={step.description} /> : <p className="text-muted" style={{ margin: 0 }}>No description.</p>}
-        {projectId && <ArtefactLinksPanel compact projectId={projectId} artefactType="workflow_step" artefactId={step.id} />}
-        {projectId && <StepComments projectId={projectId} stepId={step.id} />}
-      </div>
+      )}
     </SidePanel>
   );
 }

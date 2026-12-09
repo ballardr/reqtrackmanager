@@ -8,14 +8,14 @@ import type { FlowProblem } from "./types";
 
 const problem = (overrides: Partial<FlowProblem> = {}): FlowProblem => ({
   severity: "error", code: "no_failure_path", message: '"Fly the pattern" has no failure path, and the workflow has no default failure mode.',
-  diagram_id: "diagram-1", step_id: "step-2", step_code: "STP-002", ...overrides,
+  step_id: "step-2", step_code: "STP-002", ...overrides,
 });
 
 const RESULT = {
   error_count: 2, warning_count: 1,
   problems: [
     problem(),
-    problem({ code: "missing_end", message: 'Diagram "Outline" has no end event.', step_id: null, step_code: null }),
+    problem({ code: "missing_end", message: 'The workflow has no end event.', step_id: null, step_code: null }),
     problem({ severity: "warning", code: "unlabelled_branch", message: '"Usable?" has outgoing connections with no label.', step_id: "step-3", step_code: "STP-003" }),
   ],
 };

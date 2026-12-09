@@ -80,7 +80,7 @@ export function DeriveProposalDialog({
           />
         )}
         <p style={{ margin: 0 }}>
-          The proposal is a draft with the perspective Proposed, owned by you. It copies the diagrams, steps, lanes and
+          The proposal is a draft with the perspective Proposed, owned by you. It copies the steps, lanes, areas, stages and
           pictures once. Links, comments, tags and places are not copied, and the two workflows are changed separately.
         </p>
       </div>

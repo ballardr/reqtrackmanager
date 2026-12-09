@@ -41,7 +41,7 @@ from app.modules.workflow_capture.bpmn_svg import render_drawing
 from app.modules.workflow_capture.enums import ViewKind
 from app.modules.workflow_capture.errors import RuleError
 from app.modules.workflow_capture.models import Workflow
-from app.modules.workflow_capture.schemas import ContentOut
+from app.modules.workflow_capture.schemas import ContentOut, MarkerOut
 
 
 @dataclass(frozen=True)
@@ -104,6 +104,18 @@ def picture_of(
         return Picture(render_blueprint(given, words), labels)
     laid = layout_bpmn.layout(drawing_content.bpmn_content(content, labels.by_lane))
     return Picture(render_drawing(laid), labels)
+
+
+def blueprint_markers_of(
+    db: Session, user: User, owner: RecordOwner, workflow: Workflow, version_view: views.View | None = None,
+) -> list[MarkerOut]:
+    """What marks each top-level step of the Blueprint view for this reader: its Pain Points they may view and its tags.
+
+    Raises:
+        RuleError: 400 when the workflow hides the Blueprint view.
+    """
+    content = _shown(db, user, owner, workflow, ViewKind.BLUEPRINT, version_view)
+    return blueprint_markers.markers_of(db, user, owner, [s.id for s in content.steps if s.parent_step_id is None])
 
 
 def bpmn_file_of(

@@ -1,0 +1,205 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, userEvent, waitFor, within } from "storybook/test";
+
+import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
+import { expectStressStable, STRESS_TEXT } from "../../testing/stressFixtures";
+import { TextStress } from "../../testing/TextStress";
+import { EditorHost } from "./EditorHost";
+import type { WorkflowContent } from "./types";
+import { WorkflowStructure } from "./WorkflowStructure";
+import {
+  buildActor, buildBlueprintContent, buildBpmnContent, buildContent, buildDetail, buildLane, fakeWorkflowApi, PROJECT_ID,
+  WORKFLOW_ID,
+} from "./workflowFixtures";
+
+const SCOPE = { kind: "project" as const, projectId: PROJECT_ID };
+
+interface HostArgs {
+  content: WorkflowContent;
+  editable: boolean;
+  show?: { areas: boolean; stages: boolean };
+  initialOpen?: string | null;
+  context?: string;
+}
+
+/** The lists over a real editor, with a line that says whether anything is unsaved. */
+function Host({ content, editable, show, initialOpen, context }: HostArgs) {
+  const client = fakeWorkflowApi();
+  return (
+    <EditorHost client={client} scope={SCOPE} workflow={buildDetail({ content })}>
+      {(editor, edited) => (
+        <>
+          <p>{editor.dirty ? "Unsaved changes" : "No changes"}</p>
+          <WorkflowStructure
+            content={edited} editor={editor} editable={editable} client={client} scope={SCOPE} workflowId={WORKFLOW_ID}
+            show={show} initialOpen={initialOpen} context={context}
+          />
+        </>
+      )}
+    </EditorHost>
+  );
+}
+
+/** The pools, lanes, areas and stages a workflow's steps are placed by, edited in place. */
+const meta: Meta<typeof Host> = {
+  title: "Modules/WorkflowCapture/WorkflowStructure",
+  component: Host,
+  decorators: [withStatefulAuth(buildUser()), withRouter("/"), withToast()],
+  args: { content: buildBlueprintContent(), editable: true },
+  parameters: { a11y: { test: "error" } },
+};
+export default meta;
+
+type Story = StoryObj<typeof Host>;
+
+async function choose(canvasElement: HTMLElement, menu: string, item: string) {
+  await userEvent.click(within(canvasElement).getByRole("button", { name: menu }));
+  await userEvent.click(within(document.body).getByRole("menuitem", { name: item }));
+}
+
+export const ListsEveryKind: Story = {
+  args: { content: buildBpmnContent({ stages: [{ id: "stage-1", name: "Arrive", position: 0 }] }), editable: false },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const lanes = within(canvas.getByRole("list", { name: "Pools and lanes" }));
+    await expect(lanes.getByText("Clinic")).toBeInTheDocument();
+    await expect(lanes.getByText("Nurse")).toBeInTheDocument();
+    await expect(lanes.getByText("Laboratory")).toBeInTheDocument();
+    await expect(canvas.getByText("This workflow has no areas.")).toBeInTheDocument();
+    await expect(within(canvas.getByRole("list", { name: "Stages" })).getByText("Arrive")).toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "New pool" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("textbox")).not.toBeInTheDocument();
+  },
+};
+
+export const TheBpmnViewHasNoAreasOrStages: Story = {
+  args: { content: buildBpmnContent(), show: { areas: false, stages: false } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("heading", { name: /Pools and lanes/ })).toBeInTheDocument();
+    await expect(canvas.queryByRole("heading", { name: /^Areas/ })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("heading", { name: /^Stages/ })).not.toBeInTheDocument();
+  },
+};
+
+export const AddsAPoolALaneAndAStage: Story = {
+  args: { content: buildContent() },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "New pool" }));
+    await expect(await canvas.findByDisplayValue("Pool 1")).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "New stage" }));
+    await expect(await canvas.findByDisplayValue("Stage 1")).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "New lane" }));
+    await expect(await canvas.findByDisplayValue("Lane 2")).toBeInTheDocument();
+    await expect(canvas.getByText("Unsaved changes")).toBeInTheDocument();
+  },
+};
+
+/** A pool is given lanes of its own and loses them when it is deleted. */
+export const DeletingAPoolDeletesItsLanes: Story = {
+  args: { content: buildBpmnContent() },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await choose(canvasElement, "Actions for pool Clinic", "Delete pool");
+    await waitFor(() => expect(canvas.queryByDisplayValue("Clinic")).not.toBeInTheDocument());
+    await expect(canvas.queryByDisplayValue("Nurse")).not.toBeInTheDocument();
+    await expect(canvas.getByDisplayValue("Laboratory")).toBeInTheDocument();
+  },
+};
+
+export const RenamesALane: Story = {
+  args: { content: buildBpmnContent() },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const name = canvas.getAllByRole("textbox", { name: "Lane name" })[0];
+    await userEvent.clear(name);
+    await userEvent.type(name, "Triage nurse");
+    await userEvent.tab();
+    await expect(await canvas.findByDisplayValue("Triage nurse")).toBeInTheDocument();
+    await expect(canvas.getByText("Unsaved changes")).toBeInTheDocument();
+  },
+};
+
+/** A name already used in the pool is refused with a message, and the list is unchanged. */
+export const ADuplicateLaneNameIsRefused: Story = {
+  args: { content: buildBpmnContent() },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const name = canvas.getAllByRole("textbox", { name: "Lane name" })[0];
+    await userEvent.clear(name);
+    await userEvent.type(name, "Doctor");
+    await userEvent.tab();
+    await expect(await within(document.body).findByText(/already exists/)).toBeInTheDocument();
+    await expect(canvas.getByText("No changes")).toBeInTheDocument();
+  },
+};
+
+export const MovesAStage: Story = {
+  args: { content: buildBlueprintContent() },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await choose(canvasElement, "Actions for stage Arrive", "Move later");
+    await waitFor(() => expect(within(canvas.getByRole("list", { name: "Stages" })).getAllByRole("textbox")[0]).toHaveValue("Order"));
+  },
+};
+
+export const UsesTheStandardAreas: Story = {
+  args: { content: buildContent() },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Use the standard areas" }));
+    const areas = within(await canvas.findByRole("list", { name: "Areas" }));
+    await expect(areas.getAllByRole("textbox")).toHaveLength(5);
+    await expect(areas.getByText("Line above: Line of interaction")).toBeInTheDocument();
+  },
+};
+
+/** A lane's details name the record it stands for. */
+export const ALaneIsGivenAnActor: Story = {
+  args: { content: buildBpmnContent() },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await choose(canvasElement, "Actions for lane Nurse", "Edit details");
+    const actor = await canvas.findByRole("combobox", { name: "Actor" });
+    await waitFor(() => expect(actor).toBeEnabled());
+    await userEvent.selectOptions(actor, "persona:persona-1");
+    await expect((await within(canvas.getByRole("list", { name: "Pools and lanes" })).findAllByText(/Persona: .*Field pilot/)).length).toBeGreaterThan(0);
+    await expect(canvas.getByText("Unsaved changes")).toBeInTheDocument();
+  },
+};
+
+export const ALaneIsPlacedInAnArea: Story = {
+  args: { content: buildBlueprintContent(), initialOpen: "lane-1" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const area = await canvas.findByRole("combobox", { name: "Area" });
+    await expect(area).toHaveValue("Physical evidence");
+  },
+};
+
+export const LongText: Story = {
+  render: () => (
+    <TextStress
+      width={640}
+      render={(long) => {
+        const word = long ? STRESS_TEXT.word : "Pilot";
+        const base = buildBlueprintContent();
+        const content = buildContent({
+          lanes: [
+            buildLane({ id: "pool-1", name: word, kind: "pool" }),
+            ...[1, 2].map((n) => buildLane({ id: `lane-${n}`, name: long ? `${STRESS_TEXT.name} ${n}` : `Lane ${n}`, pool_id: "pool-1", position: n, actor: buildActor({ name: word }) })),
+          ],
+          areas: base.areas.map((a) => ({ ...a, name: long ? `${STRESS_TEXT.name} ${a.position}` : a.name })),
+          stages: base.stages.map((s) => ({ ...s, name: long ? `${STRESS_TEXT.name} ${s.position}` : s.name })),
+          steps: [],
+          flows: [],
+        });
+        return <Host content={content} editable context={long ? "of the long one" : "of the short one"} />;
+      }}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await expectStressStable(canvasElement);
+  },
+};

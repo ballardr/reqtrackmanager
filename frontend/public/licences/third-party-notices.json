@@ -9093,22 +9093,6 @@
   },
   {
    "components": [
-    "frontend"
-   ],
-   "direct": true,
-   "ecosystem": "npm",
-   "licence": "MIT",
-   "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/bpmn-moddle/v/10.4.0",
-   "name": "bpmn-moddle",
-   "review": "none",
-   "texts": [
-    "96b2dbf1d59a"
-   ],
-   "version": "10.4.0"
-  },
-  {
-   "components": [
     "docs"
    ],
    "direct": false,
@@ -17902,22 +17886,6 @@
   },
   {
    "components": [
-    "frontend"
-   ],
-   "direct": false,
-   "ecosystem": "npm",
-   "licence": "MIT",
-   "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/min-dash/v/5.1.0",
-   "name": "min-dash",
-   "review": "none",
-   "texts": [
-    "43b8e7d37def"
-   ],
-   "version": "5.1.0"
-  },
-  {
-   "components": [
     "docs"
    ],
    "direct": false,
@@ -17995,38 +17963,6 @@
     "9068a8782d2f"
    ],
    "version": "5.10.1"
-  },
-  {
-   "components": [
-    "frontend"
-   ],
-   "direct": false,
-   "ecosystem": "npm",
-   "licence": "MIT",
-   "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/moddle/v/8.2.1",
-   "name": "moddle",
-   "review": "none",
-   "texts": [
-    "3a5bbbee7f3b"
-   ],
-   "version": "8.2.1"
-  },
-  {
-   "components": [
-    "frontend"
-   ],
-   "direct": false,
-   "ecosystem": "npm",
-   "licence": "MIT",
-   "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/moddle-xml/v/13.0.0",
-   "name": "moddle-xml",
-   "review": "none",
-   "texts": [
-    "3a5bbbee7f3b"
-   ],
-   "version": "13.0.0"
   },
   {
    "components": [
@@ -21800,22 +21736,6 @@
     "8a1af140fdfb"
    ],
    "version": "1.6.1"
-  },
-  {
-   "components": [
-    "frontend"
-   ],
-   "direct": false,
-   "ecosystem": "npm",
-   "licence": "MIT",
-   "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/saxen/v/11.2.0",
-   "name": "saxen",
-   "review": "none",
-   "texts": [
-    "dbda1f03cbd1"
-   ],
-   "version": "11.2.0"
   },
   {
    "components": [
@@ -25842,13 +25762,13 @@
    "ecosystem": "python",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/platformdirs/4.14.9/",
+   "link": "https://pypi.org/project/platformdirs/4.14.10/",
    "name": "platformdirs",
    "review": "none",
    "texts": [
     "29e0fd62e929"
    ],
-   "version": "4.14.9"
+   "version": "4.14.10"
   },
   {
    "components": [

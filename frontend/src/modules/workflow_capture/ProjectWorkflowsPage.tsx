@@ -2,10 +2,10 @@
  * Module: modules/workflow_capture/ProjectWorkflowsPage
  *
  * The project's workflows (`/projects/:projectId/modules/workflow_capture`): a filtered, sortable table with "New
- * workflow" for an author and Export and Import in its actions menu. A row opens `WorkflowDetailPage` in the row's own
+ * workflow" for an author and Export, Import and Import BPMN file in its actions menu. A row opens `WorkflowDetailPage` in the row's own
  * project. The organisation's own workflows are listed on Org Resources (`OrgWorkflowsPanel`).
  */
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 
 import { rowProjectId } from "../../api/projectScope";
@@ -28,9 +28,10 @@ import { useUrlChoice, useUrlFlag, useUrlText } from "../../hooks/useUrlFilter";
 import { labelOptions } from "../../utils/labelOptions";
 import { addSharedListFilters } from "../../utils/listFilterParams";
 import { sortRows } from "../../utils/sortRows";
-import { workflowApi } from "./api";
+import { workflowApi, type WorkflowScope } from "./api";
 import { WORKFLOW_HELP } from "./help";
 import { NewWorkflowButton } from "./NewWorkflow";
+import { useBpmnImport } from "./useBpmnImport";
 import {
   PERSPECTIVE_LABEL, WORKFLOW_STATUS_LABEL, type Perspective, type Workflow, type WorkflowStatus,
 } from "./types";
@@ -50,6 +51,7 @@ export function ProjectWorkflowsPage() {
   const listSort = useListSort("workflows", WORKFLOW_SORT_KEYS, "unique_code");
   const tagFilter = useTagFilter();
   const projectScope = useProjectScope(projectId);
+  const importScope = useMemo<WorkflowScope>(() => ({ kind: "project", projectId: projectId ?? "" }), [projectId]);
 
   async function reload() {
     if (!projectId) return;
@@ -82,6 +84,7 @@ export function ProjectWorkflowsPage() {
     return params;
   }
 
+  const bpmnImport = useBpmnImport(importScope);
   const columns = workflowColumns();
   const shown = useOptionalColumns("workflows_list", columns, {
     projectId: projectId ?? "", artefactType: "workflow", rows: workflows, rowId: (w) => w.id,
@@ -98,6 +101,7 @@ export function ProjectWorkflowsPage() {
         title="Workflows"
         actions={<NewWorkflowButton scope={{ kind: "project", projectId }} onCreated={() => void reload()} />}
         columnChooser={shown.chooser}
+        menuItems={bpmnImport.items}
         records={{ projectId, recordType: "workflow", filters: filterParams().toString(), onImported: reload }}
         filter={
           <FilterPanel
@@ -137,6 +141,7 @@ export function ProjectWorkflowsPage() {
           }
         />
       </ListPageLayout>
+      {bpmnImport.dialog}
     </div>
   );
 }

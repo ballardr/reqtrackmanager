@@ -6,7 +6,7 @@
  *
  * Responsibilities:
  * - Choose the content (the approved version or the draft) and, where there is a copy already, whether to replace it.
- * - Ask what to do with each call to a diagram the organisation does not own, and with linked steps a replacement drops.
+ * - Ask what to do with each call to a workflow the organisation does not own, and with linked steps a replacement drops.
  * - Say before publishing who will be able to read the copy and what is not copied.
  *
  * Design decisions: the publish quotes the versions of both workflows the preview was made from, so a change in
@@ -43,7 +43,7 @@ function CallChoice({
   const step = codeOf({ unique_code: item.step_code, organization_id: null });
   const called = item.call.locked
     ? CALL_UNAVAILABLE_TEXT.toLowerCase()
-    : `${codeOf(item.call)} ${item.call.title} · ${item.call.diagram_name}`;
+    : `${codeOf(item.call)} ${item.call.title}`;
   const intro = `${step} ${item.step_name} calls ${called}.`;
   if (!copy) {
     return (
@@ -55,7 +55,7 @@ function CallChoice({
   return (
     <div className="stack" style={{ gap: "var(--space-1)" }}>
       <p style={{ margin: 0, overflowWrap: "anywhere" }}>
-        {`${intro} Organisation copy: ${codeOf(copy)} ${copy.title} · ${item.organization_diagram_name}.`}
+        {`${intro} Organisation copy: ${codeOf(copy)} ${copy.title}.`}
       </p>
       <LabeledSelect
         required label={`Call from ${step}`} help={WORKFLOW_HELP.publishCalls} placeholder="Choose" value={value}
@@ -79,7 +79,7 @@ function ClearedActors({ items }: { items: PublishPreview["cleared_actors"] }) {
       </p>
       <ul style={{ margin: 0, overflowWrap: "anywhere" }} aria-label="Actors left out">
         {items.map((item, index) => (
-          <li key={index}>{`${item.diagram_name} · ${item.lane_name}: ${named(item)}`}</li>
+          <li key={index}>{`${item.lane_name}: ${named(item)}`}</li>
         ))}
       </ul>
     </div>
@@ -164,7 +164,7 @@ export function PublishDialog({
         />
         <InlineMessage tone="warning">
           Everyone in the organisation who can open Workflow Capture will be able to read the title, purpose, description,
-          diagrams, step text and copied pictures of the organisation copy.
+          drawings, step text and copied pictures of the organisation copy.
         </InlineMessage>
         {preview === null && !error && <Spinner />}
         {preview && (
@@ -201,7 +201,7 @@ export function PublishDialog({
             )}
             {!updating && <p style={{ margin: 0 }}>A new organisation workflow is created as a draft, with you as its owner.</p>}
             <p style={{ margin: 0 }}>
-              {`Copied: ${plural(preview.diagrams, "diagram")}, ${plural(preview.steps, "step")}, ${plural(preview.flows, "connection")}, ${plural(preview.lanes, "lane")} and ${plural(preview.stages, "stage")}. Tags, links, comments and other attachments are not copied.`}
+              {`Copied: ${plural(preview.steps, "step")}, ${plural(preview.flows, "connection")}, ${plural(preview.lanes, "lane")}, ${plural(preview.areas, "area")} and ${plural(preview.stages, "stage")}. Tags, links, comments and other attachments are not copied.`}
             </p>
             {preview.pictures.length > 0 && (
               <p style={{ margin: 0, overflowWrap: "anywhere" }}>{`Pictures copied: ${preview.pictures.join(", ")}.`}</p>

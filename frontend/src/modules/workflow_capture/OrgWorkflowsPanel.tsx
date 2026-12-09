@@ -2,16 +2,16 @@
  * Module: modules/workflow_capture/OrgWorkflowsPanel
  *
  * The organisation's own workflows, on Org Resources: ways of working every project of the organisation may read. A
- * sortable table in a `FilteredList`, with "New workflow" for an Organisation Workflow Author and Export and Import in
- * its actions menu; a row opens the organisation's workflow page. Every member reads the list; the server enforces the
+ * sortable table in a `FilteredList`, with "New workflow" for an Organisation Workflow Author and Export, Import and Import BPMN file
+ * in its actions menu; a row opens the organisation's workflow page. Every member reads the list; the server enforces the
  * role on every change.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { DirectoryTable } from "../../components/DirectoryTable";
 import { FilterCheckbox } from "../../components/FilterPanel";
 import { FilteredList } from "../../components/FilteredList";
-import { ListActions, ListActionsMenu } from "../../components/ListActions";
+import { ListActions, ListActionsMenu, ListMenuItems } from "../../components/ListActions";
 import { SortField } from "../../components/SortField";
 import { Spinner } from "../../components/Spinner";
 import { toErrorMessage } from "../../context/ToastContext";
@@ -19,8 +19,9 @@ import { addSortParams, useListSort } from "../../hooks/useListSort";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
 import { useUnfilteredTotal } from "../../hooks/useUnfilteredTotal";
 import { sortRows } from "../../utils/sortRows";
-import { workflowApi, type WorkflowApi } from "./api";
+import { workflowApi, type WorkflowApi, type WorkflowScope } from "./api";
 import { NewWorkflowButton } from "./NewWorkflow";
+import { useBpmnImport } from "./useBpmnImport";
 import type { Workflow } from "./types";
 import { workflowColumns } from "./workflowColumns";
 import { WORKFLOW_SORT_KEYS, workflowSortValues } from "./workflowSort";
@@ -37,6 +38,8 @@ export function OrgWorkflowsPanel({ orgId, client = workflowApi }: { orgId: stri
   const [refresh, setRefresh] = useState(0);
   const reload = useCallback(() => setRefresh((n) => n + 1), []);
   const listSort = useListSort("org_workflows", WORKFLOW_SORT_KEYS, "unique_code", true);
+  const importScope = useMemo<WorkflowScope>(() => ({ kind: "org", organizationId: orgId }), [orgId]);
+  const bpmnImport = useBpmnImport(importScope, client);
 
   useEffect(() => {
     let live = true;
@@ -81,6 +84,7 @@ export function OrgWorkflowsPanel({ orgId, client = workflowApi }: { orgId: stri
       toolbar={
         <>
           <ListActionsMenu>
+            <ListMenuItems items={bpmnImport.items} />
             <ListActions organizationId={orgId} recordType="workflow" filters={exportFilters.toString()} onImported={reload} />
           </ListActionsMenu>
           {chosen.chooser}
@@ -102,6 +106,7 @@ export function OrgWorkflowsPanel({ orgId, client = workflowApi }: { orgId: stri
           </p>
         }
       />
+      {bpmnImport.dialog}
     </FilteredList>
   );
 }
