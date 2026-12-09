@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 
 import { openAddLinkDialog } from "../modules/linksPanel";
+import { reportDownloadButton } from "../reportDownload";
 import {
   apiHeaders, deleteOrgOnCleanup, expectCurrentStep, installCleanupHook, loginAs, logout, PASSWORD, recordCodeText,
   SERVER_ADMIN_LOGIN,
@@ -28,6 +29,8 @@ import {
  * as the workflow's "Lane labels" setting says, and removing the actor removes the link.
  * A proposal is derived from a workflow, linked to a Pain Point from the related-records panel only on request, compared
  * with its source, and adopted as the current workflow with and without archiving the workflow it replaces.
+ * The Reports page runs "Current vs proposed workflow" for a workflow: its matrix shows a scored Pain Point's score, the
+ * proposal step that records addressing it, and says "No addressing link recorded" for a Pain Point no proposal links.
  * The Links panel of a workflow with more links than fit the window offers a search that narrows them; a workflow with a
  * few links offers none.
  * Each test builds its own organisation through the API and deletes it afterwards, so it runs alone, repeated or in any
@@ -1166,5 +1169,71 @@ test.describe("Workflow Capture", () => {
     await expect(links.getByText("No links match the search.")).toBeVisible();
     await search.fill("");
     await expect(links.getByRole("link", { name: /Reports arrive late/ })).toBeVisible();
+  });
+
+  test("runs Current vs proposed workflow from the Reports page, stating only what links record", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    const headers = await apiHeaders(request, world.email);
+    const enabled = await request.put(`${API}/orgs/${world.organizationId}/modules/context_strategy`, {
+      headers, data: { enabled: true },
+    });
+    expect(enabled.ok()).toBeTruthy();
+    const context = `/projects/${world.projectId}/modules/context_strategy`;
+    const types = await (await request.get(`${API}${context}/pain-point-types`, { headers })).json() as { id: string }[];
+    const linkTypes = await (await request.get(`${API}/orgs/${world.organizationId}/link-types`, { headers })).json() as
+      { id: string; forward_name: string }[];
+    const occursAt = linkTypes.find((type) => type.forward_name === "Occurs at")?.id;
+    const painPoint = async (title: string, other: { type: string; id: string }) => {
+      const made = await post<{ id: string }>(request, headers, `${context}/pain-points`, {
+        pain_point_type_id: types[0].id, title,
+      });
+      await post(request, headers, `/projects/${world.projectId}/artefacts/pain_point/${made.id}/links`, {
+        link_type_id: occursAt, direction: "outgoing", other_type: other.type, other_id: other.id,
+      });
+      return made;
+    };
+    const addressed = await painPoint("Reports arrive late", { type: "workflow_step", id: world.stepId });
+    await painPoint("Pictures are lost", { type: "workflow", id: world.workflowId });
+
+    // A score makes the matrix show its Score column.
+    const scheme = await (await request.get(`${API}/projects/${world.projectId}/scoring-schemes/pain_point`, { headers })).json() as
+      { axes: { key: string; levels: { id: string }[] }[] };
+    const levels = Object.fromEntries(scheme.axes
+      .filter((axis) => ["severity", "frequency", "confidence"].includes(axis.key))
+      .map((axis) => [axis.key, axis.levels[axis.levels.length - 1].id]));
+    const scored = await request.put(`${API}${context}/pain-points/${addressed.id}/scores`, {
+      headers, data: { scores: [{ target_id: null, levels }] },
+    });
+    expect(scored.ok(), `PUT scores: ${scored.status()}`).toBeTruthy();
+
+    const base = `/projects/${world.projectId}/modules/workflow_capture`;
+    const proposal = await post<{ id: string; unique_code: string }>(request, headers, `${base}/workflows/derive`, {
+      source_workflow_id: world.workflowId,
+    });
+    const proposalSteps = await (await request.get(`${API}${base}/workflows/${proposal.id}`, { headers })).json() as
+      { diagrams: { steps: { id: string; name: string }[] }[] };
+    const fly = proposalSteps.diagrams[0].steps.find((step) => step.name === "Fly the pattern");
+    await post(request, headers, `${base}/workflows/${proposal.id}/addresses`, {
+      record_type: "pain_point", record_id: addressed.id, step_id: fly?.id ?? null,
+    });
+    const current = await (await request.get(`${API}${base}/workflows/${world.workflowId}`, { headers })).json() as
+      { unique_code: string };
+
+    await loginAs(page, world.email);
+    const catalogue = page.waitForResponse((r) => r.url().includes("/report-catalogue") && r.request().method() === "GET");
+    await page.goto(`/projects/${world.projectId}?reports=choose&report=current-vs-proposed-workflow`);
+    await catalogue;
+    const dialog = page.getByRole("dialog", { name: "Reports" });
+    await dialog.getByLabel("Current workflow").fill(current.unique_code);
+
+    const matrix = page.getByRole("region", { name: "Pain points and the proposals that record addressing them" });
+    await expect(matrix.getByRole("columnheader", { name: "Score" })).toBeVisible();
+    const late = matrix.getByRole("row").filter({ hasText: "Reports arrive late" });
+    await expect(late).toContainText(/\(/);
+    await expect(late).toContainText(/STP-\d+/);
+    const lost = matrix.getByRole("row").filter({ hasText: "Pictures are lost" });
+    await expect(lost).toContainText("Whole workflow");
+    await expect(lost).toContainText("No addressing link recorded");
+    await expect(reportDownloadButton(dialog)).toBeVisible();
   });
 });

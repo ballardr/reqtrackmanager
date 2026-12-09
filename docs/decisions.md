@@ -23421,3 +23421,15 @@ flowchart LR
 **Known limits.** The Score column uses the project's default model and the weighted-average roll-up; another model or roll-up is not selectable in the report. Reports do not cover organisation-owned workflows. The AI exercise of the new tools is Phase 14.
 
 **Documentation website.** The module's pages are Phase 13.
+
+## Module 16 (Workflow Capture) Phase 12: seeds, Storybook and Playwright (2026-12-09)
+
+**Built.** Every earlier phase had shipped its stories (every component and page of the module has a `.stories.tsx`; the three files without one are hooks and a column definition), its `workflow-capture.spec.ts` cases and its part of the demonstration seed. This phase closed what was left: a Playwright case that opens the Reports dialog on *Current vs proposed workflow*, enters a workflow code and checks the matrix (Score column for a scored Pain Point, the proposal step that records addressing it, "Whole workflow" and "No addressing link recorded" for a Pain Point no proposal links), and a seed test that scores the Pain Point as the demonstration does and checks the same report on the seeded data.
+
+**Design decisions.**
+
+- *The report spec builds its own organisation (Decided by: Agent).* It does not read the demonstration data, so it passes alone, repeated or in any order, as the testing rules require; the seed test pins the demonstration data separately.
+- *No Storybook story for the reports (Decided by: Agent).* A report is rendered by the generic Reports catalogue and run page, which have their own stories; the module adds no component for it.
+- *The e2e seed (`seed_e2e_dataset.py`) is unchanged (Decided by: Agent).* No spec reads a fixed workflow; each builds its own world.
+
+**Security review (identify, verify, remediate).** No product code changed. Identify: a spec or seed leaving data behind or using a shared account. Verify: the spec deletes its organisation on cleanup; the seed test runs in the backend suite's own database. Remediate: none outstanding.

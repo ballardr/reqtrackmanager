@@ -1,6 +1,6 @@
 # Module 16 — Workflow Capture (BPMN and Service Blueprints) — Plan
 
-**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), diagram drawing decided 2026-12-08 (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; Phase 3 (lifecycle, approval and versions) built 2026-12-07; Phase 4 (written outline editor), Phase 5 (BPMN editor core), Phase 6 (BPMN files, pools and layout), Phase 7 (flow validation) and Phase 8 (service blueprints) built 2026-12-08; Phase 9 (calls and publishing), Phase 10 (lane actors) and Phase 10a (current and proposed) built 2026-12-09. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
+**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), diagram drawing decided 2026-12-08 (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; Phase 3 (lifecycle, approval and versions) built 2026-12-07; Phase 4 (written outline editor), Phase 5 (BPMN editor core), Phase 6 (BPMN files, pools and layout), Phase 7 (flow validation) and Phase 8 (service blueprints) built 2026-12-08; Phase 9 (calls and publishing), Phase 10 (lane actors), Phase 10a (current and proposed), Phase 11 (reports, bundles and MCP tools) and Phase 12 (seeds, Storybook and Playwright) built 2026-12-09. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
 
 **Source:** user request 2026-10-22 (**Decided by: User**): a module to document how stakeholders use a system, so workflows can be linked to pain points and requirements. A workflow can be written, drawn, or both. The drawing uses standard BPMN 2.0 styling and each activity/step is linkable. The module also captures service blueprint diagrams. Each workflow has title, purpose and description.
 
@@ -10,7 +10,7 @@
 
 ## Status / Resume Here
 
-12 / 17 phases complete (Phase 0, the sign-off, is not counted). 52 decisions recorded (section 6). Next: Phase 12 (see the phase notes for what it inherits).
+13 / 17 phases complete (Phase 0, the sign-off, is not counted). 52 decisions recorded (section 6). Next: Phase 13 (see the phase notes for what it inherits).
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -27,7 +27,7 @@
 | 10 | Linking: lane actors, the links they keep and the *Lane labels* setting | [x] Complete (2026-12-09), see Phase 10 notes |
 | 10a | Current and proposed: derive, related-records panel, adopt, compare view | [x] Complete (2026-12-09), see Phase 10a notes |
 | 11 | Reports (incl. current vs proposed), export/import bundle, MCP tools and skill | [x] Complete (2026-12-09), see Phase 11 notes |
-| 12 | Seeds, Storybook, Playwright | [ ] |
+| 12 | Seeds, Storybook, Playwright | [x] Complete (2026-12-09), see Phase 12 notes |
 | 13 | Docs website, README, architecture doc, decisions log, SOC 2 check | [ ] |
 | 14 | MCP verification: a fresh AI session exercises every tool Phase 11 adds against a locally seeded stack | [ ] |
 | 15 | Security review: dependency, code-scanning and image findings, and identify, verify, remediate for every area the plan touched | [ ] |
@@ -446,6 +446,13 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 - **Phase 12:** the demonstration seed needs a Pain Point with a score on the current workflow so the matrix shows its Score column; a Playwright spec opens the Reports page, runs *Current vs proposed workflow* for the demonstration workflow and checks the matrix; the reports have no Storybook surface of their own (the generic Reports catalogue renders them).
 - **Phase 13:** the website describes the five reports, the lane-label override, the Score column and the MCP tools (and that approving or adopting through an AI client needs the AI approvals switches).
 - **Phase 14:** exercise every tool in `backend/mcp_skill_reference/module-tools.md` under the `workflow_capture` heading, including the AI-approval refusal and the report tools.
+
+## Phase 12 notes (2026-12-09)
+
+- Account: `docs/decisions.md`, "Module 16 (Workflow Capture) Phase 12". Each earlier phase had already added the stories, the demonstration seed and its `workflow-capture.spec.ts` cases for what it built, so this phase closed the remaining gap: the Reports page run of *Current vs proposed workflow* (a scored Pain Point, a proposal step recording that it addresses it, and a Pain Point no proposal links) and a seed test that pins the Score column and the proposal cell of the demonstration data.
+- Reports have no Storybook surface of their own; the generic Reports catalogue renders them.
+- **Phase 13:** the website describes what the spec shows: the matrix, its Score column and its wording.
+- **Phase 14:** the demonstration seed (`seed_demo_data.seed_workflows`) is the data a fresh AI session exercises the tools against.
 
 ## 6. Phase 0 sign-off
 

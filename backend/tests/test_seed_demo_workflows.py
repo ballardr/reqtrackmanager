@@ -4,7 +4,8 @@ The seed function runs against the real API: the current workflow has its writte
 labelled failure connection, a BPMN diagram with every step drawn and a service blueprint with marked steps; the
 proposed one names it as its source and calls an organisation diagram, and the current one has an organisation copy; the
 linked step shows both of its links; the project guards changes made during a review; and the flow check passes for the
-active workflow and not for the proposal.
+active workflow and not for the proposal; the Current vs proposed report shows the Pain Point's score and which proposal
+records addressing it.
 """
 
 from __future__ import annotations
@@ -40,6 +41,15 @@ def seeded(client, admin_token, monkeypatch):
         headers=headers,
     )
     assert pain_point.status_code == 201, pain_point.text
+    # The demonstration scores this Pain Point before it seeds the workflows, so the report's matrix has a Score column.
+    scheme = client.get(f"/api/v1/projects/{project['id']}/scoring-schemes/pain_point", headers=headers)
+    assert scheme.status_code == 200, scheme.text
+    levels = {a["key"]: a["levels"][-1]["id"] for a in scheme.json()["axes"] if a["key"] in {"severity", "frequency", "confidence"}}
+    scored = client.put(
+        f"{context}/pain-points/{pain_point.json()['id']}/scores",
+        json={"scores": [{"target_id": None, "levels": levels}]}, headers=headers,
+    )
+    assert scored.status_code == 200, scored.text
     # The records the lanes name: the demonstration creates them before its workflows.
     for module in ("stakeholders", "architecture"):
         seed_demo_data.enable_module(headers, org["id"], module)
@@ -175,3 +185,20 @@ def test_the_flow_check_passes_for_the_active_workflow_and_not_for_the_proposal(
 
     assert errors("Inspect a wind turbine") == set()
     assert errors("Inspect a wind turbine with automatic upload") == {"no_failure_path"}
+
+
+def test_the_current_vs_proposed_report_shows_the_score_and_where_a_proposal_addresses_the_pain_point(seeded):
+    workflows = {w["title"]: w for w in _get(seeded, f"{seeded['base']}/workflows")}
+    current = workflows["Inspect a wind turbine"]
+    report = seeded["client"].get(
+        f"{seeded['base']}/reports/current-vs-proposed-workflow",
+        params={"format": "json", "workflow": current["unique_code"]}, headers=seeded["headers"],
+    )
+    assert report.status_code == 200, report.text
+    matrix = next(s for s in report.json()["sections"] if s["key"] == "pain_points")
+    assert matrix["columns"][:4] == ["Pain point", "Title", "Score", "Linked to the current workflow at"]
+    row = next(r for r in matrix["rows"] if r[1] == "Reports arrive late")
+    assert "(" in row[2]
+    # The second proposal, made with Derive, records addressing the Pain Point; the other states nothing.
+    cells = row[4:]
+    assert sum(cell != "No addressing link recorded" for cell in cells) == 1
