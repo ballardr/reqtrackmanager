@@ -23338,3 +23338,44 @@ flowchart LR
 The browser specifications that use stakeholder records and groups also pass on a clean database seeded with `seed_e2e_dataset.py`; one of them signs in as a seeded persona and fails on an unseeded database.
 
 **Group-owner specification time budget (Decided by: Agent).** `group-owners.spec.ts` failed once beside another worker and in all 16 copies run four at a time, with every request succeeding and the page still loading when the 5-second or 30-second limit expired. One test named groups as owners and then deleted a group, over about a dozen full page loads, taking 20 to 23 seconds of the 30 with two workers. It is two independent tests, each creating its own records: 12.5 to 20 seconds each, 16 of 16 passing with two workers. No limit is raised. Four workers stays above what a development machine sustains.
+
+## Module 16 (Workflow Capture) Phase 10a: current and proposed workflows (2026-12-09)
+
+**Built.** A workflow of the project or the organisation can start a proposal: **Derive proposal** copies its diagrams, steps, lanes, stages, connections, lane actors, calls and pictures into a new draft with the perspective Proposed, fresh codes and no links, comments or tags. A proposal's **Related records** panel lists the records linked to its source workflow and steps (Pain Points first) and makes an *Addresses* link to a Pain Point or Risk only when a row action is chosen. **Adopt as current** turns an active proposal into the current workflow, records `adopted_at` and optionally archives the workflow it was derived from in the same change. A **Compare** page shows a current workflow beside one or more proposals. A current workflow cannot call a proposed one. `workflows.adopted_at` is in the unreleased migration 0220, so a local database already at 0220 is downgraded to 0219 and upgraded again.
+
+```mermaid
+flowchart LR
+    Cur["Current workflow"] -- "Derive proposal" --> Prop["Proposal (draft, Proposed)"]
+    Cur -. "linked records" .-> Panel["Related records panel"]
+    Panel -- "row action: Link to proposal or step" --> Link["Addresses link"]
+    Link --> Prop
+    Prop -- "active, then Adopt" --> Now["Current, adopted_at set"]
+    Now -. "ticked: archive" .-> Cur
+    Cur --> Cmp["Compare page"]
+    Prop --> Cmp
+```
+
+**Design decisions (Decided by: Agent).**
+
+- *Derive.* Allowed from a workflow of any perspective, not only a current one: a proposal for a proposal is a legitimate working practice. The default copies the approved content; a draft revision is copied only when the source belongs to the same owner as the proposal and its reader chose it. The title defaults to the source's title followed by "(proposed)". The copy reuses the content replay of a restore and the id translation of a publish (`content_copy`), so all three agree on what content is. The version history of the proposal starts with a *Derived from a workflow* version.
+- *Scope.* Derive and Adopt exist on both routers. The related-records panel, the linked-records read and the Addresses link are project-only, because links belong to projects and an organisation workflow has no Links panel.
+- *Related records.* The panel reads the source's links through the shared artefact resolver, so a record the viewer cannot open is omitted and not counted. The source is shown as locked when the viewer cannot open it. A step is chosen once in the panel and applies to each row action. Only a Pain Point or a Risk can be addressed (the plan's decision); other kinds are listed for reading, and the proposal's own Links panel, which is the shared link finder, links any other record. The plan's separate search box in the panel is not built; instead the shared Links panel offers a search box over its own links once it is taller than the window (by record, type and relationship), so a long list can be narrowed on every record page. **Decided by: User** (2026-12-09). The panel is an overlay `SidePanel`, as the style guide has no docked variant.
+- *Adopt.* The proposal must be active and not stale (it quotes its `row_version`). With approval required it needs the approver right and the approval-separation rule applies; otherwise the manage right. The previous workflow can be archived only when it is current, belongs to the same project or organisation and is not archived already; the box is never ticked by default; archiving runs through the normal archive transition in the same transaction and is refused while its diagrams are called, naming the callers. Other proposals of the same source are left alone. Adopting is refused while the proposal calls a proposed workflow.
+- *Reuse rule.* A current workflow cannot call a proposed one: the call check, the offered call targets, the flow check (`call_proposed`, an error), a change of a called workflow to Proposed while a current workflow calls it, and a change of a proposal to Current while it calls a proposed workflow all enforce it. A proposal may call either perspective.
+- *Records.* `adopted_at` is a past instant, stored in UTC. It travels in the project bundle and is cleared for a project made from a template, as a template carries drafts. Version events `derived` and `adopted` are added. The detail response lists the proposals the viewer may open, and each carries its state; adopting is offered to those who may.
+- *Compare.* The page is read-only and reads each side as the workflow page does. A drawn diagram is the server's SVG with SVG and PNG download; a written diagram is its ordered steps. The Pain Points are the workflow's own links.
+- *Seed.* The demonstration has a second proposal made with Derive and linked to its Pain Point.
+- *Write ceilings.* Every workflow write returns the detail response, which now reads the derived proposals with one statement, so each ceiling is one higher.
+- *Save and activate.* Not applicable: a proposal is derived as a draft and activated through the normal lifecycle, with its approval gate.
+
+**Security review (identify, verify, remediate).**
+
+- *Identify:* deriving could copy content the viewer may not read (a draft, another project's workflow, a project record into an organisation proposal); the panel could reveal that a record in a hidden project exists or write links without a click; an adoption could bypass approval or separation of duties, or archive a workflow that others call; the perspective rules could be bypassed by changing a called workflow's perspective; the audit trail could collect titles.
+- *Verify:* `test_workflow_capture_proposals.py` and `test_workflow_capture_related.py` cover the scope of a source (the same project, nested projects, the organisation, an unrelated project, a hidden project), the draft-or-approved choice, the omission of records the viewer cannot open and the absence of counts, that opening the panel writes nothing, link refusals, adoption with approval and separation, a stale version, archiving blocked by callers with nothing written, and every path of the reuse rule. The audit events `derived` and `adopted` hold ids, counts and flags only. The bundle test covers `adopted_at`.
+- *Remediate:* none outstanding. Deriving needs both manage rights of the owner the proposal will belong to; adopting and linking need the rights of their existing equivalents (the lifecycle right or approver right, and the shared link authoring checks).
+
+**Known limits.** A source workflow that is archived can still be derived from. A proposal derived in a project from an organisation workflow is a project workflow, whose calls follow the project's call rules. The performance dataset generates no proposals.
+
+**Documentation website.** The module's pages are Phase 13.
+
+**Verification.** See the phase notes of the plan; the browser tests of derive, related records, compare and adopt pass against a temporary database.

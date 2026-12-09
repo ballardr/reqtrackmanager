@@ -16,6 +16,7 @@ from fastapi import APIRouter
 from app.modules.workflow_capture.blueprint_routes import add_blueprint_routes
 from app.modules.workflow_capture.constants import WORKFLOW_CAPTURE_MODULE_KEY
 from app.modules.workflow_capture.drawing_routes import add_drawing_routes
+from app.modules.workflow_capture.proposal_routes import add_proposal_routes
 from app.modules.workflow_capture.record_routes import (
     add_organization_list_routes,
     add_record_routes,
@@ -29,6 +30,7 @@ router = APIRouter(
 
 add_organization_list_routes(router)
 add_record_routes(router, organization_context)
+add_proposal_routes(router, organization_context)
 add_drawing_routes(router, organization_context)
 add_blueprint_routes(router, organization_context)
 add_organization_settings_routes(router)

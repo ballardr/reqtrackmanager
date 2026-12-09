@@ -53,10 +53,10 @@ class DiagramCalled(RuleError):
         used_by: The callers the person may be told about, and how many more there are (`schemas.UsedByOut`).
     """
 
-    def __init__(self, used_by: Any, remedy: str) -> None:
+    def __init__(self, used_by: Any, remedy: str, *, noun: str = "a diagram this would remove") -> None:
         count = len(used_by.callers) + used_by.hidden
         called = "1 step calls" if count == 1 else f"{count} steps call"
-        super().__init__(f"{called} a diagram this would remove. Remove those calls before {remedy}.", 409)
+        super().__init__(f"{called} {noun}. Remove those calls before {remedy}.", 409)
         self.used_by = used_by
 
 

@@ -73,6 +73,7 @@ from app.modules.workflow_capture.enums import (
 )
 from app.modules.workflow_capture.export_versions import (
     ImportedRecords,
+    bundle_instant,
     export_calls,
     export_versions,
     import_versions,
@@ -289,7 +290,8 @@ def _export_workflows(
             "ref": w.unique_code, "title": w.title, "purpose": w.purpose, "description": w.description,
             "default_failure_description": w.default_failure_description,
             "default_failure_step": step_refs.get(w.default_failure_step_id) if w.default_failure_step_id else None,
-            "perspective": w.perspective, "lane_label": w.lane_label, "status": w.status, "is_archived": w.status == WorkflowStatus.ARCHIVED.value,
+            "perspective": w.perspective, "adopted_at": _stamp(w.adopted_at), "lane_label": w.lane_label,
+            "status": w.status, "is_archived": w.status == WorkflowStatus.ARCHIVED.value,
             "derived_from": source(w), "owner": principal_to_bundle(db, w.owner_type, w.owner_id),
             "published_from_workflow_id": str(w.published_from_workflow_id) if w.published_from_workflow_id else None,
             **common(w, WORKFLOW_ARTEFACT_TYPE), **comments.get(w.id, {}),
@@ -365,6 +367,7 @@ class _Importer:
             description=str(entry.get("description") or ""),
             default_failure_description=str(entry.get("default_failure_description") or "")[:TEXT_MAX],
             perspective=_value(Perspective, entry.get("perspective"), Perspective.CURRENT.value),
+            adopted_at=bundle_instant(entry.get("adopted_at")),
             lane_label=_value(LaneLabel, entry.get("lane_label"), LaneLabel.NAME.value),
             status=WorkflowStatus.DRAFT.value, creator_id=creator_id,
             **principal_columns_from_bundle(
@@ -717,6 +720,7 @@ def _to_drafts(entries: list[dict[str, Any]]) -> None:
     """Returns workflow entries to drafts with nothing approved, as `fresh_drafts` does."""
     fresh_drafts(entries, status=WorkflowStatus.DRAFT.value)
     for entry in entries:
+        entry["adopted_at"] = None
         reset_versions(entry, keep_history=keeps_history())
 
 

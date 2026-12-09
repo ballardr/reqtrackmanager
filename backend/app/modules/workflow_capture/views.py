@@ -35,6 +35,7 @@ from app.models.principal import PrincipalType
 from app.models.user import User
 from app.modules.workflow_capture import (
     actors,
+    adopt,
     approval,
     bpmn_write,
     calls,
@@ -235,6 +236,8 @@ def workflow_detail(
                 for c in found
             ]
     return WorkflowDetailOut(
+        proposals=records.proposals_of(db, user, workflow),
+        can_adopt=own and adopt.may_adopt(db, user, owner, workflow, approval.resolve(db, owner)),
         published_from=records.workflow_refs(db, user, [published_from]).get(published_from) if published_from else None,
         published_copies=copies,
         **{**base.model_dump(), **changes},

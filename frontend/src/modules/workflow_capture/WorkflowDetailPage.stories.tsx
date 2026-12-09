@@ -515,3 +515,149 @@ export const PublishesAgain: Story = {
     }));
   },
 };
+
+const AUTHOR = {
+  manage_workflows: true, manage_steps: true, approve_workflows: false, approval_required: false, publish_workflows: false,
+};
+
+/** A workflow of the project offers a proposal to be derived from it, and the page opens the proposal. */
+export const DerivesAProposal: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: mockSharedReads,
+  args: { client: fakeWorkflowApi({ capabilities: async () => AUTHOR }) },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    await userEvent.click(await canvas.findByRole("button", { name: "Workflow actions" }));
+    await userEvent.click(body.getByRole("menuitem", { name: "Derive proposal" }));
+    const dialog = within(await body.findByRole("dialog", { name: /^Derive a proposal from WFL-001/ }));
+    await userEvent.click(dialog.getByRole("button", { name: "Derive" }));
+    await waitFor(() => expect(args.client?.derive).toHaveBeenCalledWith(
+      { kind: "project", projectId: PROJECT_ID }, { source_workflow_id: WORKFLOW_ID },
+    ));
+    await expect(await body.findByText("Proposal WFL-009 created as a draft.")).toBeInTheDocument();
+  },
+};
+
+/** Someone who cannot author is offered no way to derive. */
+export const ReadersAreOfferedNoProposal: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: mockSharedReads,
+  args: { client: fakeWorkflowApi({ capabilities: async () => ({ ...AUTHOR, manage_workflows: false, manage_steps: false }) }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("heading", { level: 1, name: /Inspect a wind turbine/ });
+    await userEvent.click(canvas.getByRole("button", { name: "Workflow actions" }));
+    await expect(within(document.body).getAllByRole("menuitem").length).toBeGreaterThan(0);
+    await expect(within(document.body).queryByRole("menuitem", { name: "Derive proposal" })).not.toBeInTheDocument();
+  },
+};
+
+/** The proposals of a workflow are listed with their state, and the comparison is offered. */
+export const ListsItsProposals: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: mockSharedReads,
+  args: {
+    client: fakeWorkflowApi({
+      get: async () => buildDetail({
+        proposals: [{
+          id: "workflow-9", locked: false, unique_code: "WFL-009", title: "Inspect by drone", project_id: PROJECT_ID,
+          organization_id: null, status: "active", perspective: "proposed", adopted_at: null,
+        }],
+      }),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const list = await canvas.findByRole("list", { name: "Proposals" });
+    await expect(list).toHaveTextContent("WFL-009 Inspect by drone");
+    await expect(canvas.getByRole("link", { name: "Compare" })).toHaveAttribute(
+      "href", `/projects/${PROJECT_ID}/modules/workflow_capture/compare?current=${WORKFLOW_ID}&proposal=workflow-9`,
+    );
+  },
+};
+
+/** An active proposal can be adopted by someone allowed to; adopting reloads the page and confirms it. */
+export const AdoptsAProposal: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: mockSharedReads,
+  args: {
+    client: fakeWorkflowApi({
+      capabilities: async () => AUTHOR,
+      get: async () => buildDetail({
+        perspective: "proposed", status: "active", can_adopt: true,
+        derived_from: { id: "workflow-0", locked: false, unique_code: "WFL-000", title: "Inspect by hand", project_id: PROJECT_ID, organization_id: null },
+      }),
+    }),
+  },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    await userEvent.click(await canvas.findByRole("button", { name: "Workflow actions" }));
+    await userEvent.click(body.getByRole("menuitem", { name: "Adopt as current" }));
+    const dialog = within(await body.findByRole("dialog", { name: /^Adopt WFL-001/ }));
+    await userEvent.click(await dialog.findByRole("button", { name: "Adopt" }));
+    await waitFor(() => expect(args.client?.adopt).toHaveBeenCalledWith(
+      { kind: "project", projectId: PROJECT_ID }, WORKFLOW_ID, { row_version: 3, archive_previous: false, comment: "" },
+    ));
+    await expect(await body.findByText("Adopted as the current workflow.")).toBeInTheDocument();
+    await expect(canvas.getByRole("link", { name: "WFL-000 Inspect by hand" })).toBeInTheDocument();
+  },
+};
+
+/** An adopted workflow says when, and a draft that cannot be adopted offers no way to. */
+export const ShowsWhenItWasAdopted: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: mockSharedReads,
+  args: { client: fakeWorkflowApi({ get: async () => buildDetail({ adopted_at: "2026-12-01T09:00:00Z" }) }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText("Adopted")).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Workflow actions" }));
+    await expect(within(document.body).queryByRole("menuitem", { name: "Adopt as current" })).not.toBeInTheDocument();
+  },
+};
+
+/** A proposal opens the records linked to its source, and offers the comparison with the source. */
+export const OpensTheRelatedRecordsOfAProposal: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: mockSharedReads,
+  args: {
+    client: fakeWorkflowApi({
+      capabilities: async () => AUTHOR,
+      get: async () => buildDetail({
+        perspective: "proposed",
+        derived_from: { id: "workflow-0", locked: false, unique_code: "WFL-000", title: "Inspect by hand", project_id: PROJECT_ID, organization_id: null },
+      }),
+    }),
+  },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    await userEvent.click(await canvas.findByRole("button", { name: "Workflow actions" }));
+    await expect(body.getByRole("menuitem", { name: "Compare with current" })).toBeInTheDocument();
+    await userEvent.click(body.getByRole("menuitem", { name: "Related records" }));
+    const panel = within(await body.findByRole("dialog", { name: /^Related records of WFL-001/ }));
+    await expect(await panel.findByRole("list", { name: "Related records" })).toBeInTheDocument();
+    await expect(args.client?.relatedRecords).toHaveBeenCalledWith(PROJECT_ID, WORKFLOW_ID);
+    await expect(args.client?.addresses).not.toHaveBeenCalled();
+  },
+};
+
+/** An organisation's workflow has no related-records panel, because links belong to projects. */
+export const OrganisationProposalHasNoRelatedRecords: Story = {
+  decorators: [ORG_ROUTE],
+  args: {
+    client: fakeWorkflowApi({
+      capabilities: async () => AUTHOR,
+      get: async () => buildDetail({ project_id: null, organization_id: ORG_ID, perspective: "proposed" }),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Workflow actions" }));
+    await expect(within(document.body).getByRole("menuitem", { name: "Derive proposal" })).toBeInTheDocument();
+    await expect(within(document.body).queryByRole("menuitem", { name: "Related records" })).not.toBeInTheDocument();
+    await expect(within(document.body).queryByRole("menuitem", { name: /^Compare/ })).not.toBeInTheDocument();
+  },
+};

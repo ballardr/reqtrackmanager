@@ -126,6 +126,8 @@ class VersionEvent(str, enum.Enum):
     BEFORE_CONVERSION = "before_conversion"
     DISCARDED = "discarded"
     PUBLISHED = "published"
+    DERIVED = "derived"
+    ADOPTED = "adopted"
     PUBLISHED_FROM_PROJECT = "published_from_project"
     BEFORE_REPUBLISH = "before_republish"
 
@@ -146,7 +148,7 @@ VERSION_EVENT_LABEL: dict[str, str] = {
     "activated": "Activated", "archived": "Archived", "reinstated": "Reinstated", "before_restore": "Before a restore",
     "before_conversion": "Before conversion to BPMN", "discarded": "Discarded revision",
     "published": "Published to organisation", "published_from_project": "Published from a project",
-    "before_republish": "Before publishing again",
+    "before_republish": "Before publishing again", "derived": "Derived from a workflow", "adopted": "Adopted as current",
 }
 WORKFLOW_STATUS_LABEL: dict[str, str] = {
     "draft": "Draft", "in_review": "In review", "active": "Active", "archived": "Archived",

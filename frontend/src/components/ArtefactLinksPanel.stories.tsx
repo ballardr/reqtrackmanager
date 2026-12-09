@@ -188,6 +188,41 @@ export const CompactSitsInsideACardWithIconButtonsAndHidesTypes: Story = {
   },
 };
 
+/** Enough links to run past the window's height; each is a decision numbered from DEC-100. */
+const MANY_LINKS = Array.from({ length: 60 }, (_, index) => [
+  buildGraphNode({ id: `dec-${index}`, label: `DEC-${100 + index} Decision number ${index}` }),
+] as [ReturnType<typeof buildGraphNode>]);
+
+/** A panel taller than the window offers a search box, which narrows the links and says when none match. */
+export const OffersASearchWhenTheLinksRunPastTheWindow: Story = {
+  args: { api: buildLinksApi({ graph: fn(async () => buildGraph(MANY_LINKS)) }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const search = await canvas.findByRole("textbox", { name: "Search links" });
+    await expect(canvas.getAllByRole("listitem")).toHaveLength(60);
+    await userEvent.type(search, "number 42");
+    await waitFor(() => expect(canvas.getAllByRole("listitem")).toHaveLength(1));
+    await expect(canvas.getByRole("link", { name: "DEC-142 Decision number 42" })).toBeInTheDocument();
+    // The box stays while a search is typed, even though the list is now short.
+    await expect(canvas.getByRole("textbox", { name: "Search links" })).toBeInTheDocument();
+    await userEvent.clear(search);
+    await userEvent.type(search, "nothing like this");
+    await expect(await canvas.findByText("No links match the search.")).toBeInTheDocument();
+    await userEvent.clear(search);
+    await waitFor(() => expect(canvas.getAllByRole("listitem")).toHaveLength(60));
+  },
+};
+
+/** A short list shows no search box. */
+export const ShowsNoSearchForAShortList: Story = {
+  args: { api: buildLinksApi({ graph: fn(async () => buildGraph([[DECISION], [PAIN]])) }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("link", { name: "DEC-001 Use Postgres" });
+    await expect(canvas.queryByRole("textbox", { name: "Search links" })).not.toBeInTheDocument();
+  },
+};
+
 export const Empty: Story = {
   args: { api: buildLinksApi() },
   play: async ({ canvasElement }) => {

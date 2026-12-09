@@ -61,14 +61,15 @@ export const WORKFLOW_STATUS_DESCRIPTION: Record<WorkflowStatus, string> = {
 
 export type VersionEvent =
   | "saved" | "submitted" | "withdrawn" | "returned" | "activated" | "archived" | "reinstated" | "before_restore"
-  | "discarded" | "before_conversion" | "published" | "published_from_project" | "before_republish";
+  | "discarded" | "before_conversion" | "published" | "published_from_project" | "before_republish" | "derived"
+  | "adopted";
 
 export const VERSION_EVENT_LABEL: Record<VersionEvent, string> = {
   saved: "Saved", submitted: "Submitted for review", withdrawn: "Withdrawn", returned: "Returned to draft",
   activated: "Activated", archived: "Archived", reinstated: "Reinstated", before_restore: "Before a restore",
   discarded: "Discarded revision", before_conversion: "Before conversion to BPMN",
   published: "Published to organisation", published_from_project: "Published from a project",
-  before_republish: "Before publishing again",
+  before_republish: "Before publishing again", derived: "Derived from a workflow", adopted: "Adopted as current",
 };
 
 /** Where a project's approval setting comes from. */
@@ -292,6 +293,8 @@ export interface Workflow extends ProjectScopedRow {
   /** The step that handles such a failure. */
   default_failure_step_id: string | null;
   perspective: Perspective;
+  /** When a proposal was adopted as the current workflow (UTC instant), otherwise null. */
+  adopted_at: string | null;
   lane_label: LaneLabel;
   derived_from: WorkflowRef | null;
   status: WorkflowStatus;
@@ -446,8 +449,87 @@ export interface DrawingSave {
   placed: Record<string, string>;
 }
 
+/** A workflow drawn up from another one, with where it stands. */
+export interface Proposal extends WorkflowRef {
+  status: WorkflowStatus | null;
+  perspective: Perspective | null;
+  adopted_at: string | null;
+}
+
+/** What adopting a proposal would do and what stops it. */
+export interface AdoptPreview {
+  row_version: number;
+  previous: WorkflowRef | null;
+  previous_status: WorkflowStatus | null;
+  /** The previous current workflow may be archived with the adoption. */
+  can_archive_previous: boolean;
+  /** The steps that call the previous workflow's diagrams, which stop it being archived. */
+  archive_blocked_by: UsedBy | null;
+  /** Proposed workflows the proposal calls; each stops the adoption. */
+  proposed_calls: WorkflowRef[];
+}
+
+export interface AdoptValues {
+  row_version: number;
+  archive_previous: boolean;
+  comment: string;
+}
+
+export interface DeriveValues {
+  source_workflow_id: string;
+  title?: string;
+  source?: PublishSource;
+}
+
+/** The kinds of record a proposal can be marked as addressing. */
+export type AddressedType = "pain_point" | "risk";
+
+export const ADDRESSABLE_TYPES: readonly AddressedType[] = ["pain_point", "risk"];
+
+/** Where a proposal already addresses a record: the proposal itself or one of its steps. */
+export interface AddressedBy {
+  kind: "workflow" | "step";
+  id: string;
+  unique_code: string;
+  name: string | null;
+}
+
+/** A record linked to a workflow or to one of its steps. */
+export interface RelatedRecord {
+  type: string;
+  type_label: string;
+  id: string;
+  code: string;
+  title: string;
+  project_id: string | null;
+  organization_id: string | null;
+  from_project_code: string | null;
+  /** What the record is to the workflow or step, read from the record. */
+  link_label: string;
+  /** The step the link is on; null for a link to the whole workflow. */
+  on_step: { id: string; unique_code: string; name: string } | null;
+  addressed_by: AddressedBy[];
+}
+
+export interface RelatedType {
+  type: string;
+  label: string;
+  count: number;
+}
+
+export interface RelatedRecords {
+  /** The workflow whose links are listed; null when it is not available to the viewer. */
+  source: WorkflowRef | null;
+  types: RelatedType[];
+  records: RelatedRecord[];
+}
+
 export interface WorkflowDetail extends Workflow {
   diagrams: Diagram[];
+  /** The proposals drawn up from this workflow that the viewer may open. */
+  proposals: Proposal[];
+  /** The viewer may adopt this workflow as the current one. */
+  can_adopt: boolean;
   approval_required: boolean;
   /** The states the viewer may move the workflow to. */
   allowed_next_statuses: WorkflowStatus[];

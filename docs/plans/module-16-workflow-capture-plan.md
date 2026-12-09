@@ -1,6 +1,6 @@
 # Module 16 — Workflow Capture (BPMN and Service Blueprints) — Plan
 
-**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), diagram drawing decided 2026-12-08 (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; Phase 3 (lifecycle, approval and versions) built 2026-12-07; Phase 4 (written outline editor), Phase 5 (BPMN editor core), Phase 6 (BPMN files, pools and layout), Phase 7 (flow validation) and Phase 8 (service blueprints) built 2026-12-08; Phase 9 (calls and publishing) built 2026-12-09. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
+**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), diagram drawing decided 2026-12-08 (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; Phase 3 (lifecycle, approval and versions) built 2026-12-07; Phase 4 (written outline editor), Phase 5 (BPMN editor core), Phase 6 (BPMN files, pools and layout), Phase 7 (flow validation) and Phase 8 (service blueprints) built 2026-12-08; Phase 9 (calls and publishing), Phase 10 (lane actors) and Phase 10a (current and proposed) built 2026-12-09. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
 
 **Source:** user request 2026-10-22 (**Decided by: User**): a module to document how stakeholders use a system, so workflows can be linked to pain points and requirements. A workflow can be written, drawn, or both. The drawing uses standard BPMN 2.0 styling and each activity/step is linkable. The module also captures service blueprint diagrams. Each workflow has title, purpose and description.
 
@@ -10,7 +10,7 @@
 
 ## Status / Resume Here
 
-10 / 17 phases complete (Phase 0, the sign-off, is not counted). 52 decisions recorded (section 6). Next: Phase 10a (see the phase notes for what it inherits).
+11 / 17 phases complete (Phase 0, the sign-off, is not counted). 52 decisions recorded (section 6). Next: Phase 11 (see the phase notes for what it inherits).
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -25,7 +25,7 @@
 | 8 | Service blueprint designer and viewer | [x] Complete (2026-12-08), see Phase 8 notes |
 | 9 | Reuse: call a diagram from another workflow (organisation, project, project tree); publish a project workflow to the organisation | [x] Complete (2026-12-09), see Phase 9 notes |
 | 10 | Linking: lane actors, the links they keep and the *Lane labels* setting | [x] Complete (2026-12-09), see Phase 10 notes |
-| 10a | Current and proposed: derive, related-records panel, adopt, compare view | [ ] |
+| 10a | Current and proposed: derive, related-records panel, adopt, compare view | [x] Complete (2026-12-09), see Phase 10a notes |
 | 11 | Reports (incl. current vs proposed), export/import bundle, MCP tools and skill | [ ] |
 | 12 | Seeds, Storybook, Playwright | [ ] |
 | 13 | Docs website, README, architecture doc, decisions log, SOC 2 check | [ ] |
@@ -429,6 +429,15 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 - **Phase 10a:** Derive proposal copies lane actors and `lane_label`; an actor the deriving scope cannot name is cleared as a publish clears it.
 - **Phase 11:** reports write lanes through `lane_labels.lane_label`, offer an override of the workflow's setting (D47) and apply the personal-data rule (`actors.drawing_labels`); MCP tools set an actor through the same endpoint.
 - **Phase 13:** the website page covers lane actors, the *Lane labels* setting and the download rule; the Stakeholder Groups page has a Links panel.
+
+## Phase 10a notes (2026-12-09)
+
+- Account and security review: `docs/decisions.md`, "Module 16 (Workflow Capture) Phase 10a". A local database at migration 0220 must be downgraded to 0219 and upgraded again (`workflows.adopted_at`).
+- Built as 3.9 describes, with these differences: the related-records panel has no separate search box (the shared Links panel gains a search over its links once it is taller than the window, **Decided by: User**), it is an overlay `SidePanel` and, being about links, exists in a project only; Compare takes one current workflow and any number of proposals. Derive is allowed from a workflow of any perspective.
+- Shared code: `content_copy` (id translation and remap, used by publish and derive), `restore.apply_content(by=...)`, `publish.contents_of` / `copy_pictures`, `related.linked_records` (the reads the report matrix needs).
+- **Phase 11:** the Current vs proposed report builds its pain-point matrix from `related.linked_records` and the *Addresses* links; MCP tools for derive, adopt, linked records and addresses call `derive.derive`, `adopt.preview` / `adopt.adopt`, `related.linked_records` / `related.link_addresses`. The bundle already carries `adopted_at`; the template reset clears it.
+- **Phase 12:** `workflow-capture.spec.ts` covers derive, the panel, compare and both adoptions; the demonstration seed holds a second proposal made with Derive.
+- **Phase 13:** the website pages describe Derive proposal, the related-records panel, Adopt (with the archive choice), the Compare page and the call rule; the glossary gains *Proposal*, *Current workflow* and *Adopt*.
 
 ## 6. Phase 0 sign-off
 

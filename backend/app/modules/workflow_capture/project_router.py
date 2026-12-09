@@ -17,6 +17,7 @@ from app.modules.workflow_capture.blueprint_routes import add_blueprint_routes
 from app.modules.workflow_capture.comments import add_comment_routes
 from app.modules.workflow_capture.constants import WORKFLOW_CAPTURE_MODULE_KEY
 from app.modules.workflow_capture.drawing_routes import add_drawing_routes
+from app.modules.workflow_capture.proposal_routes import add_proposal_routes, add_related_routes
 from app.modules.workflow_capture.record_routes import (
     add_project_list_routes,
     add_publish_routes,
@@ -32,6 +33,8 @@ router = APIRouter(
 add_project_list_routes(router)
 add_record_routes(router, project_context)
 add_publish_routes(router)
+add_proposal_routes(router, project_context)
+add_related_routes(router)
 add_drawing_routes(router, project_context)
 add_blueprint_routes(router, project_context)
 add_comment_routes(router)

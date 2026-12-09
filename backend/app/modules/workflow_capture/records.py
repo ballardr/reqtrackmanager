@@ -41,7 +41,7 @@ Dependencies: `_shared`, `actors`, `bpmn_write`, `bpmn_xml` (connection rules), 
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any, TypeVar
 
@@ -54,7 +54,7 @@ from app.models.project import Project
 from app.models.record_comment import RecordComment
 from app.models.user import User
 from app.modules.registry import is_module_subcomponent_enabled
-from app.modules.workflow_capture import actors, bpmn_write, calls, transitions
+from app.modules.workflow_capture import actors, bpmn_write, calls, transitions, versions
 from app.modules.workflow_capture._shared import RecordOwner, organization_workflows_enabled, visible_to
 from app.modules.workflow_capture.bpmn_xml import link_problem
 from app.modules.workflow_capture.constants import (
@@ -82,6 +82,7 @@ from app.modules.workflow_capture.models import (
     WorkflowLane,
     WorkflowStage,
     WorkflowStep,
+    WorkflowVersion,
 )
 from app.modules.workflow_capture.schemas import (
     DiagramCreate,
@@ -94,6 +95,7 @@ from app.modules.workflow_capture.schemas import (
     LaneCreate,
     LaneOut,
     LaneUpdate,
+    ProposalOut,
     StageCreate,
     StageOut,
     StageUpdate,
@@ -510,7 +512,12 @@ def update_workflow(
         and not changes.get("default_failure_description", workflow.default_failure_description).strip()
     ):
         raise RuleError("Describe the default failure mode, or choose no step to handle it.", 400)
-    if payload.perspective is not None:
+    if payload.perspective is not None and payload.perspective.value != workflow.perspective:
+        served = db.get(WorkflowVersion, workflow.active_version_id) if workflow.active_version_id else None
+        calls.check_perspective_change(
+            db, actor, owner, workflow, payload.perspective.value,
+            [versions.content_of(db, workflow), *([served.content] if served is not None else [])],
+        )
         changes["perspective"] = payload.perspective.value
     if payload.lane_label is not None:
         changes["lane_label"] = payload.lane_label.value
@@ -1343,6 +1350,47 @@ def workflow_refs(db: Session, user: User, workflow_ids: Iterable[uuid.UUID]) ->
     }
 
 
+def _proposal_openable(
+    workflow: Workflow, projects: Mapping[uuid.UUID, bool], organisations: Mapping[uuid.UUID, bool],
+) -> bool:
+    """Whether a derived workflow's owner is open to the viewer (project or organisation level)."""
+    if workflow.project_id is not None:
+        return projects[workflow.project_id]
+    return workflow.organization_id is not None and organisations[workflow.organization_id]
+
+
+def proposals_of(db: Session, user: User, workflow: Workflow) -> list[ProposalOut]:
+    """The workflows drawn up from `workflow` that `user` may open, in code order: those of a project the person can open
+    where the module is on, and the organisation's while its workflows are on."""
+    found = list(db.scalars(
+        select(Workflow).where(Workflow.derived_from_workflow_id == workflow.id).order_by(Workflow.unique_code, Workflow.id)
+    ))
+    if not found:
+        return []
+    projects = {w.project_id: w for w in found if w.project_id is not None}
+    # query-order-ok: collected into a mapping keyed by project
+    codes = {
+        project_id: code for project_id, code in db.execute(select(Project.id, Project.code).where(Project.id.in_(projects)))
+    } if projects else {}
+    openable = {
+        project_id: can_open_project(db, user.id, project_id)
+        and is_module_subcomponent_enabled(db, project_id, WORKFLOW_CAPTURE_MODULE_KEY, WORKFLOW_SUBCOMPONENT_KEY)
+        for project_id in sorted(projects)
+    }
+    organisation_on = {
+        w.organization_id: organization_workflows_enabled(db, w.organization_id) for w in found if w.organization_id
+    }
+    return [
+        ProposalOut(
+            id=w.id, unique_code=w.unique_code, title=w.title, project_id=w.project_id,
+            organization_id=w.organization_id, from_project_code=codes.get(w.project_id) if w.project_id else None,
+            status=w.status, perspective=w.perspective, adopted_at=w.adopted_at,
+        )
+        for w in found
+        if _proposal_openable(w, openable, organisation_on)
+    ]
+
+
 def source_refs(db: Session, user: User, workflows: Sequence[Workflow]) -> dict[uuid.UUID, WorkflowRef]:
     """`{source id: reference}` for the workflows' sources."""
     return workflow_refs(db, user, [w.derived_from_workflow_id for w in workflows if w.derived_from_workflow_id])
@@ -1384,7 +1432,7 @@ def workflow_outs(db: Session, user: User, workflows: Sequence[Workflow]) -> lis
             default_failure_description=w.default_failure_description,
             default_failure_step_id=w.default_failure_step_id, lane_label=w.lane_label,
             derived_from=sources.get(w.derived_from_workflow_id) if w.derived_from_workflow_id else None,
-            status=w.status, has_pending_revision=w.active_version_id is not None,
+            adopted_at=w.adopted_at, status=w.status, has_pending_revision=w.active_version_id is not None,
             owner=label_of(owners, w.owner_type, w.owner_id), diagram_count=diagrams.get(w.id, 0),
             step_count=steps.get(w.id, 0), row_version=w.row_version, created_at=w.created_at, updated_at=w.updated_at,
         )

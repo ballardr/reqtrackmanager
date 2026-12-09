@@ -42,7 +42,7 @@ from sqlalchemy.orm import Session
 from app.models.file import FileAsset
 from app.models.principal import PrincipalType
 from app.models.user import User
-from app.modules.workflow_capture import actors, bpmn_write, calls, records, restore, transitions, versions
+from app.modules.workflow_capture import actors, bpmn_write, calls, content_copy, records, restore, transitions, versions
 from app.modules.workflow_capture._shared import (
     RecordOwner,
     may_author,
@@ -135,7 +135,7 @@ def copy_for_republish(db: Session, organization_id: uuid.UUID, source_id: uuid.
     )
 
 
-def _contents(db: Session, source: Workflow) -> dict[PublishSource, dict[str, Any]]:
+def contents_of(db: Session, source: Workflow) -> dict[PublishSource, dict[str, Any]]:
     """The content a publish may take, the default first: the approved version, and the draft where it differs."""
     live = versions.content_of(db, source)
     if source.status == WorkflowStatus.ACTIVE.value:
@@ -265,50 +265,30 @@ def _translate(
     """
     known = _target_ids(db, target)
     content = copy.deepcopy(dict(source_content))
-    ids: dict[str, str] = {}
 
-    def assign(kind: str, entry: Mapping[str, Any]) -> None:
+    def choose(kind: str, entry: Mapping[str, Any]) -> str:
         # `pop`, so two source records with the same key never become one record of the copy.
-        ids[entry["id"]] = str(known[kind].pop(entry["publish_key"], None) or uuid.uuid4())
+        return str(known[kind].pop(entry["publish_key"], None) or uuid.uuid4())
 
-    for diagram in content["diagrams"]:
-        assign("diagrams", diagram)
-        for kind in ("lanes", "stages", "steps"):
-            for entry in diagram[kind]:
-                assign(kind, entry)
+    ids = content_copy.new_ids(content, choose)
+    source_of = {new: old for old, new in ids.items()}
+    content_copy.remap(content, ids, actor.id)
     pending = {call.step["id"]: call for call in to_choose}
     result = _Translated(content)
-    now = datetime.now(UTC).isoformat()
     for diagram in content["diagrams"]:
-        diagram["id"] = ids[diagram["id"]]
-        for kind in ("lanes", "stages"):
-            for entry in diagram[kind]:
-                entry["id"] = ids[entry["id"]]
         for step in diagram["steps"]:
-            source_id = step["id"]
-            step.update(
-                id=ids[source_id], code=None, creator_id=str(actor.id), created_at=now,
-                lane_id=ids[step["lane_id"]] if step["lane_id"] else None,
-                stage_id=ids[step["stage_id"]] if step["stage_id"] else None,
-            )
-            called = step.get("called_diagram_id")
+            source_id = source_of[step["id"]]
             call = pending.get(source_id)
-            if call is not None:
-                if choices.get(uuid.UUID(source_id)) == "organization" and call.replacement is not None:
-                    step["called_diagram_id"] = str(call.replacement[0].id)
-                    result.replaced_calls += 1
-                else:
-                    step["called_diagram_id"] = None
-                    result.plain_steps.add(uuid.UUID(step["id"]))
-                    if step["step_type"] == StepType.CALL_ACTIVITY.value:
-                        step["step_type"] = StepType.TASK.value
-            elif called:
-                step["called_diagram_id"] = ids.get(called, called)
-        for flow in diagram["flows"]:
-            flow["source_step_id"] = ids[flow["source_step_id"]]
-            flow["target_step_id"] = ids[flow["target_step_id"]]
-    handler = content["default_failure_step_id"]
-    content["default_failure_step_id"] = ids.get(handler) if handler else None
+            if call is None:
+                continue
+            if choices.get(uuid.UUID(source_id)) == "organization" and call.replacement is not None:
+                step["called_diagram_id"] = str(call.replacement[0].id)
+                result.replaced_calls += 1
+            else:
+                step["called_diagram_id"] = None
+                result.plain_steps.add(uuid.UUID(step["id"]))
+                if step["step_type"] == StepType.CALL_ACTIVITY.value:
+                    step["step_type"] = StepType.TASK.value
     content["derived_from_workflow_id"] = None
     _clear_project_actors(db, owner, result)
     return result
@@ -326,11 +306,15 @@ def _pictures(db: Session, source: Workflow, content: Mapping[str, Any]) -> list
     ))
 
 
-def _copy_pictures(
+def copy_pictures(
     db: Session, actor: User, owner: RecordOwner, source: Workflow, target: Workflow, content: dict[str, Any],
 ) -> int:
     """Attaches a copy of each shown picture to `target` and points the content's text at the copies. A picture the
-    target already has (same name and bytes) is used again. Returns how many files were added."""
+    target already has (same name and bytes) is used again. Returns how many files were added.
+
+    Args:
+        owner: The owner of `target`; an organisation's pictures are shared resources of the organisation.
+    """
     held = list(db.scalars(
         select(FileAsset).join(WorkflowFile, WorkflowFile.file_id == FileAsset.id)
         .where(WorkflowFile.workflow_id == target.id).order_by(FileAsset.created_at, FileAsset.id)
@@ -344,7 +328,7 @@ def _copy_pictures(
         if same is None:
             same = upload_file(
                 db, organization_id=owner.organization_id, uploaded_by=actor.id, filename=asset.filename,
-                content_type=asset.content_type, data=data, is_org_resource=True,
+                content_type=asset.content_type, data=data, is_org_resource=owner.project is None,
             )
             db.flush()
             db.add(WorkflowFile(workflow_id=target.id, file_id=same.id, linked_by=actor.id, created_at=same.created_at))
@@ -385,7 +369,7 @@ def preview(
     """
     organization = _require_publisher(db, actor, owner)
     source = records.get_workflow(db, owner, workflow_id)
-    contents = _contents(db, source)
+    contents = contents_of(db, source)
     chosen = source_choice or next(iter(contents))
     if chosen not in contents:
         raise RuleError("This workflow has no such version to publish.", 409)
@@ -459,7 +443,7 @@ def publish(
     source = records.get_workflow(db, owner, workflow_id, lock=True)
     if source.row_version != request.row_version:
         raise VersionConflict()
-    contents = _contents(db, source)
+    contents = contents_of(db, source)
     if request.source not in contents:
         raise RuleError("This workflow has no such version to publish.", 409)
     content = contents[request.source]
@@ -499,7 +483,7 @@ def publish(
     published = versions.keep(
         db, source, actor.id, VersionEvent.PUBLISHED, "Published to organisation", content=content,
     )
-    pictures = _copy_pictures(db, actor, organization, source, target, translated.content)
+    pictures = copy_pictures(db, actor, organization, source, target, translated.content)
     restore.apply_content(db, organization, actor, target, translated.content, keep, by="publish")
     _redraw(db, target, translated.plain_steps)
     target.updated_at = datetime.now(UTC)

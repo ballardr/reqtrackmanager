@@ -16,7 +16,8 @@ Design decisions:
 - A step the copy does not hold is deleted with its links. Where such a step has links or comments, the person chooses.
   A restore may keep those steps (they are placed after the restored ones); discarding may not, because that would put
   content nobody approved into the active workflow.
-- `apply_content` is also how publishing puts a project workflow's content into an organisation workflow.
+- `apply_content` is also how publishing puts a project workflow's content into an organisation workflow, and how
+  deriving puts a copy of a workflow into its proposal.
 - A restore or discard is refused where it would remove a diagram another workflow calls. A call that can no longer be
   made is left out.
 - A picture that is not among the workflow's attachments is replaced by its alternative text, and a source workflow
@@ -208,7 +209,7 @@ def apply_content(
 
     Args:
         by: What is putting the content there, for the steps' audit events: `version` (a step it creates is one brought
-            back) or `publish` (it is new).
+            back), `publish` or `derive` (it is new).
     """
     applied = _Applied()
     _apply_fields(db, owner, actor, workflow, content)
@@ -334,7 +335,7 @@ def apply_content(
                 db.add(created)
                 db.flush()
                 applied.revived += 1
-                _step_event(db, owner, actor, created, "created" if by == "publish" else "restored", by)
+                _step_event(db, owner, actor, created, "restored" if by == "version" else "created", by)
                 continue
             revived = existing.removed_at is not None
             changed = _set(existing, diagram_id=diagram_id, removed_at=None, **step_values)

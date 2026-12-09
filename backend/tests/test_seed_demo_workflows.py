@@ -100,7 +100,22 @@ def test_the_current_workflow_shows_a_described_step_and_a_failure_connection(se
     assert [step["name"] for step in diagram["steps"] if step["description"]] == ["Transfer the pictures from the memory card"]
     assert [(f["flow_kind"], f["label"]) for f in diagram["flows"] if f["label"]] == [("failure", "Pictures unusable")]
     assert proposed["derived_from"]["id"] == current["id"]
-    assert seeded["counts"] == {"workflows": 2, "organization_workflows": 2, "steps": 29}
+    assert seeded["counts"] == {"workflows": 3, "organization_workflows": 2, "steps": 29 + current["step_count"]}
+
+
+def test_a_second_proposal_made_with_derive_has_one_link_to_the_pain_point_it_addresses(seeded):
+    workflows = {w["title"]: w for w in _get(seeded, f"{seeded['base']}/workflows")}
+    current = workflows["Inspect a wind turbine"]
+    derived = _get(seeded, f"{seeded['base']}/workflows/{workflows['Inspect a wind turbine with a second aircraft']['id']}")
+
+    assert (derived["perspective"], derived["status"], derived["derived_from"]["id"]) == ("proposed", "draft", current["id"])
+    assert derived["step_count"] == current["step_count"]
+    linked = _get(seeded, f"{seeded['base']}/workflows/{derived['id']}/linked-records?record_type=pain_point")
+    assert [(r["type"], r["title"], r["link_label"]) for r in linked["records"]] == [
+        ("pain_point", "Reports arrive late", "Is addressed by"),
+    ]
+    source = _get(seeded, f"{seeded['base']}/workflows/{current['id']}")
+    assert {p["id"] for p in source["proposals"]} >= {derived["id"]}
 
 
 def test_the_proposal_calls_an_organisation_diagram_and_the_current_workflow_is_published(seeded):

@@ -135,6 +135,7 @@ _CALL_PROBLEMS = {
     calls.ARCHIVED: "calls a diagram of an archived workflow.",
     calls.NOT_ACTIVE: "calls a workflow that has not been approved.",
     calls.CYCLE: "calls a diagram that leads back to this one.",
+    calls.PROPOSED: "calls a proposed workflow, which a current workflow cannot do.",
 }
 
 

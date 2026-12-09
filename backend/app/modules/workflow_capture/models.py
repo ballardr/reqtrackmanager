@@ -80,6 +80,7 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
         published_from_workflow_id: On an organisation workflow, the project workflow it was published from, or `None`.
         takes_republish: Whether publishing that project workflow again replaces this one's content. At most one copy
             of a source does; a copy published separately does not.
+        adopted_at: When a proposal was adopted as the current workflow (UTC), or `None`.
         status: A `WorkflowStatus` value.
         active_version_id: While an active workflow is being revised, the version still served; otherwise `None`.
         owner_type / owner_id: Optional principal (a user or a group) accountable for the workflow.
@@ -127,6 +128,7 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
         UUID(as_uuid=True), ForeignKey("workflows.id", ondelete="SET NULL"), nullable=True, index=True
     )
     takes_republish: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    adopted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(String(16), default="draft", server_default="draft")
     active_version_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),

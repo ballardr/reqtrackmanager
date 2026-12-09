@@ -10,6 +10,8 @@
  * Responsibilities:
  * - Edit and delete the workflow, check its flow, add or import diagrams, download a diagram, and give each diagram's outline what it needs to be edited.
  * - Publish a project's workflow to the organisation, and name where each side of a publish came from.
+ * - Derive a proposal, adopt it as the current workflow, list a workflow's proposals, link a proposal to what it addresses
+ *   (`RelatedRecordsPanel`) and open the comparison page.
  *
  * Design decisions:
  * - An organisation's workflow opened from a project is read-only (the server serves no project write for it) and shows no
@@ -48,11 +50,15 @@ import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useApprovalStatus } from "../../hooks/useApprovalStatus";
 import { useRecordOwnerCode } from "../../hooks/useOrganizationCode";
 import { orgResourcesPath } from "../orgResources";
+import { AdoptDialog } from "./AdoptDialog";
+import { DeriveProposalDialog } from "./DeriveProposalDialog";
+import { ProposalsCard } from "./ProposalsCard";
+import { RelatedRecordsPanel } from "./RelatedRecordsPanel";
 import { useWorkflowCode } from "./useWorkflowCode";
 import { workflowApi, type WorkflowApi, type WorkflowScope } from "./api";
 import { useDiagramDownload } from "./bpmnExport";
 import { ReturnToCaller } from "./CallParts";
-import { diagramEditorPath, NO_RIGHTS, workflowPathOf } from "./diagramEditor";
+import { diagramEditorPath, NO_RIGHTS, ownedWorkflowPath, workflowPathOf } from "./diagramEditor";
 import { ImportDiagramModal } from "./DiagramInterchange";
 import { FlowCheckCard } from "./FlowCheckCard";
 import { WORKFLOW_HELP } from "./help";
@@ -84,7 +90,7 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
   const [workflow, setWorkflow] = useState<WorkflowDetail | null>(null);
   const [files, setFiles] = useState<FileAsset[]>([]);
   const [capabilities, setCapabilities] = useState<Capabilities>(NO_RIGHTS);
-  const [form, setForm] = useState<"workflow" | "diagram" | "import" | "publish" | null>(null);
+  const [form, setForm] = useState<"workflow" | "diagram" | "import" | "publish" | "derive" | "adopt" | "related" | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [lastStep, setLastStep] = useState<string | null>(null);
   const { showToast } = useToast();
@@ -147,6 +153,15 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
   const from = params.get("from");
   const caller = workflow.diagrams.flatMap((d) => d.used_by.callers).find((c) => c.workflow_id === from);
   const publishable = own && capabilities.publish_workflows && projectId !== undefined;
+  // A proposal is made where the page is (a project's, or the organisation's), from any workflow the viewer can read.
+  const derivable = capabilities.manage_workflows && capabilities.manage_steps;
+  const comparePath = projectId === undefined ? undefined
+    : workflow.perspective === "proposed" && workflow.derived_from && !workflow.derived_from.locked
+      ? `/projects/${projectId}/modules/workflow_capture/compare?proposal=${workflow.id}&current=${workflow.derived_from.id}`
+      : workflow.proposals.length > 0
+        ? `/projects/${projectId}/modules/workflow_capture/compare?current=${workflow.id}&proposal=${workflow.proposals[0].id}`
+        : undefined;
+  const proposalSteps = workflow.diagrams.flatMap((d) => d.steps).map((s) => ({ id: s.id, unique_code: s.unique_code, name: s.name }));
   const back = scope.kind === "project"
     ? { to: `/projects/${scope.projectId}/modules/workflow_capture`, label: "Workflows" }
     : { to: orgResourcesPath(scope.organizationId, ORG_WORKFLOWS_SECTION_KEY), label: "Workflows" };
@@ -165,7 +180,7 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
     setLastStep(stepId ?? openStep);
     setParams(changed, { replace: true });
   };
-  const openForm = (next: "workflow" | "diagram" | "import" | "publish") => {
+  const openForm = (next: "workflow" | "diagram" | "import" | "publish" | "derive" | "adopt" | "related") => {
     setFormError(null);
     setForm(next);
   };
@@ -226,6 +241,10 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
         onEdit={editsStructure ? () => openForm("workflow") : undefined}
         actions={[
           ...states.menuRows,
+          derivable && { label: "Derive proposal", onSelect: () => openForm("derive") },
+          workflow.can_adopt && { label: "Adopt as current", onSelect: () => openForm("adopt") },
+          projectId !== undefined && own && workflow.perspective === "proposed" && { label: "Related records", onSelect: () => openForm("related") },
+          comparePath !== undefined && { label: workflow.perspective === "proposed" ? "Compare with current" : "Compare with proposals", onSelect: () => navigate(comparePath) },
           publishable && { label: "Publish to organisation", onSelect: () => openForm("publish") },
           deletable && { label: "Delete workflow", danger: true, onSelect: askDelete },
         ]}
@@ -278,6 +297,32 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
           }}
         />
       )}
+      {form === "derive" && derivable && (
+        <DeriveProposalDialog
+          client={client} scope={scope} source={workflow} onClose={() => setForm(null)}
+          onDerived={(proposal) => {
+            setForm(null);
+            showToast(`Proposal ${code(proposal.unique_code)} created as a draft.`);
+            navigate(ownedWorkflowPath(scope, proposal.project_id, proposal.id));
+          }}
+        />
+      )}
+      {form === "adopt" && workflow.can_adopt && (
+        <AdoptDialog
+          client={client} scope={scope} workflow={workflow} onClose={() => setForm(null)}
+          onAdopted={() => {
+            setForm(null);
+            showToast("Adopted as the current workflow.");
+            reload();
+          }}
+        />
+      )}
+      {form === "related" && projectId && (
+        <RelatedRecordsPanel
+          client={client} projectId={projectId} proposal={workflow} steps={proposalSteps} initialStepId={openStep}
+          canLink={writable} onClose={() => setForm(null)}
+        />
+      )}
       {changeNotice && <InlineMessage tone="warning">{changeNotice}</InlineMessage>}
 
       {workflow.revision && (
@@ -325,6 +370,11 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
               <WorkflowRefLink record={workflow.derived_from} scope={scope} />
             </RecordFieldGroup>
           )}
+          {workflow.adopted_at && (
+            <RecordFieldGroup help={WORKFLOW_HELP.adoptedAt} label="Adopted">
+              {new Date(workflow.adopted_at).toLocaleString()}
+            </RecordFieldGroup>
+          )}
           {workflow.published_from && (
             <RecordFieldGroup help={WORKFLOW_HELP.publishedFrom} label="Published from">
               <WorkflowRefLink record={workflow.published_from} scope={scope} />
@@ -337,6 +387,8 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
           )}
         </div>
       </DetailCard>
+
+      <ProposalsCard proposals={workflow.proposals} scope={scope} comparePath={comparePath} />
 
       <FlowCheckCard result={flow.result} codeOf={code} onCheck={() => void flow.run()} onOpenStep={showStep} />
 

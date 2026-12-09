@@ -23,6 +23,9 @@ Design decisions:
 - Where the caller's owner requires approval, only content that has been approved may be called from another workflow.
 - A called diagram cannot be deleted, archived or replaced away (integrity: the caller's process would lose a part
   nobody there chose to remove).
+- A current workflow does not call a proposed one, because it would describe how work is done with a design nobody has
+  adopted. A proposal may call either. The rule holds when a call is set, when content is replayed, in the flow check and
+  when a workflow's perspective changes (`proposed_callees`, `check_perspective_change`).
 
 Dependencies: `_shared`, `approval`; core `services.link_nesting`, `project_hierarchy`, module switches.
 """
@@ -43,7 +46,7 @@ from app.modules.registry import is_module_subcomponent_enabled
 from app.modules.workflow_capture import approval
 from app.modules.workflow_capture._shared import RecordOwner, organization_workflows_enabled
 from app.modules.workflow_capture.constants import WORKFLOW_CAPTURE_MODULE_KEY, WORKFLOW_SUBCOMPONENT_KEY
-from app.modules.workflow_capture.enums import DiagramKind, StepType, WorkflowStatus
+from app.modules.workflow_capture.enums import DiagramKind, Perspective, StepType, WorkflowStatus
 from app.modules.workflow_capture.errors import DiagramCalled, RuleError
 from app.modules.workflow_capture.models import (
     Workflow,
@@ -66,6 +69,15 @@ OUT_OF_REACH = "out_of_reach"
 ARCHIVED = "archived"
 NOT_ACTIVE = "not_active"
 CYCLE = "cycle"
+PROPOSED = "proposed"
+
+#: The answer for a call a current workflow may not make.
+CURRENT_CALLS_PROPOSED = "A current workflow cannot call a proposed one."
+
+
+def _current_calls_proposed(caller_perspective: str, called_perspective: str) -> bool:
+    """Whether a workflow of the first perspective may not call one of the second."""
+    return caller_perspective == Perspective.CURRENT.value and called_perspective == Perspective.PROPOSED.value
 
 
 def may_call(diagram_kind: str, step_type: str) -> bool:
@@ -287,6 +299,8 @@ def check_call(
     if target is None or called is None or not in_reach(db, owner, called) or not _may_open(db, actor, owner, called):
         raise RuleError(CALL_REFUSED, 400)
     if called.id != workflow.id:
+        if _current_calls_proposed(workflow.perspective, called.perspective):
+            raise RuleError(CURRENT_CALLS_PROPOSED, 400)
         if called.status == WorkflowStatus.ARCHIVED.value:
             raise RuleError("An archived workflow cannot be called.", 400)
         if approval.resolve(db, owner).required:
@@ -328,6 +342,9 @@ def states(
             if called.status == WorkflowStatus.ARCHIVED.value:
                 problems[step["id"]] = ARCHIVED
                 continue
+            if _current_calls_proposed(content["perspective"], called.perspective):
+                problems[step["id"]] = PROPOSED
+                continue
             if required is None:
                 required = approval.resolve(db, owner).required
             if required and not _was_approved(called):
@@ -339,8 +356,8 @@ def states(
 
 
 def drop_invalid(db: Session, owner: RecordOwner, steps: Iterable[tuple[WorkflowStep, str]]) -> int:
-    """Clears each call that may not stand: the step cannot call, the diagram is gone or out of reach, or the call would
-    make a cycle. For steps given content by a replay or brought back, not chosen by a person now.
+    """Clears each call that may not stand: the step cannot call, the diagram is gone or out of reach, a current workflow
+    would call a proposed one, or the call would make a cycle. For steps given content by a replay or brought back, not chosen by a person now.
 
     Args:
         db: Active session; changes are flushed.
@@ -357,11 +374,16 @@ def drop_invalid(db: Session, owner: RecordOwner, steps: Iterable[tuple[Workflow
             continue
         target = db.get(WorkflowDiagram, target_id)
         called = db.get(Workflow, target.workflow_id) if target is not None else None
+        caller = db.scalar(
+            select(Workflow.perspective).join(WorkflowDiagram, WorkflowDiagram.workflow_id == Workflow.id)
+            .where(WorkflowDiagram.id == step.diagram_id)
+        )
         # Tried without the call in place, so the step's own call is not what closes the loop.
         step.called_diagram_id = None
         db.flush()
         if (
             may_call(kind, step.step_type) and called is not None and in_reach(db, owner, called)
+            and not (caller is not None and _current_calls_proposed(caller, called.perspective))
             and not reaches(db, target_id, step.diagram_id)
         ):
             step.called_diagram_id = target_id
@@ -416,8 +438,10 @@ def targets(
     required = approval.resolve(db, owner).required
     candidates = [
         w for w in db.scalars(select(Workflow).where(or_(*held)).order_by(Workflow.unique_code, Workflow.id))
-        if w.id == workflow.id
-        or (w.status != WorkflowStatus.ARCHIVED.value and (not required or _was_approved(w)))
+        if w.id == workflow.id or (
+            w.status != WorkflowStatus.ARCHIVED.value and (not required or _was_approved(w))
+            and not _current_calls_proposed(workflow.perspective, w.perspective)
+        )
     ]
     diagrams: dict[uuid.UUID, list[WorkflowDiagram]] = {}
     for found in db.scalars(
@@ -450,3 +474,60 @@ def targets(
                 from_project_code=codes.get(candidate.project_id),
             ))
     return out
+
+
+def proposed_callees(db: Session, contents: Iterable[Mapping[str, Any]]) -> list[Workflow]:
+    """The proposed workflows that the calls of any of `contents` reach, other than the content's own, in code order."""
+    ids: set[uuid.UUID] = set()
+    for content in contents:
+        own = {d["id"] for d in content["diagrams"]}
+        ids |= {target for _, _, target in _content_calls(content) if str(target) not in own}
+    if not ids:
+        return []
+    return list(db.scalars(
+        select(Workflow).where(
+            Workflow.id.in_(select(WorkflowDiagram.workflow_id).where(WorkflowDiagram.id.in_(ids))),
+            Workflow.perspective == Perspective.PROPOSED.value,
+        ).order_by(Workflow.unique_code, Workflow.id)
+    ))
+
+
+def check_perspective_change(
+    db: Session, actor: User, owner: RecordOwner, workflow: Workflow, new: str, contents: Iterable[Mapping[str, Any]],
+) -> None:
+    """Refuses a change of perspective that would make a current workflow call a proposed one.
+
+    Args:
+        db: Active session.
+        actor: Who is making the change.
+        owner: The owner of the workflow.
+        workflow: The workflow, before the change.
+        new: The perspective it would have.
+        contents: The content as it stands and any version still served, whose calls count.
+
+    Raises:
+        DiagramCalled: 409. The workflow would become proposed while a current workflow calls it.
+        RuleError: 409. The workflow would become current while it calls a proposed one.
+    """
+    if new == workflow.perspective:
+        return
+    if new == Perspective.PROPOSED.value:
+        diagram_ids = list(db.scalars(
+            select(WorkflowDiagram.id).where(WorkflowDiagram.workflow_id == workflow.id).order_by(WorkflowDiagram.id)
+        ))
+        callers = [
+            c for c in used_by(db, diagram_ids)
+            if c.workflow.id != workflow.id and c.workflow.perspective == Perspective.CURRENT.value
+        ]
+        if callers:
+            raise DiagramCalled(
+                caller_outs(db, actor, owner, callers), "making it a proposal", noun="a diagram of a workflow that would "
+                "become a proposal, and a current workflow cannot call a proposed one",
+            )
+        return
+    callee = proposed_callees(db, contents)
+    if callee:
+        raise RuleError(
+            f"{CURRENT_CALLS_PROPOSED} This workflow calls a proposed workflow ({callee[0].unique_code}"
+            f"{' and others' if len(callee) > 1 else ''}). Remove those calls first.", 409,
+        )

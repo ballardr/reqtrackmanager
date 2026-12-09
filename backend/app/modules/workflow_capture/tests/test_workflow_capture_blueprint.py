@@ -18,8 +18,11 @@ from app.modules.workflow_capture.tests._helpers import (
     audit_events,
     create_workflow,
     detail,
+    enable_pain_points,
     link,
+    occurs_at,
     org_base,
+    pain_point,
     project_base,
     setup,
 )
@@ -87,30 +90,6 @@ def _filled(client, token, base: str) -> dict:
 
 def _steps(shown: dict) -> dict[str, dict]:
     return {s["name"]: s for s in shown["diagram"]["steps"]}
-
-
-def _pain_point(client, token, project_id: str, title: str) -> dict:
-    base = f"/api/v1/projects/{project_id}/modules/context_strategy"
-    types = client.get(f"{base}/pain-point-types", headers=auth_headers(token)).json()
-    resp = client.post(
-        f"{base}/pain-points", json={"pain_point_type_id": types[0]["id"], "title": title}, headers=auth_headers(token),
-    )
-    assert resp.status_code == 201, resp.text
-    return resp.json()
-
-
-def _enable_pain_points(client, token, org_id: str) -> None:
-    resp = client.put(
-        f"/api/v1/orgs/{org_id}/modules/context_strategy", json={"enabled": True}, headers=auth_headers(token),
-    )
-    assert resp.status_code == 200, resp.text
-
-
-def _occurs_at(client, token, org: dict, project: dict, pain_point: dict, step: dict) -> None:
-    made = link(
-        client, token, project["id"], "pain_point", pain_point["id"], "workflow_step", step["id"], "Occurs at", org["id"],
-    )
-    assert made.status_code == 201, made.text
 
 
 # --- The starting grid and its lanes and stages ------------------------------
@@ -265,12 +244,12 @@ def test_another_diagrams_records_are_never_taken_over(client, admin_token):
 
 def test_leaving_out_a_linked_step_asks_and_can_keep_or_delete_it(client, admin_token):
     org, project, token = setup(client, admin_token, "Blueprint Remove Co")
-    _enable_pain_points(client, token, org["id"])
+    enable_pain_points(client, token, org["id"])
     base = project_base(project["id"])
     headers = auth_headers(token)
     shown = _filled(client, token, base)
     order = _steps(shown)["Order"]
-    _occurs_at(client, token, org, project, _pain_point(client, token, project["id"], "Long queue"), order)
+    occurs_at(client, token, org, project, pain_point(client, token, project["id"], "Long queue"), order)
     body = _content(shown)
     body["steps"] = body["steps"][1:]
     body["flows"] = []
@@ -327,13 +306,13 @@ def test_saving_needs_the_rights_and_an_active_workflow_starts_a_revision(client
 
 def test_steps_are_marked_with_their_pain_points_and_tags_on_screen_and_in_the_file(client, admin_token):
     org, project, token = setup(client, admin_token, "Blueprint Marks Co")
-    _enable_pain_points(client, token, org["id"])
+    enable_pain_points(client, token, org["id"])
     base = project_base(project["id"])
     headers = auth_headers(token)
     shown = _filled(client, token, base)
     order = _steps(shown)["Order"]
-    pain_point = _pain_point(client, token, project["id"], "Long queue")
-    _occurs_at(client, token, org, project, pain_point, order)
+    point = pain_point(client, token, project["id"], "Long queue")
+    occurs_at(client, token, org, project, point, order)
     tagged = client.put(
         f"/api/v1/projects/{project['id']}/artefacts/workflow_step/{order['id']}/tags", json={"tags": ["Fail point"]},
         headers=headers,
@@ -343,7 +322,7 @@ def test_steps_are_marked_with_their_pain_points_and_tags_on_screen_and_in_the_f
     marked = client.get(_url(base, shown), headers=headers).json()
     (marker,) = marked["markers"]
     assert marker["step_id"] == order["id"]
-    assert [p["unique_code"] for p in marker["pain_points"]] == [pain_point["unique_code"]]
+    assert [p["unique_code"] for p in marker["pain_points"]] == [point["unique_code"]]
     assert marker["tags"] == ["Fail point"]
 
     file_url = f"{base}/workflows/{shown['diagram']['workflow_id']}/diagrams/{shown['diagram']['id']}/file"
@@ -352,7 +331,7 @@ def test_steps_are_marked_with_their_pain_points_and_tags_on_screen_and_in_the_f
     assert picture.headers["content-type"].startswith("image/svg+xml")
     assert picture.headers["content-disposition"].startswith("attachment")
     assert picture.headers["x-content-type-options"] == "nosniff"
-    for words in (pain_point["unique_code"], "Fail point", "Line of visibility", "Take payment", "Card"):
+    for words in (point["unique_code"], "Fail point", "Line of visibility", "Take payment", "Card"):
         assert words in picture.text, words
     assert "Long queue" not in picture.text
     assert client.get(f"{file_url}?format=bpmn", headers=headers).status_code == 400
@@ -365,34 +344,34 @@ def test_steps_are_marked_with_their_pain_points_and_tags_on_screen_and_in_the_f
 
 def test_a_reader_without_pain_points_sees_no_pain_point_marker(client, admin_token):
     org, project, token = setup(client, admin_token, "Blueprint Hidden Co")
-    _enable_pain_points(client, token, org["id"])
+    enable_pain_points(client, token, org["id"])
     base = project_base(project["id"])
     headers = auth_headers(token)
     shown = _filled(client, token, base)
-    pain_point = _pain_point(client, token, project["id"], "Long queue")
-    _occurs_at(client, token, org, project, pain_point, _steps(shown)["Order"])
+    point = pain_point(client, token, project["id"], "Long queue")
+    occurs_at(client, token, org, project, point, _steps(shown)["Order"])
     off = client.put(f"/api/v1/orgs/{org['id']}/modules/context_strategy", json={"enabled": False}, headers=headers)
     assert off.status_code == 200, off.text
 
     assert client.get(_url(base, shown), headers=headers).json()["markers"] == []
     file_url = f"{base}/workflows/{shown['diagram']['workflow_id']}/diagrams/{shown['diagram']['id']}/file"
-    assert pain_point["unique_code"] not in client.get(f"{file_url}?format=svg", headers=headers).text
+    assert point["unique_code"] not in client.get(f"{file_url}?format=svg", headers=headers).text
 
 
 def test_a_pain_point_of_a_parent_project_is_named_with_that_projects_code(client, admin_token):
     org, parent, token = setup(client, admin_token, "Blueprint Parent Co")
-    _enable_pain_points(client, token, org["id"])
+    enable_pain_points(client, token, org["id"])
     child = create_project(client, token, org["id"], "Blueprint Child", parent_project_id=parent["id"])
     base = project_base(child["id"])
     headers = auth_headers(token)
     shown = _filled(client, token, base)
-    pain_point = _pain_point(client, token, parent["id"], "Long queue")
+    point = pain_point(client, token, parent["id"], "Long queue")
     types = client.get(f"/api/v1/orgs/{org['id']}/link-types", headers=headers).json()
     made = client.post(
         f"/api/v1/projects/{child['id']}/artefacts/workflow_step/{_steps(shown)['Order']['id']}/links",
         json={
             "link_type_id": next(t["id"] for t in types if t["forward_name"] == "Occurs at"), "direction": "incoming",
-            "other_type": "pain_point", "other_id": pain_point["id"], "other_project_id": parent["id"],
+            "other_type": "pain_point", "other_id": point["id"], "other_project_id": parent["id"],
         },
         headers=headers,
     )
@@ -402,7 +381,7 @@ def test_a_pain_point_of_a_parent_project_is_named_with_that_projects_code(clien
     (record,) = marker["pain_points"]
     assert record["from_project_code"] == parent["code"]
     file_url = f"{base}/workflows/{shown['diagram']['workflow_id']}/diagrams/{shown['diagram']['id']}/file"
-    assert f"{parent['code']}-{pain_point['unique_code']}" in client.get(f"{file_url}?format=svg", headers=headers).text
+    assert f"{parent['code']}-{point['unique_code']}" in client.get(f"{file_url}?format=svg", headers=headers).text
 
 
 def test_words_are_escaped_in_the_picture(client, admin_token):

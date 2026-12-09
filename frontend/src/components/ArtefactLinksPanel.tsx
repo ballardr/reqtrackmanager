@@ -17,10 +17,12 @@
  * - `compact` is the variant inside another record's card; `hideLinkedTypes` omits types the page already shows.
  *   A group is a record type (chevron, count when more than one link or collapsed; `collapsedTypes` starts them
  *   collapsed). Relationship labels are off by default; "View options" toggles them, remembered per viewer.
+ * - A search box (`filterLabel`) narrows the links by record title, type and relationship. It appears once the
+ *   panel is taller than the window, so a short list stays uncluttered, and stays for the visit.
  * - `api` is injectable so stories and tests need no network.
  */
 import { Check, ChevronDown, ChevronRight, FilePlus, GitBranch, Link2, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { artefactLinksApi, type ArtefactLinksApi, type LinkGraph, type LinkGraphEdge, type LinkGraphNode } from "../api/artefactLinks";
 import { useStrings } from "../context/TerminologyContext";
@@ -36,7 +38,7 @@ import { LinkedRecordSummary } from "./LinkedRecordSummary";
 import { LinkTraceModal } from "./LinkTraceModal";
 import { MenuButton } from "./MenuButton";
 import { useInDetailAside } from "./detailAsideContext";
-import { TextAreaField } from "./FormFields";
+import { TextAreaField, TextField } from "./FormFields";
 import { Tooltip } from "./Tooltip";
 
 export type { LinksChangeRequestMode } from "./AddArtefactLinkModal";
@@ -124,6 +126,12 @@ export function ArtefactLinksPanel({
   // View options. `compact` is a per-panel default the viewer can flip; the relationship choice is remembered.
   const [compactView, setCompactView] = useState(compact);
   const [showRelationships, setShowRelationships] = useState(showRelationshipsDefault ?? readStoredRelationships());
+  const [query, setQuery] = useState("");
+  // Whether the panel (without its search box) has been taller than the window, which is when searching it is useful.
+  // It is kept for the record's visit, so narrowing the list does not remove the box being typed in.
+  const [tall, setTall] = useState(false);
+  const panelRef = useRef<HTMLElement>(null);
+  const searchRef = useRef<HTMLDivElement>(null);
   function chooseRelationships(next: boolean) {
     setShowRelationships(next);
     storeRelationships(next);
@@ -146,10 +154,28 @@ export function ArtefactLinksPanel({
     };
   }, [api, projectId, artefactType, artefactId, refreshToken, reload]);
 
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    const measure = () => {
+      if (panel.offsetHeight - (searchRef.current?.offsetHeight ?? 0) > window.innerHeight) setTall(true);
+    };
+    setTall(false);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(panel);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [projectId, artefactType, artefactId]);
+
   // Creating needs a project, the right to link and plain links (a locked record would have to propose the new record).
   const mayCreate = !!projectId && !changeRequest && (graph?.can_link ?? false);
   const creatable = useCreatableRecordTypes(projectId ?? "", artefactType, artefactId, api, mayCreate);
 
+  const needle = query.trim().toLowerCase();
   const groups = useMemo(() => {
     if (!graph) return [];
     const nodes = new Map(graph.nodes.map((n) => [`${n.type}:${n.id}`, n]));
@@ -159,6 +185,7 @@ export function ArtefactLinksPanel({
       if (hideStructuralLinks && edge.link_type_id === null) continue;
       const node = nodes.get(`${edge.to_type}:${edge.to_id}`);
       if (!node || hideLinkedTypes?.includes(node.type)) continue;
+      if (needle && ![node.label, node.type_label, edge.phrase ?? ""].some((text) => text.toLowerCase().includes(needle))) continue;
       byLabel.set(node.type_label, [...(byLabel.get(node.type_label) ?? []), { edge, node }]);
       typeOf.set(node.type_label, node.type);
     }
@@ -177,7 +204,7 @@ export function ArtefactLinksPanel({
         }
         return { label, type: typeOf.get(label) ?? label, rows: sorted, phrases };
       });
-  }, [graph, hideStructuralLinks, hideLinkedTypes]);
+  }, [graph, hideStructuralLinks, hideLinkedTypes, needle]);
 
   function changed() {
     setReload((n) => n + 1);
@@ -249,7 +276,7 @@ export function ArtefactLinksPanel({
     </AddPopoverButton>
   );
   return (
-    <section className={compactView ? "stack artefact-links--compact" : inAside ? "stack" : "card stack"} aria-label={strings.artefactLinks.title}>
+    <section ref={panelRef} className={compactView ? "stack artefact-links--compact" : inAside ? "stack" : "card stack"} aria-label={strings.artefactLinks.title}>
       <div className={`row artefact-links__header${inAside ? " artefact-links__header--untitled" : ""}`}>
         {!inAside && <h2 className="artefact-links__title">{strings.artefactLinks.title}</h2>}
         {/* One structure and one order for both layouts (Add, Trace, then View options at the end), so the
@@ -308,12 +335,21 @@ export function ArtefactLinksPanel({
         </div>
       )}
 
+      {(tall || query !== "") && graph !== null && (
+        <div ref={searchRef}>
+          <TextField
+            label={strings.artefactLinks.filterLabel} helpNotNeeded value={query} onChange={setQuery}
+            placeholder={strings.artefactLinks.filterPlaceholder}
+          />
+        </div>
+      )}
+
       {failed ? (
         <p className="text-muted" style={{ margin: 0 }}>{strings.artefactLinks.loadError}</p>
       ) : graph === null ? (
         <p className="text-muted" style={{ margin: 0 }}>{strings.artefactLinks.loading}</p>
       ) : groups.length === 0 ? (
-        <p className="text-muted" style={{ margin: 0 }}>{strings.artefactLinks.none}</p>
+        <p className="text-muted" style={{ margin: 0 }}>{needle ? strings.artefactLinks.searchNone : strings.artefactLinks.none}</p>
       ) : (
         groups.map((group) => {
           const isCollapsed = collapsed[group.type] ?? (collapsedTypes?.includes(group.type) ?? false);

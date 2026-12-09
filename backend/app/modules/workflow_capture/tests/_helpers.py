@@ -180,3 +180,27 @@ def requirement(client, token, project_id: str, name: str = "Orders are approved
     )
     assert resp.status_code == 201, resp.text
     return resp.json()["id"]
+
+
+def pain_point(client, token, project_id: str, title: str) -> dict:
+    base = f"/api/v1/projects/{project_id}/modules/context_strategy"
+    types = client.get(f"{base}/pain-point-types", headers=auth_headers(token)).json()
+    resp = client.post(
+        f"{base}/pain-points", json={"pain_point_type_id": types[0]["id"], "title": title}, headers=auth_headers(token),
+    )
+    assert resp.status_code == 201, resp.text
+    return resp.json()
+
+
+def enable_pain_points(client, token, org_id: str) -> None:
+    resp = client.put(
+        f"/api/v1/orgs/{org_id}/modules/context_strategy", json={"enabled": True}, headers=auth_headers(token),
+    )
+    assert resp.status_code == 200, resp.text
+
+
+def occurs_at(client, token, org: dict, project: dict, pain_point: dict, step: dict) -> None:
+    made = link(
+        client, token, project["id"], "pain_point", pain_point["id"], "workflow_step", step["id"], "Occurs at", org["id"],
+    )
+    assert made.status_code == 201, made.text

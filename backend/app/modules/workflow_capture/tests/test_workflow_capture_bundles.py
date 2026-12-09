@@ -21,6 +21,7 @@ from app.modules.workflow_capture.tests._helpers import (
     create_workflow,
     detail,
     link,
+    make_valid,
     org_base,
     project_base,
     setup,
@@ -174,6 +175,53 @@ def test_an_organisation_bundle_carries_its_workflows_with_attachments_and_pictu
         assert copied.description == f"![The board](attachment:{asset.id})" and str(asset.id) != file_id
     finally:
         db.close()
+
+
+def test_a_bundle_carries_when_a_proposal_was_adopted_and_a_template_starts_without_it(client, admin_token):
+    org, project, token = setup(client, admin_token, "WF Adopted Bundle Co")
+    base = project_base(project["id"])
+    headers = auth_headers(token)
+    current, _, _, _ = built_workflow(client, token, base, "Order goods")
+    derived = client.post(
+        f"{base}/workflows/derive", json={"source_workflow_id": current["id"], "title": "Order goods, faster"},
+        headers=headers,
+    )
+    assert derived.status_code == 201, derived.text
+    proposal = derived.json()
+    make_valid(client, token, base, proposal["id"])
+    resp = client.post(
+        f"{base}/workflows/{proposal['id']}/transition",
+        json={"to": "active", "row_version": detail(client, token, base, proposal["id"])["row_version"], "comment": ""},
+        headers=headers,
+    )
+    assert resp.status_code == 200, resp.text
+    resp = client.post(
+        f"{base}/workflows/{proposal['id']}/adopt",
+        json={"row_version": detail(client, token, base, proposal["id"])["row_version"], "archive_previous": False},
+        headers=headers,
+    )
+    assert resp.status_code == 200, resp.text
+    adopted = detail(client, token, base, proposal["id"])
+    assert adopted["adopted_at"] is not None
+
+    export = client.get(f"/api/v1/projects/{project['id']}/export", headers=headers)
+    copy = _import_project(client, token, org["id"], export.content, "WF Adopted Bundle Copy")
+    listed = {w["title"]: w for w in client.get(f"{project_base(copy['id'])}/workflows", headers=headers).json()}
+    assert listed["Order goods, faster"]["adopted_at"] == adopted["adopted_at"]
+    assert listed["Order goods, faster"]["perspective"] == "current"
+    assert listed["Order goods, faster"]["derived_from"]["id"] == listed["Order goods"]["id"]
+    assert listed["Order goods"]["adopted_at"] is None
+
+    marked = client.patch(f"/api/v1/projects/{project['id']}", json={"is_template": True}, headers=headers)
+    assert marked.status_code == 200, marked.text
+    made = client.post(
+        "/api/v1/projects",
+        json={"organization_id": org["id"], "name": "WF Adopted Template", "summary": "", "template_project_id": project["id"]},
+        headers=headers,
+    )
+    assert made.status_code == 201, made.text
+    starter = client.get(f"{project_base(made.json()['id'])}/workflows", headers=headers).json()
+    assert {w["adopted_at"] for w in starter} == {None}
 
 
 def test_a_project_made_from_a_template_gets_fresh_drafts_without_comments(client, admin_token):

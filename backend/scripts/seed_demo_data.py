@@ -3431,7 +3431,7 @@ def _owners_view_blueprint(headers: dict, workflow_url: str) -> dict[str, str]:
 def seed_workflows(headers: dict, org_id: str, project_id: str, pain_point_id: str, requirement_id: str) -> dict[str, int]:
     """Seeds Workflow Capture: a current Falcon-3 inspection workflow written as a lane and step outline with a second,
     BPMN diagram of a pool and two lanes and a third, service blueprint diagram marked by the Pain Point and a tag; a
-    proposed workflow derived from it; an organisation workflow, which a call activity of the proposed one calls; the
+    proposed workflow derived from it and a second proposal made with Derive and linked to the Pain Point it addresses; an organisation workflow, which a call activity of the proposed one calls; the
     current workflow published to the organisation; and links from a step to a Pain Point and a
     requirement, with a step description, a labelled failure connection, an attachment and a comment. The current
     workflow has a default failure mode handled by one of its steps and is active with a revision pending; the
@@ -3593,6 +3593,15 @@ def seed_workflows(headers: dict, org_id: str, project_id: str, pain_point_id: s
     post(f"{base}/workflows/{current['id']}/publish", {
         "source": "approved", "mode": "new", "row_version": published.json()["row_version"],
     })
+    # A second proposal made with Derive: a copy of the current workflow with no links, then linked on request to the
+    # Pain Point it is meant to resolve.
+    derived = post(f"{base}/workflows/derive", {
+        "source_workflow_id": current["id"], "title": "Inspect a wind turbine with a second aircraft",
+    })
+    web.post(
+        f"{base}/workflows/{derived['id']}/addresses", json={"record_type": "pain_point", "record_id": pain_point_id},
+        headers=headers, timeout=30,
+    ).raise_for_status()
     web.put(f"{base}/review-settings", headers=headers, timeout=30, json={"review_guard": True}).raise_for_status()
     planned = web.get(f"{base}/steps/{steps[1]['id']}", headers=headers, timeout=30)
     planned.raise_for_status()
@@ -3600,7 +3609,7 @@ def seed_workflows(headers: dict, org_id: str, project_id: str, pain_point_id: s
         f"{base}/steps/{steps[1]['id']}", headers=headers, timeout=30,
         json={"row_version": planned.json()["row_version"], "name": "Plan the flight and check the weather"},
     ).raise_for_status()
-    return {"workflows": 2, "organization_workflows": 2, "steps": 19 + len(blueprint_steps)}
+    return {"workflows": 3, "organization_workflows": 2, "steps": 19 + len(blueprint_steps) + derived["step_count"]}
 
 
 def seed_optional_examples(
@@ -5658,7 +5667,7 @@ def main(*, for_testing: bool = False) -> None:
           f" diagram of the airframe with a toggle that hides its sensors, and a state machine diagram of the flight controller's"
           f" modes ({architecture_counts['state_machine_diagrams']})")
     print(f"  Workflow Capture (enabled org-wide): {workflow_counts['workflows']} workflows on Falcon-3 (a current turbine"
-          f" inspection and a proposed one derived from it) with {workflow_counts['steps']} steps in lanes, and"
+          f" inspection and two proposed ones derived from it) with {workflow_counts['steps']} steps in lanes, and"
           f" {workflow_counts['organization_workflows']} organisation workflows; one step links to a Pain Point and a requirement, and lanes name Personas, a Stakeholder group and an architecture element as actors")
     if repo_counts:
         print("  This product's own records: " + ", ".join(f"{count} {name}" for name, count in repo_counts.items())

@@ -14,7 +14,26 @@ export const WORKFLOW_HELP = {
   status:
     "Draft: still being written.\nIn review: waiting for a decision.\nActive: agreed and in use.\nArchived: kept for the record and no longer used.\nRevision pending: a draft change to an active workflow is being written; the active version is still in use.",
   derivedFrom:
-    "The workflow this one was drawn up from, recorded as a reference only: nothing is copied from it. It affects the Derived from column of the lists. Typically the current workflow a proposal replaces.",
+    "The workflow this one was drawn up from. Deriving a proposal copies the source's diagrams and steps once, with no links, comments or tags; the two are then changed separately. Typically the current workflow a proposal replaces.",
+  adoptedAt: "When this proposal was adopted as the current workflow, shown in your browser's time zone.",
+  proposals:
+    "Workflows drawn up from this one that you may open. Adopting an active proposal makes it the current workflow.",
+  deriveSource:
+    "Approved content: the version that is in use.\nDraft content: the workflow as it stands now, including changes that have not been approved. It is available only for a workflow that belongs to this project or organisation.",
+  deriveTitle: "The proposal's title. Left empty, it is the source's title followed by (proposed).",
+  adopt:
+    "Makes this proposal the current workflow: its perspective changes from Proposed to Current and the time is recorded. The workflow it was derived from is left as it is unless you archive it here.",
+  adoptArchive:
+    "Archives the workflow this proposal was derived from in the same change, so only one of the two stays in use. Unavailable when steps still call its diagrams.",
+  adoptComment: "Why the proposal is adopted. Kept with the version and the approval record.",
+  relatedRecords:
+    "The Pain Points, Risks and other records linked to the source workflow or to its steps, which you may open. Nothing is linked to the proposal until you choose Link to proposal or Link to step.",
+  relatedType: "Which kind of record to list. All types shows each kind, with how many there are.",
+  relatedStep: "The step of the proposal the link is made to. With no step chosen, the link is made to the whole proposal.",
+  compareSides: "The workflow as it is today. Choosing a proposal first chooses the workflow it was derived from, which can then be changed.",
+  compareProposals: "The proposals to show beside the current workflow, one column each. Tick several to compare competing proposals.",
+  compareLinked: "The Pain Points linked to this workflow or to its steps that you may open. A proposal shows the ones that were linked to it.",
+  addresses: "Records the proposal is meant to resolve. An Addresses link shows in the Links panel of both records.",
   owner: "The person or group accountable for keeping this workflow accurate.",
   defaultFailure:
     "What happens when a task or sub-process with no failure path of its own fails, such as who is told and what is stopped. With it, no activity needs a failure path before the workflow is activated.",

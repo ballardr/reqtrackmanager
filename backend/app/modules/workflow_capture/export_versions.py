@@ -239,10 +239,17 @@ class ImportedRecords:
 
 def _time(value: Any) -> datetime:
     """An instant from a bundle; the present when it is not one."""
+    return bundle_instant(value) or datetime.now(UTC)
+
+
+def bundle_instant(value: Any) -> datetime | None:
+    """An instant (UTC when no offset is given) from a bundle, or `None` when the value is absent or not one."""
+    if not value:
+        return None
     try:
         found = datetime.fromisoformat(str(value))
     except ValueError:
-        return datetime.now(UTC)
+        return None
     return found if found.tzinfo else found.replace(tzinfo=UTC)
 
 

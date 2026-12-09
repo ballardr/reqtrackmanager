@@ -47,6 +47,7 @@ def upgrade() -> None:
             derived_from_workflow_id UUID REFERENCES workflows(id) ON DELETE SET NULL,
             published_from_workflow_id UUID REFERENCES workflows(id) ON DELETE SET NULL,
             takes_republish BOOLEAN NOT NULL DEFAULT FALSE,
+            adopted_at TIMESTAMPTZ,
             status VARCHAR(16) NOT NULL DEFAULT 'draft',
             active_version_id UUID,
             owner_type VARCHAR(20),
