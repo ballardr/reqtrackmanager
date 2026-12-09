@@ -18,7 +18,7 @@ Design decisions:
   itself.
 - Audit events hold ids, counts and field names, never the words.
 
-Dependencies: `records`, `transitions`, `errors`; core `services.relationships`, `sequences`.
+Dependencies: `actors`, `records`, `transitions`, `errors`; core `services.relationships`, `sequences`.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.user import User
-from app.modules.workflow_capture import calls, records, transitions
+from app.modules.workflow_capture import actors, calls, records, transitions
 from app.modules.workflow_capture._shared import RecordOwner
 from app.modules.workflow_capture.constants import STEP_ARTEFACT_TYPE, STEP_CODE_PREFIX
 from app.modules.workflow_capture.enums import DiagramKind, FlowKind, LaneKind, StepType
@@ -233,9 +233,10 @@ def save_blueprint(
     connections = _apply_flows(db, diagram, payload, flows, rows.flows, step_ids, ids)
 
     # Rows go only once no step refers to them.
-    for lane in rows.lanes:
-        if str(lane.id) not in lanes:
-            db.delete(lane)
+    gone_lanes = [lane for lane in rows.lanes if str(lane.id) not in lanes]
+    dropped_actor = any(lane.actor_id is not None for lane in gone_lanes)
+    for lane in gone_lanes:
+        db.delete(lane)
     for stage in rows.stages:
         if str(stage.id) not in stages:
             db.delete(stage)
@@ -247,6 +248,8 @@ def save_blueprint(
         lanes_changed=int(lanes_differ), stages_changed=int(stages_differ),
     )
     db.flush()
+    if dropped_actor:
+        actors.sync_links(db, owner, actor, workflow)
     return ids
 
 

@@ -1461,6 +1461,10 @@ Every registered type declares at least one; a backend
             return only records `list_for_project` would offer, at most `limit` + 2
             (one more shows the result was cut, one allows for the page's own record
             being dropped). When omitted, the finder narrows by the summaries' `facets`.
+        organization_records_for_user: Optional `(db, organization_id, user, ids | None) -> list[ArtefactSummary]`
+            of the organisation-owned records `user` may view at organisation level, for a type whose
+            organisation records are not open to every member; `ids` narrows the answer. A type open to
+            every member leaves it unset and `list_for_organization` answers.
     """
 
     get: Callable[[Session, uuid.UUID], ArtefactSummary | None]
@@ -1469,6 +1473,15 @@ Every registered type declares at least one; a backend
     browse_levels: tuple[BrowseLevel, ...] = ()
     filter: Callable[[Session, uuid.UUID, Mapping[str, str], str, int], list[ArtefactSummary]] | None = None
     list_for_organization: Callable[[Session, uuid.UUID], list[ArtefactSummary]] | None = None
+    organization_records_for_user: (
+        Callable[[Session, uuid.UUID, User, Collection[uuid.UUID] | None], list[ArtefactSummary]] | None
+    ) = None
+
+
+#: `(db, [(link id, source record id, target type, target id)]) -> {link id: text}` for links a module maintains.
+LinkDetailProvider = Callable[
+    ["Session", Sequence[tuple[uuid.UUID, uuid.UUID, str, uuid.UUID]]], Mapping[uuid.UUID, str]
+]
 
 
 @dataclass(frozen=True)
@@ -2853,6 +2866,9 @@ class ModuleDefinition:
         reports: `ReportDefinition`s; the module mounts the routers from
             `report_framework.build_report_routers` and may expose `report_mcp_tools`.
             Definitions failing `validate_report_definitions` are excluded and logged.
+        link_detail_providers: `{source artefact type: LinkDetailProvider}`: the text
+            the Links panel shows beside a link of a dedicated type that the module keeps
+            in step with its own data (the lanes naming a workflow's actor).
         link_type_seeds: `LinkTypeSeed`s created lazily when absent (seeds sharing
             a `forward_name` merge, `get_all_link_type_seeds`). Any two types are
             linkable by default; seeds only ship vocabulary.
@@ -2865,6 +2881,10 @@ class ModuleDefinition:
             changing request's transaction (never commit) when any artefact changes
             (`services.artefact_changes.notify_artefact_changed`), so a module can
             react to another module's change without importing it. Keep it cheap.
+        on_record_deleted: Optional `(db, artefact_type, artefact_id, actor_id)` hook
+            called inside the transaction that deletes a record for good
+            (`services.artefact_changes.notify_record_deleted`), so a module drops a
+            reference of its own that no foreign key covers. It never commits.
         principal_references: `PrincipalReference`s for columns holding a principal,
             so core can block deleting a group that owns records and reassign
             them. Actor fields (`created_by`) are not principals.
@@ -2967,10 +2987,12 @@ class ModuleDefinition:
     artefact_type_labels: dict[str, str] = field(default_factory=dict)
     reports: tuple[ReportDefinition, ...] = field(default=())
     link_type_seeds: tuple[LinkTypeSeed, ...] = field(default=())
+    link_detail_providers: Mapping[str, LinkDetailProvider] = field(default_factory=dict)
     notification_types: tuple[NotificationTypeDefinition, ...] = field(default=())
     notification_targets: dict[str, tuple[str, ...]] = field(default_factory=dict)
     notification_target_kinds: tuple[str, ...] = field(default=())
     on_artefact_changed: Callable[[Session, ArtefactChange], None] | None = None
+    on_record_deleted: Callable[[Session, str, uuid.UUID, uuid.UUID], None] | None = None
     principal_references: tuple[PrincipalReference, ...] = field(default=())
     default_code_prefixes: dict[str, str] = field(default_factory=dict)
     no_code_prefix: dict[str, str] = field(default_factory=dict)
@@ -4618,6 +4640,64 @@ def list_organization_artefact_summaries(
     if serving is not None and not is_org_module_subcomponent_enabled(db, organization_id, definition.key, serving.key):
         return []
     return list_for_organization(db, organization_id)
+
+
+def read_artefact_summary(db: Session, artefact_type: str, artefact_id: uuid.UUID) -> ArtefactSummary | None:
+    """One record's summary whether or not its module is switched on, for integrity checks that decide what exists.
+    It applies no visibility rule, so its answer is never shown to a person."""
+    found = _summary_provider_for(artefact_type)
+    return None if found is None else found[1].get(db, artefact_id)
+
+
+def restricts_organization_records(artefact_type: str) -> bool:
+    """Whether the type's organisation records are viewable only by some members
+    (`ArtefactSummaryProvider.organization_records_for_user`)."""
+    found = _summary_provider_for(artefact_type)
+    return found is not None and found[1].organization_records_for_user is not None
+
+
+def organization_summaries_for_user(
+    db: Session, organization_id: uuid.UUID, artefact_type: str, user: User,
+    ids: Collection[uuid.UUID] | None = None,
+) -> list[ArtefactSummary]:
+    """The organisation-owned records of `artefact_type` that `user`, a member, may view at organisation level.
+
+    Args:
+        db: An active database session.
+        organization_id: The organisation.
+        artefact_type: A registered artefact type.
+        user: The person asking.
+        ids: Narrows the answer to these records; `None` lists them all.
+
+    Returns:
+        The summaries; `[]` for a type with no organisation records or whose module or sub-component is off.
+    """
+    found = _summary_provider_for(artefact_type)
+    if found is None:
+        return []
+    definition, provider = found
+    if not is_module_enabled(db, organization_id, definition.key):
+        return []
+    serving = subcomponent_serving(definition, artefact_type)
+    if serving is not None and not is_org_module_subcomponent_enabled(db, organization_id, definition.key, serving.key):
+        return []
+    if provider.organization_records_for_user is not None:
+        return provider.organization_records_for_user(db, organization_id, user, ids)
+    if provider.list_for_organization is None:
+        return []
+    summaries = provider.list_for_organization(db, organization_id)
+    if ids is None:
+        return summaries
+    wanted = set(ids)
+    return [summary for summary in summaries if summary.id in wanted]
+
+
+def get_link_detail_providers() -> dict[str, LinkDetailProvider]:
+    """`{source artefact type: provider}` from every module's `link_detail_providers`."""
+    providers: dict[str, LinkDetailProvider] = {}
+    for definition in get_module_registry().values():
+        providers.update(definition.link_detail_providers)
+    return providers
 
 
 def get_search_providers() -> dict[str, ArtefactSearchProvider]:

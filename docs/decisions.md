@@ -23289,3 +23289,52 @@ Both stories fail without their fix. The three affected spec files' failing test
 The rule fails a story only where the story sets `a11y.test` to `error`; elsewhere it is reported in the Storybook panel.
 
 The third-party notices were regenerated; their one change is `uvloop` 0.24.0, the version the requirements now resolve to.
+
+## Module 16 (Workflow Capture) Phase 10: lane actors and the links they keep (2026-12-09)
+
+**Built.** A pool or lane names the record it stands for: a Persona, Stakeholder, Stakeholder Group or architecture element. Naming one keeps a link between the workflow and that record, shown in both records' Links panels with the lane names beside it. Each workflow chooses what its drawings write on a lane. *Performed by* accepts an architecture element, and the Stakeholder Groups page has a Links panel for the selected group. `workflows.lane_label` and `workflow_lanes.actor_type` / `actor_id` are in the unreleased migration 0220, so a local database already at 0220 is downgraded to 0219 and upgraded again.
+
+```mermaid
+flowchart LR
+    Lane["Pool or lane"] -- "actor" --> Rec["Persona, Stakeholder,<br/>Stakeholder Group,<br/>architecture element"]
+    Lane --> Sync["sync_links"]
+    Sync --> Link["Link: Involves /<br/>Is involved in"]
+    Link --> Panels["Links panel of<br/>both records"]
+    Lane --> Words["Lane words by the<br/>Lane labels setting"]
+    Words --> Screen["Screen: names"]
+    Words --> File["SVG and PNG: personal-data rule"]
+```
+
+**Answers to questions (Decided by: User).**
+
+- **No users or groups as actors.** Stakeholders and Stakeholder Groups stand for people, so the users and groups parity rule does not apply to a lane actor.
+- **No separate "Appears in workflows" list.** The actor keeps an ordinary link, changed or removed only by changing the lane.
+- **Lane labels** are a setting of each workflow, which a report may override: *Lane name* (the default), *Lane name and actor* or *Actor*.
+- **Downloads follow the personal-data rule:** a Stakeholder is written by its code unless the organisation's policy and `export_personal_data` both allow the name. Screens are unchanged.
+- **An organisation workflow may name architecture elements,** each shown only to a reader who may view it.
+
+**Design decisions (Decided by: Agent).**
+
+- *Writing.* The actor has its own endpoint, which leaves the diagram's version number alone; it and the label setting are workflow content, so they reopen an approved workflow and are versioned, published and bundled. A diagram editor saves a choice at once, only while there are no unsaved changes. Choosing an actor does not rename the lane. BPMN files carry no actors.
+- *Link.* The type is *Involves* / *Is involved in* with a dedicated endpoint, and its managed links are found by that property and their ends, so renaming the type duplicates nothing. Link rules do not apply to it. The lane names come from the new `link_detail_providers` hook, not the link's note. Links and lane names reflect the content being edited.
+- *Choices.* Archived records and types whose module is off are not offered.
+- *Deleting a record* for good (Stakeholder erasure, Stakeholder Group or architecture element deletion) clears the lanes that name it, through the new `on_record_deleted` hook, without reopening an approved workflow. Old versions keep the id and read as unavailable; a restore leaves it out.
+- *Publishing* keeps actors the organisation owns, clears project records (the lane keeps its name) and lists them in the preview.
+- *Bundles* carry actors by portable key, resolved after the links; a record that does not arrive is left out with a warning.
+- *Lane labels* are not a report-designer field: they are a display setting, and the report override belongs to the reports work.
+
+**Security review (identify, verify, remediate).**
+
+- *Identify:* a lane could name a record its author cannot see, or of another organisation; a reader or a downloaded file could receive the name of a record they may not view, or personal data the export rules exclude; a refusal could confirm that a hidden record exists; an imported bundle could attach a lane to another tenant's record; the audit trail could collect names.
+- *Verify:* `test_workflow_capture_actors.py` covers each: the choices and refusals per scope with one answer for hidden and missing records, the unavailable actor for a reader without the right, an element not shared with the project, download words with the policy off and on, publish, restore, deletion, bundle and template behaviour, audit detail (ids and sensitivity tags only), and a statement count that does not grow with the number of named lanes. `tests/test_link_nesting.py` lists the new reader of links.
+- *Remediate:* none outstanding. Naming an actor needs the right to change the workflow, and the list of choices needs the same right.
+
+**Known limits.** A lane name that a person typed as someone's name is written in files as typed: the personal-data rule covers the actor, not free text. Reports apply the setting and the rule when they are built. The performance dataset generates lanes with no actor.
+
+**Documentation website.** No page outside the module changes its description; the module's own pages are Phase 13.
+
+**Verification.** The full backend suite gave 11,673 passed and 23 skipped. Frontend: type-check, lint, production build and 6,518 Storybook and unit tests pass. Browser: the 27 Workflow Capture tests pass against a temporary database, and the demonstration seed runs in full. `mypy`, `ruff` and the repository check scripts report nothing. The remaining browser specifications and the pipeline jobs run in the local CI phase.
+
+The browser specifications that use stakeholder records and groups also pass on a clean database seeded with `seed_e2e_dataset.py`; one of them signs in as a seeded persona and fails on an unseeded database.
+
+**Group-owner specification time budget (Decided by: Agent).** `group-owners.spec.ts` failed once beside another worker and in all 16 copies run four at a time, with every request succeeding and the page still loading when the 5-second or 30-second limit expired. One test named groups as owners and then deleted a group, over about a dozen full page loads, taking 20 to 23 seconds of the 30 with two workers. It is two independent tests, each creating its own records: 12.5 to 20 seconds each, 16 of 16 passing with two workers. No limit is raised. Four workers stays above what a development machine sustains.

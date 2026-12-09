@@ -42,6 +42,7 @@ from app.modules.registry import (
     PerfDatasetGenerator,
     PrincipalReference,
 )
+from app.modules.workflow_capture import actors
 from app.modules.workflow_capture import export as workflow_export
 from app.modules.workflow_capture.attachments import (
     NO_RECORD_ATTACHMENTS,
@@ -51,6 +52,8 @@ from app.modules.workflow_capture.attachments import (
 from app.modules.workflow_capture.comments import RECORD_COMMENTS
 from app.modules.workflow_capture.configuration import CONFIGURATION_SECTIONS
 from app.modules.workflow_capture.constants import (
+    ACTOR_LINK_NAME,
+    ACTOR_TYPES,
     ORG_WORKFLOW_APPROVER_ROLE,
     ORG_WORKFLOW_AUTHOR_ROLE,
     ORGANIZATION_WORKFLOWS_SUBCOMPONENT_KEY,
@@ -100,7 +103,12 @@ LINK_TYPE_SEEDS: tuple[LinkTypeSeed, ...] = (
     ),
     LinkTypeSeed(
         "Performed by", "Performs", LinkFlow.NONE, allowed_source_types=(STEP_ARTEFACT_TYPE,),
-        allowed_target_types=("persona", "stakeholder", "stakeholder_group"),
+        allowed_target_types=("persona", "stakeholder", "stakeholder_group", "architecture_element"),
+    ),
+    # Kept by `actors.sync_links` from the lanes, so the generic link actions neither offer nor remove it.
+    LinkTypeSeed(
+        ACTOR_LINK_NAME, "Is involved in", LinkFlow.NONE, allowed_source_types=(WORKFLOW_ARTEFACT_TYPE,),
+        allowed_target_types=ACTOR_TYPES, dedicated_endpoint=True,
     ),
 )
 
@@ -181,6 +189,8 @@ MODULE_DEFINITION = ModuleDefinition(
         STEP_ARTEFACT_TYPE: PerfDatasetGenerator(generate=generate_steps, order=201),
     },
     link_type_seeds=LINK_TYPE_SEEDS,
+    link_detail_providers={WORKFLOW_ARTEFACT_TYPE: actors.link_details},
+    on_record_deleted=actors.forget_record,
     principal_references=(
         PrincipalReference(model=Workflow, field="owner", label="workflow owners", audit_entity_type=WORKFLOW_ARTEFACT_TYPE),
     ),

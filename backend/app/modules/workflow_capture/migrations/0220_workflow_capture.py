@@ -41,6 +41,7 @@ def upgrade() -> None:
             purpose TEXT NOT NULL DEFAULT '',
             description TEXT NOT NULL DEFAULT '',
             perspective VARCHAR(16) NOT NULL DEFAULT 'current',
+            lane_label VARCHAR(16) NOT NULL DEFAULT 'name',
             default_failure_description TEXT NOT NULL DEFAULT '',
             default_failure_step_id UUID,
             derived_from_workflow_id UUID REFERENCES workflows(id) ON DELETE SET NULL,
@@ -91,7 +92,10 @@ def upgrade() -> None:
             area VARCHAR(32),
             position INTEGER NOT NULL DEFAULT 0,
             diagram_element_id VARCHAR(255),
-            publish_key UUID NOT NULL DEFAULT gen_random_uuid()
+            publish_key UUID NOT NULL DEFAULT gen_random_uuid(),
+            actor_type VARCHAR(40),
+            actor_id UUID,
+            CONSTRAINT ck_workflow_lanes_actor CHECK ((actor_type IS NULL) = (actor_id IS NULL))
         )
         """
     )

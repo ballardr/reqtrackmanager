@@ -96,6 +96,14 @@ class FlowKind(str, enum.Enum):
     FAILURE = "failure"
 
 
+class LaneLabel(str, enum.Enum):
+    """What a drawing writes on a lane that has an actor."""
+
+    NAME = "name"
+    NAME_AND_ACTOR = "name_and_actor"
+    ACTOR = "actor"
+
+
 class ContentRule(str, enum.Enum):
     """What diagrams a workflow needs before it may be submitted or activated."""
 
@@ -144,6 +152,7 @@ WORKFLOW_STATUS_LABEL: dict[str, str] = {
     "draft": "Draft", "in_review": "In review", "active": "Active", "archived": "Archived",
 }
 PERSPECTIVE_LABEL: dict[str, str] = {"current": "Current", "proposed": "Proposed"}
+LANE_LABEL_LABEL: dict[str, str] = {"name": "Lane name", "name_and_actor": "Lane name and actor", "actor": "Actor"}
 DIAGRAM_KIND_LABEL: dict[str, str] = {"written": "Written", "bpmn": "BPMN", "service_blueprint": "Service blueprint"}
 STEP_TYPE_LABEL: dict[str, str] = {
     "task": "Task", "user_task": "User task", "service_task": "Service task", "manual_task": "Manual task",

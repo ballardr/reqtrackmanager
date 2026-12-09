@@ -71,7 +71,7 @@ Stakeholders already have a free-text **Organisation / group**. **Create from Or
 
 Viewing needs only the Stakeholders sub-component to be on. Creating, changing, deleting and assigning needs the same rights as managing Stakeholders: **Stakeholder Owner** in a project, **Organisation Stakeholder Owner** for organisation groups (or the equivalent admin roles, or a fine-grained grant on Stakeholder Groups). Each change is audit-logged with ids only, never names. Permanently deleting a Stakeholder removes it from every group.
 
-Stakeholder groups can be the target of a relationship from other records, and are included in organisation and project exports and imports; an import skips, with a warning, a group whose organisation parent or a member it can't find.
+Stakeholder groups can be the target of a relationship from other records. On a project's **Groups** page the selected group has a **Links** panel that shows them, including the Workflow Capture workflows whose lanes name the group. Groups are included in organisation and project exports and imports; an import skips, with a warning, a group whose organisation parent or a member it can't find.
 
 ## Where this fits
 

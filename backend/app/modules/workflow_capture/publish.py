@@ -11,7 +11,8 @@ Responsibilities:
 Design decisions:
 - A copy, not a move or a share: the source is unchanged except that its history keeps what was published.
 - Content only. Links, comments, tags, places, the owner and attachments other than the pictures the text shows stay in
-  the project, and `derived_from_workflow_id` is not carried.
+  the project, and `derived_from_workflow_id` is not carried. A lane keeps an actor the organisation owns; one that
+  belongs to the project is cleared, the lane keeping its name.
 - The approved content is published unless the draft is asked for; a workflow never approved publishes its draft.
 - An organisation workflow calls only organisation workflows. A call to anything else is the publisher's choice: the
   organisation copy of the called workflow where there is one, otherwise a plain step.
@@ -22,7 +23,7 @@ Design decisions:
 - Needs a view of the source and both manage permissions at organisation level. One audit event, listed by the project
   and by the organisation, with ids and counts only.
 
-Dependencies: `restore` (the replay of a copy), `calls`, `versions`, `transitions`, `bpmn_write`; core `services.files`,
+Dependencies: `actors`, `restore` (the replay of a copy), `calls`, `versions`, `transitions`, `bpmn_write`; core `services.files`,
 `markdown_images`, `audit`.
 """
 
@@ -41,7 +42,7 @@ from sqlalchemy.orm import Session
 from app.models.file import FileAsset
 from app.models.principal import PrincipalType
 from app.models.user import User
-from app.modules.workflow_capture import bpmn_write, calls, records, restore, transitions, versions
+from app.modules.workflow_capture import actors, bpmn_write, calls, records, restore, transitions, versions
 from app.modules.workflow_capture._shared import (
     RecordOwner,
     may_author,
@@ -67,6 +68,7 @@ from app.modules.workflow_capture.models import (
     WorkflowVersion,
 )
 from app.modules.workflow_capture.schemas import (
+    PublishActorOut,
     PublishCallOut,
     PublishPreviewOut,
     PublishRequest,
@@ -207,11 +209,28 @@ class _Translated:
         content: The content, as `restore` replays it.
         plain_steps: Step ids (of `content`) whose call is dropped.
         replaced_calls: How many calls point at an organisation copy instead.
+        cleared_actors: The lanes whose actor belongs to the project: `(diagram name, lane name, actor)`.
     """
 
     content: dict[str, Any]
     plain_steps: set[uuid.UUID] = field(default_factory=set)
     replaced_calls: int = 0
+    cleared_actors: list[tuple[str, str, tuple[str, uuid.UUID]]] = field(default_factory=list)
+
+
+def _clear_project_actors(db: Session, owner: RecordOwner, result: _Translated) -> None:
+    """Leaves on each lane only an actor the organisation owns."""
+    named = [
+        (diagram["name"], lane, (lane["actor_type"], uuid.UUID(lane["actor_id"])))
+        for diagram in result.content["diagrams"] for lane in diagram["lanes"] if lane.get("actor_id")
+    ]
+    if not named:
+        return
+    kept = actors.organization_owned(db, owner, [ref for _, _, ref in named])
+    for diagram_name, lane, ref in named:
+        if ref not in kept:
+            lane["actor_type"] = lane["actor_id"] = None
+            result.cleared_actors.append((diagram_name, lane["name"], ref))
 
 
 def _target_ids(db: Session, target: Workflow | None) -> dict[str, dict[str, uuid.UUID]]:
@@ -236,7 +255,7 @@ def _target_ids(db: Session, target: Workflow | None) -> dict[str, dict[str, uui
 
 
 def _translate(
-    db: Session, actor: User, source_content: Mapping[str, Any], target: Workflow | None,
+    db: Session, owner: RecordOwner, actor: User, source_content: Mapping[str, Any], target: Workflow | None,
     choices: Mapping[uuid.UUID, str], to_choose: list[_CallToChoose],
 ) -> _Translated:
     """The source content with the copy's ids: those the copy already has for a `publish_key`, new ones otherwise.
@@ -291,6 +310,7 @@ def _translate(
     handler = content["default_failure_step_id"]
     content["default_failure_step_id"] = ids.get(handler) if handler else None
     content["derived_from_workflow_id"] = None
+    _clear_project_actors(db, owner, result)
     return result
 
 
@@ -374,8 +394,9 @@ def preview(
     refs = calls.refs(db, actor, owner, [call.target_id for call in to_choose])
     existing = copy_for_republish(db, organization.organization_id, source.id)
     target_out: PublishTargetOut | None = None
+    translated = _translate(db, owner, actor, content, existing, {}, to_choose)
+    seen = actors.visible(db, actor, owner, [ref for _, _, ref in translated.cleared_actors])
     if existing is not None:
-        translated = _translate(db, actor, content, existing, {}, to_choose)
         last, since = _published_versions(db, existing)
         target_out = PublishTargetOut(
             id=existing.id, organization_id=organization.organization_id, unique_code=existing.unique_code,
@@ -387,6 +408,10 @@ def preview(
     return PublishPreviewOut(
         row_version=source.row_version, source=chosen, sources=list(contents),
         **_counts(content), pictures=[asset.filename for asset in _pictures(db, source, content)],
+        cleared_actors=[
+            PublishActorOut(diagram_name=diagram_name, lane_name=lane_name, actor=actors.actor_out(ref, seen.get(ref)))
+            for diagram_name, lane_name, ref in translated.cleared_actors
+        ],
         calls=[
             PublishCallOut(
                 step_id=uuid.UUID(call.step["id"]), step_code=call.step.get("code") or "", step_name=call.step["name"],
@@ -457,7 +482,7 @@ def publish(
             raise VersionConflict()
         if target.status == WorkflowStatus.ARCHIVED.value:
             raise RuleError("The organisation copy is archived. Reinstate it, or publish a separate copy.", 409)
-        translated = _translate(db, actor, content, target, request.calls, to_choose)
+        translated = _translate(db, owner, actor, content, target, request.calls, to_choose)
         used = restore.linked_and_absent(db, target, translated.content)
         if used and request.removed_steps is None:
             raise StepsInUse(used, "Publish again, choosing whether to keep or delete them.")
@@ -468,7 +493,7 @@ def publish(
         target.status = WorkflowStatus.DRAFT.value
         target.row_version += 1
     else:
-        translated = _translate(db, actor, content, None, request.calls, to_choose)
+        translated = _translate(db, owner, actor, content, None, request.calls, to_choose)
         target = _new_copy(db, organization, actor, translated.content, source, existing is None)
 
     published = versions.keep(
@@ -491,7 +516,7 @@ def publish(
             "source_workflow_id": str(source.id), "source_version_no": published.version_no,
             "version_no": version.version_no, "steps": _counts(translated.content)["steps"],
             "calls_replaced": translated.replaced_calls, "calls_dropped": len(translated.plain_steps),
-            "pictures": pictures,
+            "pictures": pictures, "actors_cleared": len(translated.cleared_actors),
         },
     )
     db.flush()

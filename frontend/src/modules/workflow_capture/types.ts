@@ -17,6 +17,27 @@ export type StepType =
   | "call_activity" | "sub_process" | "transaction" | "adhoc_sub_process" | "data_object" | "annotation"
   | "blueprint_step";
 export type LaneKind = "pool" | "lane";
+/** What a drawing writes on a lane that has an actor. */
+export type LaneLabel = "name" | "name_and_actor" | "actor";
+
+export const LANE_LABEL_LABEL: Record<LaneLabel, string> = {
+  name: "Lane name", name_and_actor: "Lane name and actor", actor: "Actor",
+};
+
+/** The kinds of record a lane may stand for. */
+export type ActorType = "persona" | "stakeholder" | "stakeholder_group" | "architecture_element";
+
+/** The record a lane stands for. A `locked` one is not available to the viewer, and the rest is then empty. */
+export interface LaneActor {
+  locked: boolean;
+  type: ActorType | null;
+  id: string | null;
+  type_label: string;
+  code: string;
+  name: string;
+  /** Set for a record the organisation owns. */
+  organization_id: string | null;
+}
 /** Which part of a service blueprint a lane belongs to, from the top of the grid to the bottom. */
 export type BlueprintArea =
   | "physical_evidence" | "customer_actions" | "frontstage_actions" | "backstage_actions" | "support_processes";
@@ -243,6 +264,8 @@ export interface PublishPreview {
   /** The names of the attached pictures that would be copied. */
   pictures: string[];
   calls: PublishCall[];
+  /** The lanes whose actor belongs to the project, which the copy leaves out. */
+  cleared_actors: { diagram_name: string; lane_name: string; actor: LaneActor }[];
   target: PublishTarget | null;
 }
 
@@ -269,6 +292,7 @@ export interface Workflow extends ProjectScopedRow {
   /** The step that handles such a failure. */
   default_failure_step_id: string | null;
   perspective: Perspective;
+  lane_label: LaneLabel;
   derived_from: WorkflowRef | null;
   status: WorkflowStatus;
   /** An active version is still served while a draft revision of it is being written. */
@@ -290,6 +314,8 @@ export interface Lane {
   diagram_element_id: string | null;
   /** The part of a service blueprint the lane is in; null on any other diagram. */
   area: BlueprintArea | null;
+  /** The record the lane stands for. */
+  actor: LaneActor | null;
 }
 
 /** A named column of a service blueprint. */
@@ -345,6 +371,7 @@ export interface Diagram {
   position: number;
   is_primary: boolean;
   row_version: number;
+  lane_label: LaneLabel;
   lanes: Lane[];
   stages: Stage[];
   steps: Step[];
@@ -467,6 +494,7 @@ export interface WorkflowValues {
   default_failure_description: string;
   default_failure_step_id: string | null;
   perspective: Perspective;
+  lane_label: LaneLabel;
   derived_from_workflow_id: string | null;
   owner: PrincipalRef | null;
 }

@@ -24,6 +24,8 @@ import {
  * A call activity calls a diagram of another workflow, which names its caller, leads back to it and cannot be deleted
  * while called. A project's workflow is published to the organisation after a preview, and published again into the same
  * copy.
+ * A lane is given a Persona as its actor: the link shows on both records with the lane's name, drawings write the actor
+ * as the workflow's "Lane labels" setting says, and removing the actor removes the link.
  * Each test builds its own organisation through the API and deletes it afterwards, so it runs alone, repeated or in any
  * order.
  */
@@ -943,5 +945,54 @@ test.describe("Workflow Capture", () => {
     await second.getByRole("button", { name: "Publish", exact: true }).click();
     await expect(page.getByText("Published to the organisation as a draft.")).toBeVisible();
     await expect(page.getByRole("link", { name: /WFL-002 Inspect a turbine/ })).toHaveCount(1);
+  });
+
+  test("names a lane's actor, which links the two records and is written on the drawing", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    const headers = await apiHeaders(request, world.email);
+    const enabled = await request.put(`${API}/orgs/${world.organizationId}/modules/stakeholders`, {
+      headers, data: { enabled: true },
+    });
+    expect(enabled.ok()).toBeTruthy();
+    const persona = await post<{ id: string }>(
+      request, headers, `/projects/${world.projectId}/modules/stakeholders/personas`, { name: "Field pilot" },
+    );
+    const { path } = await addBlueprint(request, world);
+    await loginAs(page, world.email);
+    const address = `/projects/${world.projectId}/modules/workflow_capture/${world.workflowId}`;
+    await page.goto(address);
+
+    await page.locator(".record-header").getByRole("button", { name: /^Edit/ }).click();
+    const form = page.getByRole("dialog", { name: named("Edit", "WFL-001") });
+    await form.getByRole("combobox", { name: "Lane labels" }).selectOption("name_and_actor");
+    await form.getByRole("button", { name: "Save" }).click();
+    await expect(form).toBeHidden();
+
+    const outline = page.getByRole("region", { name: "Outline", exact: true });
+    await outline.getByRole("button", { name: "New lane" }).click();
+    const lane = page.getByRole("dialog", { name: "New lane" });
+    await lane.getByRole("textbox", { name: "Lane name" }).fill("Technician");
+    await lane.getByRole("combobox", { name: "Actor" }).selectOption(`persona:${persona.id}`);
+    await lane.getByRole("button", { name: "Save" }).click();
+    const lanes = page.getByRole("list", { name: "Lanes of Outline" });
+    await lanes.getByRole("link", { name: /Persona: .*PER-001 Field pilot/ }).click();
+
+    await expect(page.getByRole("heading", { level: 1, name: /Field pilot/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /WFL-001 Inspect a turbine/ })).toBeVisible();
+    await expect(page.getByText("Lane: Technician")).toBeVisible();
+
+    // The blueprint's own lane: chosen beside the grid, saved at once, written on the screen and in the download.
+    await page.goto(path);
+    const selection = page.getByRole("region", { name: "Selection of Visit" });
+    await selection.getByRole("combobox", { name: "Selected" }).selectOption({ label: "Lane: Customer actions" });
+    await selection.getByRole("combobox", { name: "Actor" }).selectOption(`persona:${persona.id}`);
+    await expect(page.getByText("Actor saved.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Lane Customer actions (Field pilot)" })).toBeVisible();
+    const svg = await exportFile(page, "SVG picture");
+    expect(svg.content.toString()).toContain("pilot)");
+
+    await selection.getByRole("combobox", { name: "Actor" }).selectOption("");
+    await expect(page.getByText("Actor removed.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Lane Customer actions", exact: true })).toBeVisible();
   });
 });

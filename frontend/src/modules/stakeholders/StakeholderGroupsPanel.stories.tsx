@@ -1,7 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
+import { artefactLinksApi } from "../../api/artefactLinks";
 import { api } from "../../api/client";
+import { buildGraph, buildGraphNode } from "../../testing/artefactLinksFixtures";
 import { expectHeaderSorts } from "../../testing/sortHelpers";
 import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { buildStakeholderGroup } from "./fixtures";
@@ -280,6 +282,23 @@ export const ProjectViewKeepsOrganisationGroupsReadOnly: Story = {
     await expect(canvas.queryByRole("button", { name: "Actions for Client" })).not.toBeInTheDocument();
     await openMenu(canvas, "Pilot");
     await expect(within(document.body).getByRole("menuitem", { name: "Edit" })).toBeInTheDocument();
+  },
+};
+
+/** In a project the selected group has the shared Links panel, a group having no page of its own. */
+export const ProjectViewShowsTheSelectedGroupsLinks: Story = {
+  args: { organizationId: undefined, projectId: "project-1" },
+  beforeEach: () => {
+    mockReads(PROJECT_BASE, GROUPS);
+    spyOn(artefactLinksApi, "graph").mockResolvedValue(
+      buildGraph([[buildGraphNode(), { phrase: "Is involved in", dedicated: true, detail: "Lanes: Operations" }]]),
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Operations" }));
+    await expect(await canvas.findByText("Lanes: Operations")).toBeInTheDocument();
+    await expect(artefactLinksApi.graph).toHaveBeenCalledWith("project-1", "stakeholder_group", "ops");
   },
 };
 

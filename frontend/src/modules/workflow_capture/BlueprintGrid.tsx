@@ -93,9 +93,10 @@ function FlowWords({ drawn }: { drawn: Layout }) {
  * @param codes Each stored step's code as the viewer sees it.
  * @param label The grid's accessible name.
  * @param keyOf A key for an item that stays the same when a save gives it its real id, so focus is kept.
+ * @param laneLabelOf The words written on a lane; its name where omitted.
  */
 export function BlueprintGrid({
-  model, markers, codes, selection, editable, label, keyOf = (id) => id, onSelect, onMove, onPlace, onRemove,
+  model, markers, codes, selection, editable, label, keyOf = (id) => id, laneLabelOf, onSelect, onMove, onPlace, onRemove,
 }: {
   model: BlueprintModel;
   markers: Readonly<Record<string, readonly string[]>>;
@@ -104,19 +105,24 @@ export function BlueprintGrid({
   editable: boolean;
   label: string;
   keyOf?: (id: string) => string;
+  laneLabelOf?: (lane: BlueprintModel["lanes"][number]) => string;
   onSelect: (selection: BlueprintSelection | null) => void;
   onMove: (stepId: string, direction: Direction) => void;
   onPlace: (stepId: string, laneId: string, stageId: string) => void;
   onRemove: (stepId: string) => void;
 }) {
+  const lanes = useMemo(
+    () => (laneLabelOf ? model.lanes.map((lane) => ({ ...lane, name: laneLabelOf(lane) })) : model.lanes),
+    [model.lanes, laneLabelOf],
+  );
   const drawn = useMemo(() => layout({
-    lanes: model.lanes,
+    lanes,
     stages: model.stages,
     steps: model.steps.map((s) => ({ id: s.id, name: s.name, lane_id: s.laneId, stage_id: s.stageId })),
     flows: model.flows.map((f) => ({
       id: f.id, source_step_id: f.sourceId, target_step_id: f.targetId, flow_kind: f.kind, label: f.label,
     })),
-  }, markers), [model, markers]);
+  }, markers), [lanes, model, markers]);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const refocus = useRef<string | null>(null);
   const surface = useRef<HTMLDivElement>(null);
@@ -128,7 +134,7 @@ export function BlueprintGrid({
   }, [drawn]);
 
   const steps = new Map(model.steps.map((step) => [step.id, step]));
-  const laneName = new Map(model.lanes.map((lane) => [lane.id, lane.name]));
+  const laneName = new Map(lanes.map((lane) => [lane.id, lane.name]));
   const stageName = new Map(model.stages.map((stage) => [stage.id, stage.name]));
   const pressed = (kind: BlueprintSelection["kind"], id: string) => selection?.kind === kind && selection.id === id;
 

@@ -23,11 +23,13 @@ Design decisions:
   parsed as untrusted and made to agree with the steps and flows that arrive with it.
 - A call travels by the called diagram's ref, or by title and name for an organisation's diagram. Calls to another
   project's diagrams do not travel.
+- A lane's actor travels as a reference to the record and is set once every module has run (`when_restored`), then the
+  actor links are made to agree. One whose record did not arrive is left out with a warning.
 - That a workflow was published from another is written for information only. An import never sets it, because
   publishing again writes into the organisation workflow so related: only a publish where the records are makes that.
 - Organisation workflows travel in `export_files` and `import_records`, because their records carry attachments.
 
-Dependencies: this module's models, `bpmn_write`, `calls`, `export_versions`, `records` and `settings`; core
+Dependencies: this module's models, `actors`, `bpmn_write`, `calls`, `export_versions`, `records` and `settings`; core
 `services.bundle_common`, `bundle_links`, `bundle_comments`, `tags`, `placements`, `external_references`, `principals`, `sequences`, `template_reset`.
 """
 
@@ -45,12 +47,13 @@ from app.models.file import FileAsset
 from app.models.organization import Organization
 from app.models.project import Project
 from app.models.user import User
-from app.modules.workflow_capture import records, settings
+from app.modules.workflow_capture import actors, records, settings
 from app.modules.workflow_capture._shared import RecordOwner
 from app.modules.workflow_capture.bpmn_write import Carried, CarriedFlow, CarriedLane, CarriedStep, carried_drawing
 from app.modules.workflow_capture.bpmn_xml import TAG_BY_TYPE
 from app.modules.workflow_capture.calls import drop_invalid
 from app.modules.workflow_capture.constants import (
+    ACTOR_TYPES,
     NAME_MAX,
     STEP_ARTEFACT_TYPE,
     STEP_CODE_PREFIX,
@@ -63,6 +66,7 @@ from app.modules.workflow_capture.enums import (
     DiagramKind,
     FlowKind,
     LaneKind,
+    LaneLabel,
     Perspective,
     StepType,
     WorkflowStatus,
@@ -73,6 +77,7 @@ from app.modules.workflow_capture.export_versions import (
     export_versions,
     import_versions,
     reset_versions,
+    set_version_actors,
 )
 from app.modules.workflow_capture.export_versions import bundle_document as _document
 from app.modules.workflow_capture.export_versions import bundle_element_id as _element_id
@@ -88,6 +93,7 @@ from app.modules.workflow_capture.models import (
     WorkflowLane,
     WorkflowStage,
     WorkflowStep,
+    WorkflowVersion,
 )
 from app.services.bundle_comments import export_comments, import_comments, strip_comments
 from app.services.bundle_common import (
@@ -98,7 +104,7 @@ from app.services.bundle_common import (
     prime_file_links,
 )
 from app.services.bundle_links import export_artefact_links, import_artefact_links
-from app.services.bundle_record_links import link_key, restored_record
+from app.services.bundle_record_links import ReferenceLookup, link_key, reference_to, restored_record, when_restored
 from app.services.external_references import prime_record_references, record_references, restore_record_references
 from app.services.placements import prime_record_placements, record_placements, restore_record_placements
 from app.services.principals import principal_columns_from_bundle, principal_to_bundle
@@ -125,6 +131,32 @@ def _grouped(rows: Sequence[_Child], key: str) -> dict[uuid.UUID, list[_Child]]:
     for row in rows:
         out.setdefault(getattr(row, key), []).append(row)
     return out
+
+
+def _actor_entries(
+    db: Session, workflows: Sequence[Workflow], lanes: Sequence[WorkflowLane],
+) -> dict[tuple[str | None, str], dict[str, Any]]:
+    """`{(actor type, actor id): bundle reference}` for every actor the lanes and the kept versions name."""
+    refs = {(lane.actor_type, lane.actor_id) for lane in lanes if lane.actor_type and lane.actor_id}
+    # query-order-ok: fills a set
+    for content in db.scalars(
+        select(WorkflowVersion.content).where(WorkflowVersion.workflow_id.in_([w.id for w in workflows]))
+    ):
+        refs |= {
+            (lane["actor_type"], uuid.UUID(lane["actor_id"]))
+            for diagram in content["diagrams"] for lane in diagram["lanes"] if lane.get("actor_id")
+        }
+    if not refs:
+        return {}
+    project_id = workflows[0].project_id
+    project = None if project_id is None else db.get(Project, project_id)
+    organization = refs if project is None else actors.organization_owned(db, RecordOwner.of_project(project), refs)
+    return {
+        (artefact_type, str(record_id)): reference_to(
+            artefact_type, record_id, organization=(artefact_type, record_id) in organization,
+        )
+        for artefact_type, record_id in refs
+    }
 
 
 def _export_workflows(
@@ -216,6 +248,8 @@ def _export_workflows(
             **common(step, STEP_ARTEFACT_TYPE), **step_comments.get(step.id, {}),
         }
 
+    named = _actor_entries(db, workflows, lanes)
+
     def diagram_entry(diagram: WorkflowDiagram) -> dict[str, Any]:
         return {
             "ref": str(diagram.id), "name": diagram.name, "kind": diagram.kind, "position": diagram.position,
@@ -224,7 +258,7 @@ def _export_workflows(
                 {
                     "ref": lane_refs[lane.id], "name": lane.name, "kind": lane.kind, "area": lane.area,
                     "position": lane.position, "element_id": lane.diagram_element_id,
-                    "publish_key": str(lane.publish_key),
+                    "publish_key": str(lane.publish_key), "actor": named.get((lane.actor_type, str(lane.actor_id))),
                 }
                 for lane in lanes_by.get(diagram.id, [])
             ],
@@ -248,14 +282,14 @@ def _export_workflows(
 
     history = export_versions(
         db, workflows, refs=refs, step_refs=step_refs, lane_refs=lane_refs, stage_refs=stage_refs,
-        diagram_ids=diagram_ids,
+        diagram_ids=diagram_ids, actor_entries=named,
     )
     entries = [
         {
             "ref": w.unique_code, "title": w.title, "purpose": w.purpose, "description": w.description,
             "default_failure_description": w.default_failure_description,
             "default_failure_step": step_refs.get(w.default_failure_step_id) if w.default_failure_step_id else None,
-            "perspective": w.perspective, "status": w.status, "is_archived": w.status == WorkflowStatus.ARCHIVED.value,
+            "perspective": w.perspective, "lane_label": w.lane_label, "status": w.status, "is_archived": w.status == WorkflowStatus.ARCHIVED.value,
             "derived_from": source(w), "owner": principal_to_bundle(db, w.owner_type, w.owner_id),
             "published_from_workflow_id": str(w.published_from_workflow_id) if w.published_from_workflow_id else None,
             **common(w, WORKFLOW_ARTEFACT_TYPE), **comments.get(w.id, {}),
@@ -288,6 +322,8 @@ class _Importer:
         self.returned = 0
         #: `(new step, its diagram's kind, the call entry of its bundle entry)`.
         self.calls_wanted: list[tuple[WorkflowStep, str, Any]] = []
+        #: `(new lane, the actor reference of its bundle entry)`.
+        self.actors_wanted: list[tuple[WorkflowLane, dict[str, Any]]] = []
 
     def _creator(self, entry: dict[str, Any], context: str) -> uuid.UUID:
         found = self.users.resolve(entry.get("created_by_email"), required=True, context=f"{context} creator")
@@ -329,6 +365,7 @@ class _Importer:
             description=str(entry.get("description") or ""),
             default_failure_description=str(entry.get("default_failure_description") or "")[:TEXT_MAX],
             perspective=_value(Perspective, entry.get("perspective"), Perspective.CURRENT.value),
+            lane_label=_value(LaneLabel, entry.get("lane_label"), LaneLabel.NAME.value),
             status=WorkflowStatus.DRAFT.value, creator_id=creator_id,
             **principal_columns_from_bundle(
                 self.db, entry, "owner", organization_id=owner.organization_id, project_id=owner.project_id,
@@ -476,6 +513,7 @@ class _Importer:
             rows.append(lane)
             if found.source is not None:
                 self.records.lanes[str(entries[found.source].get("ref"))] = lane.id
+                self._wants_actor(lane, entries[found.source])
         for step, number in zip(steps, carried.step_lanes, strict=True):
             if number is not None:
                 step.lane_id = rows[number].id
@@ -498,10 +536,47 @@ class _Importer:
             self.db.flush()
             rows.append(lane)
             lanes[str(lane_entry.get("ref"))] = lane.id
+            self._wants_actor(lane, lane_entry)
         if blueprint:
             records.order_by_area(rows)
         self.records.lanes.update(lanes)
         return lanes
+
+    def _wants_actor(self, lane: WorkflowLane, entry: dict[str, Any]) -> None:
+        """Notes the actor a lane's entry names, to be set once every module's records exist."""
+        actor = entry.get("actor")
+        if isinstance(actor, dict) and actor.get("type") in ACTOR_TYPES:
+            self.actors_wanted.append((lane, actor))
+
+    def name_actors(self) -> None:
+        """Arranges for each lane and kept version to name the imported record, once every module has run. An actor whose
+        record did not arrive is left out and counted."""
+        wanted, versions_wanted = self.actors_wanted, self.records.version_actors
+        if not wanted and not versions_wanted:
+            return
+
+        def apply(lookup: ReferenceLookup) -> None:
+            lost = 0
+            changed: set[uuid.UUID] = set()
+            for lane, actor in wanted:
+                found = lookup(actor)
+                if found is None:
+                    lost += 1
+                    continue
+                lane.actor_type, lane.actor_id = actor["type"], found
+                diagram = self.db.get(WorkflowDiagram, lane.diagram_id)
+                assert diagram is not None
+                changed.add(diagram.workflow_id)
+            set_version_actors(versions_wanted, lookup)
+            self.db.flush()
+            for workflow, _ in self.imported:
+                if workflow.id in changed:
+                    actors.sync_links(self.db, self.owner, self.current_user, workflow)
+            if lost:
+                subject = "1 lane actor was" if lost == 1 else f"{lost} lane actors were"
+                self.warnings.add(f"{subject} left out: the record did not arrive here.")
+
+        when_restored(apply)
 
     def _stages(self, diagram: WorkflowDiagram, entry: dict[str, Any]) -> dict[str, uuid.UUID]:
         """Creates a service blueprint's stages and returns `{bundle ref: id}`; another kind of diagram has none."""
@@ -628,6 +703,7 @@ def import_project_data(
     importer.sources(entries)
     importer.calls()
     importer.versions()
+    importer.name_actors()
     importer.report_returned()
     import_artefact_links(
         db, project, data.get(LINKS_KEY) or [],
@@ -712,5 +788,6 @@ def import_org_records(
     importer.sources(entries)
     importer.calls()
     importer.versions()
+    importer.name_actors()
     importer.returned += stated
     importer.report_returned()

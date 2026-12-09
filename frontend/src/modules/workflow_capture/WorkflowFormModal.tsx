@@ -23,7 +23,7 @@ import { WorkflowFields } from "./WorkflowFields";
 
 const BLANK: WorkflowValues = {
   title: "", purpose: "", description: "", default_failure_description: "", default_failure_step_id: null,
-  perspective: "current", derived_from_workflow_id: null, owner: null,
+  perspective: "current", lane_label: "name", derived_from_workflow_id: null, owner: null,
 };
 
 function valuesOf(workflow: WorkflowDetail): WorkflowValues {
@@ -31,7 +31,8 @@ function valuesOf(workflow: WorkflowDetail): WorkflowValues {
     title: workflow.title, purpose: workflow.purpose, description: workflow.description,
     default_failure_description: workflow.default_failure_description,
     default_failure_step_id: workflow.default_failure_step_id,
-    perspective: workflow.perspective, derived_from_workflow_id: workflow.derived_from?.id ?? null,
+    perspective: workflow.perspective, lane_label: workflow.lane_label,
+    derived_from_workflow_id: workflow.derived_from?.id ?? null,
     owner: principalRef(workflow.owner),
   };
 }

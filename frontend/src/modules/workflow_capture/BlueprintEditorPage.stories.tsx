@@ -304,3 +304,20 @@ export const LongText: Story = {
     await expectStressStable(canvasElement);
   },
 };
+
+/** A stored lane's actor is saved as it is chosen, and the grid writes it as the workflow's setting says. */
+export const NamesALanesActor: Story = {
+  args: {
+    client: fakeWorkflowApi({ blueprint: fn(async () => buildBlueprint({ lane_label: "name_and_actor" })) }),
+  },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Lane Frontstage actions" }));
+    const actor = await canvas.findByRole("combobox", { name: "Actor" });
+    await waitFor(() => expect(actor).toBeEnabled());
+    await userEvent.selectOptions(actor, "persona:persona-1");
+    await waitFor(() => expect(args.client?.setLaneActor).toHaveBeenCalled());
+    await expect(await canvas.findByRole("button", { name: "Lane Frontstage actions (Field pilot)" })).toBeInTheDocument();
+    await expect(canvas.getByRole("link", { name: /Field pilot/ })).toBeInTheDocument();
+  },
+};

@@ -22,7 +22,7 @@ Design decisions:
 - A picture that is not among the workflow's attachments is replaced by its alternative text, and a source workflow
   that may not be used is cleared.
 
-Dependencies: `bpmn_write`, `calls`, `records`, `transitions`, `versions`; core `services.markdown_images`, `relationships`, `audit`.
+Dependencies: `actors`, `bpmn_write`, `calls`, `records`, `transitions`, `versions`; core `services.markdown_images`, `relationships`, `audit`.
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.user import User
-from app.modules.workflow_capture import bpmn_write, calls, records, transitions, versions
+from app.modules.workflow_capture import actors, bpmn_write, calls, records, transitions, versions
 from app.modules.workflow_capture._shared import RecordOwner, require_author
 from app.modules.workflow_capture.constants import (
     NAME_MAX,
@@ -46,7 +46,7 @@ from app.modules.workflow_capture.constants import (
     WORKFLOW_ARTEFACT_TYPE,
     WORKFLOW_MANAGE_PERMISSION,
 )
-from app.modules.workflow_capture.enums import VersionEvent, WorkflowStatus
+from app.modules.workflow_capture.enums import LaneLabel, VersionEvent, WorkflowStatus
 from app.modules.workflow_capture.errors import RuleError, StepsInUse, VersionConflict
 from app.modules.workflow_capture.long_text import PICTURES
 from app.modules.workflow_capture.models import (
@@ -157,6 +157,7 @@ def _apply_fields(db: Session, owner: RecordOwner, actor: User, workflow: Workfl
     workflow.purpose = carried_pictures(db, PICTURES, workflow.id, content["purpose"])
     workflow.description = carried_pictures(db, PICTURES, workflow.id, content["description"])
     workflow.perspective = content["perspective"]
+    workflow.lane_label = content.get("lane_label", LaneLabel.NAME.value)
     workflow.default_failure_description = carried_pictures(
         db, PICTURES, workflow.id, content["default_failure_description"],
     )
@@ -240,6 +241,13 @@ def apply_content(
         diagram.name = f"~{diagram.id}"
     db.flush()
 
+    # A record that is gone is not named again.
+    named = actors.existing(db, owner, {
+        (lane["actor_type"], uuid.UUID(lane["actor_id"]))
+        for d in content["diagrams"] for lane in d["lanes"] if lane.get("actor_id")
+    })
+    had_actors = any(lane.actor_id is not None for lane in lanes.values())
+
     wanted = {uuid.UUID(d["id"]) for d in content["diagrams"]}
     kept_diagrams = {s.diagram_id for s in steps.values() if s.id in keep}
     # Calls from this workflow are replaced along with its content; another workflow's must be removed first.
@@ -285,6 +293,10 @@ def apply_content(
             held_lanes.add(lane_id)
             lane_values = {key: lane_entry[key] for key in ("name", "kind", "area", "position")}
             lane_values["diagram_element_id"] = lane_entry["element_id"]
+            ref = (
+                (lane_entry["actor_type"], uuid.UUID(lane_entry["actor_id"])) if lane_entry.get("actor_id") else None
+            )
+            lane_values["actor_type"], lane_values["actor_id"] = ref if ref in named else (None, None)
             lane_values.update(_publish_key(lane_entry))
             lane = lanes.get(lane_id)
             if lane is None:
@@ -382,6 +394,8 @@ def apply_content(
     handler = content["default_failure_step_id"]
     workflow.default_failure_step_id = uuid.UUID(handler) if handler and uuid.UUID(handler) in held_steps else None
     db.flush()
+    if had_actors or named:
+        actors.sync_links(db, owner, actor, workflow)
     return applied
 
 

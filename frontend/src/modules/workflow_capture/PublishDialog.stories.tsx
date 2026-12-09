@@ -7,7 +7,7 @@ import { requiredCaptions } from "../../testing/requiredMarkers";
 import { STRESS_TEXT } from "../../testing/stressFixtures";
 import { PublishDialog } from "./PublishDialog";
 import {
-  buildCall, buildPublishPreview, fakeWorkflowApi, LOCKED_CALL, ORG_ID, PROJECT_ID, WORKFLOW_ID,
+  buildActor, buildCall, buildPublishPreview, fakeWorkflowApi, LOCKED_ACTOR, LOCKED_CALL, ORG_ID, PROJECT_ID, WORKFLOW_ID,
 } from "./workflowFixtures";
 
 /** The preview and choices before a project's workflow is published to the organisation. */
@@ -124,5 +124,28 @@ export const LongText: Story = {
     await expect(await dialog.findByText(/Pictures copied/)).toBeInTheDocument();
     const frame = document.querySelector("[role=dialog]")!;
     await expect(frame.scrollWidth).toBeLessThanOrEqual(frame.clientWidth);
+  },
+};
+
+/** A lane naming a record of the project is listed: the copy keeps its name and has no actor. */
+export const ListsTheActorsLeftOut: Story = {
+  args: {
+    client: fakeWorkflowApi({
+      publishPreview: fn(async () => buildPublishPreview({
+        calls: [],
+        cleared_actors: [
+          { diagram_name: "Outline", lane_name: "Pilot", actor: buildActor() },
+          { diagram_name: "Outline", lane_name: STRESS_TEXT.word, actor: LOCKED_ACTOR },
+        ],
+      })),
+    }),
+  },
+  play: async () => {
+    const dialog = await dialogOf();
+    const list = await dialog.findByRole("list", { name: "Actors left out" });
+    const rows = within(list).getAllByRole("listitem");
+    await expect(rows[0]).toHaveTextContent(/Outline · Pilot: Persona .*PER-001 Field pilot/);
+    await expect(rows[1]).toHaveTextContent("an actor that is not available to you");
+    await expect(list.scrollWidth).toBeLessThanOrEqual(list.clientWidth);
   },
 };

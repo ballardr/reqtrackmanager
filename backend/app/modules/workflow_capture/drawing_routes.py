@@ -13,8 +13,12 @@ Design decisions:
 - A download is audited as an export (`records_exported`) with the record type and format, committed before the file is
   returned, and shows the same content the page shows the caller (the version still served during a revision). A service
   blueprint's file names only the Pain Points the person downloading may view.
+- An SVG writes the lanes as the workflow's lane label setting says, with the actors the person downloading may view,
+  and a person's name only where the personal-data policy allows it (`actors.drawing_labels`). A BPMN file never holds
+  actors.
 
-Dependencies: `record_routes`, `bpmn_save`, `bpmn_svg`, `blueprint_svg`, `blueprint_markers`, `views`; core `services.audit`, `services.downloads`.
+Dependencies: `actors`, `record_routes`, `bpmn_save`, `bpmn_svg`, `blueprint_svg`, `blueprint_markers`, `views`;
+core `services.audit`, `services.downloads`.
 """
 
 from __future__ import annotations
@@ -27,7 +31,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.modules.workflow_capture import blueprint_markers, bpmn_save, records, views
+from app.modules.workflow_capture import actors, blueprint_markers, bpmn_save, records, views
 from app.modules.workflow_capture._shared import require_author
 from app.modules.workflow_capture.blueprint_svg import render_blueprint
 from app.modules.workflow_capture.bpmn_svg import render_drawing
@@ -114,8 +118,8 @@ def add_drawing_routes(router: APIRouter, context: Callable[..., Context]) -> No
     def picture_of(
         db: Session, ctx: Context, workflow_id: uuid.UUID, diagram_id: uuid.UUID, view: views.View | None,
         file_format: str,
-    ) -> tuple[str, str]:
-        """`(diagram name, file content)` of a download.
+    ) -> tuple[str, str, actors.FileLabels | None]:
+        """`(diagram name, file content, lane words)` of a download; a BPMN file holds the lane names only.
 
         Raises:
             HTTPException: 404 for a diagram the content does not hold; 400 for a format its kind does not have.
@@ -127,12 +131,22 @@ def add_drawing_routes(router: APIRouter, context: Callable[..., Context]) -> No
                 raise HTTPException(status.HTTP_400_BAD_REQUEST, "A service blueprint downloads as SVG only.")
             markers = blueprint_markers.markers_of(db, ctx.user, ctx.owner, [step.id for step in found.steps])
             words = blueprint_markers.marker_words(db, ctx.owner, markers)
-            return found.name, render_blueprint(found.model_dump(mode="json"), words)
+            labels = actors.drawing_labels(db, ctx.user, ctx.owner, found)
+            content = found.model_dump(mode="json")
+            for lane, shown in zip(found.lanes, content["lanes"], strict=True):
+                shown["name"] = labels.by_lane[lane.id]
+            return found.name, render_blueprint(content, words), labels
         document = drawing(db, ctx, workflow_id, diagram_id, view).xml
         if file_format != "svg":
-            return found.name, document
+            return found.name, document, None
+        labels = actors.drawing_labels(db, ctx.user, ctx.owner, found)
+        by_element = {
+            lane.diagram_element_id: labels.by_lane[lane.id]
+            for lane in found.lanes
+            if lane.diagram_element_id and labels.by_lane[lane.id] != lane.name
+        }
         try:
-            return found.name, render_drawing(BpmnDocument.from_text(document))
+            return found.name, render_drawing(BpmnDocument.from_text(document), by_element), labels
         except BpmnError as exc:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
 
@@ -143,7 +157,7 @@ def add_drawing_routes(router: APIRouter, context: Callable[..., Context]) -> No
     ):
         """A BPMN diagram as a BPMN 2.0 file or an SVG picture, or a service blueprint as an SVG picture. The download is
         audited as an export."""
-        name, content = picture_of(db, ctx, workflow_id, diagram_id, view, file_format)
+        name, content, labels = picture_of(db, ctx, workflow_id, diagram_id, view, file_format)
         log_event(
             db, action="records_exported", actor_id=ctx.user.id,
             entity_type="project" if ctx.owner.project is not None else "organization",
@@ -151,7 +165,8 @@ def add_drawing_routes(router: APIRouter, context: Callable[..., Context]) -> No
             organization_id=ctx.owner.organization_id, project_id=ctx.owner.project_id,
             detail={
                 "record_type": WORKFLOW_ARTEFACT_TYPE, "format": file_format, "rows": 1, "columns": 0, "filters": [],
-                "omitted_sensitivity": [], "included_sensitivity": [], "diagram_id": str(diagram_id),
+                "omitted_sensitivity": labels.omitted if labels else [],
+                "included_sensitivity": labels.included if labels else [], "diagram_id": str(diagram_id),
             },
         )
         db.commit()

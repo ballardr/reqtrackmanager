@@ -16,6 +16,14 @@ WORKFLOW_CAPTURE_MODULE_KEY = "workflow_capture"
 WORKFLOW_ARTEFACT_TYPE = "workflow"
 STEP_ARTEFACT_TYPE = "workflow_step"
 
+#: The record types a lane may name as its actor. They belong to other modules, which are soft dependencies: a type is
+#: offered only while its module is enabled.
+ACTOR_TYPES = ("persona", "stakeholder", "stakeholder_group", "architecture_element")
+#: The actor types whose name is personal data (`services.record_policy`).
+PERSONAL_ACTOR_TYPES = frozenset({"stakeholder"})
+#: The link type kept between a workflow and each record its lanes name.
+ACTOR_LINK_NAME = "Involves"
+
 WORKFLOW_CODE_PREFIX = "WFL"
 STEP_CODE_PREFIX = "STP"
 

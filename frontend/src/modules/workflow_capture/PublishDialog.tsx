@@ -22,6 +22,7 @@ import { LabeledSelect } from "../../components/LabeledSelect";
 import { Modal } from "../../components/Modal";
 import { Spinner } from "../../components/Spinner";
 import { toErrorMessage } from "../../context/ToastContext";
+import { ACTOR_UNAVAILABLE_TEXT } from "./actorChoice";
 import type { WorkflowApi } from "./api";
 import { CALL_UNAVAILABLE_TEXT } from "./callChoice";
 import { WORKFLOW_HELP } from "./help";
@@ -61,6 +62,26 @@ function CallChoice({
         onChange={(chosen) => onChange(chosen as PublishCallChoice | "")}
         options={(["organization", "task"] as const).map((choice) => ({ value: choice, label: PUBLISH_CALL_CHOICE_LABEL[choice] }))}
       />
+    </div>
+  );
+}
+
+/** The lanes whose actor belongs to the project, which the organisation copy cannot name. */
+function ClearedActors({ items }: { items: PublishPreview["cleared_actors"] }) {
+  const codeOf = useOwnedCodes(items.map((item) => ({ unique_code: item.actor.code, organization_id: item.actor.organization_id })));
+  const named = ({ actor }: PublishPreview["cleared_actors"][number]) => (actor.locked
+    ? ACTOR_UNAVAILABLE_TEXT.toLowerCase()
+    : `${actor.type_label} ${codeOf({ unique_code: actor.code, organization_id: actor.organization_id })} ${actor.name}`);
+  return (
+    <div className="stack" style={{ gap: "var(--space-1)" }}>
+      <p style={{ margin: 0 }}>
+        These lanes name a record that belongs to this project. The copy keeps the lane name and has no actor.
+      </p>
+      <ul style={{ margin: 0, overflowWrap: "anywhere" }} aria-label="Actors left out">
+        {items.map((item, index) => (
+          <li key={index}>{`${item.diagram_name} · ${item.lane_name}: ${named(item)}`}</li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -185,6 +206,7 @@ export function PublishDialog({
             {preview.pictures.length > 0 && (
               <p style={{ margin: 0, overflowWrap: "anywhere" }}>{`Pictures copied: ${preview.pictures.join(", ")}.`}</p>
             )}
+            {preview.cleared_actors.length > 0 && <ClearedActors items={preview.cleared_actors} />}
             {preview.calls.map((item) => (
               <CallChoice
                 key={item.step_id} item={item} value={chosenCalls[item.step_id] ?? ""}

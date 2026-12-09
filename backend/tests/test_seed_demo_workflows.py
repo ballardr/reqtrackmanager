@@ -40,6 +40,22 @@ def seeded(client, admin_token, monkeypatch):
         headers=headers,
     )
     assert pain_point.status_code == 201, pain_point.text
+    # The records the lanes name: the demonstration creates them before its workflows.
+    for module in ("stakeholders", "architecture"):
+        seed_demo_data.enable_module(headers, org["id"], module)
+
+    def post(url: str, body: dict) -> dict:
+        response = client.post(url, json=body, headers=headers)
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    own = f"/api/v1/projects/{project['id']}/modules"
+    post(f"/api/v1/orgs/{org['id']}/modules/stakeholders/personas", {"name": "Safety manager"})
+    post(f"{own}/stakeholders/personas", {"name": "Drone operator"})
+    post(f"{own}/stakeholders/stakeholder-groups", {"name": "Analysts"})
+    element_types = client.get(f"{own}/architecture/element-types", headers=headers)
+    assert element_types.status_code == 200, element_types.text
+    post(f"{own}/architecture/elements", {"name": "Picture store", "element_type_id": element_types.json()[0]["id"]})
     counts = seed_demo_data.seed_workflows(headers, org["id"], project["id"], pain_point.json()["id"], requirement["id"])
     base = f"/api/v1/projects/{project['id']}/modules/workflow_capture"
     return {"client": client, "headers": headers, "base": base, "counts": counts}
@@ -112,6 +128,22 @@ def test_the_current_workflow_has_a_service_blueprint_with_marked_steps(seeded):
     }
     marked = {steps[m["step_id"]]["name"]: (len(m["pain_points"]), m["tags"]) for m in shown["markers"]}
     assert marked == {"Wait for the report": (1, []), "Read the report": (0, ["Moment of truth"])}
+
+
+def test_the_lanes_name_their_actors(seeded):
+    workflows = {w["title"]: w for w in _get(seeded, f"{seeded['base']}/workflows")}
+    current = _get(seeded, f"{seeded['base']}/workflows/{workflows['Inspect a wind turbine']['id']}")
+
+    assert current["lane_label"] == "name_and_actor"
+    named = {
+        (diagram["name"], lane["name"]): lane["actor"]["type"]
+        for diagram in current["diagrams"] for lane in diagram["lanes"] if lane["actor"]
+    }
+    assert named == {
+        ("Outline", "Pilot"): "persona", ("Outline", "Analyst"): "stakeholder_group",
+        ("The owner's view", "Customer actions"): "persona",
+        ("The owner's view", "Support processes"): "architecture_element",
+    }
 
 
 def test_the_project_guards_changes_made_during_a_review(seeded):

@@ -9,6 +9,7 @@
  * Responsibilities:
  * - Add, edit, reorder and delete steps, lanes, stages and connections, and rename, reorder or delete the diagram.
  * - Show what each step calls and which steps elsewhere call the diagram.
+ * - Show each lane's actor; the lane's dialog chooses it.
  * - Open a step beside the page (`StepPanel`); mark the step an address names.
  * - Lead to the drawing of a BPMN diagram or the grid of a service blueprint, offer its files, and mark a step that is
  *   not on it.
@@ -51,6 +52,7 @@ import { exportItems, type ExportFormat } from "./bpmnExport";
 import { CallLink, UsedBySection } from "./CallParts";
 import { ConvertDiagramModal } from "./DiagramInterchange";
 import { useWorkflowCode } from "./useWorkflowCode";
+import { ActorLink } from "./ActorParts";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import { WORKFLOW_HELP } from "./help";
 import { DiagramFormModal, FlowFormModal, LaneFormModal, StageFormModal } from "./OutlineForms";
@@ -387,11 +389,14 @@ export function WorkflowOutline({
       const { lane } = shownDialog;
       return (
         <LaneFormModal
-          initial={lane} blueprint={blueprint} error={error} onCancel={cancel}
-          onSave={(values: LaneValues) => void save(
-            () => (lane
-              ? client.updateLane(scope, workflowId, diagram.id, lane.id, values)
-              : client.addLane(scope, workflowId, diagram.id, values)),
+          initial={lane} blueprint={blueprint} actors={{ client, scope, workflowId }} error={error} onCancel={cancel}
+          onSave={(values: LaneValues, actor) => void save(
+            async () => {
+              const stored = lane
+                ? await client.updateLane(scope, workflowId, diagram.id, lane.id, values)
+                : await client.addLane(scope, workflowId, diagram.id, values);
+              if (actor !== undefined) await client.setLaneActor(scope, workflowId, diagram.id, stored.id, actor);
+            },
             lane ? "Lane saved." : "Lane added.",
           )}
         />
@@ -476,6 +481,7 @@ export function WorkflowOutline({
                     : undefined}
                 >
                   <CellText lines={2}>{`${lane.name} · ${lane.area ? BLUEPRINT_AREA_LABEL[lane.area] : LANE_KIND_LABEL[lane.kind]}`}</CellText>
+                  {lane.actor && <ActorLink actor={lane.actor} scope={pageScope} />}
                 </ItemRow>
               ))}
             </ul>

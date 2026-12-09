@@ -5,6 +5,10 @@
  * every value, one per line.
  */
 export const WORKFLOW_HELP = {
+  laneLabel:
+    "What drawings and their downloads write on a pool or lane that has an actor.\nLane name: the name typed for the lane.\nLane name and actor: the name, then the actor in brackets.\nActor: the actor in place of the name.\nA lane with no actor always shows its name.",
+  laneActor:
+    "The Persona, Stakeholder, Stakeholder Group or architecture element the lane stands for. The workflow is linked to that record, and the link appears in the Links panel of both. A downloaded picture names a Stakeholder only where the organisation's policy and your permissions allow personal data, and otherwise shows the record's code.",
   perspective:
     "Current: how the work is done today.\nProposed: how it is suggested the work should be done.",
   status:

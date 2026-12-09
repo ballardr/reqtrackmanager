@@ -11,7 +11,7 @@ import type { WorkflowApi, WorkflowScope } from "./api";
 import cases from "./bpmnCases.json";
 import {
   BLUEPRINT_AREA_LABEL, STEP_TYPE_LABEL, type Blueprint, type BlueprintArea, type BlueprintSave, type CallRef,
-  type CallTarget, type Diagram, type Drawing, type FlowKind, type PublishPreview, type UsedBy, type Step, type StepType, type Workflow, type WorkflowDetail, type WorkflowVersion, type WorkflowVersionDetail,
+  type CallTarget, type Diagram, type LaneActor, type Drawing, type FlowKind, type PublishPreview, type UsedBy, type Step, type StepType, type Workflow, type WorkflowDetail, type WorkflowVersion, type WorkflowVersionDetail,
 } from "./types";
 
 export const PROJECT_ID = "project-1";
@@ -23,12 +23,30 @@ export function buildWorkflow(overrides: Partial<Workflow> = {}): Workflow {
     id: WORKFLOW_ID, project_id: PROJECT_ID, organization_id: null, unique_code: "WFL-001", title: "Inspect a wind turbine",
     purpose: "Record the condition of the blades.", description: "The **pilot** flies a fixed pattern.",
     default_failure_description: "", default_failure_step_id: null,
-    perspective: "current", derived_from: null, status: "draft", has_pending_revision: false,
+    perspective: "current", lane_label: "name", derived_from: null, status: "draft", has_pending_revision: false,
     owner: { type: "org_group", id: "group-1", label: "Field team", member_count: 3, exists: true },
     diagram_count: 1, step_count: 2, row_version: 1, created_at: "2026-11-01T09:00:00Z", updated_at: "2026-11-02T09:00:00Z",
     ...overrides,
   };
 }
+
+/** A Persona of the project named as a lane's actor. */
+export function buildActor(overrides: Partial<LaneActor> = {}): LaneActor {
+  return {
+    locked: false, type: "persona", id: "persona-1", type_label: "Persona", code: "PER-001", name: "Field pilot",
+    organization_id: null, ...overrides,
+  };
+}
+
+/** An actor the viewer cannot open. */
+export const LOCKED_ACTOR: LaneActor = {
+  locked: true, type: null, id: null, type_label: "", code: "", name: "", organization_id: null,
+};
+
+export const ACTOR_OPTIONS: LaneActor[] = [
+  buildActor(),
+  buildActor({ type: "stakeholder_group", id: "group-1", type_label: "Stakeholder group", code: "SGP-001", name: "Operations" }),
+];
 
 /** A call to another workflow of the same project. */
 export function buildCall(overrides: Partial<CallRef> = {}): CallRef {
@@ -66,6 +84,7 @@ export function buildPublishPreview(overrides: Partial<PublishPreview> = {}): Pu
   return {
     row_version: 1, source: "draft", sources: ["draft"], diagrams: 1, lanes: 1, stages: 0, steps: 2, flows: 1,
     pictures: ["site-plan.png"],
+    cleared_actors: [],
     calls: [{
       step_id: "step-2", step_code: "STP-002", step_name: "Fly the pattern", diagram_name: "Outline", call: buildCall(),
       organization_copy: {
@@ -91,8 +110,9 @@ export function buildStep(overrides: Partial<Step> = {}): Step {
 
 export function buildDiagram(overrides: Partial<Diagram> = {}): Diagram {
   return {
+    lane_label: "name",
     id: "diagram-1", workflow_id: WORKFLOW_ID, name: "Outline", kind: "written", position: 0, is_primary: true, row_version: 3,
-    lanes: [{ id: "lane-1", name: "Pilot", kind: "lane", position: 0, diagram_element_id: null, area: null }],
+    lanes: [{ id: "lane-1", name: "Pilot", kind: "lane", position: 0, diagram_element_id: null, area: null, actor: null }],
     stages: [],
     steps: [
       buildStep(),
@@ -133,7 +153,7 @@ export function buildDrawing(overrides: Partial<Diagram> = {}): Drawing {
 export function buildBlueprint(overrides: Partial<Diagram> = {}): Blueprint {
   const areas = Object.entries(BLUEPRINT_AREA_LABEL) as [BlueprintArea, string][];
   const lanes = areas.map(([area, name], position) => ({
-    id: `lane-${area}`, name, kind: "lane" as const, position, diagram_element_id: null, area,
+    id: `lane-${area}`, name, kind: "lane" as const, position, diagram_element_id: null, area, actor: null,
   }));
   const stages = ["Arrive", "Order", "Pay"].map((name, position) => ({ id: `stage-${position + 1}`, name, position }));
   const step = (number: number, name: string, area: BlueprintArea | null, stage: number | null) => buildStep({
@@ -174,7 +194,7 @@ export function savedBlueprint(values: BlueprintSave, rowVersion: number): Bluep
   };
   const base = buildBlueprint();
   const lanes = values.lanes.map((lane, position) => ({
-    id: real(lane.ref), name: lane.name, area: lane.area, kind: "lane" as const, position, diagram_element_id: null,
+    id: real(lane.ref), name: lane.name, area: lane.area, kind: "lane" as const, position, diagram_element_id: null, actor: null,
   }));
   const stages = values.stages.map((stage, position) => ({ id: real(stage.ref), name: stage.name, position }));
   const steps = values.steps.map((step, position) => buildStep({
@@ -263,8 +283,13 @@ export function fakeWorkflowApi(overrides: Partial<WorkflowApi> = {}): WorkflowA
     addStage: fn(async () => ({ id: "stage-9", name: "Leave", position: 3 })),
     updateStage: fn(async () => ({ id: "stage-1", name: "Arrive", position: 0 })),
     removeStage: fn(async () => undefined),
-    addLane: fn(async () => ({ id: "lane-2", name: "Reviewer", kind: "lane" as const, position: 1, diagram_element_id: null, area: null })),
-    updateLane: fn(async () => ({ id: "lane-1", name: "Pilot", kind: "lane" as const, position: 0, diagram_element_id: null, area: null })),
+    actorOptions: fn(async () => ({ records: ACTOR_OPTIONS })),
+    setLaneActor: fn(async (_scope, _workflow, _diagram, laneId, actor) => ({
+      id: laneId, name: "Pilot", kind: "lane" as const, position: 0, diagram_element_id: null, area: null,
+      actor: ACTOR_OPTIONS.find((o) => o.id === actor?.id) ?? null,
+    })),
+    addLane: fn(async () => ({ id: "lane-2", name: "Reviewer", kind: "lane" as const, position: 1, diagram_element_id: null, area: null, actor: null })),
+    updateLane: fn(async () => ({ id: "lane-1", name: "Pilot", kind: "lane" as const, position: 0, diagram_element_id: null, area: null, actor: null })),
     removeLane: fn(async () => undefined),
     addStep: fn(async () => buildStep({ id: "step-3", unique_code: "STP-003" })),
     updateStep: fn(async () => buildStep()),

@@ -1645,6 +1645,12 @@ a.figure-projects-link:hover {
   color: var(--color-text-muted);
 }
 
+/* Words a module takes from what people typed, so they break wherever the row requires. */
+.artefact-links__detail {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .artefact-links__list {
   list-style: none;
   margin: 0;

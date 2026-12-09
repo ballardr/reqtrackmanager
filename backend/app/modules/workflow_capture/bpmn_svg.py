@@ -20,6 +20,7 @@ Dependencies: `bpmn_xml`, `bpmn_shapes`. The screen drawing is `frontend/src/mod
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from xml.sax.saxutils import escape
 
 from app.modules.workflow_capture import bpmn_shapes as shapes
@@ -176,8 +177,11 @@ def _error_boundary(canvas: _Canvas, name: str, box: Box) -> None:
     canvas.parts.append(_lines(lines, left + block.width / 2, top, "middle"))
 
 
-def render_drawing(document: BpmnDocument) -> str:
+def render_drawing(document: BpmnDocument, container_labels: Mapping[str, str] | None = None) -> str:
     """The document as SVG text.
+
+    Args:
+        container_labels: Words to write on a pool or lane in place of its name, by element id.
 
     Raises:
         BpmnError: A name or label is too long, or there are too many elements.
@@ -186,7 +190,7 @@ def render_drawing(document: BpmnDocument) -> str:
     for container in document.containers():
         area = document.bounds(container.id)
         if area is not None:
-            name = container.name
+            name = (container_labels or {}).get(container.id, container.name)
             _container(canvas, container.kind, name, area, document.is_horizontal(container.id))
 
     boxes: dict[str, Box] = {c.id: b for c in document.containers() if (b := document.bounds(c.id)) is not None}

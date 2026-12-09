@@ -7,7 +7,7 @@ import { expectStressStable, STRESS_TEXT } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
 import { WorkflowOutline } from "./WorkflowOutline";
 import {
-  buildBlueprint, buildCall, buildDiagram, buildStep, fakeWorkflowApi, LOCKED_CALL, USED_BY, WORKFLOW_ID,
+  buildActor, buildBlueprint, buildCall, buildDiagram, buildStep, fakeWorkflowApi, LOCKED_CALL, USED_BY, WORKFLOW_ID,
 } from "./workflowFixtures";
 
 const SCOPE = { kind: "org" as const, organizationId: "org-1" };
@@ -45,6 +45,31 @@ export const StepsLanesAndConnections: Story = {
       "Plan the flight → Fly the pattern · Plan agreed",
     );
     await expect(canvas.getByText("Written")).toBeInTheDocument();
+  },
+};
+
+/** A lane shows its actor, and its dialog changes the choice. An organisation record has no page to link to. */
+export const LaneActors: Story = {
+  args: {
+    diagram: buildDiagram({
+      lanes: [{ id: "lane-1", name: "Pilot", kind: "lane", position: 0, diagram_element_id: null, area: null, actor: buildActor() }],
+    }),
+    editing: editing(),
+  },
+  play: async ({ args, canvasElement }) => {
+    const lanes = within(canvasElement).getByRole("list", { name: "Lanes of Outline" });
+    await expect(within(lanes).getByText(/Persona: .*PER-001 Field pilot/)).toBeInTheDocument();
+    await expect(within(lanes).queryByRole("link")).not.toBeInTheDocument();
+    await choose(canvasElement, "Actions for lane Pilot", "Edit lane");
+    const form = within(await within(document.body).findByRole("dialog", { name: "Edit lane" }));
+    const actor = form.getByRole("combobox", { name: "Actor" });
+    await waitFor(() => expect(actor).toBeEnabled());
+    await expect(actor).toHaveValue("persona:persona-1");
+    await userEvent.selectOptions(actor, "");
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(args.editing?.client.setLaneActor).toHaveBeenCalledWith(
+      SCOPE, WORKFLOW_ID, "diagram-1", "lane-1", null,
+    ));
   },
 };
 
@@ -143,7 +168,7 @@ export const LongText: Story = {
           editing={editing()}
           diagram={buildDiagram({
             id: long ? "diagram-long" : "diagram-short", name: long ? "Long text outline" : "Outline",
-            lanes: [{ id: "lane-1", name: long ? STRESS_TEXT.word : "Pilot", kind: "lane", position: 0, diagram_element_id: null, area: null }],
+            lanes: [{ id: "lane-1", name: long ? STRESS_TEXT.word : "Pilot", kind: "lane", position: 0, diagram_element_id: null, area: null, actor: buildActor({ name: long ? STRESS_TEXT.word : "Field pilot" }) }],
             steps: [1, 2].map((n) => buildStep({
               id: `step-${n}`, unique_code: `STP-00${n}`, position: n - 1,
               name: long ? STRESS_TEXT.name : "Plan", lane_name: long ? STRESS_TEXT.word : "Pilot",

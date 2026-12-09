@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.file import FileAsset
 from app.models.user import User
-from app.modules.workflow_capture import approval, calls, publish, records, restore, transitions, views
+from app.modules.workflow_capture import actors, approval, calls, publish, records, restore, transitions, views
 from app.modules.workflow_capture._shared import (
     RecordOwner,
     may_author,
@@ -50,7 +50,7 @@ from app.modules.workflow_capture.constants import (
 )
 from app.modules.workflow_capture.enums import Perspective, PublishSource, StepType, WorkflowStatus
 from app.modules.workflow_capture.errors import DiagramCalled, RuleError, StepsInUse, WorkflowInvalid
-from app.modules.workflow_capture.models import Workflow, WorkflowStep
+from app.modules.workflow_capture.models import Workflow, WorkflowLane, WorkflowStep
 from app.modules.workflow_capture.schemas import (
     CallTarget,
     CapabilitiesOut,
@@ -62,6 +62,8 @@ from app.modules.workflow_capture.schemas import (
     FlowCreate,
     FlowOut,
     FlowUpdate,
+    LaneActorOptionsOut,
+    LaneActorUpdate,
     LaneCreate,
     LaneOut,
     LaneUpdate,
@@ -218,7 +220,12 @@ def add_record_routes(router: APIRouter, context: Callable[..., Context]) -> Non
     def diagram_out(db: Session, ctx: Context, workflow_id: uuid.UUID, diagram_id: uuid.UUID) -> DiagramOut:
         workflow = as_http(lambda: records.get_workflow(db, ctx.owner, workflow_id))
         found = next(d for d in records.diagram_outs(db, workflow) if d.id == diagram_id)
-        return views.with_calls(db, ctx.user, ctx.owner, [found])[0]
+        return views.for_reader(db, ctx.user, ctx.owner, [found])[0]
+
+    def lane_response(db: Session, ctx: Context, lane: WorkflowLane) -> LaneOut:
+        found = records.lane_out(lane)
+        actors.fill_lanes(db, ctx.user, ctx.owner, [found])
+        return found
 
     def step_out(db: Session, ctx: Context, step: WorkflowStep) -> StepOut:
         return views.fill_calls(db, ctx.user, ctx.owner, records.step_outs(db, [step]))[0]
@@ -400,7 +407,7 @@ def add_record_routes(router: APIRouter, context: Callable[..., Context]) -> Non
         workflow_author(db, ctx)
         lane = as_http(lambda: records.add_lane(db, ctx.owner, ctx.user, workflow_id, diagram_id, payload))
         db.commit()
-        return records.lane_out(lane)
+        return lane_response(db, ctx, lane)
 
     @router.put(f"{lanes}/{{lane_id}}", response_model=LaneOut)
     def update_lane(
@@ -411,7 +418,28 @@ def add_record_routes(router: APIRouter, context: Callable[..., Context]) -> Non
         workflow_author(db, ctx)
         lane = as_http(lambda: records.update_lane(db, ctx.owner, ctx.user, workflow_id, diagram_id, lane_id, payload))
         db.commit()
-        return records.lane_out(lane)
+        return lane_response(db, ctx, lane)
+
+    @router.put(f"{lanes}/{{lane_id}}/actor", response_model=LaneOut)
+    def set_lane_actor(
+        workflow_id: uuid.UUID, diagram_id: uuid.UUID, lane_id: uuid.UUID, payload: LaneActorUpdate,
+        ctx: Context = Depends(context), db: Session = Depends(get_db),
+    ):
+        """Names the Persona, Stakeholder, Stakeholder Group or architecture element a lane stands for, or clears it.
+        The workflow is linked to every record its lanes name."""
+        workflow_author(db, ctx)
+        lane = as_http(
+            lambda: records.set_lane_actor(db, ctx.owner, ctx.user, workflow_id, diagram_id, lane_id, payload),
+        )
+        db.commit()
+        return lane_response(db, ctx, lane)
+
+    @router.get("/workflows/{workflow_id}/actor-options", response_model=LaneActorOptionsOut)
+    def get_actor_options(workflow_id: uuid.UUID, ctx: Context = Depends(context), db: Session = Depends(get_db)):
+        """The records a lane of this workflow may name."""
+        workflow_author(db, ctx)
+        as_http(lambda: records.get_workflow(db, ctx.owner, workflow_id))
+        return LaneActorOptionsOut(records=actors.options(db, ctx.user, ctx.owner))
 
     @router.delete(f"{lanes}/{{lane_id}}", status_code=status.HTTP_204_NO_CONTENT)
     def delete_lane(

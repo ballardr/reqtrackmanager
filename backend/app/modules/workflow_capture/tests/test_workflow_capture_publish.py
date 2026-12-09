@@ -158,6 +158,7 @@ def test_a_publish_copies_the_content_and_leaves_the_rest_in_the_project(client,
     assert recorded_detail is not None
     assert set(recorded_detail) == {
         "source_workflow_id", "source_version_no", "version_no", "steps", "calls_replaced", "calls_dropped", "pictures",
+        "actors_cleared",
     }
     assert (recorded_detail["steps"], recorded_detail["pictures"]) == (2, 1)
 

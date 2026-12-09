@@ -20,7 +20,7 @@
  *
  * External dependencies: `BlueprintGrid`, `BlueprintSelectionPanel`, `useBlueprintEditor`, `DiagramSaving`, `StepPanel`.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 
 import type { ActionMenuItem } from "../../components/ActionMenu";
@@ -41,12 +41,14 @@ import {
   addLane, addStage, addStep, MAX_LANES, MAX_STAGES, MAX_STEPS, moveStep, onGrid, placeStep, removeStep, type Added,
   type BlueprintModel,
 } from "./blueprintModel";
+import { LaneActorField } from "./ActorParts";
 import { BlueprintSelectionPanel } from "./BlueprintSelectionPanel";
 import { StepCallField } from "./CallParts";
 import { exportItems, useDiagramDownload, type ExportFormat } from "./bpmnExport";
 import { revisionViewOf, workflowPathOf } from "./diagramEditor";
 import { DiagramSaveControls, DiagramSaveNotices } from "./DiagramSaving";
 import { WORKFLOW_HELP } from "./help";
+import { shownLaneLabel } from "./laneLabels";
 import { StepPanel } from "./StepPanel";
 import { DIAGRAM_KIND_LABEL, type Step } from "./types";
 import { useBlueprintEditor } from "./useBlueprintEditor";
@@ -109,6 +111,14 @@ export function BlueprintEditorPage({
     ])),
     [editor.markers, recordCode],
   );
+
+  const { resolve } = editor;
+  const laneLabelMode = diagram?.lane_label ?? "name";
+  const storedLanes = diagram?.lanes;
+  const laneLabelOf = useCallback((lane: { id: string; name: string }) => shownLaneLabel(laneLabelMode, {
+    // The name as typed here, ahead of the next save, with the actor as stored.
+    name: lane.name, actor: storedLanes?.find((l) => l.id === resolve(lane.id))?.actor ?? null,
+  }), [laneLabelMode, storedLanes, resolve]);
 
   if (editor.loadError) return <p className="text-muted">{editor.loadError}</p>;
   if (!diagram || !workflow || !model) return <Spinner />;
@@ -177,6 +187,20 @@ export function BlueprintEditorPage({
     );
   }
 
+  function actorOf(laneId: string) {
+    const lane = diagram?.lanes.find((l) => l.id === laneId);
+    if (!lane || !workflow || !diagram) {
+      return editable ? <p className="text-muted" style={{ margin: 0 }}>Save the diagram to choose an actor.</p> : null;
+    }
+    if (!editable && !lane.actor) return null;
+    return (
+      <LaneActorField
+        key={lane.id} client={client} scope={scope} workflowId={workflow.id} diagramId={diagram.id} lane={lane}
+        editable={editable} pending={dirty} onSaved={editor.replaceLane}
+      />
+    );
+  }
+
   return (
     <div className="stack">
       <BackLink to={workflowPathOf(scope, workflow.id)} label={code(workflow.unique_code)} />
@@ -209,7 +233,7 @@ export function BlueprintEditorPage({
         <div style={{ flex: "1 1 32rem", minWidth: 0 }}>
           <BlueprintGrid
             model={model} markers={markers} codes={codes} selection={selection} editable={editable}
-            label={`Service blueprint ${diagram.name}`} keyOf={editor.keyOf}
+            label={`Service blueprint ${diagram.name}`} keyOf={editor.keyOf} laneLabelOf={laneLabelOf}
             onSelect={setSelection}
             onMove={(stepId, direction) => editor.edit((m) => moveStep(m, stepId, direction))}
             onPlace={(stepId, laneId, stageId) => editor.edit((m) => placeStep(m, stepId, laneId, stageId))}
@@ -223,6 +247,7 @@ export function BlueprintEditorPage({
             onSelect={setSelection} onEdit={editor.edit} onRemoveStep={remove}
             onOpenStep={dirty ? undefined : (stepId) => setOpenStep(stored(stepId) ?? null)}
             renderCall={callOf}
+            renderActor={actorOf}
           />
           {unplaced.length > 0 && (
             <DetailCard heading="Not on the grid" context={`of ${diagram.name}`} help={WORKFLOW_HELP.blueprintUnplaced}>

@@ -80,6 +80,7 @@ class LinkGraphEdge(BaseModel):
     nesting_permitted: bool = True
     dedicated: bool = False
     note: str | None = None  # why the link exists when it was not authored directly (a carried-over link)
+    detail: str | None = None  # what the module that keeps a dedicated link says about it
 
 
 class LinkGraphOut(BaseModel):

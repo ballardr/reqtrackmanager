@@ -28,7 +28,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, undefer
 
-from app.modules.workflow_capture.enums import DiagramKind, VersionEvent
+from app.modules.workflow_capture.enums import DiagramKind, LaneLabel, VersionEvent
 from app.modules.workflow_capture.models import (
     Workflow,
     WorkflowDiagram,
@@ -71,6 +71,7 @@ def content_of(db: Session, workflow: Workflow) -> dict[str, Any]:
         "purpose": workflow.purpose,
         "description": workflow.description,
         "perspective": workflow.perspective,
+        "lane_label": workflow.lane_label,
         "default_failure_description": workflow.default_failure_description,
         "default_failure_step_id": str(workflow.default_failure_step_id) if workflow.default_failure_step_id else None,
         "derived_from_workflow_id": str(workflow.derived_from_workflow_id) if workflow.derived_from_workflow_id else None,
@@ -82,7 +83,8 @@ def content_of(db: Session, workflow: Workflow) -> dict[str, Any]:
                     {
                         "id": str(lane.id), "name": lane.name, "kind": lane.kind, "area": lane.area,
                         "position": lane.position, "element_id": lane.diagram_element_id,
-                        "publish_key": str(lane.publish_key),
+                        "publish_key": str(lane.publish_key), "actor_type": lane.actor_type,
+                        "actor_id": str(lane.actor_id) if lane.actor_id else None,
                     }
                     for lane in lanes if lane.diagram_id == d.id
                 ],
@@ -186,11 +188,12 @@ def shape(workflow: Workflow, version: WorkflowVersion) -> list[DiagramOut]:
         diagram_id = uuid.UUID(d["id"])
         diagrams.append(DiagramOut(
             id=diagram_id, workflow_id=workflow.id, name=d["name"], kind=d["kind"], position=d["position"],
-            is_primary=d["is_primary"], row_version=0,
+            is_primary=d["is_primary"], row_version=0, lane_label=content.get("lane_label", LaneLabel.NAME.value),
             lanes=[
                 LaneOut(
                     id=uuid.UUID(lane["id"]), name=lane["name"], kind=lane["kind"], area=lane["area"],
                     position=lane["position"], diagram_element_id=lane["element_id"],
+                    actor_ref=(lane["actor_type"], uuid.UUID(lane["actor_id"])) if lane.get("actor_id") else None,
                 )
                 for lane in d["lanes"]
             ],

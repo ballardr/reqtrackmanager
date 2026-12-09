@@ -11,6 +11,8 @@ Responsibilities:
 
 Design decisions:
 - Which version was being served does not travel: an import serves none.
+- A lane's actor is written as the bundle's reference to the record and set after every module has run
+  (`set_version_actors`).
 - A version names diagrams, lanes, stages and steps by the same refs the live entries use, so an imported version refers to the
   imported records. One that no longer exists keeps a ref of its own and gets a new id on import; a deleted step has no
   code there, so restoring it numbers it afresh.
@@ -25,6 +27,7 @@ Dependencies: this module's models, `bpmn_write`, `bpmn_xml` and `records`; core
 
 from __future__ import annotations
 
+import copy
 import enum
 import uuid
 from collections.abc import Callable, Collection, Mapping, Sequence
@@ -38,12 +41,13 @@ from sqlalchemy.orm import Session
 from app.models.user import User
 from app.modules.workflow_capture.bpmn_write import CarriedFlow, CarriedLane, CarriedStep, carried_drawing
 from app.modules.workflow_capture.bpmn_xml import MAX_ID, TAG_BY_TYPE, link_problem
-from app.modules.workflow_capture.constants import COMMENT_MAX, NAME_MAX, TEXT_MAX
+from app.modules.workflow_capture.constants import ACTOR_TYPES, COMMENT_MAX, NAME_MAX, TEXT_MAX
 from app.modules.workflow_capture.enums import (
     BlueprintArea,
     DiagramKind,
     FlowKind,
     LaneKind,
+    LaneLabel,
     Perspective,
     StepType,
     VersionEvent,
@@ -122,6 +126,7 @@ def export_calls(db: Session, target_ids: Collection[uuid.UUID], own: Collection
 def export_versions(
     db: Session, workflows: Sequence[Workflow], *, refs: Mapping[uuid.UUID, str], step_refs: Mapping[uuid.UUID, str],
     lane_refs: Mapping[uuid.UUID, str], stage_refs: Mapping[uuid.UUID, str], diagram_ids: Collection[uuid.UUID],
+    actor_entries: Mapping[tuple[str | None, str], dict[str, Any]],
 ) -> dict[uuid.UUID, dict[str, Any]]:
     """`{workflow id: {"versions": [...]}}` in a fixed number of statements."""
     ids = [w.id for w in workflows]
@@ -158,6 +163,7 @@ def export_versions(
                         "ref": own_lanes[lane["id"]], "name": lane["name"], "kind": lane["kind"], "area": lane["area"],
                         "position": lane["position"], "element_id": lane["element_id"],
                         "publish_key": lane.get("publish_key"),
+                        "actor": actor_entries.get((lane.get("actor_type"), str(lane.get("actor_id")))),
                     }
                     for lane in d["lanes"]
                 ],
@@ -191,7 +197,7 @@ def export_versions(
             })
         return {
             "title": stored["title"], "purpose": stored["purpose"], "description": stored["description"],
-            "perspective": stored["perspective"],
+            "perspective": stored["perspective"], "lane_label": stored.get("lane_label"),
             "default_failure_description": stored["default_failure_description"],
             "default_failure_step": (
                 step_ref_of.get(stored["default_failure_step_id"]) if stored["default_failure_step_id"] else None
@@ -227,6 +233,8 @@ class ImportedRecords:
     lanes: dict[str, uuid.UUID] = field(default_factory=dict)
     stages: dict[str, uuid.UUID] = field(default_factory=dict)
     steps: dict[str, tuple[uuid.UUID, str]] = field(default_factory=dict)
+    #: `(new version, the lane id in its content, the actor reference of the bundle)`.
+    version_actors: list[tuple[WorkflowVersion, str, dict[str, Any]]] = field(default_factory=list)
 
 
 def _time(value: Any) -> datetime:
@@ -262,7 +270,8 @@ def import_versions(
         found = users.resolve(email, required=False, context=f"{context} {role}")
         return str(found or current_user.id)
 
-    def content(stored: dict[str, Any]) -> dict[str, Any]:
+    def content(stored: dict[str, Any], named: list[tuple[str, dict[str, Any]]]) -> dict[str, Any]:
+        """The copy in this import's terms; `named` receives the lanes whose actor is still to be set."""
         diagrams = []
         names: set[str] = set()
         primary_taken = False
@@ -335,9 +344,14 @@ def import_versions(
                     if blueprint else None,
                     "position": bundle_position(lane.get("position")), "element_id": None,
                     "publish_key": str(bundle_publish_key(lane).get("publish_key", lanes[str(lane.get("ref"))])),
+                    "actor_type": None, "actor_id": None,
                 }
                 for lane in own_lanes
             ]
+            for lane, kept in zip(own_lanes, kept_lanes, strict=True):
+                actor = lane.get("actor")
+                if isinstance(actor, dict) and actor.get("type") in ACTOR_TYPES:
+                    named.append((str(kept["id"]), actor))
             if drawn:
                 carried = carried_drawing(bundle_document(d), carried_steps, carried_flows, [
                     CarriedLane(bundle_element_id(lane), str(kept["kind"]), str(kept["name"]))
@@ -354,6 +368,7 @@ def import_versions(
                         "element_id": found.element_id,
                         "publish_key": kept_lanes[found.source]["publish_key"] if found.source is not None
                         else str(uuid.uuid5(workflow.id, found.element_id)),
+                        "actor_type": None, "actor_id": None,
                     }
                     for position, found in enumerate(carried.lanes)
                 ]
@@ -394,6 +409,7 @@ def import_versions(
             "purpose": carried_pictures(db, PICTURES, workflow.id, _text(stored.get("purpose"))),
             "description": carried_pictures(db, PICTURES, workflow.id, _text(stored.get("description"))),
             "perspective": bundle_value(Perspective, stored.get("perspective"), Perspective.CURRENT.value),
+            "lane_label": bundle_value(LaneLabel, stored.get("lane_label"), LaneLabel.NAME.value),
             "default_failure_description": carried_pictures(db, PICTURES, workflow.id, default_failure),
             "default_failure_step_id": (
                 handlers.get(str(stored.get("default_failure_step"))) if default_failure.strip() else None
@@ -407,16 +423,36 @@ def import_versions(
         number = found.get("version_no")
         if not isinstance(number, int) or number < 1 or number in numbers:
             continue
+        named: list[tuple[str, dict[str, Any]]] = []
         version = WorkflowVersion(
             workflow_id=workflow.id, version_no=number,
             event=bundle_value(VersionEvent, found.get("event"), VersionEvent.SAVED.value),
-            comment=str(found.get("comment") or "")[:COMMENT_MAX], content=content(found.get("content") or {}),
+            comment=str(found.get("comment") or "")[:COMMENT_MAX], content=content(found.get("content") or {}, named),
             created_by=uuid.UUID(person(found.get("created_by_email"), "version author")),
             created_at=_time(found.get("created_at")),
         )
         db.add(version)
         numbers[number] = version
+        records.version_actors.extend((version, lane_id, actor) for lane_id, actor in named)
     db.flush()
+
+
+def set_version_actors(
+    wanted: Sequence[tuple[WorkflowVersion, str, dict[str, Any]]], lookup: Callable[[Any], uuid.UUID | None],
+) -> None:
+    """Names, in each imported version's content, the imported records its lanes referred to."""
+    contents: dict[uuid.UUID, tuple[WorkflowVersion, dict[str, Any]]] = {}
+    for version, lane_id, actor in wanted:
+        found = lookup(actor)
+        if found is None:
+            continue
+        _, content = contents.setdefault(version.id, (version, copy.deepcopy(version.content)))
+        for diagram in content["diagrams"]:
+            for lane in diagram["lanes"]:
+                if lane["id"] == lane_id:
+                    lane["actor_type"], lane["actor_id"] = actor["type"], str(found)
+    for version, content in contents.values():
+        version.content = content
 
 
 def reset_versions(entry: dict[str, Any], *, keep_history: bool) -> None:

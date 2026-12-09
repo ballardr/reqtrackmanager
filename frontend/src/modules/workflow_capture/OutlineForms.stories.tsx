@@ -1,10 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { requiredCaptions } from "../../testing/requiredMarkers";
 import { buildUser, withRouter, withStatefulAuth } from "../../testing/storybook-helpers";
 import { DiagramFormModal, FlowFormModal, LaneFormModal, StageFormModal } from "./OutlineForms";
-import { buildDiagram, buildStep } from "./workflowFixtures";
+import { buildDiagram, buildStep, fakeWorkflowApi, PROJECT_ID, WORKFLOW_ID } from "./workflowFixtures";
 
 /** The diagram, lane, stage and connection forms of the outline: their required fields and what they save. */
 const meta: Meta = {
@@ -58,7 +58,26 @@ export const NewLane: Story = {
     await userEvent.type(form.getByRole("textbox", { name: "Lane name" }), "Reviewer");
     await userEvent.selectOptions(form.getByRole("combobox", { name: "Kind" }), "pool");
     await userEvent.click(form.getByRole("button", { name: "Save" }));
-    await expect(saved).toHaveBeenLastCalledWith({ name: "Reviewer", kind: "pool" });
+    await expect(saved).toHaveBeenLastCalledWith({ name: "Reviewer", kind: "pool" }, undefined);
+  },
+};
+
+/** The actor is given beside the lane's values once the choice changes. */
+export const NewLaneWithAnActor: Story = {
+  render: () => (
+    <LaneFormModal
+      actors={{ client: fakeWorkflowApi(), scope: { kind: "project", projectId: PROJECT_ID }, workflowId: WORKFLOW_ID }}
+      onCancel={fn()} onSave={saved}
+    />
+  ),
+  play: async () => {
+    const form = await dialog("New lane");
+    const actor = form.getByRole("combobox", { name: "Actor" });
+    await waitFor(() => expect(actor).toBeEnabled());
+    await userEvent.type(form.getByRole("textbox", { name: "Lane name" }), "Reviewer");
+    await userEvent.selectOptions(actor, "persona:persona-1");
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    await expect(saved).toHaveBeenLastCalledWith({ name: "Reviewer", kind: "lane" }, { type: "persona", id: "persona-1" });
   },
 };
 
@@ -110,7 +129,9 @@ export const NewBlueprintLane: Story = {
     await userEvent.type(form.getByRole("textbox", { name: "Lane name" }), "Kitchen");
     await userEvent.selectOptions(form.getByRole("combobox", { name: "Area" }), "backstage_actions");
     await userEvent.click(form.getByRole("button", { name: "Save" }));
-    await expect(saved).toHaveBeenLastCalledWith({ name: "Kitchen", kind: "lane", area: "backstage_actions" });
+    await expect(saved).toHaveBeenLastCalledWith(
+      { name: "Kitchen", kind: "lane", area: "backstage_actions" }, undefined,
+    );
   },
 };
 

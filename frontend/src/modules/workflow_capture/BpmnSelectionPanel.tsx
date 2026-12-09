@@ -53,11 +53,12 @@ export interface SelectionActions {
  * @param codeOf A step's code as the viewer sees it.
  * @param diagramName The diagram's name, which completes the card's accessible name.
  * @param renderCall What the chosen element calls, for an element that can call a diagram.
+ * @param renderActor The actor of the chosen pool or lane.
  */
 export function BpmnSelectionPanel({
   model, selection, editable, stepOf, codeOf, diagramName, onSelect, onRename, onRetype, onConnect, onFailurePath, onLabel,
   onRemove,
-  onPlaceIn, onAddLane, onMoveLane, onResetRoute, onOpenStep, renderCall,
+  onPlaceIn, onAddLane, onMoveLane, onResetRoute, onOpenStep, renderCall, renderActor,
 }: {
   model: BpmnModel;
   selection: GraphCanvasSelection | null;
@@ -66,6 +67,7 @@ export function BpmnSelectionPanel({
   codeOf: (uniqueCode: string) => string;
   diagramName: string;
   renderCall?: (elementId: string) => ReactNode;
+  renderActor?: (containerId: string) => ReactNode;
 } & SelectionActions) {
   const id = selection?.kind === "node" ? selection.id : undefined;
   const node = model.nodes.find((item) => item.id === id);
@@ -166,6 +168,7 @@ export function BpmnSelectionPanel({
           {endTitle(model, other.id)} · {other.error ? "Error boundary event" : `${otherTitle(other.tag, "")}, not a step`}
         </p>
       )}
+      {container && renderActor?.(container.id)}
       {node && renderCall?.(node.id)}
       {connectTo}
       {editable && node && ACTIVITY_TYPES.includes(node.type) && (

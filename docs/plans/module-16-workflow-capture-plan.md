@@ -10,7 +10,7 @@
 
 ## Status / Resume Here
 
-9 / 17 phases complete (Phase 0, the sign-off, is not counted). 44 decisions recorded (section 6); one question for Phase 10 is open (3.8). Next: Phase 10 (see the phase notes for what it inherits).
+10 / 17 phases complete (Phase 0, the sign-off, is not counted). 52 decisions recorded (section 6). Next: Phase 10a (see the phase notes for what it inherits).
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -24,7 +24,7 @@
 | 7 | Flow validation: failure paths, default failure mode, Check workflow, activation gate | [x] Complete (2026-12-08), see Phase 7 notes |
 | 8 | Service blueprint designer and viewer | [x] Complete (2026-12-08), see Phase 8 notes |
 | 9 | Reuse: call a diagram from another workflow (organisation, project, project tree); publish a project workflow to the organisation | [x] Complete (2026-12-09), see Phase 9 notes |
-| 10 | Linking: any record type on workflows and steps, lane actors, "Appears in workflows" list | [ ] |
+| 10 | Linking: lane actors, the links they keep and the *Lane labels* setting | [x] Complete (2026-12-09), see Phase 10 notes |
 | 10a | Current and proposed: derive, related-records panel, adopt, compare view | [ ] |
 | 11 | Reports (incl. current vs proposed), export/import bundle, MCP tools and skill | [ ] |
 | 12 | Seeds, Storybook, Playwright | [ ] |
@@ -68,7 +68,7 @@ flowchart LR
 - **Validation is a gate on a state, not on editing.** Drafts are never blocked, so people can sketch freely; the checks run on demand in draft and block only submitting for review and activating (3.7).
 - **Multiple diagrams per workflow and reuse add a dependency graph.** A workflow holds several diagrams, and a step can call another diagram, so diagrams form a graph that can cross projects. This needs cycle detection, "used by" lists, delete/archive blocking, and visibility checks on every hop (3.6).
 - **Organisation-owned from the start (user decision) roughly doubles surface area** (org routes, org admin UI, org-qualified codes, org search, org bundle) and creates cross-project visibility questions the project-only version avoids. Accepted (**Decided by: User**); built in the same record APIs through the existing scope-discriminator pattern (`Persona`, `organization_id` xor `project_id`), not as a second implementation.
-- **Lanes and pools are actors, not steps.** A lane can name a Persona, Stakeholder, Stakeholder Group, architecture element, user or group (record types only while their module is enabled), so a record's page can list the workflows it appears in (3.8).
+- **Lanes and pools are actors, not steps.** A lane can name a Persona, Stakeholder, Stakeholder Group or architecture element (only while its module is enabled), which links the workflow and that record (3.8).
 
 ## 2. Where it fits
 
@@ -84,7 +84,7 @@ flowchart TB
         DG --> LN
         ST -. "call activity" .-> DG2["Another diagram<br/>(org, project, nested chain)"]
     end
-    ACT["Persona, stakeholder, stakeholder group,<br/>architecture element, user or group"] -. actor of .- LN
+    ACT["Persona, stakeholder, stakeholder group<br/>or architecture element"] -. actor of .- LN
     PP["Pain Point<br/>Module 1"] -- "occurs at" --> ST
     RQ["Requirement<br/>core"] -- "supports / changes" --> ST
     ANY["Any other record type"] -. links .- ST
@@ -102,7 +102,7 @@ Soft dependencies only: every link target is offered when its module is enabled.
 | `workflow` | Registered type `workflow`. `title`, `purpose`, `description` (markdown), `perspective` (`current`, `proposed`; default `current`), `derived_from_workflow_id` (optional; the sources 3.9 allows), `published_from_workflow_id` (optional; set on an org copy made by 3.11, may point at a project workflow, `NULL` if the source is deleted), `active_version_id` (optional `workflow_version`; set only while a revision of an active workflow is pending, 3.4), `adopted_at` (UTC, set when a proposal is adopted), `status` (`draft`, `in_review`, `active`, `archived`; `in_review` used only when the project requires approval; named to avoid clashing with the `proposed` perspective), owner (principal reference: user or group), `default_failure_description` (text) and `default_failure_step_id` (optional step in one of its diagrams), `unique_code` (`WFL-nnn`, org-qualified when org-owned), `row_version`. Scope: exactly one of `organization_id` / `project_id` (the `Persona` pattern). |
 | `workflow_diagram` | Child of a workflow (not an artefact type; links go to the workflow or its steps, recorded in `docs/decisions.md`). `name`, `kind` (`written`, `bpmn`, `service_blueprint`), `position`, `is_primary`, `diagram_xml` (BPMN only), `row_version`. |
 | `workflow_step` | Registered type `workflow_step`. Child of a diagram. `unique_code` (`STP-nnn`), `name`, `description`, `step_type` (task, user task, service task, manual, event, gateway, call activity, sub-process, data object, annotation, or a blueprint cell type), `position` (outline order), `lane_id`, `diagram_element_id` (BPMN id) or `grid_row`/`grid_col` (blueprint), `called_diagram_id` (call activity only), `removed_at`. |
-| `workflow_lane` | Pool/lane or blueprint row. `name`, `kind`, `position`, optional `actor_type`/`actor_id` (a Persona, Stakeholder, Stakeholder Group, architecture element, user, organisation group or project group), `diagram_element_id`. Not an artefact type (reason recorded in `docs/decisions.md`, as for the compliance 1:1 children exemption). |
+| `workflow_lane` | Pool/lane or blueprint row. `name`, `kind`, `position`, optional `actor_type`/`actor_id` (a Persona, Stakeholder, Stakeholder Group or architecture element), `diagram_element_id`. Not an artefact type (reason recorded in `docs/decisions.md`, as for the compliance 1:1 children exemption). |
 | `workflow_flow` | Directed edge between two steps: `source_step_id`, `target_step_id`, `flow_kind` (sequence, message, association, **failure**), `label` (e.g. a gateway condition in words). A `failure` flow is the exception route out of an activity; in BPMN XML it is an error boundary event attached to the activity plus its outgoing sequence flow. |
 | `workflow_file` | A file attached to a workflow (**Decided by: User**, 2026-12-07). |
 | `workflow_version` | Immutable snapshot of the whole workflow (fields, every diagram's XML or rows, lanes, flows) taken on each lifecycle transition, before a republish (3.11) and on an explicit "Save version" with a comment; `version_no`, `created_by`, `created_at` (UTC); optional `source_workflow_id` and `source_version_no` when the version came from a publish. `workflow_diagram`, `workflow_lane` and `workflow_step` each also carry an opaque `publish_key` (copied by a publish, used only to match on republish). Restore creates a new draft from a snapshot (3.4). |
@@ -118,7 +118,7 @@ Time shape: all timestamps are past instants in UTC. No scheduled or calendar-da
 | 7 | `default_failure_description`, `default_failure_step_id` |
 | 8 | `grid_row`, `grid_col` (and where stage names are stored) |
 | 9 | `called_diagram_id`, `publish_key`, `published_from_workflow_id` |
-| 10 | Lane `actor_type`, `actor_id` |
+| 10 | Lane `actor_type`, `actor_id`; workflow `lane_label` |
 | 10a | `adopted_at` |
 
 ### 3.2 One model, three editors
@@ -195,9 +195,10 @@ Why: a documented workflow that shows only the happy path hides the failures tha
 - **Every record type can be linked** to a workflow or a step; the seeded types below name particular relationships and do not limit what can be linked (*Addresses* alone is restricted, 3.9).
 - A step's **Links panel** is the existing shared panel (`QuickLinkField` on create; link types seeded through `link_type_seeds`). Seeded types: *Pain Point occurs at Step*, *Requirement implements/changes Step*, *Step performed by Persona/Stakeholder/Stakeholder Group/architecture element*, and generic related-to.
 - Clicking a step in any diagram opens a `SidePanel` (style guide) with name, description, type, actor, tags, links and comments, so linking never leaves the picture.
-- **"Appears in workflows" (**Decided by: User**, 2026-12-08):** one generic list for every record type, combining links to a workflow or its steps with lane actors (which are lane columns, not links). Each row names the workflow, and the step or lane. Rows the viewer cannot open are omitted. It is built once through a registration extension point, with no per-type code and no edit to other modules.
-- **Lane actors (**Decided by: User**, 2026-12-08):** a Persona, Stakeholder, Stakeholder Group, architecture element, user, organisation group or project group, since a lane is often a team or a system. Users and groups are principal references: registered in `principal_references` (so deleting a group offers to clear it) and carried in bundles through `principal_to_bundle`/`UserResolver`. An organisation-owned workflow names only organisation-owned records, users and organisation groups. Naming a user puts a person into diagrams, downloads and bundles, so Phase 10 reviews the data classification policy.
-- **Open for Phase 10:** users and groups have no record page, so where the workflows that name them are listed is to be decided.
+- **Lane actors (**Decided by: User**, 2026-12-09):** a Persona, Stakeholder, Stakeholder Group or architecture element. **No users or groups**: a Stakeholder or Stakeholder Group stands for people, so the users and groups parity rule does not apply. An organisation-owned workflow names only organisation-owned records, including architecture elements, each shown only to a reader who may view it.
+- **Naming an actor keeps a link (**Decided by: User**):** an ordinary link between the workflow and the record (*Involves* / *Is involved in*), shown in the standard Links panel on both pages with the lane names beside it, and changed or removed only by changing the lane. There is no separate list.
+- **Lane labels (**Decided by: User**):** each workflow chooses *Lane name* (the default), *Lane name and actor* or *Actor* for what its drawings write; a report may override it (Phase 11).
+- **Downloads (**Decided by: User**):** a Stakeholder actor is written by its code unless the organisation's personal-data policy and the export permission allow the name. Screens are unchanged.
 
 ### 3.9 Current and proposed workflows (**Decided by: User**, 2026-10-23)
 
@@ -268,7 +269,7 @@ flowchart LR
 - **What is copied:** workflow fields, diagrams, lanes, flows and steps, with fresh codes (org counter; `default_failure_step_id` re-pointed to the copy). Links, comments and tags are **not** copied, as in Derive (3.9). `perspective` is kept; `derived_from_workflow_id` is cleared (it must stay same-scope).
 - **What cannot cross, and is shown in a preview before anything is written** (reject-and-choose, as in 3.3):
   - a call activity whose target is not org-owned (an org workflow may call only org workflows): the user chooses *publish those steps as plain tasks* or cancels;
-  - a lane actor that is project-scoped (a project record or a project group): the lane keeps its name and the actor is cleared; organisation-owned records, users and organisation groups are kept.
+  - a lane actor that is a project record: the lane keeps its name and the actor is cleared; organisation-owned records are kept.
 - **Lands as `draft`** in the organisation, with the publisher as owner (**Decided by: Agent**). The org's approval setting (3.4) and validation (3.7) apply unchanged before it can be activated, so a project cannot push content straight into the org's catalogue.
 - **Permission:** the caller must be able to view the source workflow **and** hold create at organisation scope for the module. No new permission (**Decided by: Agent**). Audit: one event with source id, new id and counts of dropped calls and actors, never content. The confirmation warns that diagram and step text will be visible to every organisation member who can open the module.
 - **Provenance:** the org copy shows "Published from" (a locked reference for a viewer who cannot open the source project); the source lists the org copies a viewer can open.
@@ -287,7 +288,7 @@ flowchart LR
 - **Every artefact type:** `unique_code` via `generate_unique_code` (`WFL`/`STP`; org-owned passes the `Organization`), shown with `RecordCode`/`ScopedRecordCode`; search providers (`name`, `purpose`, `description`), `organization_subcomponent` and `orgArtefactPaths` for the org surface, `artefactPaths` for projects; tags (`TagField`, `useCommitTags`, `TagFilter`); `QuickLinkField`; `ProjectScope` nested-project filter; field `help`; required markers; label maps for `status`, `perspective`, `kind`, `step_type` (Principle 12).
 - **Nested projects:** the module adds no project-scoped vocabulary table (lane and stage names are per diagram), so no ancestor fallback applies (**Decided by: Agent**). Reuse across the chain is the separate mechanism in 3.6.
 - **Org defaults a project can hide:** n/a (no org-tier vocabulary).
-- **Users and groups parity:** `owner` is a principal reference (user or group). A lane actor accepts a user or a group alike (3.8, D38).
+- **Users and groups parity:** `owner` is a principal reference (user or group). A lane actor is a record, never a user or group (3.8, D45).
 - **Gating/visibility:** three levels (entitlement, org enabled, project); defaults via the server default row, never `default_enabled`.
 - **Audit:** every mutation through `services/audit.py`; diagram XML is **never** logged, audited or put in a URL; audit detail carries ids, counts and sizes only. A workflow may name real people, so free text never goes to logs or traces.
 - **Security of the canvas:** labels render as text (no HTML injection); XML is parsed server-side before it is stored; the SVG drawing is made by the server with every user-supplied value escaped, served with the download headers the architecture drawings use, and each download is audited as an export.
@@ -310,7 +311,7 @@ Each phase states **Why**, **Risk addressed**, **Outcome** and its **tests**.
 | 7 Flow validation | Why: the user wants every failure to have a known path. Risk: undocumented failure behaviour in approved workflows; draft sketching blocked. Outcome: the single validator (3.7), Check workflow in the UI, `failure` flow in the outline and BPMN editor (error boundary event), default failure mode fields, activation guard. | Each rule has a passing and failing case; draft never blocked; activate blocked on errors, not warnings; default failure satisfies the check; error boundary event round-trips to a `failure` flow. |
 | 8 Blueprint | Why: the second diagram type. Risk: a drag-only inaccessible grid. Outcome: grid editor, lines, stages, keyboard use, server SVG drawing with SVG and PNG download (3.10). | Keyboard placement; step moves keep links; shared drawing cases pass in browser and server. |
 | 9 Reuse and publish | Why: shared sub-workflows, and a route from a project's workflow to the organisation (3.11). Risk: cycles, visibility leaks across projects, dangling calls, private project content (links, actors, calls) reaching the organisation. Outcome: call activity, picker, used-by, block on delete, locked box for unreadable targets; Publish to organisation with preview, copy-without-links, draft landing, provenance. | Cycle rejected; unreadable target shows no content; org, same-tree sibling and different-tree cases; token project scope; publish copies structure but no links, comments or tags; project-scoped call and actor listed in the preview and handled as chosen; needs source view plus org create; lands as draft; audit has counts only; source deletion clears provenance; hidden source shows locked reference; republish keeps matched steps' codes and links, adds new steps, rejects-and-asks for a removed step with org-side links; org copy snapshotted before replacement and restorable; republish lands as draft and approval separation applies to the publisher; needs manage on target; stale `row_version` rejected; "separate copy" makes a second workflow. |
-| 10 Linking | Why: the purpose of the module. Risk: links and lane appearances invisible from the other side. Outcome: lane actors (records, users, groups), the architecture element target on *Performed by*, and the generic "Appears in workflows" list on every record type (3.8); the step panel and quick links are already built. | Link both directions; list covers links and lane actors; every registered type served; unreadable rows omitted; disabled-module targets not offered; group deletion clears the actor; bundle round-trip; organisation workflow rejects a project-scoped actor. |
+| 10 Linking | Why: the purpose of the module. Risk: a workflow that names a record is invisible from that record; a name or a personal-data value reaches a reader or a file that may not have it. Outcome: lane actors, the links they keep (3.8), the *Lane labels* setting and the architecture element target on *Performed by*; the step panel and quick links are already built. | Link shown from both records with lane names; unreadable actors named only as unavailable; disabled-module records not offered; deleting a record clears the lane; bundle round-trip; organisation workflow rejects a project record; downloads follow the personal-data policy. |
 | 10a Current and proposed | Why: the module's working practice is current, then pain points, then proposals (3.9). Risk: a proposal claiming to fix pain points it does not, an unadopted design read as reality, two records drifting with no way to compare. Outcome: Derive proposal (clone, fresh codes, no step lineage), related-records panel with explicit linking, several proposals per current, Adopt with the archive choice, `current`-cannot-call-`proposed` rule, compare view. | Derive copies structure but no links; panel lists source links only and never writes without a click; hidden-project rows omitted; adopt leaves old current untouched unless ticked; archive blocked while in use; current calling proposed rejected; two proposals from one current. |
 | 11 Reports, bundles, MCP | Why: evidence that travels. Risk: hand-formatted codes, XML in logs. Outcome: reports (current vs proposed workflow with its pain-point matrix (3.9), steps with no requirement, pain points by step, workflows with unlinked steps, workflows relying on the default failure mode), project/org bundle with diagrams, MCP tools and skill; reports carry the diagram drawings. | Report record-code test, current-vs-proposed matrix states (linked to step, whole workflow, none recorded), bundle round-trip including `derived_from_workflow_id`, MCP skill tests. |
 | 12 Seeds and tests | Why: standing requirement. Outcome: demo and e2e seeds, Storybook for each component, Playwright (write, draw, link a step, blueprint, call a diagram, publish to the organisation, delete-with-links, approval, validation, restore a version, derive a proposal and link a pain point from the panel, adopt with and without archiving, compare view). | Idempotent e2e specs. |
@@ -355,7 +356,7 @@ Built: create, edit and delete of a workflow, the outline editor on its page (di
 **What later phases inherit:**
 
 - **Phases 5, 8:** the screens add `written` diagrams only; each designer adds its kind to the interface. `WorkflowOutline` edits any kind's rows, so a `bpmn` diagram's outline writes must go through its XML (see Phase 2 notes).
-- **Phase 10:** the step panel (tags, components, links, comments) exists; what remains is lane actors and the "Appears in workflows" list.
+- **Phase 10:** the step panel (tags, components, links, comments) exists; what remains is lane actors.
 - **Phase 10a:** "Derived from" records a source only; Derive proposal copies the content.
 - **Phase 12:** `workflow-capture.spec.ts` covers writing, linking a step and deleting with links.
 
@@ -414,12 +415,20 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 
 **What later phases inherit:**
 
-- **Phase 10:** a publish clears a lane actor that is project-scoped (a project record or project group), keeps the lane's name, and the preview lists it (3.11). `publish._translate`, `versions.content_of`, `restore.apply_content` and the bundle gain the actor columns.
+- **Phase 10:** a publish clears a lane actor that is a project record, keeps the lane's name, and the preview lists it (3.11). `publish._translate`, `versions.content_of`, `restore.apply_content` and the bundle gain the actor columns.
 - **Phase 10a:** a current workflow may not call a proposed one (`calls.check_call`). Derive proposal keeps calls and gives new `publish_key` values.
 - **Phase 11:** reports and MCP tools name a call through `calls.refs`, so a hidden target stays locked; an MCP publish tool calls `publish.preview` before `publish.publish`. Bundles already carry calls and links.
 - **Phase 12:** `workflow-capture.spec.ts` covers calling a diagram and publishing twice.
 - **Phase 13:** the website pages describe calls, used-by, publishing and republishing; the glossary gains the terms.
 - **Phase 15:** whether a token limited to projects may write organisation records (a platform behaviour, in the access control policy's known gaps).
+
+## Phase 10 notes (2026-12-09)
+
+- Account and security review: `docs/decisions.md`, "Module 16 (Workflow Capture) Phase 10". A local database at migration 0220 must be downgraded to 0219 and upgraded again.
+- New extension points: `ModuleDefinition.link_detail_providers` and `on_record_deleted`, `ArtefactSummaryProvider.organization_records_for_user`, and bundle `reference_to` / `when_restored` (`docs/modules.md`).
+- **Phase 10a:** Derive proposal copies lane actors and `lane_label`; an actor the deriving scope cannot name is cleared as a publish clears it.
+- **Phase 11:** reports write lanes through `lane_labels.lane_label`, offer an override of the workflow's setting (D47) and apply the personal-data rule (`actors.drawing_labels`); MCP tools set an actor through the same endpoint.
+- **Phase 13:** the website page covers lane actors, the *Lane labels* setting and the download rule; the Stakeholder Groups page has a Links panel.
 
 ## 6. Phase 0 sign-off
 
@@ -464,13 +473,21 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 | D35 | Diagram editors save automatically by default; each person can turn it off, keeping a browser draft until Save; drafts are removed by Sign out | User (2026-12-08) |
 | D36 | Blueprint steps are marked with Pain Point codes and tags, on screen and in downloads | User (2026-12-08) |
 | D37 | A workflow in review can be changed and stays in review; a review guard, off by default and chosen per project with inheritance, marks the change and bars its editor from approving where separation applies | User (2026-12-08) |
-| D38 | "Appears in workflows" covers every record type, from links and lane actors; lane actors include architecture elements, users and groups | User (2026-12-08) |
+| D38 | Lane actors include architecture elements. The "Appears in workflows" list and users or groups as actors are replaced by D45 and D46 | User (2026-12-08) |
 | D39 | Any step of a service blueprint may call a diagram, not only a call activity | User (2026-12-09) |
 | D40 | A call activity with no diagram chosen is a warning; a chosen diagram that cannot be used is an error | User (2026-12-09) |
 | D41 | Publishing copies only the attachments the text shows as pictures, and lists them | User (2026-12-09) |
 | D42 | A call to a project workflow that has an organisation copy offers that copy, a plain task or cancelling | User (2026-12-09) |
 | D43 | With a pending revision the publisher chooses the content, the approved version first | User (2026-12-09) |
 | D44 | Project, organisation and template bundles carry the links between the records of every module | User (2026-12-09) |
+| D45 | A lane actor is a Persona, Stakeholder, Stakeholder Group or architecture element; never a user or group | User (2026-12-09) |
+| D46 | Naming an actor keeps an ordinary link on both records, with lane names beside it; there is no separate list | User (2026-12-09) |
+| D47 | What drawings write on a lane is chosen per workflow, *Lane name* by default; a report may override it | User (2026-12-09) |
+| D48 | Downloads and reports write a Stakeholder actor by code unless the personal-data rule allows the name | User (2026-12-09) |
+| D49 | An organisation workflow may name architecture elements, each shown only to a reader who may view it | User (2026-12-09) |
+| D50 | The actor has its own endpoint, is workflow content (versioned, published, bundled) and is never in BPMN XML | Agent |
+| D51 | Permanently deleting a record clears the lanes that name it; old versions read it as unavailable and a restore leaves it out | Agent |
+| D52 | A reader who may not view an actor is told only that there is one; a hidden record and a missing one are refused alike | Agent |
 
 Anything found while building is raised with the user, not decided silently.
 

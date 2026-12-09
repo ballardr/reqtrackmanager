@@ -19,7 +19,7 @@ Design decisions:
 - The record's state, code, owner and tags are always the live ones: only content differs between the two views.
 - Lists, search and link labels read the live rows.
 
-Dependencies: `calls`, `publish`, `records`, `versions`, `transitions`, `approval`, `validation`, `bpmn_write`; core `services.principals`.
+Dependencies: `actors`, `calls`, `publish`, `records`, `versions`, `transitions`, `approval`, `validation`, `bpmn_write`; core `services.principals`.
 """
 
 from __future__ import annotations
@@ -34,6 +34,7 @@ from sqlalchemy.orm import Session
 from app.models.principal import PrincipalType
 from app.models.user import User
 from app.modules.workflow_capture import (
+    actors,
     approval,
     bpmn_write,
     calls,
@@ -50,7 +51,7 @@ from app.modules.workflow_capture._shared import (
     organization_workflows_enabled,
 )
 from app.modules.workflow_capture.constants import WORKFLOW_MANAGE_PERMISSION
-from app.modules.workflow_capture.enums import DiagramKind
+from app.modules.workflow_capture.enums import DiagramKind, LaneLabel
 from app.modules.workflow_capture.errors import RuleError
 from app.modules.workflow_capture.models import Workflow, WorkflowDiagram, WorkflowStep, WorkflowVersion
 from app.modules.workflow_capture.schemas import (
@@ -95,8 +96,9 @@ def _showing(
     return "draft" if involved else "active"
 
 
-def with_calls(db: Session, user: User, owner: RecordOwner, diagrams: list[DiagramOut]) -> list[DiagramOut]:
-    """Fills in, for `user`, what each step calls and what calls each diagram, in place."""
+def for_reader(db: Session, user: User, owner: RecordOwner, diagrams: list[DiagramOut]) -> list[DiagramOut]:
+    """Fills in, for `user`, what each step calls, what calls each diagram and the actor of each lane, in place."""
+    actors.fill(db, user, owner, diagrams)
     steps = [step for diagram in diagrams for step in diagram.steps]
     fill_calls(db, user, owner, steps)
     callers = calls.used_by(db, [diagram.id for diagram in diagrams])
@@ -133,7 +135,7 @@ def diagram_view(
     found = next((d for d in diagrams if d.id == diagram_id), None)
     if found is None:
         raise RuleError("Diagram not found.", 404)
-    with_calls(db, user, owner, [found])
+    for_reader(db, user, owner, [found])
     return found, served
 
 
@@ -215,6 +217,7 @@ def workflow_detail(
                     "default_failure_step_id",
                 )
             }
+            changes["lane_label"] = content.get("lane_label", LaneLabel.NAME.value)
             changes["derived_from"] = _source_of(db, user, content["derived_from_workflow_id"])
             changes["diagram_count"] = len(diagrams)
             changes["step_count"] = sum(len(d.steps) for d in diagrams)
@@ -235,7 +238,7 @@ def workflow_detail(
         published_from=records.workflow_refs(db, user, [published_from]).get(published_from) if published_from else None,
         published_copies=copies,
         **{**base.model_dump(), **changes},
-        diagrams=with_calls(db, user, owner, records.diagram_outs(db, workflow) if diagrams is None else diagrams),
+        diagrams=for_reader(db, user, owner, records.diagram_outs(db, workflow) if diagrams is None else diagrams),
         approval_required=approval_required, allowed_next_statuses=moves, return_needs_comment=return_needs_comment,
         revision=revision, review_guarded=guarded, changed_since_submission=changed,
     )
@@ -327,6 +330,7 @@ def version_detail(
         raise RuleError("Version not found.", 404)
     content = version.content
     diagrams = versions.shape(workflow, version)
+    actors.fill(db, user, owner, diagrams)
     fill_calls(db, user, owner, [step for diagram in diagrams for step in diagram.steps])
     return VersionDetailOut(
         **_rows(db, user, workflow, [version])[0].model_dump(), title=content["title"], purpose=content["purpose"],

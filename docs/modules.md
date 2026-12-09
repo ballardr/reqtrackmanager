@@ -459,6 +459,8 @@ class ModuleDefinition:
     reports: tuple[ReportDefinition, ...] = ()  # reports core serves for you (§4g)
     notification_types: tuple[NotificationTypeDefinition, ...] = ()  # notification kinds you send (§4h)
     on_artefact_changed: Callable[[Session, ArtefactChange], None] | None = None  # react to another module's artefact changing (§4h)
+    on_record_deleted: Callable[[Session, str, uuid.UUID, uuid.UUID], None] | None = None  # drop references to a record deleted for good (§4h)
+    link_detail_providers: Mapping[str, LinkDetailProvider] = {}  # words shown beside the dedicated links you keep, by source type (§4h)
     scheduled_jobs: tuple[ModuleScheduledJob, ...] = ()  # sweeps core's scheduler runs for you: daily, or hourly with hour=None
     frontend_manifest: ModuleFrontendManifest | None = None
     mcp_tools: tuple[McpToolDefinition, ...] = ()
@@ -1092,6 +1094,14 @@ flowchart LR
   A hook that raises is logged and rolled back to a savepoint, so a dependent's
   bookkeeping can never fail the edit. Risk uses it to detect that the artefact
   behind an effective treatment verdict changed; it flags, it does not rewrite.
+- **`on_record_deleted(db, artefact_type, record_id, actor_id)`** is for a module that
+  holds another module's record id in a column. The owner of a record that is deleted for
+  good calls `services.artefact_changes.notify_record_deleted` in the same transaction;
+  each hook clears its references and audits that, and never commits.
+- **`link_detail_providers`** is for a module that keeps a link through an action of its
+  own (a link type with `dedicated_endpoint`). Given those links in one batch, the provider
+  returns a short line for each, which the link graph sends as `detail` and the Links panel
+  shows beside the record. Workflow Capture names the lanes an actor stands in.
 
 ### 4i. Principal references: a field that names a user or a group (Users and groups parity, Phase 1)
 
@@ -1190,7 +1200,7 @@ module, but must still validate the target belongs to the same project, label it
 and offer a picker. The owner declares
 `artefact_summary_providers[artefact_type] = ArtefactSummaryProvider(get, list_for_project, get_many_in_project, browse_levels, filter)`
 (the batch lookup and `filter` are optional; `browse_levels` is required, see below; `list_for_organization(db, organization_id)` is optional too and lists the records the *organisation* owns, so core can resolve an organisation-qualified code such as `ACME-PER-001` through `registry.list_organization_artefact_summaries` without naming the module) and a display name in
-`artefact_type_labels[artefact_type]`; callers use `registry.get_artefact_summary` /
+`artefact_type_labels[artefact_type]`. A type whose organisation records are not open to every member (an architecture element) also gives `organization_records_for_user`, so a core or module reader at organisation level sees only what that person may (`registry.organization_summaries_for_user`); callers use `registry.get_artefact_summary` /
 `list_artefact_summaries` / `has_artefact_summary_provider` /
 `get_artefact_summaries_in_project` / `get_artefact_type_label`. On the frontend the owner's
 `TierAModuleDefinition.artefactPaths[artefact_type] = (projectId, id) => route`
@@ -1392,6 +1402,7 @@ Rules for a hook (reference implementations: `modules/risk_management/export.py`
 - The bundle's `people` section (names for the addresses it contains) is added by the core export for every module by scanning for `email` / `*_email` keys, so a hook needs no code for it. A new column holding a person's email in a bundle should be named `*_email` so it is covered.
 - A record travels as its current content and status; history and comments do not. An import numbers records afresh with `generate_unique_code` and keeps the exported code only as a bundle `ref`.
 - **Links need two calls per record** (`services/bundle_record_links.py`): the exporter writes `"link_key": link_key(artefact_type, record.id)` on each record's entry, and the importer calls `restored_record(artefact_type, entry, new.id)` where it creates the record. Core then carries every link between stamped records, whichever modules own the two ends, in project bundles, organisation bundles and template copies; a module writes no link code of its own for this. A bundle is untrusted: a key resolves only to a record this import created, or to a record the target organisation owns. Links between projects are not carried. `backend/tests/test_bundle_record_links.py` fails for a linkable type that does not stamp its entries.
+- **A column that names another module's record** (a lane's actor) is exported with `reference_to(artefact_type, record_id, organization=...)` and set on import with `when_restored(reference, apply)`, which runs once every module's records exist and after the links; a reference that does not resolve is left out with a warning.
 - Links between the module's own records and Requirements may also use `services.bundle_links.export_artefact_links` / `import_artefact_links` (a link both mechanisms hold is created once); attachments use `bundle_common.export_file_links` / `import_file_links`; tags use `record_tag_names` / `restore_record_tags`.
 - A type vocabulary carries its project overrides, project-only types and the organisation defaults the project has hidden (`ProjectDefinitionSuppression`).
 - An imported status is never an approval by someone else: no approver identity is carried, and project import is limited to organisation admins and project creators.

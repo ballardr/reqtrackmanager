@@ -252,3 +252,13 @@ export const LongText: Story = {
     await expectStressStable(canvasElement);
   },
 };
+
+/** A lane drawn since the last save has no stored lane yet to hold an actor. */
+export const ANewLaneIsSavedBeforeItsActor: Story = {
+  args: { client: fakeWorkflowApi() },
+  play: async ({ canvasElement }) => {
+    await drawn(canvasElement);
+    await add(canvasElement, "Pools and lanes", "Lane");
+    await expect(await within(canvasElement).findByText("Save the diagram to choose an actor.")).toBeInTheDocument();
+  },
+};

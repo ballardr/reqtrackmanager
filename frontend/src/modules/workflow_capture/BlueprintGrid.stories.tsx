@@ -77,3 +77,12 @@ export const ReadOnly: Story = {
     await expect(args.onRemove).not.toHaveBeenCalled();
   },
 };
+
+/** A lane is written, and named to assistive technology, by the label it is given. */
+export const LanesWrittenWithTheirActors: Story = {
+  args: { laneLabelOf: (lane) => (lane.area === "frontstage_actions" ? `${lane.name} (Barista)` : lane.name) },
+  play: async ({ canvasElement }) => {
+    const lane = within(canvasElement).getByRole("button", { name: "Lane Frontstage actions (Barista)" });
+    await expect(lane).toHaveTextContent("(Barista)");
+  },
+};

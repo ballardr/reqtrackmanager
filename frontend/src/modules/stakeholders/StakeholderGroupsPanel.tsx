@@ -12,6 +12,8 @@
  * selects it); the Members count selects either, and the selected row is outlined. Collapsed folders are remembered
  * per list (`useOpenFolders`); every folder starts open.
  *
+ * In a project the selected group also has the shared Links panel, a group having no page of its own.
+ *
  * In a project the tree also shows the organisation's groups, marked "Organisation" and read-only (edited from the
  * organisation view; their Export is on the People page); a project group can be created under one. Deleting is a
  * tier-1 `ConfirmDialog` stating the member and child counts, since it removes memberships and moves child groups up
@@ -24,6 +26,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { CollectedLink } from "../../api/artefactLinks";
 import { ActionMenu, type ActionMenuItem } from "../../components/ActionMenu";
+import { ArtefactLinksPanel } from "../../components/ArtefactLinksPanel";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
 import { FolderTreeList, type FolderTreeColumn } from "../../components/FolderTreeList";
@@ -350,6 +353,9 @@ export function StakeholderGroupsPanel({
                 Add
               </button>
             </div>
+          )}
+          {projectId && (
+            <ArtefactLinksPanel key={selected.id} projectId={projectId} artefactType="stakeholder_group" artefactId={selected.id} />
           )}
         </div>
       )}

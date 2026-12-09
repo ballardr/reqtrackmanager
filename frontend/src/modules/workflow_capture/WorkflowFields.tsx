@@ -1,7 +1,7 @@
 /**
  * Module: modules/workflow_capture/WorkflowFields
  *
- * The fields of a workflow, shared by its create and edit forms: title, perspective, owner, source ("Derived from"),
+ * The fields of a workflow, shared by its create and edit forms: title, perspective, lane labels, owner, source ("Derived from"),
  * purpose, description and default failure mode.
  *
  * Responsibilities:
@@ -29,7 +29,8 @@ import { labelOptions } from "../../utils/labelOptions";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import { WORKFLOW_HELP } from "./help";
 import {
-  NAME_MAX, PERSPECTIVE_LABEL, TEXT_MAX, type Diagram, type Perspective, type Workflow, type WorkflowValues,
+  LANE_LABEL_LABEL, NAME_MAX, PERSPECTIVE_LABEL, TEXT_MAX, type Diagram, type LaneLabel, type Perspective, type Workflow,
+  type WorkflowValues,
 } from "./types";
 
 interface People {
@@ -134,6 +135,10 @@ export function WorkflowFields({
       <LabeledSelect
         label="Perspective" help={WORKFLOW_HELP.perspective} placeholder={null} value={values.perspective}
         onChange={(value) => set("perspective", value as Perspective)} options={labelOptions(PERSPECTIVE_LABEL)}
+      />
+      <LabeledSelect
+        label="Lane labels" help={WORKFLOW_HELP.laneLabel} placeholder={null} value={values.lane_label}
+        onChange={(value) => set("lane_label", value as LaneLabel)} options={labelOptions(LANE_LABEL_LABEL)}
       />
       <PrincipalFormField
         label="Owner" help={WORKFLOW_HELP.owner} ariaLabel="Owner" orgUsers={orgUsers} organizationId={organizationId}

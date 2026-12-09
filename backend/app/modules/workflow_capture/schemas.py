@@ -30,6 +30,7 @@ from app.modules.workflow_capture.enums import (
     DiagramKind,
     FlowKind,
     LaneKind,
+    LaneLabel,
     Perspective,
     PublishSource,
     StepType,
@@ -54,6 +55,7 @@ class WorkflowCreate(BaseModel):
     purpose: str = Field(default="", max_length=TEXT_MAX)
     description: str = Field(default="", max_length=TEXT_MAX)
     perspective: Perspective = Perspective.CURRENT
+    lane_label: LaneLabel = LaneLabel.NAME
     default_failure_description: str = Field(default="", max_length=TEXT_MAX)
     derived_from_workflow_id: uuid.UUID | None = None
     owner: PrincipalRef | None = None
@@ -68,6 +70,7 @@ class WorkflowUpdate(BaseModel):
     purpose: str | None = Field(default=None, max_length=TEXT_MAX)
     description: str | None = Field(default=None, max_length=TEXT_MAX)
     perspective: Perspective | None = None
+    lane_label: LaneLabel | None = None
     default_failure_description: str | None = Field(default=None, max_length=TEXT_MAX)
     default_failure_step_id: uuid.UUID | None = None
     derived_from_workflow_id: uuid.UUID | None = None
@@ -334,6 +337,7 @@ class WorkflowOut(ProjectScopedRow):
     purpose: str
     description: str
     perspective: str
+    lane_label: str = "name"
     default_failure_description: str = ""
     default_failure_step_id: uuid.UUID | None = None
     derived_from: WorkflowRef | None = None
@@ -347,6 +351,39 @@ class WorkflowOut(ProjectScopedRow):
     updated_at: datetime
 
 
+class LaneActorOut(BaseModel):
+    """The record a lane stands for, as one reader may see it. `locked` marks one the reader may not view, and then
+    nothing else is given."""
+
+    locked: bool = False
+    type: str | None = None
+    id: uuid.UUID | None = None
+    type_label: str = ""
+    code: str = ""
+    name: str = ""
+    #: Set for a record the organisation owns, so its code is shown qualified.
+    organization_id: uuid.UUID | None = None
+
+
+class LaneActorRef(BaseModel):
+    """A record named as a lane's actor."""
+
+    type: Literal["persona", "stakeholder", "stakeholder_group", "architecture_element"]
+    id: uuid.UUID
+
+
+class LaneActorUpdate(BaseModel):
+    """Sets or, with no `actor`, clears a lane's actor."""
+
+    actor: LaneActorRef | None
+
+
+class LaneActorOptionsOut(BaseModel):
+    """What a lane of this owner may name, by type label and code."""
+
+    records: list[LaneActorOut] = Field(default_factory=list)
+
+
 class LaneOut(BaseModel):
     """A pool or lane."""
 
@@ -356,6 +393,9 @@ class LaneOut(BaseModel):
     area: str | None = None
     position: int
     diagram_element_id: str | None = None
+    actor: LaneActorOut | None = None
+    #: The stored reference, read by `views` to fill `actor`; never sent, because a reader may not be told of it.
+    actor_ref: tuple[str, uuid.UUID] | None = Field(default=None, exclude=True)
 
 
 class StageOut(BaseModel):
@@ -416,6 +456,8 @@ class DiagramOut(BaseModel):
     position: int
     is_primary: bool
     row_version: int
+    #: The workflow's `LaneLabel`, so a drawing of this diagram alone can write its lanes.
+    lane_label: str = "name"
     lanes: list[LaneOut] = Field(default_factory=list)
     stages: list[StageOut] = Field(default_factory=list)
     steps: list[StepOut] = Field(default_factory=list)
@@ -554,6 +596,14 @@ class PublishTargetOut(BaseModel):
     removed_linked_steps: list[str] = Field(default_factory=list)
 
 
+class PublishActorOut(BaseModel):
+    """A lane whose actor the organisation copy cannot keep."""
+
+    diagram_name: str
+    lane_name: str
+    actor: LaneActorOut
+
+
 class PublishPreviewOut(BaseModel):
     """What publishing a project workflow would do."""
 
@@ -568,6 +618,7 @@ class PublishPreviewOut(BaseModel):
     #: The names of the attached pictures that would be copied.
     pictures: list[str] = Field(default_factory=list)
     calls: list[PublishCallOut] = Field(default_factory=list)
+    cleared_actors: list[PublishActorOut] = Field(default_factory=list)
     target: PublishTargetOut | None = None
 
 

@@ -52,11 +52,13 @@ import {
 } from "./bpmnModel";
 import { addLane, addPool, moveLane, moveToContainer, removeContainer, renameContainer, resizeContainer } from "./bpmnPools";
 import { BpmnSelectionPanel } from "./BpmnSelectionPanel";
+import { LaneActorField } from "./ActorParts";
 import { StepCallField } from "./CallParts";
 import { canvasEdges, canvasNodes } from "./bpmnShapes";
 import { mayEditDiagram, revisionViewOf, workflowPathOf } from "./diagramEditor";
 import { DiagramSaveControls, DiagramSaveNotices } from "./DiagramSaving";
 import { WORKFLOW_HELP } from "./help";
+import { shownLaneLabel } from "./laneLabels";
 import { StepPanel } from "./StepPanel";
 import { DIAGRAM_KIND_LABEL, STEP_TYPE_LABEL, type Step } from "./types";
 import { useBpmnEditor } from "./useBpmnEditor";
@@ -94,7 +96,12 @@ export function BpmnEditorPage({ client = workflowApi, autoSaveDelayMs }: { clie
   const canvasHeight = useFillViewportHeight(canvasBox, CANVAS_MIN_HEIGHT);
   const [openStep, setOpenStep] = useState<Step | null>(null);
   const { download, downloading } = useDiagramDownload(client, scope, workflowId, view);
-  const nodes = useMemo(() => (model ? canvasNodes(model) : []), [model]);
+  const lanes = drawing?.diagram.lanes;
+  const laneLabelMode = drawing?.diagram.lane_label ?? "name";
+  const nodes = useMemo(() => (model ? canvasNodes(model, (container) => shownLaneLabel(laneLabelMode, {
+    // The name as typed here, ahead of the next save, with the actor as stored.
+    name: container.name, actor: lanes?.find((l) => l.diagram_element_id === container.id)?.actor ?? null,
+  })) : []), [model, lanes, laneLabelMode]);
   const edges = useMemo(() => (model ? canvasEdges(model) : []), [model]);
 
   if (editor.loadError) return <p className="text-muted">{editor.loadError}</p>;
@@ -194,6 +201,21 @@ export function BpmnEditorPage({ client = workflowApi, autoSaveDelayMs }: { clie
       <StepCallField
         key={step.id} client={client} scope={scope} workflowId={workflow.id} step={step} editable={editable}
         pending={dirty} onSaved={editor.replaceStep}
+      />
+    );
+  }
+
+  function actorOf(containerId: string) {
+    if (!workflow) return null;
+    const lane = diagram.lanes.find((l) => l.diagram_element_id === containerId);
+    if (!lane) {
+      return editable ? <p className="text-muted" style={{ margin: 0 }}>Save the diagram to choose an actor.</p> : null;
+    }
+    if (!editable && !lane.actor) return null;
+    return (
+      <LaneActorField
+        key={lane.id} client={client} scope={scope} workflowId={workflow.id} diagramId={diagram.id} lane={lane}
+        editable={editable} pending={dirty} onSaved={editor.replaceLane}
       />
     );
   }
@@ -305,6 +327,7 @@ export function BpmnEditorPage({ client = workflowApi, autoSaveDelayMs }: { clie
             onRemove={remove}
             onOpenStep={dirty ? undefined : setOpenStep}
             renderCall={callOf}
+            renderActor={actorOf}
           />
           {unplaced.length > 0 && (
             <DetailCard heading="Not on the diagram" context={`of ${diagram.name}`} help={WORKFLOW_HELP.bpmnUnplaced}>

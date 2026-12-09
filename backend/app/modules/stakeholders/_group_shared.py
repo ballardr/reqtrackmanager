@@ -39,6 +39,7 @@ from app.modules.stakeholders.service import (
     hidden_stakeholder_ids,
     list_project_visible_stakeholders,
 )
+from app.services.artefact_changes import notify_record_deleted
 from app.services.audit import log_event
 from app.services.ordering import move_ordered
 from app.services.permissions import encode_permission
@@ -235,6 +236,7 @@ def move_group(db: Session, ctx: GroupContext, group_id: uuid.UUID, direction: s
 def delete_group(db: Session, ctx: GroupContext, group_id: uuid.UUID, actor: User) -> None:
     group = _get_group(db, ctx, group_id)
     members, children = as_http(grp.delete_group, db, group)
+    notify_record_deleted(db, grp.GROUP_ARTEFACT_TYPE, group_id, actor.id)
     _log(db, ctx, actor, group_id, "deleted", members_removed=members, children_promoted=children)
     db.commit()
 

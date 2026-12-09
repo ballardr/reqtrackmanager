@@ -9,6 +9,8 @@ Responsibilities:
   stamped records, and between them and records the organisation owns.
 - Import: each importer reports the record it created with `restored_record`; `import_record_links` then recreates the
   links whose ends were both restored, once every module has run.
+- A record that refers to another module's record in a field of its own writes it with `reference_to` and reads it back
+  in a `when_restored` callback.
 
 Design decisions:
 - A key is the record's id in the source, read only as an opaque string. An importer maps it to the record it created,
@@ -27,7 +29,7 @@ Dependencies: `modules.registry`, `services.relationships`, `link_types`, `link_
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -63,12 +65,21 @@ class Collected:
     records: dict[str, set[uuid.UUID]] = field(default_factory=dict)
 
 
+#: `(a `reference_to` entry from a bundle) -> the record it names here, or None`.
+ReferenceLookup = Callable[[Any], uuid.UUID | None]
+
+
 @dataclass
 class Restored:
-    """The records one import has created, as `{(artefact type, key): new id}`, falling back to `parent`'s."""
+    """The records one import has created, as `{(artefact type, key): new id}`, falling back to `parent`'s.
+
+    Attributes:
+        waiting: What `when_restored` was given, run by `import_record_links`.
+    """
 
     parent: Restored | None = None
     records: dict[tuple[str, str], uuid.UUID] = field(default_factory=dict)
+    waiting: list[Callable[[ReferenceLookup], None]] = field(default_factory=list)
 
     def find(self, artefact_type: str, key: str) -> uuid.UUID | None:
         """The record created for `key`, here or in an enclosing import."""
@@ -134,6 +145,45 @@ def restored_record(artefact_type: str, entry: Mapping[str, Any], record_id: uui
     value = entry.get(key)
     if restored is not None and isinstance(value, str) and value:
         restored.records[(artefact_type, value)] = record_id
+
+
+def reference_to(artefact_type: str, record_id: uuid.UUID, *, organization: bool) -> dict[str, Any]:
+    """How a bundle entry names another module's record in a field of its own (not a link).
+
+    Args:
+        artefact_type: The record's registered type.
+        record_id: The record.
+        organization: Whether the organisation owns it, so an import may find it already there.
+    """
+    entry: dict[str, Any] = {"type": artefact_type, "key": str(record_id)}
+    if organization:
+        entry[_ORGANIZATION] = True
+    return entry
+
+
+def when_restored(callback: Callable[[ReferenceLookup], None]) -> None:
+    """Runs `callback` once every module of the import has written its records, with a lookup for the entries
+    `reference_to` wrote. Ignored outside an import. The lookup answers only with a record this import created, or one
+    the target organisation itself owns."""
+    restored = _restoring.get()
+    if restored is not None:
+        restored.waiting.append(callback)
+
+
+def _run_waiting(db: Session, restored: Restored, project: Project | None) -> None:
+    def lookup(entry: Any) -> uuid.UUID | None:
+        end = _end_of(entry)
+        if end is None:
+            return None
+        found = restored.find(end[0], end[1])
+        if found is not None:
+            return found
+        return _existing_organization_records(db, project, restored, [end]).get((end[0], end[1]))
+
+    waiting, restored.waiting = restored.waiting, []
+    for callback in waiting:
+        callback(lookup)
+    db.flush()
 
 
 def _touching(records: Mapping[str, set[uuid.UUID]], side: str) -> list[Any]:
@@ -263,7 +313,8 @@ def import_record_links(
     db: Session, restored: Restored, entries: Any, *, organization_id: uuid.UUID, project: Project | None,
     current_user: User, users: UserResolver, warnings: BundleImportWarnings | None,
 ) -> None:
-    """Recreates exported links against the records the import created.
+    """Recreates exported links against the records the import created, then runs what `when_restored` was given, so a
+    module that keeps links of its own agrees with its own data last.
 
     Args:
         db: Active session; rows are flushed, not committed.
@@ -276,6 +327,18 @@ def import_record_links(
         warnings: Told how many links could not be recreated; `None` where records are expected to be left out
             (a template copy).
     """
+    _import_links(
+        db, restored, entries, organization_id=organization_id, project=project, current_user=current_user,
+        users=users, warnings=warnings,
+    )
+    _run_waiting(db, restored, project)
+
+
+def _import_links(
+    db: Session, restored: Restored, entries: Any, *, organization_id: uuid.UUID, project: Project | None,
+    current_user: User, users: UserResolver, warnings: BundleImportWarnings | None,
+) -> None:
+    """The links of `import_record_links`."""
     if not isinstance(entries, list) or not entries:
         return
     linkable = get_linkable_artefact_types()

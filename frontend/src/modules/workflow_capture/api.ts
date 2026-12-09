@@ -10,6 +10,7 @@ import { appendScopeParam, type ScopeListFilters } from "../../api/projectScope"
 import { appendTagParams, type TagListFilters } from "../../api/tags";
 import type { FileAsset } from "../../api/types";
 import type {
+  ActorType, LaneActor,
   Blueprint, BlueprintSave, CallTarget, Capabilities, ContentRule, Diagram, DiagramFileFormat, DiagramKind, Drawing, DrawingConvert, DrawingSave,
   Flow, FlowCheck, FlowValues, Lane, LaneValues, OrgApprovalSettings, OrgContentSettings, Perspective,
   OrgReviewSettings, ProjectApprovalSettings, PublishPreview, PublishSource, PublishValues, WorkflowRef, ProjectContentSettings, ProjectReviewSettings, RevisionView, Stage, Step,
@@ -116,6 +117,15 @@ export const workflowApi = {
     changes: Partial<LaneValues> & { position?: number },
   ) {
     return api.put<Lane>(`${diagramPath(scope, workflowId, diagramId)}/lanes/${laneId}`, changes);
+  },
+  actorOptions(scope: WorkflowScope, workflowId: string) {
+    return api.get<{ records: LaneActor[] }>(`${base(scope)}/workflows/${workflowId}/actor-options`);
+  },
+  setLaneActor(
+    scope: WorkflowScope, workflowId: string, diagramId: string, laneId: string,
+    actor: { type: ActorType; id: string } | null,
+  ) {
+    return api.put<Lane>(`${diagramPath(scope, workflowId, diagramId)}/lanes/${laneId}/actor`, { actor });
   },
   removeLane(scope: WorkflowScope, workflowId: string, diagramId: string, laneId: string) {
     return api.delete<void>(`${diagramPath(scope, workflowId, diagramId)}/lanes/${laneId}`);

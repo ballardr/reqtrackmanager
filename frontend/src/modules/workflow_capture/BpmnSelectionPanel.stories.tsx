@@ -193,3 +193,18 @@ export const LongPoolNames: Story = {
     await expectStressStable(canvasElement);
   },
 };
+
+/** A pool or lane shows its actor below its name; an element has none. */
+export const ALaneShowsItsActor: Story = {
+  args: { model: pools(), selection: { kind: "node", id: "Lane_1" }, renderActor: fn((id: string) => <p>{`Actor of ${id}`}</p>) },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("Actor of Lane_1")).toBeInTheDocument();
+  },
+};
+
+export const AnElementHasNoActor: Story = {
+  args: { model: pools(), selection: { kind: "node", id: "Task_1" }, renderActor: fn(() => <p>Actor</p>) },
+  play: async ({ args }) => {
+    await expect(args.renderActor).not.toHaveBeenCalled();
+  },
+};

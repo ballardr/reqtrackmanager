@@ -116,8 +116,8 @@ const step = (id: string, name: string, position: number, laneId: string | null)
 function written(name = "Plan the flight"): Diagram {
   return buildDiagram({
     lanes: [
-      { id: "lane-1", name: "Pilot", kind: "lane", position: 0, diagram_element_id: null, area: null },
-      { id: "lane-2", name: "Reviewer", kind: "lane", position: 1, diagram_element_id: null, area: null },
+      { id: "lane-1", name: "Pilot", kind: "lane", position: 0, diagram_element_id: null, area: null, actor: null },
+      { id: "lane-2", name: "Reviewer", kind: "lane", position: 1, diagram_element_id: null, area: null, actor: null },
     ],
     steps: [step("s1", name, 0, "lane-1"), step("s2", "Review the footage", 1, "lane-2"), step("s3", "File the report", 2, null)],
     flows: [

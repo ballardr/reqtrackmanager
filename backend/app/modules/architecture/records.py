@@ -95,6 +95,7 @@ from app.schemas.principal import PrincipalRef
 from app.services import placements as placement_service
 from app.services import record_comments as comment_service
 from app.services import tags as tag_service
+from app.services.artefact_changes import notify_record_deleted
 from app.services.audit import log_event
 from app.services.external_references import forget_record_references
 from app.services.lifecycles import check_move
@@ -704,6 +705,7 @@ def delete_element(db: Session, owner: ElementOwner, actor: User, element_id: uu
     if _linked_from_elsewhere(db, element):
         raise RuleError("A record of another project links to this element; retire or archive it instead.", 409)
     _forget(db, ELEMENT_ARTEFACT_TYPE, element.id)
+    notify_record_deleted(db, ELEMENT_ARTEFACT_TYPE, element.id, actor.id)
     db.delete(element)
     db.flush()
     _audit_element(db, element.id, "deleted", actor, owner)

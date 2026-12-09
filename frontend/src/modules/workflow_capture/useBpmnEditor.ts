@@ -32,7 +32,7 @@ import { readDrawing, writeDrawing } from "./bpmnXml";
 import {
   diagramDraftKey, mayEditDiagram, NO_RIGHTS, saveRefusal, type DiagramEditor, type SaveOutcome,
 } from "./diagramEditor";
-import type { Capabilities, Drawing, RevisionView, Step, WorkflowDetail } from "./types";
+import type { Capabilities, Drawing, Lane, RevisionView, Step, WorkflowDetail } from "./types";
 
 interface Loaded {
   drawing: Drawing;
@@ -121,6 +121,21 @@ export function useBpmnEditor(
       .catch(() => undefined);
   }, [client, scope, workflowId]);
 
+  /** Takes a lane changed outside the drawing (its actor), keeping the edits not yet saved. */
+  const replaceLane = useCallback((lane: Lane) => {
+    setLoaded((l) => l && ({
+      ...l,
+      drawing: {
+        ...l.drawing,
+        diagram: { ...l.drawing.diagram, lanes: l.drawing.diagram.lanes.map((x) => (x.id === lane.id ? lane : x)) },
+      },
+    }));
+    // The change may have started a revision.
+    client.get(scope, workflowId, "draft")
+      .then((workflow) => setLoaded((l) => l && ({ ...l, workflow })))
+      .catch(() => undefined);
+  }, [client, scope, workflowId]);
+
   async function save(linkedSteps?: "keep" | "delete"): Promise<SaveOutcome> {
     if (!loaded || !history) return { kind: "failed", message: "The diagram is still loading." };
     setSaving(true);
@@ -164,6 +179,6 @@ export function useBpmnEditor(
     draftKey: present ? draftKey : null,
     canUndo: (history?.past.length ?? 0) > 0,
     canRedo: (history?.future.length ?? 0) > 0,
-    dirty, loadError, saving, edit, undo, redo, discard, save, reload, replaceStep,
+    dirty, loadError, saving, edit, undo, redo, discard, save, reload, replaceStep, replaceLane,
   } satisfies DiagramEditor<BpmnModel> & Record<string, unknown>;
 }

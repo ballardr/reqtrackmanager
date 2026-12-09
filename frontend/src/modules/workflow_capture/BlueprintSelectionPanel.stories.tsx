@@ -23,6 +23,7 @@ function Panel({
     <BlueprintSelectionPanel
       model={model} selection={selection} editable={editable} codes={CODES} markers={{ "step-3": ["PAI-001"] }}
       diagramName={diagramName} onSelect={setSelection} onEdit={(change) => setModel(change)} onRemoveStep={fn()} onOpenStep={fn()}
+      renderActor={(id) => <p>{`Actor of ${id}`}</p>}
     />
   );
 }
@@ -101,5 +102,12 @@ export const LongText: Story = {
   ),
   play: async ({ canvasElement }) => {
     await expectStressStable(canvasElement);
+  },
+};
+
+export const ALaneShowsItsActor: Story = {
+  args: { selected: { kind: "lane", id: "lane-backstage_actions" } },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("Actor of lane-backstage_actions")).toBeInTheDocument();
   },
 };

@@ -2,7 +2,7 @@
  * Module: modules/workflow_capture/OutlineForms
  *
  * The short dialogs of a diagram's outline: a diagram (name, kind when it is created, and whether it is primary), a lane
- * (name, and its kind or, on a service blueprint, its area), a stage of a service blueprint (name) and a connection (its
+ * (name, its kind or, on a service blueprint, its area, and its actor), a stage of a service blueprint (name) and a connection (its
  * two steps, kind and label). Each creates, or edits when `initial` is passed, with the same fields.
  */
 import { useState } from "react";
@@ -13,11 +13,14 @@ import { FormGrid, FormGridFull } from "../../components/FormGrid";
 import { LabeledSelect } from "../../components/LabeledSelect";
 import { Modal } from "../../components/Modal";
 import { labelOptions } from "../../utils/labelOptions";
+import { actorChange, actorChoiceOf } from "./actorChoice";
+import { ActorSelect } from "./ActorParts";
+import type { WorkflowApi, WorkflowScope } from "./api";
 import { BLUEPRINT_FLOW_KINDS } from "./blueprintModel";
 import { useWorkflowCode } from "./useWorkflowCode";
 import { WORKFLOW_HELP } from "./help";
 import {
-  BLUEPRINT_AREA_LABEL, DIAGRAM_KIND_LABEL, FLOW_KIND_LABEL, LANE_KIND_LABEL, NAME_MAX, type BlueprintArea, type Diagram,
+  BLUEPRINT_AREA_LABEL, DIAGRAM_KIND_LABEL, FLOW_KIND_LABEL, LANE_KIND_LABEL, NAME_MAX, type ActorType, type BlueprintArea, type Diagram,
   type DiagramKind, type Flow, type FlowKind, type FlowValues, type Lane, type LaneKind, type LaneValues, type Stage,
 } from "./types";
 
@@ -62,16 +65,20 @@ export function DiagramFormModal({
 /**
  * @param initial The lane being edited; omit to create.
  * @param blueprint The lane belongs to a service blueprint, so it has an area and is never a pool.
+ * @param actors Where the actor's choices are read; omit where no actor can be chosen.
+ * @param onSave Called with the lane's values and, where the choice changed, its actor.
  */
 export function LaneFormModal({
-  initial, blueprint = false, error, onCancel, onSave,
+  initial, blueprint = false, actors, error, onCancel, onSave,
 }: {
   initial?: Lane;
   blueprint?: boolean;
+  actors?: { client: WorkflowApi; scope: WorkflowScope; workflowId: string };
   error?: string | null;
   onCancel: () => void;
-  onSave: (values: LaneValues) => void;
+  onSave: (values: LaneValues, actor?: { type: ActorType; id: string } | null) => void;
 }) {
+  const [actor, setActor] = useState(actorChoiceOf(initial?.actor));
   const [values, setValues] = useState<LaneValues>({
     name: initial?.name ?? "", kind: initial?.kind ?? "lane",
     ...(blueprint ? { area: initial?.area ?? "customer_actions" } : {}),
@@ -94,7 +101,11 @@ export function LaneFormModal({
             onChange={(kind) => setValues({ ...values, kind: kind as LaneKind })} options={labelOptions(LANE_KIND_LABEL)}
           />
         )}
-        <FormActions error={error} onCancel={onCancel} saveDisabled={values.name.trim() === ""} onSave={() => onSave(values)} />
+        {actors && <ActorSelect {...actors} current={initial?.actor} value={actor} onChange={setActor} />}
+        <FormActions
+          error={error} onCancel={onCancel} saveDisabled={values.name.trim() === ""}
+          onSave={() => onSave(values, actorChange(actorChoiceOf(initial?.actor), actor))}
+        />
       </div>
     </Modal>
   );

@@ -30,7 +30,10 @@ Design decisions:
 - A new service blueprint starts with one lane for each area and one stage. Its lanes are kept in area order, so the
   three lines of the blueprint stay between the same areas. Deleting a lane or stage leaves its steps off the grid.
 
-Dependencies: `_shared`, `bpmn_write`, `bpmn_xml` (connection rules), `transitions`, `errors`, core `services.sequences`,
+- A lane may stand for a record of another module (`actors`). The workflow is linked to every record its lanes name,
+  so each change of lanes makes the links agree.
+
+Dependencies: `_shared`, `actors`, `bpmn_write`, `bpmn_xml` (connection rules), `transitions`, `errors`, core `services.sequences`,
 `principals`, `relationships`, `tags`, `placements`, `record_comments`, `external_references`, `files`,
 `project_hierarchy`, `link_nesting`, `audit`.
 """
@@ -51,7 +54,7 @@ from app.models.project import Project
 from app.models.record_comment import RecordComment
 from app.models.user import User
 from app.modules.registry import is_module_subcomponent_enabled
-from app.modules.workflow_capture import bpmn_write, calls, transitions
+from app.modules.workflow_capture import actors, bpmn_write, calls, transitions
 from app.modules.workflow_capture._shared import RecordOwner, organization_workflows_enabled, visible_to
 from app.modules.workflow_capture.bpmn_xml import link_problem
 from app.modules.workflow_capture.constants import (
@@ -87,6 +90,7 @@ from app.modules.workflow_capture.schemas import (
     FlowCreate,
     FlowOut,
     FlowUpdate,
+    LaneActorUpdate,
     LaneCreate,
     LaneOut,
     LaneUpdate,
@@ -466,7 +470,7 @@ def create_workflow(db: Session, owner: RecordOwner, actor: User, payload: Workf
         **owner.columns,
         unique_code=generate_unique_code(db, owner.code_owner, WORKFLOW_ARTEFACT_TYPE, WORKFLOW_CODE_PREFIX),
         title=title, purpose=payload.purpose, description=payload.description, perspective=payload.perspective.value,
-        default_failure_description=payload.default_failure_description,
+        default_failure_description=payload.default_failure_description, lane_label=payload.lane_label.value,
         derived_from_workflow_id=payload.derived_from_workflow_id, status=WorkflowStatus.DRAFT.value,
         creator_id=actor.id, **principal_columns("owner", payload.owner),
     )
@@ -508,6 +512,8 @@ def update_workflow(
         raise RuleError("Describe the default failure mode, or choose no step to handle it.", 400)
     if payload.perspective is not None:
         changes["perspective"] = payload.perspective.value
+    if payload.lane_label is not None:
+        changes["lane_label"] = payload.lane_label.value
     if "derived_from_workflow_id" in given and payload.derived_from_workflow_id != workflow.derived_from_workflow_id:
         # An unchanged source is not checked again: the editor need not be able to open it.
         if payload.derived_from_workflow_id is not None:
@@ -734,6 +740,7 @@ def delete_diagram(
     audit_workflow(db, workflow, "diagram_deleted", actor, owner, diagram_id=str(diagram.id), steps=step_count)
     db.delete(diagram)
     db.flush()
+    actors.sync_links(db, owner, actor, workflow)
     remaining = diagrams_of(db, workflow.id)
     for position, other in enumerate(remaining):
         other.position = position
@@ -880,6 +887,32 @@ def update_lane(
     return lane
 
 
+def set_lane_actor(
+    db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, diagram_id: uuid.UUID, lane_id: uuid.UUID,
+    payload: LaneActorUpdate,
+) -> WorkflowLane:
+    """Names the record a lane stands for, or clears it, and keeps the workflow's links in step. The diagram's drawing
+    and `row_version` stay as they are, as the actor is no part of the drawing. The caller commits.
+
+    Raises:
+        RuleError: 404 if the lane is absent or the record may not be named here.
+    """
+    workflow, diagram = open_diagram(db, owner, workflow_id, diagram_id)
+    lane = _get_lane(db, diagram, lane_id)
+    wanted = None if payload.actor is None else (payload.actor.type, payload.actor.id)
+    held = None if lane.actor_id is None else (lane.actor_type, lane.actor_id)
+    if wanted == held:
+        return lane
+    if wanted is not None:
+        actors.require_nameable(db, actor, owner, wanted)
+    transitions.reopen_for_change(db, owner, actor, workflow)
+    lane.actor_type, lane.actor_id = wanted if wanted is not None else (None, None)
+    workflow.updated_at = datetime.now(UTC)
+    audit_workflow(db, workflow, "lane_updated", actor, owner, lane_id=str(lane.id), fields=["actor"])
+    actors.sync_links(db, owner, actor, workflow)
+    return lane
+
+
 def delete_lane(
     db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, diagram_id: uuid.UUID, lane_id: uuid.UUID,
 ) -> None:
@@ -892,6 +925,7 @@ def delete_lane(
     workflow, diagram = open_diagram(db, owner, workflow_id, diagram_id)
     lane = _get_lane(db, diagram, lane_id)
     transitions.reopen_for_change(db, owner, actor, workflow)
+    named = lane.actor_id is not None
     audit_workflow(db, workflow, "lane_deleted", actor, owner, diagram_id=str(diagram.id), lane_id=str(lane.id))
     if bpmn_write.is_drawn(diagram):
         existing = _lanes_of_diagram(db, diagram.id)
@@ -904,6 +938,8 @@ def delete_lane(
             other.position = position
     touch_diagram(workflow, diagram)
     db.flush()
+    if named:
+        actors.sync_links(db, owner, actor, workflow)
 
 
 # --- Stages ----------------------------------------------------------------
@@ -1346,7 +1382,7 @@ def workflow_outs(db: Session, user: User, workflows: Sequence[Workflow]) -> lis
             id=w.id, project_id=w.project_id, organization_id=w.organization_id, unique_code=w.unique_code, title=w.title,
             purpose=w.purpose, description=w.description, perspective=w.perspective,
             default_failure_description=w.default_failure_description,
-            default_failure_step_id=w.default_failure_step_id,
+            default_failure_step_id=w.default_failure_step_id, lane_label=w.lane_label,
             derived_from=sources.get(w.derived_from_workflow_id) if w.derived_from_workflow_id else None,
             status=w.status, has_pending_revision=w.active_version_id is not None,
             owner=label_of(owners, w.owner_type, w.owner_id), diagram_count=diagrams.get(w.id, 0),
@@ -1393,10 +1429,11 @@ def step_outs(db: Session, steps: Sequence[WorkflowStep]) -> list[StepOut]:
 
 
 def lane_out(lane: WorkflowLane) -> LaneOut:
-    """The API shape of a lane."""
+    """The API shape of a lane, with its actor not yet resolved (`actors.fill` does that for a reader)."""
+    actor_ref = None if lane.actor_type is None or lane.actor_id is None else (lane.actor_type, lane.actor_id)
     return LaneOut(
         id=lane.id, name=lane.name, kind=lane.kind, area=lane.area, position=lane.position,
-        diagram_element_id=lane.diagram_element_id,
+        diagram_element_id=lane.diagram_element_id, actor_ref=actor_ref,
     )
 
 
@@ -1448,7 +1485,8 @@ def diagram_outs(db: Session, workflow: Workflow) -> list[DiagramOut]:
     return [
         DiagramOut(
             id=d.id, workflow_id=d.workflow_id, name=d.name, kind=d.kind, position=d.position, is_primary=d.is_primary,
-            row_version=d.row_version, lanes=lanes[d.id], stages=stages[d.id], steps=steps[d.id], flows=flows[d.id],
+            row_version=d.row_version, lane_label=workflow.lane_label, lanes=lanes[d.id], stages=stages[d.id],
+            steps=steps[d.id], flows=flows[d.id],
         )
         for d in diagrams
     ]

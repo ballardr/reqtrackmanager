@@ -73,6 +73,7 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
         unique_code: Identifier unique within the owner (`WFL-001`).
         title / purpose / description: What it is called, why it exists and how it runs.
         perspective: A `Perspective` value.
+        lane_label: A `LaneLabel` value: what drawings write on a lane that has an actor.
         default_failure_description / default_failure_step_id: What happens to a failure no step handles itself, and
             optionally the step it goes to.
         derived_from_workflow_id: The workflow this one was drawn up from, or `None`.
@@ -109,6 +110,7 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
     purpose: Mapped[str] = mapped_column(Text, default="", server_default="")
     description: Mapped[str] = mapped_column(Text, default="", server_default="")
     perspective: Mapped[str] = mapped_column(String(16), default="current", server_default="current")
+    lane_label: Mapped[str] = mapped_column(String(16), default="name", server_default="name")
     default_failure_description: Mapped[str] = mapped_column(Text, default="", server_default="")
     default_failure_step_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
@@ -177,9 +179,12 @@ class WorkflowLane(UUIDPKMixin, TimestampMixin, Base):
         area: On a service blueprint, the `BlueprintArea` the row belongs to; otherwise `None`.
         position: Order among the diagram's lanes.
         diagram_element_id: Its pool or lane in the diagram's BPMN document, or `None` on a diagram that has none.
+        actor_type / actor_id: The record the lane stands for (`actors.ACTOR_TYPES`), or both `None`. No foreign key:
+            the record belongs to another module.
     """
 
     __tablename__ = "workflow_lanes"
+    __table_args__ = (CheckConstraint("(actor_type IS NULL) = (actor_id IS NULL)", name="ck_workflow_lanes_actor"),)
 
     diagram_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("workflow_diagrams.id", ondelete="CASCADE"), index=True
@@ -190,6 +195,8 @@ class WorkflowLane(UUIDPKMixin, TimestampMixin, Base):
     position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     diagram_element_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     publish_key: Mapped[uuid.UUID] = _publish_key()
+    actor_type: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
 
 
 class WorkflowStage(UUIDPKMixin, TimestampMixin, Base):

@@ -60,7 +60,7 @@ import { DiagramFormModal } from "./OutlineForms";
 import { PublishDialog } from "./PublishDialog";
 import { ORG_WORKFLOWS_SECTION_KEY } from "./sections";
 import {
-  PERSPECTIVE_LABEL, codeRecord, type Capabilities, type RevisionView, type WorkflowDetail, type WorkflowValues,
+  LANE_LABEL_LABEL, PERSPECTIVE_LABEL, codeRecord, type Capabilities, type RevisionView, type WorkflowDetail, type WorkflowValues,
 } from "./types";
 import { useConfirmedDelete } from "./useConfirmedDelete";
 import { useFlowCheck } from "./useFlowCheck";
@@ -311,6 +311,7 @@ export function WorkflowDetailPage({ client = workflowApi }: { client?: Workflow
         )}
         <div className="row" style={{ gap: "2rem", flexWrap: "wrap" }}>
           <RecordFieldGroup help={WORKFLOW_HELP.owner} label="Owner"><PrincipalBadge principal={workflow.owner} /></RecordFieldGroup>
+          <RecordFieldGroup help={WORKFLOW_HELP.laneLabel} label="Lane labels">{LANE_LABEL_LABEL[workflow.lane_label]}</RecordFieldGroup>
           {handler && (
             <RecordFieldGroup help={WORKFLOW_HELP.defaultFailureStep} label="Failure handled by">
               <button type="button" className="btn btn-sm" onClick={() => showStep(handler.id)}>

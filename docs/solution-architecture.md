@@ -541,7 +541,10 @@ flowchart LR
     DG --> Step["Step\nSTP-nnn"]
     DG --> Flow["Connection"]
     Step -. "generic links" .-> Other["Pain points, requirements, personas"]
+    Lane -. "actor, kept as a link" .-> Actor["Persona, stakeholder,\nstakeholder group, element"]
 ```
+
+A lane's actor is a record of another module, reached through the registry. Naming it keeps a link from the workflow (`workflow_capture/actors.py`), so both records show it in their Links panels. Each reader is told only of actors they may view, and a downloaded drawing writes a person's name only where the personal-data policy allows it.
 
 Read left to right: the owner holds workflows, a workflow holds diagrams and files, and a diagram holds the rest. The dotted edge is the core link system. The only core extensions the module needed are generic: `ModuleOrgBundleHooks.import_records` (organisation records that carry files) and attachment kits without module comment tables.
 

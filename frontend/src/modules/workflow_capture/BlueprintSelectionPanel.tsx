@@ -39,10 +39,11 @@ type Edit = (change: (model: BlueprintModel) => BlueprintModel) => void;
  * @param onOpenStep Opens a stored step; absent while there are unsaved changes.
  * @param onRemoveStep Removes a step from the diagram.
  * @param renderCall What the chosen step calls.
+ * @param renderActor The actor of the chosen lane.
  */
 export function BlueprintSelectionPanel({
   model, selection, editable, codes, markers, diagramName, keyOf = (id) => id, onSelect, onEdit, onOpenStep, onRemoveStep,
-  renderCall,
+  renderCall, renderActor,
 }: {
   model: BlueprintModel;
   selection: BlueprintSelection | null;
@@ -56,6 +57,7 @@ export function BlueprintSelectionPanel({
   onOpenStep?: (stepId: string) => void;
   onRemoveStep: (stepId: string) => void;
   renderCall?: (stepId: string) => ReactNode;
+  renderActor?: (laneId: string) => ReactNode;
 }) {
   const step = selection?.kind === "step" ? model.steps.find((s) => s.id === selection.id) : undefined;
   const lane = selection?.kind === "lane" ? model.lanes.find((l) => l.id === selection.id) : undefined;
@@ -208,6 +210,7 @@ export function BlueprintSelectionPanel({
             onChange={(area) => onEdit((m) => updateLane(m, lane.id, { area: area as BlueprintArea }))}
             options={BLUEPRINT_AREAS.map((area) => ({ value: area, label: BLUEPRINT_AREA_LABEL[area] }))}
           />
+          {renderActor?.(lane.id)}
           <div className="row" style={{ gap: "var(--space-2)", flexWrap: "wrap" }} data-stress-row>
             <button type="button" className="btn btn-sm" disabled={laneAt <= 0} onClick={() => onEdit((m) => moveLane(m, lane.id, -1))}>
               Move up
@@ -221,7 +224,10 @@ export function BlueprintSelectionPanel({
           </div>
         </>
       ) : (
-        <p style={{ margin: 0, overflowWrap: "anywhere" }}>{lane.name} · {BLUEPRINT_AREA_LABEL[lane.area]}</p>
+        <>
+          <p style={{ margin: 0, overflowWrap: "anywhere" }}>{lane.name} · {BLUEPRINT_AREA_LABEL[lane.area]}</p>
+          {renderActor?.(lane.id)}
+        </>
       ))}
 
       {stage && (editable ? (

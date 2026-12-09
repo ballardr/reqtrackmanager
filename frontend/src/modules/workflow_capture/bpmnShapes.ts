@@ -208,12 +208,12 @@ function markerText(node: BpmnNode): GraphMarkerText | undefined {
 
 const BELOW_LABELLED = (node: BpmnNode) => !ACTIVITY_TYPES.includes(node.type) && node.type !== "annotation" && node.name !== "";
 
-function containerNode(model: BpmnModel, container: BpmnContainer): GraphCanvasNode {
+function containerNode(model: BpmnModel, container: BpmnContainer, label: string): GraphCanvasNode {
   const least = minimumSize(model, container.id);
   const lane = container.kind === "lane";
   return {
     id: container.id,
-    label: container.name,
+    label,
     x: container.x,
     y: container.y,
     width: container.width,
@@ -268,10 +268,13 @@ function otherNode(other: BpmnOther): GraphCanvasNode {
   };
 }
 
-/** @returns Pools and lanes first, then the steps, then what is not a step. */
-export function canvasNodes(model: BpmnModel): GraphCanvasNode[] {
+/**
+ * @param labelOf The words written on a pool or lane; its name where omitted.
+ * @returns Pools and lanes first, then the steps, then what is not a step.
+ */
+export function canvasNodes(model: BpmnModel, labelOf: (container: BpmnContainer) => string = (c) => c.name): GraphCanvasNode[] {
   return [
-    ...model.containers.map((c) => containerNode(model, c)),
+    ...model.containers.map((c) => containerNode(model, c, labelOf(c))),
     ...model.nodes.map((node) => elementNode(model, node)),
     ...model.others.map((other) => (other.error ? boundaryNode(model, other) : otherNode(other))),
   ];

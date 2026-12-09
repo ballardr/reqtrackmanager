@@ -23,7 +23,7 @@ Design decisions:
 - Rows are read in bulk and compared once; a save that changes nothing writes nothing.
 - Audit events hold ids and counts, never the document or the words in it.
 
-Dependencies: `bpmn_xml`, `bpmn_write`, `records`, `transitions`, `versions`, `errors`; core `services.relationships`,
+Dependencies: `actors`, `bpmn_xml`, `bpmn_write`, `records`, `transitions`, `versions`, `errors`; core `services.relationships`,
 `sequences`.
 """
 
@@ -38,7 +38,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.user import User
-from app.modules.workflow_capture import bpmn_write, calls, records, transitions, versions
+from app.modules.workflow_capture import actors, bpmn_write, calls, records, transitions, versions
 from app.modules.workflow_capture._shared import RecordOwner
 from app.modules.workflow_capture.bpmn_xml import BpmnDocument, BpmnError, Container, Link, Node
 from app.modules.workflow_capture.constants import STEP_ARTEFACT_TYPE, STEP_CODE_PREFIX
@@ -293,6 +293,7 @@ def _store(
         .order_by(WorkflowLane.position, WorkflowLane.created_at, WorkflowLane.id)
     ))
     lane_of = {row.id: row.diagram_element_id for row in rows}
+    names_actors = any(row.actor_id is not None for row in rows)  # a lane the drawing drops takes its actor with it
     plan = _plan(db, steps, reading.nodes, payload, lane_of)
     if plan.changes_steps:
         require_step_author()
@@ -326,6 +327,8 @@ def _store(
         connections_changed=len(delete) + len(change) + len(add), lanes_changed=lane_changes, size=len(text),
     )
     db.flush()
+    if names_actors:
+        actors.sync_links(db, owner, actor, workflow)
 
 
 def save_drawing(

@@ -21,7 +21,7 @@ type Story = StoryObj<typeof WorkflowFields>;
 
 function Held() {
   const [values, setValues] = useState<WorkflowValues>({
-    title: "Inspect", purpose: "", description: "", perspective: "current", derived_from_workflow_id: null, owner: null,
+    title: "Inspect", purpose: "", description: "", perspective: "current", lane_label: "name", derived_from_workflow_id: null, owner: null,
     default_failure_description: "", default_failure_step_id: null,
   });
   return (
@@ -35,11 +35,15 @@ export const EveryField: Story = {
   render: () => <Held />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    for (const name of ["Perspective", "Derived from"]) {
+    for (const name of ["Perspective", "Derived from", "Lane labels"]) {
       await expect(canvas.getByRole("combobox", { name })).toBeInTheDocument();
     }
     const source = within(canvas.getByRole("combobox", { name: "Derived from" }));
     await expect(await source.findByRole("option", { name: /WFL-100 .*\(organisation\)/ })).toBeInTheDocument();
+    const labels = canvas.getByRole("combobox", { name: "Lane labels" });
+    await expect(within(labels).getAllByRole("option").map((o) => o.textContent)).toEqual(["Lane name", "Lane name and actor", "Actor"]);
+    await userEvent.selectOptions(labels, "name_and_actor");
+    await expect(labels).toHaveValue("name_and_actor");
     await userEvent.type(canvas.getByRole("textbox", { name: "Workflow title" }), " a turbine");
     await expect(canvas.getByRole("textbox", { name: "Workflow title" })).toHaveValue("Inspect a turbine");
   },

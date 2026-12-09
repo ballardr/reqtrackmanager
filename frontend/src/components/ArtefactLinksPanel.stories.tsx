@@ -202,6 +202,24 @@ export const ShowsWhereACarriedOverLinkWasCopiedFrom: Story = {
   },
 };
 
+/** A dedicated link says what its module records about it, beside the record, and has no Remove control. */
+export const ShowsWhatTheKeepingModuleSaysAboutADedicatedLink: Story = {
+  decorators: [(Story) => <div style={{ width: 340 }}><Story /></div>],
+  args: {
+    api: buildLinksApi({
+      graph: fn(async () => buildGraph([
+        [DECISION, { phrase: "Involves", dedicated: true, detail: "Lanes: Pilot, Supercalifragilisticexpialidocious_Supercalifragilisticexpial" }],
+      ])),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const detail = await canvas.findByText(/^Lanes: Pilot/);
+    await expect(detail.scrollWidth).toBeLessThanOrEqual(detail.clientWidth + 1);
+    await expect(canvas.queryByRole("button", { name: /^Remove link:/ })).not.toBeInTheDocument();
+  },
+};
+
 export const ConfirmsACarriedOverLinkFromTheRowMenu: Story = {
   args: { api: buildLinksApi({ graph: fn(async () => buildGraph([[DECISION, { note: "Copied from SW-PERF-001" }]])) }) },
   play: async ({ canvasElement, args }) => {

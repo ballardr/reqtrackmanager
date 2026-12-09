@@ -57,10 +57,12 @@ from app.modules.workflow_capture.constants import (
     WORKFLOW_SUBCOMPONENT_KEY,
 )
 from app.modules.workflow_capture.enums import (
+    LANE_LABEL_LABEL,
     PERSPECTIVE_LABEL,
     STEP_TYPE_LABEL,
     WORKFLOW_STATUS_LABEL,
     DiagramKind,
+    LaneLabel,
     Perspective,
     StepType,
     WorkflowStatus,
@@ -249,6 +251,20 @@ def _list_org_workflows(db: Session, user: User, organization: Organization, fil
     return _filtered_workflows(records.list_workflows(db, RecordOwner.of_organization(organization)), filters)
 
 
+def _lane_label_parser(ctx: RecordImportContext, text: str) -> LaneLabel | None:
+    """A lane label cell, by its label or stored value; blank leaves the default.
+
+    Raises:
+        RecordCellError: The text is neither.
+    """
+    if not text:
+        return None
+    for member in LaneLabel:
+        if text.casefold() in (member.value, LANE_LABEL_LABEL[member.value].casefold()):
+            return member
+    raise RecordCellError(f"Lane labels '{text}' is not one of: {', '.join(LANE_LABEL_LABEL.values())}.")
+
+
 def _workflow_columns(db: Session, scope: Scope) -> list[RecordColumn]:
     return [
         RecordColumn("title", "Title", lambda t, r: r.title, text_parser, required=True),
@@ -266,6 +282,11 @@ def _workflow_columns(db: Session, scope: Scope) -> list[RecordColumn]:
         RecordColumn(
             "perspective", "Perspective", lambda t, r: PERSPECTIVE_LABEL[r.perspective],
             enum_parser(Perspective, "Perspective"), kind="enum", editable=True, choices=tuple(PERSPECTIVE_LABEL.values()),
+        ),
+        RecordColumn(
+            "lane_label", "Lane labels", lambda t, r: LANE_LABEL_LABEL[r.lane_label],
+            _lane_label_parser, kind="enum", editable=True,
+            choices=tuple(LANE_LABEL_LABEL.values()),
         ),
         RecordColumn(
             "derived_from", "Derived from",
@@ -289,6 +310,7 @@ def _create_workflow(ctx: RecordImportContext, values: Mapping[str, Any]) -> Wor
     payload = _payload(WorkflowCreate, {
         "title": values.get("title", ""), "purpose": values.get("purpose", ""),
         "description": values.get("description", ""), "perspective": values.get("perspective") or Perspective.CURRENT,
+        "lane_label": values.get("lane_label") or LaneLabel.NAME,
         "default_failure_description": values.get("default_failure", ""),
         "derived_from_workflow_id": values.get("derived_from"), "owner": values.get("owner"),
     })
@@ -299,6 +321,7 @@ def _update_workflow(ctx: RecordImportContext, workflow: Workflow, values: Mappi
     fields: dict[str, Any] = {}
     for key, name in (
         ("title", "title"), ("purpose", "purpose"), ("description", "description"), ("perspective", "perspective"),
+        ("lane_label", "lane_label"),
         ("derived_from", "derived_from_workflow_id"), ("owner", "owner"),
         ("default_failure", "default_failure_description"), ("default_failure_step", "default_failure_step_id"),
     ):
