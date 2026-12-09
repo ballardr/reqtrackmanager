@@ -22900,7 +22900,7 @@ Both stories fail without their fix. The three affected spec files' failing test
 - **Sub-components.** `workflow` (project) and `organization_workflows` (organisation-only, the switch for the organisation's own catalogue). A separate switch for service blueprints was not added; blueprints are a diagram kind of a workflow. **Decided by: Agent.**
 - **Server default.** No new default row: a fresh install seeds every registered module through `services.module_defaults`, and an upgrade seeds nothing, so `default_enabled` stays `False`.
 - **Nested projects, bundles, search, placement, profiling checks.** Not applicable yet: the module has no table, record type or list. Each is a Phase 2 obligation, listed in the plan's Phase 1 notes.
-- **Docs website.** No update: no user-visible feature exists (the module is listed as unavailable). The module page is a Phase 13 deliverable.
+- **Docs website.** No update: no user-visible feature exists (the module is listed as unavailable). The module page is a Phase 17 deliverable.
 - **Security review (identify, verify, remediate; access control touched).** *Identify:* new role keys, and permission atoms naming artefact types (`workflow`, `workflow_step`) that are not registered yet. *Verify:* a search of `backend/app` finds no existing artefact type, role or atom with those names; no code consults the atoms until Phase 2, and `get_effective_permissions` only unions strings, so they grant nothing now; a project role cannot be granted at organisation scope (400, tested); granting any role requires the module to be enabled for the organisation (400 otherwise, observed); revocation works (tested). *Remediate:* none needed. The SOC 2 access-control policy's module-contributed roles description already covers these roles, so no policy edit.
 - **Environment note.** The host `.venv` lacked `passlib` (stale against `backend/requirements.txt`); reinstalling the requirements fixed it. Backend tests need `cd tests/container && docker compose up -d db`.
 - **Tests.** `app/modules/workflow_capture/tests/test_workflow_capture_module.py` (registration facts, role scopes and atoms, no role holding edit and approve, sub-components, organisation module list, grant and revoke at both scopes, wrong-scope grant refused). The registry-wide suites (bundle hooks, roles, sub-components, search, long-text inventory, scaling shapes, perf dataset, placements, template content, MCP skill reference, comment style, doc links) pass with the module registered; `mypy` and `ruff` report nothing.
@@ -22929,7 +22929,7 @@ Both stories fail without their fix. The three affected spec files' failing test
 - Nested projects: no project-scoped vocabulary table, so no ancestor fallback; no organisation default to hide. Time: only past instants in UTC.
 - Performance: organisation-owned workflows are not generated, since their number does not grow with a project.
 - Seeds: the end-to-end dataset is unchanged; the browser test builds and deletes its own organisation.
-- Documentation website: the export and import page is updated; the module's own pages are Phase 13.
+- Documentation website: the export and import page is updated; the module's own pages are Phase 17.
 
 **Organisation attachments now travel for every type (Decided by: User).** Files attached to organisation Strategies, Future States, Guiding Principles, Personas, Stakeholders and inbox requests were left out of an organisation bundle because the import hook received no file bytes (a recorded limit). The new generic `ModuleOrgBundleHooks.import_records` removes that reason; the three modules write those records through `export_files` and create them with their files, stored as organisation shared resources as an upload is. This replaces the earlier statements that organisation-level files cannot travel. Organisation module imports also run inside `markdown_images.importing_images`, so a picture in an organisation record's text points at the new file.
 
@@ -22987,7 +22987,7 @@ Both stories fail without their fix. The three affected spec files' failing test
 - *Remediate:* none outstanding. Audit events carry states, ids and version numbers, never content or comments.
 - The access control and risk assessment policies are updated.
 
-**Documentation website.** The lifecycles and export and import pages describe the feature; the module's own pages are Phase 13.
+**Documentation website.** The lifecycles and export and import pages describe the feature; the module's own pages are Phase 17.
 
 **Defects found by the full backend run and fixed.** These date from the registration of the module's records; no full run had completed since.
 
@@ -23037,7 +23037,7 @@ Both stories fail without their fix. The three affected spec files' failing test
 - *Verify:* a test rejects an end outside the diagram (400); every write goes through the existing route, which holds the permission check, row lock, row version, audit event and reopening of an approved workflow, and `manage_steps` only decides what is shown; the Links panel offers a type from the same manage permission the create route requires; the step panel uses the shared tag, link and comment components over their existing project-scoped endpoints, and is given no project for an organisation workflow.
 - *Remediate:* none. No new endpoint, permission, secret or personal-data field; the changed flow audit event carries field names and ids only.
 
-**Documentation website.** The module's pages are Phase 13; the existing lifecycle and export pages remain accurate. README and the solution architecture describe the editor.
+**Documentation website.** The module's pages are Phase 17; the existing lifecycle and export pages remain accurate. README and the solution architecture describe the editor.
 
 **Verification.** The full backend suite gave 11,524 passed, 23 skipped and 1 failed (the report colours above; the 3,288 report, comment and link tests pass after the change). `tests/test_seed_demo_workflows.py`, added afterwards, covers the workflow demonstration data and passes. `mypy`, `ruff` and the repository check scripts report nothing. Frontend: type-check, lint, production build and 6,381 Storybook and unit tests pass; the stories of the files changed after that run were run again. Browser: the 14 Workflow Capture tests pass, and again when each is repeated. The other browser specifications and the pipeline jobs run in the local CI phase.
 
@@ -23081,7 +23081,7 @@ Both stories fail without their fix. The three affected spec files' failing test
 - *Remediate:* none outstanding. No new permission, secret or personal-data field.
 - No SOC 2 policy changes: the routes use the existing workflow and step permissions.
 
-**Documentation website.** The module's pages are Phase 13; the existing export and lifecycle pages remain accurate. README and the solution architecture describe the editor.
+**Documentation website.** The module's pages are Phase 17; the existing export and lifecycle pages remain accurate. README and the solution architecture describe the editor.
 
 **Found by the full backend run and fixed.** `bpmn_save.py` reads artefact links to remove those of a step a save deletes. It was reviewed against cross-level links (it removes them, as deleting a step does, and names no far record) and added to `_REVIEWED_LINK_READERS`. The same review replaced one query per removed step with one query for all of them.
 
@@ -23119,7 +23119,7 @@ Both stories fail without their fix. The three affected spec files' failing test
 - *Remediate:* none outstanding. No new permission, secret or personal-data field.
 - No SOC 2 policy changes: the routes use the existing workflow and step permissions and audit pattern.
 
-**Documentation website.** The module's pages are Phase 13; the existing export and lifecycle pages remain accurate. README, the solution architecture and the modules guide describe the new behaviour.
+**Documentation website.** The module's pages are Phase 17; the existing export and lifecycle pages remain accurate. README, the solution architecture and the modules guide describe the new behaviour.
 
 **Found during the phase and fixed.** A pool could not be resized with the pointer, because an attach point covered the resize handle; the same applied to any resizable box on the shared canvas.
 
@@ -23164,7 +23164,7 @@ Both stories fail without their fix. The three affected spec files' failing test
 - *Verify:* `app/modules/workflow_capture/tests/test_workflow_capture_validation.py` covers submission, activation, Save and activate and import; permission before content; the handler and connection rules, including from a bundle; the settings' inheritance, lock, permissions and audit; and that a problem message names a step and never repeats a description. The check endpoint uses the workflow's read permission and owner scoping. Audit detail holds ids and setting values only.
 - *Remediate:* none outstanding. No new permission, secret or personal-data field. No SOC 2 policy changes.
 
-**Documentation website.** The lifecycle page names the setting's new place and the check; the module's own pages are Phase 13.
+**Documentation website.** The lifecycle page names the setting's new place and the check; the module's own pages are Phase 17.
 
 **Found during the phase and fixed.** On a BPMN diagram, deleting an activity left the flows of its boundary events dangling; moving an activity to another pool left its boundary events behind and turned their flows into message flows; changing an activity to another type could leave a boundary event on it; a connection of a step to itself stayed in the old process when the step changed pool; and the editor allowed a connection into a boundary event. Deleting a diagram cleared a default failure handler without advancing the workflow's version.
 
@@ -23209,7 +23209,7 @@ Both stories fail without their fix. The three affected spec files' failing test
 - In both diagram editors, pressing Enter in a name or label field rebuilt the field and lost keyboard focus.
 - A blueprint marker for another project's Pain Point failed with a server error.
 
-**Documentation website.** The lifecycle and export and import pages are updated; the module's own pages are Phase 13.
+**Documentation website.** The lifecycle and export and import pages are updated; the module's own pages are Phase 17.
 
 **Verification.** The full backend suite gave 11,618 passed, 23 skipped and 3 failed: discarding a revision ran one statement over its write ceiling, because stages were read for a workflow with no blueprint (they are now read only for a blueprint), and the demonstration fixture generated from the policies needed regenerating for the new known gap. Those tests, the scaling shapes and the module's tests then passed (219). `mypy`, `ruff` and the repository check scripts report nothing. Frontend: type-check, lint, production build and 6,482 Storybook and unit tests pass. Browser: the 24 Workflow Capture tests pass, and twice over, against a temporary database; the 22 report layout draft and designer tests, which share the saving status component, pass. The other browser specifications and the pipeline jobs run in the local CI phase.
 
@@ -23271,7 +23271,7 @@ Both stories fail without their fix. The three affected spec files' failing test
 - Long text split a Lane name mid-word in the written outline.
 - In `docs/solution-architecture.md` the Workflow Capture section stood between the System Architecture introduction and its diagram.
 
-**Documentation website.** The lifecycle and export and import pages are updated; the module's own pages are Phase 13.
+**Documentation website.** The lifecycle and export and import pages are updated; the module's own pages are Phase 17.
 
 **Verification.** The full backend suite gave 11,656 passed and 23 skipped. `mypy`, `ruff` and the repository check scripts report nothing. Frontend: type-check, lint, production build and 6,499 Storybook and unit tests pass. Browser: the 26 Workflow Capture tests pass against a temporary database, the call and publish tests also three times over. The other browser specifications (the single sign-on ones need Keycloak) and the pipeline jobs run in the local CI phase.
 
@@ -23331,7 +23331,7 @@ flowchart LR
 
 **Known limits.** A lane name that a person typed as someone's name is written in files as typed: the personal-data rule covers the actor, not free text. Reports apply the setting and the rule when they are built. The performance dataset generates lanes with no actor.
 
-**Documentation website.** No page outside the module changes its description; the module's own pages are Phase 13.
+**Documentation website.** No page outside the module changes its description; the module's own pages are Phase 17.
 
 **Verification.** The full backend suite gave 11,673 passed and 23 skipped. Frontend: type-check, lint, production build and 6,518 Storybook and unit tests pass. Browser: the 27 Workflow Capture tests pass against a temporary database, and the demonstration seed runs in full. `mypy`, `ruff` and the repository check scripts report nothing. The remaining browser specifications and the pipeline jobs run in the local CI phase.
 
@@ -23376,7 +23376,7 @@ flowchart LR
 
 **Known limits.** A source workflow that is archived can still be derived from. A proposal derived in a project from an organisation workflow is a project workflow, whose calls follow the project's call rules. The performance dataset generates no proposals.
 
-**Documentation website.** The module's pages are Phase 13.
+**Documentation website.** The module's pages are Phase 17.
 
 **Verification.** See the phase notes of the plan; the browser tests of derive, related records, compare and adopt pass against a temporary database.
 
@@ -23418,9 +23418,9 @@ flowchart LR
 - *Verify:* `test_workflow_capture_mcp.py` covers the approval gate in both states and the tool manifest; `test_workflow_capture_reports.py` covers hidden records (not named, not counted), project scoping, the lane-label override with and without the right to see actors, and the report's codes through `ReportContext.code`. Report cells pass through the shared report export, which applies the spreadsheet prefix.
 - *Remediate:* none outstanding. Tools are plain proxies to existing routes, so the route's rights, module gates and audit event apply.
 
-**Known limits.** The Score column uses the project's default model and the weighted-average roll-up; another model or roll-up is not selectable in the report. Reports do not cover organisation-owned workflows. The AI exercise of the new tools is Phase 14.
+**Known limits.** The Score column uses the project's default model and the weighted-average roll-up; another model or roll-up is not selectable in the report. Reports do not cover organisation-owned workflows. The AI exercise of the new tools is Phase 18.
 
-**Documentation website.** The module's pages are Phase 13.
+**Documentation website.** The module's pages are Phase 17.
 
 ## Module 16 (Workflow Capture) Phase 12: seeds, Storybook and Playwright (2026-12-09)
 
@@ -23433,3 +23433,156 @@ flowchart LR
 - *The e2e seed (`seed_e2e_dataset.py`) is unchanged (Decided by: Agent).* No spec reads a fixed workflow; each builds its own world.
 
 **Security review (identify, verify, remediate).** No product code changed. Identify: a spec or seed leaving data behind or using a shared account. Verify: the spec deletes its organisation on cleanup; the seed test runs in the backend suite's own database. Remediate: none outstanding.
+
+## Module 16 (Workflow Capture) Phase 13a: one step set per workflow, the design (2026-12-09)
+
+**Status.** Design only; no code changed. It settles what D53 to D72 left open (the shape of the tables, how an outline position and an explicit connection stay consistent, and everything that names a diagram). Phase 13b1 starts after the user has reviewed this section. **Decided by: User** for D73 to D78; D79 to D92 are **Decided by: Agent** and the user may object to any of them before 13b1.
+
+**Why.** D53 makes a workflow one set of steps shown through three views, not a container of separate diagrams. The built model stores a BPMN drawing as XML with rows projected from it, a blueprint as rows, and a written outline as rows, per diagram. Risk addressed: building the new model before its rules are written down leaves versions, bundles, publishing and the flow check each reading the old shape. Outcome: every table, rule and affected file is named here, so 13b1 to 13c are mechanical.
+
+### Questions answered in this phase (Decided by: User)
+
+| # | Decision |
+|---|----------|
+| D73 | A blueprint **area** belongs to the lane (a step takes its area from its lane). Areas are configurable per workflow: free names, order, and for each area whether a line is drawn above it and what the line is called. Replaces the five fixed areas of D34 and the "area on the step" wording of D55 and D63. |
+| D74 | A BPMN import drops what the model has no field for (data objects, timer and message definitions, vendor extension elements), listing each kind and count in a preview before anything is written. Export writes standard BPMN 2.0 from the steps. No XML is stored. |
+| D75 | One layered layout algorithm is written twice, in TypeScript and in Python, and pinned by shared test cases, as the blueprint layout already is. `@dagrejs/dagre` is removed. |
+| D76 | A branch is written with explicit connections: a step flows to the next in the outline unless it has an explicit outgoing connection, and a step that is the target of an explicit connection is not entered from the step above (rule in "Order and connections"). |
+| D77 | Phase 13b is split in two: **13b1** (model, API, outline resolution, flow check, versions, bundles, publishing) and **13b2** (layout, server drawings, BPMN export and import, reports, MCP tools, seeds). The plan counts 24 phases. |
+| D78 | The BPMN and Blueprint views are editors inside their tabs. The panel beside the canvas shows the selected step's settings, and with nothing selected shows the workflow's own settings (lists of pools, lanes, areas and stages, visible views, failure mode), as the report designer does. Replaces the own-page editor of Phase 5. |
+
+### Tables
+
+```mermaid
+erDiagram
+    WORKFLOW ||--o{ STEP : owns
+    WORKFLOW ||--o{ LANE : owns
+    WORKFLOW ||--o{ AREA : owns
+    WORKFLOW ||--o{ STAGE : owns
+    WORKFLOW ||--o{ FLOW : owns
+    WORKFLOW ||--o{ VERSION : keeps
+    STEP o|--o{ STEP : "parent of"
+    STEP }o--o| LANE : "sits in"
+    STEP }o--o| STAGE : "sits in"
+    STEP }o--o| WORKFLOW : "calls"
+    LANE o|--o{ LANE : "pool holds"
+    LANE }o--o| AREA : "belongs to"
+    FLOW }o--|| STEP : source
+    FLOW }o--|| STEP : target
+```
+
+`workflow_diagrams` is removed. All edits are to the unreleased migration 0220 (a local database is reset: downgrade to 0219 and upgrade, or recreate).
+
+| Table | Columns (changes from the built shape) |
+|-------|----------------------------------------|
+| `workflows` | Gains `hidden_views` (JSONB list of `outline`, `bpmn`, `blueprint`; default empty, D87). Every other column is kept, including `default_failure_step_id` (any step of the workflow). |
+| `workflow_steps` | `workflow_id` replaces `diagram_id`. Gains `parent_step_id` (self, nullable), `called_workflow_id` (replaces `called_diagram_id`; `ON DELETE SET NULL`), `bpmn_x` and `bpmn_y` (nullable, D84). `lane_id` now names a pool or a lane (D79). `diagram_element_id` is removed. `position` is the order among siblings (0-based, renumbered densely on a move). Kept: owner columns, `unique_code`, `name`, `description`, `step_type`, `stage_id`, `removed_at`, `publish_key`, `row_version`, `creator_id`. |
+| `workflow_lanes` | One table for pools and lanes (`kind`). `workflow_id` replaces `diagram_id`. Gains `pool_id` (self, only on a lane; a CHECK keeps a pool's own `pool_id` empty) and `area_id` (only on a lane). `area` (string) and `diagram_element_id` are removed. Actor columns and `publish_key` are kept. `position` orders pools, and lanes within their pool. Names are unique among pools of a workflow and among the lanes of one pool (case-insensitive), so a typed name selects the existing value (D63). |
+| `workflow_areas` (new) | `workflow_id`, `name`, `position`, `line_above` (boolean), `line_label` (text, may be empty), `publish_key`. Names unique per workflow. |
+| `workflow_stages` | `workflow_id` replaces `diagram_id`; the rest is kept. |
+| `workflow_flows` | `workflow_id` replaces `diagram_id`; `diagram_element_id` is removed. Holds explicit connections only (D57). Kinds are unchanged: `sequence`, `message`, `association`, `failure`. |
+| `workflow_versions` | `content` is one document: the workflow fields and `hidden_views`, then `lanes`, `areas`, `stages`, `steps` (each with `parent_ref`, `lane_ref`, `stage_ref`, `called_workflow_id`, `bpmn_x`, `bpmn_y`, `publish_key`) and `flows`. There is no `diagrams` key. |
+
+A pool or lane in `workflow_lanes` is one row type, so the actor columns, the *Lane labels* setting, the publish translation of actors and the actor link all stay as built. `ModuleDefinition` registrations (artefact types, search, record tables, placements, `markdown_fields`) are unchanged in shape: the long-text inventory gains the new tables only if they hold a `Text` column (they do not; `line_label` and names are strings within `NAME_MAX`).
+
+### Outline, inheritance and connections
+
+```mermaid
+flowchart LR
+    ST["Steps, lanes, areas, stages, flows<br/>(database)"] --> OL["Outline resolution<br/>effective values, implied connections"]
+    OL --> LY["Layout"]
+    LY --> SC["Browser: GraphCanvas and grid"]
+    LY --> SV["Server: SVG, BPMN file, reports"]
+    CS["Shared test cases"] -.-> OL
+    CS -.-> LY
+```
+
+Outline resolution and layout each exist in TypeScript and Python (D75, D90); the dotted edges are the shared cases that keep them in step.
+
+**Effective values (D55, D65, D79, D80).** The outline is a tree of steps ordered by `position` among siblings. A step's *effective* place (a pool or lane) and stage are its own value if set, else the previous sibling's effective value, else its parent's. A child therefore starts from its parent's value, and a step after a parent's group continues from the parent's previous sibling, never from the parent's last child (a child's lane does not leak out). An inherited lane applies only while it lies in the effective pool; a step that sets a pool but no lane has no lane. A step's effective area is its effective lane's area. Effective values are never stored, so moving a step re-inherits at once.
+
+**Implied connections (D57, D76, D81).** For each step X and its next sibling Y:
+
+```mermaid
+flowchart TD
+    X["Step X, next sibling Y"] --> Q1{"X is an end event?"}
+    Q1 -- "yes" --> N["No implied connection"]
+    Q1 -- "no" --> Q2{"X has an explicit outgoing<br/>sequence connection?"}
+    Q2 -- "yes" --> N
+    Q2 -- "no" --> Q3{"Y is the target of an explicit<br/>sequence connection?"}
+    Q3 -- "yes" --> N
+    Q3 -- "no" --> Q4{"Same effective pool?"}
+    Q4 -- "yes" --> S["Implied sequence X to Y"]
+    Q4 -- "no" --> M["Implied message X to Y"]
+```
+
+Worked example (1 Check order, 2 Stock available? gateway, 3 Ship, 4 Backorder, 5 Notify customer): the person adds explicit connections 2 to 3, 2 to 4 and 3 to 5. Then 1 to 2 is implied; 3 and 4 are entered only by their explicit connections, so 3 to 4 is not implied; 4 to 5 is implied because 4 has no explicit exit and 5 is not an explicit target. If 3 to 5 is forgotten, step 3 has no way out and the flow check says so (an error that blocks activation, never a draft).
+
+**Moving a step** changes only `parent_step_id` and `position`. Explicit connections name step ids, so they are untouched; implied connections are recomputed. An explicit connection that becomes a duplicate of an implied one is kept and the implied one is suppressed, so nothing is drawn twice.
+
+**Containers and calls (D54, D68, D82).** A step has children or a call, not both: BPMN has no element that is both a sub-process and a call activity, so a person who needs both uses a child step that calls (**integrity reason**, as D13 limits failure to activities). A step with children is a collapsed box in BPMN and a card with a child count in the blueprint. A child's implied connections run among the siblings of its own parent. A container has its own automatic start and end.
+
+**Step types (D82).** `call_activity`, `sub_process` and `blueprint_step` leave `StepType`: a step with a call is drawn and exported as a call activity, a step with children as a sub-process, and a blueprint shows every step. `transaction` and `adhoc_sub_process` stay as container variants (a step of one of those types with children). A step with children whose type is a task type is a sub-process. Failure-capable steps (D13) are tasks, any step with a call and any step with children.
+
+**Start and end (D66, D70, D83).** Each pool's process (steps with no pool form one process) has an automatic start before its first step in outline order and an automatic end after its last step in outline order (a container's process: its first and last child); an explicit start or end event step replaces the automatic one. Any other step with no outgoing connection is a dead end and an error, so a branch that finishes the process needs an explicit end event step. The flow check (3.7) keeps its rules over this resolved graph: every step is reachable from its process's start through sequence connections, every non-end step has a way out, a gateway's outgoing connections are labelled (a warning), a call that cannot be followed is an error, a call with no target is not possible (a call is set by choosing a workflow), no call cycles, and the failure-path rule (D12, D13) is unchanged. Reading order of a written workflow with no explicit connection is the outline order (D30), which is now the general rule.
+
+### Views
+
+- **Outline.** The tree. Editable in place; the Phase 14 and 15 work refines it.
+- **BPMN.** Pools as participants, lanes as lanes, steps as shapes placed by the layout (D75) and then by overrides (D56). A step moved to another pool or lane in this view sets its place attribute; it does not place itself. Messages between pools are the implied and explicit message connections.
+- **Blueprint.** Rows are lanes grouped by area (D73), columns are stages, a cell holds the steps of that lane and stage in outline order. A lane with no area is drawn after the last area with no line above it. Lines are drawn above the first lane of an area that has `line_above`, or above the first lane of a later area when the area has none (as built).
+- **Hidden views (D64, D72, D87).** `hidden_views` hides a tab and its pictures; the stored attributes (overrides, stages, areas) remain. At least one view stays visible. Nothing hides by default.
+- **Pictures and files.** The server draws every picture from the resolved content and the layout (3.10): the BPMN SVG and `.bpmn` file, the blueprint SVG, and report pictures for each visible view.
+
+### Layout (D75)
+
+BPMN layout: steps are layered left to right by longest path from the process start over sequence connections (a cycle is cut at its back edge in outline order), each step sits in the band of its effective lane, steps of one lane and layer are stacked, pools are stacked top to bottom, and connections are routed orthogonally with the built routing. Ties are broken by outline order, so the result is deterministic; every number is a whole number, so the two implementations agree exactly (the blueprint rule already in force). A step with an override is fixed at its position, other steps flow around it, and a layer is never reordered because of an override. The blueprint layout is the built one with areas from `workflow_areas`. Shared cases: `bpmnLayoutCases.json` (new), `bpmnDrawingCases.json` and `blueprintDrawingCases.json` (kept), `outlineCases.json` (new, for resolution).
+
+### Agent defaults to confirm (Decided by: Agent)
+
+| # | Default | Reason |
+|---|---------|--------|
+| D79 | A step stores one `lane_id` that may name a pool or a lane; the screen shows two drop-downs (pool, lane). Choosing a lane sets its pool; choosing a pool alone leaves no lane. A new lane typed on a step is created in the step's effective pool. | The two attributes of D65 are equivalent to one place reference and one column keeps the move, inheritance and publish rules single. |
+| D80 | Inheritance runs from the previous sibling, else the parent (above). | D55 says "the step above"; a parent's last child would leak its value out of the group. |
+| D81 | An implied connection between steps in different pools is a message connection. | The outline is the timeline; BPMN allows only message connections between pools. |
+| D82 | Step-type changes and "children or a call, not both" (above). | BPMN has no combined element; derived types cannot disagree with the data. |
+| D83 | Automatic start and end per pool process (above). | Matches D66 and keeps one process per pool, as the built flow check does. |
+| D84 | `bpmn_x` and `bpmn_y` are whole numbers in the coordinates of the step's effective pool (the page when it has none); they are cleared when the step's effective pool changes. They travel in versions, bundles and publishing, and are not offered to MCP tools, reports or the outline. | An absolute position is what "keeps its position" (D56) means; a pool change makes it meaningless. |
+| D85 | The diagram content setting (D33) has two values: *Not required* and *Steps required* (at least one step). `no_empty_diagrams` and `diagram_required` are removed, with the organisation default and lock as built. | With one step set there is no empty diagram to tell apart. |
+| D86 | A new workflow has no areas. A person (or MCP) uses *Use the standard areas* to create the five; a lane with no area is allowed. | Creating five rows per workflow would raise every create's statement count and write ceiling for a feature few workflows use. |
+| D87 | `hidden_views` as above; the Outline tab can be hidden. | D64 says any view. |
+| D88 | **Import.** The file's coordinates are discarded (layout is automatic; the preview says so). Steps are ordered by a depth-first walk from the start event over sequence flows in document order, then any left over in document order. A flow is stored only where the rules above would not imply it. Pools and lanes become pools and lanes; message flows between pools are implied where adjacent and explicit otherwise; an error boundary event becomes a `failure` connection; a call activity or element whose called process is not a workflow of the importing scope becomes a plain step and is listed. | D61, D72, D74 made concrete. |
+| D89 | **Deleting a step with children** asks: *move the children up one level* (default) or *delete them too*. A step or child with links or comments keeps the existing reject-and-choose rule (3.3). | A child may hold links; losing them silently is the defect class 3.3 exists for. |
+| D90 | The API returns each step's effective values and the implied connections, and the browser applies the same rules to unsaved edits (Auto-save off, drafts, a drag) so the screen never waits on the server. | Browser drafts (D35) must re-flow offline; shared cases prevent drift. |
+| D91 | Caps carried over and set: 500 steps, 1,000 explicit connections, 100 pools and lanes, 100 stages, 20 areas per workflow, nesting depth 8. | Bounds the layout and the check, as the XML caps did. |
+| D92 | The BPMN XML parser (`bpmn_xml.py`) is kept for import only (untrusted-input rules unchanged, no external entities, size and element caps) and a new writer produces export. The module no longer edits a stored document. | The import path is the only reader of foreign XML; storing none removes the sync risk of 3.3. |
+
+### What changes, by phase
+
+| Phase | Work |
+|-------|------|
+| **13b1** | `models.py`, migration 0220, `enums.py` (`StepType`, `ContentRule`, remove `DiagramKind`), `schemas.py`, `records.py` (diagram functions out; lane, area, stage, step, flow and move on a workflow), `record_routes.py`, `record_tables.py`, `views.py`, new `outline.py` (effective values and implied connections), `validation.py`, `calls.py` (workflow-level targets, used-by, cycles), `versions.py`, `restore.py`, `export_versions.py`, `export.py` (bundle sections and template reset), `publish.py`, `derive.py`, `content_copy.py`, `adopt.py`, `actors.py`, `transitions.py`, `settings.py` and settings routes and strings, `errors.py` (`DiagramCalled` to `WorkflowCalled`), `summaries.py`, `search.py`, `perf_dataset.py`, `scaling_probes.py` (new write ceilings), `module.py`. Removed: `bpmn_save.py`, `bpmn_lanes.py`, `blueprint_save.py`, `blueprint_routes.py`. Tests: every file under `tests/` that names a diagram is rewritten for the workflow shape; `test_link_nesting._REVIEWED_LINK_READERS` loses `bpmn_save.py` and `blueprint_save.py`; `test_org_record_tables`, `test_seed_demo_workflows` and the registry suites run. |
+| **13b2** | New `layout_bpmn.py`, `blueprint_layout.py` (areas), `bpmn_svg.py`, `blueprint_svg.py`, `drawings.py`, `drawing_routes.py` (per-view downloads: `/workflows/{id}/views/bpmn` as SVG or `.bpmn`, `/views/blueprint` as SVG), new `bpmn_export.py` and `bpmn_import.py` (replacing `bpmn_write.py`; `bpmn_xml.py` reduced to the import reader), `reports*.py` (pictures per visible view; views, not diagrams, named), `mcp_tools.py` and `mcp_guidance.md` and the generated `backend/mcp_skill_reference/module-tools.md`, `seed_demo_data.seed_workflows`, tests. |
+| **13c** | The frontend files below, stories, the Playwright spec and the docs screenshots that Phase 17 later takes. |
+
+**Routes (13b1 unless stated).** Removed: `POST/PUT/DELETE /workflows/{id}/diagrams[/{diagram_id}]`, `.../diagrams/{id}/bpmn` (GET, PUT), `.../convert`, `/workflows/{id}/diagrams/import`, `.../file`, the blueprint GET and PUT. Changed to the workflow: `/workflows/{id}/lanes`, `/stages`, `/flows`, `/steps` (the `diagrams/{diagram_id}` segment goes), `/call-targets`. Added: `/workflows/{id}/areas` (CRUD) and `/areas/standard`, `PUT /steps/{id}/move` (parent and position), `GET /workflows/{id}/outline` (tree, effective values, implied connections), `PUT /workflows/{id}/views` (hidden views). 13b2 adds the view downloads and `POST /workflows/import-bpmn` (preview, then apply, creating a new draft workflow, D61).
+
+**MCP tools (13b2; 37 become about 39).** Removed: `add_diagram`, `update_diagram`, `delete_diagram`. Changed to a workflow, not a diagram: `add_lane`, `update_lane`, `delete_lane`, `set_lane_actor`, `add_stage`, `update_stage`, `delete_stage`, `add_step` (gains `parent_step_id`, `lane_id`, `stage_id`, `after_step_id`), `update_step`, `add_flow`, `update_flow`, `delete_flow`. Added: `add_area`, `update_area`, `delete_area`, `move_step`, `set_views`. Reports keep their keys; their text names views. The tester session of Phase 18 exercises the changed set.
+
+**Reports (13b2).** `current-vs-proposed-workflow`, `steps-without-requirement`, `pain-points-by-step`, `workflows-with-unlinked-steps`, `workflows-relying-on-default-failure`: collectors read the served steps (`views`), the outline table lists steps in outline order with their effective lane and stage and the pictures follow `hidden_views`. The pain-point matrix and the Score column (D69) are unchanged.
+
+**Frontend (13c).** Rewritten: `WorkflowDetailPage` (summary and a tab per view, D62), `WorkflowOutline` (the tree), `BpmnEditorPage` and `useBpmnEditor` (an editor inside its tab, D78), `BlueprintEditorPage`, `BlueprintGrid`, `useBlueprintEditor`, `bpmnConvert`, `bpmnImport`, `bpmnExport` (server file), `bpmnModel`, `bpmnPools`, `bpmnArrange` (own layout, no dagre), `blueprintModel`, `blueprintLayout`, `WorkflowComparePage`, `CallParts`, `callChoice`, `OutlineForms`, `StepFormModal`, `StepPanel`, `WorkflowContentPanel`, `DiagramInterchange`, `DiagramSaving` and `useDiagramSaving` (saving per workflow), `PublishDialog`, `FlowCheckCard`, `types.ts`, `api.ts`, `help.ts`, `workflowFixtures.ts`, `module.ts` (the two `diagrams` and `blueprints` routes go). New: the pool, lane, area and stage lists panel (`HeadedSection`, hybrid drop-down shared component), a views switch, the layout and resolution in TypeScript. Removed from `package.json`: `@dagrejs/dagre`. Every changed component keeps or gains a story with a `LongText` variant and `expectStressStable`; `bpmnDrawing.stories.tsx`, `blueprintDrawing.stories.tsx` and `laneLabels.stories.tsx` run the shared cases. The Playwright spec `tests/playwright/tests/e2e-workflows/workflow-capture.spec.ts` is rewritten case by case (write, draw, link a step, blueprint, call, publish, delete with links, approval, validation, restore, derive, adopt, compare, auto-save and browser drafts, review guard, the reports page) for the tab layout.
+
+**Documentation.** Phase 17 describes the final model. `docs/solution-architecture.md` (Workflow Capture section), `docs/modules.md` and the SOC 2 data-classification and access-control policies are checked for diagram wording when 13b1 closes, and the plan's 3.1 to 3.11 are edited to the new model as each phase lands.
+
+### Challenges to the model (read before 13b1)
+
+- **Capability removed.** A workflow can no longer hold two separate diagrams, and a foreign BPMN file loses elements the model has no field for (D74). Both follow from D53 and D74; the import preview states the loss before it happens.
+- **Two implementations of the resolution and the layout (D75, D90).** This is the largest cost of the model: every rule in "Outline, inheritance and connections" exists in two languages. The shared cases are the guard, so a rule is not finished until its case passes in both.
+- **An outline position now carries meaning.** Moving a step changes how it connects, so the BPMN and blueprint editors must show implied connections as drawn lines the person can see and convert to explicit ones; 13c includes that control.
+- **D79's single `lane_id`** is a storage choice that differs from the wording of D65; it behaves the same, and is listed so the user can object.
+
+**Security review (identify, verify, remediate).** No code changed in this phase.
+- *Identify (for 13b1 and 13b2):* foreign XML on import (entities, size, element counts); a workflow's lanes, areas and stages leaking across owners through a copied id on publish, derive or a bundle; a `called_workflow_id` pointing at a workflow the reader may not open; position overrides and names reaching logs; a version still served by a caller reading a different shape from the live rows.
+- *Verify:* each is already guarded in the built code (`bpmn_xml` parse limits, `content_copy` id translation, `calls.check_call` and `refs`, audit detail of ids and counts, `views` served-content reads) and the plan above keeps each guard by moving it, not removing it. 13b1 and 13b2 each re-run the relevant tests and record the outcome here.
+- *Remediate:* none outstanding. No new permission, secret or personal-data field; the new tables hold names and numbers within the existing classification (Internal).
