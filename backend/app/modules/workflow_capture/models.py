@@ -4,26 +4,27 @@ Module: modules.workflow_capture.models
 The module's tables:
 
 - `Workflow` — a documented way of working (`WFL-nnn`), owned by a project or by the organisation.
-- `WorkflowDiagram` — one of a workflow's views of itself: a written outline, a BPMN diagram or a service blueprint.
-- `WorkflowStep` — an activity, event, gateway or note of a diagram (`STP-nnn`): a record in its own right, so it can be
-  linked, tagged, placed, commented on and searched.
-- `WorkflowLane` — a pool or lane of a diagram; on a service blueprint, a row.
+- `WorkflowStep` — an activity, event, gateway or note of a workflow (`STP-nnn`): a record in its own right, so it can be
+  linked, tagged, placed, commented on and searched. A workflow is one tree of steps shown through several views.
+- `WorkflowLane` — a pool or a lane of the workflow; on a service blueprint, a row.
+- `WorkflowArea` — a band of a service blueprint that groups lanes, with an optional line above it.
 - `WorkflowStage` — a column of a service blueprint.
-- `WorkflowFlow` — a directed connection between two steps of one diagram.
+- `WorkflowFlow` — an explicit directed connection between two steps; the outline implies the rest (`outline`).
 - `WorkflowFile` — a file attached to a workflow.
-- `WorkflowVersion` — an immutable copy of a workflow with its diagrams, taken at each lifecycle move or on request.
+- `WorkflowVersion` — an immutable copy of a workflow with its steps, taken at each lifecycle move or on request.
 - `WorkflowSetting` — one of the module's settings, for the organisation or one project.
 
 Design decisions:
 - A workflow and each of its steps is owned by exactly one of a project or an organisation (a CHECK). A step repeats its
   workflow's owner so its code is unique per owner and it can be found without a join.
 - A step is soft-deleted (`removed_at`), so its code is never given to another step.
-- A BPMN diagram's `diagram_xml` is its drawing, and its steps and flows are a projection of it, matched by
-  `diagram_element_id` (`bpmn_save`, `bpmn_write`). A step with no element id is not on the drawing. The document is
-  loaded only where it is used.
-- A service blueprint is a grid: a step sits where its lane (the row) and its stage (the column) cross. A blueprint lane
-  belongs to one of five areas, which fix where the three lines of the blueprint are drawn.
-- `row_version` is an optimistic counter a save quotes; changing what a diagram holds advances the diagram's.
+- The steps are the only copy of what a workflow does. A step's pool or lane, stage and BPMN position are stored only
+  where the person set them; every other value is read from the previous step or the parent when the outline is
+  resolved (`outline`), so moving a step re-inherits at once. A BPMN drawing, a blueprint and a BPMN file are drawn from
+  the steps and store nothing.
+- A service blueprint is a grid: a step sits where its lane (the row) and its stage (the column) cross. A lane belongs to
+  an area; the areas and their lines are the workflow's own.
+- `row_version` is an optimistic counter a save quotes; a workflow's counts its own fields and a step's its own.
 - `active_version_id` is set only while an active workflow is being revised: it names the version still served.
 - A step is soft-deleted, so whatever deletes the step named by `default_failure_step_id` clears that column too.
 
@@ -74,6 +75,7 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
         title / purpose / description: What it is called, why it exists and how it runs.
         perspective: A `Perspective` value.
         lane_label: A `LaneLabel` value: what drawings write on a lane that has an actor.
+        hidden_views: The `ViewKind` values the workflow does not show; at least one view stays visible.
         default_failure_description / default_failure_step_id: What happens to a failure no step handles itself, and
             optionally the step it goes to.
         derived_from_workflow_id: The workflow this one was drawn up from, or `None`.
@@ -112,6 +114,7 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
     description: Mapped[str] = mapped_column(Text, default="", server_default="")
     perspective: Mapped[str] = mapped_column(String(16), default="current", server_default="current")
     lane_label: Mapped[str] = mapped_column(String(16), default="name", server_default="name")
+    hidden_views: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
     default_failure_description: Mapped[str] = mapped_column(Text, default="", server_default="")
     default_failure_step_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
@@ -142,60 +145,64 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
     creator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
 
 
-class WorkflowDiagram(UUIDPKMixin, TimestampMixin, Base):
-    """One view of a workflow, holding steps, lanes and flows.
+class WorkflowArea(UUIDPKMixin, TimestampMixin, Base):
+    """A band of a service blueprint that groups lanes: the lanes of an area sit together between the lines.
 
     Attributes:
         workflow_id: The workflow.
-        name: Unique within the workflow, so a file import can name it.
-        kind: A `DiagramKind` value.
-        position: Order among the workflow's diagrams.
-        is_primary: Whether it is the diagram shown first; at most one per workflow.
-        diagram_xml: The BPMN 2.0 document of a BPMN diagram, or `None` for another kind.
-        publish_key: Identity shared with the copies made by publishing (also on lanes, stages and steps).
-        row_version: Optimistic counter, advanced by every change to the diagram or what it holds.
+        name: Display name, unique within the workflow (case-insensitive).
+        position: Order among the workflow's areas, from the top of the grid.
+        line_above: Whether a line is drawn above the area.
+        line_label: What the line is called; may be empty.
+        publish_key: Identity shared with the copies made by publishing.
     """
 
-    __tablename__ = "workflow_diagrams"
-    __table_args__ = (UniqueConstraint("workflow_id", "name", name="uq_workflow_diagrams_workflow_name"),)
+    __tablename__ = "workflow_areas"
+    __table_args__ = (Index("uq_workflow_areas_workflow_name", "workflow_id", text("lower(name)"), unique=True),)
 
     workflow_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("workflows.id", ondelete="CASCADE"), index=True
     )
     name: Mapped[str] = mapped_column(String(NAME_MAX))
-    kind: Mapped[str] = mapped_column(String(24), default="written", server_default="written")
     position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
-    is_primary: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
-    diagram_xml: Mapped[str | None] = mapped_column(Text, nullable=True, deferred=True)
+    line_above: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    line_label: Mapped[str] = mapped_column(String(NAME_MAX), default="", server_default="")
     publish_key: Mapped[uuid.UUID] = _publish_key()
-    row_version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
 
 
 class WorkflowLane(UUIDPKMixin, TimestampMixin, Base):
-    """A pool or lane of a diagram.
+    """A pool or a lane of a workflow. On a service blueprint a lane is a row.
 
     Attributes:
-        diagram_id: The diagram.
-        name: Display name.
+        workflow_id: The workflow.
+        name: Display name, unique among the workflow's pools and among the lanes of one pool (case-insensitive).
         kind: A `LaneKind` value.
-        area: On a service blueprint, the `BlueprintArea` the row belongs to; otherwise `None`.
-        position: Order among the diagram's lanes.
-        diagram_element_id: Its pool or lane in the diagram's BPMN document, or `None` on a diagram that has none.
+        pool_id: On a lane, the pool it belongs to, or `None` for a lane of no pool; always `None` on a pool.
+        area_id: On a lane, the blueprint area it sits in, or `None`; always `None` on a pool.
+        position: Order among the pools, or among the lanes of one pool.
+        publish_key: Identity shared with the copies made by publishing.
         actor_type / actor_id: The record the lane stands for (`actors.ACTOR_TYPES`), or both `None`. No foreign key:
             the record belongs to another module.
     """
 
     __tablename__ = "workflow_lanes"
-    __table_args__ = (CheckConstraint("(actor_type IS NULL) = (actor_id IS NULL)", name="ck_workflow_lanes_actor"),)
+    __table_args__ = (
+        CheckConstraint("(actor_type IS NULL) = (actor_id IS NULL)", name="ck_workflow_lanes_actor"),
+        CheckConstraint("kind = 'lane' OR (pool_id IS NULL AND area_id IS NULL)", name="ck_workflow_lanes_pool_is_plain"),
+    )
 
-    diagram_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("workflow_diagrams.id", ondelete="CASCADE"), index=True
+    workflow_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workflows.id", ondelete="CASCADE"), index=True
     )
     name: Mapped[str] = mapped_column(String(NAME_MAX))
     kind: Mapped[str] = mapped_column(String(16), default="lane", server_default="lane")
-    area: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    pool_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workflow_lanes.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    area_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workflow_areas.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
-    diagram_element_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     publish_key: Mapped[uuid.UUID] = _publish_key()
     actor_type: Mapped[str | None] = mapped_column(String(40), nullable=True)
     actor_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
@@ -205,15 +212,15 @@ class WorkflowStage(UUIDPKMixin, TimestampMixin, Base):
     """A column of a service blueprint: one stage of what happens, in order.
 
     Attributes:
-        diagram_id: The service blueprint.
+        workflow_id: The workflow.
         name: Display name.
-        position: Order among the diagram's stages.
+        position: Order among the workflow's stages.
     """
 
     __tablename__ = "workflow_stages"
 
-    diagram_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("workflow_diagrams.id", ondelete="CASCADE"), index=True
+    workflow_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workflows.id", ondelete="CASCADE"), index=True
     )
     name: Mapped[str] = mapped_column(String(NAME_MAX))
     position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
@@ -221,22 +228,23 @@ class WorkflowStage(UUIDPKMixin, TimestampMixin, Base):
 
 
 class WorkflowStep(UUIDPKMixin, TimestampMixin, Base):
-    """A step of a diagram.
+    """A step of a workflow.
 
     Attributes:
-        diagram_id: The diagram.
+        workflow_id: The workflow.
         project_id / organization_id: The workflow's owner, repeated.
         unique_code: Identifier unique within the owner (`STP-001`).
         name / description: Display name and free text.
         step_type: A `StepType` value.
-        position: Order in the diagram's outline.
-        lane_id: The lane it sits in, or `None`.
-        stage_id: On a service blueprint, the stage (column) it sits in, or `None`.
-        diagram_element_id: Its element in the diagram's BPMN document, or `None` when it is not on a drawing.
-        removed_at: When it was deleted (UTC), or `None` while it is part of the diagram.
-        called_diagram_id: The diagram the step calls, of this or another workflow, or `None` (`calls`).
+        parent_step_id: The step this one is a child of, or `None` at the top of the outline.
+        position: Order among the steps with the same parent, from 0.
+        lane_id: The pool or lane the step is set in, or `None` to continue the previous step's (`outline`).
+        stage_id: The stage the step is set in, or `None` to continue the previous step's.
+        bpmn_x / bpmn_y: A position the person gave the step in the BPMN view, in the coordinates of its effective pool
+            (the page when it has none); `None` leaves it to the layout.
+        removed_at: When it was deleted (UTC), or `None` while it is part of the workflow.
+        called_workflow_id: The workflow the step calls, or `None` (`calls`). A step has children or a call, not both.
         row_version: Optimistic counter, starting at 1.
-        review_editor_ids: Ids of the users who changed the workflow during the review it is in.
         creator_id: Who created the record.
     """
 
@@ -245,10 +253,12 @@ class WorkflowStep(UUIDPKMixin, TimestampMixin, Base):
         UniqueConstraint("project_id", "unique_code", name="uq_workflow_steps_project_unique_code"),
         UniqueConstraint("organization_id", "unique_code", name="uq_workflow_steps_org_unique_code"),
         CheckConstraint(_ONE_OWNER, name="ck_workflow_steps_one_owner"),
+        CheckConstraint("parent_step_id IS NULL OR parent_step_id <> id", name="ck_workflow_steps_not_own_parent"),
+        CheckConstraint("(bpmn_x IS NULL) = (bpmn_y IS NULL)", name="ck_workflow_steps_position_pair"),
     )
 
-    diagram_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("workflow_diagrams.id", ondelete="CASCADE"), index=True
+    workflow_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workflows.id", ondelete="CASCADE"), index=True
     )
     project_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=True, index=True
@@ -260,6 +270,9 @@ class WorkflowStep(UUIDPKMixin, TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(NAME_MAX))
     description: Mapped[str] = mapped_column(Text, default="", server_default="")
     step_type: Mapped[str] = mapped_column(String(32), default="task", server_default="task")
+    parent_step_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workflow_steps.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     lane_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("workflow_lanes.id", ondelete="SET NULL"), nullable=True, index=True
@@ -267,10 +280,11 @@ class WorkflowStep(UUIDPKMixin, TimestampMixin, Base):
     stage_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("workflow_stages.id", ondelete="SET NULL"), nullable=True, index=True
     )
-    diagram_element_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    bpmn_x: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    bpmn_y: Mapped[int | None] = mapped_column(Integer, nullable=True)
     removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    called_diagram_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("workflow_diagrams.id", ondelete="SET NULL"), nullable=True, index=True
+    called_workflow_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workflows.id", ondelete="SET NULL"), nullable=True, index=True
     )
     publish_key: Mapped[uuid.UUID] = _publish_key()
     row_version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
@@ -278,20 +292,19 @@ class WorkflowStep(UUIDPKMixin, TimestampMixin, Base):
 
 
 class WorkflowFlow(UUIDPKMixin, TimestampMixin, Base):
-    """A directed connection between two steps of one diagram.
+    """An explicit directed connection between two steps of one workflow. A connection the outline implies is not stored.
 
     Attributes:
-        diagram_id: The diagram.
+        workflow_id: The workflow.
         source_step_id / target_step_id: The ends.
         flow_kind: A `FlowKind` value.
         label: Words on the connection, such as a gateway's condition.
-        diagram_element_id: Its element in the diagram's BPMN document, or `None` on a diagram that has none.
     """
 
     __tablename__ = "workflow_flows"
 
-    diagram_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("workflow_diagrams.id", ondelete="CASCADE"), index=True
+    workflow_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workflows.id", ondelete="CASCADE"), index=True
     )
     source_step_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("workflow_steps.id", ondelete="CASCADE"), index=True
@@ -301,7 +314,6 @@ class WorkflowFlow(UUIDPKMixin, TimestampMixin, Base):
     )
     flow_kind: Mapped[str] = mapped_column(String(16), default="sequence", server_default="sequence")
     label: Mapped[str] = mapped_column(String(NAME_MAX), default="", server_default="")
-    diagram_element_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
 
 class WorkflowFile(UUIDPKMixin, Base):
@@ -328,7 +340,7 @@ class WorkflowVersion(UUIDPKMixin, Base):
         version_no: Number within the workflow, from 1.
         event: A `VersionEvent` value: what caused the copy.
         comment: The note given with it.
-        content: The fields, diagrams, lanes, steps and connections as they stood (`versions.content_of`).
+        content: The fields, lanes, areas, stages, steps and connections as they stood (`versions.content_of`).
         source_workflow_id / source_version_no: On a copy made by publishing, the project workflow and version the
             content came from.
         created_by / created_at: Who caused it, and when (UTC).

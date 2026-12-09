@@ -75,39 +75,29 @@ def create_workflow(client, token, base: str, title: str = "Order goods", **fiel
     return resp.json()
 
 
-def add_diagram(client, token, base: str, workflow_id: str, name: str = "Outline", **fields) -> dict:
-    resp = client.post(
-        f"{base}/workflows/{workflow_id}/diagrams", json={"name": name, **fields}, headers=auth_headers(token),
-    )
+def add_step(client, token, base: str, workflow_id: str, name: str, **fields) -> dict:
+    resp = client.post(f"{base}/workflows/{workflow_id}/steps", json={"name": name, **fields}, headers=auth_headers(token))
     assert resp.status_code == 201, resp.text
     return resp.json()
 
 
-def add_step(client, token, base: str, workflow_id: str, diagram_id: str, name: str, **fields) -> dict:
+def add_flow(client, token, base: str, workflow_id: str, source: str, target: str, **fields) -> dict:
     resp = client.post(
-        f"{base}/workflows/{workflow_id}/diagrams/{diagram_id}/steps", json={"name": name, **fields},
+        f"{base}/workflows/{workflow_id}/flows", json={"source_step_id": source, "target_step_id": target, **fields},
         headers=auth_headers(token),
     )
     assert resp.status_code == 201, resp.text
     return resp.json()
 
 
-def built_workflow(client, token, base: str, title: str = "Order goods") -> tuple[dict, dict, dict, dict]:
-    """A workflow that passes the flow check, with one written diagram of two steps, the first with a failure path to the
-    second: `(workflow, diagram, first, second)`."""
+def built_workflow(client, token, base: str, title: str = "Order goods") -> tuple[dict, dict, dict]:
+    """A workflow that passes the flow check's activity rule, with two steps, the first with a failure path to the second:
+    `(workflow, first, second)`."""
     workflow = create_workflow(client, token, base, title, default_failure_description="Tell the requester.")
-    diagram = add_diagram(client, token, base, workflow["id"])
-    first = add_step(client, token, base, workflow["id"], diagram["id"], "Raise the order", step_type="user_task")
-    second = add_step(client, token, base, workflow["id"], diagram["id"], "Approve the order")
-    resp = client.post(
-        f"{base}/workflows/{workflow['id']}/diagrams/{diagram['id']}/flows",
-        json={
-            "source_step_id": first["id"], "target_step_id": second["id"], "label": "Submitted", "flow_kind": "failure",
-        },
-        headers=auth_headers(token),
-    )
-    assert resp.status_code == 201, resp.text
-    return workflow, diagram, first, second
+    first = add_step(client, token, base, workflow["id"], "Raise the order", step_type="user_task")
+    second = add_step(client, token, base, workflow["id"], "Approve the order")
+    add_flow(client, token, base, workflow["id"], first["id"], second["id"], label="Submitted", flow_kind="failure")
+    return workflow, first, second
 
 
 def detail(client, token, base: str, workflow_id: str) -> dict:
@@ -117,8 +107,8 @@ def detail(client, token, base: str, workflow_id: str) -> dict:
 
 
 def make_valid(client, token, base: str, workflow_id: str) -> None:
-    """Gives a workflow what the flow check asks of its first diagram: a default failure mode, a start and an end event,
-    and the connections from and to them."""
+    """Gives a workflow what the flow check asks of it: a default failure mode and a start and an end event, which the
+    outline connects to the steps between them."""
     headers = auth_headers(token)
     current = detail(client, token, base, workflow_id)
     resp = client.put(
@@ -127,27 +117,12 @@ def make_valid(client, token, base: str, workflow_id: str) -> None:
         headers=headers,
     )
     assert resp.status_code == 200, resp.text
-    diagram = current["diagrams"][0]
-    sequence = [f for f in diagram["flows"] if f["flow_kind"] == "sequence"]
-    entered = {f["target_step_id"] for f in sequence}
-    left = {f["source_step_id"] for f in sequence}
-    types = {s["step_type"] for s in diagram["steps"]}
-
-    def connect(source: str, target: str) -> None:
-        made = client.post(
-            f"{base}/workflows/{workflow_id}/diagrams/{diagram['id']}/flows",
-            json={"source_step_id": source, "target_step_id": target}, headers=headers,
-        )
-        assert made.status_code == 201, made.text
-
+    steps = [s for s in current["content"]["steps"] if s["parent_step_id"] is None]
+    types = {s["step_type"] for s in steps}
     if "start_event" not in types:
-        start = add_step(client, token, base, workflow_id, diagram["id"], "Begin", step_type="start_event")
-        connect(start["id"], next(s["id"] for s in diagram["steps"] if s["id"] not in entered))
+        add_step(client, token, base, workflow_id, "Begin", step_type="start_event", position=0)
     if "end_event" not in types:
-        end = add_step(client, token, base, workflow_id, diagram["id"], "Done", step_type="end_event")
-        for step in diagram["steps"]:
-            if step["id"] not in left:
-                connect(step["id"], end["id"])
+        add_step(client, token, base, workflow_id, "Done", step_type="end_event")
 
 
 def audit_events(entity_id: str) -> list[AuditEvent]:

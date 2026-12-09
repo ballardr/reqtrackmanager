@@ -12,7 +12,6 @@ import uuid
 from app.database import SessionLocal
 from app.modules.workflow_capture.models import Workflow
 from app.modules.workflow_capture.tests._helpers import (
-    add_diagram,
     add_member,
     add_step,
     audit_events,
@@ -94,9 +93,9 @@ def test_deriving_copies_the_content_with_records_of_its_own_and_none_of_the_lin
     org, project, token = setup(client, admin_token, "WF Derive Co")
     enable_pain_points(client, token, org["id"])
     base, headers = project_base(project["id"]), auth_headers(token)
-    current, diagram, first, second = built_workflow(client, token, base, "Order goods")
+    current, first, second = built_workflow(client, token, base, "Order goods")
     lane = client.post(
-        f"{base}/workflows/{current['id']}/diagrams/{diagram['id']}/lanes", json={"name": "Buyer"}, headers=headers,
+        f"{base}/workflows/{current['id']}/lanes", json={"name": "Buyer"}, headers=headers,
     ).json()
     moved = client.put(
         f"{base}/steps/{first['id']}", json={"row_version": first["row_version"], "lane_id": lane["id"]}, headers=headers,
@@ -122,15 +121,14 @@ def test_deriving_copies_the_content_with_records_of_its_own_and_none_of_the_lin
     assert proposal["title"] == "Order goods (proposed)"
     assert proposal["derived_from"]["id"] == current["id"]
     assert proposal["unique_code"] != current["unique_code"]
-    copy = proposal["diagrams"][0]
-    assert copy["id"] != diagram["id"] and copy["name"] == diagram["name"]
-    assert [s["name"] for s in copy["steps"]] == [s["name"] for s in before["diagrams"][0]["steps"]]
-    assert not {s["id"] for s in copy["steps"]} & {s["id"] for s in before["diagrams"][0]["steps"]}
-    assert not {s["unique_code"] for s in copy["steps"]} & {s["unique_code"] for s in before["diagrams"][0]["steps"]}
+    copy = proposal["content"]
+    assert [s["name"] for s in copy["steps"]] == [s["name"] for s in before["content"]["steps"]]
+    assert not {s["id"] for s in copy["steps"]} & {s["id"] for s in before["content"]["steps"]}
+    assert not {s["unique_code"] for s in copy["steps"]} & {s["unique_code"] for s in before["content"]["steps"]}
     assert [lane_out["name"] for lane_out in copy["lanes"]] == ["Buyer"]
     assert {s["name"]: s["lane_name"] for s in copy["steps"]}["Raise the order"] == "Buyer"
     assert sorted((f["flow_kind"], f["label"]) for f in copy["flows"]) == sorted(
-        (f["flow_kind"], f["label"]) for f in before["diagrams"][0]["flows"]
+        (f["flow_kind"], f["label"]) for f in before["content"]["flows"]
     )
     assert ("failure", "Submitted") in [(f["flow_kind"], f["label"]) for f in copy["flows"]]
     assert proposal["default_failure_description"] == before["default_failure_description"]
@@ -157,7 +155,7 @@ def test_deriving_copies_the_content_with_records_of_its_own_and_none_of_the_lin
 def test_a_title_is_taken_and_the_draft_revision_is_copied_only_when_asked(client, admin_token):
     _, project, token = setup(client, admin_token, "WF Derive Choice Co")
     base, headers = project_base(project["id"]), auth_headers(token)
-    current, diagram, first, _ = built_workflow(client, token, base, "Order goods")
+    current, first, _ = built_workflow(client, token, base, "Order goods")
     _activate(client, token, base, current["id"])
     renamed = client.put(
         f"{base}/steps/{first['id']}", json={"row_version": first["row_version"], "name": "Raise the request"},
@@ -168,44 +166,38 @@ def test_a_title_is_taken_and_the_draft_revision_is_copied_only_when_asked(clien
 
     approved = _derived(client, token, base, current["id"], title="Order goods, faster")
     assert approved["title"] == "Order goods, faster"
-    assert "Raise the order" in [s["name"] for s in approved["diagrams"][0]["steps"]]
+    assert "Raise the order" in [s["name"] for s in approved["content"]["steps"]]
     draft = _derived(client, token, base, current["id"], source="draft")
-    assert "Raise the request" in [s["name"] for s in draft["diagrams"][0]["steps"]]
+    assert "Raise the request" in [s["name"] for s in draft["content"]["steps"]]
     assert _derive(client, token, base, current["id"], title="x" * 201).status_code == 422
 
 
-def test_a_proposal_keeps_a_call_to_another_workflow_and_follows_calls_inside_itself(client, admin_token):
+def test_a_proposal_keeps_a_call_to_another_workflow(client, admin_token):
     _, project, token = setup(client, admin_token, "WF Derive Call Co")
     base = project_base(project["id"])
-    callee, called, _, _ = built_workflow(client, token, base, "Check credit")
+    callee, _, _ = built_workflow(client, token, base, "Check credit")
     _activate(client, token, base, callee["id"])
     caller = create_workflow(client, token, base, "Take an order")
-    main = add_diagram(client, token, base, caller["id"], "Main")
-    sub = add_diagram(client, token, base, caller["id"], "Details")
-    for target in (called, sub):
-        made = client.post(
-            f"{base}/workflows/{caller['id']}/diagrams/{main['id']}/steps",
-            json={"name": f"Calls {target['name']}", "step_type": "call_activity", "called_diagram_id": target["id"]},
-            headers=auth_headers(token),
-        )
-        assert made.status_code == 201, made.text
+    made = client.post(
+        f"{base}/workflows/{caller['id']}/steps",
+        json={"name": f"Calls {callee['title']}", "called_workflow_id": callee["id"]}, headers=auth_headers(token),
+    )
+    assert made.status_code == 201, made.text
 
     proposal = _derived(client, token, base, caller["id"])
 
-    steps = {s["name"]: s for d in proposal["diagrams"] for s in d["steps"]}
-    own = {d["name"]: d["id"] for d in proposal["diagrams"]}
-    assert steps[f"Calls {called['name']}"]["call"]["diagram_id"] == called["id"]
-    assert steps["Calls Details"]["call"]["diagram_id"] == own["Details"] != sub["id"]
+    steps = {s["name"]: s for s in proposal["content"]["steps"]}
+    assert steps[f"Calls {callee['title']}"]["call"]["workflow_id"] == callee["id"]
 
 
 def test_a_proposal_is_derived_from_the_nested_projects_and_the_organisation_only(client, admin_token):
     org, parent, token = setup(client, admin_token, "WF Derive Scope Co")
     child = create_project(client, token, org["id"], "Derive Child", parent_project_id=parent["id"])
     other = create_project(client, token, org["id"], "Derive Other")
-    above, _, _, _ = built_workflow(client, token, project_base(parent["id"]), "Above")
-    below, _, _, _ = built_workflow(client, token, project_base(child["id"]), "Below")
-    elsewhere, _, _, _ = built_workflow(client, token, project_base(other["id"]), "Elsewhere")
-    shared, _, _, _ = built_workflow(client, token, org_base(org["id"]), "Shared")
+    above, _, _ = built_workflow(client, token, project_base(parent["id"]), "Above")
+    below, _, _ = built_workflow(client, token, project_base(child["id"]), "Below")
+    elsewhere, _, _ = built_workflow(client, token, project_base(other["id"]), "Elsewhere")
+    shared, _, _ = built_workflow(client, token, org_base(org["id"]), "Shared")
 
     from_above = _derived(client, token, project_base(child["id"]), above["id"])
     assert from_above["project_id"] == child["id"] and from_above["derived_from"]["project_id"] == parent["id"]
@@ -224,7 +216,7 @@ def test_a_proposal_is_derived_from_the_nested_projects_and_the_organisation_onl
 def test_a_person_who_cannot_open_the_source_project_cannot_derive_from_it(client, admin_token):
     org, parent, token = setup(client, admin_token, "WF Derive Hidden Co")
     child = create_project(client, token, org["id"], "Derive Hidden Child", parent_project_id=parent["id"])
-    above, _, _, _ = built_workflow(client, token, project_base(parent["id"]), "Above")
+    above, _, _ = built_workflow(client, token, project_base(parent["id"]), "Above")
     author = _person(client, token, org, child, "wf.derive.author@example.com", "workflow_author")
 
     refused = _derive(client, author, project_base(child["id"]), above["id"])
@@ -239,7 +231,7 @@ def test_a_workflow_lists_the_proposals_the_viewer_may_open_in_code_order(client
     org, parent, token = setup(client, admin_token, "WF Proposals Co")
     child = create_project(client, token, org["id"], "Proposals Child", parent_project_id=parent["id"])
     base = project_base(parent["id"])
-    current, _, _, _ = built_workflow(client, token, base, "Order goods")
+    current, _, _ = built_workflow(client, token, base, "Order goods")
     first = _derived(client, token, base, current["id"], title="Proposal A")
     second = _derived(client, token, base, current["id"], title="Proposal B")
     deeper = _derived(client, token, project_base(child["id"]), current["id"], title="Proposal C")
@@ -261,7 +253,7 @@ def test_a_workflow_lists_the_proposals_the_viewer_may_open_in_code_order(client
 def test_adopting_makes_an_active_proposal_current_and_leaves_the_previous_workflow_alone(client, admin_token):
     _, project, token = setup(client, admin_token, "WF Adopt Co")
     base = project_base(project["id"])
-    current, _, _, _ = built_workflow(client, token, base, "Order goods")
+    current, _, _ = built_workflow(client, token, base, "Order goods")
     _activate(client, token, base, current["id"])
     proposal = _derived(client, token, base, current["id"])
     sibling = _derived(client, token, base, current["id"], title="Another proposal")
@@ -295,7 +287,7 @@ def test_adopting_makes_an_active_proposal_current_and_leaves_the_previous_workf
 def test_adoption_can_archive_the_previous_workflow_in_the_same_change(client, admin_token):
     _, project, token = setup(client, admin_token, "WF Adopt Archive Co")
     base, headers = project_base(project["id"]), auth_headers(token)
-    current, _, _, _ = built_workflow(client, token, base, "Order goods")
+    current, _, _ = built_workflow(client, token, base, "Order goods")
     _activate(client, token, base, current["id"])
     proposal = _derived(client, token, base, current["id"])
     _activate(client, token, base, proposal["id"])
@@ -313,22 +305,21 @@ def test_adoption_can_archive_the_previous_workflow_in_the_same_change(client, a
 def test_an_archive_that_is_refused_stops_the_whole_adoption(client, admin_token):
     _, project, token = setup(client, admin_token, "WF Adopt Blocked Co")
     base, headers = project_base(project["id"]), auth_headers(token)
-    current, diagram, _, _ = built_workflow(client, token, base, "Order goods")
+    current, _, _ = built_workflow(client, token, base, "Order goods")
     _activate(client, token, base, current["id"])
     proposal = _derived(client, token, base, current["id"])
     _activate(client, token, base, proposal["id"])
     caller = create_workflow(client, token, base, "Uses it")
-    main = add_diagram(client, token, base, caller["id"], "Main")
     made = client.post(
-        f"{base}/workflows/{caller['id']}/diagrams/{main['id']}/steps",
-        json={"name": "Call it", "step_type": "call_activity", "called_diagram_id": diagram["id"]}, headers=headers,
+        f"{base}/workflows/{caller['id']}/steps", json={"name": "Call it", "called_workflow_id": current["id"]},
+        headers=headers,
     )
     assert made.status_code == 201, made.text
 
     preview = client.get(f"{base}/workflows/{proposal['id']}/adopt", headers=headers).json()
     assert preview["can_archive_previous"] is True and len(preview["archive_blocked_by"]["callers"]) == 1
     refused = _adopt(client, token, base, proposal["id"], archive=True)
-    assert refused.status_code == 409 and refused.json()["detail"]["code"] == "diagram_called"
+    assert refused.status_code == 409 and refused.json()["detail"]["code"] == "workflow_called"
     assert detail(client, token, base, proposal["id"])["perspective"] == "proposed"
     assert detail(client, token, base, current["id"])["status"] == "active"
     assert _adopt(client, token, base, proposal["id"]).status_code == 200
@@ -337,7 +328,7 @@ def test_an_archive_that_is_refused_stops_the_whole_adoption(client, admin_token
 def test_the_previous_workflow_of_another_owner_is_not_archived_by_an_adoption(client, admin_token):
     org, parent, token = setup(client, admin_token, "WF Adopt Other Co")
     child = create_project(client, token, org["id"], "Adopt Child", parent_project_id=parent["id"])
-    above, _, _, _ = built_workflow(client, token, project_base(parent["id"]), "Above")
+    above, _, _ = built_workflow(client, token, project_base(parent["id"]), "Above")
     _activate(client, token, project_base(parent["id"]), above["id"])
     base = project_base(child["id"])
     proposal = _derived(client, token, base, above["id"])
@@ -354,25 +345,18 @@ def test_the_previous_workflow_of_another_owner_is_not_archived_by_an_adoption(c
 def test_a_proposal_that_calls_another_proposal_waits_until_the_call_goes(client, admin_token):
     _, project, token = setup(client, admin_token, "WF Adopt Calls Co")
     base, headers = project_base(project["id"]), auth_headers(token)
-    current, _, _, _ = built_workflow(client, token, base, "Order goods")
+    current, _, _ = built_workflow(client, token, base, "Order goods")
     _activate(client, token, base, current["id"])
     callee = _derived(client, token, base, current["id"], title="Credit check, proposed")
     _activate(client, token, base, callee["id"])
     proposal = _derived(client, token, base, current["id"])
-    main = proposal["diagrams"][0]
+    approve = next(s for s in proposal["content"]["steps"] if s["name"] == "Approve the order")
     made = client.post(
-        f"{base}/workflows/{proposal['id']}/diagrams/{main['id']}/steps",
-        json={"name": "Check credit", "step_type": "call_activity", "called_diagram_id": callee["diagrams"][0]["id"]},
+        f"{base}/workflows/{proposal['id']}/steps",
+        json={"name": "Check credit", "called_workflow_id": callee["id"], "after_step_id": approve["id"]},
         headers=headers,
     )
     assert made.status_code == 201, made.text
-    by_type = {s["step_type"]: s["id"] for s in main["steps"]}
-    for source, target in ((by_type["start_event"], made.json()["id"]), (made.json()["id"], by_type["end_event"])):
-        flow = client.post(
-            f"{base}/workflows/{proposal['id']}/diagrams/{main['id']}/flows",
-            json={"source_step_id": source, "target_step_id": target}, headers=headers,
-        )
-        assert flow.status_code == 201, flow.text
     _activate(client, token, base, proposal["id"])
 
     preview = client.get(f"{base}/workflows/{proposal['id']}/adopt", headers=headers).json()
@@ -393,7 +377,7 @@ def test_with_approval_required_only_an_approver_adopts_and_separation_applies(c
     author = _person(client, token, org, project, "wf.adopt.author@example.com", "workflow_author")
     approver = _person(client, token, org, project, "wf.adopt.approver@example.com", "workflow_approver")
     both = _person(client, token, org, project, "wf.adopt.both@example.com", "workflow_author", "workflow_approver")
-    current, _, _, _ = built_workflow(client, author, base, "Order goods")
+    current, _, _ = built_workflow(client, author, base, "Order goods")
     make_valid(client, author, base, current["id"])
     for who, to in ((author, "in_review"), (approver, "active")):
         assert _move(client, who, base, current["id"], to).status_code == 200
@@ -415,7 +399,7 @@ def test_with_approval_required_only_an_approver_adopts_and_separation_applies(c
 def test_an_organisation_proposal_is_adopted_like_a_project_one(client, admin_token):
     org, _, token = setup(client, admin_token, "WF Adopt Org Co")
     base = org_base(org["id"])
-    current, _, _, _ = built_workflow(client, token, base, "Shared order")
+    current, _, _ = built_workflow(client, token, base, "Shared order")
     _activate(client, token, base, current["id"])
     proposal = _derived(client, token, base, current["id"])
     _activate(client, token, base, proposal["id"])
@@ -425,11 +409,10 @@ def test_an_organisation_proposal_is_adopted_like_a_project_one(client, admin_to
     assert detail(client, token, base, proposal["id"])["perspective"] == "current"
 
 
-def test_a_workflow_with_no_diagram_derives_an_empty_proposal(client, admin_token):
+def test_a_workflow_with_no_steps_derives_an_empty_proposal(client, admin_token):
     _, project, token = setup(client, admin_token, "WF Derive Empty Co")
     base = project_base(project["id"])
     empty = create_workflow(client, token, base, "Nothing yet")
     proposal = _derived(client, token, base, empty["id"])
-    assert proposal["diagrams"] == [] and proposal["derived_from"]["id"] == empty["id"]
-    diagram = add_diagram(client, token, base, proposal["id"])
-    assert add_step(client, token, base, proposal["id"], diagram["id"], "A step")["unique_code"]
+    assert proposal["content"]["steps"] == [] and proposal["derived_from"]["id"] == empty["id"]
+    assert add_step(client, token, base, proposal["id"], "A step")["unique_code"]

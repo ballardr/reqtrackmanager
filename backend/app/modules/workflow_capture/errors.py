@@ -46,14 +46,14 @@ class WorkflowInvalid(RuleError):
         self.problems = list(problems)
 
 
-class DiagramCalled(RuleError):
-    """A change would take away a diagram that something else calls.
+class WorkflowCalled(RuleError):
+    """A change would take away a workflow that something else calls.
 
     Attributes:
         used_by: The callers the person may be told about, and how many more there are (`schemas.UsedByOut`).
     """
 
-    def __init__(self, used_by: Any, remedy: str, *, noun: str = "a diagram this would remove") -> None:
+    def __init__(self, used_by: Any, remedy: str, *, noun: str = "a workflow this would remove") -> None:
         count = len(used_by.callers) + used_by.hidden
         called = "1 step calls" if count == 1 else f"{count} steps call"
         super().__init__(f"{called} {noun}. Remove those calls before {remedy}.", 409)

@@ -28,5 +28,4 @@ MARKDOWN_FIELDS: tuple[MarkdownField, ...] = (
 
 PLAIN_TEXT_FIELDS: dict[str, str] = {
     "workflow_versions.comment": "A short note on why a version was kept.",
-    "workflow_diagrams.diagram_xml": "A BPMN 2.0 document that a diagram editor reads and writes, not prose.",
 }

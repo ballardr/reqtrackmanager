@@ -35,7 +35,16 @@ COMMENT_MAX = 2000
 #: The audit entity type of a change to one of the module's settings.
 SETTING_ENTITY_TYPE = "workflow_setting"
 
-#: The project's workflows (diagrams, steps and the written outline).
+#: Largest numbers one workflow holds: steps, explicit connections, pools and lanes together, stages, areas, and how
+#: deep steps nest.
+MAX_STEPS = 500
+MAX_FLOWS = 1000
+MAX_LANES = 100
+MAX_STAGES = 100
+MAX_AREAS = 20
+MAX_DEPTH = 8
+
+#: The project's workflows (their steps, pools, lanes, areas, stages and connections).
 WORKFLOW_SUBCOMPONENT_KEY = "workflow"
 #: The organisation's own workflows, offered to every project of the organisation. Organisation-only: a project
 #: cannot switch it, only the organisation administrator.

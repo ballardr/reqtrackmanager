@@ -31,9 +31,8 @@ def _create_workflows(api: Any, project_id: str, start: int, count: int) -> list
 def _create_steps(api: Any, project_id: str, start: int, count: int) -> list[str]:
     base = f"/projects/{project_id}/{_BASE}/workflows"
     workflow = api.post(base, {"title": f"Probe step holder {start}"})["id"]
-    diagram = api.post(f"{base}/{workflow}/diagrams", {"name": "Outline"})["id"]
     return [
-        api.post(f"{base}/{workflow}/diagrams/{diagram}/steps", {"name": f"Probe step {start + i}"})["id"]
+        api.post(f"{base}/{workflow}/steps", {"name": f"Probe step {start + i}"})["id"]
         for i in range(count)
     ]
 
@@ -53,18 +52,18 @@ _RENAMED = "Renamed by the write guard"
 SCALING_PROBES = {
     WORKFLOW_ARTEFACT_TYPE: ScalingProbe(
         list_path=f"{_BASE}/workflows", create=_create_workflows,
-        writes=WriteCeilings(create=58, tags=45, steps=(
-            WriteStep("", 52, _quoting(title=_RENAMED), method="PUT"),
-            WriteStep("versions", 30, {"comment": "Write guard"}),
-            WriteStep("transition", 81, _quoting(to="active")),
-            WriteStep("", 55, _quoting(title=f"{_RENAMED} again"), method="PUT"),
-            WriteStep("discard-revision", 62, _quoting()),
-            WriteStep("transition", 81, _quoting(to="archived")),
-            WriteStep("transition", 80, _quoting(to="draft")),
+        writes=WriteCeilings(create=63, tags=45, steps=(
+            WriteStep("", 57, _quoting(title=_RENAMED), method="PUT"),
+            WriteStep("versions", 34, {"comment": "Write guard"}),
+            WriteStep("transition", 90, _quoting(to="active")),
+            WriteStep("", 64, _quoting(title=f"{_RENAMED} again"), method="PUT"),
+            WriteStep("discard-revision", 73, _quoting()),
+            WriteStep("transition", 91, _quoting(to="archived")),
+            WriteStep("transition", 89, _quoting(to="draft")),
         )),
     ),
     STEP_ARTEFACT_TYPE: ScalingProbe(
         list_path=f"{_BASE}/steps", create=_create_steps,
-        writes=WriteCeilings(create=37, tags=45, steps=(WriteStep("", 32, _quoting(name=_RENAMED), method="PUT"),)),
+        writes=WriteCeilings(create=41, tags=45, steps=(WriteStep("", 33, _quoting(name=_RENAMED), method="PUT"),)),
     ),
 }

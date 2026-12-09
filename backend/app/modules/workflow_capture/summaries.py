@@ -32,7 +32,7 @@ from app.models.project import Project
 from app.modules.registry import ArtefactSummary, ArtefactSummaryProvider, BrowseLevel
 from app.modules.workflow_capture._shared import organization_workflows_enabled, visible_to
 from app.modules.workflow_capture.enums import WORKFLOW_STATUS_LABEL, WorkflowStatus
-from app.modules.workflow_capture.models import Workflow, WorkflowDiagram, WorkflowStep
+from app.modules.workflow_capture.models import Workflow, WorkflowStep
 from app.services.summary_facets import status_facet
 
 BROWSE_LEVELS = (BrowseLevel("status", "Status"),)
@@ -58,8 +58,7 @@ def _steps(db: Session, *conditions: Any) -> list[ArtefactSummary]:
     """Summaries of the live steps meeting `conditions`, ordered by code, with their workflows' statuses."""
     rows = db.execute(
         select(WorkflowStep, Workflow.status)
-        .join(WorkflowDiagram, WorkflowDiagram.id == WorkflowStep.diagram_id)
-        .join(Workflow, Workflow.id == WorkflowDiagram.workflow_id)
+        .join(Workflow, Workflow.id == WorkflowStep.workflow_id)
         .where(WorkflowStep.removed_at.is_(None), *conditions)
         .order_by(WorkflowStep.unique_code, WorkflowStep.id)
     ).all()

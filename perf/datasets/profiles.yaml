@@ -52,7 +52,7 @@ ratios:
     architecture_state: 0.3
     traceability_exception: 0.02
     workflow: 0.05
-    workflow_step: 0.4   # eight per workflow, in one written diagram each
+    workflow_step: 0.4   # eight per workflow
 
 # The compliance catalogue (fixed per organisation, not per requirement) and what each project takes from it.
 compliance:

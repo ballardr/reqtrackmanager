@@ -12,7 +12,6 @@ from sqlalchemy import event
 from app.database import SessionLocal, engine
 from app.modules.workflow_capture.health import measure_workflows
 from app.modules.workflow_capture.tests._helpers import (
-    add_diagram,
     add_member,
     add_step,
     audit_events,
@@ -71,7 +70,7 @@ def _rename_step(client, token, base: str, step_id: str, name: str) -> None:
 
 
 def _names(shown: dict) -> list[str]:
-    return [s["name"] for d in shown["diagrams"] for s in d["steps"]]
+    return [s["name"] for s in shown["content"]["steps"]]
 
 
 def _person(client, token, org, project, email: str, *roles: str) -> str:
@@ -244,7 +243,7 @@ def test_a_change_during_review_keeps_the_workflow_in_review(client, admin_token
     org, project, token = setup(client, admin_token, "WF Review Edit Co")
     base = project_base(project["id"])
     _require_approval(client, token, project["id"])
-    workflow, _, first, second = built_workflow(client, token, base)
+    workflow, first, second = built_workflow(client, token, base)
     submitted = _moved(client, token, base, workflow["id"], "in_review")
 
     _rename_step(client, token, base, first["id"], "Raise a purchase order")
@@ -267,7 +266,7 @@ def test_an_unguarded_review_lets_a_person_approve_what_they_changed(client, adm
     _separate_approver(client, token, project["id"])
     approver = _person(client, token, org, project, "wf.editing.approver@example.com", "workflow_author",
                        "workflow_approver")
-    workflow, _, first, _ = built_workflow(client, token, base)
+    workflow, first, _ = built_workflow(client, token, base)
     _moved(client, token, base, workflow["id"], "in_review")
     _rename_step(client, approver, base, first["id"], "Raise a purchase order")
     assert _moved(client, approver, base, workflow["id"], "active")["status"] == "active"
@@ -281,7 +280,7 @@ def test_a_guarded_review_flags_changes_and_holds_their_editor_to_approval_separ
     editor = _person(client, token, org, project, "wf.guard.editor@example.com", "workflow_author",
                      "workflow_approver")
     other = _person(client, token, org, project, "wf.guard.other@example.com", "workflow_approver")
-    workflow, _, first, _ = built_workflow(client, token, base)
+    workflow, first, _ = built_workflow(client, token, base)
     _moved(client, token, base, workflow["id"], "in_review")
     _rename_step(client, editor, base, first["id"], "Raise a purchase order")
 
@@ -301,7 +300,7 @@ def test_a_new_submission_forgets_who_changed_the_last_review(client, admin_toke
     _separate_approver(client, token, project["id"])
     assert _review_settings(client, token, base, review_guard=True).status_code == 200
     editor = _person(client, token, org, project, "wf.resubmit@example.com", "workflow_author", "workflow_approver")
-    workflow, _, first, _ = built_workflow(client, token, base)
+    workflow, first, _ = built_workflow(client, token, base)
     _moved(client, token, base, workflow["id"], "in_review")
     _rename_step(client, editor, base, first["id"], "Raise a purchase order")
     _moved(client, token, base, workflow["id"], "draft")
@@ -356,7 +355,7 @@ def test_only_those_who_manage_the_project_set_its_review_guard(client, admin_to
 def test_editing_an_active_workflow_keeps_the_active_version_for_readers(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Revision Co")
     base = project_base(project["id"])
-    workflow, diagram, first, _ = built_workflow(client, token, base)
+    workflow, first, _ = built_workflow(client, token, base)
     _moved(client, token, base, workflow["id"], "active")
     reader = _person(client, token, org, project, "wf.reader@example.com")
 
@@ -370,7 +369,7 @@ def test_editing_an_active_workflow_keeps_the_active_version_for_readers(client,
     assert owned.json()["status"] == "active", owned.text
 
     _rename_step(client, token, base, first["id"], "Raise a purchase order")
-    add_step(client, token, base, workflow["id"], diagram["id"], "File the order")
+    add_step(client, token, base, workflow["id"], "File the order")
     draft = detail(client, token, base, workflow["id"])
     assert (draft["status"], draft["has_pending_revision"]) == ("draft", True)
     assert draft["revision"] == {"active_version_no": 1, "showing": "draft"}
@@ -379,7 +378,7 @@ def test_editing_an_active_workflow_keeps_the_active_version_for_readers(client,
     served = detail(client, reader, base, workflow["id"])
     assert served["revision"]["showing"] == "active"
     assert _names(served) == ["Raise the order", "Approve the order"]
-    assert served["step_count"] == 2 and len(served["diagrams"][0]["flows"]) == 1
+    assert served["step_count"] == 2 and len(served["content"]["flows"]) == 1
     switched = client.get(f"{base}/workflows/{workflow['id']}?view=draft", headers=auth_headers(reader)).json()
     assert _names(switched) == _names(draft)
     assert _actions(workflow["id"]).count("reopened") == 1
@@ -390,10 +389,10 @@ def test_a_project_reads_only_the_active_version_of_an_organisation_workflow_und
     org, project, token = setup(client, admin_token, "WF Org Revision Co")
     base, shared = project_base(project["id"]), org_base(org["id"])
     headers = auth_headers(token)
-    workflow, diagram, first, _ = built_workflow(client, token, shared, "Company process")
+    workflow, first, _ = built_workflow(client, token, shared, "Company process")
     _moved(client, token, shared, workflow["id"], "active")
     _rename_step(client, token, shared, first["id"], "Not yet approved")
-    added = add_step(client, token, shared, workflow["id"], diagram["id"], "Only in the draft")
+    added = add_step(client, token, shared, workflow["id"], "Only in the draft")
 
     seen = client.get(f"{base}/workflows/{workflow['id']}?view=draft", headers=headers).json()
     assert (seen["status"], seen["revision"], seen["has_pending_revision"]) == ("active", None, False)
@@ -409,14 +408,13 @@ def test_discarding_a_revision_returns_the_active_content(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Discard Co")
     base = project_base(project["id"])
     headers = auth_headers(token)
-    workflow, diagram, first, second = built_workflow(client, token, base)
+    workflow, first, second = built_workflow(client, token, base)
     _moved(client, token, base, workflow["id"], "active")
     before = detail(client, token, base, workflow["id"])
 
     assert client.delete(f"{base}/steps/{second['id']}", headers=headers).status_code == 204
     _rename_step(client, token, base, first["id"], "Changed")
-    extra = add_diagram(client, token, base, workflow["id"], "Another view")
-    add_step(client, token, base, workflow["id"], extra["id"], "Extra")
+    add_step(client, token, base, workflow["id"], "Extra")
     version = detail(client, token, base, workflow["id"])["row_version"]
     resp = client.post(
         f"{base}/workflows/{workflow['id']}/discard-revision", json={"row_version": version}, headers=headers,
@@ -424,11 +422,10 @@ def test_discarding_a_revision_returns_the_active_content(client, admin_token):
     assert resp.status_code == 200, resp.text
     after = resp.json()
     assert (after["status"], after["has_pending_revision"], after["revision"]) == ("active", False, None)
-    assert [d["name"] for d in after["diagrams"]] == ["Outline"]
-    assert [(s["unique_code"], s["name"]) for s in after["diagrams"][0]["steps"]] == [
-        (s["unique_code"], s["name"]) for s in before["diagrams"][0]["steps"]
+    assert [(s["unique_code"], s["name"]) for s in after["content"]["steps"]] == [
+        (s["unique_code"], s["name"]) for s in before["content"]["steps"]
     ]
-    assert len(after["diagrams"][0]["flows"]) == 1
+    assert len(after["content"]["flows"]) == 1
     assert _versions(client, token, base, workflow["id"])[0]["event"] == "discarded"
     assert "revision_discarded" in _actions(workflow["id"])
     again = client.post(
@@ -440,7 +437,7 @@ def test_discarding_a_revision_returns_the_active_content(client, admin_token):
 def test_archiving_ends_a_revision_and_reinstating_gives_a_draft(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Archive Co")
     base = project_base(project["id"])
-    workflow, _, first, _ = built_workflow(client, token, base)
+    workflow, first, _ = built_workflow(client, token, base)
     _moved(client, token, base, workflow["id"], "active")
     started = _moved(client, token, base, workflow["id"], "draft")
     assert started["has_pending_revision"] is True
@@ -465,26 +462,24 @@ def _restore(client, token, base: str, workflow_id: str, version_id: str, **body
     )
 
 
-def test_restore_revives_deleted_steps_with_their_codes_and_lands_as_a_draft(client, admin_token):
+def test_restore_revives_a_deleted_step_with_its_code_and_lands_as_a_draft(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Restore Co")
     base = project_base(project["id"])
     headers = auth_headers(token)
-    workflow, diagram, first, second = built_workflow(client, token, base)
+    workflow, first, second = built_workflow(client, token, base)
     saved = client.post(f"{base}/workflows/{workflow['id']}/versions", json={"comment": "Before"}, headers=headers)
     assert saved.status_code == 201, saved.text
     version = saved.json()
-    assert (version["event"], version["comment"], [s["name"] for s in version["diagrams"][0]["steps"]]) == (
+    assert (version["event"], version["comment"], [s["name"] for s in version["content"]["steps"]]) == (
         "saved", "Before", ["Raise the order", "Approve the order"],
     )
 
     assert client.delete(f"{base}/steps/{second['id']}", headers=headers).status_code == 204
-    assert client.delete(f"{base}/workflows/{workflow['id']}/diagrams/{diagram['id']}", headers=headers).status_code == 204
     resp = _restore(client, token, base, workflow["id"], version["id"])
     assert resp.status_code == 200, resp.text
     restored = resp.json()
     assert restored["status"] == "draft"
-    shown = restored["diagrams"][0]
-    assert (shown["id"], shown["name"], shown["is_primary"]) == (diagram["id"], "Outline", True)
+    shown = restored["content"]
     assert [(s["id"], s["unique_code"], s["name"]) for s in shown["steps"]] == [
         (first["id"], first["unique_code"], first["name"]), (second["id"], second["unique_code"], second["name"]),
     ]
@@ -492,7 +487,7 @@ def test_restore_revives_deleted_steps_with_their_codes_and_lands_as_a_draft(cli
     kept = _versions(client, token, base, workflow["id"])
     assert [v["event"] for v in kept] == ["before_restore", "saved"]
     # A code given to a revived step is not given to another.
-    third = add_step(client, token, base, workflow["id"], diagram["id"], "Third")
+    third = add_step(client, token, base, workflow["id"], "Third")
     assert third["unique_code"] not in (first["unique_code"], second["unique_code"])
 
 
@@ -500,9 +495,9 @@ def test_restore_asks_what_to_do_with_a_linked_step_the_version_lacks(client, ad
     org, project, token = setup(client, admin_token, "WF Restore Links Co")
     base = project_base(project["id"])
     headers = auth_headers(token)
-    workflow, diagram, *_ = built_workflow(client, token, base)
+    workflow, *_ = built_workflow(client, token, base)
     version = client.post(f"{base}/workflows/{workflow['id']}/versions", json={}, headers=headers).json()
-    later = add_step(client, token, base, workflow["id"], diagram["id"], "Linked later")
+    later = add_step(client, token, base, workflow["id"], "Linked later")
     component, category = create_component_and_category(client, token, project["id"])
     requirement = client.post(
         f"/api/v1/projects/{project['id']}/requirements",

@@ -1,28 +1,33 @@
 """
 Module: modules.workflow_capture.export_versions
 
-Carries a workflow's kept versions in the project and organisation bundles.
+Carries a workflow's one step set in the project and organisation bundles, live and in its kept versions.
 
 Responsibilities:
-- `export_versions`: each workflow's versions with their content in bundle terms.
-- `import_versions`: recreates them against the records the import has just written.
+- `bundle_sections`: a stored content document (live rows or a version) as the bundle's lanes, areas, stages, steps
+  and connections.
+- `rebuild`: the inverse for untrusted input: a bundle's sections as a content document with ids the import chose.
+- `export_versions` / `import_versions`: each workflow's versions out of and back into the bundle.
 - `export_calls` and `bundle_publish_key`: the call and publish fields the live entries share with the versions.
 - `reset_versions`: what a template, or an organisation that does not keep imported approval state, leaves of them.
 
 Design decisions:
+- Live entries and versions share one bundle shape, so one function writes it and one rebuilds it.
 - Which version was being served does not travel: an import serves none.
 - A lane's actor is written as the bundle's reference to the record and set after every module has run
   (`set_version_actors`).
-- A version names diagrams, lanes, stages and steps by the same refs the live entries use, so an imported version refers to the
-  imported records. One that no longer exists keeps a ref of its own and gets a new id on import; a deleted step has no
-  code there, so restoring it numbers it afresh.
+- A version names lanes, areas, stages and steps by the same refs the live entries use, so an imported version refers to
+  the imported records. One that no longer exists keeps a ref of its own and gets a new id on import; a deleted step has
+  no code there, so restoring it numbers it afresh.
+- A call travels by the called workflow's ref, or by title for an organisation's workflow; another project's is only
+  marked.
 - A person travels as an email address. A source workflow outside the bundle is not carried in a version, and the
   workflow a publish made a version from is written for information only.
-- A bundle is untrusted input: the content is rebuilt field by field, names are cut to length, unknown enum values take
-  the default and a connection or lane that does not resolve is dropped. A picture the imported workflow does not hold
-  becomes its alternative text. A BPMN document is made to agree with the steps and flows of its copy.
+- A bundle is untrusted input: the content is rebuilt field by field, counts and names are cut to their limits, unknown
+  enum values take the default, a parent that would make a cycle, a pool or area that does not resolve and a connection
+  that BPMN does not allow are dropped, and siblings are numbered afresh.
 
-Dependencies: this module's models, `bpmn_write`, `bpmn_xml` and `records`; core `services.bundle_common`, `markdown_images`.
+Dependencies: this module's models, `bpmn_xml`, `outline` and `records`; core `services.bundle_common`, `markdown_images`.
 """
 
 from __future__ import annotations
@@ -30,7 +35,7 @@ from __future__ import annotations
 import copy
 import enum
 import uuid
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -39,21 +44,30 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.user import User
-from app.modules.workflow_capture.bpmn_write import CarriedFlow, CarriedLane, CarriedStep, carried_drawing
-from app.modules.workflow_capture.bpmn_xml import MAX_ID, TAG_BY_TYPE, link_problem
-from app.modules.workflow_capture.constants import ACTOR_TYPES, COMMENT_MAX, NAME_MAX, TEXT_MAX
+from app.modules.workflow_capture import outline
+from app.modules.workflow_capture.bpmn_xml import link_problem
+from app.modules.workflow_capture.constants import (
+    ACTOR_TYPES,
+    COMMENT_MAX,
+    MAX_AREAS,
+    MAX_FLOWS,
+    MAX_LANES,
+    MAX_STAGES,
+    MAX_STEPS,
+    NAME_MAX,
+    TEXT_MAX,
+)
 from app.modules.workflow_capture.enums import (
-    BlueprintArea,
-    DiagramKind,
     FlowKind,
     LaneKind,
     LaneLabel,
     Perspective,
     StepType,
     VersionEvent,
+    ViewKind,
 )
 from app.modules.workflow_capture.long_text import PICTURES
-from app.modules.workflow_capture.models import Workflow, WorkflowDiagram, WorkflowVersion
+from app.modules.workflow_capture.models import Workflow, WorkflowVersion
 from app.modules.workflow_capture.records import can_handle_failure
 from app.services.bundle_common import UserResolver
 from app.services.markdown_images import carried_pictures
@@ -74,18 +88,6 @@ def bundle_position(value: Any) -> int:
     return value if isinstance(value, int) and value >= 0 else 0
 
 
-def bundle_element_id(entry: Mapping[str, Any]) -> str | None:
-    """The drawing element a bundle entry claims, or `None`."""
-    found = entry.get("element_id")
-    return found if isinstance(found, str) and 0 < len(found) <= MAX_ID else None
-
-
-def bundle_document(entry: Mapping[str, Any]) -> str | None:
-    """The BPMN document of a bundle's diagram entry, unread and untrusted."""
-    found = entry.get("diagram_xml")
-    return found if isinstance(found, str) and found else None
-
-
 def bundle_publish_key(entry: Mapping[str, Any]) -> dict[str, uuid.UUID]:
     """The `publish_key` a bundle entry carries; none leaves the new record its own."""
     try:
@@ -95,38 +97,124 @@ def bundle_publish_key(entry: Mapping[str, Any]) -> dict[str, uuid.UUID]:
 
 
 def export_calls(db: Session, target_ids: Collection[uuid.UUID], own: Collection[uuid.UUID]) -> dict[str, dict[str, Any]]:
-    """How the bundle names each called diagram.
+    """How the bundle names each called workflow.
 
     Args:
         db: Active session (read only).
-        target_ids: The called diagrams.
-        own: The diagrams the bundle holds.
+        target_ids: The called workflows.
+        own: The workflows the bundle holds.
 
     Returns:
-        `{diagram id: entry}`. A diagram the bundle holds is named by its ref; an organisation's also by its workflow's
-        title and its own name, so it is found where the bundle's copy of it is not; another project's is only marked,
-        because the person exporting may not be able to open it. A diagram that no longer exists has no entry.
+        `{workflow id: entry}`. A workflow the bundle holds is named by its ref (its code); an organisation's also by its
+        title, so it is found where the bundle's copy of it is not; another project's is only marked, because the person
+        exporting may not be able to open it. A workflow that no longer exists has no entry.
     """
     found: dict[str, dict[str, Any]] = {}
     if not target_ids:
         return found
     rows = db.execute(
-        select(WorkflowDiagram.id, WorkflowDiagram.name, Workflow.title, Workflow.organization_id)
-        .join(Workflow, Workflow.id == WorkflowDiagram.workflow_id).where(WorkflowDiagram.id.in_(set(target_ids)))
-        .order_by(WorkflowDiagram.id)
+        select(Workflow.id, Workflow.unique_code, Workflow.title, Workflow.organization_id, Workflow.project_id)
+        .where(Workflow.id.in_(set(target_ids))).order_by(Workflow.id)
     )
-    for diagram_id, name, title, organization_id in rows:
-        entry: dict[str, Any] = {"diagram_ref": str(diagram_id)} if diagram_id in own else {}
-        if organization_id is not None:
-            entry.update(organization_workflow=title, diagram=name)
-        found[str(diagram_id)] = entry or {"outside_project": True}
+    for workflow_id, code, title, organization_id, project_id in rows:
+        entry: dict[str, Any] = {"workflow_ref": code} if workflow_id in own else {}
+        if organization_id is not None and project_id is None:
+            entry["organization_workflow"] = title
+        found[str(workflow_id)] = entry or {"outside_project": True}
     return found
 
 
-def export_versions(
-    db: Session, workflows: Sequence[Workflow], *, refs: Mapping[uuid.UUID, str], step_refs: Mapping[uuid.UUID, str],
-    lane_refs: Mapping[uuid.UUID, str], stage_refs: Mapping[uuid.UUID, str], diagram_ids: Collection[uuid.UUID],
+@dataclass(frozen=True)
+class Refs:
+    """The bundle refs of the records of one export, by id. A record that is not in the export (one only a version holds)
+    has the ref its entry names, or its id.
+
+    Attributes:
+        lanes / areas / stages / steps: `{id: ref}`.
+    """
+
+    lanes: Mapping[str, str]
+    areas: Mapping[str, str]
+    stages: Mapping[str, str]
+    steps: Mapping[str, str]
+
+
+def bundle_sections(
+    stored: Mapping[str, Any], refs: Refs, *, calls: Mapping[str, dict[str, Any]], emails: Mapping[str, str],
     actor_entries: Mapping[tuple[str | None, str], dict[str, Any]],
+    step_extra: Callable[[str], dict[str, Any]] | None = None,
+) -> tuple[dict[str, Any], dict[str, str]]:
+    """A content document as the bundle's sections.
+
+    Args:
+        stored: A content document (`versions.content_of`, or one built from rows by the same entry functions).
+        refs: The refs of the records the export holds.
+        calls: `export_calls`.
+        emails: `{user id: email}` for the steps' creators.
+        actor_entries: The bundle reference of each lane actor.
+        step_extra: Adds fields to a step's entry, given the step's id.
+
+    Returns:
+        `(sections, {step id: ref})`.
+    """
+    lane_ref = {lane["id"]: refs.lanes.get(lane["id"], lane["id"]) for lane in stored["lanes"]}
+    area_ref = {a["id"]: refs.areas.get(a["id"], a["id"]) for a in stored["areas"]}
+    stage_ref = {stage["id"]: refs.stages.get(stage["id"], stage["id"]) for stage in stored["stages"]}
+    step_ref = {s["id"]: refs.steps.get(s["id"]) or s["code"] or s["id"] for s in stored["steps"]}
+    sections = {
+        "hidden_views": list(stored.get("hidden_views") or []),
+        "lanes": [
+            {
+                "ref": lane_ref[lane["id"]], "name": lane["name"], "kind": lane["kind"], "position": lane["position"],
+                "pool": lane_ref.get(lane["pool_id"]) if lane["pool_id"] else None,
+                "area": area_ref.get(lane["area_id"]) if lane["area_id"] else None,
+                "publish_key": lane.get("publish_key"),
+                "actor": actor_entries.get((lane.get("actor_type"), str(lane.get("actor_id")))),
+            }
+            for lane in stored["lanes"]
+        ],
+        "areas": [
+            {
+                "ref": area_ref[a["id"]], "name": a["name"], "position": a["position"], "line_above": a["line_above"],
+                "line_label": a["line_label"], "publish_key": a.get("publish_key"),
+            }
+            for a in stored["areas"]
+        ],
+        "stages": [
+            {
+                "ref": stage_ref[stage["id"]], "name": stage["name"], "position": stage["position"],
+                "publish_key": stage.get("publish_key"),
+            }
+            for stage in stored["stages"]
+        ],
+        "steps": [
+            {
+                "ref": step_ref[s["id"]], "name": s["name"], "description": s["description"], "step_type": s["step_type"],
+                "position": s["position"], "parent": step_ref.get(s["parent_id"]) if s.get("parent_id") else None,
+                "lane_ref": lane_ref.get(s["lane_id"]) if s["lane_id"] else None,
+                "stage_ref": stage_ref.get(s["stage_id"]) if s["stage_id"] else None,
+                "bpmn_x": s.get("bpmn_x"), "bpmn_y": s.get("bpmn_y"), "publish_key": s.get("publish_key"),
+                "created_by_email": emails.get(s["creator_id"]), "created_at": s["created_at"],
+                "call": calls.get(s["called_workflow_id"]) if s.get("called_workflow_id") else None,
+                **(step_extra(s["id"]) if step_extra else {}),
+            }
+            for s in stored["steps"]
+        ],
+        "flows": [
+            {
+                "source": step_ref[f["source_step_id"]], "target": step_ref[f["target_step_id"]],
+                "flow_kind": f["flow_kind"], "label": f["label"],
+            }
+            for f in stored["flows"]
+            if f["source_step_id"] in step_ref and f["target_step_id"] in step_ref
+        ],
+    }
+    return sections, step_ref
+
+
+def export_versions(
+    db: Session, workflows: Sequence[Workflow], *, refs: Mapping[uuid.UUID, str], bundle_refs: Refs,
+    own_workflow_ids: Collection[uuid.UUID], actor_entries: Mapping[tuple[str | None, str], dict[str, Any]],
 ) -> dict[uuid.UUID, dict[str, Any]]:
     """`{workflow id: {"versions": [...]}}` in a fixed number of statements."""
     ids = [w.id for w in workflows]
@@ -135,66 +223,19 @@ def export_versions(
         .order_by(WorkflowVersion.workflow_id, WorkflowVersion.version_no)
     )) if ids else []
     people = {v.created_by for v in kept} | {
-        uuid.UUID(step["creator_id"]) for v in kept for diagram in v.content["diagrams"] for step in diagram["steps"]
+        uuid.UUID(step["creator_id"]) for v in kept for step in v.content["steps"]
     }
     emails = {
         str(u.id): u.email for u in db.scalars(select(User).where(User.id.in_(people)).order_by(User.id))
     } if people else {}
     calls = export_calls(db, [
-        uuid.UUID(step["called_diagram_id"]) for v in kept for diagram in v.content["diagrams"]
-        for step in diagram["steps"] if step.get("called_diagram_id")
-    ], diagram_ids)
+        uuid.UUID(step["called_workflow_id"]) for v in kept for step in v.content["steps"] if step.get("called_workflow_id")
+    ], own_workflow_ids)
 
     def content(version: WorkflowVersion) -> dict[str, Any]:
         stored = version.content
         source = stored["derived_from_workflow_id"]
-        diagrams = []
-        step_ref_of: dict[str, str] = {}
-        for d in stored["diagrams"]:
-            own_steps = {s["id"]: step_refs.get(uuid.UUID(s["id"])) or s["code"] or s["id"] for s in d["steps"]}
-            own_lanes = {lane["id"]: lane_refs.get(uuid.UUID(lane["id"])) or lane["id"] for lane in d["lanes"]}
-            own_stages = {stage["id"]: stage_refs.get(uuid.UUID(stage["id"])) or stage["id"] for stage in d["stages"]}
-            step_ref_of.update(own_steps)
-            diagrams.append({
-                "ref": d["id"], "name": d["name"], "kind": d["kind"], "position": d["position"],
-                "is_primary": d["is_primary"], "diagram_xml": d["diagram_xml"], "publish_key": d.get("publish_key"),
-                "lanes": [
-                    {
-                        "ref": own_lanes[lane["id"]], "name": lane["name"], "kind": lane["kind"], "area": lane["area"],
-                        "position": lane["position"], "element_id": lane["element_id"],
-                        "publish_key": lane.get("publish_key"),
-                        "actor": actor_entries.get((lane.get("actor_type"), str(lane.get("actor_id")))),
-                    }
-                    for lane in d["lanes"]
-                ],
-                "stages": [
-                    {
-                        "ref": own_stages[stage["id"]], "name": stage["name"], "position": stage["position"],
-                        "publish_key": stage.get("publish_key"),
-                    }
-                    for stage in d["stages"]
-                ],
-                "steps": [
-                    {
-                        "ref": own_steps[s["id"]], "name": s["name"], "description": s["description"],
-                        "step_type": s["step_type"], "position": s["position"],
-                        "lane_ref": own_lanes.get(s["lane_id"]) if s["lane_id"] else None,
-                        "stage_ref": own_stages.get(s["stage_id"]) if s["stage_id"] else None,
-                        "created_by_email": emails.get(s["creator_id"]), "created_at": s["created_at"],
-                        "element_id": s["element_id"], "publish_key": s.get("publish_key"),
-                        "call": calls.get(s["called_diagram_id"]) if s.get("called_diagram_id") else None,
-                    }
-                    for s in d["steps"]
-                ],
-                "flows": [
-                    {
-                        "source": own_steps[f["source_step_id"]], "target": own_steps[f["target_step_id"]],
-                        "flow_kind": f["flow_kind"], "label": f["label"], "element_id": f["element_id"],
-                    }
-                    for f in d["flows"]
-                    if f["source_step_id"] in own_steps and f["target_step_id"] in own_steps
-                ],
-            })
+        sections, step_ref_of = bundle_sections(stored, bundle_refs, calls=calls, emails=emails, actor_entries=actor_entries)
         return {
             "title": stored["title"], "purpose": stored["purpose"], "description": stored["description"],
             "perspective": stored["perspective"], "lane_label": stored.get("lane_label"),
@@ -202,7 +243,7 @@ def export_versions(
             "default_failure_step": (
                 step_ref_of.get(stored["default_failure_step_id"]) if stored["default_failure_step_id"] else None
             ),
-            "derived_from_ref": refs.get(uuid.UUID(source)) if source else None, "diagrams": diagrams,
+            "derived_from_ref": refs.get(uuid.UUID(source)) if source else None, **sections,
         }
 
     by_workflow: dict[uuid.UUID, list[WorkflowVersion]] = {}
@@ -229,8 +270,8 @@ class ImportedRecords:
     """What the import wrote, by bundle ref."""
 
     workflows: dict[str, uuid.UUID] = field(default_factory=dict)
-    diagrams: dict[str, uuid.UUID] = field(default_factory=dict)
     lanes: dict[str, uuid.UUID] = field(default_factory=dict)
+    areas: dict[str, uuid.UUID] = field(default_factory=dict)
     stages: dict[str, uuid.UUID] = field(default_factory=dict)
     steps: dict[str, tuple[uuid.UUID, str]] = field(default_factory=dict)
     #: `(new version, the lane id in its content, the actor reference of the bundle)`.
@@ -257,158 +298,269 @@ def _text(value: Any) -> str:
     return str(value or "")[:TEXT_MAX]
 
 
+def _dicts(value: Any, limit: int) -> list[dict[str, Any]]:
+    """The mappings among a bundle's list, at most `limit` of them."""
+    return [found for found in (value if isinstance(value, list) else []) if isinstance(found, dict)][:limit]
+
+
+@dataclass(frozen=True)
+class Alloc:
+    """Chooses the id of each record the content refers to.
+
+    Attributes:
+        lane / area / stage: `ref -> id`.
+        step: `ref -> (id, code)`; the code is `None` for a step that has none yet.
+    """
+
+    lane: Callable[[str], uuid.UUID]
+    area: Callable[[str], uuid.UUID]
+    stage: Callable[[str], uuid.UUID]
+    step: Callable[[str], tuple[uuid.UUID, str | None]]
+
+
+@dataclass
+class Rebuilt:
+    """A bundle's sections as a content document.
+
+    Attributes:
+        content: `lanes`, `areas`, `stages`, `steps`, `flows` and `hidden_views`, as `versions.content_of` holds them.
+        handlers: `{step ref: step id}` for the steps that may handle a failure.
+        step_ids: `{step ref: step id}` for every step kept.
+        step_entries: `{step ref: its bundle entry}`.
+        actors: `(lane id, actor reference)` for each lane whose actor is still to be set.
+        calls: `(step id, call entry)` for each step whose call is still to be made.
+        dropped_flows: How many connections of the bundle were left out because they name a missing step or break a rule.
+    """
+
+    content: dict[str, Any]
+    handlers: dict[str, str] = field(default_factory=dict)
+    step_ids: dict[str, str] = field(default_factory=dict)
+    step_entries: dict[str, dict[str, Any]] = field(default_factory=dict)
+    actors: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
+    calls: list[tuple[str, Any]] = field(default_factory=list)
+    dropped_flows: int = 0
+
+
+def _unique_names(entries: Iterable[dict[str, Any]]) -> None:
+    """Gives each entry a name no earlier one has, ignoring case."""
+    taken: set[str] = set()
+    for number, entry in enumerate(entries, start=1):
+        name = entry["name"]
+        if name.casefold() in taken:
+            name = f"{name[:NAME_MAX - 8]} ({number})"
+        taken.add(name.casefold())
+        entry["name"] = name
+
+
+def _outline_positions(steps: list[dict[str, Any]]) -> None:
+    """Numbers siblings 0, 1, 2 in the order their entries give, and cuts a parent that is missing, the step itself or
+    part of a cycle."""
+    by_id = {s["id"]: s for s in steps}
+    for step in steps:
+        seen = {step["id"]}
+        walker: dict[str, Any] | None = step
+        while walker is not None and walker["parent_id"] is not None:
+            parent = by_id.get(walker["parent_id"])
+            if parent is None or parent["id"] in seen:
+                walker["parent_id"] = None
+                break
+            seen.add(parent["id"])
+            walker = parent
+    groups: dict[str | None, list[dict[str, Any]]] = {}
+    for step in sorted(steps, key=lambda s: s["position"]):
+        groups.setdefault(step["parent_id"], []).append(step)
+    for siblings in groups.values():
+        for number, step in enumerate(siblings):
+            step["position"] = number
+
+
+def rebuild(
+    bundle: Mapping[str, Any], alloc: Alloc, *, creator: Callable[[Any, str], uuid.UUID],
+    called: Callable[[Any], uuid.UUID | None] | None = None,
+) -> Rebuilt:
+    """A bundle's lanes, areas, stages, steps and connections as a content document, from untrusted input.
+
+    Args:
+        bundle: A workflow entry or the content of a version.
+        alloc: The ids the records are given.
+        creator: The user a step's creator email names, given the email and a role for messages.
+        called: Finds the workflow a call entry names; without it the calls are only listed in `Rebuilt.calls`.
+    """
+    areas: list[dict[str, Any]] = []
+    area_ids: dict[str, str] = {}
+    for number, entry in enumerate(_dicts(bundle.get("areas"), MAX_AREAS), start=1):
+        ref = str(entry.get("ref"))
+        if ref in area_ids:
+            continue
+        area_id = alloc.area(ref)
+        area_ids[ref] = str(area_id)
+        areas.append({
+            "id": str(area_id), "name": bundle_name(entry.get("name"), f"Area {number}"),
+            "position": bundle_position(entry.get("position")), "line_above": bool(entry.get("line_above")),
+            "line_label": str(entry.get("line_label") or "")[:NAME_MAX],
+            "publish_key": str(bundle_publish_key(entry).get("publish_key", area_id)),
+        })
+    _unique_names(areas)
+
+    stages: list[dict[str, Any]] = []
+    stage_ids: dict[str, str] = {}
+    for number, entry in enumerate(_dicts(bundle.get("stages"), MAX_STAGES), start=1):
+        ref = str(entry.get("ref"))
+        if ref in stage_ids:
+            continue
+        stage_id = alloc.stage(ref)
+        stage_ids[ref] = str(stage_id)
+        stages.append({
+            "id": str(stage_id), "name": bundle_name(entry.get("name"), f"Stage {number}"),
+            "position": bundle_position(entry.get("position")),
+            "publish_key": str(bundle_publish_key(entry).get("publish_key", stage_id)),
+        })
+
+    lane_entries = _dicts(bundle.get("lanes"), MAX_LANES)
+    lane_ids: dict[str, str] = {}
+    pools: set[str] = set()
+    for entry in lane_entries:
+        ref = str(entry.get("ref"))
+        if ref in lane_ids:
+            continue
+        lane_ids[ref] = str(alloc.lane(ref))
+        if bundle_value(LaneKind, entry.get("kind"), LaneKind.LANE.value) == LaneKind.POOL.value:
+            pools.add(ref)
+    lanes: list[dict[str, Any]] = []
+    actors: list[tuple[str, dict[str, Any]]] = []
+    done: set[str] = set()
+    for entry in lane_entries:
+        ref = str(entry.get("ref"))
+        if ref in done:
+            continue
+        done.add(ref)
+        is_pool = ref in pools
+        pool = str(entry.get("pool"))
+        lanes.append({
+            "id": lane_ids[ref], "name": bundle_name(entry.get("name"), "Lane"),
+            "kind": LaneKind.POOL.value if is_pool else LaneKind.LANE.value,
+            "pool_id": lane_ids[pool] if not is_pool and pool in pools else None,
+            "area_id": area_ids.get(str(entry.get("area"))) if not is_pool else None,
+            "position": bundle_position(entry.get("position")),
+            "publish_key": str(bundle_publish_key(entry).get("publish_key", lane_ids[ref])),
+            "actor_type": None, "actor_id": None,
+        })
+        actor = entry.get("actor")
+        if isinstance(actor, dict) and actor.get("type") in ACTOR_TYPES:
+            actors.append((lane_ids[ref], actor))
+
+    steps: list[dict[str, Any]] = []
+    handlers: dict[str, str] = {}
+    step_ids: dict[str, str] = {}
+    step_entries: dict[str, dict[str, Any]] = {}
+    calls: list[tuple[str, Any]] = []
+    for entry in _dicts(bundle.get("steps"), MAX_STEPS):
+        ref = str(entry.get("ref"))
+        if ref in step_ids:
+            continue
+        step_id, code = alloc.step(ref)
+        step_ids[ref] = str(step_id)
+        step_entries[ref] = entry
+        step_type = bundle_value(StepType, entry.get("step_type"), StepType.TASK.value)
+        x, y = entry.get("bpmn_x"), entry.get("bpmn_y")
+        placed = isinstance(x, int) and isinstance(y, int) and not isinstance(x, bool) and not isinstance(y, bool)
+        steps.append({
+            "id": str(step_id), "code": code, "name": bundle_name(entry.get("name"), "Step"),
+            "description": _text(entry.get("description")), "step_type": step_type,
+            "position": bundle_position(entry.get("position")),
+            "parent_id": None,
+            "lane_id": lane_ids.get(str(entry.get("lane_ref"))), "stage_id": stage_ids.get(str(entry.get("stage_ref"))),
+            "creator_id": str(creator(entry.get("created_by_email"), "step creator")),
+            "created_at": _time(entry.get("created_at")).isoformat(),
+            "called_workflow_id": None,
+            "bpmn_x": x if placed else None, "bpmn_y": y if placed else None,
+            "publish_key": str(bundle_publish_key(entry).get("publish_key", step_id)),
+        })
+        if can_handle_failure(step_type):
+            handlers[ref] = str(step_id)
+        if entry.get("call"):
+            calls.append((str(step_id), entry["call"]))
+    by_id = {s["id"]: s for s in steps}
+    for ref, entry in step_entries.items():
+        if entry.get("parent"):
+            by_id[step_ids[ref]]["parent_id"] = step_ids.get(str(entry["parent"]))
+    _outline_positions(steps)
+    if called is not None:
+        for step_id_text, call in calls:
+            target = called(call)
+            by_id[step_id_text]["called_workflow_id"] = str(target) if target else None
+
+    content: dict[str, Any] = {
+        "lanes": lanes, "areas": areas, "stages": stages, "steps": steps, "flows": [],
+        "hidden_views": _hidden_views(bundle.get("hidden_views")),
+    }
+    inputs = outline.inputs_of_content(content)
+    effective = outline.resolve(*inputs).effective
+    calling = {step_id for step_id, _ in calls}
+    parents = {s["parent_id"] for s in steps}
+    kinds = {
+        s["id"]: outline.derived_type(s["step_type"], calls=s["id"] in calling, has_children=s["id"] in parents)
+        for s in steps
+    }
+    seen: set[tuple[str, str, str]] = set()
+    dropped = 0
+    for entry in _dicts(bundle.get("flows"), MAX_FLOWS):
+        start, end = step_ids.get(str(entry.get("source"))), step_ids.get(str(entry.get("target")))
+        kind = bundle_value(FlowKind, entry.get("flow_kind"), FlowKind.SEQUENCE.value)
+        label = str(entry.get("label") or "")[:NAME_MAX]
+        if start is None or end is None or (start, end, kind) in seen:
+            dropped += 1
+            continue
+        same_pool = effective[start].pool_id == effective[end].pool_id
+        if (kind == FlowKind.FAILURE.value and start == end) or link_problem(
+            kind, kinds[start], kinds[end], label, same_pool=same_pool,
+        ):
+            dropped += 1
+            continue
+        seen.add((start, end, kind))
+        content["flows"].append({"source_step_id": start, "target_step_id": end, "flow_kind": kind, "label": label})
+    return Rebuilt(content, handlers, step_ids, step_entries, actors, calls, dropped)
+
+
+def _hidden_views(value: Any) -> list[str]:
+    """The hidden views of a bundle: known kinds only, and never all of them."""
+    known = {member.value for member in ViewKind}
+    hidden = sorted({v for v in (value if isinstance(value, list) else []) if v in known})
+    return hidden if len(hidden) < len(known) else []
+
+
 def import_versions(
     db: Session, workflow: Workflow, entry: dict[str, Any], records: ImportedRecords, users: UserResolver, context: str,
     current_user: User, called: Callable[[Any], uuid.UUID | None],
 ) -> None:
-    """Recreates the versions of an imported workflow, as history only. `called` finds the diagram a call entry names.
+    """Recreates the versions of an imported workflow, as history only. `called` finds the workflow a call entry names.
 
-    Call once the workflow's diagrams, steps and attachments are written.
+    Call once the workflow's records and attachments are written.
     """
     db.flush()
     # A record that only the versions hold is given one id across all of them.
     gone: dict[tuple[str, str], uuid.UUID] = {}
 
-    def resolved(kind: str, known: Mapping[str, uuid.UUID], ref: Any) -> uuid.UUID:
-        key = str(ref)
-        return known.get(key) or gone.setdefault((kind, key), uuid.uuid4())
+    def resolved(kind: str, known: Mapping[str, uuid.UUID], ref: str) -> uuid.UUID:
+        return known.get(ref) or gone.setdefault((kind, ref), uuid.uuid4())
 
-    def person(email: Any, role: str) -> str:
+    def person(email: Any, role: str) -> uuid.UUID:
         found = users.resolve(email, required=False, context=f"{context} {role}")
-        return str(found or current_user.id)
+        return found or current_user.id
+
+    def step(ref: str) -> tuple[uuid.UUID, str | None]:
+        live = records.steps.get(ref)
+        return live if live else (resolved("step", {}, ref), None)
+
+    alloc = Alloc(
+        lane=lambda ref: resolved("lane", records.lanes, ref), area=lambda ref: resolved("area", records.areas, ref),
+        stage=lambda ref: resolved("stage", records.stages, ref), step=step,
+    )
 
     def content(stored: dict[str, Any], named: list[tuple[str, dict[str, Any]]]) -> dict[str, Any]:
         """The copy in this import's terms; `named` receives the lanes whose actor is still to be set."""
-        diagrams = []
-        names: set[str] = set()
-        primary_taken = False
-        # The steps of this copy that may handle a failure, by bundle ref.
-        handlers: dict[str, str] = {}
-        for number, d in enumerate(stored.get("diagrams") or [], start=1):
-            name = bundle_name(d.get("name"), f"Diagram {number}")
-            if name.casefold() in names:
-                name = f"{name[:NAME_MAX - 8]} ({number})"
-            names.add(name.casefold())
-            is_primary = bool(d.get("is_primary")) and not primary_taken
-            primary_taken = primary_taken or is_primary
-            kind = bundle_value(DiagramKind, d.get("kind"), DiagramKind.WRITTEN.value)
-            drawn = kind == DiagramKind.BPMN.value
-            own_lanes = list(d.get("lanes") or [])
-            lanes = {str(lane.get("ref")): resolved("lane", records.lanes, lane.get("ref")) for lane in own_lanes}
-            lane_numbers = {str(lane.get("ref")): number for number, lane in enumerate(own_lanes)}
-            blueprint = kind == DiagramKind.SERVICE_BLUEPRINT.value
-            own_stages = list(d.get("stages") or []) if blueprint else []
-            stages = {
-                str(stage.get("ref")): resolved("stage", records.stages, stage.get("ref")) for stage in own_stages
-            }
-            numbers_of: dict[str, int] = {}
-            steps: list[dict[str, Any]] = []
-            carried_steps: list[CarriedStep] = []
-            for position, s in enumerate(d.get("steps") or []):
-                ref = str(s.get("ref"))
-                live = records.steps.get(ref)
-                step_id, code = live if live else (resolved("step", {}, ref), None)
-                numbers_of[ref] = len(steps)
-                lane_id = lanes.get(str(s.get("lane_ref")))
-                stage_id = stages.get(str(s.get("stage_ref")))
-                step_type = bundle_value(StepType, s.get("step_type"), StepType.TASK.value)
-                if drawn and step_type not in TAG_BY_TYPE:
-                    step_type = StepType.TASK.value
-                step_name = bundle_name(s.get("name"), "Step")
-                step = {
-                    "id": str(step_id), "code": code, "name": step_name,
-                    "description": _text(s.get("description")), "step_type": step_type,
-                    "position": position, "lane_id": str(lane_id) if lane_id else None,
-                    "stage_id": str(stage_id) if stage_id else None,
-                    "creator_id": person(s.get("created_by_email"), "step creator"),
-                    "created_at": _time(s.get("created_at")).isoformat(), "element_id": None,
-                    "publish_key": str(bundle_publish_key(s).get("publish_key", step_id)),
-                    "called_diagram_id": str(target) if (target := called(s.get("call"))) else None,
-                }
-                steps.append(step)
-                if can_handle_failure(step_type):
-                    handlers[ref] = str(step_id)
-                carried_steps.append(CarriedStep(
-                    bundle_element_id(s), step_type, step_name, lane_numbers.get(str(s.get("lane_ref"))),
-                ))
-            carried_flows = [
-                CarriedFlow(
-                    bundle_element_id(f), numbers_of[str(f.get("source"))], numbers_of[str(f.get("target"))],
-                    bundle_value(FlowKind, f.get("flow_kind"), FlowKind.SEQUENCE.value),
-                    str(f.get("label") or "")[:NAME_MAX],
-                )
-                for f in d.get("flows") or []
-                if str(f.get("source")) in numbers_of and str(f.get("target")) in numbers_of
-            ]
-            document: str | None = None
-            flow_elements: list[str | None] = [None] * len(carried_flows)
-            kept_lanes = [
-                {
-                    "id": str(lanes[str(lane.get("ref"))]), "name": bundle_name(lane.get("name"), "Lane"),
-                    "kind": LaneKind.LANE.value if blueprint
-                    else bundle_value(LaneKind, lane.get("kind"), LaneKind.LANE.value),
-                    "area": bundle_value(BlueprintArea, lane.get("area"), BlueprintArea.CUSTOMER_ACTIONS.value)
-                    if blueprint else None,
-                    "position": bundle_position(lane.get("position")), "element_id": None,
-                    "publish_key": str(bundle_publish_key(lane).get("publish_key", lanes[str(lane.get("ref"))])),
-                    "actor_type": None, "actor_id": None,
-                }
-                for lane in own_lanes
-            ]
-            for lane, kept in zip(own_lanes, kept_lanes, strict=True):
-                actor = lane.get("actor")
-                if isinstance(actor, dict) and actor.get("type") in ACTOR_TYPES:
-                    named.append((str(kept["id"]), actor))
-            if drawn:
-                carried = carried_drawing(bundle_document(d), carried_steps, carried_flows, [
-                    CarriedLane(bundle_element_id(lane), str(kept["kind"]), str(kept["name"]))
-                    for lane, kept in zip(own_lanes, kept_lanes, strict=True)
-                ])
-                document, flow_elements = carried.xml, carried.flows
-                for step, element_id in zip(steps, carried.steps, strict=True):
-                    step["element_id"] = element_id
-                kept_lanes = [
-                    {
-                        "id": kept_lanes[found.source]["id"] if found.source is not None
-                        else str(uuid.uuid5(workflow.id, found.element_id)),
-                        "name": found.name, "kind": found.kind, "area": None, "position": position,
-                        "element_id": found.element_id,
-                        "publish_key": kept_lanes[found.source]["publish_key"] if found.source is not None
-                        else str(uuid.uuid5(workflow.id, found.element_id)),
-                        "actor_type": None, "actor_id": None,
-                    }
-                    for position, found in enumerate(carried.lanes)
-                ]
-                for step, lane_number in zip(steps, carried.step_lanes, strict=True):
-                    if lane_number is not None:
-                        step["lane_id"] = kept_lanes[lane_number]["id"]
-            diagrams.append({
-                "id": str(resolved("diagram", records.diagrams, d.get("ref"))), "name": name, "kind": kind,
-                "position": number - 1, "is_primary": is_primary, "diagram_xml": document,
-                "publish_key": str(bundle_publish_key(d).get("publish_key", resolved("diagram", records.diagrams, d.get("ref")))),
-                "lanes": kept_lanes,
-                "stages": [
-                    {
-                        "id": str(stages[str(stage.get("ref"))]), "name": bundle_name(stage.get("name"), "Stage"),
-                        "position": bundle_position(stage.get("position")),
-                        "publish_key": str(bundle_publish_key(stage).get("publish_key", stages[str(stage.get("ref"))])),
-                    }
-                    for stage in own_stages
-                ],
-                "steps": steps,
-                "flows": [
-                    {
-                        "source_step_id": steps[f.source]["id"], "target_step_id": steps[f.target]["id"],
-                        "flow_kind": f.kind, "label": f.label, "element_id": element_id,
-                    }
-                    for f, element_id in zip(carried_flows, flow_elements, strict=True)
-                    if (element_id is not None or not drawn)
-                    and not (f.kind == FlowKind.FAILURE.value and (
-                        f.source == f.target
-                        or link_problem(f.kind, steps[f.source]["step_type"], steps[f.target]["step_type"])
-                    ))
-                ],
-            })
+        built = rebuild(stored, alloc, creator=person, called=called)
+        named.extend(built.actors)
         source = records.workflows.get(str(stored.get("derived_from_ref")))
         default_failure = _text(stored.get("default_failure_description"))
         return {
@@ -419,10 +571,10 @@ def import_versions(
             "lane_label": bundle_value(LaneLabel, stored.get("lane_label"), LaneLabel.NAME.value),
             "default_failure_description": carried_pictures(db, PICTURES, workflow.id, default_failure),
             "default_failure_step_id": (
-                handlers.get(str(stored.get("default_failure_step"))) if default_failure.strip() else None
+                built.handlers.get(str(stored.get("default_failure_step"))) if default_failure.strip() else None
             ),
             "derived_from_workflow_id": str(source) if source and source != workflow.id else None,
-            "diagrams": diagrams,
+            **built.content,
         }
 
     numbers: dict[int, WorkflowVersion] = {}
@@ -435,7 +587,7 @@ def import_versions(
             workflow_id=workflow.id, version_no=number,
             event=bundle_value(VersionEvent, found.get("event"), VersionEvent.SAVED.value),
             comment=str(found.get("comment") or "")[:COMMENT_MAX], content=content(found.get("content") or {}, named),
-            created_by=uuid.UUID(person(found.get("created_by_email"), "version author")),
+            created_by=person(found.get("created_by_email"), "version author"),
             created_at=_time(found.get("created_at")),
         )
         db.add(version)
@@ -454,10 +606,9 @@ def set_version_actors(
         if found is None:
             continue
         _, content = contents.setdefault(version.id, (version, copy.deepcopy(version.content)))
-        for diagram in content["diagrams"]:
-            for lane in diagram["lanes"]:
-                if lane["id"] == lane_id:
-                    lane["actor_type"], lane["actor_id"] = actor["type"], str(found)
+        for lane in content["lanes"]:
+            if lane["id"] == lane_id:
+                lane["actor_type"], lane["actor_id"] = actor["type"], str(found)
     for version, content in contents.values():
         version.content = content
 

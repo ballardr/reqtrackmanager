@@ -10,7 +10,6 @@ from __future__ import annotations
 import base64
 
 from app.modules.workflow_capture.tests._helpers import (
-    add_diagram,
     add_member,
     add_step,
     audit_events,
@@ -57,7 +56,7 @@ def _published(client, token, base: str, workflow_id: str, **body) -> dict:
 
 
 def _steps(shown: dict) -> dict[str, dict]:
-    return {s["name"]: s for d in shown["diagrams"] for s in d["steps"]}
+    return {s["name"]: s for s in shown["content"]["steps"]}
 
 
 def _move(client, token, base: str, workflow_id: str, to: str):
@@ -98,7 +97,7 @@ def test_a_publish_copies_the_content_and_leaves_the_rest_in_the_project(client,
     org, project, token = setup(client, admin_token, "WF Publish Co")
     base, shared = project_base(project["id"]), org_base(org["id"])
     headers = auth_headers(token)
-    workflow, diagram, first, second = built_workflow(client, token, base)
+    workflow, first, second = built_workflow(client, token, base)
     picture = _attach(client, token, base, workflow["id"], "plan.png", _PNG, "image/png")
     _attach(client, token, base, workflow["id"], "private.txt", b"project only", "text/plain")
     current = detail(client, token, base, workflow["id"])
@@ -117,7 +116,7 @@ def test_a_publish_copies_the_content_and_leaves_the_rest_in_the_project(client,
     assert client.post(f"{tags}/{first['id']}/tags", json={"name": "Internal"}, headers=headers).status_code == 201
 
     shown = _preview(client, token, base, workflow["id"]).json()
-    assert (shown["sources"], shown["diagrams"], shown["steps"], shown["flows"]) == (["draft"], 1, 2, 1)
+    assert (shown["sources"], shown["steps"], shown["flows"]) == (["draft"], 2, 1)
     assert (shown["pictures"], shown["calls"], shown["target"]) == (["plan.png"], [], None)
     made = _published(client, token, base, workflow["id"])
 
@@ -125,10 +124,9 @@ def test_a_publish_copies_the_content_and_leaves_the_rest_in_the_project(client,
     assert (copy["status"], copy["organization_id"], copy["title"]) == ("draft", org["id"], workflow["title"])
     assert copy["id"] != workflow["id"] and copy["derived_from"] is None
     assert copy["owner"]["id"] is not None
-    assert [d["name"] for d in copy["diagrams"]] == [diagram["name"]]
     assert set(_steps(copy)) == {"Raise the order", "Approve the order"}
     assert not {s["id"] for s in _steps(copy).values()} & {first["id"], second["id"]}
-    assert [(f["label"], f["flow_kind"]) for f in copy["diagrams"][0]["flows"]] == [("Submitted", "failure")]
+    assert [(f["label"], f["flow_kind"]) for f in copy["content"]["flows"]] == [("Submitted", "failure")]
     files = client.get(f"{shared}/workflows/{made['id']}/files", headers=headers).json()
     assert [f["filename"] for f in files] == ["plan.png"] and files[0]["id"] != picture
     assert files[0]["id"] in copy["purpose"] and picture not in copy["purpose"]
@@ -166,7 +164,7 @@ def test_a_publish_copies_the_content_and_leaves_the_rest_in_the_project(client,
 def test_the_approved_version_is_published_unless_the_draft_is_chosen(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Publish Version Co")
     base = project_base(project["id"])
-    workflow, _, first, _ = built_workflow(client, token, base)
+    workflow, first, _ = built_workflow(client, token, base)
     make_valid(client, token, base, workflow["id"])
     assert _move(client, token, base, workflow["id"], "active").status_code == 200
     _rename(client, token, base, first, "Raise the order online")
@@ -182,18 +180,11 @@ def test_the_approved_version_is_published_unless_the_draft_is_chosen(client, ad
 def test_a_call_to_a_project_workflow_becomes_the_choice_made(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Publish Call Co")
     base, shared = project_base(project["id"]), org_base(org["id"])
-    callee, called, _, _ = built_workflow(client, token, base, "Check credit")
-    organisation, organisation_diagram, _, _ = built_workflow(client, token, shared, "Record the sale")
+    callee, _, _ = built_workflow(client, token, base, "Check credit")
+    organisation, _, _ = built_workflow(client, token, shared, "Record the sale")
     caller = create_workflow(client, token, base, "Take an order")
-    drawing = add_diagram(client, token, base, caller["id"], "Main", kind="bpmn")
-    add_step(
-        client, token, base, caller["id"], drawing["id"], "Credit", step_type="call_activity",
-        called_diagram_id=called["id"],
-    )
-    add_step(
-        client, token, base, caller["id"], drawing["id"], "Sale", step_type="call_activity",
-        called_diagram_id=organisation_diagram["id"],
-    )
+    add_step(client, token, base, caller["id"], "Credit", called_workflow_id=callee["id"])
+    add_step(client, token, base, caller["id"], "Sale", called_workflow_id=organisation["id"])
 
     shown = _preview(client, token, base, caller["id"]).json()
     assert [(c["step_name"], c["call"]["unique_code"], c["organization_copy"]) for c in shown["calls"]] == [
@@ -205,13 +196,7 @@ def test_a_call_to_a_project_workflow_becomes_the_choice_made(client, admin_toke
     plain = _published(client, token, base, caller["id"], calls={credit: "task"})
     steps = _steps(detail(client, token, shared, plain["id"]))
     assert (steps["Credit"]["step_type"], steps["Credit"]["call"]) == ("task", None)
-    assert steps["Sale"]["call"]["diagram_id"] == organisation_diagram["id"]
-    xml = client.get(
-        f"{shared}/workflows/{plain['id']}/diagrams/{detail(client, token, shared, plain['id'])['diagrams'][0]['id']}/bpmn",
-        headers=auth_headers(token),
-    ).json()["xml"]
-    # One call activity is left on the drawing; the dropped call is drawn as a task.
-    assert (xml.count("<bpmn:callActivity "), xml.count("<bpmn:task ")) == (1, 1)
+    assert steps["Sale"]["call"]["workflow_id"] == organisation["id"]
 
     published_callee = _published(client, token, base, callee["id"])
     offered = _preview(client, token, base, caller["id"]).json()["calls"][0]
@@ -220,14 +205,14 @@ def test_a_call_to_a_project_workflow_becomes_the_choice_made(client, admin_toke
         client, token, base, caller["id"], calls={credit: "organization"}, mode="new", target_row_version=None,
     )
     call = _steps(detail(client, token, shared, replaced["id"]))["Credit"]["call"]
-    assert (call["workflow_id"], call["diagram_name"]) == (published_callee["id"], called["name"])
+    assert (call["workflow_id"], call["title"]) == (published_callee["id"], callee["title"])
 
 
 def test_publishing_again_keeps_matched_steps_and_asks_about_linked_ones_that_go(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Republish Co")
     base, shared = project_base(project["id"]), org_base(org["id"])
     headers = auth_headers(token)
-    workflow, diagram, first, second = built_workflow(client, token, base)
+    workflow, first, second = built_workflow(client, token, base)
     made = _published(client, token, base, workflow["id"])
     before = _steps(detail(client, token, shared, made["id"]))
     # The organisation's own work on its copy: a link on a step that the source then loses.
@@ -245,7 +230,7 @@ def test_publishing_again_keeps_matched_steps_and_asks_about_linked_ones_that_go
 
     _rename(client, token, base, first, "Raise the order online")
     assert client.delete(f"{base}/steps/{second['id']}", headers=headers).status_code == 204
-    add_step(client, token, base, workflow["id"], diagram["id"], "File the order")
+    add_step(client, token, base, workflow["id"], "File the order")
 
     shown = _preview(client, token, base, workflow["id"]).json()
     target = shown["target"]
@@ -284,7 +269,7 @@ def test_publishing_again_keeps_matched_steps_and_asks_about_linked_ones_that_go
 def test_a_linked_step_may_be_kept_and_an_active_copy_returns_to_draft(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Republish Keep Co")
     base, shared = project_base(project["id"]), org_base(org["id"])
-    workflow, _, _, second = built_workflow(client, token, base)
+    workflow, _, second = built_workflow(client, token, base)
     make_valid(client, token, base, workflow["id"])
     made = _published(client, token, base, workflow["id"])
     held = _steps(detail(client, token, shared, made["id"]))["Approve the order"]

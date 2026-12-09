@@ -8,7 +8,7 @@ step, WF4 Workflows with unlinked steps and WF5 Workflows relying on the default
 Design decisions:
 - **Wording states what was recorded.** A coverage table is headed "No requirement linked", never "missing" or "defect"; a
   figure that counts a gap is flagged `gap` so a summary pack can re-list it.
-- **Judged steps are activities and blueprint steps** (`reports_support.JUDGED_STEP_TYPES`): events, gateways and notes are
+- **Judged steps are activities** (`reports_support.JUDGED_STEP_TYPES`): events, gateways and notes are
   not expected to carry a requirement or a link.
 - **A gap is judged on every link, a name on the readable ones.** A step counts as having a requirement when any link to a
   Requirement exists, including one the reader may not view; only the Requirements the reader may view are named.
@@ -50,7 +50,7 @@ from app.modules.workflow_capture.reports_support import (
     step_text,
     workflow_text,
 )
-from app.modules.workflow_capture.schemas import DiagramOut, StepOut
+from app.modules.workflow_capture.schemas import StepOut
 from app.services.link_graph import ArtefactResolver
 from app.services.relationships import link_rows_by_record
 from app.services.report_framework import (
@@ -62,16 +62,16 @@ from app.services.report_framework import (
 )
 from app.services.report_traversal import linked_records
 
-REQUIREMENT_COLUMNS = ["Workflow", "Step", "Type", "Diagram", "Requirements linked", "Requirements"]
-GAP_COLUMNS = ["Workflow", "Step", "Type", "Diagram", "Lane"]
+REQUIREMENT_COLUMNS = ["Workflow", "Step", "Type", "Requirements linked", "Requirements"]
+GAP_COLUMNS = ["Workflow", "Step", "Type", "Lane"]
 COVERAGE_COLUMNS = ["Workflow", "Status", "Steps judged", "Steps with a requirement", "Steps with no requirement linked"]
-POINT_COLUMNS = ["Pain point", "Title", "Workflow", "Linked at", "Diagram"]
+POINT_COLUMNS = ["Pain point", "Title", "Workflow", "Linked at"]
 LINK_COLUMNS = ["Workflow", "Status", "Steps judged", "Steps with no link"]
 DEFAULT_COLUMNS = [
     "Workflow", "Status", "Default failure mode", "Handled by", "Activities relying on it", "Activities with a failure path",
     "Activities with neither",
 ]
-RELYING_COLUMNS = ["Workflow", "Step", "Type", "Diagram"]
+RELYING_COLUMNS = ["Workflow", "Step", "Type"]
 
 _WORKFLOW = ReportParamDefinition(
     "workflow", "string", label="Workflow", description="Only the workflow with this code (for example WFL-001) or title.",
@@ -135,24 +135,24 @@ def collect_steps_without_requirement(db: Session, req: ReportContext) -> Report
             project = group[0].project
             assert project is not None
             resolver = ArtefactResolver(db, project, user.id, include_related=True)
-            parents = [(STEP_ARTEFACT_TYPE, s.id) for h in group for _, s in counted_steps(h)]
+            parents = [(STEP_ARTEFACT_TYPE, s.id) for h in group for s in counted_steps(h)]
             found = linked_records(db, resolver, parents, "requirement")
             for h in group:
                 judged = counted_steps(h)
                 with_requirement = 0
-                for diagram, step in judged:
+                for step in judged:
                     key = (STEP_ARTEFACT_TYPE, step.id)
                     named = found.by_parent[key]
                     total = len(named) + found.hidden.get(key, 0) + found.unavailable.get(key, 0)
                     codes = ", ".join(record_text(req, resolver, s)[0] for s in named)
                     step_rows.append([
                         workflow_text(req, h), step_text(req, h, step), STEP_TYPE_LABEL.get(step.step_type, step.step_type),
-                        diagram.name, str(total), codes,
+                        str(total), codes,
                     ])
                     if total:
                         with_requirement += 1
                     else:
-                        gap_rows.append(_gap_row(req, h, diagram, step))
+                        gap_rows.append(_gap_row(req, h, step))
                 workflow_rows.append([
                     workflow_text(req, h), _status(h), str(len(judged)), str(with_requirement), str(len(judged) - with_requirement),
                 ])
@@ -168,11 +168,11 @@ def collect_steps_without_requirement(db: Session, req: ReportContext) -> Report
     return result
 
 
-def _gap_row(req: ReportContext, held: Held, diagram: DiagramOut, step: StepOut) -> list[str]:
-    """One row of a table of steps: workflow, step, type, diagram and lane."""
+def _gap_row(req: ReportContext, held: Held, step: StepOut) -> list[str]:
+    """One row of a table of steps: workflow, step, type and lane."""
     return [
         workflow_text(req, held), step_text(req, held, step), STEP_TYPE_LABEL.get(step.step_type, step.step_type),
-        diagram.name, step.lane_name or "",
+        step.lane_name or "",
     ]
 
 
@@ -190,7 +190,7 @@ def collect_pain_points_by_step(db: Session, req: ReportContext) -> ReportResult
         "A row is a Pain Point you may open that is linked, by any link type, to a workflow or to one of its steps.",
     ])
     user = reader(db, req)
-    rows: list[tuple[str, str, str, str, str]] = []
+    rows: list[tuple[str, str, str, str]] = []
     pain_points: set[uuid.UUID] = set()
     steps_with: set[uuid.UUID] = set()
     if user is not None:
@@ -199,7 +199,7 @@ def collect_pain_points_by_step(db: Session, req: ReportContext) -> ReportResult
             assert project is not None
             resolver = ArtefactResolver(db, project, user.id, include_related=True)
             parents = [(WORKFLOW_ARTEFACT_TYPE, h.workflow.id) for h in group] + [
-                (STEP_ARTEFACT_TYPE, s.id) for h in group for d in h.diagrams for s in d.steps
+                (STEP_ARTEFACT_TYPE, s.id) for h in group for s in h.content.steps
             ]
             found = linked_records(db, resolver, parents, "pain_point")
             for h in group:
@@ -207,14 +207,13 @@ def collect_pain_points_by_step(db: Session, req: ReportContext) -> ReportResult
                 for summary in found.by_parent[(WORKFLOW_ARTEFACT_TYPE, h.workflow.id)]:
                     code, title = record_text(req, resolver, summary)
                     pain_points.add(summary.id)
-                    rows.append((code, title, name, WHOLE_WORKFLOW, ""))
-                for diagram in h.diagrams:
-                    for step in diagram.steps:
-                        for summary in found.by_parent[(STEP_ARTEFACT_TYPE, step.id)]:
-                            code, title = record_text(req, resolver, summary)
-                            pain_points.add(summary.id)
-                            steps_with.add(step.id)
-                            rows.append((code, title, name, step_text(req, h, step), diagram.name))
+                    rows.append((code, title, name, WHOLE_WORKFLOW))
+                for step in h.content.steps:
+                    for summary in found.by_parent[(STEP_ARTEFACT_TYPE, step.id)]:
+                        code, title = record_text(req, resolver, summary)
+                        pain_points.add(summary.id)
+                        steps_with.add(step.id)
+                        rows.append((code, title, name, step_text(req, h, step)))
     ordered = req.order_records(rows, code=lambda r: r[0], title=lambda r: r[1])
     result.sections = [ReportSection("pain_points", "Pain points by step", POINT_COLUMNS, [list(r) for r in ordered])]
     result.metrics = [
@@ -242,13 +241,13 @@ def collect_unlinked_steps(db: Session, req: ReportContext) -> ReportResult:
     workflow_rows: list[list[str]] = []
     judged_total = 0
     for group in _by_project(held).values():
-        step_ids = [s.id for h in group for _, s in counted_steps(h)]
+        step_ids = [s.id for h in group for s in counted_steps(h)]
         links = link_rows_by_record(db, STEP_ARTEFACT_TYPE, step_ids) if step_ids else {}
         for h in group:
             judged = counted_steps(h)
             judged_total += len(judged)
-            unlinked = [(d, s) for d, s in judged if not links.get(s.id)]
-            gap_rows += [_gap_row(req, h, d, s) for d, s in unlinked]
+            unlinked = [s for s in judged if not links.get(s.id)]
+            gap_rows += [_gap_row(req, h, s) for s in unlinked]
             workflow_rows.append([workflow_text(req, h), _status(h), str(len(judged)), str(len(unlinked))])
     result.sections = [
         ReportSection("workflows", "Workflows", LINK_COLUMNS, workflow_rows),
@@ -280,21 +279,21 @@ def collect_default_failure(db: Session, req: ReportContext) -> ReportResult:
     neither = 0
     relying_total = 0
     for h in held:
-        activities = [(d, s) for d in h.diagrams for s in d.steps if s.step_type in ACTIVITIES]
-        failing = {f.source_step_id for d in h.diagrams for f in d.flows if f.flow_kind == FlowKind.FAILURE.value}
-        own = [(d, s) for d, s in activities if s.id in failing]
-        without = [(d, s) for d, s in activities if s.id not in failing]
+        activities = [s for s in h.content.steps if s.step_type in ACTIVITIES]
+        failing = {f.source_step_id for f in h.content.flows if f.flow_kind == FlowKind.FAILURE.value}
+        own = [s for s in activities if s.id in failing]
+        without = [s for s in activities if s.id not in failing]
         default = h.fields["default_failure_description"].strip()
         if not default:
             neither += len(without)
             if without:
                 workflow_rows.append([workflow_text(req, h), _status(h), "", "", "0", str(len(own)), str(len(without))])
             continue
-        handler = next((s for d in h.diagrams for s in d.steps if s.id == h.fields["default_failure_step_id"]), None)
+        handler = next((s for s in h.content.steps if s.id == h.fields["default_failure_step_id"]), None)
         relying_total += len(without)
         relying_rows += [
-            [workflow_text(req, h), step_text(req, h, s), STEP_TYPE_LABEL.get(s.step_type, s.step_type), d.name]
-            for d, s in without
+            [workflow_text(req, h), step_text(req, h, s), STEP_TYPE_LABEL.get(s.step_type, s.step_type)]
+            for s in without
         ]
         workflow_rows.append([
             workflow_text(req, h), _status(h), default[:_TEXT_CLIP], step_text(req, h, handler) if handler else "",
@@ -318,7 +317,7 @@ REPORT_DEFINITIONS: tuple[ReportDefinition, ...] = (
     CURRENT_VS_PROPOSED,
     ReportDefinition(
         "wf2", "steps-without-requirement", "Steps with no requirement",
-        "Each activity or blueprint step with the Requirements linked to it, and the steps that have none.",
+        "Each activity with the Requirements linked to it, and the steps that have none.",
         collect_steps_without_requirement, subcomponent=WORKFLOW_SUBCOMPONENT_KEY, params=(_WORKFLOW, _ARCHIVED),
         parts=(
             ReportPartDefinition("steps", "Steps and their requirements"),
@@ -336,7 +335,7 @@ REPORT_DEFINITIONS: tuple[ReportDefinition, ...] = (
     ),
     ReportDefinition(
         "wf4", "workflows-with-unlinked-steps", "Workflows with unlinked steps",
-        "The workflows with the activities and blueprint steps that have no link to any record.",
+        "The workflows with the activities that have no link to any record.",
         collect_unlinked_steps, subcomponent=WORKFLOW_SUBCOMPONENT_KEY, params=(_WORKFLOW, _ARCHIVED),
         parts=(ReportPartDefinition("workflows", "Workflows"), ReportPartDefinition("unlinked_steps", "Steps with no link")),
         record_types=_BOTH,

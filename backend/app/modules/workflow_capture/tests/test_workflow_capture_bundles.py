@@ -13,9 +13,8 @@ import json
 import zipfile
 
 from app.database import SessionLocal
-from app.modules.workflow_capture.models import Workflow, WorkflowDiagram, WorkflowStep
+from app.modules.workflow_capture.models import Workflow, WorkflowStep
 from app.modules.workflow_capture.tests._helpers import (
-    add_diagram,
     add_step,
     built_workflow,
     create_workflow,
@@ -54,29 +53,43 @@ def _with_picture(client, token, base: str, workflow_id: str) -> str:
 def _build(client, token, base: str, title: str) -> tuple[dict, dict]:
     """A workflow with a lane, two connected steps, a tag, a comment and a picture."""
     headers = auth_headers(token)
-    workflow, diagram, first, second = built_workflow(client, token, base, title)
-    lane = client.post(
-        f"{base}/workflows/{workflow['id']}/diagrams/{diagram['id']}/lanes", json={"name": "Buyer", "kind": "pool"},
+    workflow, first, second = built_workflow(client, token, base, title)
+    wf = f"{base}/workflows/{workflow['id']}"
+    pool = client.post(f"{wf}/lanes", json={"name": "Company", "kind": "pool"}, headers=headers).json()
+    lane = client.post(f"{wf}/lanes", json={"name": "Buyer", "pool_id": pool["id"]}, headers=headers).json()
+    area = client.post(f"{wf}/areas", json={"name": "Front of house", "line_above": True}, headers=headers).json()
+    stage = client.post(f"{wf}/stages", json={"name": "Request"}, headers=headers).json()
+    resp = client.post(f"{wf}/lanes", json={"name": "Back office", "area_id": area["id"]}, headers=headers)
+    assert resp.status_code == 201, resp.text
+    resp = client.put(
+        f"{base}/steps/{first['id']}", json={"row_version": 1, "lane_id": lane["id"], "stage_id": stage["id"]},
         headers=headers,
-    ).json()
-    resp = client.put(f"{base}/steps/{first['id']}", json={"row_version": 1, "lane_id": lane["id"]}, headers=headers)
+    )
     assert resp.status_code == 200, resp.text
+    child = add_step(client, token, base, workflow["id"], "Check stock", parent_step_id=second["id"])
+    assert child["parent_step_id"] == second["id"]
     return workflow, first
 
 
 def _shape(shown: dict) -> list:
-    """What a bundle must preserve of a workflow's diagrams, without ids or codes."""
-    out = []
-    for diagram in shown["diagrams"]:
-        names = {s["id"]: s["name"] for s in diagram["steps"]}
-        out.append((
-            diagram["name"], diagram["kind"], diagram["is_primary"],
-            [(lane["name"], lane["kind"], lane["area"]) for lane in diagram["lanes"]],
-            [(stage["name"], stage["position"]) for stage in diagram["stages"]],
-            [(s["name"], s["step_type"], s["lane_name"], s["stage_name"], s["position"]) for s in diagram["steps"]],
-            [(names[f["source_step_id"]], names[f["target_step_id"]], f["flow_kind"], f["label"]) for f in diagram["flows"]],
-        ))
-    return out
+    """What a bundle must preserve of a workflow's one step set, without ids or codes."""
+    content = shown["content"]
+    names = {s["id"]: s["name"] for s in content["steps"]}
+    lanes = {lane["id"]: lane["name"] for lane in content["lanes"]}
+    areas = {area["id"]: area["name"] for area in content["areas"]}
+    return [
+        [(lane["name"], lane["kind"], lanes.get(lane["pool_id"]), areas.get(lane["area_id"])) for lane in content["lanes"]],
+        [(a["name"], a["position"], a["line_above"], a["line_label"]) for a in content["areas"]],
+        [(stage["name"], stage["position"]) for stage in content["stages"]],
+        [
+            (
+                s["name"], s["step_type"], names.get(s["parent_step_id"]), s["lane_name"], s["stage_name"], s["position"],
+            )
+            for s in content["steps"]
+        ],
+        [(names[f["source_step_id"]], names[f["target_step_id"]], f["flow_kind"], f["label"]) for f in content["flows"]],
+        content["hidden_views"],
+    ]
 
 
 def _import_project(client, token, org_id: str, content: bytes, name: str) -> dict:
@@ -131,7 +144,7 @@ def test_a_project_bundle_carries_workflows_with_everything_they_hold(client, ad
     files = client.get(f"{copy_base}/workflows/{imported['id']}/files", headers=headers).json()
     assert [f["filename"] for f in files] == ["board.png"] and files[0]["id"] != file_id
     assert imported["description"] == f"![The board](attachment:{files[0]['id']})"
-    step = next(s for s in imported["diagrams"][0]["steps"] if s["name"] == first["name"])
+    step = next(s for s in imported["content"]["steps"] if s["name"] == first["name"])
     thread = client.get(f"{copy_base}/steps/{step['id']}/comments", headers=headers).json()
     assert [c["body"] for c in thread["comments"]] == ["Discuss"]
     tags = client.get(f"/api/v1/projects/{copy['id']}/artefacts/workflow_step/{step['id']}/tags", headers=headers)
@@ -160,7 +173,7 @@ def test_an_organisation_bundle_carries_its_workflows_with_attachments_and_pictu
 
     from app.models.file import FileAsset
     from app.modules.workflow_capture.models import WorkflowFile
-    from app.modules.workflow_capture.records import diagram_outs
+    from app.modules.workflow_capture.shapes import content_out
 
     db = SessionLocal()
     try:
@@ -168,7 +181,7 @@ def test_an_organisation_bundle_carries_its_workflows_with_attachments_and_pictu
         assert set(rows) == {"Company onboarding", "Next"}
         copied = rows["Company onboarding"]
         assert rows["Next"].derived_from_workflow_id == copied.id
-        assert _shape({"diagrams": [d.model_dump(mode="json") for d in diagram_outs(db, copied)]}) == before
+        assert _shape({"content": content_out(db, copied).model_dump(mode="json")}) == before
         attached = db.query(WorkflowFile).filter(WorkflowFile.workflow_id == copied.id).one()
         asset = db.get(FileAsset, attached.file_id)
         assert asset is not None and asset.filename == "board.png" and asset.is_org_resource
@@ -181,7 +194,7 @@ def test_a_bundle_carries_when_a_proposal_was_adopted_and_a_template_starts_with
     org, project, token = setup(client, admin_token, "WF Adopted Bundle Co")
     base = project_base(project["id"])
     headers = auth_headers(token)
-    current, _, _, _ = built_workflow(client, token, base, "Order goods")
+    current, _, _ = built_workflow(client, token, base, "Order goods")
     derived = client.post(
         f"{base}/workflows/derive", json={"source_workflow_id": current["id"], "title": "Order goods, faster"},
         headers=headers,
@@ -228,8 +241,8 @@ def test_a_project_made_from_a_template_gets_fresh_drafts_without_comments(clien
     org, template, token = setup(client, admin_token, "WF Template Co")
     base = project_base(template["id"])
     headers = auth_headers(token)
-    workflow, diagram, _, _ = built_workflow(client, token, base, "Starter")
-    add_step(client, token, base, workflow["id"], diagram["id"], "Third")
+    workflow, _, _ = built_workflow(client, token, base, "Starter")
+    add_step(client, token, base, workflow["id"], "Third")
     assert client.post(
         f"{base}/workflows/{workflow['id']}/comments", json={"body": "Old discussion"}, headers=headers,
     ).status_code == 201
@@ -288,10 +301,12 @@ def test_a_hand_edited_bundle_is_read_as_untrusted_input(client, admin_token):
     def damage(data: dict) -> None:
         entry = data["workflows"][0]
         entry.update(title="x" * 5000, perspective="imaginary", status="signed_off")
-        diagram = entry["diagrams"][0]
-        diagram["kind"] = "hologram"
-        diagram["steps"][0].update(step_type="teleport", lane_ref="lane-that-does-not-exist")
-        diagram["flows"].append({"source": "STP-999", "target": "STP-001", "flow_kind": "sequence"})
+        entry["steps"][0].update(
+            step_type="teleport", lane_ref="lane-that-does-not-exist", parent="STP-999", call={"workflow_ref": "nowhere"},
+        )
+        entry["steps"][1].update(parent=entry["steps"][1]["ref"])
+        entry["flows"].append({"source": "STP-999", "target": "STP-001", "flow_kind": "sequence"})
+        entry["hidden_views"] = ["outline", "bpmn", "blueprint", "unknown"]
 
     copy = _import_project(client, token, org["id"], _rewritten(export.content, damage), "WF Bundle Hostile Copy")
     base = project_base(copy["id"])
@@ -299,16 +314,17 @@ def test_a_hand_edited_bundle_is_read_as_untrusted_input(client, admin_token):
     imported = detail(client, token, base, listed[0]["id"])
     assert imported["title"] == "x" * 200
     assert (imported["perspective"], imported["status"]) == ("current", "draft")
-    diagram = imported["diagrams"][0]
-    assert diagram["kind"] == "written"
-    assert (diagram["steps"][0]["step_type"], diagram["steps"][0]["lane_id"]) == ("task", None)
-    assert len(diagram["flows"]) == 1
+    content = imported["content"]
+    assert (content["steps"][0]["step_type"], content["steps"][0]["lane_id"]) == ("task", None)
+    assert [s["parent_step_id"] for s in content["steps"]] == [None, None]
+    assert len(content["flows"]) == 1
+    assert len(imported["hidden_views"]) < 3
 
 
 def _revised(client, token, base: str) -> tuple[dict, str]:
     """An active workflow with a pending revision that renames its first step and deletes its second."""
     headers = auth_headers(token)
-    workflow, _, first, second = built_workflow(client, token, base, "Revised")
+    workflow, first, second = built_workflow(client, token, base, "Revised")
     moved = client.post(
         f"{base}/workflows/{workflow['id']}/transition",
         json={"to": "active", "row_version": detail(client, token, base, workflow["id"])["row_version"]}, headers=headers,
@@ -343,18 +359,18 @@ def test_a_bundle_carries_versions_and_the_approval_choices_and_serves_nothing(c
     assert [v["event"] for v in kept] == ["activated"]
     assert kept[0]["is_active"] is False
     held = client.get(f"{copy_base}/workflows/{imported['id']}/versions/{kept[0]['id']}", headers=headers).json()
-    assert [s["name"] for s in held["diagrams"][0]["steps"]] == ["Raise the order", "Approve the order"]
+    assert [s["name"] for s in held["content"]["steps"]] == ["Raise the order", "Approve the order"]
     # The step both hold is the imported record, under its new code.
     draft = detail(client, token, copy_base, imported["id"])
-    assert held["diagrams"][0]["steps"][0]["id"] == draft["diagrams"][0]["steps"][0]["id"]
-    assert held["diagrams"][0]["steps"][0]["unique_code"] == draft["diagrams"][0]["steps"][0]["unique_code"]
+    assert held["content"]["steps"][0]["id"] == draft["content"]["steps"][0]["id"]
+    assert held["content"]["steps"][0]["unique_code"] == draft["content"]["steps"][0]["unique_code"]
 
     restored = client.post(
         f"{copy_base}/workflows/{imported['id']}/versions/{kept[0]['id']}/restore",
         json={"row_version": draft["row_version"]}, headers=headers,
     )
     assert restored.status_code == 200, restored.text
-    steps = restored.json()["diagrams"][0]["steps"]
+    steps = restored.json()["content"]["steps"]
     assert [s["name"] for s in steps] == ["Raise the order", "Approve the order"]
     assert len({s["unique_code"] for s in steps}) == 2
 
@@ -397,9 +413,9 @@ def test_hand_edited_versions_are_read_as_untrusted_input(client, admin_token):
         entry = data["workflows"][0]
         version = entry["versions"][0]
         version.update(event="blessed", created_at="yesterday", comment="y" * 9000)
-        diagram = version["content"]["diagrams"][0]
-        diagram["steps"][0].update(step_type="teleport", name="z" * 5000, lane_ref="nowhere")
-        diagram["flows"].append({"source": "STP-999", "target": "STP-001"})
+        content = version["content"]
+        content["steps"][0].update(step_type="teleport", name="z" * 5000, lane_ref="nowhere")
+        content["flows"].append({"source": "STP-999", "target": "STP-001"})
         entry["versions"].append({"version_no": "two"})
 
     copy = _import_project(client, token, org["id"], _rewritten(export.content, damage), "WF Hostile Version Copy")
@@ -410,9 +426,9 @@ def test_hand_edited_versions_are_read_as_untrusted_input(client, admin_token):
     kept = client.get(f"{base}/workflows/{imported['id']}/versions", headers=headers).json()
     assert [(v["event"], len(v["comment"])) for v in kept] == [("saved", 2000)]
     shown = client.get(f"{base}/workflows/{imported['id']}/versions/{kept[0]['id']}", headers=headers).json()
-    step = shown["diagrams"][0]["steps"][0]
+    step = shown["content"]["steps"][0]
     assert (step["step_type"], len(step["name"]), step["lane_id"]) == ("task", 200, None)
-    assert len(shown["diagrams"][0]["flows"]) == 1
+    assert len(shown["content"]["flows"]) == 1
 
 
 def _export_zip(client, token, project_id: str) -> bytes:
@@ -422,11 +438,8 @@ def _export_zip(client, token, project_id: str) -> bytes:
 
 
 def _calls(shown: dict) -> dict[str, tuple[str | None, str | None] | None]:
-    """`{step name: (called workflow's title, called diagram's name)}`."""
-    return {
-        s["name"]: (s["call"]["title"], s["call"]["diagram_name"]) if s["call"] else None
-        for d in shown["diagrams"] for s in d["steps"]
-    }
+    """`{step name: called workflow's title}`."""
+    return {s["name"]: s["call"]["title"] if s["call"] else None for s in shown["content"]["steps"]}
 
 
 def test_a_project_bundle_carries_calls_and_publish_keys_but_not_where_a_copy_came_from(client, admin_token):
@@ -434,38 +447,31 @@ def test_a_project_bundle_carries_calls_and_publish_keys_but_not_where_a_copy_ca
     base, shared = project_base(project["id"]), org_base(org["id"])
     headers = auth_headers(token)
     relative = create_project(client, token, org["id"], "WF Call Bundle Child", parent_project_id=project["id"])
-    _, in_child, _, _ = built_workflow(client, token, project_base(relative["id"]), "In the child")
-    _, in_organisation, _, _ = built_workflow(client, token, shared, "Company check")
-    callee, in_project, _, _ = built_workflow(client, token, base, "Local check")
+    in_child, _, _ = built_workflow(client, token, project_base(relative["id"]), "In the child")
+    in_organisation, _, _ = built_workflow(client, token, shared, "Company check")
+    callee, _, _ = built_workflow(client, token, base, "Local check")
     caller = create_workflow(client, token, base, "Caller")
-    diagram = add_diagram(client, token, base, caller["id"], "Main")
-    for name, target in (("Local", in_project), ("Company", in_organisation), ("Child", in_child)):
-        add_step(
-            client, token, base, caller["id"], diagram["id"], name, step_type="call_activity",
-            called_diagram_id=target["id"],
-        )
+    for name, target in (("Local", callee), ("Company", in_organisation), ("Child", in_child)):
+        add_step(client, token, base, caller["id"], name, called_workflow_id=target["id"])
     assert client.post(f"{base}/workflows/{caller['id']}/versions", json={}, headers=headers).status_code == 201
 
     bundle = _export_zip(client, token, project["id"])
     with zipfile.ZipFile(io.BytesIO(bundle)) as archive:
         data = json.loads(archive.read("project.json"))
-    # Nothing of the other project's diagram is in the file.
+    # Nothing of the other project's workflow is in the file.
     assert "In the child" not in json.dumps(data)
     copy = _import_project(client, token, org["id"], bundle, "WF Call Bundle Copy")
     copied_base = project_base(copy["id"])
     rows = {w["title"]: w for w in client.get(f"{copied_base}/workflows", headers=headers).json()}
     shown = detail(client, token, copied_base, rows["Caller"]["id"])
-    assert _calls(shown) == {
-        "Local": ("Local check", in_project["name"]), "Company": ("Company check", in_organisation["name"]),
-        "Child": None,
-    }
-    local = next(s for s in shown["diagrams"][0]["steps"] if s["name"] == "Local")
+    assert _calls(shown) == {"Local": "Local check", "Company": "Company check", "Child": None}
+    local = next(s for s in shown["content"]["steps"] if s["name"] == "Local")
     assert local["call"]["workflow_id"] == rows["Local check"]["id"] != callee["id"]
     kept = client.get(f"{copied_base}/workflows/{rows['Caller']['id']}/versions", headers=headers).json()
     version = client.get(
         f"{copied_base}/workflows/{rows['Caller']['id']}/versions/{kept[-1]['id']}", headers=headers,
     ).json()
-    assert _calls(version)["Local"] == ("Local check", in_project["name"])
+    assert _calls(version)["Local"] == "Local check"
 
     db = SessionLocal()
     try:
@@ -482,32 +488,24 @@ def test_an_import_says_when_a_call_is_left_out(client, admin_token):
     base = project_base(project["id"])
     headers = auth_headers(token)
     relative = create_project(client, token, org["id"], "WF Lost Call Child", parent_project_id=project["id"])
-    _, in_child, _, _ = built_workflow(client, token, project_base(relative["id"]), "In the child")
+    in_child, _, _ = built_workflow(client, token, project_base(relative["id"]), "In the child")
     caller = create_workflow(client, token, base, "Caller")
-    diagram = add_diagram(client, token, base, caller["id"], "Main")
-    add_step(
-        client, token, base, caller["id"], diagram["id"], "Child", step_type="call_activity",
-        called_diagram_id=in_child["id"],
-    )
+    add_step(client, token, base, caller["id"], "Child", called_workflow_id=in_child["id"])
     resp = client.post(
         "/api/v1/projects/import", data={"organization_id": org["id"], "name": "WF Lost Call Copy"},
         files={"file": ("bundle.zip", _export_zip(client, token, project["id"]), "application/zip")}, headers=headers,
     )
     assert resp.status_code in (200, 201), resp.text
-    assert any("1 call to another diagram was left out" in w for w in resp.json()["warnings"])
+    assert any("1 call to another workflow was left out" in w for w in resp.json()["warnings"])
 
 
 def test_an_organisation_bundle_carries_calls_between_its_workflows_and_no_republish_path(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Org Call Bundle Co")
     base, shared = project_base(project["id"]), org_base(org["id"])
     headers = auth_headers(token)
-    _, called, _, _ = built_workflow(client, token, shared, "Company check")
+    called, _, _ = built_workflow(client, token, shared, "Company check")
     caller = create_workflow(client, token, shared, "Company caller")
-    diagram = add_diagram(client, token, shared, caller["id"], "Main")
-    add_step(
-        client, token, shared, caller["id"], diagram["id"], "Check", step_type="call_activity",
-        called_diagram_id=called["id"],
-    )
+    add_step(client, token, shared, caller["id"], "Check", called_workflow_id=called["id"])
     source, *_ = built_workflow(client, token, base, "Published one")
     published = client.post(
         f"{base}/workflows/{source['id']}/publish",
@@ -529,9 +527,7 @@ def test_an_organisation_bundle_carries_calls_between_its_workflows_and_no_repub
     try:
         rows = {w.title: w for w in db.query(Workflow).filter(Workflow.organization_id == copy_id)}
         step = db.query(WorkflowStep).filter(WorkflowStep.organization_id == copy_id, WorkflowStep.name == "Check").one()
-        assert step.called_diagram_id is not None
-        target = db.get(WorkflowDiagram, step.called_diagram_id)
-        assert target is not None and target.workflow_id == rows["Company check"].id
+        assert step.called_workflow_id == rows["Company check"].id
         arrived = rows["Published one"]
         assert (arrived.published_from_workflow_id, arrived.takes_republish) == (None, False)
     finally:

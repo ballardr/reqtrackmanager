@@ -61,8 +61,8 @@ from app.modules.workflow_capture.constants import (
 from app.modules.workflow_capture.enums import LaneLabel
 from app.modules.workflow_capture.errors import RuleError
 from app.modules.workflow_capture.lane_labels import lane_label
-from app.modules.workflow_capture.models import Workflow, WorkflowDiagram, WorkflowLane
-from app.modules.workflow_capture.schemas import DiagramOut, LaneActorOut, LaneOut
+from app.modules.workflow_capture.models import Workflow, WorkflowLane
+from app.modules.workflow_capture.schemas import ContentOut, LaneActorOut, LaneOut
 from app.services.audit import log_event
 from app.services.codes import display_code
 from app.services.link_graph import ArtefactResolver
@@ -133,9 +133,9 @@ def actor_out(ref: Ref, summary: ArtefactSummary | None) -> LaneActorOut:
     )
 
 
-def fill(db: Session, user: User, owner: RecordOwner, diagrams: Sequence[DiagramOut]) -> None:
-    """Fills in, for `user`, the actor of each lane, in place."""
-    fill_lanes(db, user, owner, [lane for diagram in diagrams for lane in diagram.lanes])
+def fill(db: Session, user: User, owner: RecordOwner, contents: Sequence[ContentOut]) -> None:
+    """Fills in, for `user`, the actor of each lane of each content, in place."""
+    fill_lanes(db, user, owner, [lane for content in contents for lane in content.lanes])
 
 
 def fill_lanes(db: Session, user: User, owner: RecordOwner, every: Sequence[LaneOut]) -> None:
@@ -196,16 +196,16 @@ class FileLabels:
     omitted: list[str]
 
 
-def drawing_labels(db: Session, user: User, owner: RecordOwner, diagram: DiagramOut) -> FileLabels:
-    """The lane words of a downloaded drawing of `diagram`, whose actors `fill` has already given for `user`.
+def drawing_labels(db: Session, user: User, owner: RecordOwner, content: ContentOut) -> FileLabels:
+    """The lane words of a downloaded drawing of `content`, whose actors `fill` has already given for `user`.
 
     A person's name needs `services.record_policy` to allow personal data; their record's code stands in its place.
     """
-    mode = diagram.lane_label
+    mode = content.lane_label
     shown = mode != LaneLabel.NAME.value
     allowed: bool | None = None
     labels: dict[uuid.UUID, str] = {}
-    for lane in diagram.lanes:
+    for lane in content.lanes:
         actor = lane.actor if shown else None
         text: str | None = None
         if actor is not None and not actor.locked:
@@ -273,8 +273,7 @@ def sync_links(db: Session, owner: RecordOwner, actor: User, workflow: Workflow)
     # query-order-ok: a set
     rows = db.execute(
         select(WorkflowLane.actor_type, WorkflowLane.actor_id)
-        .join(WorkflowDiagram, WorkflowDiagram.id == WorkflowLane.diagram_id)
-        .where(WorkflowDiagram.workflow_id == workflow.id, WorkflowLane.actor_id.is_not(None))
+        .where(WorkflowLane.workflow_id == workflow.id, WorkflowLane.actor_id.is_not(None))
     ).tuples()
     wanted: set[Ref] = {(actor_type, actor_id) for actor_type, actor_id in rows if actor_type and actor_id}
     held = list(db.scalars(
@@ -314,8 +313,7 @@ def forget_record(db: Session, artefact_type: str, record_id: uuid.UUID, actor_i
         return
     rows = db.execute(
         select(WorkflowLane, Workflow)
-        .join(WorkflowDiagram, WorkflowDiagram.id == WorkflowLane.diagram_id)
-        .join(Workflow, Workflow.id == WorkflowDiagram.workflow_id)
+        .join(Workflow, Workflow.id == WorkflowLane.workflow_id)
         .where(WorkflowLane.actor_type == artefact_type, WorkflowLane.actor_id == record_id)
         .order_by(WorkflowLane.id)
     ).all()
@@ -341,13 +339,12 @@ def link_details(
         `{link id: "Lane: Customer"}` for each link a lane accounts for.
     """
     rows = db.execute(
-        select(WorkflowDiagram.workflow_id, WorkflowLane.actor_type, WorkflowLane.actor_id, WorkflowLane.name)
-        .join(WorkflowDiagram, WorkflowDiagram.id == WorkflowLane.diagram_id)
+        select(WorkflowLane.workflow_id, WorkflowLane.actor_type, WorkflowLane.actor_id, WorkflowLane.name)
         .where(
-            WorkflowDiagram.workflow_id.in_([workflow_id for _, workflow_id, _, _ in links]),
+            WorkflowLane.workflow_id.in_([workflow_id for _, workflow_id, _, _ in links]),
             WorkflowLane.actor_id.is_not(None),
         )
-        .order_by(WorkflowDiagram.position, WorkflowDiagram.id, WorkflowLane.position, WorkflowLane.id)
+        .order_by(WorkflowLane.position, WorkflowLane.id)
     ).all()
     names: dict[tuple[uuid.UUID, str, uuid.UUID], list[str]] = {}
     for workflow_id, actor_type, actor_id, name in rows:

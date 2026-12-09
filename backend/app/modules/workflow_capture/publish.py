@@ -16,14 +16,14 @@ Design decisions:
 - The approved content is published unless the draft is asked for; a workflow never approved publishes its draft.
 - An organisation workflow calls only organisation workflows. A call to anything else is the publisher's choice: the
   organisation copy of the called workflow where there is one, otherwise a plain step.
-- Publishing again replaces the content of the one copy that takes it, matching diagrams, lanes, stages and steps by
+- Publishing again replaces the content of the one copy that takes it, matching lanes, areas, stages and steps by
   `publish_key`, so a matched step keeps its code, links, comments and tags. The copy as it stood is kept first.
 - The result is a draft, whatever the source's state, so the organisation's flow check and approval setting apply, and
   the publisher counts as a submitter for approval separation.
 - Needs a view of the source and both manage permissions at organisation level. One audit event, listed by the project
   and by the organisation, with ids and counts only.
 
-Dependencies: `actors`, `restore` (the replay of a copy), `calls`, `versions`, `transitions`, `bpmn_write`; core `services.files`,
+Dependencies: `actors`, `restore` (the replay of a copy), `calls`, `versions`, `transitions`; core `services.files`,
 `markdown_images`, `audit`.
 """
 
@@ -42,7 +42,7 @@ from sqlalchemy.orm import Session
 from app.models.file import FileAsset
 from app.models.principal import PrincipalType
 from app.models.user import User
-from app.modules.workflow_capture import actors, bpmn_write, calls, content_copy, records, restore, transitions, versions
+from app.modules.workflow_capture import actors, calls, content_copy, records, restore, transitions, versions
 from app.modules.workflow_capture._shared import (
     RecordOwner,
     may_author,
@@ -56,11 +56,11 @@ from app.modules.workflow_capture.constants import (
     WORKFLOW_CODE_PREFIX,
     WORKFLOW_MANAGE_PERMISSION,
 )
-from app.modules.workflow_capture.enums import PublishSource, StepType, VersionEvent, WorkflowStatus
+from app.modules.workflow_capture.enums import PublishSource, VersionEvent, WorkflowStatus
 from app.modules.workflow_capture.errors import RuleError, StepsInUse, VersionConflict
 from app.modules.workflow_capture.models import (
     Workflow,
-    WorkflowDiagram,
+    WorkflowArea,
     WorkflowFile,
     WorkflowLane,
     WorkflowStage,
@@ -152,52 +152,46 @@ class _CallToChoose:
 
     Attributes:
         step: The step entry of the published content.
-        diagram_name: The diagram holding the step.
-        target_id: The diagram it calls in the project.
-        replacement: The diagram of the called workflow's organisation copy that stands for it, with that copy.
+        target_id: The workflow it calls in the project.
+        replacement: The organisation workflow that stands for the called one, when it has been published.
     """
 
     step: Mapping[str, Any]
-    diagram_name: str
     target_id: uuid.UUID
-    replacement: tuple[WorkflowDiagram, Workflow] | None
+    replacement: Workflow | None
 
 
-def _replacement(
-    db: Session, user: User, owner: RecordOwner, target_id: uuid.UUID,
-) -> tuple[WorkflowDiagram, Workflow] | None:
-    """The organisation diagram standing for a called project diagram, when its workflow has been published and `user`
-    can open it."""
-    target = db.get(WorkflowDiagram, target_id)
-    if target is None or calls.refs(db, user, owner, [target_id])[target_id].locked:
+def _replacement(db: Session, user: User, owner: RecordOwner, target_id: uuid.UUID) -> Workflow | None:
+    """The organisation copy of a called project workflow, when it exists, is not archived and `user` can open the
+    called workflow."""
+    if calls.refs(db, user, owner, [target_id])[target_id].locked:
         return None
-    published = copy_for_republish(db, owner.organization_id, target.workflow_id)
-    if published is None or published.status == WorkflowStatus.ARCHIVED.value:
-        return None
-    found = db.scalar(select(WorkflowDiagram).where(
-        WorkflowDiagram.workflow_id == published.id, WorkflowDiagram.publish_key == target.publish_key,
-    ).order_by(WorkflowDiagram.position, WorkflowDiagram.id).limit(1))
-    return None if found is None else (found, published)
+    published = copy_for_republish(db, owner.organization_id, target_id)
+    return None if published is None or published.status == WorkflowStatus.ARCHIVED.value else published
 
 
 def _calls_to_choose(
     db: Session, user: User, owner: RecordOwner, content: Mapping[str, Any],
 ) -> list[_CallToChoose]:
-    """The calls that point neither inside the workflow nor at an organisation workflow."""
-    own = {d["id"] for d in content["diagrams"]}
+    """The calls that point at neither an organisation workflow nor a workflow that was deleted."""
+    targets = {
+        uuid.UUID(step["called_workflow_id"]) for step in content["steps"] if step.get("called_workflow_id")
+    }
+    if not targets:
+        return []
+    held = {
+        workflow_id: project_id for workflow_id, project_id in db.execute(
+            select(Workflow.id, Workflow.project_id).where(Workflow.id.in_(targets)).order_by(Workflow.id)
+        )
+    }
     found: list[_CallToChoose] = []
-    for diagram in content["diagrams"]:
-        for step in diagram["steps"]:
-            if not step.get("called_diagram_id") or step["called_diagram_id"] in own:
-                continue
-            target_id = uuid.UUID(step["called_diagram_id"])
-            organization_id = db.scalar(
-                select(Workflow.organization_id).join(WorkflowDiagram, WorkflowDiagram.workflow_id == Workflow.id)
-                .where(WorkflowDiagram.id == target_id)
-            )
-            if organization_id == owner.organization_id:
-                continue
-            found.append(_CallToChoose(step, diagram["name"], target_id, _replacement(db, user, owner, target_id)))
+    for step in content["steps"]:
+        if not step.get("called_workflow_id"):
+            continue
+        target_id = uuid.UUID(step["called_workflow_id"])
+        if held.get(target_id) is None:
+            continue
+        found.append(_CallToChoose(step, target_id, _replacement(db, user, owner, target_id)))
     return found
 
 
@@ -209,46 +203,40 @@ class _Translated:
         content: The content, as `restore` replays it.
         plain_steps: Step ids (of `content`) whose call is dropped.
         replaced_calls: How many calls point at an organisation copy instead.
-        cleared_actors: The lanes whose actor belongs to the project: `(diagram name, lane name, actor)`.
+        cleared_actors: The lanes whose actor belongs to the project: `(lane name, actor)`.
     """
 
     content: dict[str, Any]
     plain_steps: set[uuid.UUID] = field(default_factory=set)
     replaced_calls: int = 0
-    cleared_actors: list[tuple[str, str, tuple[str, uuid.UUID]]] = field(default_factory=list)
+    cleared_actors: list[tuple[str, tuple[str, uuid.UUID]]] = field(default_factory=list)
 
 
 def _clear_project_actors(db: Session, owner: RecordOwner, result: _Translated) -> None:
     """Leaves on each lane only an actor the organisation owns."""
     named = [
-        (diagram["name"], lane, (lane["actor_type"], uuid.UUID(lane["actor_id"])))
-        for diagram in result.content["diagrams"] for lane in diagram["lanes"] if lane.get("actor_id")
+        (lane, (lane["actor_type"], uuid.UUID(lane["actor_id"]))) for lane in result.content["lanes"] if lane.get("actor_id")
     ]
     if not named:
         return
-    kept = actors.organization_owned(db, owner, [ref for _, _, ref in named])
-    for diagram_name, lane, ref in named:
+    kept = actors.organization_owned(db, owner, [ref for _, ref in named])
+    for lane, ref in named:
         if ref not in kept:
             lane["actor_type"] = lane["actor_id"] = None
-            result.cleared_actors.append((diagram_name, lane["name"], ref))
+            result.cleared_actors.append((lane["name"], ref))
 
 
 def _target_ids(db: Session, target: Workflow | None) -> dict[str, dict[str, uuid.UUID]]:
     """The copy's records by `publish_key`, per kind, so publishing again reuses them. Deleted steps are included."""
-    found: dict[str, dict[str, uuid.UUID]] = {"diagrams": {}, "lanes": {}, "stages": {}, "steps": {}}
+    found: dict[str, dict[str, uuid.UUID]] = {"lanes": {}, "areas": {}, "stages": {}, "steps": {}}
     if target is None:
         return found
-    diagrams = records.diagrams_of(db, target.id)
-    found["diagrams"] = {str(d.publish_key): d.id for d in diagrams}
-    ids = [d.id for d in diagrams]
-    if not ids:
-        return found
-    models: tuple[tuple[str, type[WorkflowLane] | type[WorkflowStage] | type[WorkflowStep]], ...] = (
-        ("lanes", WorkflowLane), ("stages", WorkflowStage), ("steps", WorkflowStep),
+    models: tuple[tuple[str, type[WorkflowLane] | type[WorkflowArea] | type[WorkflowStage] | type[WorkflowStep]], ...] = (
+        ("lanes", WorkflowLane), ("areas", WorkflowArea), ("stages", WorkflowStage), ("steps", WorkflowStep),
     )
     for kind, model in models:
         rows = db.execute(
-            select(model.publish_key, model.id).where(model.diagram_id.in_(ids)).order_by(model.created_at, model.id)
+            select(model.publish_key, model.id).where(model.workflow_id == target.id).order_by(model.created_at, model.id)
         )
         found[kind] = {str(key): record_id for key, record_id in rows}
     return found
@@ -275,20 +263,16 @@ def _translate(
     content_copy.remap(content, ids, actor.id)
     pending = {call.step["id"]: call for call in to_choose}
     result = _Translated(content)
-    for diagram in content["diagrams"]:
-        for step in diagram["steps"]:
-            source_id = source_of[step["id"]]
-            call = pending.get(source_id)
-            if call is None:
-                continue
-            if choices.get(uuid.UUID(source_id)) == "organization" and call.replacement is not None:
-                step["called_diagram_id"] = str(call.replacement[0].id)
-                result.replaced_calls += 1
-            else:
-                step["called_diagram_id"] = None
-                result.plain_steps.add(uuid.UUID(step["id"]))
-                if step["step_type"] == StepType.CALL_ACTIVITY.value:
-                    step["step_type"] = StepType.TASK.value
+    for step in content["steps"]:
+        call = pending.get(source_of[step["id"]])
+        if call is None:
+            continue
+        if choices.get(uuid.UUID(source_of[step["id"]])) == "organization" and call.replacement is not None:
+            step["called_workflow_id"] = str(call.replacement.id)
+            result.replaced_calls += 1
+        else:
+            step["called_workflow_id"] = None
+            result.plain_steps.add(uuid.UUID(step["id"]))
     content["derived_from_workflow_id"] = None
     _clear_project_actors(db, owner, result)
     return result
@@ -347,14 +331,7 @@ def _published_versions(db: Session, target: Workflow) -> tuple[WorkflowVersion 
 
 
 def _counts(content: Mapping[str, Any]) -> dict[str, int]:
-    diagrams = content["diagrams"]
-    return {
-        "diagrams": len(diagrams),
-        "lanes": sum(len(d["lanes"]) for d in diagrams),
-        "stages": sum(len(d["stages"]) for d in diagrams),
-        "steps": sum(len(d["steps"]) for d in diagrams),
-        "flows": sum(len(d["flows"]) for d in diagrams),
-    }
+    return {kind: len(content[kind]) for kind in ("lanes", "areas", "stages", "steps", "flows")}
 
 
 def preview(
@@ -379,7 +356,7 @@ def preview(
     existing = copy_for_republish(db, organization.organization_id, source.id)
     target_out: PublishTargetOut | None = None
     translated = _translate(db, owner, actor, content, existing, {}, to_choose)
-    seen = actors.visible(db, actor, owner, [ref for _, _, ref in translated.cleared_actors])
+    seen = actors.visible(db, actor, owner, [ref for _, ref in translated.cleared_actors])
     if existing is not None:
         last, since = _published_versions(db, existing)
         target_out = PublishTargetOut(
@@ -393,18 +370,17 @@ def preview(
         row_version=source.row_version, source=chosen, sources=list(contents),
         **_counts(content), pictures=[asset.filename for asset in _pictures(db, source, content)],
         cleared_actors=[
-            PublishActorOut(diagram_name=diagram_name, lane_name=lane_name, actor=actors.actor_out(ref, seen.get(ref)))
-            for diagram_name, lane_name, ref in translated.cleared_actors
+            PublishActorOut(lane_name=lane_name, actor=actors.actor_out(ref, seen.get(ref)))
+            for lane_name, ref in translated.cleared_actors
         ],
         calls=[
             PublishCallOut(
                 step_id=uuid.UUID(call.step["id"]), step_code=call.step.get("code") or "", step_name=call.step["name"],
-                diagram_name=call.diagram_name, call=refs[call.target_id],
+                call=refs[call.target_id],
                 organization_copy=None if call.replacement is None else WorkflowRef(
-                    id=call.replacement[1].id, unique_code=call.replacement[1].unique_code,
-                    title=call.replacement[1].title, organization_id=organization.organization_id,
+                    id=call.replacement.id, unique_code=call.replacement.unique_code,
+                    title=call.replacement.title, organization_id=organization.organization_id,
                 ),
-                organization_diagram_name=None if call.replacement is None else call.replacement[0].name,
             )
             for call in to_choose
         ],
@@ -436,7 +412,6 @@ def publish(
         RuleError: 404 if absent; 409 for a stale version of either workflow, a version that does not exist, no copy to
             replace or an archived one, or while organisation workflows are off; 400 for a call without a usable choice.
         StepsInUse: Steps of the copy that would go have links or comments and `removed_steps` was not given.
-        DiagramCalled: A diagram of the copy that would go is called by another workflow.
         HTTPException: 403.
     """
     organization = _require_publisher(db, actor, owner)
@@ -485,7 +460,6 @@ def publish(
     )
     pictures = copy_pictures(db, actor, organization, source, target, translated.content)
     restore.apply_content(db, organization, actor, target, translated.content, keep, by="publish")
-    _redraw(db, target, translated.plain_steps)
     target.updated_at = datetime.now(UTC)
     version = versions.keep(
         db, target, actor.id, VersionEvent.PUBLISHED_FROM_PROJECT, source_workflow_id=source.id,
@@ -505,17 +479,3 @@ def publish(
     )
     db.flush()
     return target
-
-
-def _redraw(db: Session, target: Workflow, step_ids: set[uuid.UUID]) -> None:
-    """Draws each step whose call was dropped as the type it now is."""
-    if not step_ids:
-        return
-    diagrams = {d.id: d for d in records.diagrams_of(db, target.id, drawings=True)}
-    for step in db.scalars(
-        select(WorkflowStep).where(WorkflowStep.id.in_(step_ids)).order_by(WorkflowStep.unique_code, WorkflowStep.id)
-    ):
-        diagram = diagrams[step.diagram_id]
-        if not records.is_blueprint(diagram):
-            bpmn_write.redraw_step(diagram, step)
-    db.flush()

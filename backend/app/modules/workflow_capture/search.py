@@ -22,7 +22,7 @@ from app.modules.workflow_capture.constants import (
     WORKFLOW_ARTEFACT_TYPE,
 )
 from app.modules.workflow_capture.enums import WORKFLOW_STATUS_LABEL, WorkflowStatus
-from app.modules.workflow_capture.models import Workflow, WorkflowDiagram, WorkflowStep
+from app.modules.workflow_capture.models import Workflow, WorkflowStep
 
 _IS_ARCHIVED = Workflow.status == WorkflowStatus.ARCHIVED.value
 
@@ -57,12 +57,11 @@ SEARCH_PROVIDERS: dict[str, ArtefactSearchProvider] = {
     ),
     STEP_ARTEFACT_TYPE: ArtefactSearchProvider(
         from_clause=WorkflowStep.__table__
-        .join(WorkflowDiagram.__table__, WorkflowDiagram.id == WorkflowStep.diagram_id)
-        .join(Workflow.__table__, Workflow.id == WorkflowDiagram.workflow_id),
+        .join(Workflow.__table__, Workflow.id == WorkflowStep.workflow_id),
         columns=SearchColumns(
             id=WorkflowStep.id, project_id=WorkflowStep.project_id, code=WorkflowStep.unique_code, title=WorkflowStep.name,
             status=Workflow.status, is_archived=_IS_ARCHIVED, updated_at=WorkflowStep.updated_at,
-            organization_id=WorkflowStep.organization_id, owner_id=WorkflowDiagram.workflow_id,
+            organization_id=WorkflowStep.organization_id, owner_id=WorkflowStep.workflow_id,
             version=WorkflowStep.row_version,
         ),
         fields=(SearchField("description", "Description", WorkflowStep.description, markdown=True),),

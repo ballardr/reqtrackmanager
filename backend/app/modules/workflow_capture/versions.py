@@ -4,122 +4,135 @@ Module: modules.workflow_capture.versions
 The immutable copies of a workflow: building one from the live rows, keeping it, and reading it back.
 
 Responsibilities:
-- `content_of`: a workflow's fields, diagrams (with their drawings), lanes, stages, steps and
-  connections as plain values.
+- `content_of`: a workflow's fields, lanes, areas, stages, steps and explicit connections as plain values.
 - `keep`: stores a copy with the next number; `activation_version`: the copy of the content now active;
   `publishers_since_activation`: who published into a workflow.
 - `shape`: a copy as the API shapes the live workflow has, so a page draws either the same way.
 
 Design decisions:
-- A copy holds the ids of the diagrams, lanes, stages and steps, so a restore can bring the same records back. Connections are
-  not records and are held without ids. Owners, tags, links, comments and attachments are not content.
+- A copy holds the ids of the lanes, areas, stages and steps, so a restore can bring the same records back. Connections
+  are not records and are held without ids. Owners, tags, links, comments and attachments are not content.
+- A step entry holds only what the person set (`lane_id`, `stage_id`, `parent_id`, `bpmn_x`, `bpmn_y`); effective values
+  and implied connections are read from the entries (`outline`), as for the live rows.
 - Values are ordered so that two copies of the same content compare equal.
 - The caller locks the workflow row before `keep`, which makes the numbering safe.
 
-Dependencies: this module's models and schemas.
+Dependencies: this module's models, schemas and `outline`.
 """
 
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session, undefer
+from sqlalchemy.orm import Session
 
-from app.modules.workflow_capture.enums import DiagramKind, LaneLabel, VersionEvent
+from app.modules.workflow_capture import outline
+from app.modules.workflow_capture.enums import LaneLabel, VersionEvent
 from app.modules.workflow_capture.models import (
     Workflow,
-    WorkflowDiagram,
+    WorkflowArea,
     WorkflowFlow,
     WorkflowLane,
     WorkflowStage,
     WorkflowStep,
     WorkflowVersion,
 )
-from app.modules.workflow_capture.schemas import DiagramOut, FlowOut, LaneOut, StageOut, StepOut
+from app.modules.workflow_capture.schemas import AreaOut, ContentOut, FlowOut, ImpliedFlowOut, LaneOut, StageOut, StepOut
+
+
+def step_entry(s: WorkflowStep) -> dict[str, Any]:
+    """A step as a copy holds it."""
+    return {
+        "id": str(s.id), "code": s.unique_code, "name": s.name, "description": s.description,
+        "step_type": s.step_type, "position": s.position,
+        "parent_id": str(s.parent_step_id) if s.parent_step_id else None,
+        "lane_id": str(s.lane_id) if s.lane_id else None, "stage_id": str(s.stage_id) if s.stage_id else None,
+        "creator_id": str(s.creator_id), "created_at": s.created_at.isoformat(),
+        "called_workflow_id": str(s.called_workflow_id) if s.called_workflow_id else None,
+        "bpmn_x": s.bpmn_x, "bpmn_y": s.bpmn_y, "publish_key": str(s.publish_key),
+    }
+
+
+def lane_entry(lane: WorkflowLane) -> dict[str, Any]:
+    """A pool or lane as a copy holds it."""
+    return {
+        "id": str(lane.id), "name": lane.name, "kind": lane.kind,
+        "pool_id": str(lane.pool_id) if lane.pool_id else None,
+        "area_id": str(lane.area_id) if lane.area_id else None, "position": lane.position,
+        "publish_key": str(lane.publish_key), "actor_type": lane.actor_type,
+        "actor_id": str(lane.actor_id) if lane.actor_id else None,
+    }
+
+
+def area_entry(a: WorkflowArea) -> dict[str, Any]:
+    """An area as a copy holds it."""
+    return {
+        "id": str(a.id), "name": a.name, "position": a.position, "line_above": a.line_above,
+        "line_label": a.line_label, "publish_key": str(a.publish_key),
+    }
+
+
+def stage_entry(stage: WorkflowStage) -> dict[str, Any]:
+    """A stage as a copy holds it."""
+    return {"id": str(stage.id), "name": stage.name, "position": stage.position, "publish_key": str(stage.publish_key)}
+
+
+def flow_entries(flows: Iterable[WorkflowFlow]) -> list[dict[str, Any]]:
+    """Connections as a copy holds them, ordered so that two copies of the same connections compare equal."""
+    return sorted(
+        (
+            {
+                "source_step_id": str(f.source_step_id), "target_step_id": str(f.target_step_id),
+                "flow_kind": f.flow_kind, "label": f.label,
+            }
+            for f in flows
+        ),
+        key=lambda f: (f["source_step_id"], f["target_step_id"], f["flow_kind"], f["label"]),
+    )
 
 
 def content_of(db: Session, workflow: Workflow) -> dict[str, Any]:
     """The workflow's content as it stands, in a fixed number of statements. Deleted steps are not part of it."""
     db.flush()
-    diagrams = list(db.scalars(
-        select(WorkflowDiagram).options(undefer(WorkflowDiagram.diagram_xml))
-        .where(WorkflowDiagram.workflow_id == workflow.id)
-        .order_by(WorkflowDiagram.position, WorkflowDiagram.created_at, WorkflowDiagram.id)
-    ))
-    ids = [d.id for d in diagrams]
     lanes = list(db.scalars(
-        select(WorkflowLane).where(WorkflowLane.diagram_id.in_(ids))
+        select(WorkflowLane).where(WorkflowLane.workflow_id == workflow.id)
         .order_by(WorkflowLane.position, WorkflowLane.created_at, WorkflowLane.id)
-    )) if ids else []
-    blueprints = [d.id for d in diagrams if d.kind == DiagramKind.SERVICE_BLUEPRINT.value]
+    ))
+    areas = list(db.scalars(
+        select(WorkflowArea).where(WorkflowArea.workflow_id == workflow.id)
+        .order_by(WorkflowArea.position, WorkflowArea.created_at, WorkflowArea.id)
+    ))
     stages = list(db.scalars(
-        select(WorkflowStage).where(WorkflowStage.diagram_id.in_(blueprints))
+        select(WorkflowStage).where(WorkflowStage.workflow_id == workflow.id)
         .order_by(WorkflowStage.position, WorkflowStage.created_at, WorkflowStage.id)
-    )) if blueprints else []
+    ))
     steps = list(db.scalars(
-        select(WorkflowStep).where(WorkflowStep.diagram_id.in_(ids), WorkflowStep.removed_at.is_(None))
+        select(WorkflowStep).where(WorkflowStep.workflow_id == workflow.id, WorkflowStep.removed_at.is_(None))
         .order_by(WorkflowStep.position, WorkflowStep.created_at, WorkflowStep.id)
-    )) if ids else []
+    ))
     flows = list(db.scalars(
-        select(WorkflowFlow).where(WorkflowFlow.diagram_id.in_(ids)).order_by(WorkflowFlow.created_at, WorkflowFlow.id)
-    )) if ids else []
+        select(WorkflowFlow).where(WorkflowFlow.workflow_id == workflow.id)
+        .order_by(WorkflowFlow.created_at, WorkflowFlow.id)
+    ))
     return {
         "title": workflow.title,
         "purpose": workflow.purpose,
         "description": workflow.description,
         "perspective": workflow.perspective,
         "lane_label": workflow.lane_label,
+        "hidden_views": sorted(workflow.hidden_views),
         "default_failure_description": workflow.default_failure_description,
         "default_failure_step_id": str(workflow.default_failure_step_id) if workflow.default_failure_step_id else None,
         "derived_from_workflow_id": str(workflow.derived_from_workflow_id) if workflow.derived_from_workflow_id else None,
-        "diagrams": [
-            {
-                "id": str(d.id), "name": d.name, "kind": d.kind, "position": d.position, "is_primary": d.is_primary,
-                "diagram_xml": d.diagram_xml, "publish_key": str(d.publish_key),
-                "lanes": [
-                    {
-                        "id": str(lane.id), "name": lane.name, "kind": lane.kind, "area": lane.area,
-                        "position": lane.position, "element_id": lane.diagram_element_id,
-                        "publish_key": str(lane.publish_key), "actor_type": lane.actor_type,
-                        "actor_id": str(lane.actor_id) if lane.actor_id else None,
-                    }
-                    for lane in lanes if lane.diagram_id == d.id
-                ],
-                "stages": [
-                    {
-                        "id": str(stage.id), "name": stage.name, "position": stage.position,
-                        "publish_key": str(stage.publish_key),
-                    }
-                    for stage in stages if stage.diagram_id == d.id
-                ],
-                "steps": [
-                    {
-                        "id": str(s.id), "code": s.unique_code, "name": s.name, "description": s.description,
-                        "step_type": s.step_type, "position": s.position,
-                        "lane_id": str(s.lane_id) if s.lane_id else None,
-                        "stage_id": str(s.stage_id) if s.stage_id else None, "creator_id": str(s.creator_id),
-                        "created_at": s.created_at.isoformat(), "element_id": s.diagram_element_id,
-                        "called_diagram_id": str(s.called_diagram_id) if s.called_diagram_id else None,
-                        "publish_key": str(s.publish_key),
-                    }
-                    for s in steps if s.diagram_id == d.id
-                ],
-                "flows": sorted(
-                    (
-                        {
-                            "source_step_id": str(f.source_step_id), "target_step_id": str(f.target_step_id),
-                            "flow_kind": f.flow_kind, "label": f.label, "element_id": f.diagram_element_id,
-                        }
-                        for f in flows if f.diagram_id == d.id
-                    ),
-                    key=lambda f: (f["source_step_id"], f["target_step_id"], f["flow_kind"], f["label"]),
-                ),
-            }
-            for d in diagrams
-        ],
+        "lanes": [lane_entry(lane) for lane in lanes],
+        "areas": [area_entry(a) for a in areas],
+        "stages": [stage_entry(stage) for stage in stages],
+        "steps": [step_entry(s) for s in steps],
+        "flows": flow_entries(flows),
     }
 
 
@@ -177,52 +190,72 @@ def list_of(db: Session, workflow_id: uuid.UUID) -> list[WorkflowVersion]:
     ))
 
 
-def shape(workflow: Workflow, version: WorkflowVersion) -> list[DiagramOut]:
-    """The diagrams of a copy in the API shapes of live ones. A step's code may be empty for a step that was imported
-    with the history only."""
+def shape(workflow: Workflow, version: WorkflowVersion) -> ContentOut:
+    """The content of a copy in the API shapes of the live content. A step's code may be empty for a step that was
+    imported with the history only. Effective places and implied connections are read from the copy's own steps."""
     content = version.content
-    diagrams = []
-    for d in content["diagrams"]:
-        lane_names = {lane["id"]: lane["name"] for lane in d["lanes"]}
-        stage_names = {stage["id"]: stage["name"] for stage in d["stages"]}
-        diagram_id = uuid.UUID(d["id"])
-        diagrams.append(DiagramOut(
-            id=diagram_id, workflow_id=workflow.id, name=d["name"], kind=d["kind"], position=d["position"],
-            is_primary=d["is_primary"], row_version=0, lane_label=content.get("lane_label", LaneLabel.NAME.value),
-            lanes=[
-                LaneOut(
-                    id=uuid.UUID(lane["id"]), name=lane["name"], kind=lane["kind"], area=lane["area"],
-                    position=lane["position"], diagram_element_id=lane["element_id"],
-                    actor_ref=(lane["actor_type"], uuid.UUID(lane["actor_id"])) if lane.get("actor_id") else None,
-                )
-                for lane in d["lanes"]
-            ],
-            stages=[
-                StageOut(id=uuid.UUID(stage["id"]), name=stage["name"], position=stage["position"])
-                for stage in d["stages"]
-            ],
-            steps=[
-                StepOut(
-                    id=uuid.UUID(s["id"]), project_id=workflow.project_id, organization_id=workflow.organization_id,
-                    unique_code=s["code"] or "", name=s["name"], description=s["description"], step_type=s["step_type"],
-                    position=s["position"], lane_id=uuid.UUID(s["lane_id"]) if s["lane_id"] else None,
-                    lane_name=lane_names.get(s["lane_id"]),
-                    stage_id=uuid.UUID(s["stage_id"]) if s["stage_id"] else None,
-                    stage_name=stage_names.get(s["stage_id"]), diagram_id=diagram_id, diagram_name=d["name"],
-                    workflow_id=workflow.id, workflow_code=workflow.unique_code, workflow_title=content["title"],
-                    row_version=0, created_at=datetime.fromisoformat(s["created_at"]), updated_at=version.created_at,
-                    diagram_element_id=s["element_id"],
-                    call_target_id=uuid.UUID(s["called_diagram_id"]) if s.get("called_diagram_id") else None,
-                )
-                for s in d["steps"]
-            ],
-            flows=[
-                FlowOut(
-                    id=uuid.uuid5(version.id, f"{d['id']}:{number}"),
-                    source_step_id=uuid.UUID(f["source_step_id"]), target_step_id=uuid.UUID(f["target_step_id"]),
-                    flow_kind=f["flow_kind"], label=f["label"], diagram_element_id=f["element_id"],
-                )
-                for number, f in enumerate(d["flows"])
-            ],
+    lanes = [
+        LaneOut(
+            id=uuid.UUID(lane["id"]), name=lane["name"], kind=lane["kind"],
+            pool_id=uuid.UUID(lane["pool_id"]) if lane.get("pool_id") else None,
+            area_id=uuid.UUID(lane["area_id"]) if lane.get("area_id") else None, position=lane["position"],
+            actor_ref=(lane["actor_type"], uuid.UUID(lane["actor_id"])) if lane.get("actor_id") else None,
+        )
+        for lane in content["lanes"]
+    ]
+    areas = [
+        AreaOut(
+            id=uuid.UUID(a["id"]), name=a["name"], position=a["position"], line_above=a["line_above"],
+            line_label=a["line_label"],
+        )
+        for a in content["areas"]
+    ]
+    stages = [
+        StageOut(id=uuid.UUID(stage["id"]), name=stage["name"], position=stage["position"]) for stage in content["stages"]
+    ]
+    flows = [
+        FlowOut(
+            id=uuid.uuid5(version.id, f"flow:{number}"), source_step_id=uuid.UUID(f["source_step_id"]),
+            target_step_id=uuid.UUID(f["target_step_id"]), flow_kind=f["flow_kind"], label=f["label"],
+        )
+        for number, f in enumerate(content["flows"])
+    ]
+    resolved = outline.resolve(*outline.inputs_of_content(content))
+    names = {
+        **{str(lane.id): lane.name for lane in lanes}, **{str(a.id): a.name for a in areas},
+        **{str(s.id): s.name for s in stages},
+    }
+    by_id = {s["id"]: s for s in content["steps"]}
+    steps = []
+    for step_id in resolved.order:
+        s = by_id[step_id]
+        eff = resolved.effective[step_id]
+        steps.append(StepOut(
+            id=uuid.UUID(step_id), project_id=workflow.project_id, organization_id=workflow.organization_id,
+            unique_code=s["code"] or "", name=s["name"], description=s["description"], step_type=s["step_type"],
+            parent_step_id=uuid.UUID(s["parent_id"]) if s.get("parent_id") else None, position=s["position"],
+            depth=eff.depth, has_children=step_id in resolved.containers,
+            lane_id=uuid.UUID(s["lane_id"]) if s["lane_id"] else None,
+            stage_id=uuid.UUID(s["stage_id"]) if s["stage_id"] else None,
+            effective_pool_id=_uuid(eff.pool_id), effective_lane_id=_uuid(eff.lane_id),
+            effective_area_id=_uuid(eff.area_id), effective_stage_id=_uuid(eff.stage_id),
+            pool_name=names.get(eff.pool_id or ""), lane_name=names.get(eff.lane_id or ""),
+            area_name=names.get(eff.area_id or ""), stage_name=names.get(eff.stage_id or ""),
+            bpmn_x=s.get("bpmn_x"), bpmn_y=s.get("bpmn_y"), workflow_id=workflow.id,
+            workflow_code=workflow.unique_code, workflow_title=content["title"], row_version=0,
+            created_at=datetime.fromisoformat(s["created_at"]), updated_at=version.created_at,
+            call_target_id=uuid.UUID(s["called_workflow_id"]) if s.get("called_workflow_id") else None,
         ))
-    return diagrams
+    return ContentOut(
+        workflow_id=workflow.id, lane_label=content.get("lane_label", LaneLabel.NAME.value),
+        hidden_views=list(content.get("hidden_views", [])), lanes=lanes, areas=areas, stages=stages, steps=steps,
+        flows=flows,
+        implied_flows=[
+            ImpliedFlowOut(source_step_id=uuid.UUID(i.source_id), target_step_id=uuid.UUID(i.target_id), flow_kind=i.kind)
+            for i in resolved.implied
+        ],
+    )
+
+
+def _uuid(value: str | None) -> uuid.UUID | None:
+    return uuid.UUID(value) if value else None

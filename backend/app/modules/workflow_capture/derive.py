@@ -4,7 +4,7 @@ Module: modules.workflow_capture.derive
 Deriving a proposal from a workflow: a new draft workflow that starts as a copy of its source's content.
 
 Responsibilities:
-- `derive`: makes the proposal, with its diagrams, lanes, stages, steps, connections, calls and default failure mode.
+- `derive`: makes the proposal, with its lanes, areas, stages, steps, connections, calls and default failure mode.
 - `own_content`: whether a reader owns the source, and so which of its contents they may take.
 
 Design decisions:
@@ -83,17 +83,15 @@ def _chosen(
 
 def _drop_publish_keys(content: dict[str, Any]) -> None:
     """Removes the keys that match records on a republish, so the proposal's records get keys of their own."""
-    for diagram in content["diagrams"]:
-        diagram.pop("publish_key", None)
-        for kind in ("lanes", "stages", "steps"):
-            for entry in diagram[kind]:
-                entry.pop("publish_key", None)
+    for kind in ("lanes", "areas", "stages", "steps"):
+        for entry in content[kind]:
+            entry.pop("publish_key", None)
 
 
 def _lane_actors(content: dict[str, Any]) -> set[tuple[str, uuid.UUID]]:
     return {
         (lane["actor_type"], uuid.UUID(lane["actor_id"]))
-        for diagram in content["diagrams"] for lane in diagram["lanes"] if lane.get("actor_id")
+        for lane in content["lanes"] if lane.get("actor_id")
     }
 
 
@@ -140,11 +138,10 @@ def derive(db: Session, owner: RecordOwner, actor: User, request: DeriveRequest)
     pictures = publish.copy_pictures(db, actor, owner, source, proposal, content)
     restore.apply_content(db, owner, actor, proposal, content, set(), by="derive")
     versions.keep(db, proposal, actor.id, VersionEvent.DERIVED, source_workflow_id=source.id)
-    steps = sum(len(diagram["steps"]) for diagram in content["diagrams"])
     log_event(
         db, entity_type=WORKFLOW_ARTEFACT_TYPE, entity_id=proposal.id, action="derived", actor_id=actor.id,
         detail={
-            "source_workflow_id": str(source.id), "diagrams": len(content["diagrams"]), "steps": steps,
+            "source_workflow_id": str(source.id), "steps": len(content["steps"]),
             "pictures": pictures, "actors_cleared": cleared,
         },
         **owner.place,

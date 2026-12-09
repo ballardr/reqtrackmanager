@@ -10,13 +10,12 @@ Responsibilities:
 
 Design decisions:
 - A workflow's status is exported and never imported: moving a workflow is a lifecycle action, not a file's cell.
-- A step is placed by its workflow's code and its diagram's name; an import creates it there. Its lane, and on a service
-  blueprint its stage, are named. A blank diagram means the
-  workflow's primary one, created as a written diagram named "Outline" when the workflow has none. An update never moves
-  a step to another workflow or diagram.
+- A step is placed by its workflow's code and, in the outline, its parent step's code (blank for the top level); an
+  import creates it there. Its lane and stage are named. A blank lane or stage continues the previous step's, as in the
+  outline. An update never moves a step to another workflow; a changed parent or position moves it within its workflow.
 - A source workflow of another owner is written qualified by that owner's code.
-- A call is written as the workflow's code and the diagram's name. Another project's is not named: its cell says only that
-  there is one, and importing that text leaves the call as it is.
+- A call is written as the called workflow's code. Another project's is not named: its cell says only that there is
+  one, and importing that text leaves the call as it is.
 
 Dependencies: this module's `records`, `record_routes` filters and models; core `services.record_tables`,
 `record_tables_core`, `tags`, `principals`.
@@ -44,7 +43,7 @@ from app.modules.registry import (
     RecordImportContext,
     RecordTableProvider,
 )
-from app.modules.workflow_capture import records
+from app.modules.workflow_capture import records, shapes
 from app.modules.workflow_capture._shared import RecordOwner, may_author
 from app.modules.workflow_capture.calls import CALL_REFUSED
 from app.modules.workflow_capture.constants import (
@@ -61,16 +60,15 @@ from app.modules.workflow_capture.enums import (
     PERSPECTIVE_LABEL,
     STEP_TYPE_LABEL,
     WORKFLOW_STATUS_LABEL,
-    DiagramKind,
     LaneLabel,
     Perspective,
     StepType,
     WorkflowStatus,
 )
 from app.modules.workflow_capture.errors import RuleError
-from app.modules.workflow_capture.models import Workflow, WorkflowDiagram, WorkflowLane, WorkflowStage, WorkflowStep
+from app.modules.workflow_capture.models import Workflow, WorkflowLane, WorkflowStage, WorkflowStep
 from app.modules.workflow_capture.record_routes import filter_steps, filter_workflows
-from app.modules.workflow_capture.schemas import DiagramCreate, StepCreate, StepUpdate, WorkflowCreate, WorkflowUpdate
+from app.modules.workflow_capture.schemas import StepCreate, StepMove, StepUpdate, WorkflowCreate, WorkflowUpdate
 from app.services import tags as tag_service
 from app.services.lookups import project_or_404
 from app.services.principals import principal_ref
@@ -90,10 +88,8 @@ WORKFLOW_FILTERS = frozenset({"include_archived", "status", "perspective", "sear
 STEP_FILTERS = frozenset({"include_archived", "workflow_id", "step_type", "search"})
 
 _STATUS_TONES = {"Draft": "info", "In review": "info", "Active": "accent", "Archived": "muted"}
-_DEFAULT_DIAGRAM_NAME = "Outline"
-#: What a file shows for a call to another project's diagram: the file may be read by someone who cannot open it.
-_ELSEWHERE = "A diagram in another project"
-_CALL_SEPARATOR = " / "
+#: What a file shows for a call to another project's workflow: the file may be read by someone who cannot open it.
+_ELSEWHERE = "A workflow in another project"
 
 Scope = Project | Organization
 
@@ -210,13 +206,12 @@ class _WorkflowPrepared:
     people: PrincipalCells
     sources: dict[uuid.UUID, str]
     handlers: dict[uuid.UUID, str]
-    diagrams: dict[uuid.UUID, int]
     steps: dict[uuid.UUID, int]
 
 
 def _prepare_workflows(db: Session, scope: Scope, rows: list[Workflow]) -> _WorkflowPrepared:
     ids = [r.id for r in rows]
-    diagrams, steps = records.counts(db, ids)
+    steps = shapes.step_counts(db, ids)
     handler_ids = {r.default_failure_step_id for r in rows if r.default_failure_step_id}
     # query-order-ok: fills a dict keyed by step id
     handlers = {
@@ -229,7 +224,7 @@ def _prepare_workflows(db: Session, scope: Scope, rows: list[Workflow]) -> _Work
         tags=tag_service.tag_names_for_records(db, WORKFLOW_ARTEFACT_TYPE, ids) if ids else {},
         people=PrincipalCells.load(db, [principal_ref(r.owner_type, r.owner_id) for r in rows]),
         sources=_qualified_codes(db, scope, {r.derived_from_workflow_id for r in rows if r.derived_from_workflow_id}),
-        diagrams=diagrams, steps=steps,
+        steps=steps,
     )
 
 
@@ -298,7 +293,6 @@ def _workflow_columns(db: Session, scope: Scope) -> list[RecordColumn]:
         RecordColumn(
             "status", "Status", lambda t, r: WORKFLOW_STATUS_LABEL[r.status], kind="enum", tones=_STATUS_TONES,
         ),
-        RecordColumn("diagrams", "Diagrams", lambda t, r: str(t.diagrams.get(r.id, 0)), kind="number"),
         RecordColumn("steps", "Steps", lambda t, r: str(t.steps.get(r.id, 0)), kind="number"),
         _tags_column(),
     ]
@@ -410,27 +404,24 @@ class _StepPrepared:
     """Lookups handed to every step column's `get`."""
 
     tags: dict[uuid.UUID, list[str]]
-    diagrams: dict[uuid.UUID, tuple[str, str]]
+    workflows: dict[uuid.UUID, str]
+    parents: dict[uuid.UUID, str]
     lanes: dict[uuid.UUID, str]
     stages: dict[uuid.UUID, str]
     calls: dict[uuid.UUID, str]
 
 
-def _call_cells(db: Session, scope: Scope, diagram_ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
-    """`{called diagram id: cell}`: the workflow's code and the diagram's name."""
-    if not diagram_ids:
+def _call_cells(db: Session, scope: Scope, workflow_ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
+    """`{called workflow id: cell}`: the workflow's code, or a note for another project's."""
+    if not workflow_ids:
         return {}
-    # query-order-ok: fills a dict keyed by diagram id
-    rows = db.execute(
-        select(WorkflowDiagram.id, WorkflowDiagram.name, Workflow.id, Workflow.project_id)
-        .join(Workflow, Workflow.id == WorkflowDiagram.workflow_id).where(WorkflowDiagram.id.in_(diagram_ids))
-    ).all()
+    # query-order-ok: fills a dict keyed by workflow id
+    rows = db.execute(select(Workflow.id, Workflow.project_id).where(Workflow.id.in_(workflow_ids))).all()
     own_project = scope.id if isinstance(scope, Project) else None
-    codes = _qualified_codes(db, scope, {workflow_id for _, _, workflow_id, _ in rows})
+    codes = _qualified_codes(db, scope, {workflow_id for workflow_id, _ in rows})
     return {
-        diagram_id: _ELSEWHERE if project_id not in (None, own_project)
-        else f"{codes[workflow_id]}{_CALL_SEPARATOR}{name}"
-        for diagram_id, name, workflow_id, project_id in rows
+        workflow_id: _ELSEWHERE if project_id not in (None, own_project) else codes[workflow_id]
+        for workflow_id, project_id in rows
     }
 
 
@@ -439,38 +430,38 @@ class _Unchanged:
 
 
 def _call_parser(ctx: RecordImportContext, text: str) -> uuid.UUID | _Unchanged | None:
-    """The diagram a cell names as `WFL-001 / Name`; whether the step may call it is for the rule that receives it.
+    """The workflow a cell names by its code; whether the step may call it is for the rule that receives it.
 
     Raises:
-        RecordCellError: No such diagram, in the words the rules use for one that may not be called.
+        RecordCellError: No such workflow, in the words the rules use for one that may not be called.
     """
     if not text:
         return None
     if text.strip() == _ELSEWHERE:
         return _Unchanged()
-    code, _, name = text.partition(_CALL_SEPARATOR)
     try:
-        workflow = _workflow_by_code(ctx, code)
+        return _workflow_by_code(ctx, text).id
     except RecordCellError:
         raise RecordCellError(CALL_REFUSED) from None
-    found = next((d for d in records.diagrams_of(ctx.db, workflow.id) if d.name.casefold() == name.strip().casefold()), None)
-    if found is None:
-        raise RecordCellError(CALL_REFUSED)
-    return found.id
 
 
 def _prepare_steps(db: Session, scope: Scope, rows: list[WorkflowStep]) -> _StepPrepared:
     ids = [r.id for r in rows]
-    diagram_ids = {r.diagram_id for r in rows}
+    workflow_ids = {r.workflow_id for r in rows}
     lane_ids = {r.lane_id for r in rows if r.lane_id}
-    # query-order-ok: fills a dict keyed by diagram id
-    diagrams = {
-        diagram_id: (code, name) for diagram_id, code, name in db.execute(
-            select(WorkflowDiagram.id, Workflow.unique_code, WorkflowDiagram.name)
-            .join(Workflow, Workflow.id == WorkflowDiagram.workflow_id)
-            .where(WorkflowDiagram.id.in_(diagram_ids))
+    parent_ids = {r.parent_step_id for r in rows if r.parent_step_id}
+    # query-order-ok: fills a dict keyed by workflow id
+    workflows = {
+        workflow_id: code for workflow_id, code in db.execute(
+            select(Workflow.id, Workflow.unique_code).where(Workflow.id.in_(workflow_ids))
         ).all()
-    } if diagram_ids else {}
+    } if workflow_ids else {}
+    # query-order-ok: fills a dict keyed by step id
+    parents = {
+        step_id: code for step_id, code in db.execute(
+            select(WorkflowStep.id, WorkflowStep.unique_code).where(WorkflowStep.id.in_(parent_ids))
+        ).all()
+    } if parent_ids else {}
     lanes = {
         lane.id: lane.name for lane in db.scalars(select(WorkflowLane).where(WorkflowLane.id.in_(lane_ids)))
     } if lane_ids else {}
@@ -479,8 +470,9 @@ def _prepare_steps(db: Session, scope: Scope, rows: list[WorkflowStep]) -> _Step
         stage.id: stage.name for stage in db.scalars(select(WorkflowStage).where(WorkflowStage.id.in_(stage_ids)))
     } if stage_ids else {}
     return _StepPrepared(
-        tags=tag_service.tag_names_for_records(db, STEP_ARTEFACT_TYPE, ids) if ids else {}, diagrams=diagrams, lanes=lanes,
-        stages=stages, calls=_call_cells(db, scope, {r.called_diagram_id for r in rows if r.called_diagram_id}),
+        tags=tag_service.tag_names_for_records(db, STEP_ARTEFACT_TYPE, ids) if ids else {}, workflows=workflows,
+        parents=parents, lanes=lanes, stages=stages,
+        calls=_call_cells(db, scope, {r.called_workflow_id for r in rows if r.called_workflow_id}),
     )
 
 
@@ -509,67 +501,75 @@ def _step_columns(db: Session, scope: Scope) -> list[RecordColumn]:
             "step_type", "Type", lambda t, r: STEP_TYPE_LABEL[r.step_type], enum_parser(StepType, "Type"), kind="enum",
             editable=True, choices=tuple(STEP_TYPE_LABEL.values()),
         ),
-        RecordColumn("workflow", "Workflow", lambda t, r: t.diagrams[r.diagram_id][0], text_parser, required=True),
-        RecordColumn("diagram", "Diagram", lambda t, r: t.diagrams[r.diagram_id][1], text_parser),
+        RecordColumn("workflow", "Workflow", lambda t, r: t.workflows[r.workflow_id], text_parser, required=True),
+        RecordColumn(
+            "parent", "Parent step", lambda t, r: t.parents.get(r.parent_step_id, "") if r.parent_step_id else "",
+            text_parser,
+        ),
         RecordColumn("lane", "Lane", lambda t, r: t.lanes.get(r.lane_id, "") if r.lane_id else "", text_parser),
         RecordColumn("stage", "Stage", lambda t, r: t.stages.get(r.stage_id, "") if r.stage_id else "", text_parser),
         RecordColumn("position", "Position", lambda t, r: str(r.position + 1), int_parser("Position"), kind="number"),
         RecordColumn(
-            "calls", "Calls", lambda t, r: t.calls.get(r.called_diagram_id, "") if r.called_diagram_id else "", _call_parser,
+            "calls", "Calls", lambda t, r: t.calls.get(r.called_workflow_id, "") if r.called_workflow_id else "",
+            _call_parser,
         ),
         _tags_column(),
     ]
 
 
-def _named_diagram(ctx: RecordImportContext, workflow: Workflow, name: str) -> uuid.UUID:
-    """The diagram of `workflow` a new step goes in: the named one, else the primary or first one, else a new written one.
+def _lane_id(ctx: RecordImportContext, workflow_id: uuid.UUID, name: str) -> uuid.UUID | None:
+    """The lane of the workflow with this name; blank means none.
 
     Raises:
-        RecordCellError: The named diagram does not exist.
-    """
-    diagrams = records.diagrams_of(ctx.db, workflow.id)
-    if name:
-        found = next((d for d in diagrams if d.name.casefold() == name.casefold()), None)
-        if found is None:
-            raise RecordCellError(f"The workflow has no diagram named '{name}'.")
-        return found.id
-    if diagrams:
-        return next((d for d in diagrams if d.is_primary), diagrams[0]).id
-    payload = DiagramCreate(name=_DEFAULT_DIAGRAM_NAME, kind=DiagramKind.WRITTEN)
-    return _rule(lambda: records.add_diagram(ctx.db, _owner_of(ctx), ctx.user, workflow.id, payload)).id
-
-
-def _lane_id(ctx: RecordImportContext, diagram_id: uuid.UUID, name: str) -> uuid.UUID | None:
-    """The lane of the diagram with this name; blank means no lane.
-
-    Raises:
-        RecordCellError: The diagram has no such lane.
+        RecordCellError: The workflow has no such lane.
     """
     if not name:
         return None
-    lanes = cached_lookup(ctx, f"lanes:{diagram_id}", lambda: {
+    lanes = cached_lookup(ctx, f"lanes:{workflow_id}", lambda: {
         lane.name.casefold(): lane.id
-        for lane in ctx.db.scalars(select(WorkflowLane).where(WorkflowLane.diagram_id == diagram_id))
+        for lane in ctx.db.scalars(
+            select(WorkflowLane).where(WorkflowLane.workflow_id == workflow_id).order_by(WorkflowLane.id)
+        )
     })
     if name.casefold() not in lanes:
-        raise RecordCellError(f"The diagram has no lane named '{name}'.")
+        raise RecordCellError(f"The workflow has no lane named '{name}'.")
     return lanes[name.casefold()]
 
 
-def _stage_id(ctx: RecordImportContext, diagram_id: uuid.UUID, name: str) -> uuid.UUID | None:
-    """The stage of the diagram with this name; blank means no stage.
+def _stage_id(ctx: RecordImportContext, workflow_id: uuid.UUID, name: str) -> uuid.UUID | None:
+    """The stage of the workflow with this name; blank means none.
 
     Raises:
-        RecordCellError: The diagram has no such stage.
+        RecordCellError: The workflow has no such stage.
     """
     if not name:
         return None
-    stages = cached_lookup(ctx, f"stages:{diagram_id}", lambda: {
-        stage.name.casefold(): stage.id for stage in records.stages_of_diagram(ctx.db, diagram_id)
+    stages = cached_lookup(ctx, f"stages:{workflow_id}", lambda: {
+        stage.name.casefold(): stage.id
+        for stage in ctx.db.scalars(
+            select(WorkflowStage).where(WorkflowStage.workflow_id == workflow_id).order_by(WorkflowStage.id)
+        )
     })
     if name.casefold() not in stages:
-        raise RecordCellError(f"The diagram has no stage named '{name}'.")
+        raise RecordCellError(f"The workflow has no stage named '{name}'.")
     return stages[name.casefold()]
+
+
+def _parent_id(ctx: RecordImportContext, workflow_id: uuid.UUID, code: str) -> uuid.UUID | None:
+    """The step of the workflow with this code; blank means the top level.
+
+    Raises:
+        RecordCellError: The workflow has no such step.
+    """
+    if not code:
+        return None
+    found = ctx.db.scalar(select(WorkflowStep.id).where(
+        WorkflowStep.workflow_id == workflow_id, WorkflowStep.unique_code == code.strip().upper(),
+        WorkflowStep.removed_at.is_(None),
+    ))
+    if found is None:
+        raise RecordCellError(f"The workflow has no step with the code '{code}'.")
+    return found
 
 
 def _create_step(ctx: RecordImportContext, values: Mapping[str, Any]) -> WorkflowStep:
@@ -577,44 +577,44 @@ def _create_step(ctx: RecordImportContext, values: Mapping[str, Any]) -> Workflo
         raise RecordCellError("A workflow code is required.")
     workflow = _workflow_by_code(ctx, values["workflow"])
     _rule(lambda: records.get_workflow(ctx.db, _owner_of(ctx), workflow.id))
-    diagram_id = _named_diagram(ctx, workflow, values.get("diagram", ""))
     position = values.get("position")
     payload = _payload(StepCreate, {
         "name": values.get("name", ""), "description": values.get("description", ""),
-        "step_type": values.get("step_type") or StepType.TASK, "lane_id": _lane_id(ctx, diagram_id, values.get("lane", "")),
-        "stage_id": _stage_id(ctx, diagram_id, values.get("stage", "")),
+        "step_type": values.get("step_type") or StepType.TASK,
+        "parent_step_id": _parent_id(ctx, workflow.id, values.get("parent", "")),
+        "lane_id": _lane_id(ctx, workflow.id, values.get("lane", "")),
+        "stage_id": _stage_id(ctx, workflow.id, values.get("stage", "")),
         "position": max(position - 1, 0) if position is not None else None,
-        "called_diagram_id": None if isinstance(values.get("calls"), _Unchanged) else values.get("calls"),
+        "called_workflow_id": None if isinstance(values.get("calls"), _Unchanged) else values.get("calls"),
     })
-    return _rule(lambda: records.add_step(ctx.db, _owner_of(ctx), ctx.user, workflow.id, diagram_id, payload))
+    return _rule(lambda: records.add_step(ctx.db, _owner_of(ctx), ctx.user, workflow.id, payload))
 
 
 def _update_step(ctx: RecordImportContext, step: WorkflowStep, values: Mapping[str, Any]) -> None:
-    code, diagram_name = _prepare_steps(ctx.db, ctx.project or ctx.organization, [step]).diagrams[step.diagram_id]
+    code = _prepare_steps(ctx.db, ctx.project or ctx.organization, [step]).workflows[step.workflow_id]
     if values.get("workflow") and _workflow_by_code(ctx, values["workflow"]).unique_code != code:
         raise RecordCellError("A step cannot be moved to another workflow.")
-    if values.get("diagram") and values["diagram"].casefold() != diagram_name.casefold():
-        raise RecordCellError("A step cannot be moved to another diagram.")
     fields: dict[str, Any] = {key: values[key] for key in ("name", "description", "step_type") if key in values}
     if "lane" in values:
-        fields["lane_id"] = _lane_id(ctx, step.diagram_id, values["lane"])
+        fields["lane_id"] = _lane_id(ctx, step.workflow_id, values["lane"])
     if "stage" in values:
-        fields["stage_id"] = _stage_id(ctx, step.diagram_id, values["stage"])
+        fields["stage_id"] = _stage_id(ctx, step.workflow_id, values["stage"])
     if "calls" in values and not isinstance(values["calls"], _Unchanged):
-        fields["called_diagram_id"] = values["calls"]
-    if values.get("position") is not None:
-        fields["position"] = max(values["position"] - 1, 0)
-    if not fields:
-        return
-    payload = _payload(StepUpdate, {"row_version": step.row_version, **fields})
-    _rule(lambda: records.update_step(ctx.db, _owner_of(ctx), ctx.user, step.id, payload))
+        fields["called_workflow_id"] = values["calls"]
+    if fields:
+        payload = _payload(StepUpdate, {"row_version": step.row_version, **fields})
+        step = _rule(lambda: records.update_step(ctx.db, _owner_of(ctx), ctx.user, step.id, payload))
+    parent = _parent_id(ctx, step.workflow_id, values["parent"]) if "parent" in values else step.parent_step_id
+    position = None if values.get("position") is None else max(values["position"] - 1, 0)
+    if parent != step.parent_step_id or (position is not None and position != step.position):
+        move = _payload(StepMove, {"parent_step_id": parent, "position": position})
+        _rule(lambda: records.move_step(ctx.db, _owner_of(ctx), ctx.user, step.id, move))
 
 
 def _count_steps(db: Session, user: User, project_id: uuid.UUID) -> int:
     return int(db.scalar(
         select(func.count()).select_from(WorkflowStep)
-        .join(WorkflowDiagram, WorkflowDiagram.id == WorkflowStep.diagram_id)
-        .join(Workflow, Workflow.id == WorkflowDiagram.workflow_id)
+        .join(Workflow, Workflow.id == WorkflowStep.workflow_id)
         .where(
             WorkflowStep.project_id == project_id, WorkflowStep.removed_at.is_(None),
             Workflow.status != WorkflowStatus.ARCHIVED.value,

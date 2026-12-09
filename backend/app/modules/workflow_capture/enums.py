@@ -1,16 +1,17 @@
 """
 Module: modules.workflow_capture.enums
 
-The module's closed vocabularies and the labels a person sees for them: a workflow's status and perspective, a
-diagram's kind, a step's type, a lane's kind, a service blueprint's areas and lines, a flow's kind, what caused a
-version and what diagrams a workflow needs.
+The module's closed vocabularies and the labels a person sees for them: a workflow's status and perspective, the views
+of its one set of steps, a step's type, a lane's kind, the standard areas of a service blueprint, a flow's kind, what
+caused a version and what content a workflow needs.
 
 Design decisions:
 - Stored as plain strings, so adding a value needs no database type change; the API validates against these enums.
-- The step types are the BPMN 2.0 elements used to document a workflow, plus `blueprint_step` for a cell of a service
-  blueprint, whose meaning comes from the lane it sits in.
-- A service blueprint's areas are in a fixed order, top to bottom, and its three lines lie between fixed areas, so any
-  number of lanes of one area stays between the same lines.
+- The step types are the BPMN 2.0 elements used to document a workflow. A step that calls a workflow is drawn as a call
+  activity and a step with children as a sub-process, so neither is a type of its own; a transaction and an ad-hoc
+  sub-process are container variants.
+- A service blueprint's areas belong to the workflow (`workflow_areas`); `STANDARD_AREAS` is only what *Use the standard
+  areas* creates.
 """
 
 from __future__ import annotations
@@ -34,16 +35,16 @@ class Perspective(str, enum.Enum):
     PROPOSED = "proposed"
 
 
-class DiagramKind(str, enum.Enum):
-    """How a diagram of a workflow is authored."""
+class ViewKind(str, enum.Enum):
+    """One way of showing a workflow's steps."""
 
-    WRITTEN = "written"
+    OUTLINE = "outline"
     BPMN = "bpmn"
-    SERVICE_BLUEPRINT = "service_blueprint"
+    BLUEPRINT = "blueprint"
 
 
 class StepType(str, enum.Enum):
-    """What a step of a diagram is."""
+    """What a step is."""
 
     TASK = "task"
     USER_TASK = "user_task"
@@ -61,13 +62,10 @@ class StepType(str, enum.Enum):
     INCLUSIVE_GATEWAY = "inclusive_gateway"
     EVENT_BASED_GATEWAY = "event_based_gateway"
     COMPLEX_GATEWAY = "complex_gateway"
-    CALL_ACTIVITY = "call_activity"
-    SUB_PROCESS = "sub_process"
     TRANSACTION = "transaction"
     ADHOC_SUB_PROCESS = "adhoc_sub_process"
     DATA_OBJECT = "data_object"
     ANNOTATION = "annotation"
-    BLUEPRINT_STEP = "blueprint_step"
 
 
 class LaneKind(str, enum.Enum):
@@ -75,16 +73,6 @@ class LaneKind(str, enum.Enum):
 
     POOL = "pool"
     LANE = "lane"
-
-
-class BlueprintArea(str, enum.Enum):
-    """Which part of a service blueprint a lane belongs to, listed from the top of the grid to the bottom."""
-
-    PHYSICAL_EVIDENCE = "physical_evidence"
-    CUSTOMER_ACTIONS = "customer_actions"
-    FRONTSTAGE_ACTIONS = "frontstage_actions"
-    BACKSTAGE_ACTIONS = "backstage_actions"
-    SUPPORT_PROCESSES = "support_processes"
 
 
 class FlowKind(str, enum.Enum):
@@ -105,11 +93,10 @@ class LaneLabel(str, enum.Enum):
 
 
 class ContentRule(str, enum.Enum):
-    """What diagrams a workflow needs before it may be submitted or activated."""
+    """What steps a workflow needs before it may be submitted or activated."""
 
     OPTIONAL = "optional"
-    NO_EMPTY_DIAGRAMS = "no_empty_diagrams"
-    DIAGRAM_REQUIRED = "diagram_required"
+    STEPS_REQUIRED = "steps_required"
 
 
 class VersionEvent(str, enum.Enum):
@@ -139,10 +126,7 @@ class PublishSource(str, enum.Enum):
     DRAFT = "draft"
 
 
-CONTENT_RULE_LABEL: dict[str, str] = {
-    "optional": "Not required", "no_empty_diagrams": "No empty diagrams",
-    "diagram_required": "A diagram with steps required",
-}
+CONTENT_RULE_LABEL: dict[str, str] = {"optional": "Not required", "steps_required": "Steps required"}
 VERSION_EVENT_LABEL: dict[str, str] = {
     "saved": "Saved", "submitted": "Submitted for review", "withdrawn": "Withdrawn", "returned": "Returned to draft",
     "activated": "Activated", "archived": "Archived", "reinstated": "Reinstated", "before_restore": "Before a restore",
@@ -155,29 +139,24 @@ WORKFLOW_STATUS_LABEL: dict[str, str] = {
 }
 PERSPECTIVE_LABEL: dict[str, str] = {"current": "Current", "proposed": "Proposed"}
 LANE_LABEL_LABEL: dict[str, str] = {"name": "Lane name", "name_and_actor": "Lane name and actor", "actor": "Actor"}
-DIAGRAM_KIND_LABEL: dict[str, str] = {"written": "Written", "bpmn": "BPMN", "service_blueprint": "Service blueprint"}
+VIEW_KIND_LABEL: dict[str, str] = {"outline": "Outline", "bpmn": "BPMN", "blueprint": "Service blueprint"}
 STEP_TYPE_LABEL: dict[str, str] = {
     "task": "Task", "user_task": "User task", "service_task": "Service task", "manual_task": "Manual task",
     "send_task": "Send task", "receive_task": "Receive task", "script_task": "Script task",
     "business_rule_task": "Business rule task", "start_event": "Start event",
     "intermediate_event": "Intermediate event", "end_event": "End event", "exclusive_gateway": "Exclusive gateway",
     "parallel_gateway": "Parallel gateway", "inclusive_gateway": "Inclusive gateway",
-    "event_based_gateway": "Event-based gateway", "complex_gateway": "Complex gateway", "call_activity": "Call activity",
-    "sub_process": "Sub-process", "transaction": "Transaction", "adhoc_sub_process": "Ad-hoc sub-process",
-    "data_object": "Data object", "annotation": "Annotation",
-    "blueprint_step": "Blueprint step",
+    "event_based_gateway": "Event-based gateway", "complex_gateway": "Complex gateway", "transaction": "Transaction",
+    "adhoc_sub_process": "Ad-hoc sub-process", "data_object": "Data object", "annotation": "Annotation",
 }
 LANE_KIND_LABEL: dict[str, str] = {"pool": "Pool", "lane": "Lane"}
-BLUEPRINT_AREA_LABEL: dict[str, str] = {
-    "physical_evidence": "Physical evidence", "customer_actions": "Customer actions",
-    "frontstage_actions": "Frontstage actions", "backstage_actions": "Backstage actions",
-    "support_processes": "Support processes",
-}
-#: The three lines of a service blueprint, each drawn above the first lane of its area or of an area below it.
-BLUEPRINT_LINES: tuple[tuple[BlueprintArea, str], ...] = (
-    (BlueprintArea.FRONTSTAGE_ACTIONS, "Line of interaction"),
-    (BlueprintArea.BACKSTAGE_ACTIONS, "Line of visibility"),
-    (BlueprintArea.SUPPORT_PROCESSES, "Line of internal interaction"),
+#: What *Use the standard areas* creates, top to bottom: the name and the line drawn above the area (empty for none).
+STANDARD_AREAS: tuple[tuple[str, str], ...] = (
+    ("Physical evidence", ""),
+    ("Customer actions", ""),
+    ("Frontstage actions", "Line of interaction"),
+    ("Backstage actions", "Line of visibility"),
+    ("Support processes", "Line of internal interaction"),
 )
 FLOW_KIND_LABEL: dict[str, str] = {
     "sequence": "Sequence", "message": "Message", "association": "Association", "failure": "Failure",

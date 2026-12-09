@@ -2,7 +2,7 @@
 Module: modules.workflow_capture.mcp_tools
 
 Declares Workflow Capture's MCP tools: read workflows, steps, versions and the records linked to them; check a workflow;
-write a workflow's diagrams, lanes, stages, steps and flows as an outline; set a lane's actor; move a workflow between
+write a workflow's lanes, areas, stages, steps and flows as an outline; set a lane's actor; move a workflow between
 states; derive, adopt and publish; and link what a proposal addresses. The report tools (`report_mcp_tools`) are added in
 `module.py`.
 
@@ -13,8 +13,8 @@ Design decisions:
 - **Approval stays a person's decision unless the project says otherwise.** Approving a workflow (in review to active) and
   adopting a proposal where approval is required go through `transition_workflow` and `adopt_workflow`; through MCP they
   also need the project's and organisation's AI approval switches, and the audit event is marked "via MCP".
-- A BPMN diagram's XML is not exposed: an AI writes the outline (written diagrams, steps, lanes, flows) and a person draws
-  the BPMN on screen; a BPMN diagram's steps and flows can still be read and edited as records.
+- A workflow has one set of steps. An AI writes it as an outline (steps nested under steps, lanes, areas, stages and
+  explicit flows) and the BPMN and service blueprint views draw the same steps; a person arranges the drawing on screen.
 - An update quotes the record's `row_version` (409 when another change came first); an omitted field is unchanged.
 - Each deletion tool says what it removes; a record with links or comments is refused unless `delete_links` is set.
 
@@ -53,11 +53,11 @@ def _query(name: str, kind: str, description: str) -> dict:
 
 _PROJECT = _path("project_id", "The project.")
 _WORKFLOW = _path("workflow_id", "The workflow.")
-_DIAGRAM = _path("diagram_id", "The diagram, one of the `diagrams` of the workflow.")
-_LANE = _path("lane_id", "The lane, one of the `lanes` of the diagram.")
-_STAGE = _path("stage_id", "The stage, one of the `stages` of the service blueprint.")
+_LANE = _path("lane_id", "The lane, one of the `lanes` of the workflow.")
+_AREA = _path("area_id", "The area, one of the `areas` of the workflow.")
+_STAGE = _path("stage_id", "The stage, one of the `stages` of the workflow.")
 _STEP = _path("step_id", "The step.")
-_FLOW = _path("flow_id", "The flow, one of the `flows` of the diagram.")
+_FLOW = _path("flow_id", "The flow, one of the `flows` of the workflow.")
 _ROW_VERSION = _body(
     "row_version", "integer", "The record's `row_version` as last read (409 when another change came first).", required=True,
 )
@@ -89,10 +89,17 @@ _WORKFLOW_FIELDS = [
 _STEP_FIELDS = [
     _body("description", "string", "What happens in this step, in Markdown."),
     _body("step_type", "string", "The step's type, for example `task`, `user_task`, `start_event`, `end_event`, `exclusive_gateway`."),
-    _body("lane_id", "uuid", "The lane the step is in."),
-    _body("stage_id", "uuid", "The stage the step is in (a service blueprint)."),
-    _body("position", "integer", "Where the step is in the outline, from 0."),
-    _body("called_diagram_id", "uuid", "The diagram a `call_activity` step calls; find candidates in the workflow's `call-targets`."),
+    _body(
+        "lane_id", "uuid",
+        "The lane the step is in; left out, the step continues the previous step's lane (a new step's first one has none).",
+    ),
+    _body("stage_id", "uuid", "The stage the step is in; left out, the step continues the previous step's stage."),
+    _body("called_workflow_id", "uuid", "The workflow this step calls; find candidates in the workflow's `call-targets`."),
+]
+
+_STEP_PLACE = [
+    _body("parent_step_id", "uuid", "The step it is nested under; left out, the top level."),
+    _body("position", "integer", "Where it is among its siblings, from 0."),
 ]
 
 
@@ -118,7 +125,7 @@ def _reads() -> list[McpToolDefinition]:
         ),
         _tool(
             "get_workflow",
-            "One workflow with its diagrams, lanes, stages, steps and flows, its state and the moves you may make, and the "
+            "One workflow with its lanes, areas, stages, steps (in outline order, each with where it sits) and flows, its state and the moves you may make, and the "
             "proposals drawn up from it.",
             "GET", "/workflows/{workflow_id}", [_WORKFLOW, _VIEW],
         ),
@@ -180,7 +187,7 @@ def _writes() -> list[McpToolDefinition]:
     return [
         _tool(
             "create_workflow",
-            "Creates a workflow in Draft. Add a diagram next (`workflow_capture_add_diagram`), then its lanes, steps and flows.",
+            "Creates a workflow in Draft. Add its lanes next, then its steps and flows.",
             "POST", "/workflows",
             [
                 {**_WORKFLOW_FIELDS[0], "required": True}, *_WORKFLOW_FIELDS[1:],
@@ -202,53 +209,31 @@ def _writes() -> list[McpToolDefinition]:
         ),
         _tool(
             "delete_workflow",
-            "Deletes a draft workflow with its diagrams and steps. Archive an active one with `workflow_capture_transition_workflow`.",
+            "Deletes a draft workflow with its steps. Archive an active one with `workflow_capture_transition_workflow`.",
             "DELETE", "/workflows/{workflow_id}", [_WORKFLOW, _DELETE_LINKS],
         ),
         _tool(
-            "add_diagram",
-            "Adds a diagram to a workflow: `written` (an outline of steps), `bpmn` (drawn on screen) or `service_blueprint` "
-            "(a grid of lanes and stages).",
-            "POST", "/workflows/{workflow_id}/diagrams",
-            [_WORKFLOW, _body("name", "string", "The diagram's name.", required=True),
-             _body("kind", "string", "`written` (the default), `bpmn` or `service_blueprint`."),
-             _body("is_primary", "boolean", "Make it the workflow's main diagram.")],
-        ),
-        _tool(
-            "update_diagram", "Renames or reorders a diagram, or makes it the primary one.", "PUT",
-            "/workflows/{workflow_id}/diagrams/{diagram_id}",
-            [_WORKFLOW, _DIAGRAM, _ROW_VERSION, _body("name", "string", "The new name."),
-             _body("position", "integer", "Where it comes among the diagrams, from 0."),
-             _body("is_primary", "boolean", "Make it the primary diagram.")],
-        ),
-        _tool(
-            "delete_diagram", "Deletes a diagram with its steps.", "DELETE", "/workflows/{workflow_id}/diagrams/{diagram_id}",
-            [_WORKFLOW, _DIAGRAM, _DELETE_LINKS],
-        ),
-        _tool(
             "add_lane",
-            "Adds a lane (a role, team or system that does the work) or a pool to a diagram; on a service blueprint a lane is a "
-            "row with an `area`.",
-            "POST", "/workflows/{workflow_id}/diagrams/{diagram_id}/lanes",
-            [_WORKFLOW, _DIAGRAM, _body("name", "string", "The lane's name.", required=True),
+            "Adds a lane (a role, team or system that does the work) or a pool to the workflow. A lane may sit in a pool "
+            "and in an area (a band of a service blueprint).",
+            "POST", "/workflows/{workflow_id}/lanes",
+            [_WORKFLOW, _body("name", "string", "The lane's name.", required=True),
              _body("kind", "string", "`lane` (the default) or `pool`."),
-             _body(
-                 "area", "string",
-                 "A service blueprint's area: physical_evidence, customer_actions, frontstage_actions, backstage_actions "
-                 "or support_processes.",
-             )],
+             _body("pool_id", "uuid", "The pool a lane is in."), _body("area_id", "uuid", "The area a lane is in.")],
         ),
         _tool(
-            "update_lane", "Renames or moves a lane.", "PUT", "/workflows/{workflow_id}/diagrams/{diagram_id}/lanes/{lane_id}",
-            [_WORKFLOW, _DIAGRAM, _LANE, _body("name", "string", "The new name."), _body("kind", "string", "`lane` or `pool`."),
-             _body("area", "string", "A service blueprint's area."), _body("position", "integer", "Where it comes, from 0.")],
+            "update_lane", "Renames, moves or reorders a lane.", "PUT", "/workflows/{workflow_id}/lanes/{lane_id}",
+            [_WORKFLOW, _LANE, _body("name", "string", "The new name."),
+             _body("pool_id", "uuid", "The pool it is in; null clears it.", nullable=True),
+             _body("area_id", "uuid", "The area it is in; null clears it.", nullable=True),
+             _body("position", "integer", "Where it comes, from 0.")],
         ),
         _tool(
             "set_lane_actor",
             "Names the Persona, Stakeholder, Stakeholder Group or architecture element a lane stands for, or clears it. The "
             "workflow is linked to each record its lanes name. Find candidates with `workflow_capture_get_actor_options`.",
-            "PUT", "/workflows/{workflow_id}/diagrams/{diagram_id}/lanes/{lane_id}/actor",
-            [_WORKFLOW, _DIAGRAM, _LANE,
+            "PUT", "/workflows/{workflow_id}/lanes/{lane_id}/actor",
+            [_WORKFLOW, _LANE,
              _body(
                  "actor", "object",
                  '{"type": "persona" | "stakeholder" | "stakeholder_group" | "architecture_element", "id": uuid}; null clears it.',
@@ -256,57 +241,94 @@ def _writes() -> list[McpToolDefinition]:
              )],
         ),
         _tool(
-            "delete_lane", "Deletes a lane; its steps stay and lose the lane.", "DELETE",
-            "/workflows/{workflow_id}/diagrams/{diagram_id}/lanes/{lane_id}", [_WORKFLOW, _DIAGRAM, _LANE],
+            "delete_lane", "Deletes a lane; its steps stay and continue the lane before it.", "DELETE",
+            "/workflows/{workflow_id}/lanes/{lane_id}", [_WORKFLOW, _LANE],
         ),
         _tool(
-            "add_stage", "Adds a stage (a column) to a service blueprint.", "POST",
-            "/workflows/{workflow_id}/diagrams/{diagram_id}/stages",
-            [_WORKFLOW, _DIAGRAM, _body("name", "string", "The stage's name.", required=True)],
+            "add_area",
+            "Adds an area (a horizontal band of a service blueprint, such as Customer actions) that lanes can sit in.",
+            "POST", "/workflows/{workflow_id}/areas",
+            [_WORKFLOW, _body("name", "string", "The area's name.", required=True),
+             _body("line_above", "boolean", "Draw a line above the area."),
+             _body("line_label", "string", "The line's label, for example `Line of visibility`.")],
         ),
         _tool(
-            "update_stage", "Renames or moves a stage of a service blueprint.", "PUT",
-            "/workflows/{workflow_id}/diagrams/{diagram_id}/stages/{stage_id}",
-            [_WORKFLOW, _DIAGRAM, _STAGE, _body("name", "string", "The new name."), _body("position", "integer", "Where it comes, from 0.")],
+            "add_standard_areas", "Adds the five standard service blueprint areas the workflow does not have.", "POST",
+            "/workflows/{workflow_id}/areas/standard", [_WORKFLOW],
         ),
         _tool(
-            "delete_stage", "Deletes a stage of a service blueprint.", "DELETE",
-            "/workflows/{workflow_id}/diagrams/{diagram_id}/stages/{stage_id}", [_WORKFLOW, _DIAGRAM, _STAGE],
+            "update_area", "Renames, reorders or changes the line above an area.", "PUT",
+            "/workflows/{workflow_id}/areas/{area_id}",
+            [_WORKFLOW, _AREA, _body("name", "string", "The new name."), _body("line_above", "boolean", "Draw a line above."),
+             _body("line_label", "string", "The line's label."), _body("position", "integer", "Where it comes, from 0.")],
+        ),
+        _tool(
+            "delete_area", "Deletes an area; its lanes stay and lose the area.", "DELETE",
+            "/workflows/{workflow_id}/areas/{area_id}", [_WORKFLOW, _AREA],
+        ),
+        _tool(
+            "add_stage", "Adds a stage (a named section of the workflow, shown as a column of a service blueprint) to the workflow.", "POST",
+            "/workflows/{workflow_id}/stages",
+            [_WORKFLOW, _body("name", "string", "The stage's name.", required=True)],
+        ),
+        _tool(
+            "update_stage", "Renames or moves a stage.", "PUT", "/workflows/{workflow_id}/stages/{stage_id}",
+            [_WORKFLOW, _STAGE, _body("name", "string", "The new name."), _body("position", "integer", "Where it comes, from 0.")],
+        ),
+        _tool(
+            "delete_stage", "Deletes a stage; its steps stay and continue the stage before it.", "DELETE",
+            "/workflows/{workflow_id}/stages/{stage_id}", [_WORKFLOW, _STAGE],
         ),
         _tool(
             "add_step",
-            "Adds a step to a diagram, after the existing ones unless `position` is given. A process needs one start event and "
-            "an end event; an activity needs a failure path or the workflow a default failure mode.",
-            "POST", "/workflows/{workflow_id}/diagrams/{diagram_id}/steps",
-            [_WORKFLOW, _DIAGRAM, _body("name", "string", "The step's name.", required=True), *_STEP_FIELDS],
+            "Adds a step to the workflow: last at the top level, or under `parent_step_id`, or at `position`. A step that "
+            "sets no lane or stage continues the previous step's. Consecutive steps are connected in order unless a flow "
+            "says otherwise. A process needs one start event and an end event; an activity needs a failure path or the "
+            "workflow a default failure mode.",
+            "POST", "/workflows/{workflow_id}/steps",
+            [_WORKFLOW, _body("name", "string", "The step's name.", required=True), *_STEP_PLACE,
+             _body("after_step_id", "uuid", "Put the step right after this one."), *_STEP_FIELDS],
         ),
         _tool(
-            "update_step", "Edits a step.", "PUT", "/steps/{step_id}",
-            [_STEP, _ROW_VERSION, _body("name", "string", "The new name."), *_STEP_FIELDS],
+            "update_step", "Edits a step's text, type, lane, stage or call. Move it with `workflow_capture_move_step`.", "PUT",
+            "/steps/{step_id}", [_STEP, _ROW_VERSION, _body("name", "string", "The new name."), *_STEP_FIELDS],
         ),
         _tool(
-            "delete_step", "Deletes a step. Its code is never reused.", "DELETE", "/steps/{step_id}", [_STEP, _DELETE_LINKS],
+            "move_step",
+            "Moves a step in the outline, with its children. Its links, comments and tags stay with it; a lane or stage it "
+            "does not set itself is now the one it continues from its new place.",
+            "PUT", "/steps/{step_id}/move",
+            [_STEP, _body("parent_step_id", "uuid", "The step to nest it under; null for the top level.", nullable=True),
+             _body("position", "integer", "Where it is among its new siblings, from 0."),
+             _body("after_step_id", "uuid", "Put it right after this step.")],
+        ),
+        _tool(
+            "delete_step",
+            "Deletes a step. Its code is never reused. Its children move up one level unless `children` is `delete`.",
+            "DELETE", "/steps/{step_id}",
+            [_STEP, _DELETE_LINKS, _query("children", "string", "`move_up` (the default) or `delete`.")],
         ),
         _tool(
             "add_flow",
-            "Connects two steps of one diagram. A `sequence` flow is the order of work, `message` crosses lanes, `association` "
-            "ties a note or data object, and `failure` leaves an activity for what happens when it fails.",
-            "POST", "/workflows/{workflow_id}/diagrams/{diagram_id}/flows",
-            [_WORKFLOW, _DIAGRAM, _body("source_step_id", "uuid", "The step the flow leaves.", required=True),
+            "Connects two steps explicitly, for what the outline order does not say (a branch, a loop, a failure path). A "
+            "`sequence` flow is the order of work, `message` crosses pools, `association` ties a note or data object, and "
+            "`failure` leaves an activity for what happens when it fails.",
+            "POST", "/workflows/{workflow_id}/flows",
+            [_WORKFLOW, _body("source_step_id", "uuid", "The step the flow leaves.", required=True),
              _body("target_step_id", "uuid", "The step the flow reaches.", required=True),
              _body("flow_kind", "string", "`sequence` (the default), `message`, `association` or `failure`."),
              _body("label", "string", "A short label, for example the condition of a branch.")],
         ),
         _tool(
             "update_flow", "Changes a flow's ends, kind or label.", "PUT",
-            "/workflows/{workflow_id}/diagrams/{diagram_id}/flows/{flow_id}",
-            [_WORKFLOW, _DIAGRAM, _FLOW, _body("source_step_id", "uuid", "The step the flow leaves."),
+            "/workflows/{workflow_id}/flows/{flow_id}",
+            [_WORKFLOW, _FLOW, _body("source_step_id", "uuid", "The step the flow leaves."),
              _body("target_step_id", "uuid", "The step the flow reaches."), _body("flow_kind", "string", "The flow's kind."),
              _body("label", "string", "The label.")],
         ),
         _tool(
-            "delete_flow", "Removes a flow.", "DELETE", "/workflows/{workflow_id}/diagrams/{diagram_id}/flows/{flow_id}",
-            [_WORKFLOW, _DIAGRAM, _FLOW],
+            "delete_flow", "Removes a flow.", "DELETE", "/workflows/{workflow_id}/flows/{flow_id}",
+            [_WORKFLOW, _FLOW],
         ),
     ]
 
@@ -330,7 +352,7 @@ def _process() -> list[McpToolDefinition]:
         ),
         _tool(
             "derive_proposal",
-            "Makes a draft proposal that starts as a copy of a workflow's diagrams, lanes and steps (fresh step codes; links, "
+            "Makes a draft proposal that starts as a copy of a workflow's lanes, areas, stages and steps (fresh step codes; links, "
             "comments and tags are not copied). Then link what it addresses with `workflow_capture_link_addresses`.",
             "POST", "/workflows/derive",
             [_body("source_workflow_id", "uuid", "The workflow to copy.", required=True),

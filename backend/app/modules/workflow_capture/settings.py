@@ -42,7 +42,7 @@ from app.services.project_hierarchy import get_project_chain_ids
 
 #: Whether a workflow needs approval before it becomes active.
 APPROVAL_REQUIRED = "approval_required"
-#: What diagrams a workflow needs before it may be submitted or activated.
+#: What steps a workflow needs before it may be submitted or activated.
 CONTENT_RULE = "content_rule"
 #: Whether a change made during a review is flagged and counts its editor as a submitter.
 REVIEW_GUARD = "review_guard"

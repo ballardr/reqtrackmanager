@@ -17,7 +17,7 @@ Design decisions:
   recorded whatever the setting, so turning the guard on covers a review already open.
 - Submitting and activating run the flow check, whatever the route to them, after the person's right to make the move.
 - A copy is kept at each requested move except the one that starts a revision, whose content is the activation copy.
-- A workflow whose diagrams something else calls is not archived (`calls`).
+- A workflow that something else calls is not archived (`calls`).
 - Whether the creator may approve is the platform's approval separation setting; the person who submitted the workflow
   counts as a submitter beside its creator, as does whoever published content into an organisation workflow since it was
   last activated.
@@ -41,7 +41,7 @@ from app.modules.workflow_capture._shared import RecordOwner, may_author, requir
 from app.modules.workflow_capture.constants import COMMENT_MAX, WORKFLOW_ARTEFACT_TYPE, WORKFLOW_MANAGE_PERMISSION
 from app.modules.workflow_capture.enums import VersionEvent, WorkflowStatus
 from app.modules.workflow_capture.errors import RuleError, VersionConflict
-from app.modules.workflow_capture.models import Workflow, WorkflowDiagram
+from app.modules.workflow_capture.models import Workflow
 from app.services.approval_separation import enforce_record_approval, forget_approval_mark
 from app.services.audit import log_event
 from app.services.lifecycles import check_move
@@ -185,8 +185,7 @@ def transition(
     if target == _ARCHIVED:
         calls.require_not_called(
             db, actor, owner,
-            list(db.scalars(select(WorkflowDiagram.id).where(WorkflowDiagram.workflow_id == workflow.id)
-                            .order_by(WorkflowDiagram.id))),
+            [workflow.id],
             remedy="archiving the workflow", within_workflow=workflow.id,
         )
 

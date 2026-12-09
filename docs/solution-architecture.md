@@ -528,25 +528,25 @@ flowchart TB
 
 Elements are visible to the owner's project members and, through a collection granted to a project or group, to others; a hidden element behaves as a missing one on every read path (list, search, link finder, graph, reports, exports, bundles, interchange, baselines, MCP), and a test enumerates the route table against two tenants. Block diagrams place elements and boundary boxes, resolve roll-up lines and view switches in the browser from a model endpoint (`diagram_model.py`; the same rule is ported in `diagramResolver.ts` and pinned by one shared golden file), and carry notes with leaders, comments (generic `record_comments` tables, one core migration) and line routing rules shared between the canvas and the server SVG by cases files. State machine diagrams (states, transitions, notes, validation findings) describe one element. Both editors place boxes automatically in the browser (`@dagrejs/dagre`, MIT, through one engine in `diagramArrange.ts`; nothing is computed or stored by the server until the person saves). Allocation is calculated from the element's project component and stored only as a link once accepted or dismissed. A baseline is the core's polymorphic `BaselineItem` carrying a scrubbed JSON snapshot per record, read and compared through the module's own routes. The module's file downloads are audited as exports, and a record type a project has switched off is left out of every output through `ModuleSubComponentDefinition.artefact_types`.
 
-**Workflow Capture (Module 16 — records).** A first-party module, `workflow_capture` (`backend/app/modules/workflow_capture/`), records how work is done. A workflow (`WFL-nnn`) is owned by a project or by the organisation and holds diagrams; a diagram holds lanes, steps (`STP-nnn`) and the connections between them. A step is a record of its own, so it can be linked, tagged, placed, commented on and searched. Both scopes are served by one set of routes parameterised by the owner. A project reads its organisation's workflows and never changes them.
+**Workflow Capture (Module 16 — records).** A first-party module, `workflow_capture` (`backend/app/modules/workflow_capture/`), records how work is done. A workflow (`WFL-nnn`) is owned by a project or by the organisation and holds one set of steps (`STP-nnn`) with its pools and lanes, areas, stages and the connections between steps; the outline order of the steps implies how they connect (`workflow_capture/outline.py`). A step is a record of its own, so it can be linked, tagged, placed, commented on and searched. Both scopes are served by one set of routes parameterised by the owner. A project reads its organisation's workflows and never changes them.
 
-The workflow page is the editor of the written outline: steps, lanes, stages and connections are changed in dialogs and ordered through menus, so no action needs a pointer, and a step opens in a side panel with its tags, links and comments. The screens add `written`, `bpmn` and `service_blueprint` diagrams; each write goes through the same endpoint an API client uses, which holds the permission check, the row version and the reopening of an approved workflow.
+A step takes its lane, area and stage from the step before it, or from its parent, unless it sets its own, and a step with child steps is a sub-process. Each write goes through the same endpoint an API client uses, which holds the permission check, the row version and the reopening of an approved workflow.
 
 ```mermaid
 flowchart LR
     Owner["Project or organisation"] --> WF["Workflow\nWFL-nnn"]
     WF --> Files["Attachments"]
-    WF --> DG["Diagram\nwritten, BPMN, blueprint"]
-    DG --> Lane["Lane"]
-    DG --> Step["Step\nSTP-nnn"]
-    DG --> Flow["Connection"]
+    WF --> Lane["Pool, lane, area, stage"]
+    WF --> Step["Step\nSTP-nnn"]
+    WF --> Flow["Connection"]
+    Step --> Step
     Step -. "generic links" .-> Other["Pain points, requirements, personas"]
     Lane -. "actor, kept as a link" .-> Actor["Persona, stakeholder,\nstakeholder group, element"]
 ```
 
 A lane's actor is a record of another module, reached through the registry. Naming it keeps a link from the workflow (`workflow_capture/actors.py`), so both records show it in their Links panels. Each reader is told only of actors they may view, and a downloaded drawing writes a person's name only where the personal-data policy allows it.
 
-Read left to right: the owner holds workflows, a workflow holds diagrams and files, and a diagram holds the rest. The dotted edge is the core link system. The only core extensions the module needed are generic: `ModuleOrgBundleHooks.import_records` (organisation records that carry files) and attachment kits without module comment tables.
+Read left to right: the owner holds workflows, and a workflow holds its files, its steps and what the steps refer to. The dotted edge is the core link system. The only core extensions the module needed are generic: `ModuleOrgBundleHooks.import_records` (organisation records that carry files) and attachment kits without module comment tables.
 
 A BPMN diagram stores its BPMN 2.0 document, and its steps and connections are a projection of it. The editor page draws on the shared `GraphCanvas`, reads and writes the document in the browser (`bpmn-moddle`) and saves it whole; the server reads it as untrusted input (`lxml`, no DTD or entities, size and element limits) and changes the rows in the same transaction.
 

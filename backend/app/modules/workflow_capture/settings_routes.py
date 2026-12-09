@@ -1,7 +1,7 @@
 """
 Module: modules.workflow_capture.settings_routes
 
-The endpoints for the module's settings, on both routers: whether workflows need approval, what diagrams a workflow
+The endpoints for the module's settings, on both routers: whether workflows need approval, what steps a workflow
 needs before it may be submitted or activated and whether changes made during a review are guarded.
 
 RBAC: any project member reads a project's setting and any organisation member the default, behind the module's gates.
@@ -107,7 +107,7 @@ def add_project_settings_routes(router: APIRouter) -> None:
     def get_project_content_settings(
         project_id: uuid.UUID, _: User = Depends(_project_member), db: Session = Depends(get_db),
     ):
-        """What diagrams the project's workflows need before they may be activated, and where that comes from."""
+        """What steps the project's workflows need before they may be activated, and where that comes from."""
         return _project_content(db, project_owner(db, project_id))
 
     @router.put(_CONTENT_PATH, response_model=ProjectContentSettingsOut)
@@ -167,7 +167,7 @@ def add_organization_settings_routes(router: APIRouter) -> None:
     def get_org_content_settings(
         organization_id: uuid.UUID, _: User = Depends(_org_member), db: Session = Depends(get_db),
     ):
-        """The organisation's diagram rule and whether projects are bound by it."""
+        """The organisation's content rule and whether projects are bound by it."""
         return _org_content(db, organization_owner(db, organization_id))
 
     @router.put(_CONTENT_PATH, response_model=OrgContentSettingsOut)
@@ -175,7 +175,7 @@ def add_organization_settings_routes(router: APIRouter) -> None:
         organization_id: uuid.UUID, payload: OrgContentSettingsUpdate, _: User = Depends(_org_member),
         current_user: User = Depends(require_org_role(OrgRole.ORG_ADMIN)), db: Session = Depends(get_db),
     ):
-        """Sets the organisation's diagram rule and its lock. Needs an organisation administrator."""
+        """Sets the organisation's content rule and its lock. Needs an organisation administrator."""
         owner = organization_owner(db, organization_id)
         assert owner.organization is not None
         settings.set_organization(

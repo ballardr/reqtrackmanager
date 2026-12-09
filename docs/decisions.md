@@ -23586,3 +23586,32 @@ BPMN layout: steps are layered left to right by longest path from the process st
 - *Identify (for 13b1 and 13b2):* foreign XML on import (entities, size, element counts); a workflow's lanes, areas and stages leaking across owners through a copied id on publish, derive or a bundle; a `called_workflow_id` pointing at a workflow the reader may not open; position overrides and names reaching logs; a version still served by a caller reading a different shape from the live rows.
 - *Verify:* each is already guarded in the built code (`bpmn_xml` parse limits, `content_copy` id translation, `calls.check_call` and `refs`, audit detail of ids and counts, `views` served-content reads) and the plan above keeps each guard by moving it, not removing it. 13b1 and 13b2 each re-run the relevant tests and record the outcome here.
 - *Remediate:* none outstanding. No new permission, secret or personal-data field; the new tables hold names and numbers within the existing classification (Internal).
+
+## Module 16 (Workflow Capture) Phase 13b1: one step set, backend core (2026-12-09)
+
+The backend now holds one set of steps per workflow, as designed in Phase 13a. Migration 0220 is edited in place (the module is unreleased), so **a local database must be reset** (downgrade to 0219 and upgrade, or recreate it).
+
+| Area | What 13b1 built |
+|------|-----------------|
+| Model | `workflow_diagrams` is gone. A workflow owns its lanes (pools and lanes), areas, stages, steps and connections; a step stores its own parent, position, lane, stage, called workflow and saved BPMN position. |
+| Outline | `outline.py` is a pure resolution: inherited pool, lane, area and stage, implied connections, processes, derived types. Its cases are shared with the browser in `outlineCases.json`. |
+| API | Lanes, areas (with the standard set), stages, steps (with `parent_step_id`, `position`, `after_step_id`, `called_workflow_id`), a step move, a delete with a `children` choice, connections and view hiding are routes of the workflow. |
+| Flow check | Reads the resolved graph; the content rule has two values (D85). |
+| Calls | Workflow-level: cycles, used-by, visibility and the `workflow_called` refusal. |
+| Versions, restore, derive, publish, bundle, template | One content document with `lanes`, `areas`, `stages`, `steps`, `flows` and `hidden_views`; steps match on `publish_key`; a bundle and a version share one conversion pair. |
+| Lists | The step list has a Parent step column and its Calls cell is the called workflow's code. |
+
+**Decisions made in this phase**
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D93 | Reports, MCP tools and their skill reference, and the demonstration seed move to the one-step-set model in 13b1, not 13b2: they read tables that no longer exist, so leaving them would break the suite. 13b2 keeps the layered layout, the server drawings, BPMN export and import, report pictures and the downloads. | Agent |
+| D94 | The tests of the downloaded drawing and of a saved BPMN document are removed with their routes; 13b2 restores their cases on the new routes. | Agent |
+| D95 | An import that drops a connection (a missing step, or one the connection rules forbid) says how many were left out, as it already does for calls. | Agent |
+| D96 | The Current vs proposed report no longer carries the `drawings` parameter or pictures until 13b2 draws them from the new views. | Agent |
+| D97 | A step list file names the parent step by its code and the step's position is among its siblings; changing either moves the step through the same rule as the move route. | Agent |
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a copied id crossing owners on publish, derive, restore or a bundle; a called workflow the reader may not open; a hand-edited bundle or version (types, parents, cycles, refs, sizes); a lane actor the reader may not know.
+- *Verify:* `content_copy` and `Alloc` translate every id; `calls.check_call` and `calls.drop_invalid` apply the same reach and visibility rules on every path; `export_versions.rebuild` sanitises untrusted input (limits, cycle cutting, connection rules, view hiding) and tests feed it hostile bundles and versions; actors are filled through the reader's rights. No audit detail carries free text.
+- *Remediate:* none outstanding. No new permission, secret or personal-data field.

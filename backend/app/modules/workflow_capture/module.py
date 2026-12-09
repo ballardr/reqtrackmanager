@@ -1,8 +1,8 @@
 """
 Module: modules.workflow_capture.module
 
-Registers Workflow Capture through `MODULE_DEFINITION`: documented workflows, with their diagrams, steps, lanes and
-flows, owned by a project or by the organisation.
+Registers Workflow Capture through `MODULE_DEFINITION`: documented workflows, with their one set of steps, lanes, areas,
+stages and flows, owned by a project or by the organisation.
 
 Registered contributions:
 - Roles: `workflow_author` and `workflow_approver` (project) and their organisation counterparts. Authors carry the
@@ -15,7 +15,7 @@ Registered contributions:
 - `org_bundle_hooks` / `project_bundle_hooks` (`export.py`): the records are template records and the approval
   setting template configuration.
 - `principal_references` (a workflow's owner) and the file-ownership hook for workflow attachments.
-- `reports` (`reports.py`: five project reports, one with the server's diagram drawings) and `mcp_tools` (`mcp_tools.py`
+- `reports` (`reports.py`: five project reports) and `mcp_tools` (`mcp_tools.py`
   with the report tools), with `mcp_guidance` from `mcp_guidance.md`.
 - `frontend_manifest`: one "Workflows" navigation entry; pages are served by
   `frontend/src/modules/workflow_capture/module.ts`.
@@ -126,9 +126,9 @@ LINK_TYPE_SEEDS: tuple[LinkTypeSeed, ...] = (
 _ACTIVITY_ACTION_KINDS = {
     **dict.fromkeys(
         (
-            "diagram_added", "diagram_updated", "diagram_deleted", "lane_added", "lane_updated", "lane_deleted",
-            "flow_added", "flow_updated", "flow_deleted", "version_restored", "diagram_drawn", "diagram_converted",
-            "diagram_imported", "changed_in_review",
+            "lane_added", "lane_updated", "lane_deleted", "area_added", "areas_added", "area_updated", "area_deleted",
+            "stage_added", "stage_updated", "stage_deleted", "flow_added", "flow_updated", "flow_deleted",
+            "views_changed", "moved", "version_restored", "changed_in_review",
         ),
         "edited",
     ),
@@ -166,8 +166,8 @@ MODULE_DEFINITION = ModuleDefinition(
     key=WORKFLOW_CAPTURE_MODULE_KEY,
     name="Workflow Capture",
     description=(
-        "Document how stakeholders use a system as a written step outline, a BPMN 2.0 diagram or a service "
-        "blueprint, then link each step to pain points, requirements and personas."
+        "Document how stakeholders use a system as one set of steps, shown as an outline, a BPMN 2.0 diagram or a "
+        "service blueprint, then link each step to pain points, requirements and personas."
     ),
     version="0.1.0",
     default_enabled=False,
@@ -203,7 +203,7 @@ MODULE_DEFINITION = ModuleDefinition(
     + report_mcp_tools(REPORT_DEFINITIONS, project_router_prefix=_PROJECT_ROUTER_PREFIX),
     mcp_guidance=_MCP_GUIDANCE,
     mcp_id_sources={
-        "diagram_id": "get_workflow", "lane_id": "get_workflow", "stage_id": "get_workflow", "flow_id": "get_workflow",
+        "lane_id": "get_workflow", "area_id": "get_workflow", "stage_id": "get_workflow", "flow_id": "get_workflow",
     },
     link_type_seeds=LINK_TYPE_SEEDS,
     link_detail_providers={WORKFLOW_ARTEFACT_TYPE: actors.link_details},
@@ -212,7 +212,7 @@ MODULE_DEFINITION = ModuleDefinition(
         PrincipalReference(model=Workflow, field="owner", label="workflow owners", audit_entity_type=WORKFLOW_ARTEFACT_TYPE),
     ),
     not_creatable_from_links={
-        STEP_ARTEFACT_TYPE: "A step exists only inside a diagram, so it is created in its workflow.",
+        STEP_ARTEFACT_TYPE: "A step exists only inside a workflow, so it is created in it.",
     },
     lifecycles=LIFECYCLES,
     no_lifecycle={STEP_ARTEFACT_TYPE: "A step has no status of its own; it follows its workflow."},
@@ -249,7 +249,7 @@ MODULE_DEFINITION = ModuleDefinition(
     roles=(
         ModuleRoleDefinition(
             role_key=WORKFLOW_AUTHOR_ROLE, name="Workflow Author",
-            description="Creates and edits the project's workflows, their diagrams and steps.",
+            description="Creates and edits the project's workflows and their steps.",
             scope="project", permissions=(WORKFLOW_MANAGE_PERMISSION, STEP_MANAGE_PERMISSION),
         ),
         ModuleRoleDefinition(
@@ -259,7 +259,7 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
         ModuleRoleDefinition(
             role_key=ORG_WORKFLOW_AUTHOR_ROLE, name="Organisation Workflow Author",
-            description="Creates and edits the organisation's own workflows, their diagrams and steps.",
+            description="Creates and edits the organisation's own workflows and their steps.",
             scope="org", permissions=(WORKFLOW_MANAGE_PERMISSION, STEP_MANAGE_PERMISSION),
         ),
         ModuleRoleDefinition(

@@ -29,8 +29,8 @@ def test_addresses_gains_workflow_sources_and_no_further_targets(client, admin_t
 
     org, project, token = setup(client, admin_token, "WF Link Type Co")
     base = project_base(project["id"])
-    workflow, diagram, *_ = built_workflow(client, token, base)
-    step = add_step(client, token, base, workflow["id"], diagram["id"], "Check the order")
+    workflow, *_ = built_workflow(client, token, base)
+    step = add_step(client, token, base, workflow["id"], "Check the order")
     component, category = create_component_and_category(client, token, project["id"])
     requirement = client.post(
         f"/api/v1/projects/{project['id']}/requirements",

@@ -13,7 +13,6 @@ import uuid
 from app.database import SessionLocal
 from app.modules.workflow_capture.models import Workflow
 from app.modules.workflow_capture.tests._helpers import (
-    add_diagram,
     add_member,
     audit_events,
     built_workflow,
@@ -62,7 +61,7 @@ def _fixture(client, admin_token, name: str):
     org, project, token = setup(client, admin_token, name)
     enable_pain_points(client, token, org["id"])
     base = project_base(project["id"])
-    current, _, first, second = built_workflow(client, token, base, "Order goods")
+    current, first, second = built_workflow(client, token, base, "Order goods")
     slow = pain_point(client, token, project["id"], "Slow approvals")
     lost = pain_point(client, token, project["id"], "Lost orders")
     occurs_at(client, token, org, project, slow, first)
@@ -101,7 +100,7 @@ def test_a_link_is_made_only_by_a_request_and_then_shows_on_the_row(client, admi
     _, project, token, base, current, (first, _), proposal, (slow, lost), need = _fixture(
         client, admin_token, "WF Address Co",
     )
-    step = next(s for s in proposal["diagrams"][0]["steps"] if s["name"] == first["name"])
+    step = next(s for s in proposal["content"]["steps"] if s["name"] == first["name"])
 
     assert _address(client, token, base, proposal["id"], "pain_point", slow["id"], step["id"]).status_code == 204
     assert _address(client, token, base, proposal["id"], "pain_point", lost["id"]).status_code == 204
@@ -120,7 +119,7 @@ def test_a_link_is_made_only_by_a_request_and_then_shows_on_the_row(client, admi
 
 def test_a_deleted_step_no_longer_addresses_anything(client, admin_token):
     _, _, token, base, _, (first, _), proposal, (slow, _), _ = _fixture(client, admin_token, "WF Address Gone Co")
-    step = next(s for s in proposal["diagrams"][0]["steps"] if s["name"] == first["name"])
+    step = next(s for s in proposal["content"]["steps"] if s["name"] == first["name"])
     assert _address(client, token, base, proposal["id"], "pain_point", slow["id"], step["id"]).status_code == 204
     removed = client.delete(f"{base}/steps/{step['id']}?delete_links=true", headers=auth_headers(token))
     assert removed.status_code == 204, removed.text
@@ -144,7 +143,7 @@ def test_a_source_in_another_project_is_listed_with_its_project_and_hidden_from_
     org, parent, token = setup(client, admin_token, "WF Related Nested Co")
     enable_pain_points(client, token, org["id"])
     child = create_project(client, token, org["id"], "Related Child", parent_project_id=parent["id"])
-    above, _, first, _ = built_workflow(client, token, project_base(parent["id"]), "Above")
+    above, first, _ = built_workflow(client, token, project_base(parent["id"]), "Above")
     point = pain_point(client, token, parent["id"], "Slow approvals")
     occurs_at(client, token, org, parent, point, first)
     proposal = _derived(client, token, project_base(child["id"]), above["id"])
@@ -174,19 +173,17 @@ def test_a_proposal_with_no_source_lists_nothing_and_an_organisation_has_no_pane
 # --- A current workflow does not call a proposed one ------------------------
 
 
-def _call(client, token, base: str, workflow: dict, diagram: dict, target: dict, name: str = "Do the check"):
+def _call(client, token, base: str, workflow: dict, target: dict, name: str = "Do the check"):
     return client.post(
-        f"{base}/workflows/{workflow['id']}/diagrams/{diagram['id']}/steps",
-        json={"name": name, "step_type": "call_activity", "called_diagram_id": target["id"]}, headers=auth_headers(token),
+        f"{base}/workflows/{workflow['id']}/steps", json={"name": name, "called_workflow_id": target["id"]},
+        headers=auth_headers(token),
     )
 
 
-def _targets(client, token, base: str, workflow: dict, diagram: dict) -> list[str]:
-    resp = client.get(
-        f"{base}/workflows/{workflow['id']}/diagrams/{diagram['id']}/call-targets", headers=auth_headers(token),
-    )
+def _targets(client, token, base: str, workflow: dict) -> list[str]:
+    resp = client.get(f"{base}/workflows/{workflow['id']}/call-targets", headers=auth_headers(token))
     assert resp.status_code == 200, resp.text
-    return [d["id"] for target in resp.json() for d in target["diagrams"]]
+    return [target["workflow_id"] for target in resp.json()]
 
 
 def _perspective(client, token, base: str, workflow_id: str, perspective: str):
@@ -200,41 +197,36 @@ def _perspective(client, token, base: str, workflow_id: str, perspective: str):
 def test_a_current_workflow_cannot_call_a_proposed_one_but_a_proposal_can_call_either(client, admin_token):
     _, project, token = setup(client, admin_token, "WF Reuse Rule Co")
     base = project_base(project["id"])
-    current, called, _, _ = built_workflow(client, token, base, "Check credit")
+    current, _, _ = built_workflow(client, token, base, "Check credit")
     proposal = _derived(client, token, base, current["id"], title="Check credit, proposed")
-    proposed_diagram = proposal["diagrams"][0]
     caller = create_workflow(client, token, base, "Take an order")
-    main = add_diagram(client, token, base, caller["id"], "Main")
 
-    refused = _call(client, token, base, caller, main, proposed_diagram)
+    refused = _call(client, token, base, caller, proposal)
     assert refused.status_code == 400 and "current workflow cannot call a proposed one" in refused.json()["detail"]
-    assert called["id"] in _targets(client, token, base, caller, main)
-    assert proposed_diagram["id"] not in _targets(client, token, base, caller, main)
+    assert current["id"] in _targets(client, token, base, caller)
+    assert proposal["id"] not in _targets(client, token, base, caller)
 
     sketch = create_workflow(client, token, base, "Take an order, proposed", perspective="proposed")
-    sketch_main = add_diagram(client, token, base, sketch["id"], "Main")
-    assert {called["id"], proposed_diagram["id"]} <= set(_targets(client, token, base, sketch, sketch_main))
-    assert _call(client, token, base, sketch, sketch_main, proposed_diagram).status_code == 201
-    assert _call(client, token, base, sketch, sketch_main, called, "Also this").status_code == 201
+    assert {current["id"], proposal["id"]} <= set(_targets(client, token, base, sketch))
+    assert _call(client, token, base, sketch, proposal).status_code == 201
+    assert _call(client, token, base, sketch, current, "Also this").status_code == 201
 
 
 def test_a_change_of_perspective_cannot_break_the_rule(client, admin_token):
     _, project, token = setup(client, admin_token, "WF Reuse Perspective Co")
     base = project_base(project["id"])
-    callee, called, _, _ = built_workflow(client, token, base, "Check credit")
+    callee, _, _ = built_workflow(client, token, base, "Check credit")
     caller = create_workflow(client, token, base, "Take an order")
-    main = add_diagram(client, token, base, caller["id"], "Main")
-    assert _call(client, token, base, caller, main, called).status_code == 201
+    assert _call(client, token, base, caller, callee).status_code == 201
 
     refused = _perspective(client, token, base, callee["id"], "proposed")
-    assert refused.status_code == 409 and refused.json()["detail"]["code"] == "diagram_called"
+    assert refused.status_code == 409 and refused.json()["detail"]["code"] == "workflow_called"
     assert detail(client, token, base, callee["id"])["perspective"] == "current"
 
     sketch = create_workflow(client, token, base, "Take an order, proposed", perspective="proposed")
-    sketch_main = add_diagram(client, token, base, sketch["id"], "Main")
-    other, other_diagram, _, _ = built_workflow(client, token, base, "Pack goods")
+    other, _, _ = built_workflow(client, token, base, "Pack goods")
     assert _perspective(client, token, base, other["id"], "proposed").status_code == 200
-    assert _call(client, token, base, sketch, sketch_main, other_diagram).status_code == 201
+    assert _call(client, token, base, sketch, other).status_code == 201
     blocked = _perspective(client, token, base, sketch["id"], "current")
     assert blocked.status_code == 409 and "Pack" not in blocked.text and other["unique_code"] in blocked.json()["detail"]
     assert _perspective(client, token, base, other["id"], "current").status_code == 200
@@ -244,10 +236,9 @@ def test_a_change_of_perspective_cannot_break_the_rule(client, admin_token):
 def test_the_flow_check_reports_a_current_workflow_that_calls_a_proposed_one(client, admin_token):
     _, project, token = setup(client, admin_token, "WF Reuse Check Co")
     base = project_base(project["id"])
-    callee, called, _, _ = built_workflow(client, token, base, "Check credit")
+    callee, _, _ = built_workflow(client, token, base, "Check credit")
     caller = create_workflow(client, token, base, "Take an order")
-    main = add_diagram(client, token, base, caller["id"], "Main")
-    assert _call(client, token, base, caller, main, called).status_code == 201
+    assert _call(client, token, base, caller, callee).status_code == 201
     make_valid(client, token, base, caller["id"])
     with SessionLocal() as db:
         get_or_404(db, Workflow, uuid.UUID(callee["id"]), "Workflow").perspective = "proposed"

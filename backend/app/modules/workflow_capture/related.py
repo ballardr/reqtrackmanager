@@ -37,11 +37,11 @@ from app.code_rules import leading_code
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.models.user import User
 from app.modules.registry import get_artefact_type_label
-from app.modules.workflow_capture import records
+from app.modules.workflow_capture import records, shapes
 from app.modules.workflow_capture._shared import RecordOwner
 from app.modules.workflow_capture.constants import STEP_ARTEFACT_TYPE, WORKFLOW_ARTEFACT_TYPE
 from app.modules.workflow_capture.errors import RuleError
-from app.modules.workflow_capture.models import Workflow, WorkflowDiagram, WorkflowStep
+from app.modules.workflow_capture.models import Workflow, WorkflowStep
 from app.modules.workflow_capture.schemas import (
     AddressedByOut,
     AddressesRequest,
@@ -76,8 +76,7 @@ class _Ends:
 def _live_steps(db: Session, workflow: Workflow) -> dict[uuid.UUID, WorkflowStep]:
     return {
         s.id: s for s in db.scalars(
-            select(WorkflowStep).join(WorkflowDiagram, WorkflowDiagram.id == WorkflowStep.diagram_id)
-            .where(WorkflowDiagram.workflow_id == workflow.id, WorkflowStep.removed_at.is_(None))
+            select(WorkflowStep).where(WorkflowStep.workflow_id == workflow.id, WorkflowStep.removed_at.is_(None))
             .order_by(WorkflowStep.unique_code, WorkflowStep.id)
         )
     }
@@ -218,7 +217,7 @@ def related_records(
         return RelatedRecordsOut()
     if not records.may_derive_from(db, owner, user, source):
         return RelatedRecordsOut(source=WorkflowRef(id=source.id, locked=True))
-    ref = records.workflow_refs(db, user, [source.id])[source.id]
+    ref = shapes.workflow_refs(db, user, [source.id])[source.id]
     types, rows = _records(db, user, owner, source, record_type, addressed_by(db, owner, proposal))
     return RelatedRecordsOut(source=ref, types=types, records=rows)
 

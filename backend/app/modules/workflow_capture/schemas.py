@@ -7,6 +7,8 @@ Design decisions:
 - An update names only the fields it changes (`model_fields_set`), and quotes the `row_version` it was based on.
 - A list row (`WorkflowOut`, `StepOut`) derives from `ProjectScopedRow`, so a list widened to related projects can
   say where each row came from.
+- A step is shown with its own place (`lane_id`, `stage_id`) and its effective one (`outline`), so a screen never
+  re-derives the inheritance from stored rows alone.
 - `derived_from` is a reference that is `locked` when the caller cannot open its owner: it then carries no title.
 - While an active workflow is being revised, the detail holds either the draft or the version still served
   (`revision.showing`).
@@ -22,27 +24,20 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
-from app.modules.workflow_capture.bpmn_xml import MAX_CONTAINERS, MAX_ID, MAX_LINKS, MAX_NODES, MAX_XML_BYTES
-from app.modules.workflow_capture.constants import COMMENT_MAX, NAME_MAX, TEXT_MAX
+from app.modules.workflow_capture.constants import COMMENT_MAX, MAX_STEPS, NAME_MAX, TEXT_MAX
 from app.modules.workflow_capture.enums import (
-    BlueprintArea,
     ContentRule,
-    DiagramKind,
     FlowKind,
     LaneKind,
     LaneLabel,
     Perspective,
     PublishSource,
     StepType,
+    ViewKind,
     WorkflowStatus,
 )
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.schemas.project_scope import ProjectScopedRow
-
-#: The most stages one service blueprint holds in a save.
-MAX_STAGES = 100
-#: The longest temporary or stored reference a blueprint save names a record by.
-_REF_MAX = 64
 
 _NAME = Field(min_length=1, max_length=NAME_MAX)
 _OPTIONAL_NAME = Field(default=None, min_length=1, max_length=NAME_MAX)
@@ -77,38 +72,38 @@ class WorkflowUpdate(BaseModel):
     owner: PrincipalRef | None = None
 
 
-class DiagramCreate(BaseModel):
-    """A new diagram of a workflow."""
-
-    name: str = _NAME
-    kind: DiagramKind = DiagramKind.WRITTEN
-    is_primary: bool = False
-
-
-class DiagramUpdate(BaseModel):
-    """Changes to a diagram; an omitted field is unchanged."""
-
-    row_version: int
-    name: str | None = _OPTIONAL_NAME
-    position: int | None = Field(default=None, ge=0)
-    is_primary: bool | None = None
-
-
 class LaneCreate(BaseModel):
-    """A new pool or lane, added after the diagram's existing ones. A lane of a service blueprint names its area and is
-    added after the existing lanes of that area."""
+    """A new pool or lane, added after the existing pools, or after the lanes of its pool."""
 
     name: str = _NAME
     kind: LaneKind = LaneKind.LANE
-    area: BlueprintArea | None = None
+    pool_id: uuid.UUID | None = None
+    area_id: uuid.UUID | None = None
 
 
 class LaneUpdate(BaseModel):
-    """Changes to a lane; an omitted field is unchanged."""
+    """Changes to a lane; an omitted field is unchanged, and a null `pool_id` or `area_id` clears it."""
 
     name: str | None = _OPTIONAL_NAME
-    kind: LaneKind | None = None
-    area: BlueprintArea | None = None
+    pool_id: uuid.UUID | None = None
+    area_id: uuid.UUID | None = None
+    position: int | None = Field(default=None, ge=0)
+
+
+class AreaCreate(BaseModel):
+    """A new area of a service blueprint, added after the existing ones."""
+
+    name: str = _NAME
+    line_above: bool = False
+    line_label: str = Field(default="", max_length=NAME_MAX)
+
+
+class AreaUpdate(BaseModel):
+    """Changes to an area; an omitted field is unchanged."""
+
+    name: str | None = _OPTIONAL_NAME
+    line_above: bool | None = None
+    line_label: str | None = Field(default=None, max_length=NAME_MAX)
     position: int | None = Field(default=None, ge=0)
 
 
@@ -126,19 +121,23 @@ class StageUpdate(BaseModel):
 
 
 class StepCreate(BaseModel):
-    """A new step, added after the diagram's existing ones unless `position` is given."""
+    """A new step: the last child of `parent_step_id` (the top level when omitted), or at `position` among its siblings,
+    or right after `after_step_id`. A step that sets no `lane_id` or `stage_id` continues the previous step's."""
 
     name: str = _NAME
     description: str = Field(default="", max_length=TEXT_MAX)
     step_type: StepType = StepType.TASK
     lane_id: uuid.UUID | None = None
     stage_id: uuid.UUID | None = None
+    parent_step_id: uuid.UUID | None = None
     position: int | None = Field(default=None, ge=0)
-    called_diagram_id: uuid.UUID | None = None
+    after_step_id: uuid.UUID | None = None
+    called_workflow_id: uuid.UUID | None = None
 
 
 class StepUpdate(BaseModel):
-    """Changes to a step; an omitted field is unchanged."""
+    """Changes to a step; an omitted field is unchanged, and a null `lane_id`, `stage_id` or `called_workflow_id` clears it.
+    `bpmn_x` and `bpmn_y` are given together, or both null to leave the position to the layout."""
 
     row_version: int
     name: str | None = _OPTIONAL_NAME
@@ -146,12 +145,28 @@ class StepUpdate(BaseModel):
     step_type: StepType | None = None
     lane_id: uuid.UUID | None = None
     stage_id: uuid.UUID | None = None
+    called_workflow_id: uuid.UUID | None = None
+    bpmn_x: int | None = None
+    bpmn_y: int | None = None
+
+
+class StepMove(BaseModel):
+    """Where a step goes in the outline: under `parent_step_id` (the top level when null), at `position` among its new
+    siblings or right after `after_step_id`, else last."""
+
+    parent_step_id: uuid.UUID | None = None
     position: int | None = Field(default=None, ge=0)
-    called_diagram_id: uuid.UUID | None = None
+    after_step_id: uuid.UUID | None = None
+
+
+class ViewsUpdate(BaseModel):
+    """Which views of the workflow are hidden. At least one stays visible; the data of a hidden view is kept."""
+
+    hidden_views: list[ViewKind] = Field(default_factory=list, max_length=3)
 
 
 class FlowCreate(BaseModel):
-    """A new connection between two steps of one diagram."""
+    """A new connection between two steps of one workflow."""
 
     source_step_id: uuid.UUID
     target_step_id: uuid.UUID
@@ -166,91 +181,6 @@ class FlowUpdate(BaseModel):
     target_step_id: uuid.UUID | None = None
     flow_kind: FlowKind | None = None
     label: str | None = Field(default=None, max_length=NAME_MAX)
-
-
-class DrawingSave(BaseModel):
-    """The whole drawing of a BPMN diagram, quoting the diagram's `row_version`.
-
-    `linked_steps` says what happens to steps with links or comments whose element the drawing does not hold. `placed`
-    names the elements that stand for steps which were not on the drawing, as `{element id: step id}`.
-    """
-
-    row_version: int
-    xml: str = Field(min_length=1, max_length=MAX_XML_BYTES)
-    linked_steps: Literal["delete", "keep"] | None = None
-    placed: dict[Annotated[str, Field(max_length=MAX_ID)], uuid.UUID] = Field(default_factory=dict, max_length=MAX_NODES)
-
-
-class DrawingConvert(BaseModel):
-    """The drawing made of a written diagram, quoting the diagram's `row_version`. `placed` and `placed_lanes` name the
-    elements that stand for its steps and lanes, as `{element id: row id}`."""
-
-    row_version: int
-    xml: str = Field(min_length=1, max_length=MAX_XML_BYTES)
-    placed: dict[Annotated[str, Field(max_length=MAX_ID)], uuid.UUID] = Field(default_factory=dict, max_length=MAX_NODES)
-    placed_lanes: dict[Annotated[str, Field(max_length=MAX_ID)], uuid.UUID] = Field(
-        default_factory=dict, max_length=MAX_CONTAINERS,
-    )
-
-
-class DrawingImport(BaseModel):
-    """A BPMN 2.0 document to add as a new diagram."""
-
-    name: str = _NAME
-    xml: str = Field(min_length=1, max_length=MAX_XML_BYTES)
-
-
-_Ref = Annotated[str, Field(min_length=1, max_length=_REF_MAX)]
-
-
-class BlueprintLaneIn(BaseModel):
-    """A lane of a service blueprint as a save holds it."""
-
-    ref: _Ref
-    name: str = _NAME
-    area: BlueprintArea
-
-
-class BlueprintStageIn(BaseModel):
-    """A stage of a service blueprint as a save holds it."""
-
-    ref: _Ref
-    name: str = _NAME
-
-
-class BlueprintStepIn(BaseModel):
-    """A step of a service blueprint as a save holds it. Without both a lane and a stage it is not on the grid."""
-
-    ref: _Ref
-    name: str = _NAME
-    description: str = Field(default="", max_length=TEXT_MAX)
-    lane_ref: _Ref | None = None
-    stage_ref: _Ref | None = None
-
-
-class BlueprintFlowIn(BaseModel):
-    """A connection of a service blueprint as a save holds it."""
-
-    ref: _Ref
-    source_ref: _Ref
-    target_ref: _Ref
-    flow_kind: FlowKind = FlowKind.SEQUENCE
-    label: str = Field(default="", max_length=NAME_MAX)
-
-
-class BlueprintSave(BaseModel):
-    """The whole of a service blueprint, quoting the diagram's `row_version`.
-
-    A `ref` is the id of a record of the diagram, or any other text for one to be created. The order of each list is the
-    order stored. `linked_steps` says what happens to steps with links or comments that the lists no longer hold.
-    """
-
-    row_version: int
-    lanes: list[BlueprintLaneIn] = Field(default_factory=list, max_length=MAX_CONTAINERS)
-    stages: list[BlueprintStageIn] = Field(default_factory=list, max_length=MAX_STAGES)
-    steps: list[BlueprintStepIn] = Field(default_factory=list, max_length=MAX_NODES)
-    flows: list[BlueprintFlowIn] = Field(default_factory=list, max_length=MAX_LINKS)
-    linked_steps: Literal["delete", "keep"] | None = None
 
 
 class WorkflowRef(BaseModel):
@@ -275,11 +205,9 @@ class ProposalOut(WorkflowRef):
 
 
 class CallRef(BaseModel):
-    """The diagram a step calls. `locked` means the caller cannot open it, so nothing about it is given."""
+    """The workflow a step calls. `locked` means the caller cannot open it, so nothing about it is given."""
 
     locked: bool = False
-    diagram_id: uuid.UUID | None = None
-    diagram_name: str | None = None
     workflow_id: uuid.UUID | None = None
     unique_code: str | None = None
     title: str | None = None
@@ -289,17 +217,8 @@ class CallRef(BaseModel):
     from_project_code: str | None = None
 
 
-class CallTargetDiagram(BaseModel):
-    """A diagram a step may call."""
-
-    id: uuid.UUID
-    name: str
-    kind: str
-    is_primary: bool
-
-
 class CallTarget(BaseModel):
-    """A workflow with the diagrams of it a step may call."""
+    """A workflow a step may call."""
 
     workflow_id: uuid.UUID
     unique_code: str
@@ -307,28 +226,26 @@ class CallTarget(BaseModel):
     project_id: uuid.UUID | None
     organization_id: uuid.UUID | None
     status: str
-    diagrams: list[CallTargetDiagram]
     from_project_code: str | None = None
 
 
 class CallerOut(BaseModel):
-    """A step that calls a diagram."""
+    """A step that calls a workflow."""
 
     workflow_id: uuid.UUID
     unique_code: str
     title: str
     project_id: uuid.UUID | None
     organization_id: uuid.UUID | None
-    diagram_id: uuid.UUID
     step_id: uuid.UUID
     step_code: str
     step_name: str
-    target_diagram_id: uuid.UUID
+    target_workflow_id: uuid.UUID
     from_project_code: str | None = None
 
 
 class UsedByOut(BaseModel):
-    """What calls one or more diagrams: the callers the reader may be told about, and how many more there are."""
+    """What calls one or more workflows: the callers the reader may be told about, and how many more there are."""
 
     callers: list[CallerOut] = Field(default_factory=list)
     hidden: int = 0
@@ -346,6 +263,7 @@ class WorkflowOut(ProjectScopedRow):
     description: str
     perspective: str
     lane_label: str = "name"
+    hidden_views: list[str] = Field(default_factory=list)
     default_failure_description: str = ""
     default_failure_step_id: uuid.UUID | None = None
     derived_from: WorkflowRef | None = None
@@ -353,7 +271,6 @@ class WorkflowOut(ProjectScopedRow):
     status: str
     has_pending_revision: bool = False
     owner: PrincipalOut | None = None
-    diagram_count: int = 0
     step_count: int = 0
     row_version: int
     created_at: datetime
@@ -399,12 +316,22 @@ class LaneOut(BaseModel):
     id: uuid.UUID
     name: str
     kind: str
-    area: str | None = None
+    pool_id: uuid.UUID | None = None
+    area_id: uuid.UUID | None = None
     position: int
-    diagram_element_id: str | None = None
     actor: LaneActorOut | None = None
     #: The stored reference, read by `views` to fill `actor`; never sent, because a reader may not be told of it.
     actor_ref: tuple[str, uuid.UUID] | None = Field(default=None, exclude=True)
+
+
+class AreaOut(BaseModel):
+    """An area of a service blueprint."""
+
+    id: uuid.UUID
+    name: str
+    position: int
+    line_above: bool
+    line_label: str
 
 
 class StageOut(BaseModel):
@@ -416,18 +343,29 @@ class StageOut(BaseModel):
 
 
 class FlowOut(BaseModel):
-    """A connection between two steps."""
+    """An explicit connection between two steps."""
 
     id: uuid.UUID
     source_step_id: uuid.UUID
     target_step_id: uuid.UUID
     flow_kind: str
     label: str
-    diagram_element_id: str | None = None
+
+
+class ImpliedFlowOut(BaseModel):
+    """A connection the outline implies between two consecutive steps: `sequence` within a pool, `message` across pools."""
+
+    source_step_id: uuid.UUID
+    target_step_id: uuid.UUID
+    flow_kind: str
 
 
 class StepOut(ProjectScopedRow):
-    """A step, with where it sits."""
+    """A step, with where it is set and where it sits once the outline is read.
+
+    `lane_id` and `stage_id` are the step's own choice (`None` continues the previous step's); the `effective_*` ids and
+    the names are what applies.
+    """
 
     id: uuid.UUID
     project_id: uuid.UUID | None
@@ -436,16 +374,24 @@ class StepOut(ProjectScopedRow):
     name: str
     description: str
     step_type: str
+    parent_step_id: uuid.UUID | None = None
     position: int
+    depth: int = 0
+    has_children: bool = False
     lane_id: uuid.UUID | None
-    lane_name: str | None = None
     stage_id: uuid.UUID | None = None
+    effective_pool_id: uuid.UUID | None = None
+    effective_lane_id: uuid.UUID | None = None
+    effective_area_id: uuid.UUID | None = None
+    effective_stage_id: uuid.UUID | None = None
+    pool_name: str | None = None
+    lane_name: str | None = None
+    area_name: str | None = None
     stage_name: str | None = None
-    diagram_element_id: str | None = None
-    diagram_id: uuid.UUID
-    diagram_name: str
+    bpmn_x: int | None = None
+    bpmn_y: int | None = None
     call: CallRef | None = None
-    #: The diagram the step calls, read by `views` to fill `call`; never sent, because a reader may not be told of it.
+    #: The workflow the step calls, read by `views` to fill `call`; never sent, because a reader may not be told of it.
     call_target_id: uuid.UUID | None = Field(default=None, exclude=True)
     workflow_id: uuid.UUID
     workflow_code: str
@@ -455,23 +401,37 @@ class StepOut(ProjectScopedRow):
     updated_at: datetime
 
 
-class DiagramOut(BaseModel):
-    """A diagram with what it holds."""
+class ContentOut(BaseModel):
+    """What a workflow holds: its one set of steps with the pools, lanes, areas, stages and connections around them."""
 
-    id: uuid.UUID
     workflow_id: uuid.UUID
-    name: str
-    kind: str
-    position: int
-    is_primary: bool
-    row_version: int
-    #: The workflow's `LaneLabel`, so a drawing of this diagram alone can write its lanes.
+    #: The workflow's `LaneLabel`, so a drawing can write its lanes.
     lane_label: str = "name"
+    hidden_views: list[str] = Field(default_factory=list)
     lanes: list[LaneOut] = Field(default_factory=list)
+    areas: list[AreaOut] = Field(default_factory=list)
     stages: list[StageOut] = Field(default_factory=list)
+    #: In outline order, a parent before its children.
     steps: list[StepOut] = Field(default_factory=list)
     flows: list[FlowOut] = Field(default_factory=list)
+    implied_flows: list[ImpliedFlowOut] = Field(default_factory=list)
     used_by: UsedByOut = Field(default_factory=UsedByOut)
+
+
+class OutlineNode(BaseModel):
+    """A step of the outline with its children."""
+
+    step: StepOut
+    children: list[OutlineNode] = Field(default_factory=list)
+
+
+class OutlineOut(BaseModel):
+    """The outline as a tree, with the connections that apply to it."""
+
+    workflow_id: uuid.UUID
+    nodes: list[OutlineNode] = Field(default_factory=list)
+    flows: list[FlowOut] = Field(default_factory=list)
+    implied_flows: list[ImpliedFlowOut] = Field(default_factory=list)
 
 
 class MarkerRecordOut(BaseModel):
@@ -494,24 +454,6 @@ class MarkerOut(BaseModel):
     tags: list[str] = Field(default_factory=list)
 
 
-class BlueprintOut(BaseModel):
-    """A service blueprint with what marks its steps. `row_version` of the diagram is 0 for the version still served.
-    `ids` of a save gives the id of each record it created, by the `ref` the save named it with."""
-
-    diagram: DiagramOut
-    markers: list[MarkerOut] = Field(default_factory=list)
-    ids: dict[str, uuid.UUID] = Field(default_factory=dict)
-
-
-class DrawingOut(BaseModel):
-    """A BPMN diagram with its document. `row_version` of the diagram is 0 for the version still served. `warnings` says
-    what an import could not carry over."""
-
-    diagram: DiagramOut
-    xml: str
-    warnings: list[str] = Field(default_factory=list)
-
-
 class RevisionOut(BaseModel):
     """A revision of an active workflow that is pending: the version still served and which content is shown."""
 
@@ -520,9 +462,9 @@ class RevisionOut(BaseModel):
 
 
 class WorkflowDetailOut(WorkflowOut):
-    """A workflow with its diagrams and what the caller may do with its state."""
+    """A workflow with its steps and what the caller may do with its state."""
 
-    diagrams: list[DiagramOut] = Field(default_factory=list)
+    content: ContentOut
     approval_required: bool = False
     allowed_next_statuses: list[str] = Field(default_factory=list)
     return_needs_comment: bool = False
@@ -578,20 +520,18 @@ class VersionDetailOut(VersionOut):
     perspective: str
     default_failure_description: str = ""
     default_failure_step_id: uuid.UUID | None = None
-    diagrams: list[DiagramOut] = Field(default_factory=list)
+    content: ContentOut
 
 
 class PublishCallOut(BaseModel):
-    """A call an organisation copy cannot keep: the step, what it calls, and the organisation diagram that could stand
+    """A call an organisation copy cannot keep: the step, what it calls, and the organisation workflow that could stand
     for it."""
 
     step_id: uuid.UUID
     step_code: str
     step_name: str
-    diagram_name: str
     call: CallRef
     organization_copy: WorkflowRef | None = None
-    organization_diagram_name: str | None = None
 
 
 class PublishTargetOut(BaseModel):
@@ -612,7 +552,6 @@ class PublishTargetOut(BaseModel):
 class PublishActorOut(BaseModel):
     """A lane whose actor the organisation copy cannot keep."""
 
-    diagram_name: str
     lane_name: str
     actor: LaneActorOut
 
@@ -623,8 +562,8 @@ class PublishPreviewOut(BaseModel):
     row_version: int
     source: PublishSource
     sources: list[PublishSource]
-    diagrams: int
     lanes: int
+    areas: int
     stages: int
     steps: int
     flows: int
@@ -644,7 +583,7 @@ class PublishRequest(BaseModel):
     row_version: int
     target_row_version: int | None = None
     #: What to do with each call in the preview, by its step id: call the organisation copy, or publish a plain step.
-    calls: dict[uuid.UUID, Literal["organization", "task"]] = Field(default_factory=dict, max_length=MAX_NODES)
+    calls: dict[uuid.UUID, Literal["organization", "task"]] = Field(default_factory=dict, max_length=MAX_STEPS)
     removed_steps: Literal["delete", "keep"] | None = None
 
 
@@ -654,7 +593,6 @@ class FlowProblemOut(BaseModel):
     severity: Literal["error", "warning"]
     code: str
     message: str
-    diagram_id: uuid.UUID | None = None
     step_id: uuid.UUID | None = None
     step_code: str | None = None
 
@@ -668,7 +606,7 @@ class FlowCheckOut(BaseModel):
 
 
 class ProjectContentSettingsOut(BaseModel):
-    """What diagrams a project's workflows need, and where that comes from."""
+    """What steps a project's workflows need, and where that comes from."""
 
     content_rule: ContentRule
     source: Literal["project", "parent_project", "organization", "default"]
@@ -805,7 +743,7 @@ class AdoptPreviewOut(BaseModel):
     #: Whether the previous current workflow can be archived with the adoption: it is current, belongs to the same
     #: project or organisation and is not archived already.
     can_archive_previous: bool = False
-    #: What stops the previous workflow being archived: the steps that call its diagrams.
+    #: What stops the previous workflow being archived: the steps that call it.
     archive_blocked_by: UsedByOut | None = None
     #: Proposed workflows the proposal calls; a current workflow cannot call one, so each stops the adoption.
     proposed_calls: list[WorkflowRef] = Field(default_factory=list)
@@ -878,3 +816,6 @@ class AddressesRequest(BaseModel):
     record_type: str = Field(min_length=1, max_length=40)
     record_id: uuid.UUID
     step_id: uuid.UUID | None = None
+
+
+OutlineNode.model_rebuild()

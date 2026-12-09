@@ -1,10 +1,11 @@
-"""Workflow Capture: workflows, their diagrams, steps, lanes, stages, flows, attachments, versions and settings
+"""Workflow Capture: workflows, their steps, lanes, areas, stages, flows, attachments, versions and settings
 
 Revision ID: 0220
 Revises: 0219
 Create Date: 2026-12-07
 
-Creates the Workflow Capture tables. A workflow and a step belong to exactly one of a project or an organisation.
+Creates the Workflow Capture tables. A workflow and a step belong to exactly one of a project or an organisation. A
+workflow owns one set of steps (a tree), its pools and lanes, areas, stages and explicit connections.
 Nothing is seeded; an existing, restricted "Addresses" link type is widened to accept workflows and steps as sources,
 since seeds only create missing link types. Guarded so a database built from the current models passes.
 """
@@ -26,7 +27,7 @@ _OWNER_COLUMNS = (
 )
 _TABLES = (
     "workflow_settings", "workflow_versions", "workflow_files", "workflow_flows", "workflow_steps",
-    "workflow_stages", "workflow_lanes", "workflow_diagrams", "workflows",
+    "workflow_stages", "workflow_lanes", "workflow_areas", "workflows",
 )
 
 
@@ -42,6 +43,7 @@ def upgrade() -> None:
             description TEXT NOT NULL DEFAULT '',
             perspective VARCHAR(16) NOT NULL DEFAULT 'current',
             lane_label VARCHAR(16) NOT NULL DEFAULT 'name',
+            hidden_views JSONB NOT NULL DEFAULT '[]'::jsonb,
             default_failure_description TEXT NOT NULL DEFAULT '',
             default_failure_step_id UUID,
             derived_from_workflow_id UUID REFERENCES workflows(id) ON DELETE SET NULL,
@@ -69,34 +71,35 @@ def upgrade() -> None:
     )
     op.execute(
         f"""
-        CREATE TABLE IF NOT EXISTS workflow_diagrams (
+        CREATE TABLE IF NOT EXISTS workflow_areas (
             {_BASE},
             workflow_id UUID NOT NULL REFERENCES workflows(id) ON DELETE CASCADE,
             name VARCHAR(200) NOT NULL,
-            kind VARCHAR(24) NOT NULL DEFAULT 'written',
             position INTEGER NOT NULL DEFAULT 0,
-            is_primary BOOLEAN NOT NULL DEFAULT FALSE,
-            diagram_xml TEXT,
-            publish_key UUID NOT NULL DEFAULT gen_random_uuid(),
-            row_version INTEGER NOT NULL DEFAULT 1,
-            CONSTRAINT uq_workflow_diagrams_workflow_name UNIQUE (workflow_id, name)
+            line_above BOOLEAN NOT NULL DEFAULT FALSE,
+            line_label VARCHAR(200) NOT NULL DEFAULT '',
+            publish_key UUID NOT NULL DEFAULT gen_random_uuid()
         )
         """
+    )
+    op.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS uq_workflow_areas_workflow_name ON workflow_areas (workflow_id, lower(name))"
     )
     op.execute(
         f"""
         CREATE TABLE IF NOT EXISTS workflow_lanes (
             {_BASE},
-            diagram_id UUID NOT NULL REFERENCES workflow_diagrams(id) ON DELETE CASCADE,
+            workflow_id UUID NOT NULL REFERENCES workflows(id) ON DELETE CASCADE,
             name VARCHAR(200) NOT NULL,
             kind VARCHAR(16) NOT NULL DEFAULT 'lane',
-            area VARCHAR(32),
+            pool_id UUID REFERENCES workflow_lanes(id) ON DELETE CASCADE,
+            area_id UUID REFERENCES workflow_areas(id) ON DELETE SET NULL,
             position INTEGER NOT NULL DEFAULT 0,
-            diagram_element_id VARCHAR(255),
             publish_key UUID NOT NULL DEFAULT gen_random_uuid(),
             actor_type VARCHAR(40),
             actor_id UUID,
-            CONSTRAINT ck_workflow_lanes_actor CHECK ((actor_type IS NULL) = (actor_id IS NULL))
+            CONSTRAINT ck_workflow_lanes_actor CHECK ((actor_type IS NULL) = (actor_id IS NULL)),
+            CONSTRAINT ck_workflow_lanes_pool_is_plain CHECK (kind = 'lane' OR (pool_id IS NULL AND area_id IS NULL))
         )
         """
     )
@@ -104,7 +107,7 @@ def upgrade() -> None:
         f"""
         CREATE TABLE IF NOT EXISTS workflow_stages (
             {_BASE},
-            diagram_id UUID NOT NULL REFERENCES workflow_diagrams(id) ON DELETE CASCADE,
+            workflow_id UUID NOT NULL REFERENCES workflows(id) ON DELETE CASCADE,
             name VARCHAR(200) NOT NULL,
             position INTEGER NOT NULL DEFAULT 0,
             publish_key UUID NOT NULL DEFAULT gen_random_uuid()
@@ -115,24 +118,28 @@ def upgrade() -> None:
         f"""
         CREATE TABLE IF NOT EXISTS workflow_steps (
             {_BASE},
-            diagram_id UUID NOT NULL REFERENCES workflow_diagrams(id) ON DELETE CASCADE,
+            workflow_id UUID NOT NULL REFERENCES workflows(id) ON DELETE CASCADE,
             {_OWNER_COLUMNS},
             unique_code VARCHAR(64) NOT NULL,
             name VARCHAR(200) NOT NULL,
             description TEXT NOT NULL DEFAULT '',
             step_type VARCHAR(32) NOT NULL DEFAULT 'task',
+            parent_step_id UUID REFERENCES workflow_steps(id) ON DELETE SET NULL,
             position INTEGER NOT NULL DEFAULT 0,
             lane_id UUID REFERENCES workflow_lanes(id) ON DELETE SET NULL,
             stage_id UUID REFERENCES workflow_stages(id) ON DELETE SET NULL,
-            diagram_element_id VARCHAR(255),
+            bpmn_x INTEGER,
+            bpmn_y INTEGER,
             removed_at TIMESTAMPTZ,
-            called_diagram_id UUID REFERENCES workflow_diagrams(id) ON DELETE SET NULL,
+            called_workflow_id UUID REFERENCES workflows(id) ON DELETE SET NULL,
             publish_key UUID NOT NULL DEFAULT gen_random_uuid(),
             row_version INTEGER NOT NULL DEFAULT 1,
             creator_id UUID NOT NULL REFERENCES users(id),
             CONSTRAINT uq_workflow_steps_project_unique_code UNIQUE (project_id, unique_code),
             CONSTRAINT uq_workflow_steps_org_unique_code UNIQUE (organization_id, unique_code),
-            CONSTRAINT ck_workflow_steps_one_owner CHECK ({_ONE_OWNER})
+            CONSTRAINT ck_workflow_steps_one_owner CHECK ({_ONE_OWNER}),
+            CONSTRAINT ck_workflow_steps_not_own_parent CHECK (parent_step_id IS NULL OR parent_step_id <> id),
+            CONSTRAINT ck_workflow_steps_position_pair CHECK ((bpmn_x IS NULL) = (bpmn_y IS NULL))
         )
         """
     )
@@ -140,12 +147,11 @@ def upgrade() -> None:
         f"""
         CREATE TABLE IF NOT EXISTS workflow_flows (
             {_BASE},
-            diagram_id UUID NOT NULL REFERENCES workflow_diagrams(id) ON DELETE CASCADE,
+            workflow_id UUID NOT NULL REFERENCES workflows(id) ON DELETE CASCADE,
             source_step_id UUID NOT NULL REFERENCES workflow_steps(id) ON DELETE CASCADE,
             target_step_id UUID NOT NULL REFERENCES workflow_steps(id) ON DELETE CASCADE,
             flow_kind VARCHAR(16) NOT NULL DEFAULT 'sequence',
-            label VARCHAR(200) NOT NULL DEFAULT '',
-            diagram_element_id VARCHAR(255)
+            label VARCHAR(200) NOT NULL DEFAULT ''
         )
         """
     )
@@ -210,11 +216,12 @@ def upgrade() -> None:
         ("workflow_versions", "workflow_id"), ("workflow_settings", "organization_id"),
         ("workflows", "project_id"), ("workflows", "organization_id"), ("workflows", "derived_from_workflow_id"),
         ("workflows", "default_failure_step_id"), ("workflows", "published_from_workflow_id"),
-        ("workflow_steps", "called_diagram_id"), ("workflow_versions", "source_workflow_id"),
-        ("workflow_diagrams", "workflow_id"), ("workflow_lanes", "diagram_id"), ("workflow_steps", "diagram_id"),
+        ("workflow_steps", "called_workflow_id"), ("workflow_versions", "source_workflow_id"),
+        ("workflow_areas", "workflow_id"), ("workflow_lanes", "workflow_id"), ("workflow_lanes", "pool_id"),
+        ("workflow_lanes", "area_id"), ("workflow_steps", "workflow_id"), ("workflow_steps", "parent_step_id"),
         ("workflow_steps", "project_id"), ("workflow_steps", "organization_id"), ("workflow_steps", "lane_id"),
-        ("workflow_stages", "diagram_id"), ("workflow_steps", "stage_id"),
-        ("workflow_flows", "diagram_id"), ("workflow_flows", "source_step_id"), ("workflow_flows", "target_step_id"),
+        ("workflow_stages", "workflow_id"), ("workflow_steps", "stage_id"),
+        ("workflow_flows", "workflow_id"), ("workflow_flows", "source_step_id"), ("workflow_flows", "target_step_id"),
         ("workflow_files", "workflow_id"), ("workflow_files", "file_id"),
     ):
         op.execute(f"CREATE INDEX IF NOT EXISTS ix_{table}_{column} ON {table} ({column})")

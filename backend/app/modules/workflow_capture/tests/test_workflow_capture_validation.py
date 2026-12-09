@@ -2,7 +2,7 @@
 Module: modules.workflow_capture.tests.test_workflow_capture_validation
 
 The flow check: each rule on its own, the check endpoint, the gate on submitting and activating, the default failure
-mode, the diagram rule and its inheritance, and what bundles do with all of them. The rule tests build content by value;
+mode, the content rule and its inheritance, and what bundles do with all of them. The rule tests build content by value;
 the others use the API, each with its own organisation.
 """
 
@@ -16,9 +16,8 @@ from typing import Any
 
 import pytest
 
-from app.modules.workflow_capture.bpmn_xml import BpmnDocument
 from app.modules.workflow_capture.tests._helpers import (
-    add_diagram,
+    add_flow,
     add_member,
     add_step,
     audit_events,
@@ -36,11 +35,11 @@ from tests.conftest import auth_headers
 
 
 def _step(
-    key: str, step_type: str = "task", lane: str | None = None, element: str | None = None, stage: str | None = None,
+    key: str, step_type: str = "task", lane: str | None = None, parent: str | None = None, call: str | None = None,
 ) -> dict[str, Any]:
     return {
-        "id": key, "code": key.upper(), "name": key, "step_type": step_type, "lane_id": lane, "stage_id": stage,
-        "element_id": element,
+        "id": key, "code": key.upper(), "name": key, "step_type": step_type, "lane_id": lane, "stage_id": None,
+        "parent_id": parent, "called_workflow_id": call, "position": 0,
     }
 
 
@@ -48,18 +47,21 @@ def _flow(source: str, target: str, kind: str = "sequence", label: str = "") -> 
     return {"source_step_id": source, "target_step_id": target, "flow_kind": kind, "label": label}
 
 
-def _diagram(
-    steps: Sequence[dict], flows: Sequence[dict] = (), kind: str = "written", lanes: Sequence[dict] = (),
-    xml: str | None = None,
+def _content(
+    steps: Sequence[dict], flows: Sequence[dict] = (), lanes: Sequence[dict] = (), default: str = "",
+    handler: str | None = None,
 ) -> dict[str, Any]:
+    """Content built by value; each step's position is its place among the steps of its parent."""
+    counts: dict[str | None, int] = {}
+    placed = []
+    for step in steps:
+        index = counts.get(step["parent_id"], 0)
+        counts[step["parent_id"]] = index + 1
+        placed.append({**step, "position": index})
     return {
-        "id": "d", "name": "Main", "kind": kind, "diagram_xml": xml, "lanes": list(lanes), "steps": list(steps),
-        "flows": list(flows),
+        "default_failure_description": default, "default_failure_step_id": handler, "lanes": list(lanes),
+        "steps": placed, "flows": list(flows),
     }
-
-
-def _content(*diagrams: dict, default: str = "", handler: str | None = None) -> dict[str, Any]:
-    return {"default_failure_description": default, "default_failure_step_id": handler, "diagrams": list(diagrams)}
 
 
 def _found(content: dict, rule: str = "optional", severity: str = "error") -> list[tuple[str, str | None]]:
@@ -67,135 +69,128 @@ def _found(content: dict, rule: str = "optional", severity: str = "error") -> li
 
 
 def _complete(*extra_flows: dict) -> dict[str, Any]:
-    """Start, an activity with a failure path to a second end, and an end."""
-    return _diagram(
+    """Start, an activity with a failure path to a second end, and an end; the outline connects the rest."""
+    return _content(
         [_step("start", "start_event"), _step("work"), _step("done", "end_event"), _step("failed", "end_event")],
-        [_flow("start", "work"), _flow("work", "done"), _flow("work", "failed", "failure"), *extra_flows],
+        [_flow("work", "failed", "failure"), *extra_flows],
     )
 
 
-def test_a_complete_diagram_has_no_problem():
-    assert check(_content(_complete()), content_rule="diagram_required") == []
+def test_a_complete_workflow_has_no_problem():
+    assert check(_complete(), content_rule="steps_required") == []
 
 
-@pytest.mark.parametrize("step_type", ["task", "user_task", "script_task", "sub_process", "call_activity", "transaction"])
+@pytest.mark.parametrize("step_type", ["task", "user_task", "script_task", "transaction", "adhoc_sub_process"])
 def test_every_activity_needs_a_failure_path_or_a_default_failure_mode(step_type):
-    diagram = _diagram(
-        [_step("start", "start_event"), _step("work", step_type), _step("done", "end_event")],
-        [_flow("start", "work"), _flow("work", "done")],
-    )
-    assert _found(_content(diagram)) == [("no_failure_path", "work")]
-    assert _found(_content(diagram, default="Tell the owner.")) == []
-    assert _found(_content(diagram, default="   ")) == [("no_failure_path", "work")]
+    steps = [_step("start", "start_event"), _step("work", step_type), _step("done", "end_event")]
+    assert _found(_content(steps)) == [("no_failure_path", "work")]
+    assert _found(_content(steps, default="Tell the owner.")) == []
+    assert _found(_content(steps, default="   ")) == [("no_failure_path", "work")]
 
 
-def test_a_process_has_exactly_one_start_and_at_least_one_end():
-    no_ends = _diagram([_step("a", "intermediate_event"), _step("b", "intermediate_event")], [_flow("a", "b"), _flow("b", "a")])
-    assert _found(_content(no_ends)) == [("missing_start", None), ("missing_end", None)]
-    two_starts = _diagram(
+def test_a_step_that_has_children_or_calls_a_workflow_is_an_activity():
+    steps = [
+        _step("start", "start_event"), _step("outer"), _step("inner", "intermediate_event", parent="outer"),
+        _step("caller", call="00000000-0000-0000-0000-000000000001"), _step("done", "end_event"),
+    ]
+    assert _found(_content(steps)) == [("no_failure_path", "outer"), ("no_failure_path", "caller")]
+    assert _found(_content(steps, default="Stop.")) == []
+
+
+def test_a_process_has_at_most_one_start_and_the_outline_supplies_the_rest():
+    bare = _content([_step("a", "intermediate_event"), _step("b", "intermediate_event")])
+    assert _found(bare) == []
+    two_starts = _content(
         [_step("s1", "start_event"), _step("s2", "start_event"), _step("done", "end_event")],
         [_flow("s1", "done"), _flow("s2", "done")],
     )
-    assert _found(_content(two_starts)) == [("multiple_starts", None)]
+    assert _found(two_starts) == [("multiple_starts", None)]
+    (problem,) = check(two_starts, content_rule="optional")
+    assert problem.message == "The workflow has 2 start events; a process has exactly one."
 
 
 def test_every_step_but_an_end_leads_on_and_is_reached_from_the_start():
-    diagram = _diagram(
-        [
-            _step("start", "start_event"), _step("gate", "parallel_gateway"), _step("island", "intermediate_event"),
-            _step("done", "end_event"), _step("note", "annotation"), _step("data", "data_object"),
-        ],
-        [_flow("start", "gate"), _flow("island", "done")],
-    )
-    assert _found(_content(diagram)) == [("no_outgoing", "gate"), ("unreachable", "island"), ("unreachable", "done")]
+    steps = [
+        _step("start", "start_event"), _step("gate", "parallel_gateway"), _step("done", "end_event"),
+        _step("note", "annotation"), _step("data", "data_object"),
+    ]
+    found = _found(_content(steps, [_flow("start", "done")]))
+    assert found == [("no_outgoing", "gate"), ("unreachable", "gate")]
 
 
 def test_the_handler_of_the_default_failure_mode_counts_as_reached():
-    diagram = _diagram(
-        [_step("start", "start_event"), _step("work"), _step("done", "end_event"), _step("recover"), _step("end2", "end_event")],
-        [_flow("start", "work"), _flow("work", "done"), _flow("recover", "end2")],
-    )
-    assert _found(_content(diagram, default="Recover.")) == [("unreachable", "recover"), ("unreachable", "end2")]
-    assert _found(_content(diagram, default="Recover.", handler="recover")) == []
+    steps = [
+        _step("start", "start_event"), _step("work"), _step("done", "end_event"), _step("recover"),
+        _step("end2", "end_event"),
+    ]
+    assert _found(_content(steps, default="Recover.")) == [("unreachable", "recover"), ("unreachable", "end2")]
+    assert _found(_content(steps, default="Recover.", handler="recover")) == []
 
 
 def test_unlabelled_branches_are_a_warning_only():
     for gateway, warned in (("exclusive_gateway", True), ("inclusive_gateway", True), ("parallel_gateway", False)):
-        diagram = _diagram(
+        content = _content(
             [_step("start", "start_event"), _step("which", gateway), _step("yes", "end_event"), _step("no", "end_event")],
             [_flow("start", "which"), _flow("which", "yes", label="Yes"), _flow("which", "no")],
         )
-        assert _found(_content(diagram)) == []
-        assert _found(_content(diagram), severity="warning") == ([("unlabelled_branch", "which")] if warned else [])
+        assert _found(content) == []
+        assert _found(content, severity="warning") == ([("unlabelled_branch", "which")] if warned else [])
 
 
-def test_a_written_outline_with_no_sequence_connection_is_read_in_order():
-    outline = _diagram([_step("first"), _step("second")])
-    assert _found(_content(outline)) == [("no_failure_path", "first"), ("no_failure_path", "second")]
-    assert _found(_content(outline, default="Stop.")) == []
-    drawn = _diagram([_step("first"), _step("second")], kind="bpmn")
-    assert ("missing_start", None) in _found(_content(drawn, default="Stop."))
+def test_steps_with_no_connection_are_read_in_order():
+    content = _content([_step("first"), _step("second")])
+    assert _found(content) == [("no_failure_path", "first"), ("no_failure_path", "second")]
+    assert _found(_content([_step("first"), _step("second")], default="Stop.")) == []
+
+
+def test_an_explicit_connection_replaces_the_one_the_outline_implies():
+    steps = [_step("a", "start_event"), _step("b"), _step("c"), _step("d", "end_event")]
+    jump = _content(steps, [_flow("a", "c")], default="Stop.")
+    assert _found(jump) == [("no_outgoing", "b"), ("unreachable", "b")]
+    joined = _content(steps, [_flow("a", "c"), _flow("b", "c")], default="Stop.")
+    assert _found(joined) == [("unreachable", "b")]
 
 
 def test_each_pool_with_steps_is_a_process_of_its_own():
-    lanes = [{"id": "p1", "kind": "pool", "name": "Shop"}, {"id": "p2", "kind": "pool", "name": "Supplier"},
-             {"id": "p3", "kind": "pool", "name": "Outside"}]
-    diagram = _diagram(
-        [
-            _step("a", "start_event", "p1"), _step("b", "end_event", "p1"),
-            _step("c", "intermediate_event", "p2"), _step("d", "end_event", "p2"),
-        ],
-        [_flow("a", "b"), _flow("c", "d"), _flow("a", "c", "message")], kind="bpmn", lanes=lanes,
-    )
-    problems = check(_content(diagram), content_rule="optional")
-    assert [(p.code, p.message) for p in problems] == [
-        ("missing_start", 'Pool "Supplier" of diagram "Main" has no start event.'),
-    ]
-
-
-def test_a_blueprint_asks_only_that_each_step_has_a_lane_and_a_stage():
-    diagram = _diagram(
-        [
-            _step("a", "blueprint_step"), _step("b", "blueprint_step", "lane"),
-            _step("c", "blueprint_step", "lane", stage="stage"),
-        ],
-        kind="service_blueprint", lanes=[{"id": "lane", "kind": "lane", "name": "Front"}],
-    )
-    assert _found(_content(diagram)) == [("no_lane", "a"), ("no_stage", "a"), ("no_stage", "b")]
-
-
-def test_missing_and_empty_diagrams_follow_the_rule():
-    empty = _content(_diagram([]))
-    for rule, no_diagram, empty_diagram in (
-        ("optional", "warning", "warning"), ("no_empty_diagrams", "warning", "error"),
-        ("diagram_required", "error", "error"),
-    ):
-        assert [(p.code, p.severity) for p in check(_content(), content_rule=rule)] == [("no_diagram", no_diagram)]
-        assert [(p.code, p.severity) for p in check(empty, content_rule=rule)] == [("empty_diagram", empty_diagram)]
-
-
-def test_paths_the_rows_do_not_hold_are_read_from_the_drawing():
-    document = BpmnDocument.from_text(
-        '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" id="d" targetNamespace="x"><process id="p">'
-        '<startEvent id="s"/><task id="work"/><endEvent id="done"/><task id="late"/><endEvent id="lateDone"/>'
-        '<boundaryEvent id="timer" attachedToRef="work"><timerEventDefinition id="t"/></boundaryEvent>'
-        '<sequenceFlow id="f1" sourceRef="s" targetRef="work"/><sequenceFlow id="f2" sourceRef="work" targetRef="done"/>'
-        '<sequenceFlow id="f3" sourceRef="timer" targetRef="late"/><sequenceFlow id="f4" sourceRef="late" targetRef="lateDone"/>'
-        "</process></definitions>"
-    )
+    lanes = [{"id": "p1", "kind": "pool", "name": "Shop"}, {"id": "p2", "kind": "pool", "name": "Supplier"}]
     steps = [
-        _step(n.id, n.step_type, element=n.id) for n in document.nodes()
+        _step("a", "start_event", "p1"), _step("b", "end_event", "p1"),
+        _step("c", "start_event", "p2"), _step("d", "start_event", "p2"), _step("e", "end_event", "p2"),
     ]
-    flows = [_flow(link.source, link.target, link.kind) for link in document.links() if link.source != "timer"]
-    diagram = _diagram(steps, flows, kind="bpmn", xml=document.to_text())
-    assert _found(_content(diagram, default="Stop.")) == []
+    problems = check(_content(steps, [_flow("c", "e"), _flow("d", "e")], lanes), content_rule="optional")
+    assert [(p.code, p.message) for p in problems] == [
+        ("multiple_starts", 'Pool "Supplier" has 2 start events; a process has exactly one.'),
+    ]
+
+
+def test_the_children_of_a_step_are_a_process_of_their_own():
+    steps = [
+        _step("start", "start_event"), _step("outer"), _step("done", "end_event"),
+        _step("c1", "start_event", parent="outer"), _step("c2", "start_event", parent="outer"),
+    ]
+    (problem, *_) = check(_content(steps, default="Stop."), content_rule="optional")
+    assert (problem.code, problem.message) == ("multiple_starts", 'Step "outer" has 2 start events; a process has exactly one.')
+
+
+def test_a_workflow_with_no_steps_follows_the_content_rule():
+    for rule, severity in (("optional", "warning"), ("steps_required", "error")):
+        assert [(p.code, p.severity) for p in check(_content([]), content_rule=rule)] == [("no_steps", severity)]
+    only_notes = _content([_step("note", "annotation")])
+    assert [p.code for p in check(only_notes, content_rule="optional")] == ["no_steps"]
+
+
+def test_a_call_that_cannot_be_followed_is_an_error_on_its_step():
+    steps = [_step("start", "start_event"), _step("work", call="00000000-0000-0000-0000-000000000001"), _step("done", "end_event")]
+    problems = check(_content(steps, default="Stop."), content_rule="optional", call_states={"work": "cycle"})
+    assert [(p.code, p.step_id, p.severity) for p in problems] == [("call_cycle", "work", "error")]
+    assert problems[0].message == '"work" calls a workflow that leads back to this one.'
 
 
 def test_a_message_names_a_step_and_never_repeats_its_description():
     step = {**_step("work"), "name": "Pay", "description": "Account 12-34-56"}
-    (problem,) = check(_content(_diagram([step])), content_rule="optional")
+    (problem,) = check(_content([step]), content_rule="optional")
     assert problem.message == '"Pay" has no failure path, and the workflow has no default failure mode.'
-    assert (problem.step_id, problem.step_code, problem.diagram_id) == ("work", "WORK", "d")
+    assert (problem.step_id, problem.step_code) == ("work", "WORK")
 
 
 # --- The endpoint and the gate -----------------------------------------------
@@ -222,18 +217,16 @@ def _update(client, token, base: str, workflow_id: str, **fields):
     )
 
 
-def _unfinished(client, token, base: str, title: str = "Unfinished") -> tuple[dict, dict, dict]:
-    """A draft whose one activity has no failure path: `(workflow, diagram, step)`."""
+def _unfinished(client, token, base: str, title: str = "Unfinished") -> tuple[dict, dict]:
+    """A draft whose one activity has no failure path: `(workflow, step)`."""
     workflow = create_workflow(client, token, base, title)
-    diagram = add_diagram(client, token, base, workflow["id"])
-    step = add_step(client, token, base, workflow["id"], diagram["id"], "Pay")
-    return workflow, diagram, step
+    return workflow, add_step(client, token, base, workflow["id"], "Pay")
 
 
 def test_drafts_are_never_blocked_and_activation_is_blocked_by_errors_only(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Check Co")
     base = project_base(project["id"])
-    workflow, diagram, step = _unfinished(client, token, base)
+    workflow, step = _unfinished(client, token, base)
 
     result = _check(client, token, base, workflow["id"])
     assert (result["error_count"], result["warning_count"]) == (1, 0)
@@ -273,11 +266,11 @@ def test_a_person_who_may_not_activate_is_told_that_and_not_the_problems(client,
     assert refused.status_code in (403, 404), refused.text
 
 
-def test_save_and_activate_follows_the_diagram_rule(client, admin_token):
+def test_save_and_activate_follows_the_content_rule(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Check Create Co")
     base = project_base(project["id"])
     headers = auth_headers(token)
-    saved = client.put(f"{base}/content-settings", json={"content_rule": "diagram_required"}, headers=headers)
+    saved = client.put(f"{base}/content-settings", json={"content_rule": "steps_required"}, headers=headers)
     assert saved.status_code == 200, saved.text
     refused = client.post(f"{base}/workflows", json={"title": "Held", "activate": True}, headers=headers)
     assert refused.status_code == 409 and refused.json()["detail"]["code"] == "workflow_invalid", refused.text
@@ -287,7 +280,7 @@ def test_save_and_activate_follows_the_diagram_rule(client, admin_token):
 def test_the_check_reads_the_version_that_is_shown(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Check View Co")
     base = project_base(project["id"])
-    workflow, diagram, first, _ = built_workflow(client, token, base)
+    workflow, first, _ = built_workflow(client, token, base)
     assert _move(client, token, base, workflow["id"], "active").status_code == 200
     assert _update(client, token, base, workflow["id"], default_failure_description="").status_code == 200
     assert _check(client, token, base, workflow["id"], view="draft")["error_count"] == 1
@@ -299,7 +292,7 @@ def test_an_active_workflow_a_stricter_rule_refuses_stays_active_and_is_reported
     base = project_base(project["id"])
     headers = auth_headers(token)
     made = create_workflow(client, token, base, "Words only", activate=True)
-    client.put(f"{base}/content-settings", json={"content_rule": "diagram_required"}, headers=headers)
+    client.put(f"{base}/content-settings", json={"content_rule": "steps_required"}, headers=headers)
     assert detail(client, token, base, made["id"])["status"] == "active"
     assert _check(client, token, base, made["id"])["error_count"] == 1
 
@@ -311,9 +304,9 @@ def test_the_handler_is_a_step_of_the_workflow_and_goes_with_it(client, admin_to
     org, project, token = setup(client, admin_token, "WF Handler Co")
     base = project_base(project["id"])
     headers = auth_headers(token)
-    workflow, diagram, step = _unfinished(client, token, base)
-    other, _, foreign = _unfinished(client, token, base, "Other")
-    start = add_step(client, token, base, workflow["id"], diagram["id"], "Begin", step_type="start_event")
+    workflow, step = _unfinished(client, token, base)
+    other, foreign = _unfinished(client, token, base, "Other")
+    start = add_step(client, token, base, workflow["id"], "Begin", step_type="start_event")
 
     assert _update(client, token, base, workflow["id"], default_failure_step_id=step["id"]).status_code == 400
     text = {"default_failure_description": "Stop."}
@@ -329,31 +322,17 @@ def test_the_handler_is_a_step_of_the_workflow_and_goes_with_it(client, admin_to
     assert (shown["default_failure_step_id"], shown["default_failure_description"]) == (None, "Stop.")
 
 
-def test_deleting_the_diagram_of_the_handler_clears_it_and_advances_the_version(client, admin_token):
-    org, project, token = setup(client, admin_token, "WF Handler Diagram Co")
-    base = project_base(project["id"])
-    workflow, diagram, step = _unfinished(client, token, base)
-    chosen = _update(
-        client, token, base, workflow["id"], default_failure_description="Stop.", default_failure_step_id=step["id"],
-    )
-    assert chosen.status_code == 200, chosen.text
-    before = detail(client, token, base, workflow["id"])["row_version"]
 
-    gone = client.delete(f"{base}/workflows/{workflow['id']}/diagrams/{diagram['id']}", headers=auth_headers(token))
-    assert gone.status_code == 204, gone.text
-    shown = detail(client, token, base, workflow["id"])
-    assert shown["default_failure_step_id"] is None
-    assert shown["row_version"] > before
 
 
 def test_a_failure_path_starts_at_an_activity_and_leads_elsewhere(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Failure Rules Co")
     base = project_base(project["id"])
     headers = auth_headers(token)
-    workflow, diagram, step = _unfinished(client, token, base)
-    start = add_step(client, token, base, workflow["id"], diagram["id"], "Begin", step_type="start_event")
-    end = add_step(client, token, base, workflow["id"], diagram["id"], "Done", step_type="end_event")
-    url = f"{base}/workflows/{workflow['id']}/diagrams/{diagram['id']}/flows"
+    workflow, step = _unfinished(client, token, base)
+    start = add_step(client, token, base, workflow["id"], "Begin", step_type="start_event")
+    end = add_step(client, token, base, workflow["id"], "Done", step_type="end_event")
+    url = f"{base}/workflows/{workflow['id']}/flows"
 
     def add(source: dict, target: dict):
         return client.post(
@@ -368,41 +347,13 @@ def test_a_failure_path_starts_at_an_activity_and_leads_elsewhere(client, admin_
     assert changed.status_code == 400, changed.text
 
 
-def test_a_failure_path_on_a_drawing_is_an_error_boundary_event(client, admin_token):
-    org, project, token = setup(client, admin_token, "WF Boundary Co")
-    base = project_base(project["id"])
-    headers = auth_headers(token)
-    workflow = create_workflow(client, token, base)
-    diagram = add_diagram(client, token, base, workflow["id"], "Process", kind="bpmn")
-    work = add_step(client, token, base, workflow["id"], diagram["id"], "Pay")
-    end = add_step(client, token, base, workflow["id"], diagram["id"], "Refused", step_type="end_event")
-    url = f"{base}/workflows/{workflow['id']}/diagrams/{diagram['id']}"
-
-    made = client.post(
-        f"{url}/flows", json={"source_step_id": work["id"], "target_step_id": end["id"], "flow_kind": "failure"},
-        headers=headers,
-    )
-    assert made.status_code == 201, made.text
-    shown = client.get(f"{url}/bpmn", headers=headers).json()
-    document = BpmnDocument.from_text(shown["xml"])
-    assert [(link.kind, link.id) for link in document.links()] == [("failure", made.json()["diagram_element_id"])]
-    assert "errorEventDefinition" in shown["xml"] and len(document.error_boundaries()) == 1
-
-    # Saving the drawing back keeps the failure path as one row.
-    saved = client.put(
-        f"{url}/bpmn", json={"row_version": shown["diagram"]["row_version"], "xml": shown["xml"]}, headers=headers,
-    )
-    assert saved.status_code == 200, saved.text
-    assert [f["flow_kind"] for f in saved.json()["diagram"]["flows"]] == ["failure"]
-
-    assert client.delete(f"{url}/flows/{made.json()['id']}", headers=headers).status_code == 204
-    assert "boundaryEvent" not in client.get(f"{url}/bpmn", headers=headers).json()["xml"]
 
 
-# --- The diagram rule --------------------------------------------------------
+
+# --- The content rule --------------------------------------------------------
 
 
-def test_the_diagram_rule_is_inherited_locked_audited_and_restricted(client, admin_token):
+def test_the_content_rule_is_inherited_locked_audited_and_restricted(client, admin_token):
     org, parent, token = setup(client, admin_token, "WF Rule Co")
     headers = auth_headers(token)
     child = client.post(
@@ -420,13 +371,13 @@ def test_the_diagram_rule_is_inherited_locked_audited_and_restricted(client, adm
         return body["content_rule"], body["source"]
 
     assert seen() == ("optional", "default")
-    assert put(shared, content_rule="no_empty_diagrams").status_code == 200
-    assert seen() == ("no_empty_diagrams", "organization")
-    assert put(parent_base, content_rule="diagram_required").status_code == 200
-    assert seen() == ("diagram_required", "parent_project")
+    assert put(shared, content_rule="steps_required").status_code == 200
+    assert seen() == ("steps_required", "organization")
+    assert put(parent_base, content_rule="steps_required").status_code == 200
+    assert seen() == ("steps_required", "parent_project")
     assert put(shared, content_rule="optional", locked=True).status_code == 200
     assert seen() == ("optional", "organization")
-    assert put(child_base, content_rule="diagram_required").status_code == 409
+    assert put(child_base, content_rule="steps_required").status_code == 409
     assert put(shared, content_rule="anything").status_code == 422
 
     _, member = add_member(client, token, org["id"], parent["id"], "wf.rule@example.com")
@@ -468,21 +419,21 @@ def _import(client, token, org_id: str, content: bytes, name: str) -> tuple[str,
     return body.get("project", body)["id"], body.get("warnings", [])
 
 
-def test_a_bundle_carries_the_default_failure_mode_its_handler_and_the_diagram_rule(client, admin_token):
+def test_a_bundle_carries_the_default_failure_mode_its_handler_and_the_content_rule(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Failure Bundle Co")
     base = project_base(project["id"])
     headers = auth_headers(token)
-    workflow, _, first, second = built_workflow(client, token, base)
+    workflow, first, second = built_workflow(client, token, base)
     assert _update(client, token, base, workflow["id"], default_failure_step_id=second["id"]).status_code == 200
-    client.put(f"{base}/content-settings", json={"content_rule": "diagram_required"}, headers=headers)
+    client.put(f"{base}/content-settings", json={"content_rule": "steps_required"}, headers=headers)
     assert _move(client, token, base, workflow["id"], "active").status_code == 200
 
     copy_id, _ = _import(client, token, org["id"], _export(client, token, project["id"]), "WF Failure Copy")
     copy_base = project_base(copy_id)
-    assert client.get(f"{copy_base}/content-settings", headers=headers).json()["own_content_rule"] == "diagram_required"
+    assert client.get(f"{copy_base}/content-settings", headers=headers).json()["own_content_rule"] == "steps_required"
     (imported,) = client.get(f"{copy_base}/workflows", headers=headers).json()
     shown = detail(client, token, copy_base, imported["id"])
-    steps = {s["name"]: s["id"] for s in shown["diagrams"][0]["steps"]}
+    steps = {s["name"]: s["id"] for s in shown["content"]["steps"]}
     assert shown["status"] == "draft"
     assert shown["default_failure_description"] == "Tell the requester."
     assert shown["default_failure_step_id"] == steps[second["name"]]
@@ -512,14 +463,14 @@ def test_every_imported_workflow_arrives_as_a_draft(client, admin_token, status)
 def test_a_bundle_cannot_bring_a_failure_path_or_handler_that_is_not_allowed(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Import Hostile Co")
     base = project_base(project["id"])
-    workflow, diagram, first, second = built_workflow(client, token, base)
-    add_step(client, token, base, workflow["id"], diagram["id"], "Begin", step_type="start_event")
+    workflow, first, second = built_workflow(client, token, base)
+    add_step(client, token, base, workflow["id"], "Begin", step_type="start_event")
 
     def damage(data: dict) -> None:
         entry = data["workflows"][0]
-        steps = {s["name"]: s["ref"] for s in entry["diagrams"][0]["steps"]}
+        steps = {s["name"]: s["ref"] for s in entry["steps"]}
         entry["default_failure_step"] = steps["Begin"]
-        entry["diagrams"][0]["flows"].append(
+        entry["flows"].append(
             {"source": steps["Begin"], "target": steps[first["name"]], "flow_kind": "failure"}
         )
 
@@ -529,8 +480,9 @@ def test_a_bundle_cannot_bring_a_failure_path_or_handler_that_is_not_allowed(cli
     (imported,) = client.get(f"{copy_base}/workflows", headers=auth_headers(token)).json()
     shown = detail(client, token, copy_base, imported["id"])
     assert shown["default_failure_step_id"] is None
-    assert len(shown["diagrams"][0]["flows"]) == 1
-    assert len([w for w in warnings if "fail" in w]) == 2, warnings
+    assert len(shown["content"]["flows"]) == 1
+    assert len([w for w in warnings if "handles failures" in w]) == 1, warnings
+    assert len([w for w in warnings if "connections were left out" in w]) == 1, warnings
 
 
 # --- Lists -------------------------------------------------------------------
@@ -540,7 +492,7 @@ def test_the_default_failure_mode_and_its_handler_export_and_import(client, admi
     org, project, token = setup(client, admin_token, "WF Failure Table Co")
     base = project_base(project["id"])
     headers = auth_headers(token)
-    workflow, _, _, second = built_workflow(client, token, base)
+    workflow, _, second = built_workflow(client, token, base)
     assert _update(client, token, base, workflow["id"], default_failure_step_id=second["id"]).status_code == 200
     records = f"/api/v1/projects/{project['id']}/records/workflow"
     exported = client.get(f"{records}/export?format=csv", headers=headers)

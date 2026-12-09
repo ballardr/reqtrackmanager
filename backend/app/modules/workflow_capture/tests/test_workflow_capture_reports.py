@@ -2,14 +2,12 @@
 Module: modules.workflow_capture.tests.test_workflow_capture_reports
 
 The module's five reports: what each lists, the wording of what it states (only what was recorded), the pain-point matrix
-of a current workflow against its proposals, the drawings it carries, and what it leaves out. Each test has its own
-organisation.
+of a current workflow against its proposals, and what it leaves out. Each test has its own organisation.
 """
 
 from __future__ import annotations
 
 from app.modules.workflow_capture.tests._helpers import (
-    add_diagram,
     add_step,
     built_workflow,
     create_workflow,
@@ -56,7 +54,7 @@ def _fixture(client, admin_token, name: str):
     org, project, token = setup(client, admin_token, name)
     enable_pain_points(client, token, org["id"])
     base = project_base(project["id"])
-    current, _, first, second = built_workflow(client, token, base, "Order goods")
+    current, first, second = built_workflow(client, token, base, "Order goods")
     slow = pain_point(client, token, project["id"], "Slow approvals")
     lost = pain_point(client, token, project["id"], "Lost orders")
     occurs_at(client, token, org, project, slow, first)
@@ -100,7 +98,7 @@ def test_current_vs_proposed_states_only_what_was_recorded(client, admin_token):
     assert by_title["Lost orders"][2] == "Whole workflow"
     assert {row[3] for row in matrix["rows"]} == {"No addressing link recorded"}
 
-    step = detail(client, token, base, proposal["id"])["diagrams"][0]["steps"][0]
+    step = detail(client, token, base, proposal["id"])["content"]["steps"][0]
     _address(client, token, base, proposal["id"], slow["id"], step["id"])
     _address(client, token, base, proposal["id"], lost["id"])
     matrix = _section(_report(client, token, base, "current-vs-proposed-workflow", workflow=current["unique_code"]), "pain_points")
@@ -118,12 +116,12 @@ def test_current_vs_proposed_lists_both_workflows_with_their_steps_and_failure_p
     assert [row[1] for row in workflows] == ["Current", "Proposed"]
     assert workflows[0][0].startswith(current["unique_code"])
     steps = _section(report, "steps")["rows"]
-    assert {row[2].split(" ", 1)[0] for row in steps} >= {first["unique_code"], second["unique_code"]}
+    assert {row[1].split(" ", 1)[0] for row in steps} >= {first["unique_code"], second["unique_code"]}
     assert len([row for row in steps if row[0].startswith(proposal["unique_code"])]) == 2
     failures = _section(report, "failure_paths")["rows"]
-    assert any(row[2].startswith(first["unique_code"]) and row[3].startswith(second["unique_code"]) for row in failures)
-    assert any(row[2] == "Any failure not handled otherwise" for row in failures)
-    assert report["data"] == {"proposals": 1, "pain_points": 2, "drawings": 0}
+    assert any(row[1].startswith(first["unique_code"]) and row[2].startswith(second["unique_code"]) for row in failures)
+    assert any(row[1] == "Any failure not handled otherwise" for row in failures)
+    assert report["data"] == {"proposals": 1, "pain_points": 2}
 
 
 def test_current_vs_proposed_narrows_the_proposals_and_asks_for_a_workflow(client, admin_token):
@@ -140,24 +138,8 @@ def test_current_vs_proposed_narrows_the_proposals_and_asks_for_a_workflow(clien
     assert all(not sec["rows"] for sec in missing["sections"]) and any("was found" in n for n in missing["notes"])
 
 
-def test_current_vs_proposed_draws_a_bpmn_diagram_and_a_blueprint_and_can_leave_the_pictures_out(client, admin_token):
-    _, _, token, base, current, _, _, _, _ = _fixture(client, admin_token, "Wf Report Drawings")
-    bpmn = add_diagram(client, token, base, current["id"], "Drawn", kind="bpmn")
-    add_step(client, token, base, current["id"], bpmn["id"], "Begin", step_type="start_event")
-    blueprint = add_diagram(client, token, base, current["id"], "Journey", kind="service_blueprint")
-    assert blueprint["kind"] == "service_blueprint"
-    report = _report(client, token, base, "current-vs-proposed-workflow", workflow=current["unique_code"])
-    pictures = [s for s in report["sections"] if s["key"].startswith("drawing_")]
-    assert len(pictures) == 2 and report["data"]["drawings"] == 2
-    assert all(current["unique_code"] in s["title"] for s in pictures)
-    off = _report(client, token, base, "current-vs-proposed-workflow", workflow=current["unique_code"], drawings="false")
-    assert off["data"]["drawings"] == 0
-
-
-def test_current_vs_proposed_renders_to_pdf_with_its_pictures(client, admin_token):
+def test_current_vs_proposed_renders_to_pdf(client, admin_token):
     _, _, token, base, current, _, _, _, _ = _fixture(client, admin_token, "Wf Report Pdf")
-    bpmn = add_diagram(client, token, base, current["id"], "Drawn", kind="bpmn")
-    add_step(client, token, base, current["id"], bpmn["id"], "Begin", step_type="start_event")
     resp = client.get(
         f"{base}/reports/current-vs-proposed-workflow", params={"format": "pdf", "workflow": current["unique_code"]},
         headers=auth_headers(token),
@@ -168,14 +150,10 @@ def test_current_vs_proposed_renders_to_pdf_with_its_pictures(client, admin_toke
 
 def test_a_lane_label_override_is_checked_and_applied(client, admin_token):
     _, _, token, base, current, _, _, _, _ = _fixture(client, admin_token, "Wf Report Lanes")
-    outline = current["id"]
-    diagram = detail(client, token, base, outline)["diagrams"][0]
-    resp = client.post(
-        f"{base}/workflows/{outline}/diagrams/{diagram['id']}/lanes", json={"name": "Clerk"}, headers=auth_headers(token),
-    )
+    resp = client.post(f"{base}/workflows/{current['id']}/lanes", json={"name": "Clerk"}, headers=auth_headers(token))
     assert resp.status_code == 201, resp.text
     report = _report(client, token, base, "current-vs-proposed-workflow", workflow=current["unique_code"], lane_labels="actor")
-    assert any(row[3] == "Clerk" for row in _section(report, "lanes")["rows"])
+    assert any(row[2] == "Clerk" for row in _section(report, "lanes")["rows"])
     _report(client, token, base, "current-vs-proposed-workflow", expect=400, workflow=current["unique_code"], lane_labels="nonsense")
 
 
@@ -183,8 +161,8 @@ def test_steps_with_no_requirement_names_the_requirement_and_lists_the_gap(clien
     _, _, token, base, _, (first, second), _, _, need = _fixture(client, admin_token, "Wf Report Requirements")
     report = _report(client, token, base, "steps-without-requirement", workflow="WFL-001")
     steps = {row[1].split(" ", 1)[0]: row for row in _section(report, "steps")["rows"]}
-    assert steps[second["unique_code"]][4] == "1" and steps[second["unique_code"]][5].endswith("-001")
-    assert steps[first["unique_code"]][4] == "0"
+    assert steps[second["unique_code"]][3] == "1" and steps[second["unique_code"]][4].endswith("-001")
+    assert steps[first["unique_code"]][3] == "0"
     gap = _section(report, "no_requirement")
     assert gap["gap"] is True
     assert [row[1].split(" ", 1)[0] for row in gap["rows"]] == [first["unique_code"]]
@@ -194,8 +172,7 @@ def test_steps_with_no_requirement_names_the_requirement_and_lists_the_gap(clien
 
 def test_steps_with_no_requirement_skips_events_and_other_workflows_when_asked(client, admin_token):
     _, _, token, base, current, _, _, _, _ = _fixture(client, admin_token, "Wf Report Events")
-    diagram = detail(client, token, base, current["id"])["diagrams"][0]
-    add_step(client, token, base, current["id"], diagram["id"], "Begin", step_type="start_event")
+    add_step(client, token, base, current["id"], "Begin", step_type="start_event")
     other = create_workflow(client, token, base, "Other work")
     only = _report(client, token, base, "steps-without-requirement", workflow=other["unique_code"])
     assert only["data"] == {"steps": 0, "without_requirement": 0}
@@ -210,16 +187,15 @@ def test_pain_points_by_step_lists_each_link_with_where_it_is(client, admin_toke
     rows = _section(report, "pain_points")["rows"]
     assert len(rows) == 2
     by_title = {row[1]: row for row in rows}
-    assert by_title["Lost orders"][3] == "Whole workflow" and by_title["Lost orders"][4] == ""
-    assert by_title["Slow approvals"][3].startswith(first["unique_code"]) and by_title["Slow approvals"][4] == "Outline"
+    assert by_title["Lost orders"][3] == "Whole workflow"
+    assert by_title["Slow approvals"][3].startswith(first["unique_code"])
     assert report["data"] == {"links": 2, "pain_points": 2, "steps": 1}
     assert rows[0][0] < rows[1][0]
 
 
 def test_unlinked_steps_counts_a_step_with_any_link_as_linked(client, admin_token):
     _, _, token, base, current, (first, second), _, _, _ = _fixture(client, admin_token, "Wf Report Unlinked")
-    diagram = detail(client, token, base, current["id"])["diagrams"][0]
-    third = add_step(client, token, base, current["id"], diagram["id"], "Archive the order")
+    third = add_step(client, token, base, current["id"], "Archive the order")
     report = _report(client, token, base, "workflows-with-unlinked-steps", workflow=current["unique_code"])
     gap = _section(report, "unlinked_steps")
     assert [row[1].split(" ", 1)[0] for row in gap["rows"]] == [third["unique_code"]]
@@ -243,8 +219,7 @@ def test_a_workflow_with_no_default_and_no_failure_path_is_counted_apart(client,
     _, project, token, _, _, _, _, _, _ = _fixture(client, admin_token, "Wf Report Neither")
     base = project_base(project["id"])
     bare = create_workflow(client, token, base, "Bare")
-    diagram = add_diagram(client, token, base, bare["id"])
-    add_step(client, token, base, bare["id"], diagram["id"], "Do it")
+    add_step(client, token, base, bare["id"], "Do it")
     report = _report(client, token, base, "workflows-relying-on-default-failure", workflow=bare["unique_code"])
     assert report["data"] == {"workflows": 1, "relying": 0, "neither": 1}
     assert {m["label"]: m for m in report["metrics"]}["Activities with no failure handling"]["gap"] is True

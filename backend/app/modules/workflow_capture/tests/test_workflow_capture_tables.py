@@ -12,7 +12,6 @@ import csv
 import io
 
 from app.modules.workflow_capture.tests._helpers import (
-    add_diagram,
     add_member,
     add_step,
     built_workflow,
@@ -76,38 +75,46 @@ def test_workflows_export_and_a_file_creates_and_updates_but_never_changes_statu
     assert created["derived_from"]["id"] == current["id"] and created["status"] == "draft"
 
 
-def test_steps_are_created_in_the_named_diagram_and_cannot_be_moved(client, admin_token):
+def test_steps_are_created_in_the_named_workflow_and_cannot_change_workflow(client, admin_token):
     _, project, token = setup(client, admin_token, "WF Step Table Co")
     base = project_base(project["id"])
-    workflow, diagram, first, second = built_workflow(client, token, base)
-    bare = create_workflow(client, token, base, "No diagram yet")
+    workflow, first, second = built_workflow(client, token, base)
+    bare = create_workflow(client, token, base, "No steps yet")
     tier = _tier("projects", project["id"], "workflow_step")
     rows = _rows(client, token, tier)
-    assert [(r["code"], r["workflow"], r["diagram"], r["position"]) for r in rows] == [
-        ("STP-001", "WFL-001", "Outline", "1"), ("STP-002", "WFL-001", "Outline", "2"),
+    assert [(r["code"], r["workflow"], r["parent"], r["position"]) for r in rows] == [
+        ("STP-001", "WFL-001", "", "1"), ("STP-002", "WFL-001", "", "2"),
     ]
     template = rows[0]
     resp = _import(client, token, tier, [
         {**template, "name": "Raise the purchase order"},
         {**template, "code": "", "name": "Receive goods", "position": "", "step_type": "Manual task"},
-        {**template, "code": "", "name": "Start here", "workflow": bare["unique_code"], "diagram": "", "position": ""},
+        {**template, "code": "", "name": "Start here", "workflow": bare["unique_code"], "position": ""},
     ])
     assert resp.status_code == 200, resp.text
-    outline = detail(client, token, base, workflow["id"])["diagrams"][0]
+    outline = detail(client, token, base, workflow["id"])["content"]
     assert [s["name"] for s in outline["steps"]] == ["Raise the purchase order", "Approve the order", "Receive goods"]
     assert outline["steps"][2]["step_type"] == "manual_task"
-    made = detail(client, token, base, bare["id"])["diagrams"]
-    assert [(d["name"], d["kind"], [s["name"] for s in d["steps"]]) for d in made] == [("Outline", "written", ["Start here"])]
+    made = detail(client, token, base, bare["id"])["content"]
+    assert [s["name"] for s in made["steps"]] == ["Start here"]
+
+    # A parent step named by its code nests the step.
+    nested = _import(client, token, tier, [
+        {**template, "code": "", "name": "Sub step", "position": "", "parent": first["unique_code"]},
+    ])
+    assert nested.status_code == 200, nested.text
+    shown = {s["name"]: s for s in detail(client, token, base, workflow["id"])["content"]["steps"]}
+    assert shown["Sub step"]["parent_step_id"] == first["id"]
 
     moved = _import(client, token, tier, [{**rows[0], "workflow": bare["unique_code"]}])
     assert "cannot be moved" in moved.text
-    assert detail(client, token, base, workflow["id"])["step_count"] == 3
+    assert detail(client, token, base, workflow["id"])["step_count"] == 4
 
 
 def test_the_organisations_own_workflows_and_steps_export_and_import(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Org Table Co")
     shared = org_base(org["id"])
-    workflow, _, first, _ = built_workflow(client, token, shared, "Company onboarding")
+    workflow, first, _ = built_workflow(client, token, shared, "Company onboarding")
     for record_type, column, code in (("workflow", "title", workflow), ("workflow_step", "name", first)):
         tier = _tier("orgs", org["id"], record_type)
         rows = _rows(client, token, tier)
@@ -142,27 +149,20 @@ def test_a_source_that_does_not_exist_and_one_that_may_not_be_used_give_the_same
     assert messages[0] == messages[1]
 
 
-def test_a_step_file_carries_calls_and_never_names_another_projects_diagram(client, admin_token):
+def test_a_step_file_carries_calls_and_never_names_another_projects_workflow(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Call Table Co")
     base = project_base(project["id"])
     headers = auth_headers(token)
     relative = create_project(client, token, org["id"], "WF Call Table Child", parent_project_id=project["id"])
-    _, in_child, _, _ = built_workflow(client, token, project_base(relative["id"]), "In the child")
-    callee, called, _, _ = built_workflow(client, token, base, "Local check")
+    in_child, _, _ = built_workflow(client, token, project_base(relative["id"]), "In the child")
+    callee, _, _ = built_workflow(client, token, base, "Local check")
     caller = create_workflow(client, token, base, "Caller")
-    diagram = add_diagram(client, token, base, caller["id"], "Main")
-    local = add_step(
-        client, token, base, caller["id"], diagram["id"], "Local", step_type="call_activity",
-        called_diagram_id=called["id"],
-    )
-    far = add_step(
-        client, token, base, caller["id"], diagram["id"], "Far", step_type="call_activity",
-        called_diagram_id=in_child["id"],
-    )
+    local = add_step(client, token, base, caller["id"], "Local", called_workflow_id=callee["id"])
+    far = add_step(client, token, base, caller["id"], "Far", called_workflow_id=in_child["id"])
     tier = _tier("projects", project["id"], "workflow_step")
     rows = {r["code"]: r for r in _rows(client, token, tier)}
-    assert rows[local["unique_code"]]["calls"] == f"{callee['unique_code']} / {called['name']}"
-    assert rows[far["unique_code"]]["calls"] == "A diagram in another project"
+    assert rows[local["unique_code"]]["calls"] == callee["unique_code"]
+    assert rows[far["unique_code"]]["calls"] == "A workflow in another project"
 
     edited = [
         {**rows[local["unique_code"]], "calls": ""},
@@ -174,9 +174,9 @@ def test_a_step_file_carries_calls_and_never_names_another_projects_diagram(clie
     steps = {s["name"]: s for s in client.get(f"{base}/steps", headers=headers).json()}
     full = {name: client.get(f"{base}/steps/{s['id']}", headers=headers).json() for name, s in steps.items()}
     assert full["Local"]["call"] is None
-    assert full["Still far"]["call"]["diagram_id"] == in_child["id"]
-    assert full["Added"]["call"]["diagram_id"] == called["id"]
+    assert full["Still far"]["call"]["workflow_id"] == in_child["id"]
+    assert full["Added"]["call"]["workflow_id"] == callee["id"]
 
-    refused = _import(client, token, tier, [{**rows[local["unique_code"]], "calls": "WFL-999 / Nowhere"}])
+    refused = _import(client, token, tier, [{**rows[local["unique_code"]], "calls": "WFL-999"}])
     assert refused.status_code == 200, refused.text
     assert "cannot be called" in refused.text

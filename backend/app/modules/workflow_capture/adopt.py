@@ -16,7 +16,7 @@ Design decisions:
 - A current workflow does not call a proposed one (`calls`), so a proposal that calls an unadopted proposal is not adopted
   until those calls go.
 - Archiving the previous current workflow is the person's choice and is unchecked by default. It runs through the ordinary
-  archive move, with its own permission, audit event and refusal while its diagrams are called. It is offered only for a
+  archive move, with its own permission, audit event and refusal while it is called. It is offered only for a
   current workflow of the same project or organisation, because each owner's workflows are changed through that owner.
 - Other proposals derived from the previous workflow are left alone.
 - One audit event on the proposal, with ids only.
@@ -34,12 +34,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.user import User
-from app.modules.workflow_capture import approval, calls, derive, records, transitions, versions
+from app.modules.workflow_capture import approval, calls, derive, records, shapes, transitions, versions
 from app.modules.workflow_capture._shared import RecordOwner, may_author, require_author
 from app.modules.workflow_capture.constants import COMMENT_MAX, WORKFLOW_ARTEFACT_TYPE, WORKFLOW_MANAGE_PERMISSION
 from app.modules.workflow_capture.enums import Perspective, VersionEvent, WorkflowStatus
 from app.modules.workflow_capture.errors import RuleError, VersionConflict
-from app.modules.workflow_capture.models import Workflow, WorkflowDiagram
+from app.modules.workflow_capture.models import Workflow
 from app.modules.workflow_capture.schemas import AdoptPreviewOut, AdoptRequest
 from app.services.approval_separation import enforce_record_approval
 from app.services.audit import log_event
@@ -75,15 +75,12 @@ def preview(db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID
         RuleError: 404 if the proposal is absent.
     """
     workflow = records.get_workflow(db, owner, workflow_id)
-    refs = records.workflow_refs(db, actor, [workflow.derived_from_workflow_id] if workflow.derived_from_workflow_id else [])
+    refs = shapes.workflow_refs(db, actor, [workflow.derived_from_workflow_id] if workflow.derived_from_workflow_id else [])
     shown = refs.get(workflow.derived_from_workflow_id) if workflow.derived_from_workflow_id else None
     previous = _previous(db, owner, workflow)
     blocked = None
     if previous is not None:
-        diagram_ids = list(db.scalars(
-            select(WorkflowDiagram.id).where(WorkflowDiagram.workflow_id == previous.id).order_by(WorkflowDiagram.id)
-        ))
-        callers = [c for c in calls.used_by(db, diagram_ids) if c.workflow.id != previous.id]
+        callers = [c for c in calls.used_by(db, [previous.id]) if c.workflow.id != previous.id]
         if callers:
             blocked = calls.caller_outs(db, actor, owner, callers)
     callees = calls.proposed_callees(db, [versions.content_of(db, workflow)])
@@ -91,7 +88,7 @@ def preview(db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID
         row_version=workflow.row_version, previous=None if shown is None or shown.locked else shown,
         previous_status=previous.status if previous is not None else None,
         can_archive_previous=previous is not None, archive_blocked_by=blocked,
-        proposed_calls=list(records.workflow_refs(db, actor, [w.id for w in callees]).values()),
+        proposed_calls=list(shapes.workflow_refs(db, actor, [w.id for w in callees]).values()),
     )
 
 
@@ -114,7 +111,7 @@ def adopt(
     Raises:
         RuleError: 404 if absent; 409 for a stale `row_version`, a workflow that is not an active proposal, a proposal that
             calls proposed workflows, or an archive of a workflow that cannot be archived; 400 for an overlong comment.
-        DiagramCalled: The previous workflow's diagrams are called, so it cannot be archived.
+        WorkflowCalled: The previous workflow is called, so it cannot be archived.
         HTTPException: 403 without the right to adopt, or where approval separation refuses.
     """
     comment = request.comment.strip()
