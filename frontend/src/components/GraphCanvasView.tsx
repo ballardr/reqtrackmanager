@@ -14,6 +14,9 @@
  * - Keyboard: nodes and connections take focus, Enter/Space selects, arrows move, Alt+arrow resizes, Delete or
  *   Backspace asks the consumer to delete (`deleteKeyScope="page"`: anywhere), each with a spoken name.
  *
+ * - Gestures: a trackpad pinch zooms (the Control-wheel event browsers send) and a mostly sideways two-finger swipe
+ *   pans (`graphWheel`); a vertical wheel keeps zooming.
+ *
  * Design: labels are text, never markup; a symbol is an `<img>` of a sanitised data URI (`utils/safeSvgImage`).
  * Lines are straight between attach points, so the canvas and the server's drawing agree. Selection is single and
  * may be controlled (`selected`). A dragged position is kept locally until the consumer's props change.
@@ -68,6 +71,7 @@ import { GraphNodeBadges } from "./GraphNodeBadges";
 import { DEFAULT_BOX_HEIGHT, DEFAULT_BOX_WIDTH, assignLineAnchors, canvasLines, type LineAnchor } from "./graphLineAnchors";
 import { selfLoop, selfLoopPath, type LoopPoint } from "./graphSelfLoop";
 import { invertKeyHeld, snapApplies, snapCoordinate, snapResize } from "./graphSnap";
+import { sidewaysPan } from "./graphWheel";
 import { useMeasuredSizes } from "./useMeasuredSizes";
 
 /** A node with no badges (one shared array, so an unchanged node keeps its data identity). */
@@ -775,6 +779,24 @@ export function GraphCanvasView({
   }, [nodes, boxes]);
   const labelRectsRef = useLatest(labelRects);
   const wrapperRef = useRef<HTMLDivElement>(null);
+
+  // A two-finger swipe that is mostly sideways pans the canvas. The listener is native and in the capture phase so it runs
+  // before React Flow's own wheel handler (which would read the swipe as a zoom) and may cancel the page's scroll.
+  useEffect(() => {
+    const root = wrapperRef.current;
+    if (!root) return undefined;
+    const onWheel = (event: WheelEvent) => {
+      const distance = sidewaysPan(event);
+      const instance = flow.current;
+      if (distance === null || !instance) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const view = instance.getViewport();
+      void instance.setViewport({ ...view, x: view.x - distance });
+    };
+    root.addEventListener("wheel", onWheel, { capture: true, passive: false });
+    return () => root.removeEventListener("wheel", onWheel, { capture: true });
+  }, []);
 
   /**
    * Fits the view to every node and every label placed outside its marker, with the usual padding and never past

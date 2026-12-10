@@ -23802,3 +23802,37 @@ The outline shows the columns a visit needs, draws nesting with a guide line, an
 **Checks run:** `tsc`, `eslint`, every `scripts/check_*.py`, `test_optional_columns.py`, the 41 story files of the module plus the `HoverCard`, `PersonHoverCard` and `OrgUserNameCell` stories (266 tests), and the whole `workflow-capture.spec.ts` (31 tests) against a rebuilt frontend.
 
 **Reset note:** no migration changed in this phase; a local database needs no reset.
+
+## Module 16 (Workflow Capture) Phase 17: the canvases (2026-12-10)
+
+The BPMN canvas and the Service blueprint grid take more of the window, the graph canvas pans on a sideways two-finger swipe, and the grid zooms. Frontend only: no endpoint, migration or permission changed.
+
+| Area | What Phase 17 built |
+|------|---------------------|
+| Graph canvas (every consumer) | A wheel event that is mostly sideways pans the canvas (`components/graphWheel.ts`, a capture-phase listener in `GraphCanvasView`). A pinch needed no change: browsers send it as a wheel event with the Control key, which React Flow already zooms and cancels, so the page does not zoom. A vertical wheel keeps zooming. |
+| BPMN view | The canvas is at least 420px and at least seven tenths of the window's height (`useFillViewportHeight` gains `minViewportShare`; the other callers keep 0). |
+| Blueprint grid | Zoom 25% to 200% by a transform inside a sizer (`blueprintZoom.ts`: step, fit, pinch, keep-the-point), the shared `ZoomControls` row above the box, the keys `+`, `-`, `0` and `F`, a pinch (Control-wheel, and Safari's gesture events), and a two-finger swipe that scrolls the box. The grid scrolls inside a box as tall as the window allows (same minimums as BPMN) and no taller than the grid at 100%. A drop divides the pointer's position by the zoom. |
+| Style guide | "Gestures" in the graph canvas pattern and a new "Pattern: zoom for a drawing made of markup". |
+
+**Decisions made in this phase**
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D144 | A plain wheel keeps zooming on every canvas. The user declined React Flow's pan-on-scroll (which would make the wheel pan on every canvas, Architecture included) and chose "pinch only, wheel stays zoom". | User |
+| D145 | The plan's sideways two-finger pan is still built, as a rule that touches no vertical wheel: only an event whose horizontal movement exceeds its vertical movement (and has no Control or Command key) pans. This is a reading of the plan, not of the user's answer, and is recorded so the user can remove it. | Agent |
+| D146 | The pan is generic to `GraphCanvas`, not an option, because it changes no existing gesture: a sideways swipe zoomed the canvas by its small vertical part before, which nobody wants. | Agent |
+| D147 | The grid zooms with a CSS transform in a sizer sized to the scaled grid, in place of CSS `zoom` or redrawing at another size, so text wraps as laid out, the drawing matches a download, and the browser's own scrolling keeps working. Limits 25% and 200%, a step of 1.25, opening at 100% and not remembered. | Agent |
+| D148 | The zoom row is a shared component (`components/ZoomControls`) drawn above the box, not laid over the grid's corner, because an overlay covered the last lane's name and the left stage. | Agent |
+| D149 | The box's height comes from the grid's size at 100% and the window, never from the zoom, so zooming never moves the page below it; a short grid gets a short box. | Agent |
+| D150 | The keys act only from a control inside the grid and never with Control, Command or Alt, which the browser keeps. Safari's pinch arrives as gesture events and is handled, but no Safari was available to try it here, so that path has no test. | Agent |
+
+**Capability check (challenge in the phase brief):** a trackpad pinch never zooms the page over either canvas; a gesture cannot move a step (the grid's wheel handling only zooms or scrolls, and the canvas pan moves the viewport, not a node); keyboard placement (arrows, Delete) and dragging a step to a cell work zoomed (stories); long-text stability of the grid is unchanged (the `LongText` story of the view passes); the server drawings were not touched.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* new wheel and gesture listeners on two containers; a pointer position used to place a dropped step.
+- *Verify:* the listeners read numbers from the event and change a view position or a zoom held in the browser; nothing is stored, logged or sent; a drop still goes through the editor and the save request, which the server validates again.
+- *Remediate:* none outstanding.
+
+**Checks run:** `tsc`, `eslint`, every `scripts/check_*.py`, the 511 story files of `components`, `modules/architecture` and `modules/workflow_capture` (4,154 tests, which cover every other `GraphCanvas` consumer), and the whole `workflow-capture.spec.ts` (32 tests, one new) against a rebuilt frontend.
+
+**Reset note:** no migration changed in this phase; a local database needs no reset.

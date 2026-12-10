@@ -19,6 +19,8 @@
  * - An implied connection is drawn like an explicit one; deleting it is refused with the reason, and Make explicit
  *   (panel) turns it into one that can be changed.
  * - Every change is an undo step of the editor; the page's Save stores it.
+ * - The canvas is as tall as the window allows below the toolbar and at least seven tenths of the window's height; the
+ *   canvas's own gestures (pinch, sideways swipe) work as on every graph canvas.
  *
  * External dependencies: `GraphCanvas`, `bpmnCanvas`, `layoutBpmn`, `contentModel`, `ViewPanel`.
  */
@@ -48,8 +50,9 @@ import { STEP_TYPE_LABEL, type StepType, type WorkflowContent, type WorkflowDeta
 import type { WorkflowEditor } from "./useWorkflowEditor";
 import { ViewPanel, type ViewSelection } from "./ViewPanel";
 
-/** The smallest canvas height; a shorter window scrolls instead. */
-const CANVAS_MIN_HEIGHT = 360;
+/** The smallest canvas height, and the share of the window's height it is at least; the page scrolls to a canvas that starts low. */
+const CANVAS_MIN_HEIGHT = 420;
+const CANVAS_MIN_SHARE = 0.7;
 /** What a menu entry dragged onto the canvas carries, ahead of the type. */
 const DRAG_PREFIX = "bpmn:";
 
@@ -95,7 +98,7 @@ export function BpmnView({
   const { showToast } = useToast();
   const snap = useSnapToGrid();
   const [canvasBox, setCanvasBox] = useState<HTMLDivElement | null>(null);
-  const canvasHeight = useFillViewportHeight(canvasBox, CANVAS_MIN_HEIGHT);
+  const canvasHeight = useFillViewportHeight(canvasBox, CANVAS_MIN_HEIGHT, 16, CANVAS_MIN_SHARE);
   const [drill, setDrill] = useState<string | null>(null);
   const [dialog, setDialog] = useState<{ from: string } | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);

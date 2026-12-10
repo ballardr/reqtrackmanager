@@ -8,19 +8,29 @@
  * - Draw what `blueprintLayout.layout` places, so the screen shows what a downloaded picture shows.
  * - Select a stage, lane or step; move a selected step with the arrow keys or by dragging it to another cell; remove it
  *   with Delete.
+ * - Zoom (`blueprintZoom`): the zoom controls, the keys + - 0 and F, and a pinch (the Control-wheel event of Chrome, Edge and
+ *   Firefox, the gesture events of Safari). A two-finger swipe scrolls the grid's own box, which is as tall as the window
+ *   allows and scrolls inside itself.
  *
  * Design decisions:
  * - Every stage, lane and step is a button, reached with Tab in reading order, so the grid needs no pointer. The arrow
  *   keys move a step only once it is selected; before that they scroll as usual.
  * - A moved step keeps the focus although its button is placed elsewhere.
  * - Connections are drawn for the eye; the selection panel lists them in words.
+ * - Zoom scales the whole grid with a transform inside a box of the scaled size, so cells, text and lines keep their
+ *   proportions and the text wraps as laid out; a drop reads the pointer in the grid's own units. The box's height does not
+ *   depend on the zoom, so zooming never moves the page below.
  *
- * External dependencies: `blueprintLayout`, `blueprint.css`.
+ * External dependencies: `blueprintLayout`, `blueprintZoom`, `blueprint.css`, `ZoomControls`, `useFillViewportHeight`.
  */
-import { useId, useLayoutEffect, useMemo, useRef, type DragEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 
+import { ZoomControls } from "../../components/ZoomControls";
+import { useFillViewportHeight } from "../../hooks/useFillViewportHeight";
+import { useLatest } from "../../hooks/useLatest";
 import "./blueprint.css";
 import { blueprintContent, HEADER_WIDTH, layout, MARKER_LINE, STAGE_HEIGHT, type Layout } from "./blueprintLayout";
+import { clampZoom, fitZoom, pinchZoom, scrollToKeepPoint, stepZoom, ZOOM_MAX, ZOOM_MIN } from "./blueprintZoom";
 import type { WorkflowContent } from "./types";
 
 export type Direction = "up" | "down" | "left" | "right";
@@ -31,6 +41,14 @@ export interface BlueprintSelection {
 }
 
 const DRAG_TYPE = "application/x-blueprint-step";
+/** The room around the grid inside its box, and the width of a scrollbar kept free so the grid's height never adds one. */
+const BOX_PAD = 12;
+const SCROLLBAR = 16;
+/** The shortest the box is, and the share of the window's height it is at least, so the grid is worked on at a useful size. */
+const BOX_MIN_HEIGHT = 420;
+const BOX_MIN_SHARE = 0.7;
+/** Safari's pinch gesture: its own event with a scale since the gesture began. */
+type GestureEvent = Event & { scale: number };
 const ARROWS: Record<string, Direction> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
 /** The stroke of the grid and connections, the same as a downloaded picture's. */
 const INK = "#64748b";
@@ -116,13 +134,96 @@ export function BlueprintGrid({
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const refocus = useRef<string | null>(null);
   const surface = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
   const idPrefix = useId();
+  const [boxElement, setBoxElement] = useState<HTMLDivElement | null>(null);
+  const boxRef = useCallback((element: HTMLDivElement | null) => { scroller.current = element; setBoxElement(element); }, []);
+  const [zoom, setZoom] = useState(1);
+  const zoomNow = useRef(1);
+  // The grid point that stays under the pointer through a zoom change, applied once the new size is drawn.
+  const keep = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
 
   useLayoutEffect(() => {
     if (refocus.current === null) return;
     buttons.current.get(refocus.current)?.focus();
     refocus.current = null;
   }, [drawn]);
+
+  const available = useFillViewportHeight(boxElement, BOX_MIN_HEIGHT, 16, BOX_MIN_SHARE);
+  const boxHeight = Math.min(available, drawn.height + 2 * BOX_PAD + SCROLLBAR);
+
+  /** Zooms to `next`, keeping the grid point under `at` (a screen point; the middle of the box when omitted) where it is. */
+  const zoomTo = useCallback((next: number, at?: { x: number; y: number }) => {
+    const box = scroller.current;
+    const grid = surface.current;
+    const clamped = clampZoom(next);
+    if (!box || !grid || clamped === zoomNow.current) return;
+    const view = box.getBoundingClientRect();
+    const x = at?.x ?? view.left + view.width / 2;
+    const y = at?.y ?? view.top + view.height / 2;
+    const rect = grid.getBoundingClientRect();
+    keep.current = { x, y, px: (x - rect.left) / zoomNow.current, py: (y - rect.top) / zoomNow.current };
+    zoomNow.current = clamped;
+    setZoom(clamped);
+  }, []);
+
+  useLayoutEffect(() => {
+    const box = scroller.current;
+    const grid = surface.current;
+    const point = keep.current;
+    keep.current = null;
+    if (!box || !grid || !point) return;
+    const rect = grid.getBoundingClientRect();
+    box.scrollLeft += scrollToKeepPoint(rect.left, point.x, point.px, zoom);
+    box.scrollTop += scrollToKeepPoint(rect.top, point.y, point.py, zoom);
+  }, [zoom]);
+
+  const fit = useCallback(() => {
+    const box = scroller.current;
+    if (!box) return;
+    zoomTo(fitZoom(drawn.width, drawn.height, box.clientWidth - 2 * BOX_PAD, box.clientHeight - 2 * BOX_PAD));
+    // A fit shows the whole grid from its corner, whatever point a zoom would otherwise keep in place.
+    keep.current = null;
+    box.scrollTo({ left: 0, top: 0 });
+  }, [drawn.width, drawn.height, zoomTo]);
+  const fitLatest = useLatest(fit);
+
+  // A pinch is a wheel event with the Control key (browsers send it so), which also zooms the page unless it is cancelled,
+  // so the listener is native and not passive. Safari sends gesture events instead of that wheel event.
+  useEffect(() => {
+    const box = scroller.current;
+    if (!box) return undefined;
+    let began = 1;
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey) return;
+      event.preventDefault();
+      zoomTo(pinchZoom(zoomNow.current, event.deltaY), { x: event.clientX, y: event.clientY });
+    };
+    const onGestureStart = (event: Event) => { event.preventDefault(); began = zoomNow.current; };
+    const onGestureChange = (event: Event) => {
+      event.preventDefault();
+      const rect = box.getBoundingClientRect();
+      zoomTo(began * (event as GestureEvent).scale, { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+    };
+    box.addEventListener("wheel", onWheel, { passive: false });
+    box.addEventListener("gesturestart", onGestureStart);
+    box.addEventListener("gesturechange", onGestureChange);
+    return () => {
+      box.removeEventListener("wheel", onWheel);
+      box.removeEventListener("gesturestart", onGestureStart);
+      box.removeEventListener("gesturechange", onGestureChange);
+    };
+  }, [zoomTo]);
+
+  function zoomKeys(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key === "+" || event.key === "=") zoomTo(stepZoom(zoomNow.current, 1));
+    else if (event.key === "-" || event.key === "_") zoomTo(stepZoom(zoomNow.current, -1));
+    else if (event.key === "0") zoomTo(1);
+    else if (event.key === "f" || event.key === "F") fitLatest.current();
+    else return;
+    event.preventDefault();
+  }
 
   const steps = new Map(input.steps.map((step) => [step.id, step]));
   const laneName = new Map(input.lanes.map((lane) => [lane.id, lane.name]));
@@ -152,8 +253,8 @@ export function BlueprintGrid({
     if (!dragging(event) || !surface.current) return;
     event.preventDefault();
     const box = surface.current.getBoundingClientRect();
-    const x = event.clientX - box.left;
-    const y = event.clientY - box.top;
+    const x = (event.clientX - box.left) / zoom;
+    const y = (event.clientY - box.top) / zoom;
     const lane = drawn.lanes.find((l) => y >= l.y && y < l.y + l.height);
     const stage = drawn.stages.find((s) => x >= s.x && x < s.x + s.width);
     const stepId = event.dataTransfer.getData(DRAG_TYPE);
@@ -164,75 +265,89 @@ export function BlueprintGrid({
   }
 
   return (
-    <div className="blueprint-scroll" role="group" aria-label={label}>
+    <div className="blueprint-frame">
+      <div className="blueprint-tools">
+        <ZoomControls
+          zoom={zoom} canZoomIn={zoom < ZOOM_MAX} canZoomOut={zoom > ZOOM_MIN} label="Zoom the service blueprint"
+          onZoomIn={() => zoomTo(stepZoom(zoomNow.current, 1))} onZoomOut={() => zoomTo(stepZoom(zoomNow.current, -1))}
+          onReset={() => zoomTo(1)} onFit={fit}
+        />
+      </div>
       <div
-        ref={surface} className="blueprint" style={{ width: drawn.width, height: drawn.height }}
-        onDragOver={(event) => { if (dragging(event)) event.preventDefault(); }}
-        onDrop={drop}
+        ref={boxRef} className="blueprint-scroll" role="group" aria-label={label} onKeyDown={zoomKeys}
+        style={{ height: boxHeight, padding: BOX_PAD }}
       >
-        <Lines drawn={drawn} />
-        {drawn.stages.map((stage) => (
-          <button
-            key={stage.id} type="button" className="blueprint__item blueprint__stage"
-            style={{ left: stage.x + 2, top: 2, width: stage.width - 4, height: STAGE_HEIGHT - 4 }}
-            aria-label={`Stage ${stageName.get(stage.id)}`} aria-pressed={pressed("stage", stage.id)}
-            onClick={() => onSelect({ kind: "stage", id: stage.id })}
+        <div className="blueprint-sizer" style={{ width: drawn.width * zoom, height: drawn.height * zoom }}>
+          <div
+            ref={surface} className="blueprint" style={{ width: drawn.width, height: drawn.height, transform: `scale(${zoom})` }}
+            onDragOver={(event) => { if (dragging(event)) event.preventDefault(); }}
+            onDrop={drop}
           >
-            {stage.lines.map((line, number) => <span key={number}>{line} </span>)}
-          </button>
-        ))}
-        {drawn.lanes.map((lane) => (
-          <button
-            key={lane.id} type="button" className="blueprint__item blueprint__lane"
-            style={{ left: 0, top: lane.y + 1, width: HEADER_WIDTH - 2, height: lane.height - 2 }}
-            aria-label={`Lane ${laneName.get(lane.id)}`} aria-pressed={pressed("lane", lane.id)}
-            onClick={() => onSelect({ kind: "lane", id: lane.id })}
-          >
-            {lane.lines.map((line, number) => <span key={number}>{line} </span>)}
-          </button>
-        ))}
-        {drawn.steps.map((box) => {
-          const step = steps.get(box.id);
-          if (!step) return null;
-          const words = markers[box.id] ?? [];
-          // The accessible name starts with the words as drawn (a long name is cut to fit the box), so what is read out
-          // contains what is seen; the whole name follows as the description.
-          const drawnName = box.lines.join(" ");
-          const name = [
-            `${codes[box.id] ? `${codes[box.id]} ` : ""}${[drawnName, ...box.marker_lines].join(" ")}`,
-            `${laneName.get(step.lane_id ?? "")} lane`,
-            `${stageName.get(step.stage_id ?? "")} stage`,
-            ...((step.children ?? 0) > 0 ? [`${step.children} child ${step.children === 1 ? "step" : "steps"}`] : []),
-          ].join(", ");
-          const describedBy = drawnName !== step.name || words.length > 0 ? `${idPrefix}-${box.id}` : undefined;
-          return (
-            <button
-              key={box.id} type="button" className="blueprint__item blueprint__step"
-              ref={(element) => { if (element) buttons.current.set(box.id, element); else buttons.current.delete(box.id); }}
-              style={{ left: box.x, top: box.y, width: box.width, height: box.height }}
-              aria-label={name} aria-describedby={describedBy} aria-pressed={pressed("step", box.id)} draggable={editable}
-              onClick={() => onSelect({ kind: "step", id: box.id })}
-              onKeyDown={(event) => keys(event, box.id)}
-              onDragStart={(event) => {
-                event.dataTransfer.setData(DRAG_TYPE, box.id);
-                event.dataTransfer.effectAllowed = "move";
-              }}
-            >
-              {/* Each drawn line ends in a space, so the button's text reads as words rather than joined lines. */}
-              {box.lines.map((line, number) => <span key={number}>{line} </span>)}
-              {box.marker_lines.map((line, number) => (
-                <span key={`marker-${number}`} className={number === 0 ? "blueprint__marker blueprint__marker--first" : "blueprint__marker"}>{line} </span>
-              ))}
-            </button>
-          );
-        })}
-        <FlowWords drawn={drawn} />
-        {drawn.steps.map((box) => {
-          const step = steps.get(box.id);
-          const words = markers[box.id] ?? [];
-          if (!step || (box.lines.join(" ") === step.name && words.length === 0)) return null;
-          return <span key={box.id} id={`${idPrefix}-${box.id}`} hidden>{[`${codes[box.id] ? `${codes[box.id]} ` : ""}${step.name}`, ...words].join(", ")}</span>;
-        })}
+            <Lines drawn={drawn} />
+            {drawn.stages.map((stage) => (
+              <button
+                key={stage.id} type="button" className="blueprint__item blueprint__stage"
+                style={{ left: stage.x + 2, top: 2, width: stage.width - 4, height: STAGE_HEIGHT - 4 }}
+                aria-label={`Stage ${stageName.get(stage.id)}`} aria-pressed={pressed("stage", stage.id)}
+                onClick={() => onSelect({ kind: "stage", id: stage.id })}
+              >
+                {stage.lines.map((line, number) => <span key={number}>{line} </span>)}
+              </button>
+            ))}
+            {drawn.lanes.map((lane) => (
+              <button
+                key={lane.id} type="button" className="blueprint__item blueprint__lane"
+                style={{ left: 0, top: lane.y + 1, width: HEADER_WIDTH - 2, height: lane.height - 2 }}
+                aria-label={`Lane ${laneName.get(lane.id)}`} aria-pressed={pressed("lane", lane.id)}
+                onClick={() => onSelect({ kind: "lane", id: lane.id })}
+              >
+                {lane.lines.map((line, number) => <span key={number}>{line} </span>)}
+              </button>
+            ))}
+            {drawn.steps.map((box) => {
+              const step = steps.get(box.id);
+              if (!step) return null;
+              const words = markers[box.id] ?? [];
+              // The accessible name starts with the words as drawn (a long name is cut to fit the box), so what is read out
+              // contains what is seen; the whole name follows as the description.
+              const drawnName = box.lines.join(" ");
+              const name = [
+                `${codes[box.id] ? `${codes[box.id]} ` : ""}${[drawnName, ...box.marker_lines].join(" ")}`,
+                `${laneName.get(step.lane_id ?? "")} lane`,
+                `${stageName.get(step.stage_id ?? "")} stage`,
+                ...((step.children ?? 0) > 0 ? [`${step.children} child ${step.children === 1 ? "step" : "steps"}`] : []),
+              ].join(", ");
+              const describedBy = drawnName !== step.name || words.length > 0 ? `${idPrefix}-${box.id}` : undefined;
+              return (
+                <button
+                  key={box.id} type="button" className="blueprint__item blueprint__step"
+                  ref={(element) => { if (element) buttons.current.set(box.id, element); else buttons.current.delete(box.id); }}
+                  style={{ left: box.x, top: box.y, width: box.width, height: box.height }}
+                  aria-label={name} aria-describedby={describedBy} aria-pressed={pressed("step", box.id)} draggable={editable}
+                  onClick={() => onSelect({ kind: "step", id: box.id })}
+                  onKeyDown={(event) => keys(event, box.id)}
+                  onDragStart={(event) => {
+                    event.dataTransfer.setData(DRAG_TYPE, box.id);
+                    event.dataTransfer.effectAllowed = "move";
+                  }}
+                >
+                  {/* Each drawn line ends in a space, so the button's text reads as words rather than joined lines. */}
+                  {box.lines.map((line, number) => <span key={number}>{line} </span>)}
+                  {box.marker_lines.map((line, number) => (
+                    <span key={`marker-${number}`} className={number === 0 ? "blueprint__marker blueprint__marker--first" : "blueprint__marker"}>{line} </span>
+                  ))}
+                </button>
+              );
+            })}
+            <FlowWords drawn={drawn} />
+            {drawn.steps.map((box) => {
+              const step = steps.get(box.id);
+              const words = markers[box.id] ?? [];
+              if (!step || (box.lines.join(" ") === step.name && words.length === 0)) return null;
+              return <span key={box.id} id={`${idPrefix}-${box.id}`} hidden>{[`${codes[box.id] ? `${codes[box.id]} ` : ""}${step.name}`, ...words].join(", ")}</span>;
+            })}
+          </div>
+        </div>
       </div>
     </div>
   );

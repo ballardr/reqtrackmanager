@@ -66,6 +66,35 @@ export const DrawsEveryStep: Story = {
   },
 };
 
+/** The canvas is at least seven tenths of the window tall, so the page scrolls to a canvas that starts low. */
+export const TheCanvasIsTall: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const group = await canvas.findByRole("group", { name: "BPMN view" });
+    await expect(group.getBoundingClientRect().height).toBeGreaterThanOrEqual(Math.floor(window.innerHeight * 0.7));
+  },
+};
+
+/** A sideways two-finger swipe pans the canvas and a pinch zooms it, and neither is left to scroll or zoom the page. */
+export const SwipeAndPinchMoveTheCanvas: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText(NODE("Examine the patient"));
+    const viewport = () => (canvasElement.querySelector(".react-flow__viewport") as HTMLElement).style.transform;
+    await waitFor(() => expect(viewport()).not.toBe(""));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const pane = canvasElement.querySelector(".react-flow__pane") as HTMLElement;
+    const start = viewport();
+    const swipe = pane.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaX: 80, deltaY: 2 }));
+    await expect(swipe).toBe(false);
+    await waitFor(() => expect(viewport()).not.toBe(start));
+    const panned = viewport();
+    const pinch = pane.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -10, clientX: 300, clientY: 200 }));
+    await expect(pinch).toBe(false);
+    await waitFor(() => expect(viewport()).not.toBe(panned));
+  },
+};
+
 /** A step is added from the menu, named for its type, and selected so its panel opens. */
 export const AddsAStepFromTheMenu: Story = {
   play: async ({ canvasElement }) => {

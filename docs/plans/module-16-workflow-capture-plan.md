@@ -1,6 +1,6 @@
 # Module 16 — Workflow Capture (BPMN and Service Blueprints) — Plan
 
-**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), diagram drawing decided 2026-12-08 (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; Phase 3 (lifecycle, approval and versions) built 2026-12-07; Phase 4 (written outline editor), Phase 5 (BPMN editor core), Phase 6 (BPMN files, pools and layout), Phase 7 (flow validation) and Phase 8 (service blueprints) built 2026-12-08; Phase 9 (calls and publishing), Phase 10 (lane actors), Phase 10a (current and proposed), Phase 11 (reports, bundles and MCP tools) and Phase 12 (seeds, Storybook and Playwright) built 2026-12-09; Phase 13a (the one-step-set design, no code) written 2026-12-09; Phase 13b1 (backend core) built 2026-12-09; Phase 13b2 (backend views), Phase 13c (frontend), Phase 14 (page structure), Phase 15 (Proposals tab) and Phase 16 (steps outline) built 2026-12-10; review phases 16 to 17a added 2026-12-10. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
+**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), diagram drawing decided 2026-12-08 (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; Phase 3 (lifecycle, approval and versions) built 2026-12-07; Phase 4 (written outline editor), Phase 5 (BPMN editor core), Phase 6 (BPMN files, pools and layout), Phase 7 (flow validation) and Phase 8 (service blueprints) built 2026-12-08; Phase 9 (calls and publishing), Phase 10 (lane actors), Phase 10a (current and proposed), Phase 11 (reports, bundles and MCP tools) and Phase 12 (seeds, Storybook and Playwright) built 2026-12-09; Phase 13a (the one-step-set design, no code) written 2026-12-09; Phase 13b1 (backend core) built 2026-12-09; Phase 13b2 (backend views), Phase 13c (frontend), Phase 14 (page structure), Phase 15 (Proposals tab), Phase 16 (steps outline) and Phase 17 (canvases) built 2026-12-10; review phases 16 to 17a added 2026-12-10. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
 
 **Source:** user request 2026-10-22 (**Decided by: User**): a module to document how stakeholders use a system, so workflows can be linked to pain points and requirements. A workflow can be written, drawn, or both. The drawing uses standard BPMN 2.0 styling and each activity/step is linkable. The module also captures service blueprint diagrams. Each workflow has title, purpose and description.
 
@@ -12,7 +12,7 @@
 
 ## Status / Resume Here
 
-20 / 26 phases complete (Phase 0, the sign-off, is not counted). 143 decisions recorded (section 6). Phase 16 is built and its account is in `docs/decisions.md` ("Phase 16"). Phases 17 and 17a are review changes the user starts individually; Phase 18 follows them (see the phase notes for what it inherits).
+21 / 26 phases complete (Phase 0, the sign-off, is not counted). 150 decisions recorded (section 6). Phase 17 is built and its account is in `docs/decisions.md` ("Phase 17"). Phase 17a is a review change the user starts; Phase 18 follows it (see the phase notes for what it inherits).
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -37,7 +37,7 @@
 | 14 | Workflow page structure: Details first tab, version beside the title (chevron and popover) in place of the Revision and Versions cards, Configuration tab | [x] Complete (2026-12-10), see Phase 14 notes |
 | 15 | Aside tabs: `extraTabs` gain an order and a default tab; Proposals move into a tab beside Links (organisation pages get the aside too) | [x] Complete (2026-12-10), see Phase 15 notes |
 | 16 | Outline: default hidden columns (Type, Calls, Code; Pool and Lane when uniform), child-step guide line, connections popover in place of the Connections section | [x] Complete (2026-12-10), see Phase 16 notes |
-| 17 | Canvases: BPMN gestures (two-finger pan, pinch zoom), Blueprint zoom, both taller | [ ] |
+| 17 | Canvases: BPMN gestures (two-finger pan, pinch zoom), Blueprint zoom, both taller | [x] Complete (2026-12-10), see Phase 17 notes |
 | 17a | Side panel scroll fault: opening a step from the outline scrolls the application frame out of view | [ ] |
 | 18 | Docs website, README, architecture doc, decisions log, SOC 2 check | [ ] |
 | 19 | MCP verification: a fresh AI session exercises every tool Phase 11 adds against a locally seeded stack | [ ] |
@@ -499,6 +499,15 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 - **For 18:** screenshots and page descriptions show Details first, Configuration last and the versions chevron beside the title; the tab order and the remembered tab are user-visible behaviour to document.
 - **Traps:** stories share one `localStorage`, so the page stories clear remembered tabs in `beforeEach` (`clearRememberedTabs`); a story with no `client` arg shows the live client's load error; an address with `?step=` opens the step panel, which trips axe `landmark-unique`, so the story closes it.
 
+## Phase 17 notes (2026-12-10)
+
+- Account, decisions D144 to D150 and the security review: `docs/decisions.md`, "Phase 17". Frontend only; no migration changed.
+- **User choice:** a plain wheel keeps zooming on every canvas (React Flow's pan-on-scroll declined). The sideways-swipe pan was kept as a rule that leaves the vertical wheel alone (D145, an agent reading to confirm).
+- **Built:** `components/graphWheel.ts` and its listener in `GraphCanvasView`; `useFillViewportHeight`'s `minViewportShare`; `components/ZoomControls`; `BlueprintGrid` zoom, keys, pinch and the scrolling box; `blueprintZoom.ts`; the BPMN canvas height; a style guide pattern.
+- **For 17a:** unchanged. `WorkflowOutline` still calls `scrollIntoView({ block: "center" })`; the Blueprint and BPMN boxes now scroll inside themselves, so they are not the cause.
+- **For 18:** the website describes the canvas gestures (pinch zooms, vertical wheel zooms, a sideways swipe pans), the Blueprint's zoom row and its keys (`+`, `-`, `0`, `F`), and that both views are tall.
+- **Traps:** `Playwright` scrolls an element into view before `hover`, so read the page's scroll after the hover; the zoom row comes first in the Blueprint's Tab order (four stops before the first stage); Safari's gesture events are untested.
+
 ## Phase 16 notes (2026-12-10)
 
 - Account, decisions D136 to D143 and the security review: `docs/decisions.md`, "Phase 16". Frontend only; no migration changed.
@@ -667,6 +676,7 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 | D121 to D129 | Page structure: Details first and the default, remembered tab per person and workflow in the browser, flow check and save bar above the tabs, versions popover where a row opens the viewer and the content choice and Discard revision are separate controls, shared `EntitySwitcher` extended, Lane labels only in Configuration | D121, D122, D124, D125 User; others Agent |
 | D130 to D135 | Aside tabs: `extraTabs` with `order` and `defaultOpen`, no module registry field (User); organisation pages get the aside (User); viewer's stored tab wins; Proposals not default; one actions menu; help removed | D130, D131 User; others Agent |
 | D136 to D143 | Steps outline: Code optional for a sub-record only (User); Steps column kept (User); connections edited in a dialog from the row menu (User); card is a `HoverCard` `focusWithin`; Name cell draws its own open button; data-dependent Pool and Lane defaults; guide lines placed against the cell; no card-level New connection | D136 to D138 User; others Agent |
+| D144 to D150 | Canvases: a plain wheel keeps zooming everywhere (User); sideways-swipe pan kept as a rule that leaves the vertical wheel alone; Blueprint zoom by transform in a sizer, limits 25% to 200%; shared `ZoomControls` row above the box; box height independent of zoom; keys `+ - 0 F`; Safari gesture events untested | D144 User; others Agent |
 
 Anything found while building is raised with the user, not decided silently.
 

@@ -68,6 +68,20 @@ export const ShowsTheGridWithItsMarkers: Story = {
   },
 };
 
+/** The grid zooms from the view: zooming out keeps the selection and the panel, and Fit shows the whole grid. */
+export const ZoomsTheGridWithoutLosingTheSelection: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const grid = within(await canvas.findByRole("group", { name: "Service blueprint" }));
+    await userEvent.click(grid.getByRole("button", { name: /Take the order/ }));
+    await userEvent.click(canvas.getByRole("button", { name: "Zoom out" }));
+    await expect(canvas.getByRole("button", { name: "Zoom 80%, reset to 100%" })).toBeInTheDocument();
+    await expect(grid.getByRole("button", { name: /Take the order/ })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(canvas.getByRole("button", { name: "Fit to view" }));
+    await expect(grid.getByRole("button", { name: /Take the order/ })).toHaveAttribute("aria-pressed", "true");
+  },
+};
+
 /** A step the order leaves off the grid is listed and placed with a button. */
 export const PlacesAStepNotOnTheGrid: Story = {
   play: async ({ canvasElement }) => {

@@ -19,7 +19,9 @@ import {
  * The BPMN tab draws the steps and saves them with the other tabs; removing a linked step asks what becomes of it; a save
  * over a newer version offers a reload; pools and lanes are added, resized and moved by the saved positions; a BPMN file
  * is imported from either list and the view is downloaded as BPMN, SVG and PNG.
- * The Service blueprint tab is filled in from the keyboard, saved automatically and downloaded as SVG and PNG. A view the
+ * The Service blueprint tab is filled in from the keyboard, saved automatically and downloaded as SVG and PNG. Both canvases
+ * are tall; the blueprint zooms with its controls, the keys and a pinch, and the BPMN canvas pans on a sideways swipe and zooms on
+ * a pinch, without scrolling or zooming the page. A view the
  * workflow hides has no tab and keeps its data. With Auto-save off, changes are kept as a draft in the browser, survive a
  * reload and are removed by signing out.
  * The workflow page opens on Details and reopens on the tab last used; its versions are listed beside the title and a revision's
@@ -808,6 +810,60 @@ test.describe("Workflow Capture", () => {
     expect(svg.content.toString()).toContain("Plan the");
     const png = await exportFile(page, "PNG picture");
     expect(png.content.subarray(1, 4).toString()).toBe("PNG");
+  });
+
+  test("zooms the service blueprint and pans and zooms the BPMN canvas, both tall, without moving the page", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await saveManually(request, world.email);
+    await addBlueprintGrid(request, world);
+    await loginAs(page, world.email);
+    const viewport = page.viewportSize()!;
+
+    await openTab(page, world, "blueprint");
+    const grid = page.getByRole("group", { name: "Service blueprint", exact: true });
+    await expect(grid).toBeVisible();
+    const scale = async () => Number(/scale\(([\d.]+)\)/.exec(await page.locator(".blueprint").evaluate((el) => (el as HTMLElement).style.transform))?.[1]);
+    expect((await grid.boundingBox())!.height).toBeLessThanOrEqual(viewport.height);
+    expect(await scale()).toBe(1);
+    await page.getByRole("button", { name: "Zoom in" }).click();
+    await expect.poll(scale).toBe(1.25);
+    await page.getByRole("button", { name: /Zoom 125%/ }).click();
+    await expect.poll(scale).toBe(1);
+    // Keys zoom from a focused control of the grid, and a pinch (Control with the wheel) zooms the grid and not the page.
+    await grid.getByRole("button", { name: /^Stage / }).first().focus();
+    await page.keyboard.press("-");
+    await expect.poll(scale).toBe(0.8);
+    await page.keyboard.press("0");
+    await expect.poll(scale).toBe(1);
+    await grid.hover();
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, -60);
+    await page.keyboard.up("Control");
+    await expect.poll(scale).toBeGreaterThan(1);
+    expect(await page.evaluate(() => window.visualViewport?.scale ?? 1)).toBe(1);
+    await page.getByRole("button", { name: "Fit to view" }).click();
+    await expect.poll(scale).toBeLessThanOrEqual(1);
+
+    await openTab(page, world, "bpmn");
+    const canvas = page.getByRole("group", { name: "BPMN view", exact: true });
+    await expect(page.locator(".react-flow__node").first()).toBeVisible();
+    expect((await canvas.boundingBox())!.height).toBeGreaterThanOrEqual(Math.floor(viewport.height * 0.7) - 1);
+    const view = () => page.locator(".react-flow__viewport").evaluate((el) => (el as HTMLElement).style.transform);
+    const settle = async () => { let last = ""; for (let n = 0; n < 20 && (await view()) !== last; n += 1) { last = await view(); await page.waitForTimeout(150); } };
+    await settle();
+    const start = await view();
+    await canvas.hover();
+    const top = await page.evaluate(() => window.scrollY);
+    await page.mouse.wheel(120, 0);
+    await expect.poll(view).not.toBe(start);
+    const panned = await view();
+    expect(panned.split("scale")[1]).toBe(start.split("scale")[1]);
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, -80);
+    await page.keyboard.up("Control");
+    await expect.poll(view).not.toBe(panned);
+    expect(await page.evaluate(() => window.scrollY)).toBe(top);
+    expect(await page.evaluate(() => window.visualViewport?.scale ?? 1)).toBe(1);
   });
 
   test("keeps changes in the browser with Auto-save off, until Save or sign out", async ({ page, request }) => {

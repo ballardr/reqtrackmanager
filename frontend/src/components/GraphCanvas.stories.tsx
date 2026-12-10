@@ -2313,3 +2313,55 @@ export const TheResizeCornerIsNotCovered: Story = {
     });
   },
 };
+
+/** The viewport's translation and zoom, read from the transform React Flow writes on it. */
+function viewOf(root: HTMLElement): { x: number; y: number; k: number } {
+  const transform = (root.querySelector(".react-flow__viewport") as HTMLElement).style.transform;
+  const match = /translate\((-?[\d.]+)px,\s*(-?[\d.]+)px\) scale\((-?[\d.]+)\)/.exec(transform);
+  return { x: Number(match?.[1]), y: Number(match?.[2]), k: Number(match?.[3]) };
+}
+
+/** Sends a wheel event to the node under the canvas; returns whether the page's own scroll was left alone (not cancelled). */
+function wheel(root: HTMLElement, init: WheelEventInit): boolean {
+  const target = root.querySelector(".react-flow__pane") as HTMLElement;
+  return target.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, ...init }));
+}
+
+/** A mostly sideways swipe pans the canvas by the swipe's distance, keeps the zoom, and does not scroll the page. */
+export const ASidewaysSwipePansTheCanvas: Story = {
+  render: () => <Host height={360} />,
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByLabelText("Sensor, node");
+    await settled(canvasElement);
+    const before = viewOf(canvasElement);
+    const left = wheel(canvasElement, { deltaX: 120, deltaY: 6 });
+    await waitFor(() => expect(viewOf(canvasElement).x).toBeCloseTo(before.x - 120, 0));
+    await expect(viewOf(canvasElement).y).toBeCloseTo(before.y, 0);
+    await expect(viewOf(canvasElement).k).toBeCloseTo(before.k, 5);
+    await expect(left).toBe(false);
+    wheel(canvasElement, { deltaX: -50, deltaY: 0 });
+    await waitFor(() => expect(viewOf(canvasElement).x).toBeCloseTo(before.x - 70, 0));
+  },
+};
+
+/** A vertical swipe and a pinch (a wheel event with the Control key) zoom as before and are never read as a pan. */
+export const AVerticalSwipeAndAPinchStillZoom: Story = {
+  render: () => <Host height={360} />,
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByLabelText("Sensor, node");
+    await settled(canvasElement);
+    const before = viewOf(canvasElement);
+    const first = wheel(canvasElement, { deltaX: 3, deltaY: -80, clientX: 300, clientY: 150 });
+    await waitFor(() => expect(viewOf(canvasElement).k).toBeGreaterThan(before.k));
+    await expect(first).toBe(false);
+    const mid = viewOf(canvasElement);
+    const pinch = wheel(canvasElement, { deltaX: 0, deltaY: 4, ctrlKey: true, clientX: 300, clientY: 150 });
+    await waitFor(() => expect(viewOf(canvasElement).k).toBeLessThan(mid.k));
+    await expect(pinch).toBe(false);
+    // A sideways event with the Control key is a pinch, not a pan.
+    const zoomed = viewOf(canvasElement);
+    wheel(canvasElement, { deltaX: 90, deltaY: 0, ctrlKey: true });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    await expect(viewOf(canvasElement).k).toBeCloseTo(zoomed.k, 5);
+  },
+};
