@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { page } from "vitest/browser";
 import { expect, spyOn, userEvent, within } from "storybook/test";
 
 import { api } from "../api/client";
@@ -34,6 +35,25 @@ export const ShowsTheAsideBesideTheContent: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("Page content")).toBeInTheDocument();
     await expect(canvas.getByRole("complementary", { name: "Links" })).toBeInTheDocument();
+  },
+};
+
+/** The wide layout's aside sticks below the application header and the announcement banner, never under them. */
+export const AsideSticksBelowTheHeaderAndBanner: Story = {
+  play: async ({ canvasElement }) => {
+    await page.viewport(1400, 900);
+    const root = document.documentElement;
+    root.style.setProperty("--announcement-height", "40px");
+    try {
+      const aside = within(canvasElement).getByRole("complementary", { name: "Links" });
+      const style = getComputedStyle(aside);
+      await expect(style.position).toBe("sticky");
+      const header = parseFloat(getComputedStyle(root).getPropertyValue("--header-height"));
+      await expect(parseFloat(style.top)).toBeGreaterThanOrEqual(header + 40);
+      await expect(parseFloat(style.maxHeight)).toBeLessThanOrEqual(window.innerHeight - header - 40);
+    } finally {
+      root.style.removeProperty("--announcement-height");
+    }
   },
 };
 

@@ -23850,6 +23850,8 @@ Opening a step's panel could scroll the application out of view. Frontend only: 
 | Other `scrollIntoView` callers | `ActionMenu` (`nearest`, inside its own menu), `ResourceMenu` and `ReportRunner` (page-level, no dialog) and `ResearchFindingsPanel` (a page hash) were read: none scrolls the document while a dialog is open, and the lock now undoes it if one does. An element inside a dialog's own scroller is not affected. |
 | Tests | Story `SidePanel` "Holds The Page While Open" (fails on the old lock, checked); `Modal` lock story and the Pain Point modal spec assert `<html>` is the locked element; new `workflow-step-panel-scroll.spec.ts`: from an address and by a click on a scrolled page the header, rail and scroll offset are unchanged, and closing returns to the page. |
 
+**Second defect found on the same screen (reported by the user with a screenshot).** `.detail-layout__aside` (the Links, Activity and Proposals panel of every record page at 1280px or wider) was `position: sticky; top: 1rem; max-height: calc(100vh - 2rem)`. It ignored the sticky application header (56px) and the announcement banner, so once the page scrolled the panel's tab strip sat under the header and its last rows fell below the window, with no way to scroll to them. It now sticks at `header + announcement + space-3` with a matching `max-height`. The overview editor's `.overview-edit-bar` (`top: 0` in the page flow) had the same fault and takes the same offset. The other sticky rules were read: they sit in a scroller of their own or already use the offset. Tests: story `DetailLayout` "Aside Sticks Below The Header And Banner" (fails on the old rule, checked) and a Playwright case that scrolls a long outline and asserts the panel's top is below the header, its bottom inside the window and its first tab clickable.
+
 **Decisions made in this phase**
 
 | # | Decision | Decided by |
@@ -23857,6 +23859,7 @@ Opening a step's panel could scroll the application out of view. Frontend only: 
 | D151 | The shared lock is fixed rather than the one caller, because any dialog over a scrolled page jumped it, and the lock holds the offset so no later caller can reintroduce the fault. | Agent |
 | D152 | Only `<html>` is locked. The earlier pairing with `<body>` is what created the second scroller; no browser the product supports needs both. Safari's touch scrolling behind a dialog is untested here. | Agent |
 | D153 | Opening a step panel does not scroll the outline; the marked step is brought into view when the panel closes if it is out of view. A person opening a step from its address sees the page at its top while the panel is open. | Agent |
+| D154 | The aside's sticky offset is the header plus the announcement banner, read from the same custom properties as the nav rail and the resource menu, so a banner of any height is allowed for. | Agent |
 
 **Security review (identify, verify, remediate).**
 - *Identify:* a scroll listener on `window` and an inline `overflow` style.

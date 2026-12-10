@@ -12,7 +12,7 @@
 
 ## Status / Resume Here
 
-22 / 26 phases complete (Phase 0, the sign-off, is not counted). 153 decisions recorded (section 6). Phase 17a is built and its account is in `docs/decisions.md` ("Phase 17a"). Phase 18 (docs) is next and the user starts it (see the phase notes for what it inherits).
+22 / 26 phases complete (Phase 0, the sign-off, is not counted). 154 decisions recorded (section 6). Phase 17a is built and its account is in `docs/decisions.md` ("Phase 17a"). Phase 18 (docs) is next and the user starts it (see the phase notes for what it inherits).
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -501,8 +501,8 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 
 ## Phase 17a notes (2026-12-10)
 
-- Account, decisions D151 to D153 and the security review: `docs/decisions.md`, "Phase 17a". Frontend only; no migration changed.
-- **Cause:** the shared scroll lock hid both `<html>` and `<body>`, making `<body>` a scroll container that `scrollIntoView` could move; reproduced and confirmed, then fixed in `useBodyScrollLock` (locks `<html>` only and holds the saved offset). `WorkflowOutline` no longer scrolls on open; it centres an out-of-view marked step when its panel closes.
+- Account, decisions D151 to D154 and the security review: `docs/decisions.md`, "Phase 17a". Frontend only; no migration changed.
+- **Cause:** the shared scroll lock hid both `<html>` and `<body>`, making `<body>` a scroll container that `scrollIntoView` could move; reproduced and confirmed, then fixed in `useBodyScrollLock` (locks `<html>` only and holds the saved offset). `WorkflowOutline` no longer scrolls on open; it centres an out-of-view marked step when its panel closes. The user's screenshot found a second fault: the detail aside stuck at `top: 1rem` under the app header and banner (fixed in `theme.css`, as was the overview edit bar).
 - **For 18:** nothing user-visible beyond the fix; the style guide's form header pattern states the lock rule.
 - **Traps:** a Playwright `page.mouse.wheel` scroll is asynchronous, so poll `scrollY` before reading it; `<body>` is a scroller only while both `<html>` and `<body>` are non-visible, so a test of the lock reads `getComputedStyle(documentElement).overflow`.
 
@@ -684,7 +684,7 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 | D130 to D135 | Aside tabs: `extraTabs` with `order` and `defaultOpen`, no module registry field (User); organisation pages get the aside (User); viewer's stored tab wins; Proposals not default; one actions menu; help removed | D130, D131 User; others Agent |
 | D136 to D143 | Steps outline: Code optional for a sub-record only (User); Steps column kept (User); connections edited in a dialog from the row menu (User); card is a `HoverCard` `focusWithin`; Name cell draws its own open button; data-dependent Pool and Lane defaults; guide lines placed against the cell; no card-level New connection | D136 to D138 User; others Agent |
 | D144 to D150 | Canvases: a plain wheel keeps zooming everywhere (User); sideways-swipe pan kept as a rule that leaves the vertical wheel alone; Blueprint zoom by transform in a sizer, limits 25% to 200%; shared `ZoomControls` row above the box; box height independent of zoom; keys `+ - 0 F`; Safari gesture events untested | D144 User; others Agent |
-| D151 to D153 | Side panel scroll fault: the shared lock is fixed (`<html>` only, offset held), the outline scrolls on close not open | Agent |
+| D151 to D154 | Side panel scroll fault: the shared lock is fixed (`<html>` only, offset held), the outline scrolls on close not open, the detail aside sticks below the header and banner | Agent |
 
 Anything found while building is raised with the user, not decided silently.
 

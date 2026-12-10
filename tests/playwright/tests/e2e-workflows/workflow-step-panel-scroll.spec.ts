@@ -119,4 +119,28 @@ test.describe("opening a step of a long outline", () => {
     expect((await frame(page)).scrollY).toBe(before.scrollY);
     await expect(step).toBeInViewport();
   });
+
+  test("keeps the Links panel below the application header while the page scrolls", async ({ page, request }) => {
+    const world = await buildLongWorkflow(request);
+    await loginAs(page, world.email);
+    await page.setViewportSize({ width: 1440, height: 800 });
+    await page.goto(`/projects/${world.projectId}/modules/workflow_capture/${world.workflowId}?tab=outline`);
+    await expect(page.getByRole("table", { name: "Steps" }).getByText("Step number 40")).toBeVisible();
+    await page.mouse.move(600, 500);
+    await page.mouse.wheel(0, 900);
+    await expect.poll(async () => (await frame(page)).scrollY).toBeGreaterThan(0);
+
+    const geometry = await page.evaluate(() => {
+      const aside = document.querySelector(".detail-layout__aside")!.getBoundingClientRect();
+      const tab = document.querySelector(".detail-layout__aside [role='tab']")!.getBoundingClientRect();
+      const hit = document.elementFromPoint(tab.left + tab.width / 2, tab.top + tab.height / 2);
+      return {
+        asideTop: aside.top, asideBottom: aside.bottom, headerBottom: document.querySelector(".app-header")!.getBoundingClientRect().bottom,
+        innerHeight: window.innerHeight, tabIsHit: Boolean(hit?.closest("[role='tab']")),
+      };
+    });
+    expect(geometry.asideTop).toBeGreaterThanOrEqual(geometry.headerBottom);
+    expect(geometry.asideBottom).toBeLessThanOrEqual(geometry.innerHeight);
+    expect(geometry.tabIsHit).toBe(true);
+  });
 });
