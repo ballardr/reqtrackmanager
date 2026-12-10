@@ -16,7 +16,8 @@
  *
  * Rules, per grid:
  * 1. cells of one column share a left edge in every row, and so do the controls
- *    inside them when the cells hold the same number of controls (in a table
+ *    inside them when the cells hold the same number of controls, less the
+ *    indentation of a tree row (`.tree-row`) (in a table
  *    whose cells span rows, columns are counted as the browser lays them out and
  *    controls are compared line by line within each `<tbody>`);
  * 2. the controls of one row (`button`, `a`, `input`, `select`, `textarea`) have
@@ -107,6 +108,11 @@ export function gridLayout(root?: Element): GridLayout {
     return found;
   };
   const CONTROLS = "button, a[href], input, select, textarea";
+  /** The indentation a control has in a tree row (`TreeRow`): its depth is the point of a tree, so it is not compared. */
+  const treeIndent = (el: HTMLElement) => {
+    const row = el.closest(".tree-row");
+    return row ? Array.from(row.querySelectorAll<HTMLElement>(":scope > .tree-row__level")).reduce((sum, level) => sum + level.getBoundingClientRect().width, 0) : 0;
+  };
   /** Row layouts checked beside the grids; `data-stress-row` opts any other row in. */
   const ROW_SELECTOR = "[data-stress-row], .module-settings-main, .item-list-row, .item-row";
 
@@ -227,7 +233,7 @@ export function gridLayout(root?: Element): GridLayout {
       const inside = Array.from(cell.querySelectorAll<HTMLElement>(CONTROLS)).filter((el) => drawn(el) && !el.closest("[data-wrap-ok]"));
       inside.forEach((control, order) => {
         const key = `${column}:${inside.length}:${order}:${line}`;
-        lefts.set(key, [...(lefts.get(key) ?? []), { left: control.getBoundingClientRect().left, text: control.getAttribute("aria-label") ?? text(control) }]);
+        lefts.set(key, [...(lefts.get(key) ?? []), { left: control.getBoundingClientRect().left - treeIndent(control), text: control.getAttribute("aria-label") ?? text(control) }]);
       });
     }));
     lefts.forEach((group, key) => {

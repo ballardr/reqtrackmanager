@@ -6,8 +6,8 @@
  * dragging.
  *
  * Responsibilities:
- * - Show the tree of steps, with child steps under their parent that can be folded away and a guide line down the
- *   parent's children.
+ * - Show the tree of steps through the shared `TreeRow`, with child steps under their parent that can be folded away
+ *   and a guide line from the parent's chevron down its children.
  * - Add, edit, reorder, nest and delete steps, and add, edit and delete connections, in the edited content.
  * - Show a step's connections, explicit and implied, in a card opened by hovering or focusing the step, and in the dialog
  *   of the step's actions menu where they are changed.
@@ -26,9 +26,9 @@
  * - The name is the control that opens a step, so it is the same whichever columns are shown; the row has no other
  *   trigger.
  *
- * External dependencies: `DirectoryTable`, `HoverCard`, `contentModel`, `StepSettings`, `StepDialogs`, `StepConnections`.
+ * External dependencies: `DirectoryTable`, `TreeRow`, `HoverCard`, `contentModel`, `StepSettings`, `StepDialogs`, `StepConnections`.
  */
-import { ChevronDown, ChevronRight, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { ActionMenu, type ActionMenuItem } from "../../components/ActionMenu";
@@ -40,6 +40,8 @@ import { DirectoryTable, type DirectoryColumn } from "../../components/Directory
 import { HoverCard } from "../../components/HoverCard";
 import { MarkdownSummary } from "../../components/MarkdownSummary";
 import { ScopedRecordCode } from "../../components/ScopedRecordCode";
+import { TreeRow } from "../../components/TreeRow";
+import { treeGuides } from "../../components/treeGuides";
 import { useListSort } from "../../hooks/useListSort";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
 import { markdownPlainText } from "../../utils/markdownPlain";
@@ -56,8 +58,6 @@ import { connectionsOf } from "./connectionsOf";
 import { STEP_TYPE_LABEL, codeRecord, type Flow, type Step, type WorkflowContent } from "./types";
 import { useWorkflowCode } from "./useWorkflowCode";
 import type { WorkflowEditor } from "./useWorkflowEditor";
-
-import "./outline.css";
 
 const STEP_SORT_KEYS = ["order", "code", "name", "type", "pool", "lane", "stage", "calls", "description"] as const;
 
@@ -180,52 +180,42 @@ export function WorkflowOutline({
     return items;
   }
 
-  const rowAfter = new Map(rows.map((row, i) => [row.id, rows[i + 1]]));
+  const guidesOf = useMemo(() => {
+    const guides = inOrder ? treeGuides(rows.map((row) => row.depth)) : [];
+    return new Map(rows.map((row, i) => [row.id, guides[i]]));
+  }, [rows, inOrder]);
+  const branches = inOrder && content.steps.some((s) => s.has_children);
+  const toggleFold = (id: string) => setFolded((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   const sameForEvery = (value: (s: Step) => string | null) => new Set(content.steps.map(value)).size <= 1;
   const poolUniform = sameForEvery((s) => s.effective_pool_id);
   const laneUniform = sameForEvery((s) => s.effective_lane_id);
 
-  /** The step's name as the control that opens it, with the fold control and the guide lines of its depth. */
+  /** The step's name as the control that opens it, in its tree row (the fold control and the guide lines of its depth). */
   const nameCell = (s: Step) => {
     const children = siblingsOf(content, s.id).length;
-    const nextDepth = rowAfter.get(s.id)?.depth ?? 0;
     const tied = connectionsOf(content, s.id, nameOf);
-    const body = (
-      <span className="outline-name" style={{ paddingInlineStart: inOrder ? `${s.depth * 1.25}rem` : undefined }}>
-        {inOrder && Array.from({ length: s.depth }, (_, i) => i + 1).map((level) => (
-          <span
-            key={level} aria-hidden="true" style={{ ["--level" as string]: level }}
-            className={[
-              "outline-guide", level === s.depth && "outline-guide--own", nextDepth < level && "outline-guide--end",
-            ].filter(Boolean).join(" ")}
-          />
-        ))}
-        {inOrder && s.has_children ? (
-          <button
-            type="button" className="btn btn-sm btn-icon" style={{ flex: "none" }} aria-expanded={!folded.has(s.id)}
-            aria-label={`${folded.has(s.id) ? "Show" : "Hide"} the child steps of ${s.name}`}
-            onClick={() => setFolded((prev) => { const next = new Set(prev); if (next.has(s.id)) next.delete(s.id); else next.add(s.id); return next; })}
-          >
-            {folded.has(s.id) ? <ChevronRight aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
-          </button>
-        ) : null}
-        <span className="stack" style={{ gap: "var(--space-1)", minWidth: 0, flex: "1 1 0" }}>
-          <span ref={s.id === highlightStepId ? marked : undefined}>
-            {onOpenStep ? (
-              <button type="button" className="directory-table-row-trigger" onClick={() => onOpenStep(s.id)}>
-                <CellText lines={2}>{s.name}</CellText>
-              </button>
-            ) : <CellText lines={2}>{s.name}</CellText>}
-          </span>
-          {(s.id === highlightStepId || s.has_children) && (
-            <BadgeList>
-              {s.id === highlightStepId && <Badge tone="accent">Selected step</Badge>}
-              {s.has_children && <Badge tone="muted">{`${children} child ${children === 1 ? "step" : "steps"}`}</Badge>}
-            </BadgeList>
-          )}
+    const text = (
+      <span className="stack" style={{ gap: "var(--space-1)", minWidth: 0 }}>
+        <span ref={s.id === highlightStepId ? marked : undefined}>
+          {onOpenStep ? (
+            <button type="button" className="directory-table-row-trigger" onClick={() => onOpenStep(s.id)}>
+              <CellText lines={2}>{s.name}</CellText>
+            </button>
+          ) : <CellText lines={2}>{s.name}</CellText>}
         </span>
+        {s.id === highlightStepId && <BadgeList><Badge tone="accent">Selected step</Badge></BadgeList>}
       </span>
     );
+    const folded_ = folded.has(s.id);
+    const body = inOrder ? (
+      <TreeRow
+        depth={s.depth} guides={guidesOf.get(s.id) ?? []} hasChildren={s.has_children} expanded={!folded_} name={s.name}
+        toggleLabel={`${folded_ ? "Show" : "Hide"} the ${children} child ${children === 1 ? "step" : "steps"} of ${s.name}`}
+        reserveToggle={branches} onToggle={() => toggleFold(s.id)}
+      >
+        {text}
+      </TreeRow>
+    ) : text;
     if (tied.length === 0) return body;
     return (
       <HoverCard

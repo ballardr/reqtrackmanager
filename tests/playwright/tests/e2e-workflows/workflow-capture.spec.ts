@@ -16,6 +16,8 @@ import {
  * until it is discarded; a kept version restores deleted steps.
  * The outline starts with Code, Type and Calls hidden (and a pool or lane every step shares), brings a column back through
  * the chooser, shows a step's connections in a card on keyboard focus and changes them in a dialog of the step's menu.
+ * The steps and the pools and lanes are tree rows: a plain chevron, a line from it to the last child, no child-count badge,
+ * and pools that fold.
  * The BPMN tab draws the steps and saves them with the other tabs; removing a linked step asks what becomes of it; a save
  * over a newer version offers a reload; pools and lanes are added, resized and moved by the saved positions; a BPMN file
  * is imported from either list and the view is downloaded as BPMN, SVG and PNG.
@@ -349,10 +351,15 @@ test.describe("Workflow Capture", () => {
     await expect(names.first()).toContainText("Technician");
 
     await addStep("Check the edge", "Sand the surface");
-    await expect(outline.getByRole("button", { name: "Hide the child steps of Sand the surface" })).toBeVisible();
-    await outline.getByRole("button", { name: "Hide the child steps of Sand the surface" }).click();
+    const hide = outline.getByRole("button", { name: "Hide the 1 child step of Sand the surface" });
+    await expect(hide).toBeVisible();
+    // No child-count badge, and the fold control is a plain chevron.
+    await expect(outline.getByText("1 child step", { exact: true })).toHaveCount(0);
+    expect(await hide.evaluate((el) => getComputedStyle(el).borderTopStyle)).toBe("none");
+    await hide.click();
     await expect(outline.getByText("Check the edge")).toBeHidden();
-    await outline.getByRole("button", { name: "Show the child steps of Sand the surface" }).click();
+    await outline.getByRole("button", { name: "Show the 1 child step of Sand the surface" }).focus();
+    await page.keyboard.press("Enter");
     await expect(outline.getByText("Check the edge")).toBeVisible();
 
     await outline.getByRole("row").filter({ hasText: "Inspect the damage" }).getByRole("button", { name: /^Actions for / }).click();
@@ -613,6 +620,7 @@ test.describe("Workflow Capture", () => {
     // The keyboard moves a chosen step on the canvas, once its editor is closed and the focus is back on the step.
     const task = nodes.filter({ hasText: "Fly the pattern" });
     await task.click();
+    await expect(page.getByRole("dialog", { name: "Edit step" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(task).toBeFocused();
     const before = await task.getAttribute("style");
@@ -705,6 +713,53 @@ test.describe("Workflow Capture", () => {
     const png = await exportFile(page, "PNG picture");
     expect(png.name).toMatch(/Shop\.png$/);
     expect(png.content.subarray(1, 4).toString()).toBe("PNG");
+  });
+
+  test("draws the steps and the pools and lanes as trees: the line runs from the chevron to the last child, pools fold", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    const headers = await apiHeaders(request, world.email);
+    const base = `/projects/${world.projectId}/modules/workflow_capture/workflows/${world.workflowId}`;
+    const pool = await post<{ id: string }>(request, headers, `${base}/lanes`, { name: "Crew", kind: "pool" });
+    await post(request, headers, `${base}/lanes`, { name: "Pilot", kind: "lane", pool_id: pool.id });
+    await post(request, headers, `${base}/lanes`, { name: "Analyst", kind: "lane", pool_id: pool.id });
+    const parent = await post<{ id: string }>(request, headers, `${base}/steps`, { name: "Survey the site", step_type: "task" });
+    for (const name of ["Walk the fence", "Photograph the gate"]) {
+      await post(request, headers, `${base}/steps`, { name, step_type: "task", parent_step_id: parent.id });
+    }
+    await loginAs(page, world.email);
+    await openTab(page, world, "outline");
+
+    const centre = (box: { x: number; width: number }) => box.x + box.width / 2;
+    const outline = page.getByRole("table", { name: "Steps" });
+    const chevron = outline.getByRole("button", { name: "Hide the 2 child steps of Survey the site" });
+    const stem = outline.locator(".tree-row__stem");
+    const chevronBox = (await chevron.boundingBox())!;
+    const stemBox = (await stem.boundingBox())!;
+    // The line starts under the chevron, in line with its centre, and runs down through the rows of both children.
+    expect(Math.abs(centre(stemBox) - centre(chevronBox))).toBeLessThan(2);
+    expect(stemBox.y).toBeGreaterThan(chevronBox.y + chevronBox.height / 2);
+    expect(stemBox.y).toBeLessThanOrEqual(chevronBox.y + chevronBox.height + 1);
+    const last = (await outline.getByRole("row").filter({ hasText: "Photograph the gate" }).locator(".tree-row__line").boundingBox())!;
+    const lastRow = (await outline.getByRole("row").filter({ hasText: "Photograph the gate" }).boundingBox())!;
+    expect(Math.abs(centre(last) - centre(chevronBox))).toBeLessThan(2);
+    expect(last.y + last.height).toBeLessThan(lastRow.y + lastRow.height - 4);
+    await expect(outline.locator(".tree-row__line--end")).toHaveCount(1);
+
+    // The same row draws the pools: a lane sits under its pool on the pool's line and the pool folds.
+    await page.getByRole("tab", { name: "Configuration" }).click();
+    const structure = page.getByRole("region", { name: /^Pools and lanes/ });
+    const items = structure.getByRole("list", { name: "Pools and lanes" }).getByRole("listitem");
+    await expect(items).toHaveCount(3);
+    const poolToggle = structure.getByRole("button", { name: "Hide the 2 lanes of pool Crew" });
+    const poolBox = (await poolToggle.boundingBox())!;
+    const laneLine = (await items.nth(1).locator(".tree-row__line").boundingBox())!;
+    expect(Math.abs(centre(laneLine) - centre(poolBox))).toBeLessThan(2);
+    expect(await poolToggle.evaluate((el) => getComputedStyle(el).borderTopStyle)).toBe("none");
+    await poolToggle.click();
+    await expect(items).toHaveCount(1);
+    await structure.getByRole("button", { name: "Show the 2 lanes of pool Crew" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(items).toHaveCount(3);
   });
 
   test("moves shapes with a drag, keeps a shape and its connection together past a pool's edge and never pans from a shape", async ({ page, request }) => {

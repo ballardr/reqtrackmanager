@@ -168,6 +168,39 @@ export const ALaneIsPlacedInAnArea: Story = {
   },
 };
 
+/** A lane sits under its pool on the pool's line, a pool folds its lanes away and a lane of no pool is at the root. */
+export const DrawsLanesUnderTheirPoolAndFoldsThem: Story = {
+  args: { content: buildBpmnContent() },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const list = within(canvas.getByRole("list", { name: "Pools and lanes" }));
+    await expect(list.getAllByRole("listitem")[0].querySelector(".tree-row__stem")).not.toBeNull();
+    const nurse = within(list.getAllByRole("listitem")[1]).getByRole("textbox", { name: "Lane name" });
+    await expect(nurse).toHaveValue("Nurse");
+    const lines = list.getAllByRole("listitem")[1].querySelectorAll(".tree-row__line");
+    await expect(lines).toHaveLength(1);
+    await expect(lines[0]).not.toHaveClass("tree-row__line--end");
+    const doctorLine = list.getAllByRole("listitem")[2].querySelector(".tree-row__line");
+    await expect(doctorLine).toHaveClass("tree-row__line--end");
+    await userEvent.click(canvas.getByRole("button", { name: "Hide the 2 lanes of pool Clinic" }));
+    await expect(list.queryByDisplayValue("Nurse")).not.toBeInTheDocument();
+    await expect(list.getByDisplayValue("Laboratory")).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Show the 2 lanes of pool Clinic" }));
+    await expect(list.getByDisplayValue("Nurse")).toBeInTheDocument();
+  },
+};
+
+/** A pool's details open under it with the line of its lanes passing behind them. */
+export const TheLineRunsPastAPoolsOpenDetails: Story = {
+  args: { content: buildBpmnContent() },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await choose(canvasElement, "Actions for pool Clinic", "Edit details");
+    const item = within(canvas.getByRole("list", { name: "Pools and lanes" })).getAllByRole("listitem")[0];
+    await expect(item.querySelector(".tree-row--details .tree-row__stem")).not.toBeNull();
+  },
+};
+
 export const LongText: Story = {
   render: () => (
     <TextStress

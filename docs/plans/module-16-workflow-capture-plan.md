@@ -1,6 +1,6 @@
 # Module 16 — Workflow Capture (BPMN and Service Blueprints) — Plan
 
-**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), diagram drawing decided 2026-12-08 (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; Phase 3 (lifecycle, approval and versions) built 2026-12-07; Phase 4 (written outline editor), Phase 5 (BPMN editor core), Phase 6 (BPMN files, pools and layout), Phase 7 (flow validation) and Phase 8 (service blueprints) built 2026-12-08; Phase 9 (calls and publishing), Phase 10 (lane actors), Phase 10a (current and proposed), Phase 11 (reports, bundles and MCP tools) and Phase 12 (seeds, Storybook and Playwright) built 2026-12-09; Phase 13a (the one-step-set design, no code) written 2026-12-09; Phase 13b1 (backend core) built 2026-12-09; Phase 13b2 (backend views), Phase 13c (frontend), Phase 14 (page structure), Phase 15 (Proposals tab), Phase 16 (steps outline), Phase 17 (canvases), Phase 17a (side panel scroll fault) and Phase 18 (canvas editors) and Phase 22 (BPMN drag fault) built 2026-12-10 and 2026-12-11; review phases 16 to 17a added 2026-12-10; review phases 18 to 20 added 2026-12-10 (the tail renumbered 21 to 24); review phases 21 to 24 added 2026-12-10 (the tail renumbered again, now 25 to 28). **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
+**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), diagram drawing decided 2026-12-08 (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; Phase 3 (lifecycle, approval and versions) built 2026-12-07; Phase 4 (written outline editor), Phase 5 (BPMN editor core), Phase 6 (BPMN files, pools and layout), Phase 7 (flow validation) and Phase 8 (service blueprints) built 2026-12-08; Phase 9 (calls and publishing), Phase 10 (lane actors), Phase 10a (current and proposed), Phase 11 (reports, bundles and MCP tools) and Phase 12 (seeds, Storybook and Playwright) built 2026-12-09; Phase 13a (the one-step-set design, no code) written 2026-12-09; Phase 13b1 (backend core) built 2026-12-09; Phase 13b2 (backend views), Phase 13c (frontend), Phase 14 (page structure), Phase 15 (Proposals tab), Phase 16 (steps outline), Phase 17 (canvases), Phase 17a (side panel scroll fault) and Phase 18 (canvas editors) and Phase 22 (BPMN drag fault) and Phase 23 (tree rows) built 2026-12-10 and 2026-12-11; review phases 16 to 17a added 2026-12-10; review phases 18 to 20 added 2026-12-10 (the tail renumbered 21 to 24); review phases 21 to 24 added 2026-12-10 (the tail renumbered again, now 25 to 28). **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
 
 **Source:** user request 2026-10-22 (**Decided by: User**): a module to document how stakeholders use a system, so workflows can be linked to pain points and requirements. A workflow can be written, drawn, or both. The drawing uses standard BPMN 2.0 styling and each activity/step is linkable. The module also captures service blueprint diagrams. Each workflow has title, purpose and description.
 
@@ -12,7 +12,7 @@
 
 ## Status / Resume Here
 
-27 / 33 phases complete (Phase 0, the sign-off, is not counted). 199 decisions recorded (section 6 and `docs/decisions.md`). Phase 22 is built and its account is in `docs/decisions.md` ("Phase 22"). Phases 23 and 24 (review items of 2026-12-10, below) come next and the user starts each (Phase 24 draws its pools and lanes with the tree of Phase 23, so it follows Phase 23); Phase 25 (docs) follows them (see the phase notes for what it inherits).
+28 / 33 phases complete (Phase 0, the sign-off, is not counted). 207 decisions recorded (section 6 and `docs/decisions.md`). Phases 22 and 23 are built and their account is in `docs/decisions.md` ("Phase 22", "Phase 23"). Phase 24 (a review item of 2026-12-10, below) comes next and the user starts it (Phase 24 draws its pools and lanes with the tree of Phase 23, so it follows Phase 23); Phase 25 (docs) follows them (see the phase notes for what it inherits).
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -44,7 +44,7 @@
 | 20 | Flow check on the issues-button mechanism of the state machine editor (a shared button and popover) in place of the card above the tabs | [x] Complete (2026-12-10), see Phase 20 notes |
 | 21 | Connection routing: connections in opposite directions never overlap, and a line leaves a shape from a different face than the one a line arrives on (BPMN and Service blueprint, browser and server) | [x] Complete (2026-12-10), see Phase 21 notes |
 | 22 | BPMN fault: dragging a shape pans the view instead of moving the shape | [x] Complete (2026-12-11), see Phase 22 notes |
-| 23 | Tree rows: one shared tree row for the steps outline and for pools and lanes; the guide line reaches the chevron, the chevron has no button outline, the child-count badge is removed | [ ] |
+| 23 | Tree rows: one shared tree row for the steps outline and for pools and lanes; the guide line reaches the chevron, the chevron has no button outline, the child-count badge is removed | [x] Complete (2026-12-11), see Phase 23 notes |
 | 24 | Configuration tab UI review: very long fields and a layout that reads badly; review with the user, then rebuild on the shared settings patterns | [ ] |
 | 25 | Docs website, README, architecture doc, decisions log, SOC 2 check | [ ] |
 | 26 | MCP verification: a fresh AI session exercises every tool Phase 11 adds against a locally seeded stack | [ ] |
@@ -525,6 +525,16 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 - **For 17:** the canvases keep their own side panel (`ViewPanel`); Configuration reuses its no-selection state.
 - **For 25:** screenshots and page descriptions show Details first, Configuration last and the versions chevron beside the title; the tab order and the remembered tab are user-visible behaviour to document.
 - **Traps:** stories share one `localStorage`, so the page stories clear remembered tabs in `beforeEach` (`clearRememberedTabs`); a story with no `client` arg shows the live client's load error; an address with `?step=` opens the step panel, which trips axe `landmark-unique`, so the story closes it.
+
+## Phase 23 notes (2026-12-11)
+
+- Account, decisions D200 to D207 and the security review: `docs/decisions.md`, "Phase 23". Frontend only; no migration.
+- **User input:** none asked; the choices were presentational and are recorded as Agent decisions for the user's review (a leaf keeps the chevron's width, one `--tree-indent` per level, the folded chevron's name carries the count).
+- **Built:** `components/TreeRow.tsx` (`TreeRow`, `TreeRowDetails`) and `components/treeGuides.ts`; the `.tree-*` rules in `theme.css`; `WorkflowOutline` and `WorkflowStructure` on them (`outline.css` removed); the style guide's "Pattern: tree" and "Pattern: nested rows" updated.
+- **Cause of the old look:** the line was drawn in the child rows only (so it began below the parent's row) and the old rule ended a level at the first shallower row, so it also ran one row too far beside the last child's children.
+- **For 24:** the pools and lanes are one `TreeRow` per row (`align="field"`, rows are `ItemRow`s); the Configuration tab review keeps them on it. A panel under a row is `TreeRowDetails`.
+- **For 25 (docs):** describe the tree rows (a chevron with no outline, the line from the chevron to the last child, pools that fold, lanes under their pool, no child-count badge); screenshots of the outline and of Pools and lanes follow the new look.
+- **Traps:** the stem and line positions rely on `td:has(.tree-row)` being the containing block, so a wrapper with `position: relative` inside the cell would shorten the lines; `gridStability` compares tree-row controls less their indentation; an `ItemRow` holding a tree row with wrapped text needs `align="start"`, as the chevron sits at the top; Storybook on port 6007 plus a small Playwright script gave the screenshots.
 
 ## Phase 22 notes (2026-12-11)
 

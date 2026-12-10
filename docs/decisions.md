@@ -24047,3 +24047,28 @@ The Flow check card above the tabs is replaced by a toolbar button with a count 
 **Reset note:** the unreleased migration 0220 gained `workflows.drawing_places` (it is edited in place, not followed by another migration); a local database must be reset (downgrade to 0219 and upgrade, or recreate it).
 
 **Checks run:** server tests of the module (including the new places tests: validation, drawing, endpoint, rights, version restore, Derive and a project bundle round trip) and of the write-ceiling, scaling, perf-dataset, long-text, template, skill-reference, comment-style and doc-link guards; `ruff`, `mypy`; `tsc`, `eslint`, every Storybook story of the module and of `GraphCanvas`; the `workflow-capture` Playwright spec (all 38 cases, the drag case now moves a boundary event to the top edge and an automatic event and checks the stored places after a reload) against a rebuilt stack on a new database. The full suites run in the local CI phase.
+
+## Module 16 (Workflow Capture) Phase 23: tree rows (2026-12-11)
+
+**What was found.** The outline's guide line began in the first child's row, so it started below the parent's name row and stopped short of the chevron; the chevron was a small button (`btn btn-sm btn-icon`) with an outline; a "2 child steps" badge repeated what the chevron shows; and the pools and lanes of the Configuration tab were indented boxes with no line, so one parent and child relation was drawn two ways. The repository already had `TreeToggle` (the plain chevron), `TreeView`, `FolderTreeList`, `DisclosureRow` and `TreeSelect`. `TreeView` and `FolderTreeList` are list shells that draw their own rows, with no line; the outline's cell and the pool rows (an `ItemRow` with actions) need the row only, so the shared piece is the row, built on `TreeToggle`. A second fault was found in the old rule: a level's line ended where the next row was shallower, so it ran one row too far beside the last child's own children.
+
+**What was built.** `components/TreeRow.tsx` (`TreeRow`, `TreeRowDetails`), `components/treeGuides.ts` (the state of each level's line from the visible depths), the `.tree-*` rules in `styles/theme.css`, `TreeToggle` gained a `label` and `--tree-toggle-size`/`--tree-toggle-glyph`. `WorkflowOutline` and `WorkflowStructure` draw through them; `outline.css` is removed. Stories for the row, the guide rule, the outline and the pools; a Playwright case that measures the lines; `testing/gridStability.ts` compares a tree row's controls without its indentation.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D200 | One shared row (`TreeRow`) for the steps outline and the pools and lanes, built on `TreeToggle`, in place of a copy per page. `TreeView` and its siblings stay list shells for trees that need no line. | Agent |
+| D201 | The guide line is drawn from the layout: its horizontal place is the static position of an absolutely placed line in the chevron's column (nothing measured), its vertical extent is the host's own box (the table cell or `.tree-host`), and its elbow is level with the chevron's centre (`--tree-elbow-y`). A row of fields (`align="field"`) centres the chevron and the elbow on the row. Reason: the line holds with wrapped names, any font size and a row made tall by another cell. | Agent |
+| D202 | A leaf keeps the chevron's width (`TreeToggleGap`) while any row has children, so names of a level line up (the old outline put a leaf's name under its parent's chevron). A list with no branch is not indented. | Agent |
+| D203 | One step of indentation is the shared `--tree-indent` (1rem), not the outline's own 1.25rem. | Agent |
+| D204 | The child-count badge is removed. The folded chevron points right and its accessible name and tooltip carry the count ("Show the 2 child steps of X"); the "Selected step" badge stays. | User (remove the badge), Agent (the name) |
+| D205 | A level's line ends at the elbow of its last child and does not run beside that child's children (`treeGuides`, pure and tested with fixed depth cases). | Agent |
+| D206 | A pool folds its lanes; a lane of no pool is at the root, before the pools. The fold state is kept in the page and not stored (like the outline's). A lane is at depth 1 under its pool with the same line and elbow; adding a lane to a folded pool unfolds it. | Agent |
+| D207 | `gridStability` rule 1b compares tree-row controls less the row's own indentation, since depth is what a tree shows. Other rules are unchanged. | Agent |
+
+**A flake found in the full run.** The BPMN spec's keyboard step failed once under two workers: a click on a shape opens its editor in a popover, and the spec pressed Escape without waiting for the popover, so Escape arrived before the editor existed and the focus later moved into it (the shape was not focused). The spec now waits for the "Edit step" dialog before Escape (three repeats pass). Not caused by the tree rows; fixed in the same change. The full Storybook run also failed two new geometry stories that expected the line to start at the chevron box's bottom edge; the line starts under the chevron's glyph, inside its box, so the assertion (story and Playwright case) now checks that it starts below the chevron's centre and no lower than its bottom edge (parallel copies of the stories pass).
+
+**Security review (identify, verify, remediate).**
+- *Identify:* presentation only; no input, endpoint, stored field, permission or dependency changed.
+- *Verify:* the fold control keeps its role, state (`aria-expanded`) and name; the row menus and permission checks are untouched.
+- *Remediate:* none outstanding.
+

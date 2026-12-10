@@ -9,13 +9,15 @@
  * - Add, rename, reorder and delete pools, lanes, areas and stages in the edited content (`contentModel`).
  * - Set a lane's area and actor, an area's line and its name, and a lane's pool, in a panel that opens under the row.
  * - Offer the five standard areas.
+ * - Draw pools and lanes as a tree through the shared `TreeRow`: a lane under its pool, a pool that folds, a lane that
+ *   belongs to no pool at the root.
  *
  * Design decisions:
  * - Every change is an undo step of the editor and is stored by its save, like a change made to a step.
  * - Deleting a pool deletes its lanes; steps set in a deleted pool, lane or stage continue from the step above.
  * - A read-only viewer sees the lists as text.
  *
- * External dependencies: `contentModel`, `CreatableSelect`, `ActorParts`.
+ * External dependencies: `contentModel`, `TreeRow`, `CreatableSelect`, `ActorParts`.
  */
 import { Plus } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -26,6 +28,8 @@ import { CheckboxField, InlineTextInput } from "../../components/FormFields";
 import { FormGrid } from "../../components/FormGrid";
 import { HeadedSection } from "../../components/HeadedSection";
 import { ItemRow } from "../../components/ItemRow";
+import { TreeRow, TreeRowDetails } from "../../components/TreeRow";
+import { treeGuides, type TreeGuide } from "../../components/treeGuides";
 import { useToast } from "../../context/ToastContext";
 import { ActorLink } from "./ActorParts";
 import type { WorkflowApi, WorkflowScope } from "./api";
@@ -78,6 +82,7 @@ export function WorkflowStructure({
 }) {
   const { showToast } = useToast();
   const [open, setOpen] = useState<string | null>(null);
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const pools = byPosition(content.lanes.filter((l) => l.kind === "pool"));
   const looseLanes = byPosition(content.lanes.filter((l) => l.kind === "lane" && l.pool_id === null));
   const lanesOf = (pool: Lane) => byPosition(content.lanes.filter((l) => l.pool_id === pool.id));
@@ -97,6 +102,7 @@ export function WorkflowStructure({
   };
   const newLane = (pool: Lane) => {
     let id = "";
+    setFolded((prev) => { const next = new Set(prev); next.delete(pool.id); return next; });
     edit((c) => {
       const made = addLane(c, { name: freeName(c.lanes.filter((l) => l.pool_id === pool.id).map((l) => l.name), "Lane"), kind: "lane", pool_id: pool.id });
       id = made.id;
@@ -126,20 +132,46 @@ export function WorkflowStructure({
   const laneDetails = (lane: Lane) => (
     <LaneDetailsFields lane={lane} content={content} editor={editor} client={client} scope={scope} workflowId={workflowId} />
   );
-  const laneRow = (lane: Lane, indented: boolean) => (
-    <li key={lane.id} className="stack" style={{ gap: "var(--space-1)", paddingInlineStart: indented ? "var(--space-4)" : undefined }}>
-      <ItemRow
-        as="div" data-stress-row
-        actions={editable ? <ActionMenu size="sm" triggerLabel={`Actions for ${lane.kind} ${lane.name}`} items={laneMenu(lane)} /> : undefined}
-      >
-        <span className="row" style={{ gap: "var(--space-2)", flexWrap: "nowrap", minWidth: 0 }}>
-          <RowName label={`${lane.kind === "pool" ? "Pool" : "Lane"} name`} value={lane.name} editable={editable} onCommit={(name) => rename(lane, name)} />
-          {lane.actor && <span style={{ flex: "0 1 45%", minWidth: 0 }}><ActorLink actor={lane.actor} scope={scope} /></span>}
-        </span>
-      </ItemRow>
-      {editable && open === lane.id && <div style={{ paddingInlineStart: "var(--space-4)" }}>{laneDetails(lane)}</div>}
-    </li>
-  );
+  /** The pools and lanes in the order drawn: the lanes of no pool, then each pool with its lanes unless it is folded. */
+  const treeRows = [
+    ...looseLanes.map((lane) => ({ lane, depth: 0 })),
+    ...pools.flatMap((pool) => [{ lane: pool, depth: 0 }, ...(folded.has(pool.id) ? [] : lanesOf(pool).map((lane) => ({ lane, depth: 1 })))]),
+  ];
+  const guides = treeGuides(treeRows.map((row) => row.depth));
+  const branches = pools.some((pool) => lanesOf(pool).length > 0);
+  const toggleFold = (id: string) => setFolded((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  const laneRow = (lane: Lane, depth: number, rowGuides: readonly TreeGuide[]) => {
+    const children = lane.kind === "pool" ? lanesOf(lane).length : 0;
+    const expanded = !folded.has(lane.id);
+    return (
+      <li key={lane.id}>
+        <div className="tree-host">
+          <ItemRow
+            as="div" data-stress-row
+            actions={editable ? <ActionMenu size="sm" triggerLabel={`Actions for ${lane.kind} ${lane.name}`} items={laneMenu(lane)} /> : undefined}
+          >
+            <TreeRow
+              align="field" depth={depth} guides={rowGuides} hasChildren={children > 0} expanded={expanded} name={lane.name}
+              toggleLabel={`${expanded ? "Hide" : "Show"} the ${children} ${children === 1 ? "lane" : "lanes"} of pool ${lane.name}`}
+              reserveToggle={branches} onToggle={() => toggleFold(lane.id)}
+            >
+              <span className="row" style={{ gap: "var(--space-2)", flexWrap: "nowrap", minWidth: 0, flex: "1 1 0" }}>
+                <RowName label={`${lane.kind === "pool" ? "Pool" : "Lane"} name`} value={lane.name} editable={editable} onCommit={(name) => rename(lane, name)} />
+                {lane.actor && <span style={{ flex: "0 1 45%", minWidth: 0 }}><ActorLink actor={lane.actor} scope={scope} /></span>}
+              </span>
+            </TreeRow>
+          </ItemRow>
+        </div>
+        {editable && open === lane.id && (
+          <div className="tree-host">
+            <TreeRowDetails depth={depth} guides={rowGuides} childrenBelow={children > 0 && expanded} reserveToggle={branches}>
+              {laneDetails(lane)}
+            </TreeRowDetails>
+          </div>
+        )}
+      </li>
+    );
+  };
 
   const areaMenu = (area: Area): ActionMenuItem[] => [
     { label: open === area.id ? "Close details" : "Edit details", onSelect: () => setOpen(open === area.id ? null : area.id) },
@@ -157,8 +189,14 @@ export function WorkflowStructure({
       <Plus aria-hidden="true" /> {label}
     </button>
   );
-  const list = (label: string, children: ReactNode) => (
-    <ul className="stack" style={{ gap: "var(--space-1)", margin: 0, padding: 0, listStyle: "none" }} aria-label={label}>{children}</ul>
+  const list = (label: string, children: ReactNode, tree = false) => (
+    <ul
+      className={tree ? undefined : "stack"}
+      style={{ gap: tree ? undefined : "var(--space-1)", margin: 0, padding: 0, listStyle: "none", ["--tree-pad-y" as string]: tree ? "var(--space-1)" : undefined }}
+      aria-label={label}
+    >
+      {children}
+    </ul>
   );
 
   return (
@@ -174,7 +212,7 @@ export function WorkflowStructure({
       >
         {pools.length === 0 && looseLanes.length === 0 ? <p className="text-muted" style={{ margin: 0 }}>This workflow has no pools or lanes.</p> : list(
           "Pools and lanes",
-          [...looseLanes.map((lane) => laneRow(lane, false)), ...pools.flatMap((pool) => [laneRow(pool, false), ...lanesOf(pool).map((lane) => laneRow(lane, true))])],
+          treeRows.map((row, i) => laneRow(row.lane, row.depth, guides[i])), true,
         )}
       </HeadedSection>
       <HeadedSection

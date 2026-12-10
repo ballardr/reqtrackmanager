@@ -15,6 +15,9 @@ import {
 
 const SCOPE = { kind: "project" as const, projectId: "project-1" };
 
+/** The horizontal centre of an element, to compare where two lines run. */
+const centre = (element: Element) => element.getBoundingClientRect().left + element.getBoundingClientRect().width / 2;
+
 /** The outline of a workflow's steps: read-only, and as its author edits it over the one local content. */
 const meta: Meta<typeof WorkflowOutline> = {
   title: "Modules/WorkflowCapture/WorkflowOutline",
@@ -133,39 +136,71 @@ export const ImpliedConnectionsAreMarkedAndAStepWithNoneHasNoCard: Story = {
   },
 };
 
-/** A child step has a guide line down from its parent; the last child's line stops at its own row. */
-export const DrawsAGuideLineDownTheChildSteps: Story = {
+/** A parent's line runs from its chevron to the elbow of its last child and stops there; a leaf's branch reaches its name. */
+export const DrawsAGuideLineFromTheChevronToTheLastChild: Story = {
   args: { content: buildBpmnContent() },
   play: async ({ canvasElement }) => {
     const rowOf = (name: string) => within(canvasElement).getByText(name, { selector: ".cell-text" }).closest("tr")!;
-    await expect(rowOf("Examine the patient").querySelectorAll(".outline-guide")).toHaveLength(0);
-    const first = rowOf("Take a sample").querySelectorAll(".outline-guide");
-    await expect(first).toHaveLength(1);
-    await expect(first[0]).toHaveClass("outline-guide--own");
-    await expect(first[0]).not.toHaveClass("outline-guide--end");
-    await expect(rowOf("Label the sample").querySelector(".outline-guide")).toHaveClass("outline-guide--end");
+    const parent = rowOf("Examine the patient");
+    await expect(parent.querySelectorAll(".tree-row__line")).toHaveLength(0);
+    const stem = parent.querySelector(".tree-row__stem")!;
+    const chevron = within(parent).getByRole("button", { name: /child steps of Examine the patient/ });
+    const box = chevron.getBoundingClientRect();
+    await expect(stem.getBoundingClientRect().top).toBeGreaterThan(box.top + box.height / 2);
+    await expect(stem.getBoundingClientRect().top).toBeLessThanOrEqual(box.bottom + 1);
+    await expect(Math.abs(centre(stem) - centre(chevron))).toBeLessThan(1.5);
+    await expect(stem.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(parent.getBoundingClientRect().bottom - 1);
+    const first = rowOf("Take a sample");
+    await expect(first.querySelectorAll(".tree-row__line")).toHaveLength(1);
+    await expect(first.querySelector(".tree-row__line")).toHaveClass("tree-row__line--own", "tree-row__line--leaf");
+    await expect(first.querySelector(".tree-row__line")).not.toHaveClass("tree-row__line--end");
+    await expect(Math.abs(centre(first.querySelector(".tree-row__line")!) - centre(chevron))).toBeLessThan(1.5);
+    const last = rowOf("Label the sample").querySelector(".tree-row__line")!;
+    await expect(last).toHaveClass("tree-row__line--end");
+    const cell = last.closest("td")!;
+    await expect(last.getBoundingClientRect().top).toBeLessThanOrEqual(cell.getBoundingClientRect().top + 1);
+    await expect(last.getBoundingClientRect().bottom).toBeLessThan(cell.getBoundingClientRect().bottom - 4);
   },
 };
 
-/** A table sorted by another column is flat, so it draws no guide lines. */
-export const NoGuideLinesWhileSortedByName: Story = {
+/** The fold control is a plain chevron: no outline of a button, a visible focus ring and no child-count badge. */
+export const TheChevronIsPlainAndThereIsNoCountBadge: Story = {
+  args: { content: buildBpmnContent() },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const chevron = canvas.getByRole("button", { name: "Hide the 2 child steps of Examine the patient" });
+    await expect(chevron).not.toHaveClass("btn");
+    await expect(getComputedStyle(chevron).borderTopStyle).toBe("none");
+    await expect(canvas.queryByText(/child steps?$/)).not.toBeInTheDocument();
+    await userEvent.tab();
+    chevron.focus();
+    await expect(chevron).toHaveFocus();
+    await expect(getComputedStyle(chevron).outlineStyle).toBe("solid");
+  },
+};
+
+/** A table sorted by another column is flat, so it draws no tree row. */
+export const NoTreeWhileSortedByName: Story = {
   args: { content: buildBpmnContent() },
   play: async ({ canvasElement }) => {
     await userEvent.click(within(within(canvasElement).getByRole("table")).getByRole("button", { name: "Name" }));
-    await expect(canvasElement.querySelector(".outline-guide")).toBeNull();
+    await expect(canvasElement.querySelector(".tree-row")).toBeNull();
   },
 };
 
-/** A parent shows how many children it has and folds them away. */
+/** A parent folds its children away; the folded chevron points right and names how many it hides. */
 export const FoldsChildSteps: Story = {
   args: { content: buildBpmnContent() },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("2 child steps")).toBeInTheDocument();
     await expect(canvas.getByText("Take a sample")).toBeInTheDocument();
-    await userEvent.click(canvas.getByRole("button", { name: "Hide the child steps of Examine the patient" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Hide the 2 child steps of Examine the patient" }));
     await expect(canvas.queryByText("Take a sample")).not.toBeInTheDocument();
-    await userEvent.click(canvas.getByRole("button", { name: "Show the child steps of Examine the patient" }));
+    const closed = canvas.getByRole("button", { name: "Show the 2 child steps of Examine the patient" });
+    await expect(closed).toHaveAttribute("aria-expanded", "false");
+    await expect(canvasElement.querySelector(".tree-row__stem")).toBeNull();
+    closed.focus();
+    await userEvent.keyboard("{Enter}");
     await expect(canvas.getByText("Take a sample")).toBeInTheDocument();
   },
 };
@@ -253,9 +288,9 @@ export const NestsAStepUnderTheOneAbove: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await choose(canvasElement, "Actions for STP-002", "Make a child of the step above");
-    await expect(await canvas.findByText("1 child step")).toBeInTheDocument();
+    await expect(await canvas.findByRole("button", { name: "Hide the 1 child step of Plan the flight" })).toBeInTheDocument();
     await choose(canvasElement, "Actions for STP-002", "Move out of its parent");
-    await waitFor(() => expect(canvas.queryByText("1 child step")).not.toBeInTheDocument());
+    await waitFor(() => expect(canvas.queryByRole("button", { name: /child step of Plan the flight/ })).not.toBeInTheDocument());
   },
 };
 
@@ -426,10 +461,12 @@ export const LongText: Story = {
         const word = long ? STRESS_TEXT.word : "Pilot";
         const content = buildContent({
           lanes: [buildLane({ name: word, actor: buildActor({ name: word }) })],
-          steps: [1, 2].map((n) => buildStep({
-            id: `step-${n}`, unique_code: `STP-00${n}`, position: n - 1, lane_id: n === 1 ? "lane-1" : null,
+          // Four steps in a tree: a root, its child, that child's child and a second child of the root.
+          steps: [1, 2, 3, 4].map((n) => buildStep({
+            id: `step-${n}`, unique_code: `STP-00${n}`, position: n === 4 ? 1 : 0, lane_id: n === 1 ? "lane-1" : null,
+            parent_step_id: n === 1 ? null : n === 3 ? "step-2" : "step-1",
             name: long ? STRESS_TEXT.name : "Plan", description: long ? STRESS_TEXT.name : "",
-            call: buildCall({ title: long ? STRESS_TEXT.name : "Check" }),
+            call: n >= 3 ? buildCall({ title: long ? STRESS_TEXT.name : "Check" }) : null,
           })),
           flows: [{ id: "flow-1", source_step_id: "step-1", target_step_id: "step-2", flow_kind: "sequence", label: word }],
           used_by: {

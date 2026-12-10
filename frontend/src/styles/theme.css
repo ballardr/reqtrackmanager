@@ -13,6 +13,9 @@
 :root {
   /* One step of indentation per level in every tree (`TreeView`, `FolderTreeList`, the link trace). */
   --tree-indent: 1rem;
+  /* The side of a tree's chevron control and of the gap a leaf keeps in its place. */
+  --tree-toggle-size: 1.75rem;
+  --tree-toggle-glyph: 1rem;
   --color-header-bg: #14161c;
   --color-header-text: #ffffff;
   --color-header-text-muted: #a7adb8;
@@ -2834,8 +2837,8 @@ th:has(> .th-with-action > .th-sort) {
 .tree-toggle,
 .tree-toggle-gap {
   flex-shrink: 0;
-  height: 1.75rem;
-  width: 1.75rem;
+  height: var(--tree-toggle-size);
+  width: var(--tree-toggle-size);
 }
 .tree-toggle {
   align-items: center;
@@ -2850,8 +2853,8 @@ th:has(> .th-with-action > .th-sort) {
   padding: 0;
 }
 .tree-toggle > svg {
-  height: 1rem;
-  width: 1rem;
+  height: var(--tree-toggle-glyph);
+  width: var(--tree-toggle-glyph);
 }
 .tree-toggle:hover {
   background: var(--color-surface-alt);
@@ -2863,6 +2866,104 @@ th:has(> .th-with-action > .th-sort) {
 }
 .tree-toggle-gap {
   display: inline-block;
+}
+
+/* `TreeRow` (components/TreeRow.tsx): one row of a tree in a table cell or a list item. The host (a table cell, or an
+   element with `.tree-host`) is the box the guide lines run the whole height of, so a line stays whole when a neighbouring
+   cell makes the row tall. A line's horizontal place is its static position in a flex box (centred in the chevron's column),
+   so nothing is measured; the elbow is level with the chevron's centre. `--tree-pad-y` is the host's own top padding. */
+td:has(.tree-row) {
+  position: relative;
+  --tree-pad-y: var(--space-3);
+  --tree-host-edge: 1px;
+}
+.tree-host {
+  position: relative;
+  padding-block: var(--tree-pad-y, 0px);
+}
+.tree-row {
+  --tree-elbow-y: calc(var(--tree-pad-y, 0px) + var(--tree-toggle-size) / 2);
+  --tree-line: color-mix(in srgb, var(--color-text-muted) 60%, transparent);
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  min-width: 0;
+}
+.tree-row--field {
+  --tree-elbow-y: 50%;
+  align-items: center;
+}
+.tree-row__level {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  padding-inline-start: calc(var(--tree-toggle-size) / 2);
+  width: var(--tree-indent);
+}
+.tree-row__lead {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  width: var(--tree-toggle-size);
+}
+.tree-row__body {
+  box-sizing: border-box;
+  flex: 1 1 0;
+  min-height: var(--tree-toggle-size);
+  min-width: 0;
+  padding-block-start: max(0px, calc((var(--tree-toggle-size) - 1lh) / 2));
+}
+.tree-row--field > .tree-row__body {
+  align-items: center;
+  display: flex;
+  padding-block-start: 0;
+}
+.tree-row__body--details {
+  min-height: 0;
+  padding-block: 0 var(--space-2);
+}
+.tree-row--details {
+  --tree-elbow-y: 0px;
+}
+.tree-row__line,
+.tree-row__stem {
+  background: var(--tree-line);
+  bottom: calc(-1 * var(--tree-host-edge, 0px));
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  width: 1px;
+}
+/* The stem starts just under the chevron's glyph: the glyph is a quarter of its box tall, centred on the elbow. */
+.tree-row__stem {
+  top: calc(var(--tree-elbow-y) + var(--tree-toggle-glyph) / 8 + 0.2rem);
+}
+.tree-row__stem--through {
+  top: 0;
+}
+.tree-row__line--end {
+  bottom: auto;
+  height: var(--tree-elbow-y);
+}
+/* The branch to the row's own chevron; a leaf has no glyph, so its branch runs on to where the chevron's column ends. */
+.tree-row__line--own::after {
+  background: inherit;
+  content: "";
+  height: 1px;
+  inset-inline-start: 0;
+  position: absolute;
+  top: var(--tree-elbow-y);
+  width: 0.5rem;
+}
+.tree-row__line--leaf::after {
+  width: var(--tree-indent);
+}
+/* Rows stack as cards below 720px, where a cell has no column to guide. */
+@media (max-width: 720px) {
+  td .tree-row__line,
+  td .tree-row__stem {
+    display: none;
+  }
 }
 
 /* `TreeSelect` row: the label takes the row and its checkbox sits in one column at the right edge, so the
