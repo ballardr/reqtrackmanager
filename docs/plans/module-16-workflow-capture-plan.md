@@ -1,6 +1,6 @@
 # Module 16 — Workflow Capture (BPMN and Service Blueprints) — Plan
 
-**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), diagram drawing decided 2026-12-08 (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; Phase 3 (lifecycle, approval and versions) built 2026-12-07; Phase 4 (written outline editor), Phase 5 (BPMN editor core), Phase 6 (BPMN files, pools and layout), Phase 7 (flow validation) and Phase 8 (service blueprints) built 2026-12-08; Phase 9 (calls and publishing), Phase 10 (lane actors), Phase 10a (current and proposed), Phase 11 (reports, bundles and MCP tools) and Phase 12 (seeds, Storybook and Playwright) built 2026-12-09; Phase 13a (the one-step-set design, no code) written 2026-12-09; Phase 13b1 (backend core) built 2026-12-09; Phase 13b2 (backend views) built 2026-12-10. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
+**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), diagram drawing decided 2026-12-08 (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; Phase 3 (lifecycle, approval and versions) built 2026-12-07; Phase 4 (written outline editor), Phase 5 (BPMN editor core), Phase 6 (BPMN files, pools and layout), Phase 7 (flow validation) and Phase 8 (service blueprints) built 2026-12-08; Phase 9 (calls and publishing), Phase 10 (lane actors), Phase 10a (current and proposed), Phase 11 (reports, bundles and MCP tools) and Phase 12 (seeds, Storybook and Playwright) built 2026-12-09; Phase 13a (the one-step-set design, no code) written 2026-12-09; Phase 13b1 (backend core) built 2026-12-09; Phase 13b2 (backend views) and Phase 13c (frontend) built 2026-12-10; review phases 14 to 17 added 2026-12-10. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
 
 **Source:** user request 2026-10-22 (**Decided by: User**): a module to document how stakeholders use a system, so workflows can be linked to pain points and requirements. A workflow can be written, drawn, or both. The drawing uses standard BPMN 2.0 styling and each activity/step is linkable. The module also captures service blueprint diagrams. Each workflow has title, purpose and description.
 
@@ -8,11 +8,11 @@
 
 **Addition 2026-10-23 (**Decided by: User**):** a project workflow can be **published to the organisation** as an org-owned copy (3.11).
 
-**Addition 2026-12-09 (**Decided by: User**):** review items raised after Phase 12, scoped as Phases 13a to 16 (the step-set model, a UI review of the workflow page, outline column order, and a side panel that hides the page). They are added to the plan and not yet started; the user starts each. The same review changed the model: a workflow is one set of steps shown through several views (Phase 13, D53).
+**Addition 2026-12-09 (**Decided by: User**):** review items raised after Phase 12 and scoped as Phases 13a to 13c (the step-set model); a second review of the finished screens on 2026-12-10 is scoped as Phases 14 to 17 (page structure, Links panel tabs, outline, canvases). The user starts each. The same review changed the model: a workflow is one set of steps shown through several views (Phase 13, D53).
 
 ## Status / Resume Here
 
-17 / 24 phases complete (Phase 0, the sign-off, is not counted). 120 decisions recorded (section 6). Phase 13c is built and its account is in `docs/decisions.md` ("Phase 13c"). Phases 14 to 16 are review fixes the user starts individually; Phase 17 follows them (see the phase notes for what it inherits).
+17 / 26 phases complete (Phase 0, the sign-off, is not counted). 120 decisions recorded (section 6). Phase 13c is built and its account is in `docs/decisions.md` ("Phase 13c"). Phases 14 to 17a are review changes the user starts individually; Phase 18 follows them (see the phase notes for what it inherits).
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -34,13 +34,15 @@
 | 13b1 | One step set, backend core: tables and migration 0220, step attributes and inheritance, outline resolution, API, flow check, calls to a workflow, versions, restore, derive, publish and republish, bundle and template, probes and generators | [x] Complete (2026-12-09), see Phase 13b1 notes |
 | 13b2 | One step set, backend views: layout, server drawings, BPMN export and import, reports, MCP tools and skill, seeds | [x] Complete (2026-12-10), see Phase 13b2 notes |
 | 13c | One step set, frontend: summary page with a tab per view and hiding, outline tree, BPMN view with saved position overrides, pools, import and export, blueprint view, server drawings, stories and Playwright specs | [x] Complete (2026-12-10), see Phase 13c notes |
-| 14 | UI review of the workflow page: too many cards, duplicated information, finding a diagram's versions | [ ] |
-| 15 | Outline column order and default columns (outline and workflows list) | [ ] |
-| 16 | Opening a code from a check or report list hides the record page and the top navigation | [ ] |
-| 17 | Docs website, README, architecture doc, decisions log, SOC 2 check | [ ] |
-| 18 | MCP verification: a fresh AI session exercises every tool Phase 11 adds against a locally seeded stack | [ ] |
-| 19 | Security review: dependency, code-scanning and image findings, and identify, verify, remediate for every area the plan touched | [ ] |
-| 20 | Local CI review: every pipeline job run locally against the branch and made to pass, before the pull request | [ ] |
+| 14 | Workflow page structure: Details first tab, version beside the title (chevron and popover) in place of the Revision and Versions cards, Configuration tab | [ ] |
+| 15 | Links panel tabs: a generic extension point so a module adds tabs to a record's Links panel; Proposals move into it | [ ] |
+| 16 | Outline: default hidden columns (Type, Calls, Code; Pool and Lane when uniform), child-step guide line, connections popover in place of the Connections section | [ ] |
+| 17 | Canvases: BPMN gestures (two-finger pan, pinch zoom), Blueprint zoom, both taller | [ ] |
+| 17a | Side panel scroll fault: opening a step from the outline scrolls the application frame out of view | [ ] |
+| 18 | Docs website, README, architecture doc, decisions log, SOC 2 check | [ ] |
+| 19 | MCP verification: a fresh AI session exercises every tool Phase 11 adds against a locally seeded stack | [ ] |
+| 20 | Security review: dependency, code-scanning and image findings, and identify, verify, remediate for every area the plan touched | [ ] |
+| 21 | Local CI review: every pipeline job run locally against the branch and made to pass, before the pull request | [ ] |
 
 ```mermaid
 flowchart LR
@@ -63,15 +65,19 @@ flowchart LR
     P13a --> P13b1["13b1 Backend core"]
     P13b1 --> P13b2["13b2 Backend views"]
     P13b2 --> P13c["13c Frontend"]
-    P13c --> P14["14 UI review"]
-    P12 --> P15["15 Outline columns"]
-    P12 --> P16["16 Side panel fault"]
-    P14 --> P17["17 Docs"]
-    P15 --> P17
-    P16 --> P17
-    P17 --> P18["18 MCP verification"]
-    P18 --> P19["19 Security review"]
-    P19 --> P20["20 Local CI review"]
+    P13c --> P14["14 Page structure"]
+    P13c --> P15["15 Links panel tabs"]
+    P13c --> P16["16 Outline"]
+    P13c --> P17["17 Canvases"]
+    P13c --> P17a["17a Side panel scroll fault"]
+    P17a --> P18["18 Docs"]
+    P14 --> P18["18 Docs"]
+    P15 --> P18
+    P16 --> P18
+    P17 --> P18
+    P18 --> P19["19 MCP verification"]
+    P19 --> P20["20 Security review"]
+    P20 --> P21["21 Local CI review"]
 ```
 
 ## 1. Challenges to the request (read first)
@@ -339,13 +345,15 @@ Each phase states **Why**, **Risk addressed**, **Outcome** and its **tests**.
 | 13b1 Backend core | Why: the model is the foundation of every view. Risk: a half-moved model leaves versions, bundles or publishing reading a table that no longer holds the data. Outcome: the tables of the Phase 13a design (a workflow owns its steps, pools, lanes, areas, stages and connections; the unreleased migration 0220 is edited in place and a local database is reset, stated in the change), outline resolution (effective values and implied connections), API, flow check, calls to a workflow, versions, restore, derive, publish and republish (matched by `publish_key`), bundle and template, search, record tables, probes and generators; `mypy` and the backend suite pass. | An unset attribute reads from the previous sibling or the parent; the implied-connection rule cases; moving a step keeps its links and tags; the flow check reads the resolved graph; call cycle, used-by and visibility cases; publish and republish step-matching and snapshot cases; bundle round-trip; scaling probe and generator flat; write ceilings. |
 | 13b2 Backend views | Why: the views and what leaves the system must be drawn from the new model. Risk: the two layout implementations drifting, or a file and a screen disagreeing. Outcome: the layered layout in Python (D75), the server drawings, BPMN export and import with its preview (D74, D88), reports and MCP tools and their skill reference on views, the demonstration seed; the backend suite and `mypy` pass. | Shared layout and resolution cases; import preview lists dropped elements; export then import round-trips the steps; XXE and oversize XML rejected; report matrix unchanged; MCP skill tests; seed test. |
 | 13c Frontend | Why: the model change is only useful once a person can use it, with the page of D62. Risk: the three views drifting apart, a drag losing a position, a hidden view losing data, or a shared story or spec left on the old model. Outcome: the summary page with a tab per view and hiding (D64); the outline as a tree of steps with child steps and the hybrid drop-downs (D63); the BPMN and Blueprint views as editors inside their tabs, the panel showing the selection or, with none, the workflow's settings (D78); the BPMN view with automatic layout, saved position overrides, pools and lanes, collapsed sub-processes, import and export; the blueprint view; the server drawings kept in step by the shared cases; stories (with `LongText`) and Playwright specs rewritten for each; Pain Point markers, lane actors and the Score column follow D69. | A step edited in any view is the same record in the others; a dragged BPMN position survives a re-flow; a hidden view keeps its data; keyboard operation of the tree, the canvas and the grid; shared drawing cases pass in browser and server; Storybook and Playwright pass. |
-| 14 UI review | Why: the workflow page is reported as overwhelming, with many cards, possible duplicated information and no obvious route to a diagram's versions. Risk: the module is hard to use, and the next record type copies the layout. Outcome: an inventory of every card, tab, panel and menu on the workflow page and on the diagram editor pages (what each shows, who needs it and when, what it duplicates); a findings table in `docs/decisions.md`; changes that remove duplicates and merge or move cards under the style guide (detail card order, `HeadedSection`, one actions menu, explain in help); the page of D62 (summary and one tab per view) with a stated, one-step route to each view and to the workflow's versions; the outline tree below; every proposed removal of a capability goes to the user as a question first. | Story per changed view with a `LongText` variant; a Playwright spec that reaches a diagram's versions from the workflow page and restores one; no capability lost (every action in the inventory is still reachable); `check_detail_card_order.py`. |
-| 15 Outline columns | Why: a reader scans the outline by position and name, and the code is a reference, not the first thing read. Risk: the order of columns reads as a database dump. Outcome: the outline's column order is Order, Name, Code; Type is hidden by default (`defaultHidden`, still selectable in the column chooser); on the workflows list the Steps column is hidden by default too; Sort by, Export and Import keep every column. | Story and Playwright check the order, that Type is hidden until chosen and that the list's Steps column is hidden until chosen; a saved column choice still wins. |
-| 16 Side panel fault | Why: opening a record code from a list shows the side panel but removes the record's detail card and the application's top navigation. Risk: a person loses their place and the navigation; the same fault may exist wherever a side panel opens from a list. Outcome: reproduce it (the reported screen is the workflow page's Steps card for the seeded diagram *Unusable pictures* (`seed_demo_data.seed_workflows`), where a step code opens `StepPanel` in the shared `SidePanel`), find the cause (layout state, route or a panel that replaces the page), fix it in the shared component where the cause is shared, and check every other list that opens a record in a side panel. | A regression story and a Playwright spec that opens the code, then asserts the detail card, the top navigation and the panel are all present, and that closing the panel returns to the page. |
-| 17 Docs | Why: standing requirement. Outcome: docs website page, README, architecture, decisions, SOC 2 policy review (audit, data classification, access control), index rows, Module 15 renamed to Automations in its plan and the index. | `check_doc_links.py`, Mermaid validation. |
-| 18 MCP verification | Why: tool tests can pass while a client rejects a tool or an AI cannot work out how to call one. Risk: shipping tools no assistant can use. Outcome: a fresh AI session with no repository context completes plain-language tasks with each tool, on seeded data with a temporary token that is then revoked; results recorded per tool. | Each tool, task and result in `docs/decisions.md`. |
-| 19 Security review | Why: standing requirement for every plan. Risk: a vulnerable dependency or an unreviewed access path ships with the module. Outcome: every open finding fixed and the review recorded in `docs/decisions.md`. | The existing suites and scanners. |
-| 20 Local CI review | Why: standing requirement for every plan. Risk: a red pipeline after the pull request opens. Outcome: every runnable job passes locally; skipped jobs are listed with reasons. | Every job in `.github/workflows/`. |
+| 14 Page structure | Why: the workflow page stacks many cards (details, Revision, Versions, settings, structure) and the version is hard to find. Risk: a pending revision's actions become unreachable, or settings are lost behind a tab. Outcome: *Details* is the first tab; the version is a chevron and popover beside the title (switch, restore, discard revision) on `EntitySwitcher` (extended for versions), replacing the Revision and Versions cards; a *Configuration* tab holds pools, lanes, areas, stages and the workflow settings; the page keeps the default card order and one actions menu. | Story per changed view with a `LongText` variant; Playwright: reach, switch and restore a version from the title, activate and discard a pending revision, change a setting on the Configuration tab; every action of the old cards is still reachable; `check_detail_card_order.py`. |
+| 15 Links panel tabs | Why: proposals are related records and belong with Links, and other modules will want the same. Risk: a per-module import in a core component, an empty tab on every page. Outcome: a generic tab-registration field on `TierAModuleDefinition` consumed by `ArtefactLinksPanel`; the workflow module registers *Proposals* (and keeps Derive proposal reachable); a tab with nothing to show is absent. | Story for the panel with and without registered tabs; Playwright: proposals appear in the panel, open the Compare page, and are absent on a workflow with none; the module-boundary check passes. |
+| 16 Outline | Why: the outline is read by name and position; type, call, code and a uniform pool or lane are noise, nesting is hard to see and the Connections section repeats the order. Risk: hiding Code on a list of stand-alone records would remove their identity from view (the rule allows it only for sub-records); a hover-only popover excludes keyboard and touch. Outcome: the hidden-by-default columns, the guide line for child steps, the Connections section removed and a connections popover on hover, focus and activation; the sub-record rule for Code is recorded and checked. | Stories (`LongText` included); Playwright: columns hidden until chosen, a saved choice wins, uniform and mixed pool and lane, popover by hover and by keyboard; sort, Export and Import keep every column. |
+| 17 Canvases | Why: a person cannot see or navigate a whole diagram on a trackpad, and the Blueprint cannot zoom out. Risk: a pinch that zooms the page or drags a step; a Blueprint zoom that breaks keyboard placement. Outcome: generic pan and pinch on `GraphCanvas`, zoom controls and gestures on the Blueprint, both views filling the available height. | Stories and Playwright with synthetic wheel and `ctrlKey` events; keyboard placement still works zoomed; the shared drawing cases are unchanged. |
+| 17a Side panel scroll fault | Why: opening a step code from the outline shows the side panel but the page behind loses the application's top navigation and its cards, and the navigation rail shifts up (user screenshot, address `…/workflow_capture/<id>?step=<id>`). Risk: a person loses the navigation and their place; every dialog that scrolls an element into view while the page is locked may do the same. Outcome: reproduce it; confirm the cause; fix it in the shared component where the cause is shared; check every other `scrollIntoView` caller and every list that opens a side panel. | A regression story and a Playwright spec that opens a step code, then asserts the top navigation, the page's cards and the panel are all present and that closing the panel returns to the page. |
+| 18 Docs | Why: standing requirement. Outcome: docs website page, README, architecture, decisions, SOC 2 policy review (audit, data classification, access control), index rows, Module 15 renamed to Automations in its plan and the index. | `check_doc_links.py`, Mermaid validation. |
+| 19 MCP verification | Why: tool tests can pass while a client rejects a tool or an AI cannot work out how to call one. Risk: shipping tools no assistant can use. Outcome: a fresh AI session with no repository context completes plain-language tasks with each tool, on seeded data with a temporary token that is then revoked; results recorded per tool. | Each tool, task and result in `docs/decisions.md`. |
+| 20 Security review | Why: standing requirement for every plan. Risk: a vulnerable dependency or an unreviewed access path ships with the module. Outcome: every open finding fixed and the review recorded in `docs/decisions.md`. | The existing suites and scanners. |
+| 21 Local CI review | Why: standing requirement for every plan. Risk: a red pipeline after the pull request opens. Outcome: every runnable job passes locally; skipped jobs are listed with reasons. | Every job in `.github/workflows/`. |
 
 ## Phase 1 notes (2026-12-02)
 
@@ -408,7 +416,7 @@ Built: pools and lanes, routing, automatic layout, import, conversion from the w
 - **Phase 9:** a call activity is drawn but calls nothing.
 - **Phase 11:** reports draw a diagram with `render_drawing`.
 - **Phase 12:** `workflow-capture.spec.ts` covers import, the three downloads, pools and lanes, resizing, Arrange and conversion; the demonstration seed has one pool with two lanes.
-- **Phase 17:** the website pages describe import (what is not carried over), conversion (what is removed) and download.
+- **Phase 18:** the website pages describe import (what is not carried over), conversion (what is removed) and download.
 
 ## Phase 7 notes (2026-12-08)
 
@@ -421,7 +429,7 @@ Built: the flow check (one validator behind the check endpoint, the submit and a
 - **Phase 10a:** Derive proposal copies the default failure mode and maps the handler to the new step.
 - **Phase 11:** the MCP tool calls `validation.problems_of`; the "relying on the default failure mode" report lists activities with no failure flow of their own.
 - **Phase 12:** `workflow-capture.spec.ts` covers the refused and then successful activation and the diagram rule.
-- **Phase 17:** the website pages describe the flow check, the default failure mode and the diagram rule.
+- **Phase 18:** the website pages describe the flow check, the default failure mode and the diagram rule.
 
 ## Phase 8 notes (2026-12-08)
 
@@ -434,7 +442,7 @@ Built: the service blueprint (stages, lane areas, editor, outline, markers, serv
 - **Phase 10a:** Derive proposal copies stages and lane areas.
 - **Phase 11:** MCP tools that edit a workflow work in review as the API does; reports draw a blueprint with `blueprint_svg`.
 - **Phase 12:** `workflow-capture.spec.ts` covers the blueprint, auto-save, browser drafts and the review guard.
-- **Phase 17:** the website pages describe the blueprint, Auto-save, browser drafts, the review guard and imports as Draft.
+- **Phase 18:** the website pages describe the blueprint, Auto-save, browser drafts, the review guard and imports as Draft.
 
 ## Phase 9 notes (2026-12-09)
 
@@ -446,8 +454,8 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 - **Phase 10a:** a current workflow may not call a proposed one (`calls.check_call`). Derive proposal keeps calls and gives new `publish_key` values.
 - **Phase 11:** reports and MCP tools name a call through `calls.refs`, so a hidden target stays locked; an MCP publish tool calls `publish.preview` before `publish.publish`. Bundles already carry calls and links.
 - **Phase 12:** `workflow-capture.spec.ts` covers calling a diagram and publishing twice.
-- **Phase 17:** the website pages describe calls, used-by, publishing and republishing; the glossary gains the terms.
-- **Phase 19:** whether a token limited to projects may write organisation records (a platform behaviour, in the access control policy's known gaps).
+- **Phase 18:** the website pages describe calls, used-by, publishing and republishing; the glossary gains the terms.
+- **Phase 20:** whether a token limited to projects may write organisation records (a platform behaviour, in the access control policy's known gaps).
 
 ## Phase 10 notes (2026-12-09)
 
@@ -455,7 +463,7 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 - New extension points: `ModuleDefinition.link_detail_providers` and `on_record_deleted`, `ArtefactSummaryProvider.organization_records_for_user`, and bundle `reference_to` / `when_restored` (`docs/modules.md`).
 - **Phase 10a:** Derive proposal copies lane actors and `lane_label`; an actor the deriving scope cannot name is cleared as a publish clears it.
 - **Phase 11:** reports write lanes through `lane_labels.lane_label`, offer an override of the workflow's setting (D47) and apply the personal-data rule (`actors.drawing_labels`); MCP tools set an actor through the same endpoint.
-- **Phase 17:** the website page covers lane actors, the *Lane labels* setting and the download rule; the Stakeholder Groups page has a Links panel.
+- **Phase 18:** the website page covers lane actors, the *Lane labels* setting and the download rule; the Stakeholder Groups page has a Links panel.
 
 ## Phase 10a notes (2026-12-09)
 
@@ -464,30 +472,30 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 - Shared code: `content_copy` (id translation and remap, used by publish and derive), `restore.apply_content(by=...)`, `publish.contents_of` / `copy_pictures`, `related.linked_records` (the reads the report matrix needs).
 - **Phase 11:** the Current vs proposed report builds its pain-point matrix from `related.linked_records` and the *Addresses* links; MCP tools for derive, adopt, linked records and addresses call `derive.derive`, `adopt.preview` / `adopt.adopt`, `related.linked_records` / `related.link_addresses`. The bundle already carries `adopted_at`; the template reset clears it.
 - **Phase 12:** `workflow-capture.spec.ts` covers derive, the panel, compare and both adoptions; the demonstration seed holds a second proposal made with Derive.
-- **Phase 17:** the website pages describe Derive proposal, the related-records panel, Adopt (with the archive choice), the Compare page and the call rule; the glossary gains *Proposal*, *Current workflow* and *Adopt*.
+- **Phase 18:** the website pages describe Derive proposal, the related-records panel, Adopt (with the archive choice), the Compare page and the call rule; the glossary gains *Proposal*, *Current workflow* and *Adopt*.
 
 ## Phase 11 notes (2026-12-09)
 
 - Account and security review: `docs/decisions.md`, "Module 16 (Workflow Capture) Phase 11".
 - Built as 3.9 and Phase 11 describe: five reports (`reports.py`, `reports_compare.py`, `reports_support.py`), 37 MCP tools (`mcp_tools.py`, `mcp_guidance.md`), the AI-approval gate on approve and adopt through MCP, and a generic `record_ratings` extension point so the matrix shows a Pain Point score without importing Context & Strategy.
 - **Phase 12:** the demonstration seed needs a Pain Point with a score on the current workflow so the matrix shows its Score column; a Playwright spec opens the Reports page, runs *Current vs proposed workflow* for the demonstration workflow and checks the matrix; the reports have no Storybook surface of their own (the generic Reports catalogue renders them).
-- **Phase 17:** the website describes the five reports, the lane-label override, the Score column and the MCP tools (and that approving or adopting through an AI client needs the AI approvals switches).
-- **Phase 18:** exercise every tool in `backend/mcp_skill_reference/module-tools.md` under the `workflow_capture` heading, including the AI-approval refusal and the report tools.
+- **Phase 18:** the website describes the five reports, the lane-label override, the Score column and the MCP tools (and that approving or adopting through an AI client needs the AI approvals switches).
+- **Phase 19:** exercise every tool in `backend/mcp_skill_reference/module-tools.md` under the `workflow_capture` heading, including the AI-approval refusal and the report tools.
 
 ## Phase 12 notes (2026-12-09)
 
 - Account: `docs/decisions.md`, "Module 16 (Workflow Capture) Phase 12". Each earlier phase had already added the stories, the demonstration seed and its `workflow-capture.spec.ts` cases for what it built, so this phase closed the remaining gap: the Reports page run of *Current vs proposed workflow* (a scored Pain Point, a proposal step recording that it addresses it, and a Pain Point no proposal links) and a seed test that pins the Score column and the proposal cell of the demonstration data.
 - Reports have no Storybook surface of their own; the generic Reports catalogue renders them.
-- **Phase 17:** the website describes what the spec shows: the matrix, its Score column and its wording.
-- **Phase 18:** the demonstration seed (`seed_demo_data.seed_workflows`) is the data a fresh AI session exercises the tools against.
+- **Phase 18:** the website describes what the spec shows: the matrix, its Score column and its wording.
+- **Phase 19:** the demonstration seed (`seed_demo_data.seed_workflows`) is the data a fresh AI session exercises the tools against.
 
 ## Phase 13c notes (2026-12-10)
 
 - Account, decisions D108 to D120, the two defects found and the security review: `docs/decisions.md`, "Phase 13c". No migration changed.
 - **Checks run:** `tsc`, `eslint`, the 220 stories of the module, every `scripts/check_*.py`, `mypy`, the 212 module backend tests, and the whole `workflow-capture.spec.ts` (31 tests) against a rebuilt stack on a fresh database. The full Storybook run (811 files) was run before the last two page fixes; the module was re-run after them.
-- **For 14:** the page is Details, Flow check, the save bar, the tabs, Versions, Attachments, Comments. The Outline tab also holds a "Pools, lanes, areas and stages" card and the Workflow settings group with the visible-view boxes; both are candidates for the review's duplicated-information finding.
-- **For 15:** the outline's optional columns are Type, Pool, Lane, Stage (hidden by default), Calls and Description; the default order is Code, Name, then the rest.
-- **For 17:** the docs website has no Workflow Capture page yet; the architecture doc's Workflow Capture section was rewritten to the one-step-set views and BPMN import; the README was not touched. Phases 19 and 20 inherit the full Storybook run and the whole backend suite.
+- **For 14:** the page is Details, Flow check, the save bar, the tabs, Versions, Attachments, Comments. The Outline tab also holds a "Pools, lanes, areas and stages" card and the Workflow settings group with the visible-view boxes; both are candidates to move to the Configuration tab (Phase 14).
+- **For 16:** the outline's optional columns are Type, Pool, Lane, Stage (hidden by default), Calls and Description; the default order is Code, Name, then the rest.
+- **For 18:** the docs website has no Workflow Capture page yet; the architecture doc's Workflow Capture section was rewritten to the one-step-set views and BPMN import; the README was not touched. Phases 20 and 21 inherit the full Storybook run and the whole backend suite.
 
 ## Phase 13b2 notes (2026-12-10)
 
@@ -510,21 +518,20 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 - **13b1:** edit migration 0220 in place; a local database must be reset (downgrade to 0219 and upgrade). The user's local review workflow is lost by that reset, so the user finishes the review or exports the project first. Write ceilings in `scaling_probes.py` are re-set to what the new requests run. `test_link_nesting._REVIEWED_LINK_READERS` loses the removed files.
 - **13b2:** `package.json` loses `@dagrejs/dagre` in 13c, not here; the Python layout is built to the shared cases that 13c's TypeScript layout then passes.
 - **13c:** the editors are inside their tabs (D78); implied connections are drawn and can be made explicit.
-- **Phases 14 and 15** build on the tree and tab page 13c leaves; **Phase 17** documents the final model.
+- **Phases 14 to 17** build on the tree, tabs and views 13c leaves; **Phase 18** documents the final model.
 
-## Phases 13 to 16 notes (2026-12-09)
+## Phases 13 to 17a notes (2026-12-09, review of 2026-12-10)
 
-Raised by the user after Phase 12 (**Decided by: User**); added to the plan, not started. Each phase is started individually; Phase 13 comes first (13a, 13b, 13c in order) because Phase 14's outline tree is built on its model.
-- **Phases 13a to 13c (2026-12-09):** split into a sign-off, the backend and the frontend (the user chose three steps; each is started individually). The review with the user (**Decided by: User**) settled the model in D53 to D62: a workflow owns its steps; lane, area and stage are step attributes inherited from the step above in outline order; BPMN positions are automatic with saved overrides; order implies sequence; calls reach the project tree and organisation; Publish and republish stay; governance, current and proposed stay; a BPMN import creates a new workflow. D3 was re-tagged as an agent interpretation.
+- **Phases 13a to 13c (2026-12-09), raised by the user after Phase 12 (**Decided by: User**):** split into a sign-off, the backend and the frontend. The review with the user settled the model in D53 to D62: a workflow owns its steps; lane, area and stage are step attributes inherited from the step above in outline order; BPMN positions are automatic with saved overrides; order implies sequence; calls reach the project tree and organisation; Publish and republish stay; governance, current and proposed stay; a BPMN import creates a new workflow. D3 was re-tagged as an agent interpretation.
   - **Settled with the user (D63 to D69):** the hybrid drop-down for lane, pool, area and stage; all three views by default with hiding; pools and lanes; automatic start and end; child steps as a collapsed box that opens; a call to a whole workflow from any step; module gating of actors, Pain Point markers and the Score column.
-  - **Agent defaults to confirm (D70 to D72):** the flow check, versions, bundle, reports and MCP on one step set; Publish and republish matching steps by `publish_key`; hidden views keeping their data; BPMN import keeping pools. The user may object to any of them before the phase starts.
-  - **Still to write in 13a before any code:** the table and column shape of steps, pools, lanes, areas, stages and connections (including the saved BPMN position override of D56 and the implied-sequence rule of D57); how an explicit connection and a step's outline position stay consistent when a step is moved; the list of code, routes, MCP tools, reports, stories, specs and seed data that name a diagram and change.
-  - 13b: a local database must be reset because an unreleased migration is edited. The user's local review workflow (`workflow_capture/14046abe-…`) is lost by that reset, so the user finishes the review, or exports the project, before 13b starts.
-- **Phase 14:** the review comes before any layout change. Start from the `WorkflowDetailPage` cards (record details, Revision, Steps per diagram, Proposals, Flow check, Versions, Attachments, comments and discussion, with the Links panel and activity in the aside) and the editor pages (Selection, Not on the diagram or grid). Decide per card: keep, merge, move, or hide until relevant (for example Flow check and Proposals when empty).
-- **Phase 14 structure (raised by the user 2026-12-09, settled by D54 and D62):** the page today shows a *Steps* summary card and a card per diagram. After Phase 13c it opens on the workflow summary (purpose, status, owner, links) with one tab per view: an *Outline* tab that is a tree of steps with child steps, where a call activity expands into the called workflow's steps (read-only; a locked node where the viewer may not read it; a cycle stops at a marker), a *BPMN* tab and a *Blueprint* tab. The *Steps* summary card is removed (its count moves to the outline and its actions to the tab's menu); proposals stay in their own card since they are separate workflows. The tree needs keyboard operation (`role=tree`), the column chooser and sort of the current outline, Export and Import, and a `LongText` story.
-- **Phase 15:** `WorkflowOutline.tsx` declares `code`, `order`, `name` in that order today; the change reorders them and marks `type` `defaultHidden`. `workflowColumns.tsx` declares `steps` optional but shown; it gains `defaultHidden` (Diagrams and Derived from already have it).
-- **Phase 16:** *Unusable pictures* is the name of a demonstration BPMN diagram, so the code is a step code in its outline and the panel is `StepPanel` (`SidePanel`, a full-window portal with a 50% backdrop, `resizable="workflow-step"`, so the width a person chose is kept and can reach the window's width). Evidence (user screenshot, address `…/workflow_capture/<id>?step=<id>`): the panel is its normal width, but behind the backdrop the application's top navigation and the page's cards are gone and the navigation rail is shifted up, as if the application frame is scrolled out of view, so a panel width is ruled out. First suspect: `WorkflowOutline` calls `scrollIntoView({ block: "center" })` on the selected step (`highlightStepId`) as the panel opens, while `useBodyScrollLock` sets `overflow: hidden` on `<html>` and `<body>`; a scroll of a locked or nested container can move the whole frame and nothing scrolls it back. Other candidates: the page being inert or hidden behind the modal, and the `step` address parameter changing the layout. Reproduce in the browser at that address (direct visit and by clicking a code) and confirm the scrolled element before choosing the fix; the fix likely belongs in the shared scroll lock or the scroll-into-view, not in this module.
-- **Phase 17:** the website screenshots and page descriptions follow the layout these phases leave; do Phase 17 after them.
+  - **Agent defaults (D70 to D72):** the flow check, versions, bundle, reports and MCP on one step set; Publish and republish matching steps by `publish_key`; hidden views keeping their data; BPMN import keeping pools.
+- **Phases 14 to 17a (2026-12-10), review of the finished 13c screens (**Decided by: User**):** the review items below replace the earlier Phases 14 to 16 (a UI review, outline columns and a side-panel fault), which were written against the design before Phase 13; the side-panel fault returns as 17a. Each phase is added to the plan and not started; the user starts each.
+  - **Phase 14 (page structure):** *Details* becomes the first tab, before the view tabs. The *Revision* card and the *Versions* card are dropped from the page; the current version sits beside the workflow title as a chevron that opens a popover listing the versions (switch, restore, discard revision), built on `EntitySwitcher` (`components/EntitySwitcher.tsx`), the chevron-and-popover beside the project name on the project overview page, drawn through the `titleAddon` slot of `RecordHeader`. `EntitySwitcher` today lists siblings as navigation links, leaves out the current one and has no row actions, so the phase extends it (or shares its popover and filter body with a sibling control) to list every version with the current one marked, select a version and offer the version actions; it does not build a one-off. *Pools, lanes, areas and stages* and the *Workflow settings* group (visible views, default failure mode, approval) move into a *Configuration* tab. Challenge: the Revision card carries the pending-revision state (activate, discard, approval); the popover and the header actions menu must keep every one of those actions reachable and keep the locked-state padlock reason, or the phase removes a capability.
+  - **Phase 15 (Links panel tabs):** Proposals leave their own card and appear as a tab beside Links on the workflow page. The Links panel (`ArtefactLinksPanel`) gains a generic extension point so a module registers extra tabs for a record type it owns (a field on `TierAModuleDefinition`, consumed generically by the panel; a core file never imports from the module). Challenge: only a record page that opts in shows the tabs, and a tab with nothing to show is absent (not an empty tab), so the panel stays quiet on other pages; the tab strip must stay accessible (`Tabs`, keyboard) and the *Derive proposal* action stays reachable from the tab and the actions menu.
+  - **Phase 16 (outline):** the step list's defaults and legibility. Type, Calls and Code are hidden by default (column chooser, `optional` and `defaultHidden`; Code is optional only because a step is a sub-record); Pool and Lane are hidden by default when every step of the workflow has the same value, and shown when they differ (a saved column choice still wins). Child steps get a vertical guide line from the parent so nesting is visible. The *Connections* section is removed; hovering a step, and focusing or opening it by keyboard and touch, shows a popover of that step's connections (incoming and outgoing, explicit and implied, with the target's code and name). Rule settled by the user 2026-12-10 (**Decided by: User**): a record that exists by itself always shows its code; a *sub-record*, one that exists only inside a parent record (a step inside a workflow), may make Code optional, since its code is not the way it is found. This refines the column-chooser rule that the code is never optional, so the phase records it in `docs/decisions.md`, updates the style guide's column-chooser pattern and the matching sentence in `CLAUDE.md`, and has `scripts/check_optional_columns.py` read a declared list of sub-record lists (each with its parent) in place of a per-file exemption; the steps outline is the first entry. Challenge: a hover-only popover is unreachable by keyboard and touch, so it must also open on focus and activation; the phase also keeps the Phase 15 requirement of the workflows list (Steps column) only if the user still wants it.
+  - **Phase 17 (canvases):** the BPMN and Blueprint views take more vertical space (fill the window below the tab strip, keeping a sensible minimum). The BPMN canvas (shared `GraphCanvas`) accepts a two-finger horizontal scroll to pan and a pinch to zoom, as a generic capability for every `GraphCanvas` consumer. The Blueprint grid is plain HTML with no zoom at all, so it gains zoom out and zoom in, a fit control, the same pinch and two-finger gestures, and keyboard shortcuts, so the whole grid can be seen. Challenge: browsers deliver a trackpad pinch as a `wheel` event with `ctrlKey` set, which must not also zoom the page; a gesture must never move a step by accident; zoom must not break keyboard placement or the long-text stability of the grid; the server drawings stay the reference for what a download looks like.
+  - **Phase 17a (side panel scroll fault):** the earlier report is kept as its own phase (**Decided by: User**, 2026-12-10, when the agent judged it likely still present). `WorkflowOutline` still calls `scrollIntoView({ block: "center" })` on the marked step when `highlightStepId` changes, which is when the panel opens, and `useBodyScrollLock` has just set `overflow: hidden` on `<html>` and `<body>`. A browser scrolls an `overflow: hidden` element for `scrollIntoView`, and the person has no scrollbar to scroll it back, so the application frame can end up scrolled out of view. This matches the screenshot (top navigation and cards gone, rail shifted up, panel at its normal width), but is not yet reproduced. Order of work: reproduce at the address above (a direct visit and a click on a code), confirm which element scrolled, then fix. Likely fixes: do not scroll the page when the panel opens (scroll only the outline's own container, or `block: "nearest"` inside it), and make the shared lock reset a locked page's scroll offset so one stray call cannot leave the frame displaced. Other `scrollIntoView` callers (`ActionMenu`, `ReportRunner`, `ResourceMenu`) are checked for the same pattern.
+- **Phase 18:** the website screenshots and page descriptions follow the layout these phases leave; do Phase 18 after them.
 ## 6. Phase 0 sign-off
 
 **Decided (2026-10-22):**
